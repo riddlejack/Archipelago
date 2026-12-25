@@ -5,7 +5,7 @@ import { Show } from './show';
 import { Stage } from './stage';
 import { stills } from './still';
 import { Taker } from './take';
-import { LESS, lighten, PHONE, weak } from './less';
+import { lighten, PHONE, weak } from './less';
 import { hand, packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
@@ -18,9 +18,9 @@ async function world(path: string, back: string | null): Promise<void> {
     App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
     const stage = Stage.of(q)!;
     void stage.coming().then((c) => App.ahead(c));
-    const told = await Promise.race([stage.told(), stage.standing()]);
+    const told = await Promise.race([stage.told(), ...(q.get('lies') === 'off' ? [] : [stage.lying()])]);
     if (typeof told === 'string') path = told; else hand(told);
-    // (perhaps without its first views, which come a second or more later)
+    // (perhaps no more than its ground and its sky: its trees, its houses and its first views come one after another in the next seconds)
     if (typeof told !== 'string') {
       rest = stage.told().then((all) => { hand(all as Record<string, string>); return app.src.json<WorldDoc>('world.json'); });
       rest.catch(() => undefined);
@@ -30,12 +30,14 @@ async function world(path: string, back: string | null): Promise<void> {
   if (!q.has('joined') && !q.has('still') && !q.has('hold') && !q.has('less') && !PHONE && (await weak())) lighten();
   const app = new App(path.endsWith('/') ? path : `${path}/`);
   app.src.rest = rest;
+  if (rest) Stage.of(q)!.fit((files, doc) => app.src.given(files, doc));
   (window as unknown as { photocopy: App }).photocopy = app;
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
     if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);
     if (app.show) history.replaceState(null, '', `#${app.show.view}`); // opened again, it is the same view
-    // (the first time by itself, with less on the card; there is no second time, so nobody sits before a page that opens over and over)
-    if (app.show && !LESS && !q.has('ride')) {
+    // (the first time by itself, with less on the card, also where a slow one had less from the start; there is no second time, so nobody sits before a page
+    // that opens over and over)
+    if (app.show && !q.has('less') && !q.has('ride')) {
       const u = new URL(location.href);
       u.searchParams.set('less', '');
       status.textContent = 'The graphics card gave up on this place. Opening it again, with less to draw';
@@ -113,5 +115,6 @@ open().catch((e) => {
   if (q.has('joined')) Stage.of(q)?.failed(e instanceof Error ? e.message : String(e));
   status.textContent = why;
   // whoever waits for pictures of it is told so, and not left waiting
+  if (q.has('more')) void fetch('./still/broken', { method: 'POST', body: why });
   if (q.has('still')) q.getAll('view').forEach((_, i) => { void fetch(`./still/${i}`, { method: 'POST', body: why }); });
 });

@@ -13,6 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+import shapely.affinity
 
 from . import buildings as B
 from . import masses as ms
@@ -536,6 +537,95 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                     M.bores[-1][-1][1:] = [len(M.P)]
 
 
+def _room(j, d, F, far: float) -> float:
+    """How far it is from a front to the wheels or to the next wall, nine metres at the most; none where the street itself climbs along the front, up to the floor: a theater on Broadway has no flight of steps for that."""
+    if j.edges is None:
+        return 9.0
+    q = np.asarray(j.poly.exterior.coords)
+    if len(q) - 1 != len(j.edges):
+        return 9.0
+    along, mid = np.diff(q, axis=0), (q[1:] + q[:-1]) / 2
+    front = (np.abs(along @ d) > .9 * np.hypot(*along.T)) & (np.hypot(*along.T) > 2) & (mid @ F > far - 6)
+    if front.any() and np.asarray(j.edges)[front, 2:4].max() > j.ground - .4:
+        return 0.0
+    return float(min((np.asarray(j.edges)[front, 4] + mid[front] @ F - far).min(), 9.0)) if front.any() else 9.0
+
+
+def crowned(M, m, s, cols, look) -> bool:
+    """What lies on a row of columns: the beam with its frieze, and under a gable the pediment with its mouldings. They were a plain box and the end of a roof."""
+    on = [x for x in cols if abs(x.eave - m.foot) < 1.2 and -1 < (u := np.array(x.poly.centroid.coords[0]) - np.array(s.a)) @ np.array(s.d) < s.L + 1 and -4 < u @ np.array(o.out(s.d)) < 1]
+    if len(on) < 4 and not (m.kind == roofs.GABLE and len(cols) > 7 and s.L > 2 and len([x for x in cols if abs(x.eave - m.foot) < 1.2 and x.poly.distance(m.poly) < 1]) > 3):
+        return False
+    a, e = s.a, o.at(s.a, s.d, s.L)
+    W = float(np.ptp(np.asarray(m.poly.exterior.coords)[:, :2] @ np.array(s.d)))
+    gable = m.kind == roofs.GABLE and m.peak - m.eave > .12 * W and s.peak - s.eave > .1 * s.L
+    if not gable and not (s.L > 6 and len(on) > 3 and m.kind == roofs.FLAT and .6 < m.eave - m.foot < 6):
+        return False
+    if gable:  # one gable from end to end, though the middle of the porch may stand a step before the rest
+        d, n = np.array(s.d), np.array(o.out(s.d))
+        q = np.asarray(m.poly.exterior.coords)[:, :2]
+        if (q @ n).max() - np.array(a) @ n > .15:
+            return True
+        a, e = (tuple(d * v + n * (np.array(s.a) @ n)) for v in ((q @ d).min(), (q @ d).max()))
+    H = min(.22 * max(x.eave - x.foot for x in on), 2.6)
+    if not gable:
+        h = min(H, m.eave - m.foot)
+        if m.eave - h > m.foot + .05:
+            M.upright(a, e, m.foot, m.eave - h + .02, m.eave - h + .02, BLANK)
+        o.entablature(M, [a, e], m.eave - h, h, .1, dentils=True, own=look.grand)
+        return True
+    h = min(H, .3 * (m.peak - m.foot))
+    o.entablature(M, [a, e], m.foot, h, .3, dentils=True, own=look.grand)
+    with of_wall(M):
+        o.pediment(M, a, e, m.foot + h, m.peak - m.foot - h - .1, .3, 0, ledge=h * .8)
+    return True
+
+
+def podium(M, j, A, m, S, cols) -> bool:
+    """A platform before a great front that carries its columns: one goes up to it by steps, all round where it is round and else on the side
+    that looks away from the building. The map draws the platform alone (St Paul's stood behind a bare wall as high as a man)."""
+    g = j.ground
+    if not (m.role == "body" and m.kind == roofs.FLAT and m.foot < g + .5 and .8 < m.eave - g < 4.5 and m.poly.area > 50):
+        return False
+    if not any(x.foot < m.eave + 1.5 and x.eave > m.eave + 4 and m.poly.buffer(.6).contains(x.poly.centroid) for x in cols) or m.eave > max(x.eave for x in A) - 8:
+        return False
+    house = shapely.union_all([x.poly for x in A if x.role == "body" and x.eave > m.eave + 4 and x.foot < g + 1 and x.poly.area > 40])
+    if house.is_empty:
+        return False
+    c = m.poly.centroid
+    v = np.array([c.x - house.centroid.x, c.y - house.centroid.y])
+    v /= max(float(np.hypot(*v)), 1e-6)
+    S = [s for s in S if not s.party]
+    broad = max((s for s in S if np.dot(o.out(s.d), v) > .6), key=lambda s: s.L, default=None)
+    if broad is None:
+        return False
+    xy = np.asarray(m.poly.exterior.coords)[:, :2]
+    square = sum(s.L for s in S if np.dot(s.d, broad.d) > .95) > .55 * np.ptp(xy @ np.array(broad.d))
+    low = j.base  # the ground at its own foot, not at the lowest corner of the whole church
+    q = np.asarray(j.poly.exterior.coords)[:, :2]
+    if j.edges is not None and len(q) - 1 == len(j.edges) and len(at := [y for y, p_ in zip(np.asarray(j.edges)[:, 2], q) if m.poly.distance(shapely.Point(p_)) < 4]):
+        low = max(low, float(min(at)))
+    done, drop = False, m.eave - (low - .1)
+    n = max(4, int(round(drop / .165)))
+    for q in [[broad]] if square else chains(S):
+        if q:
+            k = max(q, key=lambda s: s.L)
+            F, d = np.array(o.out(k.d)), np.array(k.d)
+            w = float((xy @ F).max())
+            room = max(_room(replace(j, ground=1e9), d, F, w), 5.0) if square else 8.0  # (whoever set columns on a platform left room for its steps)
+            tread = min(.34, (room - .6) / n)
+            if tread < .24:
+                continue
+            on = np.array([np.dot(x.poly.centroid.coords[0], d) for x in cols if x.foot < m.eave + 1.5 and m.poly.buffer(.6).contains(x.poly.centroid)])
+            path, closed = ([tuple(d * u + F * w) for u in (max((xy @ d).min(), on.min() - 2.6), min((xy @ d).max(), on.max() + 2.6))], False) if square else path_of(q)  # one flight before all its columns, though the middle may stand a step before the rest
+            r = drop / n
+            turns, M.__dict__["turns"] = M.__dict__.get("turns"), None  # (its ends are cut square)
+            o.moulding(M, path, [(tread * n + .3, j.base - .4), (tread * n + .3, low - .1 + r)] + [t for i in range(1, n) for t in ((tread * (n - i), low - .1 + r * i), (tread * (n - i), low - .1 + r * (i + 1)))] + [(-.4, m.eave + .01)], closed)
+            M.__dict__["turns"] = turns or []
+            done = True
+    return done
+
+
 def steps(M, j, S, F, drop):
     """Broad steps up to a floor that lies above the ground before it, across the whole front."""
     if not S:
@@ -548,18 +638,22 @@ def steps(M, j, S, F, drop):
     n = int(min(drop / 0.17, 20))
     r, y = drop / n, j.ground - drop
     far = w.max()
+    # they end where the sidewalk begins (in New York a flight ran out into the wheels): treads as narrow as stairs may have, and hardly a landing at their foot
+    if (room := _room(j, d, F, far) - 1.5) < 0:
+        return
+    tread, last = max(.28, min(.36, (room - .4) / n)), max(.3, min(1.5, room - .36 * n))
     P = lambda x, y: tuple(d * x + F * y)
     x0, x1 = u.min(), u.max()
     for c, wide, foot in M.__dict__.get("ways", ()):  # they end before a passage that goes in from the ground beside them
         if foot < j.ground - 1 and w.max() - np.dot(c, F) < 6:
-            v, k = float(np.dot(c, d)), wide * 0.8 + 0.36 * n + 1.5
+            v, k = float(np.dot(c, d)), wide * 0.8 + tread * n + last
             x0, x1 = (max(x0, v + k), x1) if v - x0 < x1 - v else (x0, min(x1, v - k))
     if x1 - x0 < 6:
         return
     if np.dot(P(1, 0), S[0].d) < 0:
         x0, x1 = x1, x0
     q = [P(x0, far - 3), P(x0, far), P(x1, far), P(x1, far - 3)]
-    o.moulding(M, q, [(0.36 * n + 1.5, j.base - 0.4), (0.36 * n + 1.5, y + r - 0.02)] + [v for i in range(n) for v in ((0.36 * (n - i) + 1.5 * (i == 0), y + r * (i + 1) - 0.02), (0.36 * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
+    o.moulding(M, q, [(tread * n + last, j.base - 0.4), (tread * n + last, y + r - 0.02)] + [v for i in range(n) for v in ((tread * (n - i) + last * (i == 0), y + r * (i + 1) - 0.02), (tread * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
 
 
 STEP = 0.55  # how far the ledge over a giant flat column steps out, in half widths of that
@@ -642,10 +736,10 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
         t = min(1.4, q.columns * 0.06)
         with of_wall(M, True if look.grand else M.plain):
             o.moulding(M, p, [(0.22, j.base - 0.4), (0.22, g + t), (0.0, g + t + 0.12)], closed)
-        if q.base:
+        if q.base and y1 > g + q.base:  # (over a low platform it had hung in the air)
             yb = g + q.base
             o.moulding(M, p, [(0, yb - 0.35), (0.16, yb - 0.25), (0.22, yb - 0.05), (0.22, yb), (0, yb + 0.06)], closed)
-    elif low < g + 1 and q.base:  # the plain sides keep the band over the ground storey
+    elif low < g + 1 and q.base and y1 > g + q.base:  # the plain sides keep the band over the ground storey
         for s in joined(C):
             if s.L > .3:
                 M.ledge(s.a, o.at(s.a, s.d, s.L), g + q.base - .3, g + q.base, .16, ends=False)
@@ -757,6 +851,8 @@ def raise_palace(j, M, look, rng):
 
 
 def raise_masses(j, M, A, look, rng, measured=False):
+    if look.what == "church" and look.grand and j.near and not measured:
+        A = porches(j, M, arms(j, M, A, look), look)
     from . import churches
     near, g = j.near, j.ground
     E = ms.outline_edges(j)
@@ -768,12 +864,16 @@ def raise_masses(j, M, A, look, rng, measured=False):
         solid = [m for m in A if m.role not in ("column", "pole")] or A
     main = max(solid, key=lambda m: m.poly.area * max(m.eave - max(m.foot, g), 0.1))
     top = main.eave - g
-    colonnade = len(cols) > 24
-    reach = [m.eave - g for m in cols if m.foot < g + 2]
+    low = [m for m in cols if m.foot < g + 5]
+    M.__dict__["columns"] = len(cols)  # (nine carved leaf by leaf had left nothing for the Pantheon's other forty)
+    colonnade = len(low) > 24 or len(cols) > 24 and not look.grand  # (those round a drum are no colonnade: the Pantheon's porch had bare posts for columns)
+    if len(low) > 3 and look.grand:
+        spots = np.array([(m.poly.centroid.x, m.poly.centroid.y) for m in low])
+    reach = [m.eave - g for m in cols if m.foot < g + 5]
     order = float(np.median(reach)) if reach and not colonnade else None
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
-    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
+    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade and not (order and order > .75 * top) else 0.0
     saints = j.tags.get("saints") or ()
     if j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does; those the map knows (landmarks.things) stand there already, and the row goes on
         figure = 3.2
@@ -817,6 +917,27 @@ def raise_masses(j, M, A, look, rng, measured=False):
             under = [x.eave for x in A if x is not m and x.role in ("body", "deck") and x.eave < m.foot + .3 and x.poly.intersection(m.poly).area > .6 * m.poly.area]
             if under and .3 < m.foot - max(under) < 9:
                 m.foot = max(under) - .1
+    # a gable on columns has its roof back to the wall behind it, though the map draws its end alone (St Paul's: one saw the sky over the upper porch)
+    for m in [m for m in A if cols and m.kind == roofs.GABLE and m.foot > g + 6 and m.peak - m.eave > 1.5 and m.poly.area < 400]:
+        if sum(abs(x.eave - m.foot) < 1.2 and x.poly.distance(m.poly) < 1 for x in cols) > 3:
+            c = m.poly.centroid
+            walls = [x.poly for x in A if x.role == "body" and x is not m and x.foot < g + 1 and x.eave > m.foot - 7 and x.poly.area > 200]
+            if walls:
+                to = shapely.union_all(walls).centroid
+                v = np.array([to.x - c.x, to.y - c.y])
+                e = shapely.oriented_envelope(m.poly)
+                box = np.asarray(e.exterior.coords)[:3]
+                k = max((u / max(float(np.hypot(*u)), 1e-6) * t for u in np.diff(box, axis=0) for t in (1, -1)), key=lambda u: float(u @ v))
+                half = float((box @ k).max()) - (c.x * k[0] + c.y * k[1])
+                gap = min(q.distance(shapely.Point(c.x + k[0] * half, c.y + k[1] * half)) for q in walls)  # behind its middle: towers may touch its ends
+                if .5 < gap < 12 and e.area < 1.25 * m.poly.area:
+                    m.poly = shapely.union_all([shapely.affinity.translate(e, *(k * (gap + .6))), m.poly]).convex_hull
+    # behind a ring of columns under a dome stands the wall of its drum, though the map leaves it out: one saw the sky through the Pantheon's
+    for m in [m for m in A if m.role == "drum" and m.cap]:
+        r = math.sqrt(m.poly.area / math.pi)
+        ring = [x for x in cols if x.foot > g + 10 and x.eave < m.eave and r * .9 < x.poly.centroid.distance(m.poly.centroid) < 1.7 * r]
+        if len(ring) > 7:
+            m.foot = min(m.foot, min(x.foot for x in ring))
     # a porch belongs before the dome, or else in the middle of the front
     middle = next((m.poly.centroid for m in sorted(A, key=lambda m: -m.poly.area) if m.role == "drum" and m.cap), main.poly.centroid)
     along = np.array([-front[1], front[0]])
@@ -838,7 +959,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
             H = m.eave - max(m.foot, g)
             r = max(math.sqrt(m.poly.area / math.pi), H / 20.5)
             foot = m.foot if m.foot > g + 1 or colonnade else g
-            if colonnade:
+            if colonnade and (look.what != "church" or not j.near):
                 pier(M, c, foot, m.eave, r)
             else:
                 o.column(M, c, foot, m.eave, r, look.columns, (front[1], -front[0]))
@@ -874,6 +995,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 else:
                     o.cornice(M, p, m.eave, min(0.7, H * 0.3), 0.4, closed)
             continue
+        if near and cols and podium(M, j, A, m, S, cols):
+            continue
         runs += [(m, S, C, any(np.dot(o.out(s.d), front) > 0.85 and s.L > 6 for s in C)) for C in chains(S)]
     porch = [(abs(float((np.array(o.at(s.a, s.d, s.L / 2)) - (middle.x, middle.y)) @ along)), id(m), s.a) for m, S, C, ahead in runs for s in joined(C)
              if not s.party and s.L > 15 and s.low < g + 1.5 and float(np.dot(o.out(s.d), front)) > .85 and m.eave - g > .75 * top]
@@ -890,12 +1013,15 @@ def raise_masses(j, M, A, look, rng, measured=False):
             if ahead_ and s.low < g + 1 or ahead_ and f and m.foot - g < 0.95 * top:
                 doorstep.append(s)
             axes, hollow, t = None, 0.0, s
+            if near and cols and m.foot > g + 6 and s.L > 2 and crowned(M, m, s, cols, look):
+                continue
             if len(spots) and not colonnade and m.eave - g > (order or 0) + 1:  # columns on this very wall
                 rel = spots - np.array(s.a)
                 u, off = rel @ np.array(s.d), rel @ np.array(o.out(s.d))
                 on = (u > -1.0) & (u < s.L + 1.0) & (np.abs(off) < 2.2)
                 axes = sorted(float(np.clip(x, 0, s.L)) for x in u[on]) or None
-            if m.foot > g + 2.5 and f:
+            deep = axes and len(axes) > 3 and m.eave - m.foot < 4 and min((x.poly.distance(shapely.Point(*o.at(s.a, s.d, s.L * k))) for k in (.3, .5, .7) for x in A if x.role == "body" and x.foot < g + 1 and x.eave > g + 8), default=0) > 2.5  # only a beam lies on them and the nearest wall stands well behind: a porch one walks into (not St Peter's, whose attic is a wall)
+            if m.foot > g + 2.5 and f and not deep:
                 if order and order > 18 and axes or m.foot - g < 0.45 * top and not axes:
                     # nothing that high stands free: there is a wall behind the columns, or an arch under the wing
                     k = -max(order or 0, 10) / 20.5 * 0.55 if axes else 0.0
@@ -1235,6 +1361,74 @@ def undercroft(j, M, A, m, S) -> None:
                         spring = y1 - .45 - (b - pier_) / 2
                         M.box(c, tuple(W.d), (pier_ / 2 + .07, .12), spring - .22, spring, TRIM, under=True)
             i = max(k, i + 1)
+
+
+def arms(j, M, A, look) -> list:
+    """A long thin bent strip of a great church's outline is a colonnade with the sky between its columns, no wall (the Kazan Cathedral's reach round a whole square)."""
+    out = []
+    for m in A:
+        if m.role not in ("nave", "body") or m.poly.area < 2500 or m.foot > j.ground + 2:
+            out.append(m)
+            continue
+        cut = m.poly.difference(m.poly.buffer(-8).buffer(8.4))
+        bent = [g for g in getattr(cut, "geoms", [cut]) if g.area > 250 and g.length > 90 and g.convex_hull.area > 1.2 * g.area]
+        if not bent:
+            out.append(m)
+            continue
+        for g in bent:
+            g = g.simplify(.15)
+            stoa(replace(j, poly=g, height=min(.86 * (m.eave - j.ground), 17.0)), M, [], look)
+        left = m.poly.difference(shapely.union_all(bent)).buffer(-.3).buffer(.3, join_style="mitre").simplify(.7)
+        body = max(getattr(left, "geoms", [left]), key=lambda g: g.area)
+        c, way = body.centroid, shapely.union_all(bent).convex_hull.centroid
+        way = np.array([way.x - c.x, way.y - c.y]) / max(math.hypot(way.x - c.x, way.y - c.y), .1)
+        ring = np.asarray(body.exterior.coords)[:, :2]
+        ends = []
+        for a, b in zip(ring, ring[1:]):
+            L = float(np.hypot(*(b - a)))
+            if L > 12:
+                d = (b - a) / L
+                if body.contains(shapely.Point(o.at(a, d, L / 2, .5))):
+                    a, d = b, -d
+                if np.array(o.out(d)) @ way > .8:
+                    ends.append((float((a + d * L / 2) @ way), a, d, L))
+        if len(bent) > 1 and ends:  # what they lead to: columns under a gable, in the middle of the square
+            _, a, d, L = max(ends, key=lambda q: q[0])
+            portico(M, j, tuple(a), tuple(d), L, j.ground, .97 * (m.eave - j.ground), look, deep=5.0)
+        out += [replace(m, poly=g) for g in sorted(getattr(left, "geoms", [left]), key=lambda g: -g.area) if g.area > 40]
+    return out
+
+
+def porches(j, M, A, look) -> list:
+    """Broad shallow blocks under gables, set against a domed church's walls from the ground up, are its porticoes (all four of St Isaac's had been solid)."""
+    out = []
+    for m in A:
+        q = np.asarray(m.poly.minimum_rotated_rectangle.exterior.coords)[:4, :2]
+        e = np.hypot(*(np.roll(q, -1, 0) - q).T)
+        k = int(np.argmax(e))
+        W, deep = float(e[k]), float(e[(k + 1) % 4])
+        rest = shapely.union_all([n.poly for n in A if n is not m and n.foot < j.ground + 2 and n.eave > j.ground + .7 * (m.eave - j.ground)])
+        if m.role in ("body", "nave") and m.kind != roofs.FLAT and m.foot < j.ground + 2 and W > 20 and 5 < deep < 22 and W > 1.7 * deep and m.poly.area > .93 * W * deep and rest.area > 4 * m.poly.area:
+            sides = ((q[k], q[(k + 1) % 4]), (q[(k + 2) % 4], q[(k + 3) % 4]))
+            for a, b in sides + tuple((b, a) for a, b in sides):  # the long side at the church's wall; the other three stand free
+                d = (b - a) / W
+                if m.poly.contains(shapely.Point(o.at(a, d, W / 2, deep / 2))) and rest.distance(shapely.Point(o.at(a, d, W / 2, -1.5))) < .3 and rest.distance(shapely.Point(o.at(a, d, W / 2, deep + 2))) > 1:
+                    h = min(.9 * (m.eave - j.ground), .5 * W)
+                    up = min(.9, h * .08)
+                    hc = (h - up) / 1.19
+                    n = 8 if W > 34 else 6
+                    wide, front = min(W * .96, hc * .4 * n), deep - 1.6 - hc / 19.5
+                    portico(M, j, tuple(a), tuple(d), W, j.ground, h, look, k=n, deep=front)
+                    for t in np.arange(front - hc * .3, 2.2, -hc * .3):  # two more rows behind the first, at its ends
+                        for i in (0, 1, n - 2, n - 1):
+                            o.column(M, o.at(a, d, W / 2 + wide * ((i + .5) / n - .5), float(t)), j.ground + up, j.ground + up + hc, hc / 19.5, look.columns, tuple(d))
+                    M.__dict__.setdefault("fronts", []).append((tuple(a), tuple(d), W, h))
+                    break
+            else:
+                out.append(m)
+            continue
+        out.append(m)
+    return out
 
 
 def stoa(j, M, A, look):

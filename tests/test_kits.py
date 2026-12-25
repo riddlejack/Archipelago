@@ -159,3 +159,14 @@ def test_a_fair_day_is_dry_in_the_desert_and_steams_in_the_monsoon():
     assert phoenix["rh"] < 35 < mumbai["rh"] and phoenix["low"] < mumbai["low"]
     assert phoenix["base"] > 2000 > bergen["base"]
     assert all(k["low"] <= 24 and k["mid"] <= 12 and k["high"] <= 32 for k in (phoenix, mumbai, bergen))
+
+
+def test_a_church_without_a_row_of_windows_is_still_a_church():
+    from shapely.geometry import box
+
+    from photocopy import buildings as B
+    f = np.zeros(40, np.float32)
+    f[32], f[33] = 2, 20
+    row = kits._stood(box(0, 0, 11, 32), f)
+    assert row.shape == (1, B.ROW) and row[0, 1] == 32 and row[0, 4] == 9 and row[0, 5] == 1  # one tall storey, no floors
+    assert kits._side(row, B.FRONT) == [B.FRONT, -1, 0, 0, 0] and np.allclose(np.hypot(*row[0, 14:16]), 1)

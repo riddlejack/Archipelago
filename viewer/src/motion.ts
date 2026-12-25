@@ -8,6 +8,9 @@
 // across and down, and that costs no picture more. Two and no more (`packed` of what went too far) still says: it moves, nobody knows where to. Something
 // see-through drawn over it later takes that number down, and it is read as another step: a wrong one, which the tests in temporal.ts turn away.
 //
+// Fifty pixels are far for a sixtieth of a second and not for an eighth: on a computer that draws eight worlds a second, a car going by at six metres goes a
+// hundred. So the longer the time between two frames, the longer and the coarser the steps that can be told (`reach`).
+//
 // `?motion=off`: nothing is followed.
 import { Matrix4, Vector2 } from 'three/webgpu';
 import { abs, float, floatBitsToUint, floor, max, min, select, sqrt, uint, uintBitsToFloat, uniform, vec2, vec4 } from 'three/tsl';
@@ -21,10 +24,13 @@ export const FOLLOWED = !(typeof location !== 'undefined' && new URLSearchParams
 /** From the world to the last frame's picture, by its unmoved camera; and the size of the picture built up, pixels. temporal.ts sets both. */
 export const last = { clip: uniform(new Matrix4()), size: uniform(new Vector2(1, 1)) };
 
+/** How many times fifty pixels a step may be long: in the frame being drawn, and in the picture that is shown (temporal.ts). */
+export const reach = { now: uniform(1), shown: uniform(1) };
+
 /** The frames as things move in them: which one this is, and the seconds since the one before, 0 where time stands still. */
 export const beat = { no: 0, dt: 0, was: NaN, since: uniform(0),
   /** Before anything is moved to where it is at `clock`. */
-  begin(clock: number): void { const d = clock - this.was; this.dt = d > 0 && d < 0.3 ? d : 0; this.since.value = this.dt; },
+  begin(clock: number): void { const d = clock - this.was; this.dt = d > 0 && d < 0.3 ? d : 0; this.since.value = this.dt; reach.now.value = Math.min(4, Math.max(1, this.dt * 30)); },
   /** Once the frame is drawn. */
   end(clock: number): void { this.was = clock; this.no++; } };
 
@@ -41,12 +47,12 @@ const STILL = 0.06;
 
 /** The alpha for a step in pixels: 1 for what stands still, 2 for what went further than can be said. */
 export function packed(step: N): N {
-  const s = (step as N).toVar(), q = abs(s).toVar() as N, most = max(q.x, q.y).toVar() as N;
+  const s = (step as N).div(reach.now).toVar(), q = abs(s).toVar() as N, most = max(q.x, q.y).toVar() as N;
   const n = min(floor(sqrt(q.mul(4 * B).add(A * A)).sub(A).div(2 * B).add(0.5)), float(MOST)).mul(s.sign()).add(MOST).toVar() as N;
   const code = uint(n.x.add(n.y.mul(SIDE)).add(1.5)).toVar() as N;
   // (the bits of a number from 2 up that a half float keeps whole: ten of its fraction, and which power of two)
   const said = uintBitsToFloat(code.shiftRight(uint(10)).add(uint(128)).shiftLeft(uint(23)).bitOr(code.bitAnd(uint(1023)).shiftLeft(uint(13))) as never) as N;
-  return select(most.lessThan(STILL), float(1), select(most.lessThan(FAR), said, float(2)));
+  return select(most.mul(reach.now).lessThan(STILL), float(1), select(most.lessThan(FAR), said, float(2)));
 }
 
 /** The step an alpha tells of, pixels, and in z whether it tells of one. */
@@ -54,5 +60,5 @@ export function unpacked(alpha: N): { step: N; known: N } {
   const bits = (floatBitsToUint(max(alpha, 1) as never) as N).toVar();
   const code = float(bits.shiftRight(uint(23)).bitAnd(uint(255)).sub(uint(127)).max(uint(1)).sub(uint(1)).mul(uint(1024)).add(bits.shiftRight(uint(13)).bitAnd(uint(1023)))).toVar() as N;
   const c = code.sub(1), y = floor(c.div(SIDE).add(0.5 / SIDE)).toVar() as N, n = vec2(c.sub(y.mul(SIDE)), y).sub(MOST).toVar() as N, m = abs(n).toVar() as N;
-  return { step: m.mul(A).add(m.mul(m).mul(B)).mul(n.sign()), known: (alpha as N).greaterThanEqual(2).and(code.greaterThan(0.5)).and(c.lessThan(SIDE * SIDE)) };
+  return { step: m.mul(A).add(m.mul(m).mul(B)).mul(n.sign()).mul(reach.now), known: (alpha as N).greaterThanEqual(2).and(code.greaterThan(0.5)).and(c.lessThan(SIDE * SIDE)) };
 }

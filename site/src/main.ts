@@ -194,6 +194,15 @@ void places.ready.then(() => {
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
+// (what a rough copy of that spot asks first is asked while the mouse rests there, and all of it from the click on, though the globe still waits for a second one)
+earth.onAim = (s, sure) => {
+  clearTimeout(resting);
+  if (!s || now) return;
+  const p = { lat: at5(s.lat), lon: at5(s.lon) }, w = places.world(p);
+  if (w) { early(); if (w.picture) new Image().src = w.picture; return; }
+  void ready(p, sure);
+  if (!sure && guesses < 4) resting = window.setTimeout(() => { if (!now && guesses < 4) { guesses++; void ready(p, true); } }, 500);
+};
 
 /** What is finished, and then everything people have begun to make better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */
 async function roll(): Promise<void> {
@@ -370,7 +379,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
-    const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
+    const shows = me.world?.picture ? plate.lay(me.world.picture, me.world.sharp).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
     const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
@@ -402,6 +411,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
+    reveal?.face(a);
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
@@ -423,7 +433,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await fall;
     if (gone()) return;
     a.run();
-    me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
+    me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
@@ -459,7 +469,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
+    ...(stage.waits && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));

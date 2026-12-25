@@ -152,8 +152,8 @@ export interface Beast {
   /** neck: where it leaves (along the torso, height), length, angle at each end, half depth and half width at each end */
   neck: { f: number; y: number; len: number; a: P2; deep: P2; wide: P2; ruff?: number; mane?: number };
   /** head: length, half depth of jaw, half depth of nose, half width, angle at rest; `crown` lifts the brow */
-  head: { len: number; jaw: number; nose: number; wide: number; a: number; crown?: number; /** a round skull with a small muzzle, for what has paws and a short face */ snub?: 1; /** broad across the muzzle, as cattle are */ square?: 1; /** how far a beard hangs from its chin */ beard?: number; /** how much thicker its forehead is with hair */ mop?: number };
-  ear: { len: number; wide: number; out: number; up: number };
+  head: { len: number; jaw: number; nose: number; wide: number; a: number; crown?: number; /** a round skull with a small muzzle, for what has paws and a short face */ snub?: 1; /** and a blunt one, its eyes set to the front: a cat's */ blunt?: 1; /** broad across the muzzle, as cattle are */ square?: 1; /** how far a beard hangs from its chin */ beard?: number; /** how much thicker its forehead is with hair */ mop?: number };
+  ear: { len: number; wide: number; out: number; up: number; /** a broad foot and a point */ peak?: 1 };
   fore: Leg; hind: Leg; /** metres out from the middle, fore and hind */ stance: P2; foreAt: number; hindAt: number;
   tail: { len: number; r: number; tip: number; a: number; droop: number; /** thick with hair from near the root to a rounded end */ brush?: 1 };
   hoof: number; stride: number; /** it walks on its whole sole, thick-legged, its shoulders and thighs under the skin of its flanks */ sole?: 1;
@@ -244,8 +244,9 @@ const FORMS: Record<string, Beast> = {
   fox: { ...DOG, len: 1.42, low: swell(DOG.low, .02), neck: { ...DOG.neck, len: .32, a: [30, 48], ruff: .05 }, head: { len: .43, jaw: .118, nose: .034, wide: .110, a: -9 }, ear: { len: .22, wide: .068, out: 22, up: 62 },
     fore: paw(.78, .95, .95), hind: haunch(.80, .95, .95), tail: { len: 1.0, r: .045, tip: .098, a: -128, droop: -38, brush: 1 } },
   jackal: { ...DOG, len: 1.24, head: { len: .39, jaw: .104, nose: .040, wide: .090, a: -9 }, ear: { len: .22, wide: .066, out: 24, up: 60 }, tail: { len: .68, r: .036, tip: .068, a: -112, droop: -12, brush: 1 } },
-  cat: { ...DOG, len: 1.46, top: swell(DOG.top, bump(.5, .3, -.02)), low: swell(DOG.low, bump(.35, .3, -.05)), neck: { f: .88, y: .78, len: .22, a: [34, 48], deep: [.165, .130], wide: [.110, .110], ruff: .02 }, head: { len: .34, jaw: .148, nose: .03, wide: .152, a: -8, snub: 1 },
-    ear: { len: .15, wide: .080, out: 30, up: 58 }, fore: paw(.78, .95, .9), hind: haunch(.80, 1, 1), tail: { len: 1.02, r: .042, tip: .036, a: -150, droop: -62 }, stride: .7 },
+  // round-headed and short in the muzzle, close to the ground, and out in the open it carries its tail up
+  cat: { ...DOG, len: 1.52, top: swell(DOG.top, bump(.5, .3, -.03)), low: swell(DOG.low, bump(.45, .4, -.07)), wide: DOG.wide.map(([t, v]) => [t, v * 1.08]), neck: { f: .88, y: .78, len: .23, a: [30, 44], deep: [.190, .165], wide: [.125, .130], ruff: .03 }, head: { len: .285, jaw: .172, nose: .098, wide: .182, a: -8, snub: 1, blunt: 1 },
+    ear: { len: .155, wide: .088, out: 26, up: 70, peak: 1 }, fore: paw(.78, 1.12, 1), hind: haunch(.80, 1.15, 1.1), tail: { len: 1.02, r: .056, tip: .050, a: 146, droop: -52 }, stride: .7 },
   monkey: { ...DOG, len: 1.02, top: swell(DOG.top, bump(.35, .3, .04)), low: swell(DOG.low, -.06), wide: DOG.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .90, y: .84, len: .20, a: [30, 44], deep: [.14, .11], wide: [.095, .085], ruff: .05 }, head: { len: .30, jaw: .140, nose: .04, wide: .118, a: -22, snub: 1 },
     ear: { len: .08, wide: .046, out: 84, up: 12 }, tail: { len: .52, r: .030, tip: .022, a: 150, droop: 50 }, graze: .8 },
   // hauled out, it lies: a spindle with two hands at its front and two at its end, that goes nowhere
@@ -277,7 +278,10 @@ const FORMS: Record<string, Beast> = {
     wide: CATTLE.wide.map(([t, v]) => [t, v * 1.12]), neck: { f: .89, y: .72, len: .34, a: [18, 26], deep: [.265, .200], wide: [.180, .140] }, head: { len: .58, jaw: .190, nose: .118, wide: .150, a: -7, crown: .85 }, ear: { len: .08, wide: .045, out: 62, up: 40 },
     fore: bulk(.58, 1.3, .95), hind: bulk(.62, 1.35, 1.25, 1), stance: [.13, .15], hoof: 0, sole: 1, tail: { len: .02, r: .012, tip: .01, a: -110, droop: 0 }, stride: .46, graze: 1 },
   gopher: { ...MARMOT, len: 2.1, low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .78]), tail: { len: 1.0, r: .05, tip: .10, a: 178, droop: 4, brush: 1 }, rear: 60 },
-  squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.55, r: .12, tip: .24, a: 146, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
+  // hunched over what it holds, the thigh one with the body, and the tail up its own back and out at the top
+  squirrel: { ...HARE, len: 1.5, top: swell(HARE.top, bump(.30, .30, .05)), low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .84]), head: { len: .43, jaw: .175, nose: .04, wide: .150, a: -20, snub: 1 }, ear: { len: .17, wide: .07, out: 24, up: 64 },
+    hind: { joint: 3, ankle: 6, at: [[0, .70, .26, .08], [.06, .55, .36, .13], [.16, .40, .32, .13], [.20, .26, .19, .10], [.05, .17, .10, .07], [-.08, .11, .07, .058], [-.15, .07, .062, .056], [-.05, .048, .055, .060], [.12, .035, .052, .062], [.27, .008, .035, .050]] },
+    tail: { len: 1.55, r: .11, tip: .25, a: 122, droop: -34, brush: 1 }, stride: 1.7, rear: 40 },
   deer: DEER,
   // the great deer: deep in the chest, thick in the neck and maned
   elk: { ...DEER, len: 1.08, low: swell(D0.low, -.055), wide: D0.wide.map(([t, v]) => [t, v * 1.14]), neck: { f: .84, y: .77, len: .50, a: [38, 64], deep: [.205, .098], wide: [.105, .060], ruff: .05 }, head: { len: .36, jaw: .088, nose: .049, wide: .063, a: -24 },
@@ -416,8 +420,8 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
 
   // head: along its own line from the back of the skull to the nose, then set on the neck's end
   const h = B.head, ha = h.a * D, [ex, ey] = neckAt(1), px = nx + ex, py = n.y + ey, crown = h.crown ?? 1, back = h.jaw * .75;
-  const hTop = h.snub ? line([[0, .60], [.14, .94 * crown], [.34, 1.0 * crown], [.54, .84], [.72, .52], [.9, .36], [1, .16]]) : line([[0, .62], [.12, .92 * crown], [.28, .98 * crown], [.42, .83], [.58, .64], [.76, .51], [.92, .43], [1, .26]]), hLow = h.snub ? line([[0, .45], [.14, .80], [.38, .95], [.6, .86], [.78, .66], [.92, .48], [1, .20]]) : line([[0, .55], [.10, .95], [.24, 1.06], [.38, .92], [.54, .66], [.72, .50], [.88, .47], [.97, .40], [1, .26]]);
-  const hWide = h.snub ? line([[0, .55], [.14, .92], [.36, 1], [.55, .92], [.72, .64], [.9, .42], [1, .18]]) : line([[0, .60], [.12, .92], [.28, 1], [.42, .86], [.58, .67], [.74, .57], [.90, .58], [.97, .50], [1, .34]]), broad = line([[0, .60], [.10, .94], [.26, 1], [.40, .92], [.56, .76], [.72, .70], [.86, .76], [.95, .72], [1, .46]]), deep = (t: number) => h.snub ? h.jaw : mix(h.jaw, h.nose / .41, ease(.45, .95, t));
+  const hTop = h.blunt ? line([[0, .60], [.14, .94], [.34, 1.0], [.52, .92], [.66, .70], [.84, .56], [.95, .46], [1, .24]]) : h.snub ? line([[0, .60], [.14, .94 * crown], [.34, 1.0 * crown], [.54, .84], [.72, .52], [.9, .36], [1, .16]]) : line([[0, .62], [.12, .92 * crown], [.28, .98 * crown], [.42, .83], [.58, .64], [.76, .51], [.92, .43], [1, .26]]), hLow = h.blunt ? line([[0, .45], [.14, .80], [.38, .95], [.6, .94], [.78, .88], [.92, .72], [1, .34]]) : h.snub ? line([[0, .45], [.14, .80], [.38, .95], [.6, .86], [.78, .66], [.92, .48], [1, .20]]) : line([[0, .55], [.10, .95], [.24, 1.06], [.38, .92], [.54, .66], [.72, .50], [.88, .47], [.97, .40], [1, .26]]);
+  const hWide = h.blunt ? line([[0, .55], [.14, .92], [.36, 1], [.55, .95], [.70, .74], [.84, .60], [.95, .48], [1, .22]]) : h.snub ? line([[0, .55], [.14, .92], [.36, 1], [.55, .92], [.72, .64], [.9, .42], [1, .18]]) : line([[0, .60], [.12, .92], [.28, 1], [.42, .86], [.58, .67], [.74, .57], [.90, .58], [.97, .50], [1, .34]]), broad = line([[0, .60], [.10, .94], [.26, 1], [.40, .92], [.56, .76], [.72, .70], [.86, .76], [.95, .72], [1, .46]]), deep = (t: number) => h.snub ? h.jaw : mix(h.jaw, h.nose / .41, ease(.45, .95, t));
   const headAt = (al: number, up: number): P2 => [px + Math.cos(ha) * (al - back) - Math.sin(ha) * up, py + Math.sin(ha) * (al - back) + Math.cos(ha) * up];
   const H = across(net.head[0]).map((q): Slice => { const t = q ** .92, c = headAt(t * h.len, 0); return { x: c[0], y: c[1], a: ha, w: h.wide * (h.square ? broad(t) : hWide(t)), up: deep(t) * hTop(t), dn: deep(t) * hLow(t) }; });
   const cap = (s: Slice, d: number): Slice => ({ ...s, x: s.x + Math.cos(ha) * d, y: s.y + Math.sin(ha) * d, w: .001, up: .001, dn: .001 });
@@ -435,7 +439,7 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
 
   // eyes stand a little proud of the brow and catch the light
   if (net.eye) for (const s of [-1, 1]) {
-    const c = h.snub ? headAt(h.len * .53, h.jaw * .30) : headAt(h.len * .31, h.jaw * .34 * crown), r = h.len * (form === 'bear' ? .034 : h.snub ? .068 : .042), z = s * h.wide * (h.snub ? .82 : .86);
+    const c = h.blunt ? headAt(h.len * .60, h.jaw * .34) : h.snub ? headAt(h.len * .53, h.jaw * .30) : headAt(h.len * .31, h.jaw * .34 * crown), r = h.len * (form === 'bear' ? .034 : h.snub ? .068 : .042), z = s * h.wide * (h.blunt ? .76 : h.snub ? .82 : .86);
     f.tube([-1, -.5, .2, .75, 1].map((k) => new V(c[0], c[1], z + s * r * k * .8)), (t) => r * Math.sqrt(Math.max(.0004, 1 - (t * 2 - 1) ** 2)), 7, EYE, s);
   }
 
@@ -447,7 +451,7 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
     const row = net.ear[0], seg = net.ear[1], at = f.pts.length;
     f.tube(across(row + 2).map((t) => new V(c[0], c[1], z).addScaledVector(dir, o.len * t)), () => .01, seg, EAR, s);
     for (let i = 0; i < row + 2; i++) for (let k = 0; k < seg; k++) {
-      const t = i / (row + 1), w = o.wide * Math.sin(Math.PI * Math.min(.985, .16 + .84 * t)) ** .7, q = (k / seg) * Math.PI * 2, p = f.pts[at + i * seg + k];
+      const t = i / (row + 1), w = o.wide * (o.peak ? Math.max(.03, 1 - t) ** .85 : Math.sin(Math.PI * Math.min(.985, .16 + .84 * t)) ** .7), q = (k / seg) * Math.PI * 2, p = f.pts[at + i * seg + k];
       // cupped, open to the front
       p.p.set(c[0], c[1], z).addScaledVector(dir, o.len * t).addScaledVector(wid, Math.cos(q) * w).addScaledVector(nor, Math.sin(q) * w * .16 + Math.cos(q) ** 2 * w * .55 * (1 - t * .7));
       p.n.copy(nor).multiplyScalar(Math.sin(q)).addScaledVector(wid, Math.cos(q) * .6).normalize();
@@ -567,7 +571,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       if (form === 'bison') k = tone(k, tone(neck, mane, ease(.42, .72, v + (q - .74) * -.35)), ease(.50, .64, q + (v - .5) * .10));
       if (form === 'cattle') k = tone(k, [.52, .33, .26], .7 * ease(.075, .03, Math.abs(q - .235)) * ease(.0, -.10, v)); // bare skin
       occ = mix(.42, 1, ease(-.9, .35, p.n.y)) * mix(.75, 1, ease(0, .3, v));
-      mark = marks === 'stripe' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
+      mark = marks === 'stripe' || marks === 'tabby' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
     } else if (p.part === NECK) {
       k = tone(neck, face, form === 'monkey' ? 0 : ease(.80, 1.0, p.t) * .5);
       k = tone(k, coat, B.sole ? ease(.75, .15, p.t) : B.head.square ? ease(.80, .30, p.t) * ease(-.8, .2, p.v) : ease(.35, 0, p.t));

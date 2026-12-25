@@ -2,39 +2,133 @@
 import { blur } from './raster';
 import { fill, type Field } from './roads-field';
 import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
-import type { Land, Plot } from './plot';
+import { overland, type Land, type Plot } from './plot';
 
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 /** How far beside a broad street, in metres, a narrow one that comes into it still leans as that climbs. */
 const MOUTH = 6, /** and what of that is its pavement, which goes with it */ WALKED = 2.2;
 
-/** How much a way has to say in the height of what it crosses: as much as it is broad, and what is only walked on next to nothing. */
-export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.min(q.half, 1));
+/** How much a way has to say in the height of what it crosses: as much as it is broad, and what is only walked on next to nothing. (A drive has less than a street that is hardly broader:
+ *  one that ran beside a street up to a yard two metres higher took the half of the street's tar up with it.) */
+export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half * (q.cls === 'service' ? 0.8 : 1) : Math.min(q.half, 1));
 
 /** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
  *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
- *  breadth.) Tells how much say something of such `might` has in a cell, from 0 to 1. */
-export function yields(ways: Way[], land: Land): (o: number, half: number) => number {
+ *  breadth.) `beside` how far from a street half as broad as `broadest` each cell lies. */
+export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer>; /** the same of the streets less broad than that */ second: Float32Array<ArrayBuffer>; next: Float32Array<ArrayBuffer> }
+function sway(ways: Way[], land: Land): Sway {
   const { n, cell, half } = land, broadest = new Float32Array(n * n), beside = new Float32Array(n * n).fill(MOUTH);
-  for (const q of ways) if (CARRIAGE.has(q.cls) && q.half > (q.cls === 'service' ? 2 : 1.7)) {
+  // (and of the streets less broad than the broadest there, which an alley minds as well: where the broadest one's reach ended, the ground made a step)
+  const second = new Float32Array(n * n), next = new Float32Array(n * n).fill(MOUTH);
+  for (const q of ways.filter((v) => CARRIAGE.has(v.cls) && v.half > (v.cls === 'service' ? 2 : 1.7)).sort((a, b) => b.half - a.half)) {
     const m = Math.max(2, Math.ceil(q.line.length / 6) + 1), far = q.half + MOUTH;
     for (let i = 0; i + 1 < m; i++) {
-      const [ax, az] = q.line.at((q.line.length * i) / (m - 1)), [bx, bz] = q.line.at((q.line.length * (i + 1)) / (m - 1)), dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+      const [ax, az] = q.line.at((q.line.length * i) / (m - 1)), [bx, bz] = q.line.at((q.line.length * (i + 1)) / (m - 1)), dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, long = Math.sqrt(l2);
       const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, bz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, bz) + far + half) / cell - 0.5));
       for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
-        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d2 = (x - dx * g) ** 2 + (z - dz * g) ** 2, o = j * n + c;
-        if (d2 >= far * far || q.half < broadest[o] - 0.4) continue;
-        const d = Math.max(0, Math.sqrt(d2) - q.half);
-        if (q.half > broadest[o] + 0.4 || d < beside[o]) { broadest[o] = Math.max(broadest[o], q.half); beside[o] = d; }
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = Math.min(1, Math.max(0, f)), d2 = (x - dx * g) ** 2 + (z - dz * g) ** 2, o = j * n + c;
+        if (d2 >= far * far) continue;
+        // (past its end it soon has no more say: a round shelf lay there, and the street that ran on narrower fell off it)
+        const d = Math.max(0, Math.sqrt(d2) - q.half) + ((i === 0 && f < 0) || (i === m - 2 && f > 1) ? Math.abs(f - g) * long * 1.5 : 0);
+        if (q.half > broadest[o] - 0.4) { if (!broadest[o]) broadest[o] = q.half; if (d < beside[o]) beside[o] = d; } else { if (!second[o]) second[o] = q.half; if (d < next[o]) next[o] = d; }
       }
     }
   }
-  return (o, h) => (h < broadest[o] - 0.8 ? Math.max(0, (beside[o] - WALKED) / (MOUTH - WALKED)) ** 2 : 1);
+  return { broadest, beside, second, next };
+}
+/** ... and how much say something of such `might` has in a cell, from 0 to 1. */
+export const yields = ({ broadest, beside, second, next }: Sway) => (o: number, h: number): number => (h < broadest[o] - 0.8 ? some(beside[o]) * (h < second[o] - 0.8 ? some(next[o]) : 1) : 1);
+const some = (d: number): number => { const t = d > WALKED ? (d - WALKED) / (MOUTH - WALKED) : 0; return t * t * (3 - 2 * t); };
+
+/** A way as it is laid: points two metres apart, which way is right there, and how high it runs. */
+type Laid = { q: Way; step: number; p: [number, number][]; r: [number, number][]; up: number[]; /** how much it leans to the right and to the left of its middle, in metres a metre to the right */ lean: [Float32Array, Float32Array] };
+/** How steeply a street may lean where another climbs across it, and where one only comes into it from the side; and how fast a lane is brought to the
+ *  height of the street it meets. */
+const LEAN = 0.16, SIDE = 0.07, RAMP = 0.06;
+
+/** Where streets meet, the ground is one plane: each leans as the other climbs. (Each lying level across itself, the corner between two that climb had
+ *  half the height of both, and the street that ran on fell off the broad one's edge in a step.) What is narrower is then brought up or down to the
+ *  broader one, over a length that suits the difference. */
+export function crossings(laid: Laid[]): void {
+  const cell = 4, at = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / cell) * 65536 + Math.floor(z / cell), ease = (t: number) => (t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t));
+  const drives = (a: Laid) => CARRIAGE.has(a.q.cls) && a.q.half > (a.q.cls === 'service' ? 2 : 1.7);
+  laid.forEach((a, w) => { if (drives(a)) a.p.forEach(([x, z], i) => { const k = key(x, z), l = at.get(k); if (l) l.push(w, i); else at.set(k, [w, i]); }); });
+  type Meet = { i: number; a: number; k: number; d: number };
+  const meets = laid.map((b, w) => {
+    const out: Meet[] = [], last = new Map<number, Meet>();
+    b.p.forEach(([x, z], i) => {
+      for (let dx = -cell; dx <= cell; dx += cell) for (let dz = -cell; dz <= cell; dz += cell) {
+        const l = at.get(key(x + dx, z + dz));
+        if (l) for (let e = 0; e < l.length; e += 2) if (l[e] !== w) {
+          const [ax, az] = laid[l[e]].p[l[e + 1]], d = Math.hypot(ax - x, az - z), was = last.get(l[e]);
+          if (d > 1.7) continue;
+          if (was && i - was.i < 7) { if (d < was.d) { was.i = i; was.k = l[e + 1]; was.d = d; } } else { const m = { i, a: l[e], k: l[e + 1], d }; last.set(l[e], m); out.push(m); }
+        }
+      }
+    });
+    return out;
+  });
+  const rise = laid.map(({ up, step }) => up.map((_, i) => { const a = Math.max(0, i - 2), b = Math.min(up.length - 1, i + 2); return (up[b] - up[a]) / ((b - a) * step); }));
+  const leans = laid.map((a, w) => {
+    const wants: { i: number; side: number; lean: number; long: number }[] = [];
+    if (drives(a)) for (const m of meets[w]) {
+      const b = laid[m.a], out = Math.max(1, Math.ceil((a.q.half + 4) / b.step)), [rx, rz] = a.r[m.i];
+      for (const e of [-1, 1]) {
+        const to = m.k + e * out;
+        if (to < 0 || to >= b.p.length) continue;
+        const x = b.p[to][0] - b.p[m.k][0], z = b.p[to][1] - b.p[m.k][1], l = Math.hypot(x, z) || 1, cross = (x * rx + z * rz) / l, along = (x * rz - z * rx) / l;
+        if (Math.abs(cross) < 0.5) continue;
+        wants.push({ i: m.i, side: cross > 0 ? 1 : 0, lean: (((b.up[to] - b.up[m.k]) / l - rise[w][m.i] * along) / cross) * Math.min(1, b.q.half / (a.q.half * 0.6)) * (b.q.cls === 'service' ? 0.5 : 1), long: b.q.half + 1 });
+      }
+    }
+    const lean: Laid['lean'] = [new Float32Array(a.p.length), new Float32Array(a.p.length)];
+    for (const side of [0, 1]) {
+      const mine = wants.filter((v) => v.side === side).map((v) => { const through = wants.some((u) => u.side !== side && Math.abs(u.i - v.i) * a.step < 6 && u.lean * v.lean > 0), most = through ? LEAN : SIDE; return { ...v, lean: Math.min(most, Math.max(-most, v.lean)) }; });
+      if (mine.length) for (let i = 0; i < a.p.length; i++) { let s = 0, t = 0; for (const v of mine) { const f = ease((Math.abs(i - v.i) * a.step - v.long) / 9); s += v.lean * f; t += f; } lean[side][i] = s / Math.max(1, t); }
+    }
+    return lean;
+  });
+  laid.forEach((a, w) => { a.lean = leans[w]; });
+  for (const w of laid.map((_, i) => i).sort((a, b) => might(laid[b].q) - might(laid[a].q))) {
+    const b = laid[w], n = b.p.length, sum = new Float32Array(n), all = new Float32Array(n);
+    for (const m of meets[w]) {
+      const a = laid[m.a];
+      if (might(b.q) >= a.q.half - 0.8) continue;
+      const reach = a.q.half + (WALKED + MOUTH) / 2;
+      // (reckoned from the nearest point of the street as it goes on: from the one where they meet, what met it in a bend climbed with the arm it doesn't touch)
+      let c = m.k;
+      const off2 = (i: number, k: number): number => (k < 0 || k >= a.p.length ? Infinity : (b.p[i][0] - a.p[k][0]) ** 2 + (b.p[i][1] - a.p[k][1]) ** 2);
+      const high = (i: number): number | null => {
+        for (const e of [-1, 1]) while (off2(i, c + e) < off2(i, c)) c += e;
+        const [rx, rz] = a.r[c], x = b.p[i][0] - a.p[c][0], z = b.p[i][1] - a.p[c][1], off = x * rx + z * rz, past = (x * rz - z * rx) / a.step, tip = c === (past < 0 ? 0 : a.p.length - 1);
+        if (tip ? Math.abs(off) > reach || Math.abs(past) > 1 : off2(i, c) > reach * reach) return null;
+        const most = tip ? 1 : 0.5, f = c + Math.min(most, Math.max(-most, past)), k = Math.min(a.p.length - 2, Math.max(0, Math.floor(f))), g = f - k;
+        const l = a.lean[off > 0 ? 1 : 0];
+        return a.up[k] * (1 - g) + a.up[k + 1] * g + (l[k] * (1 - g) + l[k + 1] * g) * off;
+      };
+      for (const e of [-1, 1]) {
+        let i = m.i, more = 0, any = false;
+        c = m.k;
+        for (; i >= 0 && i < n; i += e) { const y = high(i); if (y === null) break; more = y - b.up[i]; any = true; if (i !== m.i || e > 0) { sum[i] += more * 50; all[i] += 50; } }
+        if (!any) continue;
+        const far = Math.min(40, Math.max(8, Math.abs(more) / RAMP));
+        for (let c = 1; i >= 0 && i < n && c * b.step < far; i += e, c++) { const f = ease((c * b.step) / far); sum[i] += more * f; all[i] += f; }
+      }
+    }
+    for (let i = 0; i < n; i++) if (all[i]) b.up[i] += sum[i] / Math.max(1, all[i]);
+  }
+  // Two that are as broad as each other give way to neither, and one of them may have been brought to a third since: where they meet, they meet half-way. (Two that forked lay a metre apart, with a heap between them. With more than that between two, one runs above the other along a wall.)
+  for (let round = 0; round < 2; round++) for (const [w, b] of laid.entries()) if (drives(b)) for (const m of meets[w]) {
+    const a = laid[m.a], more = a.up[m.k] - b.up[m.i];
+    if (m.a < w || Math.abs(more) < 0.05 || Math.abs(more) > 1.5 || might(b.q) < a.q.half - 0.8 || might(a.q) < b.q.half - 0.8) continue;
+    const far = Math.min(40, Math.max(8, Math.abs(more) / 2 / RAMP));
+    for (const [q, at, by] of [[a, m.k, -more / 2], [b, m.i, more / 2]] as const) for (let i = Math.max(0, Math.ceil(at - far / q.step)); i < q.up.length && (i - at) * q.step < far; i++) q.up[i] += by * ease((Math.abs(i - at) * q.step) / far);
+  }
 }
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = [], squares: ArrayLike<number>[][] = [], say: ReturnType<typeof yields> = yields(ways, land)): Uint8Array {
-  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
+function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>): Uint8Array<ArrayBuffer> {
+  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
   /** How far a town's pavement goes on level beyond the usual three metres: to the walls, where they stand no more than ten back on ground about as high. */
@@ -50,38 +144,46 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
   const mark = new Uint8Array(squares.length ? n * n : 0);
   for (const r of squares) fill(r, half, n, (j, a, b) => { if (j > 0 && j < n - 1) mark.fill(1, j * n + Math.max(1, a), j * n + Math.min(n - 2, b) + 1); });
   const across = (q: Way): boolean => { let c = 0; for (let k = 0; k < 9; k++) { const [x, z] = q.line.at((q.line.length * (k + 0.5)) / 9), i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); if (i >= 0 && j >= 0 && i < n && j < n && mark[j * n + i]) c++; } return c > 4; };
+  const laid: Laid[] = [];
   for (const q of ways) {
     if (squares.length && !CARRIAGE.has(q.cls) && across(q)) continue; // (it is part of the square, and lies as that does)
-    const street = CARRIAGE.has(q.cls), L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
       const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
       p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);
     }
     // smoothed along it; its ends stay where the next street begins
     const k = Math.min(m - 1, Math.ceil(wide * 2.6)), at = (i: number) => (i < 0 ? 2 * y[0] - y[-i] : i >= m ? 2 * y[m - 1] - y[2 * (m - 1) - i] : y[i]), up = y.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) { const g = Math.exp((-d * d) / (1.125 * wide * wide)); a += at(i + d) * g; b += g; } return a / b; });
+    laid.push({ q, step: L / (m - 1), p, r, up, lean: [new Float32Array(m), new Float32Array(m)] });
+  }
+  crossings(laid);
+  for (const { q, p, r, up, lean } of laid) {
+    const street = CARRIAGE.has(q.cls), m = p.length, reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), out = q.half + MOUTH;
     const wider = [-1, 1].map((e) => { if (!q.kerbed || !q.town || !roof.length) return null; const w = p.map(([x, z], i) => broad(x, z, r[i][0] * e, r[i][1] * e, up[i], reach)); return w.map((_, i) => { let a = 0, b = 0; for (let d = -3; d <= 3; d++) if (w[i + d]) { a += w[i + d]; b++; } return a / b; }); });
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
       if (l2 < 1e-6) continue;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
-      const [rx, rz] = r[i], near_ = q.half + 1.2, [left, right] = wider, f2 = far * far, u0 = up[i], u1 = up[i + 1], l0 = left ? left[i] : 0, l1 = left ? left[i + 1] : 0, r0 = right ? right[i] : 0, r1 = right ? right[i + 1] : 0;
+      const past = (i === 0 ? 1 : 0) + (i === m - 2 ? 2 : 0), [rx, rz] = r[i], near_ = q.half + 1.2, [left, right] = wider, f2 = far * far, u0 = up[i], u1 = up[i + 1], l0 = left ? left[i] : 0, l1 = left ? left[i + 1] : 0, r0 = right ? right[i] : 0, r1 = right ? right[i + 1] : 0;
       for (let j = j0; j <= j1; j++) {
         const z = (j + 0.5) * cell - half - az, zz = z * dz;
         for (let c = i0, o = j * n + i0; c <= i1; c++, o++) {
           const x = (c + 0.5) * cell - half - ax, f = (x * dx + zz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
           if (d2 >= f2 || (!street && kept[o])) continue;
-          const over = ox * rx + oz * rz > 0, ends = over ? (right ? r0 * (1 - g) + r1 * g : reach) : left ? l0 * (1 - g) + l1 * g : reach, d = Math.sqrt(d2), t_ = (ends + soft - d) / soft;
+          const side = ox * rx + oz * rz, over = side > 0, ends = over ? (right ? r0 * (1 - g) + r1 * g : reach) : left ? l0 * (1 - g) + l1 * g : reach, d = Math.sqrt(d2), t_ = (ends + soft - d) / soft;
           if (t_ <= 0) continue;
           const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, own = say(o, strong);
           if (own < 0.001) continue;
-          const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own;
-          sum[o] += (u0 * (1 - g) + u1 * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
+          const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own, l = lean[over ? 1 : 0], v = (f < 0 && past & 1) || (f > 1 && past & 2) ? f : g, y = u0 * (1 - v) + u1 * v + (l[i] * (1 - g) + l[i + 1] * g) * Math.min(out, Math.max(-out, side));
+          // (what gives way to a broader street is reckoned by itself, and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
+          if (own > 0.999) { sum[o] += y * w; all[o] += w; } else { less[o] += y * w; few[o] += w; if (own > told[o]) told[o] = own; }
+          if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
         }
       }
     }
   }
-  for (let o = 0; o < n * n; o++) if (all[o] > 0) {
-    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+  for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
+    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
     h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
   }
   if (!houses.length) return new Uint8Array(0);
@@ -111,6 +213,18 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
     }
   }
   return mark;
+}
+
+/** All that hangs on, fit to be sent to another worker (helper.ts), for the kerbs are drawn meanwhile. `ways`: first the `low` carriageways, then who goes on foot; `lands`: the near square and the one round it. */
+export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][] }
+/** ... and what comes back: the near square's heights, and the cells in which a square was laid. */
+export interface Level extends Sway { h: Float32Array<ArrayBuffer>; laid: Uint8Array<ArrayBuffer> }
+export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][]): LevelAsk =>
+  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town })), low: low.length, lands: lands.slice(0, 2), houses, squares });
+export async function levelOf({ ways, low, lands, houses, squares }: LevelAsk): Promise<Level> {
+  // (done by the maker itself, it is not to alter the ground before that is asked for)
+  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s));
+  return { ...s, h: near.h, laid };
 }
 
 /** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.

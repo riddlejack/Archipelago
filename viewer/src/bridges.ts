@@ -18,6 +18,7 @@ import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
 import { boulders, crusted, faced, hewn, oldBrick, onFace } from './oldstone';
+import { tileSheet, tiled } from './tiles';
 import { LINE, STRIPS, writing } from './writing';
 import { indoors, lampLight } from './lamplight';
 import { dice } from './pick';
@@ -110,7 +111,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23, LIT = 24;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23, LIT = 24, FAIENCE = 25;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, BAR = 4, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -133,6 +134,8 @@ export class Bridges {
   private readonly lots: { mesh: THREE.Mesh; thick: Float32Array; box: THREE.Box3; hidden?: boolean }[] = [];
   /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
   readonly parts: THREE.Mesh[] = [];
+  /** the bars that lie level, of railings and fences: both ends of each, one after another */
+  readonly bars: number[] = [];
 
   /** what polished steel mirrors, if the place has any */
   shine: Shine | null = null;
@@ -156,7 +159,7 @@ export class Bridges {
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
     this.shine = polished(new Float32Array(pos), s8);
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine, writing(s8.some((t, i) => t === INLAY && z8[i] < 100)));
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine, writing(s8.some((t, i) => t === INLAY && z8[i] < 100)), tileSheet(s8.includes(FAIENCE)));
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -215,6 +218,8 @@ export class Bridges {
         const o = (first + j) * 12;
         a.set(M.subarray(o, o + 4), j * 4); b.set(M.subarray(o + 4, o + 8), j * 4); c.set(M.subarray(o + 8, o + 12), j * 4);
         thick[j] = k === 2 ? 9 : Math.max(M[o + 3], M[o + 7]);
+        const long = Math.hypot(M[o + 4] - M[o], M[o + 6] - M[o + 2]);
+        if (thick[j] < 0.2 && long > 0.6 && long < 12 && Math.abs(M[o + 5] - M[o + 1]) < long * 0.6) this.bars.push(M[o], M[o + 1], M[o + 2], M[o + 4], M[o + 5], M[o + 6]);
       }
       const g = new THREE.InstancedBufferGeometry(), s = shapes[k];
       for (const q of ['position', 'normal']) g.setAttribute(q, s.attributes[q]);
@@ -325,7 +330,7 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), paint.mul(vec3(0.60, 0.56, 0.53)).add(vec3(0.004, 0.003, 0.002)), dirt.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture | null, tiles: THREE.DataArrayTexture | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE'), pS = property('float', 'gS'), table = fronts.length ? frontTable(fronts) : null;
@@ -907,7 +912,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const tall = k.mul(2).toVar(), c = arc.toVar(), w = px.div(tall).toVar(), out = dFdx(c).mul(dFdx(along)).add(dFdy(c).mul(dFdy(along))).toVar(); // the band's height is one
         const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), far = s.div(0.84 * LINE).toVar(), up = c.sub(0.08).div(0.84).clamp(0.01, 0.99).toVar(), strip = mod(floor(far), STRIPS).toVar(); // (read from right to left, so the next strip lies to the left)
         const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
-        const cut = texture(letters, vec2(far, up.add(strip).div(STRIPS))).grad(vec2(dFdx(far), dFdx(up).div(STRIPS)), vec2(dFdy(far), dFdy(up).div(STRIPS))).r.sub(mix(float(0.5), float(0.42), smoothstep(0.006, 0.03, w))).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
+        const cut = letters ? texture(letters, vec2(far, up.add(strip).div(STRIPS))).grad(vec2(dFdx(far), dFdx(up).div(STRIPS)), vec2(dFdy(far), dFdy(up).div(STRIPS))).r.sub(mix(float(0.5), float(0.42), smoothstep(0.006, 0.03, w))).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1) : float(0); // (nearer than the picture is fine its edges stay sharp)
         on.assign(max(frame, cut.mul(mix(float(1), float(2.1), smoothstep(0.008, 0.045, w))).min(1).mul(oneMinus(smoothstep(0.03, 0.09, w).mul(0.65))).add(smoothstep(0.03, 0.09, w).mul(0.30)).mul(body))); // (from afar, where strokes run together, an even grey)
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
@@ -998,9 +1003,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     }).Else(() => { // painted, and smooth to look at
       col.assign(weathered(tone, p, u, float(0.7))); rough.assign(0.5);
     });
+    // glazed tiles in brick (tiles.ts), only where a place has some
+    if (tiles) If(stuff.equal(FAIENCE), () => tiled(tiles, { s: select(abs(arc).lessThan(1e-4), dot(p, T), arc), y: above, px, tone, size, run, cloud }, { col, tilt, ao, rough }));
 
     // what stands in water: black and wet as far as the tide comes, thin dark weed and barnacles above that, then a pale line of salt and silt
-    If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)).and(stuff.notEqual(INLAY)), () => {
+    If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)).and(stuff.notEqual(INLAY)).and(stuff.notEqual(FAIENCE)), () => {
       const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), wav = slow.mul(0.7).add(blot.sub(0.5).mul(0.25)).add(patch.mul(0.18)), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar(); // (a line drawn by the water: with fingers in it, it was a row of grass)
       const band = min(top.mul(0.24), 0.85).toVar(), wet = smoothstep(top.sub(band.mul(0.75)), top.sub(band.mul(1.5)), h).toVar(), damp = smoothstep(top.add(0.14), top.sub(0.10), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, damp)));
       // it covers half the stones there, holds best along the joints, and thins out upwards

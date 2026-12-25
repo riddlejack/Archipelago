@@ -4,6 +4,7 @@ for boats right under it. No survey from space is fine enough to see that, and t
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -12,6 +13,9 @@ from . import nd as ndimage
 from . import barges, facades, surface, water
 
 TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
+LONG = (7, 900)  # metres of a pier that is built of planks
+NARROW = (7.0, 14.0)  # and how broad one may be, on piles and afloat
+PIER, RAFT = 6.5, .6  # the highest a pier stands over the water, and how high a landing stage floats
 PIECE = 24.0
 RULE = (4.0, 10)  # metres from point to point along a shore, and how many of those have to lie on one line for a wall
 WALLED = {"s_asia", "se_asia", "tropics", "caribbean", "latin", "china", "arid"}  # elsewhere a town may as well end in rock, sand or boathouses
@@ -24,9 +28,129 @@ def _town(w, g) -> np.ndarray:
     return ndimage.uniform_filter(a, int(120 / g.cell) | 1)
 
 
+def _tag(f, k: str) -> str:
+    return str(dict(f.props.get("source_tags") or []).get(k) or "")
+
+
+def _spine(q, wide: float) -> list[tuple]:
+    """The lines down the middle of a narrow outline and half its breadth along each: one for a plain pier, one for each arm of a marina's comb, and a short broad one for the head a pier ends in."""
+    box = q.minimum_rotated_rectangle
+    if q.area > .85 * box.area:
+        c = shapely.get_coordinates(box)[:4]
+        a, b = (c[1] - c[0], c[2] - c[1])
+        c = c if np.hypot(*a) >= np.hypot(*b) else np.roll(c, -1, 0)
+        return [(shapely.LineString([(c[0] + c[3]) / 2, (c[1] + c[2]) / 2]), .5 * float(min(np.hypot(*a), np.hypot(*b))))]
+    rim = q.boundary.segmentize(max(wide / 3, .4))
+    edges = shapely.voronoi_polygons(shapely.MultiPoint(shapely.get_coordinates(rim)), only_edges=True)
+    edges = np.array([e for e in getattr(edges, "geoms", [edges]) for e in ([shapely.LineString(p) for p in zip(e.coords[:-1], e.coords[1:])])], object)
+    shapely.prepare(q)
+    edges = edges[shapely.contains_properly(q, edges)] if len(edges) else edges
+    edges = [e for e in edges if min(shapely.Point(p).distance(rim) for p in e.coords) > .27 * wide]
+    if not edges:
+        return []
+    out = []
+    lines = shapely.line_merge(shapely.union_all(edges))
+    lines = [ln.simplify(.35) for ln in getattr(lines, "geoms", [lines]) if ln.length > 1.2 * wide]
+    for ln in lines:
+        half = float(np.median(shapely.distance(shapely.line_interpolate_point(ln, np.linspace(0, ln.length, 15)), rim)))
+        c = shapely.get_coordinates(ln)
+        for k, n in ((0, 1), (-1, -2)):  # the middle line stops half a breadth before the end, or where an arm leaves
+            t = (c[k] - c[n]) / max(np.hypot(*(c[k] - c[n])), 1e-6)
+            r = float(shapely.Point(c[k]).distance(rim))
+            if r > 1.7 * half:
+                out.append((shapely.LineString([c[k] - t * r, c[k] + t * r]), r))
+            else:
+                c[k] = c[k] + t * half
+        out.append((shapely.LineString(c), half))
+    return out
+
+
+def _planked(w, planks, water_) -> None:
+    """The path that the map has along a pier of planks is those planks: drawn as a path of its own it lies on the bottom under them."""
+    out = []
+    for f in w.data["near"].get("segment", []):
+        on = f.geom.intersection(planks).intersection(water_) if f.geom.geom_type == "LineString" and f.props.get("subtype") == "road" and not surface.raised(f) and f.geom.intersects(planks) else None
+        if on is None or on.length < 4 or on.length < 7 and on.length < .8 * f.geom.length:  # (one that only goes by)
+            out.append(f)
+            continue
+        rest = f.geom.difference(on.buffer(.05))
+        out += [replace(f, geom=q) for q in getattr(rest, "geoms", [rest]) if q.geom_type == "LineString" and q.length > 1]
+    w.data["near"]["segment"] = out
+
+
+def _piers(w, water_, still) -> tuple[list, list, list, int]:
+    """What the map draws as an area for people to walk on over the water, and a street that runs out there with nothing under it: what stands, what floats, what is built of planks, and how
+    many of the first two there are.
+    A pier that is only a line is built plank by plank, in harbour.py, and a narrow one is given to it as the line down its middle: two walls with nothing between them made a poor one. Through a
+    river a way without a bridge is a ford, and one that goes on for long runs over the sands at low tide."""
+    if not water_:
+        return [], [], [], 0
+    seen, stands, floats, lines, planks, more, gone = set(), [], [], [], [], [], set()
+    wet = shapely.STRtree(water_)
+    for r in ("near", "mid"):
+        for f in w.data[r].get("infrastructure", []):
+            c, k = f.props.get("class"), f.props.get("id") or id(f)
+            if k in seen or not (c in ("pier", "quay") or _tag(f, "man_made") == "pier" or c == "platform" and _tag(f, "floating") == "yes"):  # (one where a ferry lands is a ferry terminal to the map: the Statue of Liberty's lay under water)
+                continue
+            seen.add(k)
+            if f.geom.geom_type in ("LineString", "MultiLineString"):
+                lines.append(f.geom.buffer(4))
+                if r == "near" and c == "pier" and f.geom.geom_type == "LineString" and LONG[0] < f.geom.length < LONG[1] and len(wet.query(f.geom, "intersects")):
+                    planks.append(f.geom.buffer(2.5, cap_style="flat"))
+            elif f.geom.area > 12 and f.geom.geom_type in ("Polygon", "MultiPolygon") and len(wet.query(f.geom, "intersects")):
+                q, floating = shapely.make_valid(f.geom), _tag(f, "floating") == "yes"
+                wide = 2 * q.area / q.length
+                if c != "quay" and wide < (NARROW[1] if floating else NARROW[0]) and max(q.intersection(water_[i]).area for i in wet.query(q, "intersects")) > .5 * q.area:
+                    if r == "near":
+                        for n, (ln, half) in enumerate(s for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" for s in _spine(p, 2 * p.area / p.length)):
+                            more.append(replace(f, geom=ln, props={**f.props, "id": f"{k}/{n}", "class": "pier", "half": half}))
+                        gone.add(id(f))
+                        planks.append(q.buffer(.5))
+                    lines.append(q.buffer(4))  # (farther off it would be thinner than the ground's own squares)
+                    continue
+                (floats if floating else stands).append(q)
+    n = len(stands) + len(floats)
+    under = shapely.union_all(stands + floats + lines) if n or lines else None
+    for f in w.data["near"].get("segment", []):
+        flags = {v for q in (f.props.get("road_flags") or []) for v in q.get("values") or []}
+        if f.geom.geom_type != "LineString" or f.props.get("subtype") != "road" or flags & {"is_bridge", "is_tunnel", "is_covered"} or f.props.get("class") == "track":
+            continue
+        for k in wet.query(f.geom, "intersects"):
+            if not still[k]:
+                continue
+            over = f.geom.intersection(water_[k])
+            over = over if under is None else over.difference(under)
+            for i, q in enumerate(getattr(over, "geoms", [over])):
+                if q.geom_type != "LineString" or not 9 < q.length < 400:
+                    continue
+                half = max(1.0, surface.width_of(f) / 2)
+                if half < 2.2:
+                    more.append(replace(f, geom=q, props={"id": f"{f.props.get('id')}/{k}/{i}", "class": "pier", "source_tags": [], "half": half}))
+                    planks.append(q.buffer(half + .5, cap_style="flat"))
+                else:
+                    stands.append(q.buffer(half + .4, cap_style="flat"))
+                    n += 1
+    ends = shapely.union_all([f.geom for f in more]).buffer(8) if more else None  # and the gangway down to a landing stage, that the map calls a bridge
+    for f in w.data["near"].get("segment", []) if more else []:
+        flags = {v for q in (f.props.get("road_flags") or []) for v in q.get("values") or []}
+        if f.geom.geom_type != "LineString" or "is_bridge" not in flags or f.props.get("class") not in ("footway", "path", "pedestrian", "steps", "cycleway") or not 4 < f.geom.length < 90:
+            continue
+        a, b = (shapely.Point(f.geom.coords[k]) for k in (0, -1))
+        if a.within(ends) != b.within(ends):
+            ln = f.geom if b.within(ends) else f.geom.reverse()
+            more.append(replace(f, geom=ln, props={"id": f"{f.props.get('id')}/gangway", "class": "pier", "source_tags": [], "half": max(1.0, min(surface.width_of(f) / 2, 1.8)), "gangway": True}))
+            gone.add(id(f))
+    if more:
+        w.data["near"]["segment"] = [f for f in w.data["near"].get("segment", []) if id(f) not in gone]
+        w.data["near"]["infrastructure"] = [f for f in w.data["near"].get("infrastructure", []) if id(f) not in gone] + more
+    if planks:
+        _planked(w, shapely.union_all(planks), shapely.union_all(water_))
+    return stands, floats, planks, n
+
+
 def stand(w) -> None:
     """A big house whose mapped outline runs out over the water stands on made ground there, with the quay round it, and not in the water up to
-    its sills. Huts and boathouses do stand over it, on their own legs."""
+    its sills. Huts and boathouses do stand over it, on their own legs. So do people on a pier, who would otherwise walk on the harbour's floor."""
     waters = {r: [f for f in w.data[r].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2000 and f.props.get("subtype") != "human_made"] for r in ("near", "mid")}
     for r in waters:  # what is long, narrow and in the river is a barge, whatever the map calls it
         for f in w.data[r].get("building", []):
@@ -35,11 +159,15 @@ def stand(w) -> None:
                     f.props.update({"class": "houseboat", "afloat": True, "venue": barges.told({**f.props, "name": f.name})})
     houses = {f.props.get("id") or id(f): f.geom for r in ("near", "mid") for f in w.data[r].get("building", [])
               if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area >= 150 and f.props.get("class") not in ("boathouse", "houseboat", "hut", "cabin", "static_caravan", "bridge_structure")}
-    if not houses:
+    each = list({id(f.geom): f for r in waters for f in waters[r]}.values())
+    lakes = [shapely.make_valid(f.geom) for f in each]
+    stands, floats, planks, many = _piers(w, lakes, [f.props.get("subtype") not in water.RUNS for f in each])
+    w.data["piers_out"], w.data["pontoons"] = stands + floats + planks, floats
+    if not houses and not many:
         return
     houses = np.array(list(houses.values()), object)
     tree, wet, sea = shapely.STRtree(houses), np.zeros(len(houses)), -w.origin_elevation
-    for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
+    for q in lakes if len(houses) else []:
         shapely.prepare(q)
         for k in tree.query(q, "dwithin", 25):
             wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(surface.cut(q, *houses[k].bounds))).area / houses[k].area)
@@ -48,14 +176,18 @@ def stand(w) -> None:
                 y = np.percentile(w.height(x, z), 25)
                 wet[k] = 1. if sea - 3 < y < sea + .8 else wet[k]
     decks = [q.buffer(2.4, join_style="mitre") for q in houses[wet > .03]]
-    if not decks:
+    if not decks and not many:
         return
-    deck = shapely.unary_union(decks)
+    deck, pier, raft = shapely.unary_union(decks), shapely.unary_union(stands), shapely.unary_union(floats)
+    salt = [(f.geom, 1) for r in waters for f in waters[r] if f.props.get("subtype") == "ocean" or f.props.get("class") in water.SEA]
     sheet = w.data.get("sheet")
     for g, h, r in [(w.grids[0], w.ground[0], "near"), (w.grids[1], w.ground[1], "mid")] + ([(sheet["grid"], sheet["ground"], "mid")] if sheet else []):
-        lab, n = ndimage.label(surface.rasterize([(deck, 1)], g, all_touched=True) > 0) if g.cell > 4 else ndimage.label(surface.rasterize([(deck, 1)], g) > 0)
+        on = lambda q, touched=False: surface.rasterize([(q, 1)], g, all_touched=touched) > 0 if not q.is_empty else np.zeros((g.n, g.n), bool)
+        out, afloat = on(pier), on(raft)
+        lab, n = ndimage.label(on(deck, g.cell > 4) | out | afloat)
         if not n:
             continue
+        sea_ = surface.rasterize(salt, g) > 0 if salt else np.zeros_like(out)
         if g is w.grids[0]:
             w.data["decked"] = lab > 0  # the walls round it are found with the town's others (embank.py)
         water_ = surface.rasterize([(f.geom, 1) for f in waters[r]], g) > 0
@@ -66,14 +198,22 @@ def stand(w) -> None:
             ring = ndimage.binary_dilation(m, iterations=q) & ~m & ~water_[box] & (lab[box] == 0)
             low = float(np.percentile(h[box][water_[box]], 20)) if water_[box].any() else -1e9
             lie = float(np.percentile(h[box][ring], 60)) if ring.sum() > 4 else low + TOP + 1
+            if (over := out[box] & m).any() or (afloat[box] & m).any():  # a pier is no hill: as high as the street it begins at, but not as the cliff behind
+                low = sea if sea_[box][m].any() and low < sea + TOP else low
+                lie = min(lie, low + PIER) if over.any() else low + TOP
             up = sea + TOP if ring.sum() > 4 and float(np.percentile(h[box][ring], 80)) > sea else -1e9  # (a survey with a sea bed in it has no water level; behind a dyke land lies lower)
             h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP, up)), h[box])
+            h[box] = np.where(m & afloat[box] & water_[box], low + RAFT, h[box])
+    deck = shapely.union_all([deck, pier, raft])
     for r in ("near", "mid"):
         for f in waters[r]:
             if f.geom.intersects(deck):
                 f.geom = f.geom.difference(deck)
         w.data[r]["water"] = [f for f in w.data[r].get("water", []) if not f.geom.is_empty]
-    w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
+    if decks:
+        w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
+    if many:
+        w.note("piers", "mapped", "OpenStreetMap", f"{many} that the map draws out over the water; how high they stand is inferred from the street they begin at")
 
 
 def harbour(w, g, sea: bool = True) -> np.ndarray:
@@ -221,8 +361,15 @@ NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAV
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """The floor of a harbour, but for the lawn, the sand or the gravel that somebody has seen there and told of."""
     out = _floor(w, r, k)
-    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")] if r == 0 else []
-    return np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype) if told else out
+    if r:
+        return out
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")]
+    if told:
+        out = np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype)
+    # (nor are flagstones laid over a street that the map says is gravel: it runs on through the yards of a fishing village as it came)
+    grit = [(line.buffer(surface.width_of(f) / 2), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") in surface.CARRIAGE | {"track", "footway", "path", "cycleway"} and not surface.raised(f)
+            and {q.get("value") for q in f.props.get("road_surface") or [] if not q.get("guessed")} & {"gravel", "unpaved"} for line, laid in surface._surfaces(f) if laid == surface.GRAVEL]
+    return np.where((surface.rasterize(grit, w.data["fine"]) > 0) & (k == surface.GRAVEL), k, out).astype(k.dtype) if grit else out
 
 
 def _floor(w, r: int, k: np.ndarray) -> np.ndarray:

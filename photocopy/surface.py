@@ -293,6 +293,14 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
                 off = shapely.distance(s.geom, shapely.points([q.interpolate(d).coords[0][:2] for q in getattr(along, "geoms", [along]) if q.length > 1 for d in np.arange(.5, q.length, 3)]))
                 p["tracks"], wide = True, max(wide, 2 * float(np.quantile(off, .9)) + 2.8) if len(off) else wide
         p["fits"] = round(float(wide), 2)
+    ends = {}  # a road that parts round an island and meets again has half its lanes on either side: at its whole width each, both lay under the pavements (the way up to Tower Bridge)
+    for s in roads:
+        if one_way(s) and not raised(s) and s.geom.geom_type == "LineString" and s.geom.length < 120:
+            ends.setdefault((s.props["class"], *sorted((round(x), round(z)) for x, z in (s.geom.coords[0][:2], s.geom.coords[-1][:2]))), []).append(s)
+    for pair in ends.values():
+        if len(pair) == 2:
+            for s in pair:
+                s.props["fits"] = min(s.props["fits"], max(5.5, round(.6 * s.props["fits"], 2)))
 
 
 def one_way(seg) -> int:
@@ -434,20 +442,22 @@ def to_the_foot(k: np.ndarray, sand: np.ndarray, face: np.ndarray, high: np.ndar
     return np.where(between, SAND, k).astype(k.dtype)
 
 
-def undyed(sat: np.ndarray, wet: np.ndarray, cell: float, reach: float = 60) -> np.ndarray:
+def undyed(sat: np.ndarray, wet: np.ndarray, cell: float, reach: float = 60, taken: np.ndarray | None = None) -> np.ndarray:
     """The satellite's colours without the sea on dry land. Its squares are wide, its tide was another one, and shallow water over sand is turquoise: along a
-    shore that lies on rocks which are dry here. No rock and no plant is bluer than it is red, so there the land's nearest own colour is laid."""
+    shore that lies on rocks which are dry here. No rock and no plant is bluer than it is red, so there the land's nearest own colour is laid. So it is where the map of land cover, made from the same pictures, has `taken` the ground for water: Kilkee's grass bank over the cliff was the dark of the sea."""
     if not wet.any():
         return sat
     near = ~wet & (ndimage.distance_transform_edt(~wet) * cell < reach)
     off = near & (sat[..., 2] > 1.02 * sat[..., 0]) & (sat[..., 1] > 1.05 * sat[..., 0]) & (np.ptp(sat, axis=-1) > .06 * sat.mean(-1))
+    if taken is not None:
+        off |= near & taken
     own = ~wet & ~off & (sat[..., 0] > 1.04 * sat[..., 2])
     if not off.any() or own.sum() < 40:
         return sat
     far, at = ndimage.distance_transform_edt(~own, return_indices=True)
     soft = np.stack([ndimage.gaussian_filter(np.where(own, sat[..., b], 0), 12 / cell) / np.maximum(ndimage.gaussian_filter(own.astype(np.float32), 12 / cell), 1e-3) for b in range(3)], -1)
     laid = np.where((ndimage.gaussian_filter(own.astype(np.float32), 12 / cell) > .05)[..., None], soft, sat[tuple(at)])
-    laid = laid * np.clip(sat.mean(-1) / np.maximum(laid.mean(-1), 1e-3), .7, 1.15)[..., None]
+    laid = laid * np.where(False if taken is None else taken, 1, np.clip(sat.mean(-1) / np.maximum(laid.mean(-1), 1e-3), .7, 1.15))[..., None]
     much = np.clip(ndimage.gaussian_filter(off.astype(np.float32), 3 / cell) * 1.6, 0, 1) * ~wet
     return (sat + (laid - sat) * much[..., None]).astype(np.float32)
 
@@ -645,6 +655,15 @@ def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
         return wc
     near = ndimage.distance_transform_edt(~land, return_distances=False, return_indices=True)
     return np.where(land | wet, wc, wc[tuple(near)])
+
+
+def unseen(k: np.ndarray, taken: np.ndarray, cell: float, reach: float = 45) -> np.ndarray:
+    """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock."""
+    lost, known = taken & (k == SOIL), ~taken & np.isin(k, (GRASS, SCRUB, ROCK))
+    if not lost.any() or not known.any():
+        return k
+    far, at = ndimage.distance_transform_edt(~known, return_indices=True)
+    return np.where(lost & (far * cell < reach), k[tuple(at)], k).astype(k.dtype)
 
 
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None, cc: str | None = None) -> np.ndarray:

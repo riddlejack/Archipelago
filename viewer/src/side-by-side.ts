@@ -38,8 +38,9 @@ const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first ti
 const SLICE = 26, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
-/** on the move: milliseconds of a frame that make new things ready, and shaders in it that the card has not drawn with before */
-const MOVING = 5, NEW = 2;
+/** on the move: milliseconds of a frame that make new things ready (or that share of the frame, up to so many, where frames are long: five in each were one square of houses to a
+ *  frame, and at eight frames a second whoever rode through Dumbo saw their water tanks hang in the sky), and shaders in it that the card has not drawn with before */
+const MOVING = 5, SHARE = 0.25, MOST = 45, NEW = 2;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -134,7 +135,7 @@ export class SideBySide {
         mine.room--;
       }
       if (p) mine.used.add(p);
-      if (p && wanted.for.size && o.scene === scene) wanted.for.delete(o.object);
+      if (p && wanted.for.size && o.scene === scene && (!wanted.in || o.context?.renderTarget === wanted.in)) wanted.for.delete(o.object);
       draw.call(this, o, info);
     };
   }
@@ -194,7 +195,7 @@ export class SideBySide {
       if (mine.mode === 'moving' && of === scene) {
         keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
         if (O.getChainMap(id).get(keys) === undefined) {
-          if (mine.making > MOVING || mine.behind(object)) { mine.missed = mine.left = true; mine.waited(object); return; }
+          if (mine.making > mine.spare || mine.behind(object)) { mine.missed = mine.left = true; mine.waited(object); return; }
           const from = performance.now(), before = mine.making;
           direct.call(this, object, material, of, camera, lights, group, clipping, id);
           mine.making = before + performance.now() - from;
@@ -242,9 +243,13 @@ export class SideBySide {
     try { draw(); } finally { this.mode = 'wait'; }
   }
 
+  private spare = MOVING;
+  private before = 0;
   moving(frame: () => void): void {
     this.left = false; this.making = 0; this.fresher = NEW;
     const now = performance.now(), { first, any } = this.lacking;
+    this.spare = Math.min(MOST, Math.max(MOVING, (now - this.before) * SHARE));
+    this.before = now;
     if (!first) this.since.first = now;
     if (!any) this.since.any = now;
     this.lacks = { first: first && now - this.since.first < PATIENCE, any: any && now - this.since.any < 2 * PATIENCE };

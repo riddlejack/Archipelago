@@ -964,3 +964,40 @@ def test_walls_that_say_nothing_change_nothing():
     b.rail = True
     refuges.tell(w, b)
     assert "material" not in b.tags
+
+
+def test_the_ways_round_tower_bridges_towers_lie_on_their_piers():
+    """They had a beam and a railing of their own two metres down inside the stone, and a first view stood on one, its eye in the flags."""
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    t = np.linspace(0, np.pi, 14)
+    round_, by = bridge(L=26.0, half=1.5), bridge(L=26.0, half=1.5)
+    p = b.at(125.0)
+    d, n = b.at(126.0) - p, b.at(125.0, 1.0) - p
+    round_.s = np.linspace(0, 26, len(t))
+    round_.c = np.array([p + d * 11.2 * np.cos(a) + n * (10.6 + 7 * np.sin(a)) for a in t])
+    round_.n, round_.half, round_.y, round_.low = np.tile(n, (len(t), 1)), np.full(len(t), 1.5), np.full(len(t), 4.6), np.full(len(t), -3.0)
+    by.c = by.c + 400 * n
+    for q in (b, round_, by):
+        q.outline = bridges._band(q)
+    round_.road = by.road = None
+    was = by.y.copy()
+    bridges._on_the_piers([b, round_, by])
+    top = bridges.pier_tops(b)[0][1]
+    assert top < float(b.deck(125.0)) - .3 and np.allclose(round_.y, top, atol=.02), "as high as the flagstones, a step under the road"
+    assert shapely.Polygon(bridges._piers(b)[0]).buffer(1.6).contains(round_.outline) and len(round_.s) == len(round_.c) == len(round_.low)
+    assert (by.y == was).all() and "build" not in by.more, "any other path stays where it was"
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats.MAKE[round_.more["build"]](M, round_, "britain", np.random.default_rng(1))
+    assert not M.T and not M.members, "and nothing carries it but the pier"
+
+
+def test_from_far_off_a_work_keeps_its_walls_and_loses_its_beads():
+    M = kit.Kit()
+    M.face([(0, 0, 0), (9, 0, 0), (9, 9, 0), (0, 9, 0)], (0, 0, 1), BLANK)
+    M.face([(0, 0, 1), (.2, 0, 1), (.2, .2, 1), (0, .2, 1)], (0, 0, 1), BLANK)
+    M.face([(20, 0, 0), (29, 0, 0), (29, 9, 0), (20, 9, 0)], (0, 0, 1), BLANK)
+    M.bar((0, 0, 0), (8, 0, 0), .3)
+    M.bar((0, 0, 0), (.4, 0, 0), .3)
+    kit.lighter(M, 1)
+    assert len(M.P) == len(M.S) == len(M.C) == 8 and len(M.members) == 1
+    assert sorted(np.asarray(M.P)[np.asarray(M.T)][:, :, 0].max(1).tolist()) == [9, 9, 29, 29]

@@ -191,7 +191,7 @@ FAMILIES = {f.name: f for f in (
     F("tin roof house", "#f1efe8 #e9e2cc #cfe0e6 #8fc3cf #a9cfae #efd584 #e6b9bf #d9d5ca #c9a988", skin=STUCCO, trim="#f1efe8 #d8d4c8", sash="#6a4a36 #4f7a88 #d8d6ce #8d9194", accent="#4f7a88 #6a4a36 #4a7a58",
       fh=2.8, gh=2.9, bay=2.9, ww=1.2, wh=1.25, sill=.9, panes=(2, 2), surround=FRAME, reveal=.12, shutters=.25, cornice=(0, 0), pitched=1, pitch=.32, kind="hipped", eaves=.45, ac=.15, roof="#5b8198 #5d8a72 #94493c #a4a8ab #8f8a83 #7a5a48", roof_skin=SEAM),
     F("australian weatherboard", "#e9e6dd #d7dcd8 #c9d2d0 #e5dcc9 #b8c2ae #f0ece3 #a9b6bd", skin=CLAPBOARD, sash="#f2f0ea", fh=3.0, gh=3.1, bay=3.0, ww=1.0, wh=1.6, sill=.75, surround=FRAME, reveal=.07, cornice=(0, 0), pitched=1, pitch=.45, kind="hipped", eaves=.5, chimney=.6, roof="#8f9496 #6b7f78 #7a3f34 #a7a9a8", roof_skin=SEAM),
-    F("terrace lace", "#d8cbb2 #b9c0b6 #c9a988 #a4553d #e6dcc4 #9aa8ac", skin=STUCCO, trim="#efeadd", sash="#efeae0", accent="#1f2f28 #22303f #3a1c18", fh=3.4, gh=3.5, bay=2.3, ww=1.05, wh=2.05, sill=.3, arch=1, surround=FRAME, reveal=.15, cornice=(.35, .8), balcony=RUNNING, balconies=.85, chimney=.8, roof="#8f9496 #6b7f78", roof_skin=SEAM),
+    F("terrace lace", "#d8cbb2 #b9c0b6 #c9a988 #94685a #e6dcc4 #9aa8ac #cfc8ba", skin=STUCCO, trim="#efeadd", sash="#efeae0", accent="#1f2f28 #22303f #3a1c18", fh=3.4, gh=3.5, bay=2.3, ww=1.05, wh=2.05, sill=.3, arch=1, surround=FRAME, reveal=.15, cornice=(.35, .8), balcony=RUNNING, balconies=.85, chimney=.8, roof="#8f9496 #6b7f78", roof_skin=SEAM),
     # --- everywhere
     F("curtain wall", "#5f7480 #6d7f86 #54656f #7f8c8f #4a5a63 #3f5560 #788a90", skin=CONCRETE, proud=.12, pier=.035, every=(1, 1, 2), trim="#3d4245 #8f9498 #2a2d30", sash="#2f3336 #a4a8ab", wall=CURTAIN, fh=3.9, gh=5.2, bay=1.5, ww=1.44, wh=2.85, sill=.95, panes=(1, 1), surround=NONE, reveal=.03, cornice=(0, 0), roof="#8d8a84 #a8a59e"),
     F("office ribbon", "#a8a195 #b8b1a3 #8f8a83 #8d5c48 #a39c90 #a58f74 #7d6a5c", skin=CONCRETE, trim="#8f8a83 #b9b3a7", sash="#34383b #5a5f62", fh=3.7, gh=4.6, bay=2.9, ww=2.55, wh=1.75, sill=.95, panes=(2, 1), surround=NONE, reveal=.22, cornice=(0, 0), rhythm=(RIBBON,), stain=.4, roof="#8d8a84 #77746e"),
@@ -467,6 +467,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["log cabin"]  # a lodge by a lake and the cabins about it, a ranch: the painted boards are the towns'
     if m == "glass":
         return FAMILIES["curtain wall"]
+    if (c == "office" or s == "commercial" and c is None) and area > 1500 and 13 < height < 36 and m is None and where in OLD_WORLD and p.get("yards"):
+        return FAMILIES["civic"]  # light by yards is older than light by lamps: the ministries and custom houses of London were slabs of glass
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
         return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
     if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED or _tiled(p)):

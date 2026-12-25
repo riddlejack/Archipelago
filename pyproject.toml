@@ -48,13 +48,13 @@ photocopy = "photocopy.__main__:main"
 Source = "https://github.com/riddlejack/Archipelago"
 
 [tool.setuptools]
-packages = ["photocopy", "photocopy.almanac", "photocopy.sources", "photocopy.engines"]
+packages = ["photocopy", "photocopy.almanac", "photocopy.sources", "photocopy.engines", "photocopy.marvels"]
 
 [tool.setuptools.dynamic]
 version = { attr = "photocopy.__version__" }
 
 [tool.setuptools.package-data]
-photocopy = ["web/**", "library/**"]
+photocopy = ["web/**", "library/**", "*.json"]
 "photocopy.engines" = ["godot/*", "unity/**", "unreal/*"]
 "photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
 "photocopy.almanac" = ["*.xz"]

@@ -47,11 +47,11 @@ tree("Norway maple", "Acer platanoides", "oak", 17, 5.8, .32, "#55804a", "#6a594
      stem=c("#a5784e"))
 tree("sugar maple", "Acer saccharum", "oak", 22, 6.0, .38, "#4f7a40", "#6b5444", ("#8d877c", "#443d35"), ("Acer nigrum", "Acer floridanum", "Acer grandidentatum", "Acer leucoderme"),
      leader=.6, uneven=.35, climb=.42, base=.2, wild=.12, crown=[(0, .4), (.12, .78), (.32, 1), (.58, .96), (.8, .72), (.94, .36), (1, .05)], shape="maple", long=.15, opposite=True, hang=.95,
-     stalk=.42, ribs=5, stem=c("#a08a58"), twigs=T(5, .42, .8, bare=.1, clear=0), autumn=("#cf6a22", "#d98a2c", "#bf4a1c"), scan="ridged", fill=.36, back="#8da67e", spray=.8, heads=.15, open=1.05,
+     stalk=.42, ribs=5, stem=c("#a08a58"), twigs=T(5, .42, .8, bare=.1, clear=0), autumn=("#cf6a22", "#d98a2c", "#bf4a1c"), scan="ridged", fill=.36, back="#738f64", spray=.8, heads=.15, open=1.05,
      tufts=60, gather=.35, limbs=6)
 tree("red maple", "Acer rubrum", "oak", 19, 5.2, .30, "#4c7340", "#5e3d38", ("#8b867e", "#3b3631"), ("Acer saccharinum", "Acer freemanii", "Acer pictum*", "Acer mono"),
      leader=.66, uneven=.3, climb=.38, crown=TALL, shape="red maple", long=.145, opposite=True, hang=1.0, stalk=.5, stem=c("#96504e"), ribs=5,
-     twigs=T(5, .42, .8, bare=.12, clear=0, stray=.35), autumn=RED, scan="cypress", fill=.36, back="#94a884", upper=dict(colour="#aca79f", above=.42), spray=.75, heads=.15, open=1.15,
+     twigs=T(5, .42, .8, bare=.12, clear=0, stray=.35), autumn=RED, scan="cypress", fill=.56, shoots=.32, back="#738f60", upper=dict(colour="#8f8a82", above=.42), spray=.75, heads=.15, open=1.15,
      tufts=60, gather=.35, broad=.8)
 tree("Japanese maple", "Acer palmatum", "oak", 6.5, 3.6, .17, "#5a8a3e", "#6f4a3c", ("#857e72", "#4f4a41"), ("Acer japonicum", "Acer amoenum", "Acer sieboldianum", "Acer circinatum"),
      base=.46, leader=.05, uneven=.6, climb=.4, wild=.32, sprays=1500, spray=.48, layer=.65, crown=[(0, .45), (.2, .82), (.45, 1), (.7, .95), (.87, .7), (1, .25)], shape="fingers",
@@ -187,11 +187,11 @@ tree("sacred fig", "Ficus religiosa", "tropical", 20, 8.6, .70, "#55773f", "#8f8
 tree("mango", "Mangifera indica", "tropical", 16, 7.4, .48, "#446434", "#75683f", ("#857e73", "#37312a"), ("Mangifera *", "Litchi *", "Dimocarpus *", "Syzygium *", "Pometia *", "Madhuca *", "Mesua *", "Vateria *", "Anacardium *", "Vitellaria *", "Durio *", "Dipteryx *", "Virola *", "Caryocar *", "Moquilea *", "Dracontomelon *", "Monoon *"),
      base=.14, leader=.25, uneven=.35, climb=.12, crown=DOME, sprays=2700, spray=1.0, shape="~mango", wide=.82, long=.25, open=.85, hang=.9, stalk=.13,
      twigs=T(6, .42, .22, clear=.4, bare=.6, end=6, rosette=.9), gloss=.6, through=.3, ribs=20, fill=.75, tufts=60, gather=.5, scan="camphor", flute=.08, curl=.3)
-tree("royal poinciana", "Delonix regia", "umbrella", 10, 8.2, .36, "#587c3c", "#8a8270", ("#9c9284", "#6a6153"), ("Butea *", "Erythrina *", "Peltophorum *", "Caesalpinia *", "Libidibia *", "Brachystegia *", "Julbernardia *", "Isoberlinia *", "Spathodea *"),
+tree("royal poinciana", "Delonix regia", "umbrella", 10, 8.2, .36, "#587c3c", "#8a8270", ("#9c9284", "#6a6153"), ("Butea *", "Erythrina *", "Caesalpinia *", "Libidibia *", "Brachystegia *", "Julbernardia *", "Isoberlinia *", "Spathodea *"),
      base=.45, leader=.05, uneven=.4, climb=.14, wild=.2, layer=.5, crown=[(0, .55), (.2, .9), (.45, 1), (.7, .9), (.88, .58), (1, .12)], sprays=2100, spray=1.15, long=.42, open=.9,
      hang=.38, shape="~oval", compound=dict(pairs=15, size=.27, twice=18, pinna=.065), twigs=T(4, .42, .55), skin=1,
      flower=dict(colour="#d8351c", petals=5, size=.17, many=8, share=.42, grow=.75, months=[4.5, 8], wide=.95), fork=.62, limbs=5, scan="acacia", fill=.3)
-tree("rain tree", "Samanea saman", "tropical", 20, 13.5, .75, "#527a3a", "#6c5d4a", ("#8a837a", "#453f39"), ("Enterolobium *", "Albizia *", "Inga *", "Pongamia *", "Tamarindus *", "Parkia *", "Falcataria *", "Pterodon *", "Milletia *", "Koompassia *"),
+tree("rain tree", "Samanea saman", "tropical", 20, 13.5, .75, "#527a3a", "#6c5d4a", ("#8a837a", "#453f39"), ("Peltophorum *", "Enterolobium *", "Albizia *", "Inga *", "Pongamia *", "Tamarindus *", "Parkia *", "Falcataria *", "Pterodon *", "Milletia *", "Koompassia *"),
      base=.44, leader=.06, uneven=.28, climb=.24, wild=.18, crown=[(0, .35), (.2, .78), (.45, 1), (.7, .97), (.88, .75), (1, .28)], sprays=2500, spray=1.6, shape="~oval", wide=.85,
      long=.29, open=.95, hang=.45, compound=dict(pairs=6, size=.2), twigs=T(7, .42, .42), fork=.75, limbs=6, layer=.3, hollow=.42, fill=.48, scan="rough",
      sprig=dict(many=8, leaf=.52, open=1.0, hang=.35, sag=.1, twig=.011))
@@ -486,7 +486,7 @@ like("quercus-robur", "white oak", "Quercus alba", "oak", 21, 10.8, .5, "#567541
      ("Quercus macrocarpa", "Quercus stellata", "Quercus bicolor", "Quercus montana", "Quercus garryana", "Quercus gambelii"), shape="~white oak", wide=1.1, long=.155, spray=1.05, autumn=PALE_OAK,
      scan="camphor", stretch=1.8, base=.17, gloss=.14, hang=.65, pleat=.008, uneven=.4, climb=.1, tip=.024, heads=.12, fill=.52, teeth=None, bite=None)
 like("acer-rubrum", "silver maple", "Acer saccharinum", "oak", 22, 8.0, .45, "#5b7d48", ("#918b80", "#49433b"), ("Acer freemanii", "Acer negundo"), leader=.12, base=.2, climb=(.75, .1), limbs=5, droop=.18,
-     crown=[(0, .4), (.14, .7), (.4, .96), (.65, 1), (.83, .86), (.94, .6), (1, .2)], back="#aab9a3", shape="silver maple", long=.16, autumn=YELLOW, scan="willow_old", tufts=60, wave=.02, stem=c("#a59a6c"),
+     crown=[(0, .4), (.14, .7), (.4, .96), (.65, 1), (.83, .86), (.94, .6), (1, .2)], back="#849f73", shape="silver maple", long=.16, autumn=YELLOW, scan="willow_old", tufts=60, wave=.02, stem=c("#a59a6c"),
      hang=1.15, broad=.9, stretch=1.7, flute=.09, flare=.7, tip=.022, twigs=T(5, .42, .8, bare=.12, clear=0, stray=.18), wide=1.1)
 like("tilia-europaea", "littleleaf linden", "Tilia cordata", "lime", 17, 5.0, .3, "#4a7139", ("#7b7870", "#3a3731"), ("Tilia japonica", "Tilia mongolica", "Tilia amurensis"), long=.08, spray=.85, uneven=.2,
      teeth=32, crown=[(0, .7), (.12, .96), (.3, 1), (.52, .9), (.74, .66), (.9, .38), (1, .06)], wide=1.24, bite=.011, lop=.05, twig="#75594a", twigs=T(8, .42, .5, stray=.18, crook=.2))

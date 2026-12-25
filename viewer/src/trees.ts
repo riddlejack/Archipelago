@@ -112,6 +112,30 @@ export class Trees {
   reach: [number, number] = [48, 100];
   /** 1 for a moving picture. More for a still, which may take its time: that many times the leaves, and trees stay trees further off */
   patience = 1;
+  /** the trees by the squares of 8 m their crowns reach into */
+  private crowns: Map<number, number[]> | null = null;
+  /** Between which heights the leaves of the trees over this spot hang, with so much `room` about them; null for open sky. */
+  foliage(x: number, z: number, room: number): [number, number] | null {
+    const d = this.data, w = this.wood?.image.data as Float32Array | undefined, S = 8;
+    if (!d || !w) return null;
+    if (!this.crowns) {
+      this.crowns = new Map();
+      for (let i = 0; i < d.length; i += 12) {
+        const R = Math.abs(d[i + 4]) + 3;
+        if (Math.max(Math.abs(d[i]), Math.abs(d[i + 2])) > 1500 || d[i + 3] < 2.2) continue;
+        for (let u = Math.floor((d[i] - R) / S); u <= Math.floor((d[i] + R) / S); u++) for (let v = Math.floor((d[i + 2] - R) / S); v <= Math.floor((d[i + 2] + R) / S); v++) { const k = u * 65536 + v, l = this.crowns.get(k); if (l) l.push(i); else this.crowns.set(k, [i]); }
+      }
+    }
+    let least = Infinity, most = -Infinity;
+    for (const i of this.crowns.get(Math.floor(x / S) * 65536 + Math.floor(z / S)) ?? []) {
+      const R = Math.abs(d[i + 4]) + room, q = Math.hypot(d[i] - x, d[i + 2] - z) / R;
+      if (q >= 1) continue;
+      // (an egg on its stem, as where the crown is left out before the eye)
+      const H = d[i + 3], base = H * (w[(Math.floor(d[i + 5] / ROWS) * FACTS + 3) * 4 + 1] ?? 0) * 0.85, half = (H - base) / 2 + room, mid = d[i + 1] + (H + base) / 2, up = half * Math.sqrt(1 - q * q);
+      least = Math.min(least, mid - up); most = Math.max(most, mid + up);
+    }
+    return most > -Infinity ? [least, most] : null;
+  }
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private held!: Uint8Array; // per tree: 1 of those that hold on in a wall of rock, not on the ground
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
@@ -292,8 +316,8 @@ export class Trees {
 
   /** Where on the sheet a point of a picture is: `x` from -1 to 1, `y` from its foot, 0, to 1. `at`: the picture's column and row on the twig's own sheet, `span` its size there. */
   private onSheet(wears: N, at: N, span: N, x: N, y: N): N {
-    const { cols, rows } = this.sheet, own = floor(wears.div(4)), wide = cols / 4, home = vec2(own.mod(wide), floor(own.div(wide))).mul(4);
-    return home.add(at).add(vec2(x.mul(0.494).add(0.5), oneMinus(y.mul(0.988).add(0.006))).mul(span)).div(vec2(cols, rows));
+    const all = uniform(new THREE.Vector2(this.sheet.cols, this.sheet.rows)) as N, own = floor(wears.div(4)), wide = all.x.div(4), home = vec2(own.mod(wide), floor(own.div(wide))).mul(4);
+    return home.add(at).add(vec2(x.mul(0.494).add(0.5), oneMinus(y.mul(0.988).add(0.006))).mul(span)).div(all); // (`all` told, not written: lets.ts `counted`)
   }
 
   /**
@@ -504,15 +528,16 @@ export class Trees {
   private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1)): void {
-    m.colorNode = vec4(col, 1);
+  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1), tint: N = vec3(1)): void {
+    const face = col.mul(tint); // `tint`: of the side the eye sees. What comes through a leaf has the leaf's own green, whichever side it leaves by
+    m.colorNode = vec4(face, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
     m.aoNode = shaded(occ, leaf).mul(mix(float(1), float(1.6), leaf)); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
-    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
+    m.emissiveNode = face.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     keepsOwnShade(m);
-    m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
+    m.setupLightingModel = () => new CrownLight(sky, mix(face, face.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
   }
 
   /** Dissolve into the picture over the last tenth of a tree's reach. */
@@ -560,7 +585,7 @@ export class Trees {
     }
     // an edge a pixel wide is let through in proportion, by grains that belong to the leaf; and where leaves are smaller than
     // a pixel the whole spray is, so that it looks like many small leaves and never like one large one
-    const at = st.mul(vec2(this.sheet.cols, this.sheet.rows)).mul(192), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
+    const at = st.mul(uniform(new THREE.Vector2(this.sheet.cols, this.sheet.rows)) as N).mul(192), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
     const f = texture(this.sheet.facts, st).bias(-0.5), petal = step(st4.w, -0.5), lit = near ? st4.w.add(petal.mul(4)) : float(1);
     m.maskNode = s.a.greaterThan(grain.sub(0.5).mul(max(min(fwidth(s.a), 0.8).mul(0.8), tiny.mul(0.86))).add(0.5)).and(st4.z.lessThan(0.5).or(f.z.lessThan(0.48)));
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
@@ -569,16 +594,17 @@ export class Trees {
     const nW = nM.xyz, uW = uM.xyz, vW = vM.xyz, more = nM.w, thr = uM.w;
     // which way the leaf there faces, as its picture has it, and which way out of the crown is, half and half: leaves for the grain of the light, the crown for its round
     const nm = f.xy.mul(2).sub(1.004), card = normalize(cross(uW, vW)), toEye = this.eye.sub(positionWorld), front = card.mul(sign(dot(card, toEye)));
-    const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
+    // a single leaf seen from beneath shows its paler back, and has the sun behind it: that side is lit by what comes through, and by the ground
+    const under = near ? step(dot(cross(vW, uW), toEye).mul(dot(cross(vW, uW), nW)), 0).toVar() : float(0);
+    const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))).mul(under.mul(-2).add(1)) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
     m.normalNode = transformNormalToView(n);
     const soft = smoothstep(0.40, 0.54, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), shade = pow(s.rgb, vec3(2.2)).mul(2).toVar(), paint = shade.mul(pow(max(dot(shade, vec3(0.3, 0.55, 0.15)), 0.001), 0.545)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
-    // a single leaf shows its back to whoever stands under it; the pictures of twigs have theirs in them
-    const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, step(dot(cross(vW, uW), toEye), 0)) : vec3(1);
-    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))).mul(back), leaf);
+    const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, under.mul(leaf)) : vec3(1); // (the pictures of twigs have theirs in them)
+    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
     const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
     // the card the sun sees is not the card the eye sees: a twig asks for its shade from a little sunward of itself
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(near ? float(0.3) : varying(L.round).mul(0.9)));
-    this.dress(m, sky, mix(col, SNOW, snow), soft, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
+    this.dress(m, sky, mix(col, SNOW, snow), soft, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w, float(1), float(1), mix(back, vec3(1), snow));
     return m;
   }
 
@@ -637,7 +663,7 @@ export class Trees {
       const x = q.x.mul(fz).sub(q.z.mul(fx)), f = q.x.mul(fx).add(q.z.mul(fz)), up = q.y.mul(cos(el)).sub(f.mul(sin(el))), out = f.mul(cos(el)).add(q.y.mul(sin(el)));
       const tall = h.y.mul(0.5).mul(cos(el)).add(h.x.mul(sin(el))).mul(1.05), u = x.div(h.x.mul(pad)), w = up.div(tall);
       const cx = sh.y.add(sh.z.mul(COLS)).add(u.mul(0.47).add(0.5)), cy = sh.x.add(w.mul(0.48).add(0.5));
-      return { pos: vec3(cx.mul(CW * SS), cy.mul(CH * SS).mul(share), out), q: vec3(u, w, out.div(this.deep(h.x, h.y, el)).mul(0.5).add(0.5)) };
+      return { pos: vec3(cx.mul(CW * SS), cy.mul(uniform(CH * SS)).mul(share), out), q: vec3(u, w, out.div(this.deep(h.x, h.y, el)).mul(0.5).add(0.5)) };
     };
     const film = (leafy: boolean): THREE.Mesh => {
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false });
@@ -686,8 +712,9 @@ export class Trees {
     const film0 = (p: N) => texture(raw.texture, p).level(0), at = vec2(uv().x, uv().y.mul(share)).flipY(), half = vec2(0.5, 0), shot = film0(at).toVar();
     // what lies deeper than the crown about it is a hollow between two boughs, and dark
     let sum: N = vec2(0, 1e-3);
+    const dot1 = uniform(new THREE.Vector2(1 / big.w, 1 / big.h)) as N; // (not written into the shader: the sheet is as high as this place's kinds ask, and the shader would be another)
     for (let i = 0; i < 14; i++) {
-      const p = at.add(vec2(Math.cos(i * 2.4) / big.w, Math.sin(i * 2.4) / big.h).mul(fine.mul(5 + i * 1.3)));
+      const p = at.add(vec2(Math.cos(i * 2.4), Math.sin(i * 2.4)).mul(dot1).mul(fine.mul(5 + i * 1.3)));
       sum = sum.add(vec2(film0(p.add(half)).z, film0(p).a));
     }
     const hollow = smoothstep(-0.07, 0.035, film0(at.add(half)).z.div(shot.a.max(0.02)).sub(sum.x.div(sum.y)));

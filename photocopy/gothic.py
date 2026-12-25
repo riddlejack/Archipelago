@@ -1638,6 +1638,9 @@ def lantern(M, S: Scheme, fine: bool) -> None:
 def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     """The whole cathedral. `fine` False is for one seen from miles off."""
     st = S.style
+    if st.get("front") == "marvel":
+        from . import marvels
+        return marvels.raise_(S, fine)
     stone, trim, lead = st.get("stone", "#cbbfa4"), st.get("trim", "#d4c9af"), st.get("lead", "#7c8387")
     M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
@@ -1655,6 +1658,9 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
 
 def core(S: Scheme):
     """The ground inside it, for whatever asks where buildings stand."""
+    if S.style.get("front") == "marvel":
+        g = shapely.Polygon([S.w(*q) for q in S.style["outline"]])  # (well inside: on falling ground it stood before the steps of the Paris opera as a cellar with windows)
+        return next((c for m in (6, 3, 1.5) if (c := g.buffer(-m)).area > 4), g.buffer(-.5))
     wa = S.steps[0][0] - 1.5
     g = shapely.box(5, -wa, S.long - 1.5, wa)
     if not S.square:
@@ -1693,6 +1699,13 @@ def _ridge(w, poly, at: float) -> float | None:
 def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     """The scheme for a building of the map, if it is one of FAMOUS, a cathedral whose parts say enough, or a great church whose outline does."""
     parts = parts or []
+    from . import marvels
+    if m := marvels.told(w, poly):
+        if at is None:
+            at = float(np.median(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
+        if (own := marvels.ground_of(w, m)) is not None:  # (on a hillside)
+            at = own
+        return marvels.scheme(w, m, at)
     if p.get("subtype") != "religious" and p.get("class") not in ("cathedral", "church"):
         return None
     c = poly.centroid
@@ -1710,8 +1723,9 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     stone, trim = next((q[1:] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN[cc])
     style = dict(stone=stone, trim=trim, lead="#7a8186", kings=-1, alike=False, wheel=cc in ROSES, **({"english": True} if cc == "GB" else {}))
     from .counts import counted
+    from .landmarks import georgian
     known = counted(lat, lon)
-    if known.get("kit") is False:
+    if known.get("kit") is False or cc == "GB" and georgian(p.get("name") or "", lat, lon):
         return None
     style["known"] = known
     if known.get("stone"):

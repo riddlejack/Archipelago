@@ -361,6 +361,9 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     out["street"] = np.maximum(out["street"] / max(out["street"].max(), 1e-6), (.003 + .017 * town ** 2 + .02 * awake_city) * warm)
     low = _bump(dusk - .7, .75) if 0 < dusk < 24 else 0
     out["view"] = .5 * out["sights"] / max(out["sights"].max(), 1e-6) + low + .16 * (_bump(dawn + .4, .5) if 0 < dawn else 0)
+    # by day for the thing itself, which somebody is always looking at, and once more for the light
+    out["famous"] = np.maximum(np.maximum(out["sights"] / max(out["sights"].max(), 1e-6), out["view"] / max(out["view"].max(), 1e-6)), .75 * lit * _span(8.5, 21, 1) * warm / max(warm.max(), 1e-6))
+    out["famous"] = np.maximum(out["famous"], .3 * lit * _span(6, 21.5, 1))  # (a few come for the first light: nobody at all by Tower Bridge at half past seven in June)
     trade = {"east-asia": (6.2, .75), "south-east-asia": (6.3, .85), "south-asia": (10.5, .95), "middle-east": (10.8, .85), "gulf": (9.5, 1.2), "africa": (10.5, .25), "inner-asia": (11, .1), "latin-america": (10.6, .15), "caribbean": (9.5, .15)}.get(p.part, (10.8, 0))
     out["market"] = (_bump(trade[0], 1.8 if trade[0] < 8 else 2.3) + .42 * _span(max(trade[0] - 1, 7), stop, 1) * rest + trade[1] * _bump(dine + .2, 1.6) + (.9 * _bump(dusk - 1.6, 1.2) if p.fast else 0)) * warm * lamp
     out["ski"] = _span(9.2, 16, .8) * (.75 + .25 * _bump(11.3, 1.3)) * np.maximum(lit, .1)
@@ -458,7 +461,7 @@ def _dress(p, a, way: dict, visitor: bool = False) -> tuple[dict, dict]:
         plain = dict(smart=smart, street=(.05 + .14 * t) * (1.2 if p.rest or p.hour > 17 else .9), sport=.03 + .06 * rich * (1.3 if p.rest else 1), work=(.02 if office else .01) + .05 * (1 - rich) * (who == "m") + .03 * (1 - t) * (who == "m" and office), hivis=(.012 if office else .003) * (who == "m") * (.4 + .6 * rich))
         if visitor:
             wild = max(0, 1 - 2.2 * t)
-            plain = dict(smart=.03, street=.10 * (1 - wild), sport=.04, hike=.05 + .42 * wild)
+            plain = dict(smart=.03 * (1 - wild), street=.10 * (1 - wild), sport=.04, hike=.05 + .72 * wild)  # (at a waterfall in Iceland one in three wore a wool coat to the knee)
         own.update({k: v * left + own.get(k, 0) for k, v in plain.items()})
         own["everyday"] = max(1 - sum(own.values()), 0)
         wear[who] = own

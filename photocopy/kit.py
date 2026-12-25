@@ -19,7 +19,7 @@ from .buildings import ACCENT, BLANK, BRICKS, GILT, GLASS, IRON, LEVEL, PITCHED,
 from .facades import linear
 
 # what a face is made of, as the shader counts them
-ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL, MARBLE, INLAY, JALI, CARVED, LICHEN, SOIL, LIT = range(25)
+ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL, MARBLE, INLAY, JALI, CARVED, LICHEN, SOIL, LIT, FAIENCE = range(26)
 # sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils. HEWN: cut from stone or timber, so no rivets and no rust
 BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED, HEWN = range(14)
 ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)
@@ -108,6 +108,27 @@ def _hue(c) -> int:
     return int(h[:6], 16)
 
 
+def lighter(kit: Kit, least: float) -> Kit:
+    """What is left of a great work seen from far off: its members that are `least` metres long, and of its body every face and curved sheet that measures as much."""
+    kit.members = [m for m in kit.members if math.dist(m[:3], m[4:7]) >= least]
+    if not kit.T:
+        return kit
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    P, T = np.asarray(kit.P, float), np.asarray(kit.T, np.int64)
+    k, of = connected_components(coo_matrix((np.ones(2 * len(T), np.int8), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), (len(P), len(P))), directed=False)
+    low, high = np.full((k, 3), np.inf), np.full((k, 3), -np.inf)
+    np.minimum.at(low, of, P)
+    np.maximum.at(high, of, P)
+    keep = (high - low).max(1)[of] >= least
+    new = np.cumsum(keep) - 1
+    kit.wound = [(int(new[a]), m) for a, m in kit.wound if keep[a]]
+    for name in ("P", "N", "U", "K", "R", "S", "C", "G", "F"):
+        setattr(kit, name, [v for v, stays in zip(getattr(kit, name), keep) if stays])
+    kit.T = [tuple(t) for t in new[T[keep[T[:, 0]]]].tolist()]
+    return kit
+
+
 def pack(kit: Kit) -> dict | None:
     """Arrays for the bundle: triangles and members, each sorted into squares of the plan so that what is out of sight costs nothing."""
     out: dict = {}
@@ -131,7 +152,7 @@ def pack(kit: Kit) -> dict | None:
             arc[a:a + m] = np.asarray(kit.U[a:a + m], np.float32)[:, 0]
         fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
         S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])
-        own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY)) | (S >= FRONTS) | (np.asarray(kit.F) < -2.5e4)  # rows of tiles and of panes are told where they lie, whichever way their face looks
+        own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY, FAIENCE)) | (S >= FRONTS) | (np.asarray(kit.F) < -2.5e4)  # rows of tiles and of panes are told where they lie, whichever way their face looks
         arc[own] = np.asarray(kit.U, np.float32)[own, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])

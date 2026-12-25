@@ -165,6 +165,12 @@ export class Whole {
   private works = 0;
   private spell = 0;
   private skip = 1;
+  /** frames that came quicker than sixty a second would, of late */
+  private quick = 0;
+  /** seconds and number of the frames that nothing held up; and how much of what the card says it takes is so (it answers a little after it is done) */
+  private brisk = 0;
+  private brisks = 0;
+  private truly = 1;
   /** `sharp`: thirty frames a second will do. `smooth`: any number of pixels will. Else not so few that all is a blur, for the little that the last of them cost */
   look: Look | 'auto' = 'auto';
   private readonly lo: number;
@@ -178,15 +184,22 @@ export class Whole {
     this.frames++;
     this.works += work;
     this.spell += dt;
+    if (dt < 0.045) { this.brisk += dt; this.brisks++; }
     const beats = this.look === 'sharp' ? 2 : 1;
-    if (dt > (beats - 1) / 60 + 0.021) this.late++;
+    if (dt < 0.0125) this.quick = Math.min(40, this.quick + 1);
+    // (on a screen that is quicker than sixty a second one frame late is late by half as much)
+    if (dt > (beats - 1) / 60 + (this.quick > 20 ? 0.0295 : 0.021)) this.late++;
     if (this.spell < SPELL || this.frames < FEW) return false;
-    const c = this.cards.splice(0).sort((a, b) => a - b), late = this.late / this.frames, page = this.works / this.frames;
-    this.spell = this.frames = this.late = this.works = 0;
+    const c = this.cards.splice(0).sort((a, b) => a - b), late = this.late / this.frames, page = this.works / this.frames, each = (this.brisk / Math.max(1, this.brisks)) * 1000;
+    this.brisk = this.brisks = this.spell = this.frames = this.late = this.works = 0;
     if (this.skip) { this.skip--; return false; }
     if (c.length < FEW / 2) return false;
     // (a frame in which something was made says nothing of the others)
-    const cost = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
+    // Nor can the card be longer at a frame than there is from one to the next. On a quicker screen that says what it truly took. (Jack's MacBook had eighty a second where sixty
+    // would do, 2026-12-25: a fifth more pixels to be had.)
+    const said = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
+    if (each) this.truly += (Math.max(0.6, Math.min(1, each / said)) - this.truly) * 0.15;
+    const cost = said * this.truly;
     this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
     // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
     if (late > SOME && page < 11 && this.cost < 17 * beats) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
@@ -200,6 +213,29 @@ export class Whole {
     this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
     this.skip = 1;
     return true;
+  }
+}
+
+/** pictures a second under which a computer is too slow for the whole world in each; pixels a side from which on there is nothing left to give; seconds after a place opened in which the
+ *  page is still busy with what comes in */
+const ENOUGH = 40, BARE = 0.66, COMING = 15;
+/** Says when to go over from Whole to Pacer: the world has as few pixels as it may, or nearly, and still comes less than forty times a second, two seconds in a row. Or it comes so
+ *  seldom that Whole takes no measure of it. (While a place is still coming in, the page's own work holds up any computer, and that passes.) A computer that keeps up never hears of it. */
+export class Tardy {
+  private slow = 0;
+  private open = 0;
+  private n = 0;
+  private s = 0;
+  private work = 0;
+  /** `sharp`: whoever asks for that is content with half as many */
+  frame(dt: number, work: number, ratio: number, sharp = false): boolean {
+    dt = Math.min(dt, 0.5); // (a page that was put away and comes back is late once)
+    this.n++; this.s += dt; this.open += dt; this.work += work;
+    if (this.s < 1) return false;
+    const rate = this.n / this.s, slow = rate < (sharp ? ENOUGH / 2 : ENOUGH) && (ratio <= BARE || rate < 5) && (this.open > COMING || this.work < this.s * 600);
+    this.slow = slow ? this.slow + 1 : 0;
+    this.n = this.s = this.work = 0;
+    return this.slow >= 2;
   }
 }
 

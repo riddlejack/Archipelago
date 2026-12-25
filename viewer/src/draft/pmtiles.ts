@@ -16,8 +16,9 @@ export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
 const OREGON = 's3.us-west-2.amazonaws.com', DUAL = 's3.dualstack.us-west-2.amazonaws.com', DASH = 's3-us-west-2.amazonaws.com';
 /** Doors that were found shut: some networks let only the first name through. */
 const shut = new Set<string>();
-/** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. */
-export function door(url: string, at: number): (go: number) => string {
+/** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. `beside` one that keeps
+ *  its answer to itself, by the next one or the one after. */
+export function door(url: string, at: number): (go: number, beside?: number) => string {
   const m = /^https:\/\/(?:([\w-]+)\.)?s3(?:\.us-west-2)?\.amazonaws\.com\/(.*)$/s.exec(url);
   if (!m || (!m[1] && !url.startsWith(`https://${OREGON}/`))) return () => url;
   const store = m[1] ?? m[2].slice(0, m[2].indexOf('/')), rest = m[1] ? m[2] : m[2].slice(store.length + 1);
@@ -25,17 +26,20 @@ export function door(url: string, at: number): (go: number) => string {
   const all = [...new Set([url, ...(m[1] ? [OREGON, DUAL, DASH].map((d) => `https://${store}.${d}/${rest}`) : [DUAL, DASH].map((d) => `https://${d}/${store}/${rest}`))])];
   let h = Math.imul(at % 4294967291, 2654435761) ^ at;
   for (let i = Math.max(0, rest.length - 40); i < rest.length; i++) h = Math.imul(h ^ rest.charCodeAt(i), 16777619);
-  const own = all[((h ^ (h >>> 15)) >>> 0) % all.length], host = new URL(own).host;
-  return (go) => { if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
+  const k = ((h ^ (h >>> 15)) >>> 0) % all.length, own = all[k], host = new URL(own).host;
+  return (go, beside) => { if (beside) { const next = all[(k + beside) % all.length]; return shut.has(new URL(next).host) ? url : next; } if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
 }
 
 /** A piece of a file. `later`: what else is asked for of the same store comes before it.
  *  A PIECE CAN COME SHORT, and nothing says so: the street plan and the draft ask for the same tiles at the same time, Chrome's own store then fetches only what
  *  it lacks, up to the next 4096 bytes, and now and then hands over that much and no more (seen in 11 of 24 openings of Soho with the far files served from the same computer, in none of 24 over a real line; the draft ended there, with "Failed to
  *  fetch", for that is what a cut gzip is called). So its length is looked at, and a short one is fetched once more past that store. A file that is itself shorter
- *  than what was asked for comes short twice, and is taken as it is. */
+ *  than what was asked for comes short twice, and is taken as it is.
+ *  EACH PIECE GOES BY A NAME OF ITS OWN (`?from-size`, which a store of files takes no notice of). Under one name Chrome fetches the pieces of a file strictly one after
+ *  another, however many lines are free, for its own store lets only one of them write at a time: nine tiles of the map took 1.5 seconds that way and take 0.4 side by side (2026-12-25). */
 export async function piece(url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> {
-  const get = (cache?: RequestCache) => ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(cache ? { cache } : {}), ...(later ? { priority: 'low' as const } : {}) }, door(url, at));
+  const own = (u: string): string => `${u}${u.includes('?') ? '&' : '?'}${at}-${size}`, by = door(url, at);
+  const get = (cache?: RequestCache) => ask(own(url), (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(cache ? { cache } : {}), ...(later ? { priority: 'low' as const } : {}) }, (go, beside) => own(by(go, beside)));
   const b = await get();
   return b.byteLength < size ? get('no-store') : b;
 }

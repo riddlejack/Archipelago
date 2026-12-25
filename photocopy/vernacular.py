@@ -17,6 +17,7 @@ import hashlib
 import math
 import re
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -148,8 +149,11 @@ HOUSES = (
       balconies=.5, ac=.08, shops=.8, stain=.3, sides=.12, roof="#b07a5c #a56f52 #bf8a6a"),
     F("medina rose", "#c07f5e #b87554 #c98c68 #ad6c4e #c4906e", skin=STUCCO, trim="#c98c68 #b87554", sash="#5b4030 #35604f", accent="#5b4030 #35604f #3f6f8a", fh=3.2, gh=3.4, bay=4.0, ww=.7, wh=1.0, sill=1.3, panes=(2, 2), arch=2, surround=NONE, reveal=.3, cornice=(.05, .25), sides=.2, roof="#b07a5c #a56f52 #bf8a6a", roof_skin=STUCCO),
     F("medina white", "#ece8dc #efece2 #e6e0d0 #dfe3e0 #ece8dc #dcc9a0", skin=STUCCO, trim="#ece8dc #cfd8dc", sash="#35608a #5b4030 #4f7a88", accent="#35608a #3f7a9a #5b4030 #35604f", fh=3.0, gh=3.2, bay=3.6, ww=.75, wh=1.15, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(.05, .2), sides=.25, roof="#d8d2c4 #c9c2b2 #dcd8cc"),
-    F("medina blue", "#9dbfdc #aecbe2 #8bb3d8 #c0d6e6 #86acd4 #a6c6e0", skin=STUCCO, trim="#7fa8d2 #6f9ccc #8fb6da", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(0, 1.1, 1.9), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
-    F("medina blue foot", "#ece9e2 #e6e8e8 #f0eee8 #dfe6ea #e9e2d2", skin=STUCCO, trim="#7fa8d2 #6f9ccc #8fb6da", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(1.3, 1.9, 2.4, 3.0), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    F("medina blue", "#6fa3da #86b4e2 #5f96d2 #a9c9e8 #5a90ce #7badde", skin=STUCCO, trim="#4f88cb #5b93d2 #6b9fdb", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(0, 1.1, 1.9), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    F("medina blue foot", "#ece9e2 #e6e8e8 #f0eee8 #dfe6ea #e9e2d2", skin=STUCCO, trim="#5f96d2 #6fa3da #7badde", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(1.3, 1.9, 2.4, 3.0), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    # Júzcar, painted for a film in 2011 and left so; Izamal, all ocher yellow for the pope's visit in 1993
+    F("blue village house", "#4f93d6 #5b9bd8 #4688cc #66a3dc", skin=STUCCO, trim="#f1efe8 #66a3dc", sash="#5b4030 #f1efe8", accent="#5b4030 #4a3a2c", fh=2.9, gh=3.1, bay=3.1, ww=.95, wh=1.5, sill=.5, panes=(2, 2), surround=NONE, reveal=.25, cornice=(0, 0), pitched=.9, pitch=.34, eaves=.18, gable=.05, balcony=JULIET, balconies=.6, sides=.4, chimney=.5, thick=.09, roof="#a87350 #b58460 #9a6044", roof_skin=TILE),
+    F("yellow town house", "#e2ac3c #dca535 #e6b548 #d99f30", skin=STUCCO, trim="#f3efe4 #f1ece0", sash="#5b4030 #f1ece0 #35604f", accent="#5b4030 #4a3322 #35604f", fh=4.0, gh=4.5, bay=3.3, ww=1.05, wh=2.5, sill=.2, panes=(2, 3), surround=FRAME, reveal=.3, band=.4, base=.5, cornice=(.2, .3), sides=.3, roof="#bdb6a6 #c9c2b2"),
     # --- China, Korea and Taiwan as most of them live: walk-ups, villas and row houses of the last fifty years
     F("chinese walk-up", "#d3cabb #c6baa6 #cbbcac #d6c4b2 #b7b2a7 #c0a68f #a5654e #dcd6ca", skin=CONCRETE, trim="#b9b4a8 #cdc6b8", sash="#8d9194 #55585a #cfcdc6", infill="#74838a #7f8a88 #8f8a80", fh=2.9, gh=3.4, bay=3.2, ww=1.75, wh=1.5, sill=.85, panes=(3, 1), surround=NONE, reveal=.08, cornice=(0, 0), proud=.06, slab=.14, loggia=(2, 3), loggias=.8, rail=(SOLID, BARS), ac=.8, stain=.7, shops=.6, pitched=.2, pitch=.4, roof="#8d8a84 #77746e #8a5a48 #5f6b78"),
     F("chinese tiled house", "#e2ddd2 #dad0c4 #d6b9aa #cdd3cf #c9c4b8 #e6e3dc #cbb79c", skin=CONCRETE, trim="#efece4 #d8d2c4", sash="#8d9194 #cfcdc6 #4f6f78", accent="#7a2a26 #6a4a36 #8d9194", fh=3.3, gh=3.7, bay=3.5, ww=1.9, wh=1.7, sill=.8, panes=(3, 1), surround=NONE, reveal=.08, band=.2, cornice=(.12, .25), sides=.1, balcony=SLAB, balconies=.6, ac=.45, stain=.45, shops=.35, pitched=.35, pitch=.45, roof="#8d8a84 #6b6b6a #77746e #8a4a3a"),
@@ -167,6 +171,8 @@ HOUSES = (
       rhythm=(EVEN, PAIRS, TURNS), pitched=.06, pitch=.18, eaves=.2, sides=.18, balcony=SLAB, balconies=.8, ac=.4, shops=.6, stain=.6, roof="#a4a8ab #8f9496 #4f7f9a", roof_skin=SEAM),
     F("coral house", "#ece8dc #e3dcc8 #cfe0e2 #a9cfc4 #e6cf9a #d9b4a8 #ece8dc", skin=STUCCO, trim="#efece2", sash="#6a4a36 #4f7a88", accent="#4f7a88 #6a4a36 #4a7a58", fh=2.7, gh=2.8, bay=2.9, ww=1.05, wh=1.2, sill=.9, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.35, kind="hipped", eaves=.5, porch=.35, roof=_TIN + " #5b8198 #94493c", roof_skin=SEAM),
     F("khmer row house", "#ead9b8 #e6c9a4 #efe4cc #e3b893 #d9b48c #ece6d6 #e0c0a8", skin=STUCCO, trim="#efe6d2 #e9dcc0", sash="#6a4a36 #8d9194 #4a6a4a", accent="#6a4a36 #35604f #7a3a2c", fh=3.4, gh=3.7, bay=2.1, ww=1.25, wh=1.75, sill=.5, panes=(2, 2), surround=NONE, reveal=.12, cornice=(0, 0), pitched=.75, pitch=.5, eaves=.35, gable=.95, sides=.05, gallery=1.6, skirt=1.7, ac=.12, shops=.55, thick=.1, roof="#a5523c #94493c #8a5a48 #8f9496 #5b8198", roof_skin=SEAM),
+    # (what a town in Egypt builds when there is money for plaster: beige and grey under the dust, brown louvred shutters, a balcony to each flat)
+    F("nile flats", "#d2c2a4 #c8b796 #dccfb6 #bfae92 #cfc0aa #c2b7a4 #d8c6a0 #b9ab95", skin=STUCCO, trim="#ddd2bd #c9bda6", sash="#6a4e36 #7a5a3a #8d8a82", accent="#6a4a32 #5b4a38 #4f5a4a", fh=3.05, gh=3.6, bay=3.0, ww=1.25, wh=1.5, sill=.85, panes=(2, 1), surround=NONE, reveal=.14, shutters=.5, cornice=(.05, .3), band=.12, sides=.15, balcony=SLAB, balconies=.7, ac=.4, stain=.4, shops=.45, roof="#a59d8e #8d8678"),
     F("tube house", "#e6dcc4 #d9c9a0 #cfdcd2 #e3cf9f #e9e4d6 #c9b48c #b9c9d2 #dcb9a0", skin=STUCCO, trim="#efece2 #e6e0d0", sash="#6a4a36 #8d9194 #d8d6ce", accent="#6a4a36 #3b4a55 #35604f", fh=3.3, gh=3.7, bay=2.0, ww=1.5, wh=2.2, sill=.12, panes=(2, 2), surround=NONE, reveal=.14, band=.7, cornice=(.15, .35), pitched=.2, pitch=.3, sides=.05, balcony=RUNNING, balconies=.95, ac=.25, shops=.6, roof="#94493c #a4a8ab #a8a59e", roof_skin=SEAM),
     F("stilt house", "#7a5f46 #6b5138 #8a6f54 #94836c #a87f54 #cfc9b8 #7f9a94", skin=DECK, trim="#efece2 #6b5138", sash="#6b4a30 #efece2", accent="#4f7a88 #6b4a30 #35604f", fh=2.6, gh=2.6, bay=2.4, ww=.9, wh=1.25, sill=.7, panes=(2, 2), surround=FRAME, reveal=.05, shutters=.6, cornice=(0, 0), pitched=1, pitch=.6, eaves=.7, gable=.5, legs=1.9, shore=1, porch=.7, boards=(.5, .8, 1), roof=_TIN + " #94604a", roof_skin=SEAM),
     F("javanese house", "#ece8dc #e3dcc8 #d9d6c6 #cfe0d6 #e6d9b0", skin=STUCCO, trim="#efece2 #6b4a30", sash="#6b4a30 #5b4030", accent="#6b4a30 #35604f", fh=2.9, gh=3.0, bay=3.0, ww=1.2, wh=1.4, sill=.8, panes=(3, 1), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, kind="hipped", pitch=.62, eaves=.9, porch=.5, roof="#94503a #8a4a38 #a05c44 #7a4436", roof_skin=TILE),
@@ -270,6 +276,8 @@ LOCALS = (
     # --- single towns with a face of their own
     *(L(q.name, "", q.boxes, q.low, q.high, plot=q.plot, most=q.most) for q in oldtowns.TOWNS if q.name),
     # --- the north
+    L("Júzcar", "ES", (36.6205, 36.6285, -5.1755, -5.1655), "blue village house 1", "blue village house 1", "", 0, 6.0, 3),
+    L("Izamal", "MX", (20.920, 20.942, -89.030, -89.006), "yellow town house 8; flat concrete 1", "yellow town house 1", "yellow town house 1", 0, 9.0, 2),
     L("the coast of northern Norway", "NO", (65.0, 71.4, 10.5, 31.5), "nordland house 6; rorbu 2.5", "nordland house 4; sea house 2; nordic town 1", "nordland house 5; rorbu 2; falu cottage 1", 0.7, most=2.5),
     L("the Norwegian west", "NO", (57.8, 65.0, 4.0, 7.6), "nordland house 6; sea house 1; nordic timber 2", "nordland house 4; nordic town 3; sea house 1", "nordland house 4; falu cottage 2", 0.5, most=3),
     L("Iceland", "IS", (), "iron clad house 7; iceland concrete 2", "iron clad house 4; iceland concrete 4; modern infill .7", "iron clad house 3; iceland concrete 2", 0.5, most=3),
@@ -373,13 +381,13 @@ LOCALS = (
     L("Afghanistan", "AF", (), "arid earth 6; punjab house 2", "punjab house 4; tiled front 2", "arid earth 1", 0, 0, 6),
     L("old Tbilisi", "GE", (41.66, 41.72, 44.76, 44.84), "tbilisi yard house 5; old tbilisi 3", "old tbilisi 4; tbilisi yard house 3; stalinka 1; modern infill .3", "tbilisi yard house 1", 0, 0, 6),
     # --- North Africa and the Near East
-    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 4; medina blue foot 5", "medina blue 3; medina blue foot 5", "", 0, 6.0, 4),
+    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 6; medina blue foot 4", "medina blue 5; medina blue foot 4", "", 0, 6.0, 3),
     L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1; rose walk-up 1.2", "rose walk-up 5; medina rose 1.5", "medina rose 1", 0, 8.0, 5),
     L("the new towns of Morocco", "MA", (), "maroc walk-up 3; medina white 1", "maroc walk-up 7; tropical concrete .7", "arid earth 1", 0, 8.0, 6),
     L("the Maghreb's coast", "DZ TN LY", (), "medina white 3; maroc walk-up 1.5; arid earth .5", "medina white 2; maroc walk-up 3; tropical concrete 1", "arid earth 1", 0, 8.0, 6),
     L("Oman", "OM", (), "gulf villa 7; medina white 1.5; arid earth .5", "gulf villa 3; gulf flats 4", "arid earth 2; gulf villa 1", most=5),
     L("the Gulf", "AE QA KW BH SA", (), "gulf villa 5; aegean block 1; arid earth .8", "gulf flats 5; modern infill 1; levant stone .7", "gulf villa 2; arid earth 3", most=9, tall="glass flats 3; glass tower 3; rendered tower 1.5; banded glass tower 1.5; desert tower 1.5"),
-    L("the Nile", "EG", (), "red brick frame 5; arid earth 1", "red brick frame 6; tropical concrete 1", "arid earth 2; red brick frame 2", 0, 9.0, 12),
+    L("the Nile", "EG", (), "nile flats 4; red brick frame 2.5; arid earth .7", "nile flats 7; red brick frame 2; tropical concrete .5", "arid earth 2; red brick frame 2", 0, 9.0, 12),
     L("the towns of the Sudan", "SD SS MR", (), "arid earth 5; painted concrete 2; block and tin 1", "tropical concrete 4; painted concrete 3; arid earth 1", "arid earth 2; banco house 1", 0, 0, 7, tall="painted tower 4; glass flats 1"),
     L("Asmara", "ER", (), "italian stucco 5; tropical concrete 1; block and tin 1", "italian stucco 5; tropical concrete 1; modern infill .3", "stone village 1; block and tin 1", 0, 0, 5),
     L("the shores of the Horn", "SO DJ", (), "tropical concrete 3; swahili house 2; tin roof house 2; medina white 1", "tropical concrete 4; painted concrete 2", "block and tin 1; stilt house .3", 0, 0, 5),
@@ -417,7 +425,9 @@ LOCALS = (
     # --- North America
     L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
     # (small houses of a floor and a half on their own lawns, thousands to one plan)
-    L("Long Island and the Levittowns", "US", ((40.55, 41.05, -73.73, -71.8), (40.10, 40.21, -74.97, -74.78)), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
+    # (one builder, 1947 to 1958: small houses of boards or shingles painted pale, the long side to the street, rooms under the roof, and three generations of owners who built on)
+    L("the Levittowns", "US", ((40.695, 40.765, -73.555, -73.475), (40.10, 40.21, -74.97, -74.78)), "us house 6; new england house 2.5", "rowhouse brick 2; postwar brick 1", "us house 1", .6, 0, 3),
+    L("Long Island", "US", ((40.55, 41.05, -73.73, -71.8),), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
     L("Philadelphia, Baltimore and Washington", "US", ((39.86, 40.09, -75.27, -75.02), (39.23, 39.36, -76.69, -76.53), (38.84, 38.96, -77.08, -76.95)), "rowhouse brick 8; us house 1", "rowhouse brick 5; prewar apartments 1.5; modern infill 1", "us house 1", 0, 5.0, 4),
     L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", 0.2, 0, 4),
     L("New Orleans", "US", (29.85, 30.1, -90.2, -89.9), "southern porch house 5; creole house 2", "creole house 1", "southern porch house 1", 0, 0, 4),
@@ -429,6 +439,8 @@ LOCALS = (
     L("Texas and Oklahoma", "US", ((25.8, 36.6, -100.5, -95.0), (36.6, 37.0, -100.0, -94.6)), "texas brick 7; us house 1.5; ranch stucco .5", "rowhouse brick 2; postwar brick 2; modern infill 1", "us house 2; texas brick 1", 0, 0, 4),
     L("the desert cities", "US", ((31.3, 35.2, -115.0, -109.1), (35.0, 37.0, -115.9, -114.0)), "ranch stucco 9; adobe 1", "modern infill 2; postwar brick 1", "ranch stucco 3; us house 1", 0, 0, 4),
     L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4, work="adobe 5; ranch stucco 1"),
+    # (the fields west of Chicago that were built over since 1975: two floors of pale siding with bricks on some fronts, not the bungalows of the city)
+    L("the new suburbs west of Chicago", "US", ((41.45, 42.40, -88.60, -88.02),), "suburb house 5; suburb brick 3", "rowhouse brick 3; modern infill 1", "us house 1", 0.1, 0, 3),
     L("Chicago, Milwaukee and Detroit", "US", ((41.3, 42.55, -88.6, -87.0), (42.55, 43.35, -88.4, -87.7), (41.95, 42.85, -83.7, -82.4)), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
     L("the towns between the Appalachians and the Lakes", "US", ((38.4, 40.4, -82.4, -73.4), (40.4, 41.0, -82.4, -74.3), (41.0, 45.1, -82.4, -73.4)), "us house 5; new england house 2; prairie brick 1.5; rowhouse brick .6", "rowhouse brick 4; tenement 1; postwar brick 1", "us house 1", .3, 0, 4),
     L("the Midwest", "US", (36.6, 49.1, -104.0, -82.4), "us house 5; craftsman bungalow 2; prairie brick 1.5", "rowhouse brick 3; postwar brick 1; modern infill 1", "us house 1", .3, 0, 4),
@@ -461,7 +473,8 @@ LOCALS = (
     L("Brazil", "BR", (), "painted concrete 3.5; tropical concrete 3; unfinished brick 1.5; brazilian colonial .25", "painted concrete 4; tropical concrete 3; modern infill .7; unfinished brick .3", "brazilian colonial 1; block and tin 1", 0, 7.0, 7),
     L("Valparaiso and the Chilean coast", "CL", (-43.5, -32.5, -74.5, -71.3), "iron hill house 5; tin roof house 2", "iron hill house 3; tropical concrete 2", "tin roof house 1", 0, 0, 5),
     # (rows of one floor behind a cornice, and flats of the nineteen-tens to seventies with a balcony to each)
-    L("the towns of the Plate", "AR UY", (-39.5, -21.8, -72.0, -53.0), "flat concrete 4; river plate house 4; postwar brick 1; spanish town .4", "river plate flats 4; river plate house 3.5; flat concrete 1; painted concrete 1; haussmann .7; modern infill 1", "flat concrete 1", 0, 8.7, 9, tall="painted tower 3; concrete grid tower 2; slab edge tower 1.5; rendered tower 1; glass flats 1"),
+    # (the count finds brick everywhere, and it is there, under render: no brown brick of New York stands in these streets)
+    L("the towns of the Plate", "AR UY", (-39.5, -21.8, -72.0, -53.0), "river plate house 6; flat concrete 3; spanish town .4", "river plate flats 4; river plate house 3.5; flat concrete 1; painted concrete 1; haussmann .7; modern infill 1", "flat concrete 1", 0, 8.7, 9, tall="painted tower 3; concrete grid tower 2; slab edge tower 1.5; rendered tower 1; glass flats 1"),
     L("the towns of the Chilean north and middle", "CL", (-32.5, -17.4, -72.0, -66.9), "flat concrete 4; spanish town 2; tin roof house 1", "flat concrete 4; spanish town 1; modern infill 1", "flat concrete 1; tin roof house 1", 0, 0, 6, tall="rendered tower 3; slab edge tower 2; glass flats 2"),
     L("Santiago", "CL", (-34.4, -32.5, -71.3, -70.2), "spanish town 3; flat concrete 3; ranch stucco 1", "flat concrete 3; spanish town 2; modern infill 1.5; haussmann .5", "flat concrete 1; tin roof house 1", 0, 0, 9, tall="rendered tower 3; slab edge tower 2; glass flats 2"),
     L("Easter Island", "CL", (-27.3, -27.0, -109.6, -109.1), "tin roof house 5; painted concrete 1", "tin roof house 3; painted concrete 1", "tin roof house 1", .3, 0, 2),
@@ -557,6 +570,16 @@ STUFF = {"tiles": (TILE, "#8a4f3a #9a6044 #7a4838 #a56a4c #83604e"), "slate": (S
 SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asphalt shingles
 
 
+UNSAID = 6  # to each flat roof that a mapper wrote down where all are flat, so many went without a word
+
+
+def _unsaid(shares: dict) -> dict:
+    """Where a region builds flat roofs a mapper notes the one that slopes: round Agra eight of ten that anybody had written down were gabled, and the town
+    beside the Taj Mahal stood under pitched roofs."""
+    more = {k: v * (UNSAID if k == "flat" else 1) for k, v in shares.items()}
+    return {k: v / sum(more.values()) for k, v in more.items()}
+
+
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
     count, that is right for 58 houses of 100, and the country's own mix of families for 37. Where somebody has told what the
@@ -568,6 +591,8 @@ def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     u = rng.random(4)
     of_told = lambda t: next((t[k] for k in (kind, "house") if getattr(t[k], "how", "") == "told"), None)
     form, stuff = (of_told(t) if known.roofs else t[kind] for t in (known.shape, known.roof))
+    if form and f.pitched < .3 and getattr(form, "how", "") != "told":
+        form = None if form.sure < .7 else SimpleNamespace(sure=form.sure, shares=_unsaid(form.shares))
     if form and u[0] < min(.95, form.sure * 1.6):
         k = draw(form, u[1])
         f = replace(f, pitched=0.0) if k == "flat" else replace(f, pitched=1.0, kind={"pyramidal": "hipped", "round": "gabled"}.get(k, k), pitch=f.pitch if f.pitched > .5 else .5, eaves=max(f.eaves, .3), cornice=(0, 0))
@@ -648,7 +673,7 @@ def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     joined = np.bincount(pairs[0], minlength=len(raw)) > 1
     for (p, poly, near, xy), touches in zip(raw, joined):
         c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
-        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
+        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding", "entertainment", "military", "transportation") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
         if whole or p.get("castle") or p.get("works") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
             out.append((p, poly, near, xy))
             continue

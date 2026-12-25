@@ -130,12 +130,22 @@ export class Ride {
    *  canal of the Taj Mahal or in the stream under a waterfall has neither). Who is to be taken along must get somewhere from there. */
   private spot(x: number, z: number, led: boolean): { x: number; z: number; yaw: number } | null {
     const near = this.kerb(x, z, 120);
-    if (near) return near;
-    const { street, terrain } = this.app, to = this.sight!;
+    const { street, terrain } = this.app, first = this.app.doc.views?.[0];
+    if (near && !(led && first && Math.hypot(near.x - x, near.z - z) > 40 && Math.hypot(first.x - x, first.z - z) < 250 && !this.kerb(first.x, first.z, 120))) return near;
+    let to = this.sight!;
     // (with a wall right in front there is nowhere to go to over open ground)
     // (nor down a mountainside, where no road is)
     const h = (i: number, j: number): number => terrain.height(x + i, z + j), hill = Math.hypot(h(6, 0) - h(-6, 0), h(0, 6) - h(0, -6)) / 12;
-    const far = led && (to.d < 45 || hill > 0.15) ? this.kerb(x, z, 1500) : null;
+    // (nor out of a walled garden to the road behind it: there it stays on the garden's paths)
+    const paths = (x: number, z: number): boolean => Array.from({ length: 32 }, (_, i) => i * 2).some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.laid(x + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r)));
+    const garden = hill < 0.15 && paths(x, z);
+    // (and there it sets out from the place's first view, toward what one has come for)
+    if (garden && led && first && Math.hypot(first.x - x, first.z - z) < 250 && paths(first.x, first.z)) {
+      ({ x, z } = first);
+      to = this.sight = this.facing(x, z, street.upper(x, z) + 1.65, Math.PI - first.yaw * D);
+    }
+    if (near && !garden) return near;
+    const far = led && !garden && (to.d < 45 || hill > 0.15) ? this.kerb(x, z, 1500) : null;
     if (far) return far;
     let on: { x: number; z: number; yaw: number } | null = null;
     // (on a path rather than on the grass beside it)
@@ -146,7 +156,7 @@ export class Ride {
       on ??= { x: u, z: v, yaw };
       // (with a wheel down a bank it would not go)
       const y = street.footing(u, v, terrain.height(u, v)), level = (w: number): boolean => Math.abs(street.footing(u + Math.sin(w), v + Math.cos(w), y) - street.footing(u - Math.sin(w), v - Math.cos(w), y)) < 0.3;
-      const o = (led ? [0, 0.2, -0.2, 0.4, -0.4] : [0]).find((o) => level(yaw + o) && (!led || this.clear(u, v, y, yaw + o, false) > 25));
+      const o = (led ? [0, 0.2, -0.2, 0.4, -0.4, ...(to.d < 45 ? [0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, 3.1] : [])] : [0]).find((o) => level(yaw + o) && (!led || this.clear(u, v, y, yaw + o, false) > 25));
       if (o !== undefined) return { x: u, z: v, yaw: yaw + o };
     }
     return this.kerb(x, z, 1500) ?? on;
@@ -188,11 +198,27 @@ export class Ride {
     const l = this.nearestLane(x, z, most, this.yaw, false, (l) => (this.reach(l) < 250 ? 80 : 0));
     // (nor in a car or right behind one that is parked, if there is another spot)
     const car = (q: At): boolean => { const y = this.app.street.upper(q.x, q.z); return [0, 2, 4].some((d) => this.car(q.x + q.dx * d, q.z + q.dz * d, y)); };
+    // (best with an open street before one: no car waiting there, and no lights to wait at oneself; past the crossing, if it is close by)
+    if (l) {
+      const spots: [Lane, number, number][] = [];
+      for (let d = 0; d < 60; d += 3) for (const s of d ? [l.s + d, l.s - d] : [l.s]) if (s >= 0 && s <= l.lane.len) spots.push([l.lane, s, d]);
+      for (const t of this.onward(l.lane)) for (let s = 6; s < 60; s += 3) if (s < t.to.len) spots.push([t.to, s, l.lane.len - l.s + t.len + s + (t.hand ? 60 : 0)]);
+      const good = spots.filter((q) => q[2] < 130).sort((a, b) => a[2] - b[2]).find(([w, s]) => {
+        const q = this.at(w, s, this.edge(w));
+        return (!w.node.signal || w.stop - s > 45) && w.len - s > 25 && this.open(q.x, q.z, null) && this.free(q.x, q.z) && !car(q) && !this.queue(w, s);
+      });
+      if (good) { const q = this.at(good[0], good[1], this.edge(good[0])); return { x: q.x, z: q.z, yaw: Math.atan2(q.dx, q.dz) }; }
+    }
     if (l) for (const empty of [true, false]) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
       const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z) && !(empty && car(q)));
       if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
     }
     return null;
+  }
+
+  /** Whether a car stands in this lane, or crawls, within the next 40 m. */
+  private queue(l: Lane, s: number): boolean {
+    return this.app.street.passing.some((c) => { if (c.speed > 2) return false; const q = nearestOn(l, c.x, c.z); return q.d < 1.4 && q.s > s - 4 && q.s < s + 40 && Math.abs(c.y - this.app.street.upper(c.x, c.z)) < 2; });
   }
 
   /** Whether one reads the phone on the bars. */
@@ -221,7 +247,7 @@ export class Ride {
     this.x = at.x; this.z = at.z; this.yaw = at.yaw;
     this.y = this.app.street.upper(at.x, at.z);
     this.v = this.lean = this.steer = this.left = this.still = this.dodged = 0;
-    this.way = this.dodge = this.roaming = null;
+    this.way = this.dodge = this.roaming = this.pass = null;
     this.stray = { on: false, off: 0, came: this.came, idle: 0 };
     this.back.set(NaN, 0, 0);
     this.show(0);
@@ -296,10 +322,19 @@ export class Ride {
     } else {
       // round the corner, and it follows the street again
       this.since = Math.abs(h.turn) > 0.05 || h.stop ? 0 : this.since + dt;
-      if (!this.loose && this.since > 0.8 && (h.go || (this.was && this.v > 1))) {
+      if (h.stop) this.was = false; // (who brakes wants to stand; who was steered against a tree wants to get on)
+      if (!this.loose && this.since > 0.8 && (h.go || this.was)) {
         const l = this.nearestLane(this.x, this.z, 7, this.yaw), a = l && along(l.lane, l.s, EMPTY);
-        // (steered onto a lawn it does not roll on across it either, but back to the street)
-        if ((a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) || (!l && !this.laid(this.x, this.z) && this.track)) { this.led = true; this.way = null; }
+        // (steered onto a lawn it does not roll on across it either, but back to the street; nor does it stay with its wheel at a shop window)
+        if ((a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) || (!l && !this.laid(this.x, this.z) && this.track) || (this.since > 1.5 && Math.abs(this.v) < 0.5 && this.track)) { this.led = true; this.way = null; }
+      }
+    }
+    // (steered at a car it stops two steps behind it, not with one's face at its window; and is on its street again as soon as the hand lets go)
+    if (!this.led && !this.loose && this.v > -0.1) {
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), far = Math.min(6, 2 + (this.v * this.v) / 7), at = [0.8, 1.4, 2, 2.8, 3.6, 4.6, 6].find((d) => d <= far + 0.8 && this.car(this.x + fx * d, this.z + fz * d, this.y));
+      if (at !== undefined) {
+        h.go = 0; h.stop = Math.max(h.stop, this.v > 0.1 ? 1 : 0);
+        if (this.since > 0.6 && this.v < 0.3 && this.track) { this.led = true; this.since = 0; this.onStray(); return; }
       }
     }
     if (this.led) this.lead(h, dt, h.go > 0); else this.roaming = this.sight = null;
@@ -579,7 +614,7 @@ export class Ride {
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // there: on from the nearest street if there is one, else it is for the visitor to say
     w.idle = this.v < 0.15 && !spin && !this.rest ? w.idle + dt : 0;
-    if (w.idle > 15 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
+    if (w.idle > 7 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
       const l = this.track, on = !l && left > 6 ? this.elsewhere() : null;
       this.roaming = this.sight = null;
       if (l) this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) }; else if (on) this.sight = on; else { this.led = false; this.onEnd(); }
@@ -611,7 +646,7 @@ export class Ride {
     const reach = 2.6 + Math.abs(this.v) * 0.75, spot = (d: number): At => {
       let s = w.s + d, p = w.p, off = w.off, n = this.after(w);
       for (let i = 0; i < 3 && s > p.len && n; i++) { s -= p.len; p = n.p; off = n.off; n = this.after(n); }
-      return this.at(p, s, off);
+      return this.at(p, s, off + (this.pass?.lane === p ? this.pass.off : 0));
     };
     const a = spot(reach), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     // a door's width clear of whatever is parked
@@ -632,17 +667,38 @@ export class Ride {
     // how fast the bend ahead lets it go
     const b = spot(reach + 7), c = spot(reach + 12), bend = Math.abs(turnOf(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(a.dx, a.dz)));
     let want = Math.min(this.kind === 'scooter' || this.kind === 'motorcycle' ? 9.5 : 6.8, 9.5 / (0.6 + bend * 1.9)) * (on ? 1.4 : 1) * (Math.abs(err) > 0.5 ? 0.5 : 1);
+    // round whoever stands in its lane, as cyclists do: on the side where there is room for it, until the last of them is behind
+    const row = w.lane && this.want < 2.5 ? this.standing(w.lane, w.s) : 0;
+    this.behind = row > 0 && this.v < 0.6 ? this.behind + dt : row > 0 ? this.behind : 0;
+    if (row && !this.pass && this.behind > 1.2 && w.lane) { const l = w.lane, side = [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2].find((k) => this.beyond(l, w.s, w.off + k, Math.min(row + 5, l.len - w.s))); if (side !== undefined) { this.pass = { lane: l, off: side, idle: 0 }; this.behind = 0; } else this.behind = 0; }
+    if (this.pass && (this.pass.lane !== w.lane || !this.standing(this.pass.lane, w.s - 5))) this.pass = null;
+    let nose = false;
     for (const o of this.app.street.passing) {
       const ex = o.x - this.x, ez = o.z - this.z, f = ex * fx + ez * fz, side = Math.abs(ex * fz - ez * fx);
-      if (f > 0 && f < 7 + this.v * 1.6 && side < 1.75 && Math.abs(o.y - this.y) < 2) want = Math.min(want, Math.max(0, (f - 4.6) * 0.9 + (Math.cos(o.yaw - this.yaw) > 0.4 ? o.speed * 0.8 : 0)));
+      if (f > 0 && f < 6.5 && side < 1.75 && this.v < 0.3 && o.speed < 0.5 && Math.cos(o.yaw - this.yaw) < 0 && Math.abs(o.y - this.y) < 2) nose = true;
+      if (f > 0 && f < 7 + this.v * 1.6 && side < 1.75 && !(this.pass && o.speed < 0.3 && Math.cos(o.yaw - this.yaw) > 0) && Math.abs(o.y - this.y) < 2) want = Math.min(want, Math.max(0, (f - 4.6) * 0.9 + (Math.cos(o.yaw - this.yaw) > 0.4 ? o.speed * 0.8 : 0)));
     }
     // and it stops at a red light, as one does
     const n = w.lane?.node, g = n?.signal, arm = w.lane && n?.arms.find((q) => q.road === w.lane!.road && q.end === (w.lane!.dir ? 0 : 1));
     if (g && arm && lampsAt(g, arm.phase, this.app.clock) !== 0) { const to = w.lane!.stop - 0.6 - w.s; if (to > -1 && to < 5 + (this.v * this.v) / 5) want = Math.min(want, Math.sqrt(Math.max(0, to) * 4)); }
     // whoever waits for something is where it stops
     if (this.route && w.lane === this.route.lane) { const to = this.route.s - w.s; if (to > -4) want = Math.min(want, Math.sqrt(Math.max(0, to) * 3)); }
+    if (this.pass) {
+      // (between cars one goes slowly; from a standstill the wheel is turned toward the gap first, with a foot on the ground)
+      want = Math.min(want, 3);
+      const on = this.at(w.p, w.s, w.off + this.pass.off), shy = (on.z - this.z) * on.dx - (on.x - this.x) * on.dz;
+      if (this.car(this.x + fx * 1.3, this.z + fz * 1.3, this.y)) {
+        // (its corner is before the wheel: a step or two aside, and along the lane again)
+        want = 0;
+        const go = clamp(shy, -0.9 * dt, 0.9 * dt), u = this.x - on.dz * go, v = this.z + on.dx * go;
+        if (Math.abs(shy) > 0.1 && this.v < 0.4 && this.open(u, v, this.y)) { this.x = u; this.z = v; }
+        this.yaw += clamp(turnOf(Math.atan2(on.dx, on.dz) - this.yaw), -1.2 * dt, 1.2 * dt);
+      } else if (this.v < 0.8 && Math.abs(err) > 0.1) this.yaw += clamp(err, -1.2 * dt, 1.2 * dt);
+      if ((this.pass.idle = this.v < 0.3 ? this.pass.idle + dt : 0) > 5) { this.pass = null; this.behind = -8; }
+    }
     if (this.rest) want = 0;
     this.want = want;
+    this.nose = nose;
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
@@ -650,7 +706,7 @@ export class Ride {
     if (this.came > this.past) this.dodged = 0;
     if (this.still > 1) {
       // something stands right before the wheel, a parked car mostly: turned with a foot on the ground, and past it
-      const aim = Math.atan2(a.dx, a.dz), o = [0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI].find((o) => this.clear(this.x, this.z, this.y, aim + o) > 3.5);
+      const aim = Math.atan2(a.dx, a.dz), o = [0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI].find((o) => this.clear(this.x, this.z, this.y, aim + o) > 3.5 && !this.against(aim, o));
       if (o !== undefined && ++this.dodged < 4) { this.still = 0; this.dodge = { yaw: aim + o, until: this.came + 3, left: 6 }; this.past = this.came + 12; return; }
     }
     if (this.still > 2.5) {
@@ -670,17 +726,39 @@ export class Ride {
     if (!this.way || this.rest || this.route) { w.idle = w.off = 0; return false; }
     if (d < 4) w.on = true;
     w.off = !w.on || d < 3.2 ? 0 : w.off + dt * (d > 7 ? 1 : 0.4);
-    if (this.came > w.came + 4) { w.came = this.came; w.idle = 0; } else if (this.want > 0.5) w.idle += dt;
+    if (this.came > w.came + 4) { w.came = this.came; w.idle = 0; } else if (this.nose) w.idle += 2 * dt; else if (this.want > 0.5) w.idle += dt;
     if (w.off < 1.5 && w.idle < 6) return false;
     this.stray = { on: false, off: 0, came: this.came, idle: 0 };
     return true;
   }
   private want = 0;
+  /** nose to nose with a car that waits for it, as it waits for the car: neither would ever go on */
+  private nose = false;
   private still = 0;
   private dodge: { yaw: number; until: number; left: number } | null = null;
   /** how often it has stepped aside without getting on */
   private dodged = 0;
   private past = 0;
+  /** on its way past cars that stand in this lane: so many metres to their side */
+  private pass: { lane: Lane; off: number; idle: number } | null = null;
+  private behind = 0;
+  /** How far ahead in the lane a car stands that goes the same way, up to 12 m; 0 for none. */
+  private standing(l: Lane, s: number): number {
+    let d = 0;
+    for (const c of this.app.street.passing) if (c.speed < 0.3 && Math.abs(c.x - this.x) + Math.abs(c.z - this.z) < 30 && Math.abs(c.y - this.y) < 2) { const q = nearestOn(l, c.x, c.z); if (q.d < 1.6 && q.s > s && q.s < s + 12 && (!d || q.s - s < d)) d = q.s - s; }
+    return d;
+  }
+  /** Whether one could ride on beside the lane, so far to its side. */
+  private beyond(l: Lane, s: number, off: number, far: number): boolean {
+    for (let d = 1.5; d <= far; d += 0.7) { const q = this.at(l, s + d, off); if (!this.open(q.x, q.z, this.y) || !this.app.street.isRoad(this.app.terrain.classAt(q.x, q.z))) return false; }
+    const q = this.at(l, s + 2, off);
+    return !this.app.street.passing.some((o) => { const ex = o.x - q.x, ez = o.z - q.z, f = ex * q.dx + ez * q.dz; return f > -12 && f < 25 && Math.abs(ex * q.dz - ez * q.dx) < 1.75 && (o.speed > 0.5 || Math.sin(o.yaw) * q.dx + Math.cos(o.yaw) * q.dz < 0) && Math.abs(o.y - this.y) < 2; });
+  }
+  /** Whether stepping aside by so much leads before a car that comes the other way. */
+  private against(aim: number, by: number): boolean {
+    const x = this.x + Math.sin(aim + by) * 3.5, z = this.z + Math.cos(aim + by) * 3.5, fx = Math.sin(aim), fz = Math.cos(aim);
+    return this.app.street.passing.some((o) => { const ex = o.x - x, ez = o.z - z, f = ex * fx + ez * fz; return f > -3 && f < 25 && Math.abs(ex * fz - ez * fx) < 1.75 && Math.cos(o.yaw - aim) < 0 && Math.abs(o.y - this.y) < 2; });
+  }
   /** A few metres the way that is free; whether it is still at it. */
   private sidestep(h: { go: number; stop: number; turn: number }, dt: number): boolean {
     const w = this.dodge!, err = turnOf(w.yaw - this.yaw);

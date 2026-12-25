@@ -35,6 +35,15 @@ def test_only_a_town_has_them_and_only_its_streets(tmp_path):
     assert [w for _, w, _ in outskirts.lines(town(.3, road, *others))] == [8]
 
 
+def test_paths_between_the_houses_go_along_and_sidewalks_do_not(tmp_path):
+    road = seg([(0, 0), (600, 400)])
+    w = town(.3, road, seg([(0, 0), (0, 500)], "footway"), seg([(9, 0), (9, 500)], "footway", subclass="sidewalk"), seg([(0, 0), (90, 0)], "steps"))
+    assert [(wide, how) for _, wide, how in outskirts.paths(w)] == [(2.2, outskirts.WALK)]
+    doc = outskirts.told(w, Writer(tmp_path))
+    assert list(squeeze.unpack((tmp_path / doc["uses"]).read_bytes())) == [0, outskirts.WALK]
+    assert len(outskirts.lines(w)) == 1  # (no tree steps back from a path, and no swell is flattened for one)
+
+
 def test_a_street_keeps_its_width_where_the_near_ring_ends():
     here, there, on = seg([(0, 0), (500, 0)], id="a", fits=6.5), seg([(0, 0), (900, 0)], id="a"), seg([(900, 0), (1000, 0)], id="b", wide=14)
     w = town(.3, there, on)
@@ -57,9 +66,9 @@ def test_trees_step_out_of_the_street_to_its_kerb():
 @pytest.mark.skipif(not (VIEWER / "node_modules/esbuild").exists() or not shutil.which("node"), reason="needs the viewer's packages")
 def test_the_sheet_says_how_far_the_edge_is(tmp_path):
     lines = [[(-900, -700), (300, 100), (900, 90)], [(-200, 800), (-180, -900)]]
-    w = town(.3, seg(lines[0], wide=9), seg(lines[1], wide=5))
+    w = town(.3, seg(lines[0], wide=9), seg(lines[1], wide=5), seg([(500, 700), (900, 700)], "footway"))
     doc = outskirts.told(w, Writer(tmp_path))
-    for k in ("runs", "corners"):
+    for k in ("runs", "corners", "uses"):
         (tmp_path / f"{k}.raw").write_bytes(squeeze.unpack((tmp_path / doc[k]).read_bytes()))
     n, half = 1024, 1024
     (tmp_path / "go.mjs").write_text("""
@@ -67,7 +76,7 @@ import fs from 'fs'; import { createRequire } from 'module';
 const [, , viewer, dir, step, n, half] = process.argv, { transformSync } = createRequire(viewer + '/')('esbuild');
 fs.writeFileSync(dir + '/sums.mjs', transformSync(fs.readFileSync(viewer + '/src/outskirt-sums.ts', 'utf8'), { loader: 'ts' }).code);
 const { streetSheet } = await import(dir + '/sums.mjs'), read = (f) => new Uint8Array(fs.readFileSync(dir + '/' + f)).buffer;
-fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.raw')), corners: new Int16Array(read('corners.raw')), step: +step, n: +n, half: +half }));
+fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.raw')), corners: new Int16Array(read('corners.raw')), uses: new Uint8Array(read('uses.raw')), step: +step, n: +n, half: +half }));
 """)
     subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path, json.dumps(doc["step"]), str(n), str(half)], check=True)
     got = np.frombuffer((tmp_path / "sheet").read_bytes(), np.uint8).reshape(n, n)
@@ -75,6 +84,11 @@ fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.
     X, Z = np.meshgrid(x, x)
     at = shapely.points(X.ravel(), Z.ravel())
     true = np.minimum(*(shapely.distance(at, shapely.LineString(q)) - wide / 2 for q, wide in zip(lines, (9, 5)))).reshape(n, n)
+    walked = (np.abs(X - 700) < 150) & (np.abs(Z - 700) < 20)
+    off = np.abs(Z - 700)[walked]
+    laid = (got[walked] - 104.) / 8  # a path is slabs from edge to edge: never tar, and as wide as it is
+    assert laid.min() > 0 and np.array_equal(laid[off < 5] < 2.8, off[off < 5] < 1.1)
+    got = np.where((X > 480) & (Z > 660), 255, got)
     known = got < 255
     assert known[true < 6].all() and not known[true > 15].any()
     near = true < 6
@@ -100,14 +114,14 @@ def test_cars_and_paint_keep_clear_of_the_junctions(tmp_path):
     (tmp_path / "go.mjs").write_text("""
 import { createRequire } from 'node:module';
 const [viewer, dir] = process.argv.slice(2);
-await createRequire(viewer + '/package.json')('esbuild').build({ stdin: { contents: "export { outerLines, kerbside, rows, strokes, stretches } from './outskirt-street'", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/o.mjs', define: { 'location.search': '""' } });
-const { outerLines, kerbside, rows, strokes, stretches } = await import(dir + '/o.mjs');
+await createRequire(viewer + '/package.json')('esbuild').build({ stdin: { contents: "export { outerLines, kerbside, rows, strokes, stretches, onFoot } from './outskirt-street'", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/o.mjs', define: { 'location.search': '""' } });
+const { outerLines, kerbside, rows, strokes, stretches, onFoot } = await import(dir + '/o.mjs');
 const step = .25, lines = [[[-200, 0], [200, 0], 12, 8], [[0, -200], [0, 200], 8, 1]];
 const all = outerLines({ step }, new Uint16Array(lines.flatMap((l) => [2, l[2] / step])), new Int16Array(lines.flatMap((l) => [...l[0], ...l[1]].map((v) => v / step))), new Uint8Array(lines.map((l) => l[3])), 0, 0);
 const edge = (x, z) => Math.min(Math.abs(z) - 6, Math.abs(x) - 4);
 const doc = { place: { cc: 'US' }, traffic: { park: { none: 0 }, park_gap: .5, full: 1, against: 0, rules: { junction: 6 } } }, pick = (seed) => ({ kind: 'sedan', colour: seed % 7 });
 const roads = { middle_colour: 'yellow', middle_town: ['double', 0, 0, .1], middle_from: 5.5, lane: [3, 9, .1], crossing: ['zebra', .6, .6, 3], crossing_share: 1, stop_line_width: .6 };
-console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, edge), cars: kerbside(o, doc, pick, 1, edge), paint: strokes(o, roads, false, edge) })).concat([{ twin: kerbside(all[0], doc, pick, 1, (x, z) => Math.min(edge(x, z), Math.abs(z - 9) - 6)) }])));
+console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, edge), folk: onFoot(o, 20, edge), cars: kerbside(o, doc, pick, 1, edge), paint: strokes(o, roads, false, edge) })).concat([{ twin: kerbside(all[0], doc, pick, 1, (x, z) => Math.min(edge(x, z), Math.abs(z - 9) - 6)) }])));
 """)
     main, back, twin = json.loads(subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path], check=True, capture_output=True, text=True).stdout)
     assert (main["rows"], back["rows"]) == (2, 2) and len(main["open"]) == len(back["open"]) == 2
@@ -121,6 +135,12 @@ console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, e
             assert min(np.diff(at)) > 4.7
     assert all((np.sin(c["yaw"]) > .9) == (c["z"] > 0) for c in main["cars"])  # on the right, the way it drives
     assert all(np.cos(c["yaw"]) > .9 for c in back["cars"])  # one way
+    for street, across, half in ((main, "z", 6), (back, "x", 4)):  # and people on both pavements, never on the tar nor in each other
+        folk = street["folk"]
+        assert len(folk) > 25 and {np.sign(p[across]) for p in folk} == {-1, 1}
+        assert all(half + 1 < abs(p[across]) < half + 3.2 for p in folk)
+        at = np.array([(p["x"], p["z"]) for p in folk])
+        assert (np.hypot(*(at[:, None] - at[None]).T) + 9 * np.eye(len(at))).min() > .4
     paint = np.array(main["paint"]).reshape(-1, 12)
     yellow, broad = paint[paint[:, 6] == 1], paint[(paint[:, 4] == .6) & (paint[:, 11] == 0)]
     assert len(yellow) and np.abs(yellow[:, [1, 3]]).max() < .3 and np.abs(yellow[:, [0, 2]]).min() > 4 + 3 + 2

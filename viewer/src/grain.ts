@@ -177,7 +177,7 @@ export class Grain {
         If(d.lessThan(near.x), () => { next.assign(near); near.assign(vec3(d, k)); }).ElseIf(d.lessThan(next.x), () => { next.assign(vec3(d, k)); });
       }
       const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.x.add(step(0.5, fract(h.z.mul(7)))), h.y, vec2(step(0.5, h.z).mul(2).sub(1))); };
-      return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, 0.09, next.x.sub(near.x))).mul(0.5).toVar() };
+      return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, small ? 0.2 : 0.09, next.x.sub(near.x))).mul(0.5).toVar() }; // (wide enough for a whole pebble, so that one of the two covers the other and neither is cut: `joined`)
     }
     // a band is cut across as well, and its pieces shoved along it: the beds run on from one to the next
     // (its edges lie nearly as level as the beds and its ends stand nearly upright, like joints: aslant, ledges of two pieces ran into one another in shreds)
@@ -249,7 +249,7 @@ export class Grain {
   /** How broken rock without beds is, as `beds` says it of a layer: here it stands whole for some metres, and there it has come away in pieces. */
   private whole(p: N): N { return smoothstep(0.40, 0.60, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(23)).level(1).r).mul(0.8).add(0.35).toVar(); }
 
-  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(float(s.layer), float(s.other), step(1, at.x)).toVar()]; }
+  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(uniform(s.layer), uniform(s.other), step(1, at.x)).toVar()]; }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
    *  nothing was), `sun` is toward the sun: the shade of its own cracks comes back in `lit`. */
@@ -339,7 +339,7 @@ export class Grain {
         const all = float(0.001).toVar();
         for (const q of spread) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, true);
-          if (!this.turns) this.joined(bay, s, uv, foot.div(s.metres));
+          this.joined(bay, s, uv, foot.div(s.metres));
           const of = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar();
           about.addAssign(S.broad(this.which(s, of), uv.mul(of.zw).add(of.xy), float(6.5)).tint.mul(q.w));
           all.addAssign(q.w);
@@ -353,7 +353,7 @@ export class Grain {
         if (bare && (i === 2 || i === last) && s.other !== undefined) for (const k of [bay.a, bay.b]) k.x.assign(select(bare.greaterThan(0.5), fract(k.x).add(1), i === last ? fract(k.x) : k.x)); // (its second square has no beds in it: neither its ledges nor, in the finest size, hairlines, which there were the grain of planed wood)
         // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left (Hard rock breaks in flat steps at every size, whose edges stay sharp: blurred they were chalk lines)
         if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
-        if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
+        if (i > 1) this.joined(bay, s, uv, foot.div(s.metres));
         // seen from so far that its cracks are a few pixels long, only what runs along the beds is made out: hand-long scratches at every slant are crumpled paper
         if (i === 2 && !this.turns) { const long = smoothstep(s.metres / 420, s.metres / 150, foot).mul(4).mul(at.built ? at.built.oneMinus() : 1).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
         if (flank) { const skew = i ? max(flank, smoothstep(0.35, 0.12, abs(along(q, dx).x.mul(along(q, dy).y).sub(along(q, dx).y.mul(along(q, dy).x))).div(spread_))) : flank, soft = skew.mul(0.015); gx.assign(mix(gx, vec2(soft, 0), skew)); gy.assign(mix(gy, vec2(0, soft), skew)); } // (it is drawn out over the facet)
@@ -412,7 +412,7 @@ export class Grain {
         const cloud = (m: number, over: number) => texture(noiseTexture(), q.uv.div(vec2(m * long, m)).add(over)).grad(along(q, dx).div(vec2(m * long, m)), along(q, dy).div(vec2(m * long, m)));
         spots.addAssign(cloud(11.3, 0.21).r.sub(0.5).mul(2.6).add(cloud(2.9, 0.57).r.sub(0.5).mul(2.6)).add(cloud(0.83, 0.83).g.sub(0.5).mul(1.6)).mul(q.w));
       });
-      tint.mulAssign(exp(vec3(...this.stain).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
+      tint.mulAssign(exp((uniform(new Vector3(...this.stain)) as N).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
       if (this.turns) tint.mulAssign(mix(vec3(1), this.weathered(now, dx, dy), select(known.greaterThan(0), float(0), float(1))));
       if (this.veins) tint.mulAssign(this.grown(now, at.p, dx, dy, foot));
     }
@@ -439,7 +439,7 @@ export class Grain {
         const h = float(0).toVar();
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
-          if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
+          if (i > 1) this.joined(bay, s, uv, foot.div(s.metres));
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();
             If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level))); });

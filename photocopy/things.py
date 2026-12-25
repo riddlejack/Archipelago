@@ -72,6 +72,8 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
     mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
+    lean    makes no stone but leans every part told before it `by` so many degrees over the foot of the thing, to the front, or with `way` so many degrees clockwise from there: Pisa's
+            and Bologna's towers
     stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
             [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
 
@@ -148,7 +150,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs", "people", "stones")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "people", "stones", "lean")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -313,6 +315,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "car": ({"at": at3}, {"turn": number(-360, 360), "times": times}),
         "bulbs": ({"line": path, "apart": number(.04, 20), "wide": number(.01, 1)}, {"colour": colour}),
         "people": ({"line": path}, {"apart": number(1.4, 30)}),
+        "lean": ({"by": number(-20, 20)}, {"way": number(-360, 360)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
@@ -476,7 +479,7 @@ def moved(M: K.Kit, turn: float, by=(0.0, 0.0, 0.0), about=(0.0, 0.0)) -> K.Kit:
         P, N = np.asarray(M.P, float), np.asarray(M.N, float)
         x, z = _turned(P[:, 0], P[:, 2], turn, about)
         M.P = [tuple(q) for q in np.column_stack([x + by[0], P[:, 1] + by[1], z + by[2]]).tolist()]
-        M.F = [f + by[1] if isinstance(s, K.Front) or s == K.INLAY and f > -9e3 else f for s, f in zip(M.S, M.F)]
+        M.F = [f + by[1] if isinstance(s, K.Front) or s in (K.INLAY, K.FAIENCE) and f > -9e3 else f for s, f in zip(M.S, M.F)]
         x, z = _turned(N[:, 0], N[:, 2], turn)
         M.N = [tuple(q) for q in np.column_stack([x, N[:, 1], z]).tolist()]
     old, M.members = M.members, []
@@ -1062,9 +1065,25 @@ def _large(M: K.Kit, least: float) -> K.Kit:
     return M
 
 
+def _leaned(M: K.Kit, by: float, way: float) -> K.Kit:
+    """All of a thing turned about the ground at its foot, so that its top moves towards `way`."""
+    a, d = math.radians(way), math.radians(by)
+    to = np.array([-math.sin(a), 0, math.cos(a)])  # (clockwise from the front, seen from above)
+    side = np.cross([0, 1, 0], to)
+    R = np.column_stack([np.cross(to, side), to, side])  # its own axes: up, the way it leans, across
+    R = R @ np.array([[math.cos(d), -math.sin(d), 0], [math.sin(d), math.cos(d), 0], [0, 0, 1]]) @ R.T
+    if M.P:
+        M.P = [tuple(q) for q in np.asarray(M.P, float) @ R.T]
+        M.N = [tuple(q) for q in np.asarray(M.N, float) @ R.T]
+    M.members = [(*(R @ m[:3]), m[3], *(R @ m[4:7]), *m[7:]) for m in M.members]
+    return M
+
+
 def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
+        if p["is"] == "lean":
+            out = _leaned(out, float(p["by"]), float(p.get("way", 0)))
         if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`, `people`)
             continue
         one, t = _part(p, plain), p.get("times")
@@ -1200,13 +1219,19 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
+            crown = np.full((g.n, g.n), -1e4, np.float32)  # the highest top it has in each cell
             for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
             for y, at in _heights(under(cut(flat & ~slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 slabs[at] = np.maximum(slabs[at], y)
-            for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
+            crown = ndimage.maximum_filter(crown, 3)
+            for y, at, narrow, back in [(*q, k, b) for k in (False, True) for b in (True, False) for q in _heights(under(cut(flat & (slim == k) & ((n[:, 1] < 0) == b))), g, fine=2)]:
+                if back:  # nor is the underside of a block that is let into a slope: the ground went down to it before the wall, and that was a trench (Old Jaffa)
+                    at &= crown < y + .02
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
                     over = at[here] & (walk < y - 1.4)
@@ -1259,12 +1284,13 @@ def floors(w) -> None:
         low[at] = y
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
-        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
-        _unpaved(w)
+        was = w.ground[0]
+        w.ground[0] = np.where(low > -1e3, np.minimum(was, low), was).astype(was.dtype)
+        _unpaved(w, was - w.ground[0])
 
 
-def _unpaved(w) -> None:
-    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+def _unpaved(w, sunk: np.ndarray | None = None) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains. `sunk`: how much lower the ground is laid there."""
     if not w.data.get("squares"):
         return
     P, tri = w.data["squares"]
@@ -1274,8 +1300,11 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], w.height(*P[under, :2].T.astype(float)))  # (at the floor's edge a slab goes down under it)
-        w.data["squares"] = P, tri[~under[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
+        rise = g.sample(sunk, P[under, 0], P[under, 1]).clip(0, .05) if sunk is not None else 0.  # (most of the way up to that floor again: all the way down, there was a dark slit along its whole edge)
+        P[under, 2] = np.minimum(P[under, 2], .02) + rise  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
+        deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
+        deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
+        w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
 
 
 def _levels(w, houses: bool = True) -> dict:
@@ -1718,7 +1747,11 @@ def grounds(w) -> list[tuple]:
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
+        foot = _foot(M)
+        if t.get("_low"):  # a shaft with a pod over the roofs: it takes the ground its shaft stands on (teletowers.py)
+            foot = np.array([(q[0], q[2]) for q in [*M.P, *(e for m in M.members for e in (m[:3], m[4:7]))] if q[1] < t["_low"]], float).reshape(-1, 2)
+        if len(foot):
+            out.append((shapely.MultiPoint(foot).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
     w._grounds = said_, out
     return out
 

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
 import { ask, Missing } from './ask';
 
@@ -49,6 +50,8 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** the share of the woods' seedlings that have broad leaves (photocopy/floor.py) */
+  young?: number;
   /** how far woods stand on walls here, 0 to 1 (photocopy/steepwood.py) */
   clings?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
@@ -91,7 +94,10 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
-  /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
+  /** a great city's houses that have no front of their own */ far_houses?: FarHousesDoc;
+  /** a draft of which only the ground, the water and the sky are there. What is on it comes piece by piece (`Source.given`): `late` names the files that are told of
+   *  already, `houses` says whether there will be any. All its papers come in `Source.rest` */
+  lies?: { late: string[]; houses: boolean };
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
   /** churches, schools and other public houses with their names, before the wall that looks on the street (draft/places.ts) */
@@ -113,6 +119,8 @@ export interface WorldDoc {
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;
+  /** a draft of a famous old center (photocopy/oldtowns.py) */
+  old?: boolean;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
@@ -190,6 +198,8 @@ export interface WorldDoc {
   elevated?: import('./trains').ElevatedDoc;
   /** the tracks of ordinary railways on the ground (railway.ts) */
   railways?: import('./railway').RailwayDoc;
+  /** the middle lines of the stone round basins, x and z in turn (basins.py): nobody stands in it */
+  rims?: number[][];
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
@@ -219,12 +229,21 @@ export interface WorldDoc {
 export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
-/** The files of a draft, for a frame that was opened before they were made. */
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
   /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
 interface Skins { list: import('./materials').Surface[]; steep?: number }
+/** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
+
+/** A draft's own files as they lie in the memory of the page that made it, by address (draft/index.ts): a hundred megabytes that need not go into the browser's
+ *  store and back. Whoever asks gets a copy, since they may send it on to a worker. */
+export type Warm = Map<string, ArrayBufferView>;
+const warm = (at: string): ArrayBuffer => {
+  const b = (parent as unknown as { photocopyWarm?: Warm }).photocopyWarm?.get(at);
+  if (!b) throw new Error('this draft was let go of');
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+};
 
 export class Source {
   done = 0;
@@ -234,8 +253,25 @@ export class Source {
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
-  /** the whole of a world's papers, where they came without its first views (`more`) */
+  /** the whole of a world's papers, where only its ground came first (`lies`) */
   rest?: Promise<WorldDoc>;
+  /** files that come before that, one by one */
+  readonly awaited = new Set<string>();
+  private readonly slots = new Map<string, { is: Promise<unknown>; tell: (v?: unknown) => void }>();
+  private slot(name: string): { is: Promise<unknown>; tell: (v?: unknown) => void } {
+    let s = this.slots.get(name);
+    if (!s) { let tell!: (v?: unknown) => void; this.slots.set(name, (s = { is: new Promise((f) => { tell = f; }), tell })); }
+    return s;
+  }
+  /** Some of those files have come, or a part of the papers that was not there. */
+  given(files: Record<string, string>, doc: Partial<WorldDoc>): void {
+    hand(files);
+    for (const n of Object.keys(files)) this.slot(n).tell();
+    for (const [k, v] of Object.entries(doc)) this.slot(`its ${k}`).tell(v);
+  }
+  private async here(name: string): Promise<void> { if (this.awaited.has(name) && !packed[name]) await Promise.race([this.slot(name).is, this.rest]); }
+  /** a part of the papers that a world came without */
+  part<K extends keyof WorldDoc>(k: K): Promise<WorldDoc[K]> { return Promise.race([this.slot(`its ${k}`).is as Promise<WorldDoc[K]>, this.rest!.then((all) => all[k])]); }
 
   /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
   private kept: Record<string, string> = {};
@@ -265,7 +301,7 @@ export class Source {
 
   /** Ask now for files that will be wanted: they come side by side, while the page still works on others. `late`: behind all that was asked for without it. */
   ahead(names: Iterable<string>, late = false): void {
-    for (const n of names) if (!this.early.has(n) && !packed[n]) {
+    for (const n of names) if (!this.early.has(n) && !packed[n] && !this.awaited.has(n)) {
       if (late) this.late.add(n);
       const p = this.track(this.get(n));
       p.catch(() => undefined); // whoever wants it hears of it
@@ -273,6 +309,7 @@ export class Source {
     }
   }
   private async get(name: string): Promise<Blob> {
+    await this.here(name);
     const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
     try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
@@ -298,6 +335,8 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    await this.here(name);
+    if (packed[name]?.startsWith('warm:')) return warm(packed[name]);
     if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
     const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -306,7 +345,8 @@ export class Source {
 
   /** a picture for a worker to open */
   async sealed(name: string): Promise<Sealed> {
-    return { file: await this.take(name), half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
+    const file = await this.take(name);
+    return { file, half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
   }
   async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 

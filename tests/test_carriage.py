@@ -1,4 +1,6 @@
 """The carriageway cut to the streets, and the paint on it, on the made-up crossroads of test_paving."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import shapely
@@ -163,3 +165,16 @@ def test_a_crossing_by_a_corner_runs_up_to_the_kerb():
         far = [max((np.subtract(p, markings._spot(q, s, 0)) @ np.subtract(a, markings._spot(q, s, 0))) / half for p in ((r[0], r[1]), (r[2], r[3]))) for r in P.rows]
         ends[name] = max(far)
     assert half - .5 < ends["along"] <= half and half + 1.5 < ends["corner"] < half + 2
+
+
+def test_no_tar_hangs_down_a_bank():
+    """Two streets three metres one over the other, by the map's breadths side by side: the tar of the upper one hung over the brink."""
+    from photocopy.raster import Grid
+    g = Grid(60, 120)
+    x, z = g.centres()
+    y = np.where(x < 0, .08 * z, .08 * z - np.clip(x, 0, 2) * 1.6) + .1 * np.sin(x * 2)  # (a street that climbs, with a wave in it)
+    off = carriage.hung(SimpleNamespace(grids=[g], ground=[y.astype(np.float32)]))
+    a, b, c, d = off.bounds
+    assert -1.1 < a < .6 and 1.4 < c < 3.1 and off.area == pytest.approx(120 * (c - a), rel=.1)
+    assert carriage.hung(SimpleNamespace(grids=[g], ground=[(.3 * x + .2 * z).astype(np.float32)])) is None  # the steepest street there is
+    assert carriage.hung(SimpleNamespace(grids=[g], ground=[np.where(x < 0, 0, -.9).astype(np.float32)])) is None  # a step as high as a table is a ledge

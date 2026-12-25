@@ -1,5 +1,6 @@
 // The ground's cover: grass about the eye in three rings, and stones where nothing roots. A tile of blades is drawn many
 // times over; the vertex shader plants each blade, asks the ground what grows there and drops the ones that don't.
+import { fill as buried } from './snow';
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, cos, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
@@ -11,7 +12,6 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
-import { worn } from './floor';
 import { OWN, REST } from './grass-colour';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
@@ -53,12 +53,6 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
   A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05).add(up.mul(0.10)), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
-}
-
-/** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
-export function patches(n1: N, n2: N): N {
-  const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
-  return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
 }
 
 /** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
@@ -180,7 +174,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
     if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.34, 0.245, 0.16), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), molten ? vec3(0.37, 0.36, 0.35) : vec3(0.34, 0.245, 0.16), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.92), float(0.34), wet);
@@ -207,8 +201,8 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee. A flood sorts what it
     // carries: here the great ones lie together, there it is all shingle, and the sand buries the small ones and leaves the great ones' heads out
     if (packed) {
-      const sand = smoothstep(S.molten ? 0.74 : 0.80, S.molten ? 0.86 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
-      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(0.12), float(1), coarse), great));
+      const sand = smoothstep(S.molten ? 0.62 : 0.80, S.molten ? 0.78 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
+      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(S.molten ? 0.05 : 0.12), float(S.molten ? 0.45 : 1), coarse), great));
       dens.assign(mix(dens, lies.mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     }
     const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
@@ -233,11 +227,12 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     const spin = (q: N) => tip(vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c))).toVar());
     // greys for the most part, some tan, a few rusty, a few all but black or white
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
-    const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
+    const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), packed ? mix(float(1.3), float(1.7), bar) : float(1.3), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
     vCol.assign(mix(ground.colourNode(xz), mix(of([0.230, 0.222, 0.208]), of([0.565, 0.553, 0.532]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.molten ? float(0.85) : S.rock ? float(0.65) : bar.mul(0.62))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(mix(spin(n), n, card).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
-    const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
+    // how it lies: a third to a half of it in the ground, and a round one, that has lain there for ages, deeper: one sees its back and never the turn below its widest
+    const lies = fract(r.x.mul(7.7)), deep = (packed ? mix(float(-0.24), float(0.08), lies) : mix(mix(float(-0.24), float(0.08), lies), mix(float(-0.42), float(-0.14), lies), worn)).toVar();
     vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));
     if (!packed) vEarth.assign(ground.colourNode(xz));
     vAt.assign(vec4(inside.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
@@ -258,31 +253,37 @@ export class Sward {
   private readonly litter: Tiles[] = [];
   private readonly ball = new THREE.Sphere();
 
+  private constructor(readonly S: Shared, private readonly home: PlantGround | null) {}
+
   /** On the near ring, with its stones and fallen leaves; or `like` that one, on the ground that goes along with a visitor. */
-  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>> | Sward, private readonly home: PlantGround | null = null, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
-    const g = S.ground, like = stones instanceof Sward ? stones : null;
+  static *lay(sheet: TuftSheet, S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>> | Sward, home: PlantGround | null = null, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null): Generator<void, Sward> {
+    const lawn = new Sward(S, home), g = S.ground, like = stones instanceof Sward ? stones : null;
     const add = (r: Ring, a: Uint8Array, shape: THREE.BufferGeometry, mat: THREE.Material, want = 0) => {
       const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
-      this.tiles.push(t);
-      this.group.add(t.mesh);
+      lawn.tiles.push(t);
+      lawn.group.add(t.mesh);
     };
-    const has = this.finds();
-    for (const r of TUFTS) add(r, has(r.size, false), like?.tiles.find((t) => t.ring === r)?.shape ?? tuftShape(r), tuftMaterial(r, S, sheet));
+    const has = lawn.finds();
+    yield;
+    for (const r of TUFTS) { add(r, has(r.size, false), like?.tiles.find((t) => t.ring === r)?.shape ?? tuftShape(r), tuftMaterial(r, S, sheet)); yield; }
     if (fallen) {
       const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
       for (const ring of [FALLEN, LYING, STREWN]) {
         const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
         for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
         add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
-        this.litter.push(this.tiles[this.tiles.length - 1]);
+        lawn.litter.push(lawn.tiles[lawn.tiles.length - 1]);
+        yield;
       }
     }
-    STONES.forEach((r, i) => {
+    for (const [i, r] of STONES.entries()) {
       const a = has(r.size, true);
-      if (stones instanceof Sward) return add(r, a, stones.tiles.find((t) => t.ring === r && t.want === 1)!.shape, pebbleMaterial(r, S, false), 1);
+      if (stones instanceof Sward) { add(r, a, stones.tiles.find((t) => t.ring === r && t.want === 1)!.shape, pebbleMaterial(r, S, false), 1); yield; continue; }
       if (a.includes(2)) add(r, a, pack(stones[i].heap!.a, stones[i].heap!.idx), pebbleMaterial(r, S, true, true), 2);
       add(r, a, pack(stones[i].loose.a, stones[i].loose.idx), pebbleMaterial(r, S, a.includes(2)), 1);
-    });
+      yield;
+    }
+    return lawn;
   }
 
   /** The ground has been laid out anew: which tiles hold anything now? */
@@ -318,7 +319,7 @@ export class Sward {
   }
 
   select(eye: THREE.Vector3, view: THREE.Frustum): void {
-    for (const t of this.litter) t.mesh.visible = this.S.lying.value > 0.05;
+    for (const t of this.litter) t.mesh.visible = this.S.lying.value > 0.05 && buried.value < 0.5; // (a hand's breadth of snow lies over the autumn's leaves)
     for (const t of this.tiles) if (t.mesh.visible || !this.litter.includes(t)) t.select(eye, view, this.ball, this.S.ground);
   }
 }

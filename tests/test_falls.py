@@ -190,6 +190,40 @@ def test_a_horseshoe_is_followed_along_its_brink():
         assert np.hypot(*(p[0, [0, 2]] - q[-1, [0, 2]])) < 14 and abs(p[0, 3] - q[-1, 3]) < 4
 
 
+def test_a_brink_the_map_draws_makes_a_fall_where_the_survey_has_a_slope():
+    """Iguazu: thirty metre squares laid the gorge down as a slope four hundred metres long, and nothing fell in it."""
+    w = Place()
+    above, below = shapely.box(-120, -500, 120, 0), shapely.box(-60, 0, 60, 500)
+    brink = shapely.LineString([(60, 0), (-60, 0)])  # what is low lies to the right as one walks along it
+    w.data["near"]["water"] = [Feature(above, id="up", subtype="water", **{"class": "water"}), Feature(below, id="low", subtype="river", **{"class": "river"}),
+                               Feature(brink, id="cliff", **{"class": "waterfall"}), Feature(shapely.Point(0, 0), id="p", name="Test Falls", **{"class": "waterfall"})]
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = np.where(z < 0, 2.0, 2 - 40 * np.clip(z / 400, 0, 1)).astype(np.float32)
+    assert not falls._great(w)
+    falls.plunge(w)
+    (b,) = w.data["great"]
+    assert 100 < b["long"] < 125 and 36 < b["high"] < 42
+    assert (falls._right(b["line"])[:, 1] > .9).all()  # the water goes over to the south
+    assert w.height(0, 30)[0] < -34 and w.height(0, -10)[0] > 1.5 and w.height(100, 30)[0] > -5  # the gorge is cut to the pool's level up to the brink, and its banks are left
+    assert any("map draws it" in r[-1] for r in w.receipt)
+    # and the water above it is a river, whatever little the map says of it
+    kinds = {q["id"]: q["kind"] for q in bodies(w)}
+    assert kinds == {"up": "river", "low": "river"}
+
+
+def bodies(w):
+    w.grids, w.ground, w.origin_elevation = w.grids + [Grid(512, 64, 0, 0)], w.ground + [w.ground[1][::2, ::2]], 100.0
+    return water._bodies(w)[0]
+
+
+def test_a_cliff_with_no_water_over_it_is_no_great_fall():
+    w = Place()
+    w.data["near"]["water"] = [Feature(shapely.box(-60, 0, 60, 500), id="low", subtype="river", **{"class": "river"}), Feature(shapely.box(300, -500, 400, 0), id="up", subtype="water", **{"class": "water"}),
+                               Feature(shapely.LineString([(60, 0), (-60, 0)]), id="cliff", **{"class": "waterfall"})]
+    assert not falls._mapped(w)
+
+
 def test_the_steep_bank_of_a_river_is_no_great_fall():
     """A coarse survey lets a gorge's wall hang out over the river the map draws below it."""
     w = Place()
@@ -343,3 +377,13 @@ def test_the_river_goes_on_to_the_line_it_falls_over_by():
     new = more & ~wet
     assert new[(short > 1) & (short < 7) & (np.abs(x) < 3)].all() and not more[short < 0].any() and not new[np.abs(x) > 12].any()
     assert (runs == more).all() and np.abs(lev[new] - top).max() < 1 and (G[new] < lev[new] - .2).all()
+
+
+def test_a_low_broad_fall_goes_over_in_strands():
+    """Kirkjufellsfoss, nine metres high and thirteen broad, was one even sheet; it has three strands."""
+    c = np.linspace(-6.6, 6.6, 23)
+    S = falls._strands(c, np.ones(23, bool), 9.0, 10)
+    assert S.shape == (23, 10) and S.min() == 0 and S.max() == 1
+    thin = S[:, 0] < .3
+    assert 2 <= np.sum(thin[1:] & ~thin[:-1]) + thin[0] <= 3 and thin.mean() < .35
+    assert (S[:, -1] >= S[:, 0]).all()  # they close toward the pool

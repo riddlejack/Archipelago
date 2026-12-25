@@ -18,7 +18,7 @@ from . import bridges, cliffs, surface
 
 COARSE = 8.0  # metres between the survey's points from which on this is done
 CLIMB = {"motorway": .06, "trunk": .07, "primary": .08, "secondary": .1, "tertiary": .12}  # the steepest for long; else:
-STEEP = .16
+STEEP, TOWN = .16, .3  # (a lane the map gives no rank climbs as the survey says, up to the second: the hills of Valparaíso and San Francisco)
 CUT, BANK = 2.6, .75  # rise over run of the rock above a road, and of the bank below it
 STEP, REACH = 6.0, 90.0  # metres between points along a road, and from it to where nothing changes any more
 
@@ -58,7 +58,8 @@ def profile(roads: list, height) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     y = np.median([height(*(at + side * o).T) for o in (-3, 0, 3)], 0)
     walls = np.minimum(*(np.max([height(*(at + side * k * o).T) for o in (30, 50)], 0) for k in (-1, 1))) - y
     d = np.hypot(*(at[pairs[:, 0]] - at[pairs[:, 1]]).T)
-    rise = np.minimum(most[pairs[:, 0]], most[pairs[:, 1]]) * d
+    rise = np.minimum(most[pairs[:, 0]], most[pairs[:, 1]])
+    rise = np.where(rise >= STEEP, np.clip(1.1 * np.abs(y[pairs[:, 0]] - y[pairs[:, 1]]) / np.maximum(d, 1), STEEP, TOWN), rise) * d
     low, high = _hold(y, pairs, rise), -_hold(-y, pairs, rise)
     # between walls the low one is the floor; on an open hillside the survey errs as much one way as the other
     share = .5 + .5 * np.clip((walls - 4) / 12, 0, 1)
@@ -68,14 +69,19 @@ def profile(roads: list, height) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         np.add.at(n, pairs[:, 0], 1), np.add.at(n, pairs[:, 1], 1)
         share = s / n
     want = high + (low - high) * share
-    return at, -_hold(-_hold(want, pairs, rise), pairs, rise), reach
+    # a survey errs by some part of what the ground about rises and falls: a town's streets all had to come down to its flat harbor front at one in
+    # six, and together had lifted it by thirty metres (Valparaíso). Ground as steep as no street has ever been is another matter: there it is all wrong
+    about = np.array([height(*(at + 50 * np.array([np.sin(a), np.cos(a)])).T) for a in np.arange(0, 2 * np.pi, np.pi / 4)])
+    about = np.maximum(about.max(0), y) - np.minimum(about.min(0), y)
+    may = 2 + .35 * about + 4 * np.maximum(about - 45, 0)
+    return at, np.clip(-_hold(-_hold(want, pairs, rise), pairs, rise), y - may, y + may), reach
 
 
 def lay(ground: np.ndarray, g, at: np.ndarray, up: np.ndarray, reach: np.ndarray) -> np.ndarray:
     """The ground brought to the roads: level on them, and beside them no steeper than a cut above or a bank below."""
     x, z = g.centres()
     tree = spatial.cKDTree(at)
-    d, i = tree.query(np.column_stack([x.ravel(), z.ravel()]), k=4, distance_upper_bound=REACH)
+    d, i = tree.query(np.column_stack([x.ravel(), z.ravel()]), k=4, distance_upper_bound=REACH, workers=-1)
     on = np.isfinite(d[:, 0])
     d, i, y = d[on], np.minimum(i[on], len(at) - 1), ground.ravel()[on].astype(float)
     k = 1 / np.maximum(d, .5) ** 3  # nought where there is no fourth so near
@@ -94,8 +100,17 @@ def _coarse(w) -> list[int]:
 
 
 def _bring(w, at: np.ndarray, up: np.ndarray, reach: np.ndarray) -> None:
+    told = [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]
     for r in _coarse(w):
-        cliffs.put(w, r, lay(cliffs.ground(w, r), cliffs.grid(w, r), at, up, reach))
+        g, was = cliffs.grid(w, r), cliffs.ground(w, r)
+        now = lay(was, g, at, up, reach)
+        if told and (kept := surface.rasterize(told, g) > 0).any():  # a rock whose top somebody has told stands sheer beside its road (the one under Meteora's Rousanou was cut down to a slope)
+            i, j = np.nonzero(kept)
+            x, z = g.centres()
+            d, n = spatial.cKDTree(at).query(np.column_stack([x[i, j], z[i, j]]))
+            off = d > reach[n] + g.cell
+            now[i[off], j[off]] = was[i[off], j[off]]
+        cliffs.put(w, r, now)
 
 
 def cut(w) -> None:

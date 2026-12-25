@@ -1,7 +1,7 @@
 """Countries that give their laser surveys away not as points but as two sheets of 1 m or finer: the bare ground, and the top of all that stands on it.
 
 Canada and New Zealand have joined every flight they have into one pair of sheets for the whole country, Scotland and Switzerland hand them out square by square,
-and England, France and the Netherlands cut out of theirs whatever box one asks for. What lies between the two is
+and Czechia, England, Flanders, France, the Netherlands and Norway cut out of theirs whatever box one asks for. What lies between the two is
 every roof and every tree in its true height and shape. The sheets don't say which is which, but a roof lies in planes and a crown
 never does. They know nothing of how bright the ground is in the infrared, so `intensity` stays empty.
 """
@@ -30,23 +30,34 @@ SWISS = "https://data.geo.admin.ch/api/stac/v1/collections/ch.swisstopo.{what}/i
 # where a box is cut out of a whole country's sheet: its coordinates, the finest cell in metres, the sheets, and the address with what goes into it
 FRANCE = "https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_{what}_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&CRS=EPSG:2154&BBOX={w},{s},{e},{n}&WIDTH={across}&HEIGHT={down}&FORMAT=image/geotiff"
 HOLLAND = "https://service.pdok.nl/rws/ahn/wcs/v1_0?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID={what}_05m&FORMAT=image/tiff&SUBSET=x({w},{e})&SUBSET=y({s},{n})&SCALESIZE=x({across}),y({down})"
+CZECHIA = "https://ags.cuzk.gov.cz/arcgis2/rest/services/{what}/ImageServer/exportImage?bbox={w},{s},{e},{n}&bboxSR=32633&imageSR=32633&size={across},{down}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image"
+FLANDERS = "https://geo.api.vlaanderen.be/DHMV/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=DHMVII_{what}_1m&FORMAT=image/tiff&SUBSET=x({w},{e})&SUBSET=y({s},{n})&SCALESIZE=x({across}),y({down})"
+NORWAY = "https://hoydedata.no/arcgis/rest/services/NHM_{what}_25833/ImageServer/exportImage?bbox={w},{s},{e},{n}&bboxSR=25833&imageSR=25833&size={across},{down}&format=tiff&pixelType=F32&interpolation=RSP_BilinearInterpolation&f=image"
 ENGLAND = "https://environment.data.gov.uk/spatialdata/{what}/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID={sheet}&FORMAT=image/tiff&SUBSET=E({w},{e})&SUBSET=N({s},{n})&SCALEFACTOR={share}"
 SERVED = {
     "FR": ("EPSG:2154", .5, {"ground": dict(what="MNT"), "top": dict(what="MNS")}, FRANCE),
     "NL": ("EPSG:28992", .5, {"ground": dict(what="dtm"), "top": dict(what="dsm")}, HOLLAND),
+    "CZ": ("EPSG:32633", 1.0, {"ground": dict(what="dmr5g"), "top": dict(what="dmp1g")}, CZECHIA),
+    "BE": ("EPSG:31370", 1.0, {"ground": dict(what="DTM"), "top": dict(what="DSM")}, FLANDERS),
+    "NO": ("EPSG:25833", 1.0, {"ground": dict(what="DTM"), "top": dict(what="DOM")}, NORWAY),
     "EN": ("EPSG:27700", 1.0, {"ground": dict(what="lidar-composite-digital-terrain-model-dtm-1m", sheet="13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m"),
                                "top": dict(what="lidar-composite-digital-surface-model-first-return-dsm-1m", sheet="df4e3ec3-315e-48aa-aaaf-b5ae74d7b2bb__Lidar_Composite_Elevation_FZ_DSM_1m")}, ENGLAND),
 }
+PIECE = {"CZ": 400}  # the most pixels a side that one asks for at once: the Czech server takes half a minute over a square of a thousand, and ten seconds over nine that make it up
+THIN = {"CZ"}  # flown with a point every metre or two: a wood comes out as smooth as a roof, and only the map can tell them apart
 CREDIT = {
     "FR": ("LiDAR HD, © IGN (Licence Ouverte 2.0)", "https://geoservices.ign.fr/lidarhd"),
     "NL": ("Actueel Hoogtebestand Nederland, Rijkswaterstaat, provinces and water boards (CC0)", "https://www.ahn.nl/"),
     "EN": ("LIDAR Composite 1m, © Environment Agency copyright and/or database right (Open Government Licence v3.0)", "https://environment.data.gov.uk/survey"),
+    "CZ": ("DMR 5G and DMP 1G, © ČÚZK (CC BY 4.0)", "https://geoportal.cuzk.cz/"),
+    "BE": ("Digitaal Hoogtemodel Vlaanderen II, © Digitaal Vlaanderen", "https://www.vlaanderen.be/digitaal-vlaanderen/onze-oplossingen/earth-observation-data-science-eodas/het-digitaal-hoogtemodel"),
+    "NO": ("Nasjonal høydemodell, © Kartverket (CC BY 4.0)", "https://hoydedata.no/"),
     "CH": ("swissSURFACE3D Raster and swissALTI3D, © swisstopo", "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster"),
     "GB": ("Scottish Public Sector LiDAR, © Crown copyright Scottish Government, SEPA, Fugro and Scottish Water (Open Government Licence v3.0)", "https://remotesensingdata.gov.scot/"),
     "CA": ("High Resolution Digital Elevation Model Mosaic, Natural Resources Canada (Open Government Licence - Canada)", "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b"),
     "NZ": ("New Zealand LiDAR 1m DEM and DSM, Toitū Te Whenua Land Information New Zealand (CC BY 4.0)", "https://www.linz.govt.nz/products-services/data/types-linz-data/elevation-data"),
 }
-NAME = {"FR": "LiDAR HD of France", "NL": "Actueel Hoogtebestand Nederland", "EN": "Environment Agency LIDAR of England", "CH": "swissSURFACE3D", "GB": "Scottish Public Sector LiDAR", "CA": "High Resolution Digital Elevation Model of Canada", "NZ": "New Zealand LiDAR 1m"}
+NAME = {"FR": "LiDAR HD of France", "NL": "Actueel Hoogtebestand Nederland", "EN": "Environment Agency LIDAR of England", "CZ": "DMP 1G laser survey of Czechia", "BE": "Digitaal Hoogtemodel Vlaanderen", "NO": "Nasjonal høydemodell of Norway", "CH": "swissSURFACE3D", "GB": "Scottish Public Sector LiDAR", "CA": "High Resolution Digital Elevation Model of Canada", "NZ": "New Zealand LiDAR 1m"}
 LEAST = .4  # share of the near square that has to be flown
 TALL = 2.0  # metres from which a thing is a roof or a crown
 
@@ -141,25 +152,46 @@ def _swiss(frame: Frame, grid: Grid, what: str) -> list[str]:
     return list(out.values())
 
 
+def _tiff(raw: bytes) -> np.ndarray | None:
+    """The sheet in what a service sent; Flanders wraps it in a letter of several parts. None if it answered in words, as they do outside their country."""
+    import rasterio
+    at = min((i for i in (raw.find(b"II*\0"), raw.find(b"MM\0*")) if i >= 0), default=-1)
+    if at < 0 or b"<html" in raw[:at].lower():
+        return None
+    with rasterio.MemoryFile(raw[at:]) as f, f.open() as src:
+        a = src.read(1).astype(np.float32)
+        return np.where((a > -500) & (a < 9000) & (a != (src.nodata if src.nodata is not None else -9999)), a, -9999).astype(np.float32)
+
+
 def _served(key: str, frame: Frame, grid: Grid, what: str) -> np.ndarray | None:
     """One sheet of a ring from a country that cuts it out of the whole."""
-    import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import from_origin
-    from rasterio.vrt import WarpedVRT
+    from rasterio.warp import reproject
     crs, finest, sheets, address = SERVED[key]
     E, N = _ends(frame, grid, crs)
     cell = finest * max(1, int(grid.cell / 2 / finest))
     w, s = (float(np.floor(q.min() / 10 - 1) * 10) for q in (E, N))
     across, down = (int(np.ceil((q.max() + 10 - a) / 10) * 10 / cell) for q, a in ((E, w), (N, s)))
-    url = address.format(w=w, s=s, e=w + across * cell, n=s + down * cell, across=across, down=down, share=finest / cell, **sheets[what])
-    raw = net.get(url, missing_ok=True, timeout=90)
-    if not raw or raw[:2] not in (b"II", b"MM"):  # (outside its country a service answers in words)
+    most = PIECE.get(key, 10**6)
+    some = [(i, j, min(most, across - i), min(most, down - j)) for i in range(0, across, most) for j in range(0, down, most)]
+
+    def piece(q):
+        i, j, wide, high = q
+        a, b = w + i * cell, s + j * cell
+        raw = net.get(address.format(w=a, s=b, e=a + wide * cell, n=b + high * cell, across=wide, down=high, share=finest / cell, **sheets[what]), missing_ok=True, timeout=90)
+        return _tiff(raw or b"")
+    with ThreadPoolExecutor(8) as pool:
+        got = list(pool.map(piece, some))
+    whole = np.full((down, across), -9999, np.float32)
+    for (i, j, wide, high), a in zip(some, got):
+        if a is not None:
+            a = a[:high, :wide]
+            whole[down - j - high:down - j - high + a.shape[0], i:i + a.shape[1]] = a
+    if not (whole > -500).any():
         return None
-    tf = from_origin(grid.cx - grid.half, -(grid.cz - grid.half), grid.cell, grid.cell)
-    with rasterio.MemoryFile(raw) as f, f.open() as src:
-        with WarpedVRT(src, src_crs=crs, crs=frame.crs, transform=tf, width=grid.n, height=grid.n, src_nodata=src.nodata, nodata=-9999, resampling=Resampling.average if cell < grid.cell else Resampling.bilinear, dtype="float32") as v:
-            a = v.read(1)
+    a = np.full((grid.n, grid.n), -9999, np.float32)
+    reproject(whole, a, src_transform=from_origin(w, s + down * cell, cell, cell), src_crs=crs, src_nodata=-9999, dst_transform=from_origin(grid.cx - grid.half, -(grid.cz - grid.half), grid.cell, grid.cell), dst_crs=frame.crs, dst_nodata=-9999, resampling=Resampling.average if cell < grid.cell else Resampling.bilinear)
     return np.where((a > -500) & (a < 9000), a, np.nan).astype(np.float32)
 
 
@@ -209,6 +241,21 @@ def afloat(scans: list[Rasters | None], grids: list[Grid], waters: list, bridges
         if bridges:
             wet &= rasterize([(q.buffer(22), 1) for q in bridges], g) == 0
         s.surface[wet] = s.ground[wet]
+
+
+def wooded(key: str, scans: list[Rasters | None], grids: list[Grid], houses: list) -> None:
+    """Where the survey is thin, what stands high and is no house on the map is a tree."""
+    from ..surface import rasterize
+    if key not in THIN or not houses:
+        return
+    for s, g in zip(scans, grids):
+        if s is None:
+            continue
+        built = rasterize([(q.buffer(1), 1) for q in houses], g) > 0
+        h = s.surface - s.ground
+        s.roof[~built] = 0
+        s.veg[built] = 0
+        s.veg[~built & (h > TALL)] = 1
 
 
 def _read(urls: list[str], frame: Frame, grid: Grid) -> np.ndarray | None:
