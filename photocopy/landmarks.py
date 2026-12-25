@@ -18,6 +18,7 @@ import shapely.ops
 from . import facades as fa
 from .counts import counted
 from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface, turbe
+from . import masses as ms
 
 
 @dataclass
@@ -91,7 +92,7 @@ WORDS = {
               r"cappella|capilla|\bcapela|\bduomo\b|minster\b|münster\b|\babbey\b|abbazia|abadía|kości[oó]ł|\bkostel|katedr|templom\b|biserica|св\.|црква|церк[ов]|\bхрам|собор|часовня|ეკლესია|ტაძარი|եկեղեցի|教会|教堂|교회|성당|\bναός|εκκλησία|"
               r"santuario|parroquia|\bermita|\bparish\b|tabernacle|\bcrkva|cerkev|baznīca|bažnyčia|kirik\b|oratori[ou]",
     "castle": r"\bcastle\b|\w*burg ruin|\bfestung|castell[oa]?\b|\bcastillo\b|\bcastelo\b|\bcastell\b|\bfort(ress|e|aleza)?\b|\bkasbah|alc[aá]zar|citadel|\bzamek\b|\bhrad\b|кремл|крепост|ციხე|\bkale(si)?\b|قلعة|\bslott\b|\bborg\b(?! )",
-    "palace": r"\bpalace\b|palazzo|\bpalais\b|\bpalast\b|palaci[ou]|palaz|schloss\b|château|chateau|palatium|дворец|სასახლე|\bmuse[uo]|museum|musée|music hall|parliament|parlament|\bcapitol\b|\bopera\b|opéra|\btheatre\b|\btheater\b|teatro|théâtre|"
+    "palace": r"\bpalace\b|palazzo|\bpalais\b|\bpalast\b|palaci[ou]|palaz|schloss\b|château|chateau|palatium|дворец|სასახლე|\bmuse[uo]|museum|musée|music hall|parliament|parlament|\bcapitol(io|e)?\b|\bopera\b|opéra|\btheatre\b|\btheater\b|teatro|théâtre|"
               r"court ?house|city hall|town ?hall|rathaus|hôtel de ville|ayuntamiento|municipio|\bmunicipality|supreme court|\blibrary\b|biblioth|bibliot[eè]|mausoleum|conservator[iy]",
 }
 WORDS = {k: re.compile(v, re.I) for k, v in WORDS.items()}
@@ -315,6 +316,9 @@ def know(w, raw) -> dict[int, dict]:
             k = "palace"
         if k is None and c is None and s is None and A > 900 and h >= 12 and cc not in NEW and p.get("facade_material") in ("stone", "marble", "limestone", "sandstone") and p.get("roof_shape") in (None, "flat"):
             k = "palace"  # nobody who lives in a house has walls of stone that long: a wing of something great
+        domed = s != "religious" and (s in ("civic", "education", "entertainment") or c in ("public", "government") or HERE.get(cc) is None and s is None and c is None) and _on_a_drum(p, A)
+        if k is None and domed:
+            k = "palace"  # parliaments, courts, city halls, universities: whoever put a great dome on a drum over his house gave it columns too (Havana's Capitolio had been a tower of flats)
         cols = [q for q, g in p.get("parts") or [] if g.area < 14 and ((q.get("height") or 0) - (q.get("min_height") or 0)) > 4.5 * math.sqrt(g.area) and (q.get("min_height") or 0) < .45 * (h or 1e9)]  # (what stands on the roof are pinnacles: Lübeck's Holstentor was a palace for its own)
         if k is None and len(cols) >= 6 and not GATE.search(p.get("name") or ""):
             k = "palace"
@@ -339,7 +343,7 @@ def know(w, raw) -> dict[int, dict]:
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
         if k in (None, "palace") and KEEP.search(p.get("name") or "") and A < 4000 and _turreted(p, poly):
             k = "castle"  # the White Tower, not a block of flats with domes on it
-        if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
+        if k == "palace" and len(cols) < 6 and not domed and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if k == "palace" and p.get("facade_material") in fa.LATELY and OFFICES.search(p.get("name") or ""):
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
@@ -717,7 +721,7 @@ DOMED = {"britain": (("#d3cec2", "#cdc8bb"), ("#dedad0",), ("#858c90", "#8d9498"
 
 def _on_a_drum(p: dict, poly_area: float) -> bool:
     """Does the map draw a great round dome high over it? Then its masons had been to Rome, whatever the country built before (St Paul's, the Invalides and the Pantheon stood in pointed windows and buttresses)."""
-    parts = p.get("parts") or []
+    parts = ms.ringed(p.get("parts") or [])
     wide = [g for q, g in parts if q.get("roof_shape") in ("dome", "onion", "round") and .03 * poly_area < g.area < .62 * poly_area and g.area > 130 and shapely.area(g) > .8 * g.length ** 2 / (4 * math.pi)
             and (q.get("height") or 0) - (q.get("roof_height") or .5 * math.sqrt(g.area)) > (22 if g.area > 280 else 36)]
     return bool(wide) and max(q.get("height") or 0 for q, _ in parts) > 45

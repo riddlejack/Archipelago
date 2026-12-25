@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import math
 import numpy as np
 import shapely
 
@@ -410,3 +411,19 @@ def test_lvivs_churches_are_baroque_and_kyivs_wear_onions():
     def look(lat, lon):
         return landmarks._church("Церква Успіння", {}, "east_europe", 600, np.random.default_rng(3), lambda *a: a[0], landmarks.fa.FAMILIES["civic"], "UA", lat, lon)[0]
     assert look(49.84, 24.03).cap == "baroque" != look(50.45, 30.52).cap
+
+
+def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
+    from photocopy import masses as ms, landmarks
+    at = lambda a, h, s=None: ({"height": h, **({"roof_shape": s} if s else {})}, shapely.Point(0, 0).buffer((a / math.pi) ** .5))
+    hall = ({"height": 30}, shapely.box(-80, -30, 80, 30))
+    havana = [hall, at(568, 70), at(.4, 92), at(872, 65), at(40, 90, "dome"), at(80, 85), at(491, 75, "dome"), at(207, 80, "dome"), at(970, 60)]
+    got = ms.ringed(havana)
+    dome = max((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert 78 < dome[0]["height"] < 85 and 30 < dome[0]["min_height"] < 60 and len(got) < 7
+    lamp = min((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert lamp[0]["height"] == 90 and 75 < lamp[0]["min_height"] < dome[0]["height"]
+    assert any(q["height"] == dome[0]["min_height"] for q, _ in got)  # and its drum stands on something
+    assert landmarks._on_a_drum({"parts": havana}, 10000)
+    steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
+    assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)
