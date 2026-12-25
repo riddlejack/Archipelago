@@ -16,7 +16,7 @@ import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight, thrownLight } from './lamplight';
 import { fill as buried } from './snow';
-import { WALKED, worn, type Floor } from './floor';
+import { WALKED, patches as lawns, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { reuse } from './reuse';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -387,6 +387,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // where only one of the two is seen the other is not looked up
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
+    // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
+    const over_ = smoothstep(0.08, 0.42, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
@@ -444,7 +446,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
           if (!lying) return old(0, oneMinus(steep));
           If(by(lying.lies(q).greaterThan(0.5)), () => {
             const e = lying.verges ? lying.verge(q, wayside).toVar() : q, g = lying.read(e, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
-            tint.addAssign(mix(vec3(1), g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded)), still).mul(share)); // (what the sun cannot reach has the sky)
+            tint.addAssign(mix(vec3(1), g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded.mul(oneMinus(over_)))), still).mul(share)); // (what the sun cannot reach has the sky)
             rel.addAssign(vec4(g.lean.mul(share).mul(still), 0, 0));
             rough.addAssign(g.rough.mul(share));
             high.assign(g.high);
@@ -527,14 +529,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // too far off for tufts it has their colour all the same
     if (lying) {
-      const off = smoothstep(95, 215, dist).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {
       const walked = same(float(1)).mul(shaded).mul(smoothstep(0.95, 1.10, seen.g.div(max(seen.r, 0.004)))).toVar();
       If(walked.greaterThan(0.01), () => {
-        const on = worn(texture(noiseTexture(), p.xz.div(WALKED.wide).add(WALKED.on)), texture(noiseTexture(), p.xz.div(WALKED.fine))).mul(walked);
+        const n1 = texture(noiseTexture(), p.xz.div(WALKED.wide).add(WALKED.on)), n2 = texture(noiseTexture(), p.xz.div(WALKED.fine)), on = worn(n1, n2).mul(walked).mul(over_.mul(-0.88).add(1));
+        col.mulAssign(mix(vec3(1), lawns(n1, n2).mul(1.32), over_));
         col.assign(mix(col, vec3(1.32, 0.98, 0.66).mul(col.dot(vec3(0.3, 0.6, 0.1)).mul(1.7).clamp(0.05, 0.13)), on.mul(0.85)));
       });
     }

@@ -118,7 +118,7 @@ def lay(w) -> dict:
     bald = shares(k).get(FOREST, 0.) < .005  # no wood far and wide, as over the last trees or on a moor: then no twigs and no oak leaves lie in the grass
     out = {
         FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
-        GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
+        GRASS: ["straw", earth, .25, .25] if dry else ["mown-turf", "mown-turf", 0., .10] if mown > .5 else ["mown-turf", "thin-turf" if bald else "turf", .25, .10] if straw < .4 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
         SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
