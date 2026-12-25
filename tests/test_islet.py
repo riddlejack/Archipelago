@@ -34,6 +34,16 @@ def test_the_island_is_seen_from_the_shore_across_with_the_hills_behind_it():
     assert 24 <= framed[x, z][0] <= 46
 
 
+def test_the_bridge_that_leads_to_it_lies_beside_it_in_the_picture():
+    w, framed = _lake(), {}
+    span = Feature(shapely.LineString([(50, 0), (270, 0)]), {"class": "bridge"})
+    w.data["near"]["infrastructure"] = [span]
+    (_, x, z, yaw, *_), = islet.views(w, lambda x, z: np.hypot(x, z) > 262, framed)
+    ends = [(math.degrees(math.atan2(a - x, z)) - yaw + 180) % 360 - 180 for a in (0, 250)]
+    assert abs(ends[1] - ends[0]) > 25 and ends[0] * ends[1] < 0  # the church to one side, the bridge's far end to the other
+    assert abs(z) > 100  # and not from its own end
+
+
 def test_no_tree_stands_before_it():
     w, framed = _lake(), {}
     a = np.radians(np.arange(100, 262, 1.5))  # a wood along the south shore but for a gap in the south-west
