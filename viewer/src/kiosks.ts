@@ -77,7 +77,7 @@ const booth = (): Prop => both((k, near) => {
   k.paint(0x8c7f74, 0.62, 0.35).box(W + 0.35, 0.02, W + 0.5, 0, H + 0.13, 0.1, -0.07);
 }, 40, 240, 1.3, 1.6);
 
-const HUES = [0x2f6b4a, 0x2f5f9a, 0xa83226, 0x7fa8b8, 0x8a8378, 0xc9b48a, 0x3f7f86, 0x9a958c], SACKS = [0x9a8a6a, 0x3f5f8a, 0xb0a890, 0x4a6a4a, 0xa89a80], BOOTHS = [0x2f7f3f, 0xa8261e, 0x2f7f3f, 0xd9a41e, 0x1f4f9a];
+const HUES = [0x2f6b4a, 0x2f5f9a, 0xa83226, 0x7fa8b8, 0x8a8378, 0xc9b48a, 0x3f7f86, 0x9a958c], SACKS = [0x9a8a6a, 0x3f5f8a, 0xb0a890, 0x4a6a4a, 0xa89a80], BOOTHS = [0x2a5f38, 0x7f2a20, 0x2f6640, 0xa8832a, 0x274a78];
 const SAYS = { sw: ['DUKA', 'SODA BARIDI', 'MATUNDA', 'KINYOZI', 'CHAI', 'MITUMBA', 'MKATE'], fr: ['BOUTIQUE', 'CAFÉ', 'ALIMENTATION', 'COIFFURE', 'PAIN'], en: ['PROVISIONS', 'COLD DRINKS', 'BARBER', 'SNACKS', 'KIOSK', 'BREAD'] }, MONEY = { sw: 'PESA & AIRTIME', fr: 'CRÉDIT', en: 'AIRTIME' };
 const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
@@ -97,9 +97,9 @@ export function kiosks(f: Furniture, cc: string): number {
       for (let i = 0; i < group && s < s1; i++) {
         const id = r.id * 977 + g * 13 + i * 3 + side, kind = hash(id, 613), what = kind < 0.5 ? 'duka' : kind < 0.8 || year < 2005 ? 'mama' : 'booth', half = what === 'booth' ? 0.65 : 1.15;
         s += half + 0.25;
-        for (let out = 1.5; out < 5; out += 0.35) {
+        for (let out = 1.5; out < 6.5; out += 0.35) {
           const at = f.kerb(r, s, side, out), c = Math.cos(at.yaw), e = Math.sin(at.yaw), spot = (u: number, v: number): [number, number] => [at.x + u * c + v * e, at.z - u * e + v * c];
-          if (![[-half, 0.95], [half, 0.95], [-half, -0.85], [half, -0.85], [0, 0]].every(([u, v]) => { const q = spot(u, v); return f.open(...q, r) && !f.onWalk(...q); }) || !f.clear(at.x, at.z, half) || f.built.solid(...spot(0, -1.4))) continue;
+          if (![[-half, 0.95], [half, 0.95], [-half, -0.85], [half, -0.85], [0, 0]].every(([u, v]) => { const q = spot(u, v); return f.open(...q) && !f.onWalk(...q); }) || !f.clear(at.x, at.z, half) || f.built.solid(...spot(0, -1.4))) continue;
           if ([-1, 0, 1].some((u) => [1.8, 3, 4.2].some((v) => (f.built.boards?.(...spot(u, -v)) ?? -Infinity) > -Infinity && f.built.solid(...spot(u, -v))))) continue; // (not in front of a shop)
           const y = [[-half, 0.8], [half, 0.8], [-half, -0.8], [half, -0.8]].map(([u, v]) => f.ground.height(...spot(u, v))), low = Math.min(...y);
           if (Math.max(...y) - low > 0.35) break;
@@ -108,7 +108,7 @@ export function kiosks(f: Furniture, cc: string): number {
           f.take(at.x, at.z, half + 0.3);
           if (what !== 'mama' && (what === 'booth' || hash(id, 616) < 0.6)) {
             const words = what === 'booth' ? MONEY[tongue] : SAYS[tongue][Math.floor(hash(id, 617) * SAYS[tongue].length)], deep = what === 'booth' ? 0.6 : 0.785;
-            f.signs.painted(words, { x: at.x + Math.sin(yaw) * deep, y: low + (what === 'booth' ? 1.93 : 2.07), z: at.z + Math.cos(yaw) * deep, yaw, seed: hash(id, 618) }, what === 'booth' ? 1.1 : 1.9, 0.2, hash(id, 619) < 0.5 ? 0xf1ecdc : 0xe9c02a, what === 'booth' ? 0x14532a : 0x7a1c14);
+            f.signs.painted(words, { x: at.x + Math.sin(yaw) * deep, y: low + (what === 'booth' ? 1.93 : 0.62), z: at.z + Math.cos(yaw) * deep, yaw, seed: hash(id, 618) }, what === 'booth' ? 1.1 : 1.9, what === 'booth' ? 0.2 : 0.44, hash(id, 619) < 0.5 ? 0xf1ecdc : 0xe9c02a, what === 'booth' ? 0x14532a : 0x7a1c14);
           }
           n++;
           break;
@@ -116,7 +116,7 @@ export function kiosks(f: Furniture, cc: string): number {
         s += half;
       }
       along(r.line, Math.min(s1, s + 4), p);
-      s += (ahead(p.x, p.z) ? 0.4 : 1) * gap * (0.5 + hash(r.id * 17 + g, 618 + side));
+      s += (ahead(p.x, p.z) ? 0.2 : 1) * gap * (0.5 + hash(r.id * 17 + g, 618 + side));
     }
   }
   return n;

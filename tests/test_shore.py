@@ -2,12 +2,15 @@
 
 import json
 import math
+from types import SimpleNamespace as S
 
 import numpy as np
 import pytest
+import shapely
 
 from photocopy import bigwall, bundle, cliffs, coast, parts, squeeze, strand, upright
 from photocopy.camera import Camera
+from photocopy.raster import Grid
 
 from test_land import TOP, world
 
@@ -112,3 +115,32 @@ def test_a_scanned_wall_is_hung_and_the_land_cut_back(wall, tmp_path):
     out = d["out"][0] + (o - 1.0) * d["out"][1]
     assert abs(out[50, 150] - 12) < .2 and abs(out[50, 60]) < .2 and o[50, 60] > 0
     assert math.isclose(d["foot"], -e, abs_tol=.01)
+
+
+def _limestone(beach=False, rock=True):
+    g = Grid(128, 256, 0, 0)
+    x, z = g.centres()
+    f = lambda geom, c: S(geom=geom, props={"class": c})
+    land = [f(shapely.box(-100, -40, 100, -5), "bare_rock")] * rock + [f(shapely.box(40, 0, 90, 20), "beach")] * beach
+    sand = (z > 0) & (z < 20)
+    return S(grids=[g, g], data={"near": {"land": land}, "sand": {0: sand, 1: sand}}), sand
+
+
+def test_a_strip_before_bare_rock_is_that_rock_unless_the_map_has_a_beach_there():
+    w, sand = _limestone()
+    assert coast.rocky(w, 0, sand)[sand].mean() > .8 and coast.rocky(w, 1, sand)[sand].mean() > .8
+    w, sand = _limestone(beach=True)
+    bare = coast.rocky(w, 0, sand)
+    g = w.grids[0]
+    x, _ = g.centres()
+    assert not bare[sand & (x > 40) & (x < 90)].any() and bare[sand & (x < 20) & (x > -100)].all()
+    w, sand = _limestone(rock=False)
+    assert not coast.rocky(w, 0, sand).any()
+
+
+def test_limestone_is_not_as_dark_as_the_brush_on_it():
+    w = lambda **q: S(fact=lambda k: S(shares=q) if k == "rock" else None)
+    assert .24 < cliffs._unsoiled(w(karst=.6, limestone=.38), .15, 0) < .3
+    assert cliffs._unsoiled(w(karst=.6, limestone=.38), .34, 0) == pytest.approx(.34)  # what was seen pale stays as it was seen
+    assert cliffs._unsoiled(w(granite=.9), .15, 0) == .15 and cliffs._unsoiled(w(karst=1.), .15, 1.) == pytest.approx(.15)
+

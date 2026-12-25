@@ -190,7 +190,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
         if y[-1] < y[0]:
             y, at, n = y[::-1], at[::-1], -n[::-1]
         y = np.maximum.accumulate(ndimage.gaussian_filter1d(y, 1.5))
-        if y[-1] - y[0] < 0.3 or (y[-1] - y[0]) / L > 1.05 or _walled(w, at, float(y[-1])):
+        if y[-1] - y[0] < 0.3 or (y[-1] - y[0]) / L > 1.05 or _walled(w, at, float(y[-1])) or _nowhere(w, at, y):
             continue
         shape = f.geom.buffer(wide / 2, cap_style="flat")
         if shape.geom_type == "Polygon" and shape.area > 0.5:
@@ -205,6 +205,21 @@ def _walled(w, at: np.ndarray, top: float) -> bool:
     a = math.atan2(d[1], d[0]) + np.radians([-100, -65, -35, 0, 35, 65, 100])
     on = [_was(w, at[-1][0] + np.cos(a) * r, at[-1][1] + np.sin(a) * r) for r in (1.8, 3.2)]
     return bool(np.max(on, axis=0).min() - top > 1.9)
+
+
+def _nowhere(w, at: np.ndarray, y: np.ndarray) -> bool:
+    """Do these few steps climb a lump of the survey, or the foot of a cliff that the map's line grazes? Every way on from their top falls back at least half as far within a few paces,
+    or it is rock."""
+    if y[-1] - y[0] > 4 or (w.data.get("cliff") or {}).get(0) is None:
+        return False
+    g, face = w.grids[0], np.asarray(w.data["cliff"][0]) > 0
+    d = at[-1] - at[max(len(at) - 9, 0)]
+    a = math.atan2(d[1], d[0]) + np.radians([-65, -35, 0, 35, 65])
+    x, z = (at[-1][k] + np.outer([1, 2, 3, 4, 5], f(a)) for k, f in ((0, np.cos), (1, np.sin)))
+    i, j = (np.clip(((q - c + g.half) / g.cell).astype(int), 0, g.n - 1) for q, c in ((z, g.cz), (x, g.cx)))
+    rock = face[i, j].any(0)
+    falls = _was(w, x.ravel(), z.ravel()).reshape(x.shape).min(0) < y[-1] - .5 * (y[-1] - y[0])
+    return bool(rock.any() and (rock | falls).all())
 
 
 def _even(w, p: np.ndarray, wide: float) -> float:
