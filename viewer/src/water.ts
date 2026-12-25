@@ -725,7 +725,7 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.05 * Math.min(f.high, 90) + 11).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.05 * Math.min(f.high, 90) + 11 * Math.min(1, Math.max(0.3, f.high / 28))).clamp(0, 1)).mul(f.hard)));
           // the first of those waves break, in short white crests that lie across the way they run, fewer the farther out
           const carried1 = off.div(r).mul(this.clock).mul(0.9), patch = texture(noiseTexture(), P.xz.sub(carried1).div(9.1)).g.mul(0.5).add(texture(noiseTexture(), P.xz.sub(carried1.mul(1.4)).div(3.3).add(0.4)).r.mul(0.5)).toVar();
           const breaks = smoothstep(-0.1, 0.75, cos(ph1.add(patch.mul(7))).add(patch.sub(0.5).mul(2.4))).mul(smoothstep(0.45, 0.58, patch.add(exp(r.div(-8)).mul(0.12)))).toVar();

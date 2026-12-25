@@ -126,6 +126,22 @@ def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.nd
     return d.astype(np.float32), step
 
 
+def _fronted(w, g, roofs: np.ndarray) -> np.ndarray:
+    """Where a broad river's bank is a wall, as far as a map can tell: before a dense town whose houses or streets stand at the very edge of the water, or where a quay is
+    mapped. Elsewhere the bank of a great river is earth, as steep as it must be, with gardens and trees on it. (Luang Prabang had eight metres of concrete along the Mekong
+    and the Nam Khan. A coarse survey can't show which it is; a canal or a narrow river between houses has its walls all the same.)"""
+    near, wet = w.data["near"], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any():
+        return np.ones((g.n, g.n), bool)
+    broad = ndimage.distance_transform_edt(wet) * g.cell > 22
+    broad = ndimage.distance_transform_edt(~broad) * g.cell < 34 if broad.any() else broad
+    streets = [(f.geom.buffer(surface.width_of(f) / 2 + 1), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road" and not surface.raised(f) and f.props.get("class") not in ("track", "path", "footway", "steps", "cycleway", None)]
+    laid = [(f.geom.buffer(8), 1) for k in ("infrastructure", "land_use") for f in near.get(k, []) if f.props.get("class") in ("quay", "retaining_wall", "pedestrian", "plaza")]
+    edge = roofs | (surface.rasterize(streets, g) > 0) if streets else roofs
+    edge = ndimage.uniform_filter((ndimage.distance_transform_edt(~edge) * g.cell < 9).astype(np.float32), int(50 / g.cell) | 1) > .42 if edge.any() else edge
+    return ~broad | edge & (built(roofs, wet, g.cell) > .27) | (surface.rasterize(laid, g) > 0 if laid else np.zeros_like(broad))
+
+
 def _dug(w, g) -> np.ndarray | None:
     """Where a canal's edge runs through dense town. However low its streets lie over the water it has walls from end to end: Amsterdam's stand a metre high, which was less than a step
     had to be to count, and every other stretch of the Keizersgracht was a grassy bank with a bed of pebbles."""
@@ -541,6 +557,8 @@ def lay(w) -> None:
             low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
             survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town, port=port)
+    if not fine and step.any():
+        step &= _fronted(w, g, roofs) | (False if port is None else port)
     step &= ~_driven(w, g)
     if fine and out is not None and out.any():  # a wall has land behind it: one that the survey shows well out in the stream is a barge, a pier's fender or the seam between two flights
         step &= ndimage.distance_transform_edt(out) * g.cell < OUT
