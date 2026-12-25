@@ -1039,6 +1039,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             elif near_ and meant:  # (Buda's coronation church)
                 near_ += .8
             v, *spot = _pick(w, some, mind=.35 if meant else .8)  # (in the narrow square of a cathedral a house stands at the edge of every picture)
+            v += .8 * math.exp(-(math.hypot(*spot[:2]) / 45) ** 2) if grand and not asked and not near_ else 0  # what one sees from the very spot, from the middle of its market, before a tower somewhere else in town (Nuremberg)
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
             *large, edge = size[spot[0], spot[1]]
             top = np.array([tip[0], foot + h, tip[1]])

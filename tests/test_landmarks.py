@@ -228,3 +228,15 @@ def test_pinnacles_make_no_palace_and_a_concrete_hall_no_temple():
     w = SimpleNamespace(place={"cc": "DE"}, frame=SimpleNamespace(lat=53.9, lon=10.7), data={"near": {}, "far": {}})
     assert not any(q["what"] == "palace" for q in landmarks.know(w, [gate, hall]).values())
     assert fa.choose(hall[0], 30.0, 2800, "britain", np.random.default_rng(1), .5).wall != fa.CLASSICAL
+
+
+def test_a_tall_tower_of_castile_ends_in_a_dome():
+    from photocopy import churches
+    parts = [({"height": 88.0}, shapely.box(0, 0, 16.5, 17)), ({"height": 30.0}, shapely.box(16.5, 0, 90, 50))]
+    got = churches._domed(parts, "iberia")
+    assert len(got) == 3 and churches._domed(parts, "france") == parts
+    shaft, dome = got[0], got[1]
+    assert shaft[0]["height"] == dome[0]["min_height"] and 45 < shaft[0]["height"] < 60
+    assert dome[0]["roof_shape"] == "dome" and dome[0]["height"] < 88 and len(dome[1].exterior.coords) == 9 and dome[1].area < shaft[1].area
+    low = [({"height": 43.0}, shapely.box(0, 0, 16, 17))]
+    assert churches._domed(low, "iberia") == low, "Avila's is a fortress, and flat"
