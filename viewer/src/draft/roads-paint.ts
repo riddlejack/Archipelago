@@ -133,8 +133,18 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   // the Far East's lanes have no kerb: a white line on either side tells walkers from cars, tarred as they are from wall to wall
   const sided = ({ JP: 0.85, KR: 0.45, TW: 0.5 } as Record<string, number>)[cc] ?? 0;
   for (const q of lanes) if (!q.deck && q.cls !== 'service' && 2 * q.half >= 2.8 && luck(q, 18) < sided) {
-    const open = free(q, q.knots.map(({ s, k }): [number, number] => { const w = Math.max(...k.arms.map((a) => (a.q === q ? 0 : a.q.half)), 0); return [s - w - 0.6, s + w + 0.6]; }));
-    for (const v of [-q.half, q.half]) P.along(q, open, v, 0.15, 'white', null, 0.1 + 0.34 * q.age);
+    // (each side's line opens only where a lane comes in on that side: past the wall across from a side lane it goes on, as it does where the same street goes on under another number)
+    for (const e of [-1, 1]) {
+      const gaps = q.knots.flatMap(({ s, k }): [number, number][] => {
+        const [tx, tz] = q.line.way(s, 1), wide = Math.max(0, ...k.arms.map((a) => {
+          if (a.q === q) return 0;
+          const w = a.q.line.way(Math.min(Math.max(a.s + a.away * 1.5, 0), a.q.line.length), 1.5), on = (w[0] * tx + w[1] * tz) * a.away, off = (w[1] * tx - w[0] * tz) * a.away;
+          return Math.abs(on) > 0.85 || off * e < 0 ? 0 : a.q.half / Math.max(Math.abs(off), 0.5) + 0.6;
+        }));
+        return wide ? [[s - wide, s + wide]] : [];
+      });
+      P.along(q, free(q, gaps), e * q.half, 0.15, 'white', null, 0.1 + 0.34 * q.age);
+    }
   }
 
   // ---- lines along the road

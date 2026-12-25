@@ -12,6 +12,7 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { begin } from './reveal';
+import { WET } from './shore';
 import { Makers } from './makers';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
@@ -49,7 +50,10 @@ const at5 = (v: number) => Number(v.toFixed(5));
 // ---------------------------------------------------------------- the page's own pieces
 
 const finder = new Finder({
-  pick: (p, when) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where, undefined, when),
+  pick: async (p, when) => {
+    const was = now, to = await shore(p);
+    if (now === was) go({ name: p.kind === 'point' ? '' : p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : p.where, undefined, when);
+  },
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
   tag: (p) => (p.kind !== 'point' && places.world(p) ? places.done(p) ? 'Finished' : 'Not finished yet' : ''),
@@ -58,12 +62,21 @@ const finder = new Finder({
     return t.length < 2 ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
 });
+/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
+const shores = new Map<string, Promise<{ lat: number; lon: number }>>();
+function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: number; lon: number }> {
+  if (!WET.test(p.kind ?? '') || places.world(p)) return Promise.resolve(p);
+  const key = `${p.lat},${p.lon}`;
+  let to = shores.get(key);
+  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? p)));
+  return to;
+}
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
-function look(p: { lat: number; lon: number } | null): void {
+function look(p: { lat: number; lon: number; kind?: string } | null): void {
   earth.look(p);
   if (!p) return;
   const w = places.world(p);
-  if (w?.picture) new Image().src = w.picture; else void ready(p);
+  if (w?.picture) new Image().src = w.picture; else void shore(p).then(ready);
 }
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
