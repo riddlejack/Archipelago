@@ -1,0 +1,41 @@
+{
+  "photocopy": 1,
+  "name": "Dizengoff Square",
+  "at": [32.0772, 34.7718],
+  "within": 1500,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://www.flickr.com/photos/126497846%40N03/40807499053/", "for": "the hotels of the skyline from the hill"},
+    {"url": "https://www.flickr.com/photos/126497846%40N03/32830049607/", "for": "the towers behind the beach and the green slope"},
+    {"url": "https://www.openstreetmap.org/search?query=Old%20Jaffa", "for": "outlines and heights"}
+  ],
+  "touches": [
+    {"house": "32.06424,34.76970", "family": "stone pier tower", "wall": "#d6cfc0", "trim": "#ddd7c9", "sash": "#4a4c4c", "piers": [0.45, 0.4, 1], "bay": 2.2, "why": "Shalom Meir Tower of 1965: pale mosaic-clad, close upright ribs"},
+    {"house": "32.06509,34.76745", "family": "concrete grid tower", "wall": "#d8d5cf", "trim": "#e8e6e1", "sash": "#5b4a47", "bay": 3.1, "slabs": 0.4, "piers": [0.4, 0.25, 1], "why": "the slim tower over Neve Tzedek: white frames, brown-red glass on its west side"},
+    {"house": "32.06750,34.77196", "family": "slab edge tower", "wall": "#dcd4c4", "trim": "#e3dccd", "sash": "#5a5c58", "slabs": 0.5, "why": "Lev Hair: cream flats"},
+    {"house": "32.06755,34.77193", "family": "slab edge tower", "wall": "#dcd4c4", "trim": "#e3dccd", "sash": "#5a5c58", "slabs": 0.5, "why": "Lev Hair: cream flats"},
+    {"house": "32.06924,34.76374", "family": "slab edge tower", "wall": "#e4e4e1", "trim": "#efefec", "sash": "#53636b", "slabs": 0.45, "whole": true, "why": "white flats with long balconies on the shore road"},
+    {"house": "32.07038,34.76432", "family": "concrete grid tower", "wall": "#e6e8e7", "trim": "#eceeed", "sash": "#4f6e74", "bay": 3.2, "slabs": 0.5, "piers": [0.45, 0.25, 1], "whole": true, "why": "Royal Beach: a white grid of frames, teal glass at its head"},
+    {"house": "32.07127,34.76488", "family": "slab edge tower", "wall": "#e2dfd6", "trim": "#e8e6de", "sash": "#55615f", "slabs": 0.4, "why": "the block beside Sea Pearl, as white"},
+    {"house": "32.07142,34.76451", "family": "slab edge tower", "wall": "#e5e5df", "trim": "#ecebe6", "sash": "#5c7a70", "slabs": 0.4, "whole": true, "why": "Sea Pearl: white flats, green glass between"},
+    {"house": "32.07328,34.76808", "family": "office ribbon", "covered": "roof-gravel", "wall": "#d9d7d0", "trim": "#dfddd6", "sash": "#3f484d", "whole": true, "why": "Migdalor house: white bands"},
+    {"house": "32.07397,34.76583", "family": "concrete grid tower", "wall": "#cdb9ab", "trim": "#d9cbbd", "sash": "#4b4a50", "bay": 3.3, "slabs": 0.55, "piers": [0.5, 0.25, 1], "whole": true, "why": "Opera Tower: a grid of cream frames with rust-brown squares, stepped down towards the sea"},
+    {"house": "32.07410,34.76587", "family": "concrete grid tower", "wall": "#cdb9ab", "trim": "#d9cbbd", "sash": "#4b4a50", "bay": 3.3, "slabs": 0.55, "piers": [0.5, 0.25, 1], "whole": true, "why": "Opera Tower, its steps"},
+    {"house": "32.07504,34.76593", "family": "slab edge tower", "wall": "#e6e4df", "trim": "#eceae6", "sash": "#51606a", "slabs": 0.45, "whole": true, "why": "white flats with balconies all round, over the beach promenade"},
+    {"house": "32.07504,34.76600", "family": "banded glass tower", "wall": "#5f7a88", "trim": "#e6e7e6", "slabs": 0.9, "why": "Kempinski hotel: glass behind white rounded balconies"},
+    {"house": "32.07531,34.76636", "family": "slab edge tower", "wall": "#e6e4df", "trim": "#eceae6", "sash": "#51606a", "slabs": 0.45, "whole": true, "why": "white flats with balconies all round, over the beach promenade"},
+    {"house": "32.07551,34.77554", "family": "slab edge tower", "wall": "#dcd6ca", "trim": "#e4dfd4", "sash": "#5a5c58", "slabs": 0.5, "why": "Dizengoff Tower: cream flats"},
+    {"house": "32.07663,34.76737", "family": "banded glass tower", "wall": "#54717a", "trim": "#dfe0dc", "slabs": 0.9, "whole": true, "why": "Isrotel Tower's foot"},
+    {"house": "32.07675,34.76747", "family": "banded glass tower", "wall": "#54717a", "trim": "#dfe0dc", "slabs": 0.9, "whole": true, "why": "Isrotel Tower: white below, blue-green glass between white floors above"},
+    {"house": "32.07876,34.76753", "family": "stone pier tower", "wall": "#e4e2dc", "trim": "#eae8e3", "sash": "#4a5258", "bay": 3.2, "slabs": 0.6, "whole": true, "why": "King David Tower: white, stepped, a brown lift tower on top"},
+    {"house": "32.07887,34.76764", "family": "modern infill", "wall": "#75594a", "trim": "#75594a", "why": "its lift tower, brown in the photo from the hill"},
+    {"house": "32.07945,34.77445", "family": "slab edge tower", "wall": "#e8e8e4", "trim": "#efefec", "sash": "#5a6870", "slabs": 0.5, "why": "Frishman 46: white"},
+    {"house": "32.08128,34.76804", "family": "office ribbon", "covered": "roof-gravel", "wall": "#cbb79c", "trim": "#cdbda6", "sash": "#54534f", "slabs": 1.1, "whole": true, "why": "Sheraton: tan ends, broad bands of windows, a brown crown"},
+    {"house": "32.08310,34.76861", "family": "stone pier tower", "wall": "#dcd6c9", "trim": "#e6e1d6", "sash": "#4d5458", "piers": [0.5, 0.8, 2], "bay": 3.6, "slabs": 0.5, "whole": true, "why": "the row of beach hotels north of Gordon street: cream slabs, balconies in deep shade between white fins"},
+    {"house": "32.08316,34.76857", "family": "stone pier tower", "wall": "#dcd6c9", "trim": "#e6e1d6", "sash": "#4d5458", "piers": [0.5, 0.8, 2], "bay": 3.6, "slabs": 0.5, "whole": true, "why": "the row of beach hotels north of Gordon street: cream slabs, balconies in deep shade between white fins"},
+    {"house": "32.08387,34.76889", "family": "stone pier tower", "wall": "#dcd6c9", "trim": "#e6e1d6", "sash": "#4d5458", "piers": [0.5, 0.8, 2], "bay": 3.6, "slabs": 0.5, "whole": true, "why": "the row of beach hotels north of Gordon street: cream slabs, balconies in deep shade between white fins"},
+    {"house": "32.08456,34.76918", "family": "stone pier tower", "wall": "#dcd6c9", "trim": "#e6e1d6", "sash": "#4d5458", "piers": [0.5, 0.8, 2], "bay": 3.6, "slabs": 0.5, "whole": true, "why": "the row of beach hotels north of Gordon street: cream slabs, balconies in deep shade between white fins"},
+    {"house": "32.08654,34.76955", "family": "concrete grid tower", "wall": "#dedcd6", "trim": "#e4e2dc", "sash": "#4a565e", "why": "Carlton: a small white tower with sunk windows, from the hill"}
+  ]
+}
