@@ -8,7 +8,7 @@ import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
-import { ashore, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
+import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
@@ -73,7 +73,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   for (const o of plot.shore?.brooks ?? []) for (let i = 0, k = o.length - 2; i < o.length; k = i, i += 2) houses.edges.put([o[k], o[k + 1], o[i], o[i + 1]], Math.min(o[k], o[i]), Math.min(o[k + 1], o[i + 1]), Math.max(o[k], o[i]), Math.max(o[k + 1], o[i + 1]));
   await turn(); // (whatever has come in meanwhile goes on to who waits for it)
-  const all = ashore(mapped, plot);
+  const all = climbable(ashore(mapped, plot), plot.ground);
   // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
   if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
@@ -206,7 +206,8 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // A lane nobody could pave from wall to wall is a drive, and tarred as one.
   const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), met = new Filed<Way>(16);
   // (and a few steps of one among others that could be are a part of what lies round them)
-  for (const { lot, near } of scraps(low.filter((q) => stoneOf.has(q) && q.line.length < 45 && tarry(q)), low.filter((q) => stoneOf.has(q)), tarry)) if (near.length || lot.reduce((a, v) => a + v.line.length, 0) < 12 || lot.some((v) => [0, v.line.length].some((s) => onSquare(...v.line.at(s))))) for (const v of lot) lost.add(v);
+  const patched: Way[] = [];
+  for (const { lot, near } of scraps(low.filter((q) => stoneOf.has(q) && q.line.length < 45 && tarry(q)), low.filter((q) => stoneOf.has(q)), tarry)) if (near.length || lot.reduce((a, v) => a + v.line.length, 0) < 12 || lot.some((v) => [0, v.line.length].some((s) => onSquare(...v.line.at(s))))) for (const v of lot) { if (!lost.has(v)) patched.push(v); lost.add(v); }
   const tars = low.filter(tarry);
   for (const q of tars) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); met.put(q, x - 12, z - 12, x + 12, z + 12); }
   setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0), EARTHEN.test(kit.cc));
@@ -257,6 +258,8 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
+  // (where nothing else is laid over those few steps they are paved all the same)
+  for (const q of patched) for (let s = 0; s <= q.line.length; s += 0.25) for (let t = 0.25 - q.half; t < q.half; t += 0.25) { const [x, z] = q.line.at(s, t), i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; if (i >= 0 && j >= 0 && i < N && j < N && of[o] === 255) of[o] = PAVING; }
   bared(held, of, HALF, N, 0);
   for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS || stone >= COBBLES ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
