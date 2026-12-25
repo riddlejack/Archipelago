@@ -5,7 +5,7 @@
   "within": 420,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [51.506131, -0.121012], "bearing": 185, "tilt": 7, "lens": 37.5, "clear": 40, "when": "2026-05-20T18:45"},
+  "view": {"at": [51.506131, -0.121012], "bearing": 185, "tilt": 7, "lens": 37.5, "clear": 40, "when": "2026-05-20T18:47"},
   "world": true,
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the wheel's middle and plane, heights of hub, rim and capsules, plan of legs, platform, ramps and pontoon"}

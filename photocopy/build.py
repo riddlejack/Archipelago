@@ -416,7 +416,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             if sky := heights.maps(fr, w.grids):
                 near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
-                made = infill.fill(sky, w.data["near"], w.data["mid"])
+                made = infill.fill(sky, w.data["near"], w.data["mid"], [ground for _, ground in things.over(w)])
                 n, k = heights.lift(sky, near_, mid_)
                 w.credits["heights"] = heights.CREDIT
                 log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
