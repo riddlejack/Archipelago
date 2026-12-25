@@ -54,6 +54,11 @@
 // what was never drawn. So inside the pass every derivative (dFdx, dFdy, fwidth) is given for the canvas's pixel, and every
 // texture read that picks its own level is biased the same.
 //
+// SHOWN LATER. A picture of the world may take several of the screen's frames (pieces.ts). Until the next is whole the last one is shown from where the camera
+// has gone since: each pixel looks along its own ray for what stood there, by the distances of that last picture, and what went by itself (motion.ts) is
+// shown as far on as it will have gone. `late` says from where and how much later; `ahead` draws the passes without showing anything; `held` shows without
+// drawing them. What nobody saw, beside a post as one passes it, is made up from what lies next to it.
+//
 // Passes, drawn once a frame before the output: `lit` (the scene's colour, shaded, with the log of its distance in alpha; the
 // scene pass's size, this frame's and the last's) and `resolve` (the canvas's size, this frame's and the last's, and beside
 // each two bytes a pixel: the samples it holds and its credit).
@@ -93,7 +98,7 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { FOLLOWED, last as before, packed, unpacked } from './motion';
-import { Fn, If, abs, bool, context, dot, exp, exp2, float, floor, ivec2, log2, max, min, mix, output, outputStruct, property, screenUV, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, bool, context, dot, exp, exp2, float, floor, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenUV, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -129,8 +134,16 @@ export interface Temporal {
   begin: (renderer: WebGPURenderer, width: number, height: number, averaged?: boolean) => void;
   /** After it: the camera as it was. */
   end: () => void;
+  /** How far beside its place a pixel's sample lies that was worked out in an earlier frame, in the scene pass's pixels, right and down (reuse.ts). Set before the first frame. */
+  aside: ((pixel: N) => N) | null;
   /** Forget the past (a cut, a frame drawn unseen): the next frame starts again. */
   reset: () => void;
+  /** The built-up picture is shown and nothing drawn anew (SHOWN LATER). */
+  held: boolean;
+  /** Draw what is made of the scene's pass now, and not at the next picture: first its light, then what is built up. */
+  ahead: { lit: (renderer: WebGPURenderer) => void; resolve: (renderer: WebGPURenderer) => void };
+  /** Show the last picture from where `from` stands now, `steps` times as far on as what moves went in it. Null: as it was drawn. */
+  late: (from: PerspectiveCamera | null, steps?: number, own?: number) => void;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
    *  For a weak machine behind a large screen. Its targets are made again at the next frame, and the past with them. */
   most: number;
@@ -212,12 +225,14 @@ class TemporalPasses extends TempNode {
     return 'TemporalPasses';
   }
   readonly draw: (renderer: WebGPURenderer) => void;
+  held = false;
   constructor(draw: (renderer: WebGPURenderer) => void) {
     super('float');
     this.draw = draw;
     (this as unknown as { updateBeforeType: string }).updateBeforeType = NodeUpdateType.FRAME;
   }
-  override updateBefore(frame: NodeFrame): undefined {
+  override updateBefore(frame: NodeFrame): boolean | undefined {
+    if (this.held) return false;
     this.draw((frame as unknown as { renderer: WebGPURenderer }).renderer);
   }
   override setup(): N {
@@ -225,9 +240,21 @@ class TemporalPasses extends TempNode {
   }
 }
 
+/** Where beside a thing to look for what is behind it, and how far off, of the way that things near by have gone. */
+const BESIDE = [[1, 0, 0.25], [-1, 0, 0.25], [0, 1, 0.25], [0, -1, 0.25], [1, 0, 0.7], [-1, 0, 0.7], [0, 1, 0.7], [0, -1, 0.7]] as const;
+/** Where round a pixel to look for somebody who will have come to it, pixels. */
+const AROUND = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [9, 0], [-9, 0], [18, 0], [-18, 0]] as const;
 /** Added to the log of the distance of what moves before its sign is turned: over 14, the log of the nearest distance. */
 const MOVED_BY = 16;
 const farOf = (a: N): N => a.lessThan(-15).select(a.negate().sub(MOVED_BY), a);
+/** The memory keeps the steps of what moves too: pixels, finer the shorter, 50 at the most (motion.ts). */
+const SAID = FOLLOWED;
+const FAR_STEP = 50;
+const inBytes = (step: N): N => sqrt(abs(step).div(FAR_STEP).min(1)).mul(step.sign()).mul(127 / 255).add(128 / 255);
+const ofBytes = (two: N): N => {
+  const n: N = two.sub(128 / 255).mul(255 / 127).toVar();
+  return n.mul(abs(n)).mul(FAR_STEP);
+};
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** The log of a distance nothing has: the sky's. */
 const SKY = 40;
@@ -302,6 +329,7 @@ export function keepsOwnShade(material: Material): void {
 
 export function makeTemporal(scenePass: PassNode, camera: Camera, options: { shade?: (colour: N, at: N) => N; spec?: TemporalSpec } = {}): Temporal {
   patchNodes();
+  let aside: ((pixel: N) => N) | null = null;
   const spec: Required<TemporalSpec> = { ...TEMPORAL_DEFAULTS, ...options.spec };
   const target = (name: string, filter: typeof LinearFilter | typeof NearestFilter): RenderTarget => {
     const t = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, minFilter: filter, magFilter: filter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
@@ -314,7 +342,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     t.textures[0].name = `temporal picture ${k}`;
     t.textures[1].name = `temporal memory ${k}`;
     t.textures[1].type = UnsignedByteType;
-    t.textures[1].format = RGFormat;
+    t.textures[1].format = SAID ? RGBAFormat : RGFormat;
     t.textures[1].minFilter = t.textures[1].magFilter = NearestFilter;
     return t;
   });
@@ -398,6 +426,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const base: N = floor(p).toVar();
       const f: N = p.sub(base).sub(0.5).toVar();
       const last: N = ivec2(uIn).sub(1);
+      // (from the place its sample was worked out for)
+      const from0: N = aside ? f.sub(aside((ivec2(base) as N).clamp(ivec2(0), last))).toVar() : f;
       const taps: { x: number; y: number; c: N }[] = [];
       const m1: N = vec3(0).toVar();
       const m2: N = vec3(0).toVar();
@@ -409,6 +439,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const who: N = ivec2(base).toVar();
       const goes: N = bool(false).toVar();
       const led: N = bool(false).toVar();
+      const gone: N = vec2(0).toVar();
       for (let y = -1; y <= 1; y++)
         for (let x = -1; x <= 1; x++) {
           const here: N = (ivec2(base).add(ivec2(x, y)) as N).clamp(ivec2(0), last).toVar();
@@ -444,6 +475,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           const told = unpacked(colourNode.load(who).a);
           If(told.known, () => {
             was.subAssign(told.step.div(before.size));
+            gone.assign(told.step);
             moves.assign(bool(false));
             led.assign(bool(true));
           });
@@ -546,7 +578,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const sum: N = vec3(0).toVar();
       const w: N = float(0).toVar();
       for (const t of taps) {
-        const d: N = vec2(t.x, t.y).sub(f);
+        const d: N = t.x || t.y ? vec2(t.x, t.y).sub(f) : from0;
         const k: N = exp(dot(d, d).mul(fall).negate()).toVar();
         sum.addAssign(t.c.mul(k));
         w.addAssign(k);
@@ -555,7 +587,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // ... and what it is worth: a whole sample if one fell on the pixel's middle, little if none came near
       // (of what moves, never little: with so short a past, a glint would show in the pixels its samples fell on and not
       // between them, as rows of dots along the sea)
-      const worth: N = exp(dot(f, f).mul(fine).negate()).clamp(moves.select(float(MOVER_WORTH), FOLLOWED ? led.select(mix(float(MOVER_WORTH), float(0.04), smoothstep(float(1), float(5), asked)), float(0.04)) : float(0.04)), 1).toVar();
+      const worth: N = exp(dot(from0, from0).mul(fine).negate()).clamp(moves.select(float(MOVER_WORTH), FOLLOWED ? led.select(mix(float(MOVER_WORTH), float(0.04), smoothstep(float(1), float(5), asked)), float(0.04)) : float(0.04)), 1).toVar();
 
       const holds: N = most.lessThan(1.5).and(dot(hi.sub(lo), LUMA).mul(uExposure).greaterThan(0.04));
       const earned: N = holds.select(credit.add(missed.select(RETURN, float(0))).min(1), credit.mul(0.95));
@@ -563,7 +595,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const total: N = held.add(worth).toVar();
       const c: N = held.lessThanEqual(0).select(now, mix(inside, now, worth.div(total)));
       seen.assign(vec4(open(c), 1));
-      noted.assign(vec4(total.div(MOST).add(0.4 / 255), (FOLLOWED ? led.select(float(0), earned) : earned).div(CREDIT).add(most.greaterThan(MISS).or(missed.and(holds.not())).select(float(MISSED), float(0))), 0, 1));
+      noted.assign(vec4(total.div(MOST).add(0.4 / 255), (FOLLOWED ? led.select(float(0), earned) : earned).div(CREDIT).add(most.greaterThan(MISS).or(missed.and(holds.not())).select(float(MISSED), float(0))), ...(SAID ? [inBytes(gone)] : [0, 1])));
       return vec4(0);
     }) as N)(),
     outputStruct(seen, noted),
@@ -574,9 +606,91 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   const shown: N = texture(kept[0].textures[0]);
   // (draw is below: the passes are asked for once a frame, long after)
   const ran: N = new TemporalPasses((renderer) => draw(renderer));
-  const picture = (at: N): N =>
+  const shownDeep: N = texture(lit[0].texture);
+  const shownNote: N = texture(kept[0].textures[1]);
+  /** 0: as it was drawn; 1: seen from elsewhere. The ray of a pixel now; how the picture was seen; from here to there and back. */
+  const uLate = uniform(0);
+  const uNow = uniform(new Vector4(1, 1, 0, 0));
+  const uThen = uniform(new Vector4(1, 1, 0, 0));
+  const uThere = uniform(new Matrix4());
+  const uHere = uniform(new Matrix4());
+  const uDeep = uniform(new Vector2(1, 1));
+  const uSteps = uniform(0);
+  /** metres off the eye within which all goes with the eye: one's own hands on the bars */
+  const uOwn = uniform(0);
+  /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
+  const found = (at: N): N => {
+    const u: N = vec2(at).toVar();
+    If(uLate.greaterThan(0.5), () => {
+      const said = (p: N): N => shownDeep.load((ivec2(p.mul(uDeep) as N) as N).clamp(ivec2(0), (ivec2(uDeep) as N).sub(1))).a;
+      const metres = (a: N): N => exp2(farOf(a).min(20));
+      const ray: N = vec3(at.x.mul(2).sub(1).add(uNow.z).div(uNow.x), float(1).sub(at.y.mul(2)).add(uNow.w).div(uNow.y), -1).toVar();
+      const z: N = metres(said(at)).toVar();
+      // where what stands so far along the ray was to be seen, and how far along it what was seen there is now
+      const was = (far: N): N => {
+        const p: N = uThere.mul(vec4(ray.mul(far), 1)).toVar();
+        const w: N = p.z.negate().max(1e-3);
+        return vec2(p.x.div(w).mul(uThen.x).sub(uThen.z).mul(0.5).add(0.5), float(0.5).sub(p.y.div(w).mul(uThen.y).sub(uThen.w).mul(0.5))).clamp(0, 1);
+      };
+      const now = (q: N): N => {
+        const p: N = vec3(q.x.mul(2).sub(1).add(uThen.z).div(uThen.x), float(1).sub(q.y.mul(2)).add(uThen.w).div(uThen.y), -1).mul(metres(said(q)));
+        return uHere.mul(vec4(p, 1)).z.negate().max(0.02);
+      };
+      for (let i = 0; i < 3; i++) z.assign(now(was(z)));
+      // A lamp post is nowhere near where one looks for it by the distance of the sky behind it. So the way that things nearer than that have gone is searched too, out to
+      // what stands two and a half metres off, for something that by now is seen just here; the nearest is what is seen.
+      const far: N = was(float(1e6)).toVar();
+      const way: N = was(float(2.5)).sub(far).toVar();
+      If(length(way.mul(uDeep)).greaterThan(0.75), () => {
+        const near: N = float(1e9).toVar();
+        for (const k of [0.04, 0.1, 0.2, 0.36, 0.6, 1]) near.assign(min(near, now(far.add(way.mul(k)))));
+        If(near.lessThan(z.mul(0.93)), () => {
+          near.assign(now(was(near)));
+          const q: N = was(near).toVar();
+          const n2: N = now(q).toVar();
+          If(abs(n2.sub(near)).lessThan(near.mul(0.04)).and(n2.lessThan(z.mul(0.93))), () => { z.assign(n2); });
+        });
+      });
+      u.assign(was(z));
+      // what is to be seen now was behind something then: nobody knows what it looks like, and what lies beside that will do
+      const before: N = now(u).toVar();
+      If(before.lessThan(z.mul(0.88)), () => {
+        const side: N = length(way.mul(uOut)).clamp(2, 40).toVar();
+        const deep: N = before.mul(1.12).toVar();
+        const next: N = u.toVar();
+        for (const [x, y, r] of BESIDE) {
+          const q: N = u.add(vec2(x, y).mul(side.mul(r)).div(uOut)).clamp(0, 1).toVar();
+          const d: N = now(q).toVar();
+          If(d.greaterThan(deep), () => { deep.assign(d.mul(1.05)); next.assign(q); });
+        }
+        u.assign(next);
+      });
+      if (SAID) {
+        // what goes by itself: whoever will have come here by now, the nearest of them; and where they have left, what lies behind them
+        const best: N = float(1e9).toVar();
+        const there: N = u.toVar();
+        const mine: N = ofBytes(shownNote.sample(u).zw).toVar();
+        for (const [x, y] of AROUND) {
+          const s: N = (x || y ? ofBytes(shownNote.sample(u.add(vec2(x, y).div(uOut))).zw) : mine).toVar();
+          If(max(abs(s.x), abs(s.y)).greaterThan(0.1), () => {
+            const c: N = u.sub(s.mul(uSteps).div(uOut)).toVar();
+            const t: N = ofBytes(shownNote.sample(c).zw).sub(s).toVar();
+            const d: N = metres(said(c)).toVar();
+            If(dot(t, t).lessThan(dot(s, s).mul(0.12).add(0.05)).and(d.lessThan(best)), () => { best.assign(d); there.assign(c); });
+          });
+        }
+        If(best.lessThan(1e8), () => { u.assign(there); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => { u.subAssign(mine.mul(uSteps).div(uOut)); });
+      }
+      // (nor is a piece of one's own hands to be seen where they are not)
+      If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
+      u.assign(u.clamp(0, 1));
+    });
+    return u;
+  };
+  const picture = (where: N): N =>
     (Fn(() => {
       const go: N = ran.toVar();
+      const at: N = found(where);
       const px: N = vec2(1).div(uOut).toVar();
       const mid: N = squeeze(shown.sample(at).rgb).toVar();
       const round: N[] = ([[0, -1], [-1, 0], [1, 0], [0, 1]] as const).map(([x, y]) => squeeze(shown.sample(at.add(px.mul(vec2(x, y)))).rgb).toVar());
@@ -648,33 +762,40 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uJitter.value.set(0, 0);
   };
 
-  const draw = (renderer: WebGPURenderer): void => {
+  const go = (renderer: WebGPURenderer, q: QuadMesh, t: RenderTarget): void => {
+    renderer.setRenderTarget(t);
+    q.render(renderer);
+  };
+  let same = false;
+  let sized = false;
+  const light = (renderer: WebGPURenderer): void => {
     const cam = camera as PerspectiveCamera;
     state = RendererUtils.resetRendererState(renderer, state as never);
-    const go = (q: QuadMesh, t: RenderTarget): void => {
-      renderer.setRenderTarget(t);
-      q.render(renderer);
-    };
     renderer.getDrawingBufferSize(size);
     // the scene pass's size as this frame draws it (its own setSize)
     const scale = (scenePass as unknown as { getResolutionScale: () => number }).getResolutionScale();
     const w = Math.max(1, Math.floor(size.x * scale));
     const h = Math.max(1, Math.floor(size.y * scale));
     outSize(renderer);
-    const same = lit[1 - turn].width === w && lit[1 - turn].height === h;
-    const sized = kept[1 - turn].width === size.x && kept[1 - turn].height === size.y;
+    same = lit[1 - turn].width === w && lit[1 - turn].height === h;
+    sized = kept[1 - turn].width === size.x && kept[1 - turn].height === size.y;
     lit[turn].setSize(w, h);
-    uHad.value.set(kept[1 - turn].width, kept[1 - turn].height);
-    kept[turn].setSize(size.x, size.y);
     uIn.value.set(w, h);
-    uOut.value.set(size.x, size.y);
     uExposure.value = renderer.toneMappingExposure;
     uNF.value.set(cam.near, cam.far);
     uScheme.value = renderer.reversedDepthBuffer === true ? 1 : (renderer as unknown as { logarithmicDepthBuffer?: boolean }).logarithmicDepthBuffer === true ? 2 : 0;
+    go(renderer, litQ, lit[turn]);
+    RendererUtils.restoreRendererState(renderer, state as never);
+  };
+  const resolve = (renderer: WebGPURenderer): void => {
+    state = RendererUtils.resetRendererState(renderer, state as never);
+    outSize(renderer);
+    uHad.value.set(kept[1 - turn].width, kept[1 - turn].height);
+    kept[turn].setSize(size.x, size.y);
+    uOut.value.set(size.x, size.y);
     const unmoved = moved ? plain : camera.projectionMatrix;
     const p = unmoved.elements;
     uProj.value.set(p[0], p[5], p[8], p[9]);
-    go(litQ, lit[turn]);
     // (after the scene is drawn: its render is what brings the camera's view matrix up to date)
     viewProj.multiplyMatrices(unmoved, camera.matrixWorldInverse);
     uBack.value.multiplyMatrices(viewProjWas, camera.matrixWorld);
@@ -683,8 +804,14 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     litWas.value = lit[1 - turn].texture;
     past.value = kept[1 - turn].textures[0];
     memory.value = kept[1 - turn].textures[1];
-    go(resolveQ, kept[turn]);
+    go(renderer, resolveQ, kept[turn]);
     shown.value = kept[turn].textures[0];
+    shownNote.value = kept[turn].textures[1];
+    shownDeep.value = lit[turn].texture;
+    uDeep.value.copy(uIn.value);
+    uThen.value.copy(uProj.value);
+    seenFrom.copy(camera.matrixWorld);
+    seenTo.copy(camera.matrixWorldInverse);
     RendererUtils.restoreRendererState(renderer, state as never);
     uJitterWas.value.copy(uJitter.value);
     viewProjWas.copy(viewProj);
@@ -693,6 +820,23 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     forget = false;
     turn = 1 - turn;
   };
+  const draw = (renderer: WebGPURenderer): void => {
+    light(renderer);
+    resolve(renderer);
+  };
+  /** where the picture shown was seen from */
+  const seenFrom = new Matrix4();
+  const seenTo = new Matrix4();
+  const late = (from: PerspectiveCamera | null, steps = 0, own = 0): void => {
+    uLate.value = from ? 1 : 0;
+    if (!from) return;
+    const p = from.projectionMatrix.elements;
+    uNow.value.set(p[0], p[5], p[8], p[9]);
+    uThere.value.multiplyMatrices(seenTo, from.matrixWorld);
+    uHere.value.multiplyMatrices(from.matrixWorldInverse, seenFrom);
+    uSteps.value = steps;
+    uOwn.value = own;
+  };
 
   return {
     picture,
@@ -700,9 +844,23 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     phase: uPhase as unknown as { value: number },
     begin,
     end,
+    get held() {
+      return ran.held;
+    },
+    set held(h: boolean) {
+      ran.held = h;
+    },
+    ahead: { lit: light, resolve },
+    late,
     reset: () => {
       forget = true;
       count = 0;
+    },
+    get aside() {
+      return aside;
+    },
+    set aside(f) {
+      aside = f;
     },
     get most() {
       return most;
