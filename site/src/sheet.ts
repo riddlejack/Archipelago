@@ -1,6 +1,7 @@
 // The front page as the sheet of paper it is: a name that wears out as one copies the copy, and strips along the foot to tear off.
-import { STRIPS, type Spot } from './places';
+import { STRIPS, type Spot, type Strip } from './places';
 import { calm, el } from './dom';
+import { toner } from './plate';
 
 /** The name. Every press copies the copy once more, and it comes out a little worse, until somebody puts in the original again. */
 export function wordmark(): HTMLElement {
@@ -17,15 +18,23 @@ export function wordmark(): HTMLElement {
 }
 
 const TAKEN = 'photocopy:strips';
+/** up to so many strips are broad ones with pictures */
+const FEW = 7;
 /** The strips. One that has been taken is gone for as long as the tab is open; none is missing at first. */
-export function strips(on: { go(s: Spot): void; look(s: Spot | null): void; mine(): void }): HTMLElement & { hang(l: Spot[]): void } {
+export function strips(on: { go(s: Spot): void; look(s: Spot | null): void; mine(): void }): HTMLElement & { hang(l: Strip[]): void } {
   const read = (): string[] => { try { return JSON.parse(sessionStorage.getItem(TAKEN) ?? 'null') as string[] ?? []; } catch { return []; } };
-  let gone = read(), turn = 0, hung = STRIPS;
+  let gone = read(), turn = 0, hung: Strip[] = STRIPS;
   const list = el('ul', { class: 'tabs', 'aria-label': 'Places to try' });
-  const strip = (name: string, take: () => void, s: Spot | null): HTMLElement => {
+  const strip = (name: string, take: () => void, s: Strip | null): HTMLElement => {
     const li = el('li');
     if (gone.includes(name)) { li.append(el('div', { class: 'torn' })); return li; }
-    const b = el('button', { type: 'button' }, el('span', {}, name));
+    const b = el('button', { type: 'button' }, el('span', {}, name, s ? null : el('small', {}, 'A rough copy')));
+    // a few strips are broad, and have room for a copy of the place, in color under the finger
+    if (s?.picture && hung.length <= FEW) {
+      const c = el('canvas'), im = el('img', { alt: '', draggable: 'false', src: s.picture });
+      b.prepend(c, im);
+      im.decode().then(() => toner(im, c, Math.max(300, b.clientWidth * Math.min(devicePixelRatio, 2))), () => { c.remove(); im.remove(); });
+    }
     const soon = (to: Spot | null) => { clearTimeout(turn); turn = window.setTimeout(() => on.look(to), to ? 180 : 500); };
     if (s) { b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') soon(s); }); b.addEventListener('pointerleave', () => soon(null)); b.addEventListener('focus', () => { if (b.matches(':focus-visible')) soon(s); }); }
     b.addEventListener('click', () => {
@@ -40,7 +49,7 @@ export function strips(on: { go(s: Spot): void; look(s: Spot | null): void; mine
     li.append(b);
     return li;
   };
-  const draw = (): void => { list.replaceChildren(strip('Where I am now', on.mine, null), ...hung.map((s) => strip(s.name, () => on.go(s), s))); };
+  const draw = (): void => { list.toggleAttribute('data-few', hung.length <= FEW); list.replaceChildren(strip('Where I am now', on.mine, null), ...hung.map((s) => strip(s.name, () => on.go(s), s))); };
   draw();
-  return Object.assign(list, { hang(l: Spot[]): void { if (l.map((s) => s.name).join() !== hung.map((s) => s.name).join()) { hung = l; draw(); } } });
+  return Object.assign(list, { hang(l: Strip[]): void { if (l.map((s) => s.name).join() !== hung.map((s) => s.name).join()) { hung = l; draw(); } } });
 }

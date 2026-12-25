@@ -10,7 +10,7 @@ import { noiseTexture } from './noise';
 type N = any;
 
 /** A number from 0 to 1 for two whole ones: `chaos` in hew.ts. */
-function chaos(i: N, j: N): N {
+export function chaos(i: N, j: N): N {
   const h = uint(i).bitXor(uint(0x5bf03635)).mul(uint(0x27d4eb2d)).bitXor(uint(j).add(uint(0x165667b1)).mul(uint(0x9e3779b1))).toVar();
   const k = h.bitXor(h.shiftRight(uint(15))).mul(uint(0x2c1b3c6d)).toVar();
   return float(k.bitXor(k.shiftRight(uint(13)))).div(4294967296);
@@ -25,7 +25,7 @@ function wave(p: N): N {
 }
 
 /** Which piece of a line a place is in, metres to its nearer end, that end's number, and to which side of it the place lies: `cutUp` there. */
-function cutUp(x: N, size: number, salt: N): { at: N; d: N; which: N; side: N } {
+export function cutUp(x: N, size: number, salt: N): { at: N; d: N; which: N; side: N } {
   const u = x.div(size).toVar(), i = int(floor(u)).toVar(), end = (i: N) => float(i).add(chaos(i, salt).mul(0.76).sub(0.38)).toVar(), a = end(i), b = end(i.add(int(1)));
   const lo = u.sub(a).toVar(), hi = b.sub(u).toVar(), left = abs(lo).lessThan(abs(hi)).toVar();
   return { at: i.sub(select(lo.lessThan(0), int(1), int(0))).add(select(hi.lessThanEqual(0), int(1), int(0))).toVar(), d: min(abs(lo), abs(hi)).mul(size).toVar(), which: select(left, i, i.add(int(1))).toVar(), side: select(left, sign(lo), sign(hi).negate()).toVar() };
@@ -33,7 +33,7 @@ function cutUp(x: N, size: number, salt: N): { at: N; d: N; which: N; side: N } 
 
 /** How far a joint strays to one side at `t` metres along it, -0.5 to 0.5: hard rock parts in straight runs of about `size` metres that meet at corners, and here and there
  *  it jumps to the next plane beside it. Smooth noise would make it a furrow in clay. */
-function jag(t: N, size: number, salt: N): N {
+export function jag(t: N, size: number, salt: N): N {
   const u = t.div(size).toVar(), end = (i: N) => float(i).add(chaos(i, salt).mul(0.76).sub(0.38)), at = (i: N) => chaos(i.add(int(907)), salt);
   const j = int(floor(u)).toVar(), i = j.sub(select(u.lessThan(end(j)), int(1), int(0))).add(select(u.greaterThanEqual(end(j.add(int(1)))), int(1), int(0))).toVar();
   const a = end(i).toVar(), t1 = u.sub(a).div(end(i.add(int(1))).sub(a)).toVar();

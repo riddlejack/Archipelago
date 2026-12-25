@@ -9,6 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
+import { bedded, body } from './body';
 import { downhill, glades, patches, scree, scrub, slabs, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
@@ -422,6 +423,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const off = smoothstep(60, 260, dist).mul(wintry).toVar();
       seen.assign(patches(wild.snow, p, seen, float(0), float(1), float(0), float(1), off).bare);
     }
+    const built = grain && has('grain') && has('body') && grain.sun && bedded(grain.nature) ? grain.nature : undefined;
     if (grain && has('grain')) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
       // (and near by, where the builder could tell a bank of earth from rock, earth stays earth)
@@ -430,12 +432,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
-        const r = grain.lay({ p, n, ground: true }, dx, dy, foot, float(0), null);
+        // A picture of a wall is right on what is steep. Laid on a slope it was clay with streaks combed along it: there the beds themselves come up, one after another, as ledges (body.ts)
+        const slack = built ? smoothstep(0.62, 0.8, n.y).toVar() : undefined, B = built && body(p, n, foot, built, grain.sun, on.mul(slack!)), stands = B?.n ?? n;
+        const r = grain.lay({ p, n: stands, ground: true, built: slack }, dx, dy, foot, float(0), null);
+        if (B) { r.tint.mulAssign(B.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), B.lit))); r.open.mulAssign(B.open); } // (what the sun cannot reach has the sky)
         tint.assign(mix(tint, r.tint, on));
         rel.mulAssign(oneMinus(on));
         rough.assign(mix(rough, r.rough, on));
         hides.assign(mix(float(1), r.open, on));
-        turns.assign(r.grad.sub(n.mul(dot(r.grad, n))).mul(on));
+        turns.assign(r.grad.sub(stands.mul(dot(r.grad, stands))).add(n.sub(stands)).mul(on));
       });
     }
     // over a wood the picture from above shows crowns; what lies beneath them has a colour of its own
@@ -509,7 +514,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
-    if (wild && !wild.whole && g.ring.cell <= 8 && has('slabs')) { // bare rock one can walk on is a beach from afar, unless its beds and joints are drawn
+    if (wild && !wild.whole && g.ring.cell <= 8 && !built && has('slabs')) { // bare rock one can walk on is a beach from afar, unless its beds and joints are drawn
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const flat = slabs(p, n, foot, same(float(6)).mul(smoothstep(0.66, 0.8, n.y)).mul(smoothstep(16, 55, dist)).mul(smoothstep(1.12, 1.02, green(seen))));
       col.mulAssign(flat.tint);

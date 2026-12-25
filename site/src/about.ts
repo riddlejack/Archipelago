@@ -8,6 +8,7 @@ const ALWAYS: [string, string, string][] = [
   ['Mapterhorn', 'https://mapterhorn.com/attribution', 'heights of the ground, out of the open surveys of many countries'],
   ['Copernicus Sentinel-2', 'https://sentinel.esa.int/web/sentinel/missions/sentinel-2', 'colors of the ground, seen by satellite, European Union'],
   ['NASA Blue Marble', 'https://visibleearth.nasa.gov/', 'the Earth from outside'],
+  ['Ansel Adams, The Tetons and the Snake River, 1942', 'https://catalog.archives.gov/id/519904', 'the photo on the front page, National Archives, public domain'],
   ['Natural Earth', 'https://www.naturalearthdata.com', 'coasts on the globe'],
   ['Libre Franklin', 'https://github.com/impallari/Libre-Franklin', 'the typeface, by Impallari Type, SIL Open Font License'],
 ];
@@ -18,7 +19,7 @@ export function about(doc: WorldDoc | null): void {
   const dialog = el('dialog', { class: 'about', 'aria-label': 'About Photocopy' },
     el('button', { type: 'button', class: 'shut', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('shut')),
     el('h2', {}, 'A copy of the world that anyone can correct'),
-    el('p', {}, 'Choose a place, and your own browser builds a rough copy of it: the shape of the ground, every mapped street and building, the trees and houses that belong to that part of the world. All of it comes from open data. What nobody has measured or mapped is guessed, and each place says which is which.'),
+    el('p', {}, 'Choose a place, and your own browser builds a rough copy of it: the shape of the ground, every mapped street and building, the trees and houses that belong to that part of the world. All of it comes from open data. What nobody has measured or mapped is guessed, and each place says which is which. A rough copy stays in your browser and is gone when you leave it. It joins the shared world only if you work on it and choose to send it in.'),
     el('p', {}, 'People then make places better. They hand one to their coding agent, which looks at open photos and writes down what the program got wrong. An automatic review compares before and after with real photos, and if it’s better, everyone gets it.'),
     el('p', {}, 'Photocopy is open source. It also runs on your own computer, where it can stand you inside a photo of yours, on the spot where you took it. ', a('The code is on GitHub', 'https://github.com/riddlejack/Archipelago'), '.'),
     el('p', {}, 'Nothing here counts visitors or sets cookies. Your browser asks public servers for the pieces of map around the places you open, and asks Photon, a free address search by komoot, when you look for a street address.'),

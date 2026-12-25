@@ -68,16 +68,23 @@ class CityNode extends THREE.TempNode {
     if (rough.isConstNode || rough.node?.isConstNode) return pmremTexture(env.value, dir, rough);
     // (in a function of its own: what is said after a light is handed over would be worked out after it is used, and count for nothing)
     return (Fn as N)(() => {
-      const { p, n, above } = this.at(), d = vec3(dir).normalize().toVar(), to = vec3(d).toVar(), sky = float(0).toVar(), share = cityShare(p).mul(oneMinus(smoothstep(0.35, 0.6, rough))).toVar();
+      const { p, n, above } = this.at(), d = vec3(dir).normalize().toVar(), to = vec3(d).toVar(), sky = float(0).toVar(), dull = float(0).toVar(), share = cityShare(p).mul(oneMinus(smoothstep(0.35, 0.6, rough))).toVar();
       If(share.greaterThan(0.01), () => {
         const c = city(p, n, above, d);
+        dull.assign(oneMinus(c.trust).mul(oneMinus(c.sky)));
         sky.assign(max(c.sky, oneMinus(c.trust)));
         to.assign(c.to);
       });
       const all = vec3(pmremTexture(env.value, to, rough)).toVar();
       // (too far up the street to have what stands across from it in the picture, a pane has the sky, and makes up the houses itself: not the boards round the eye)
       const open = max(share.mul(sky), on.mul(oneMinus(smoothstep(0.35, 0.6, rough))).sub(share).max(0)).toVar();
-      If(open.greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), open)); });
+      If(open.greaterThan(0.01), () => {
+        const free = openSky(env.value, d).toVar();
+        // (houses do stand across from this pane, only the picture saw them too much aslant: the pane makes them up, and they want an even light. In the sky's own, clouds
+        // lay across them in long gray and pink stripes, at the height of the shop's goods)
+        If(dull.greaterThan(0.01), () => { free.assign(mix(free, pmremTexture(env.value, normalize(n.add(vec3(0, 0.8, 0))), float(0.55)), dull)); });
+        all.assign(mix(all, free, open));
+      });
       // high over the street the towers themselves, wherever they stand
       const town = townShare(above, cityShare(p)).mul(oneMinus(smoothstep(0.25, 0.45, rough))).toVar();
       If(town.greaterThan(0.01), () => {
