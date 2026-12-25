@@ -318,7 +318,7 @@ def raise_church(j, M, look, rng):
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
     elif parts:
-        A, measured = ms.from_parts(j, _piled(_stepped(parts, look), look), j.height), False
+        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), j.height), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
@@ -375,6 +375,24 @@ def _piled(parts: list, look) -> list:
             made.append(({**t, "min_height": foot, "stage": i + 1, **({"height": top, "roof_shape": "pyramidal", "roof_height": top - t["height"]} if last else {})}, b))
             foot = t["height"]
     return [(q, g) for q, g in parts if id(g) not in gone] + made
+
+
+def _domed(parts: list, where: str) -> list:
+    """The great pointed towers of Castile end in what came after them: eight sides with an opening in each, a ribbed dome of stone and its lantern, and a
+    spike left on every corner of the square below. A map that has one tall box for it knows only how high the lantern goes (Segovia's stood cut off flat)."""
+    out = []
+    for q, g in parts:
+        h, side = q.get("height") or 0, math.sqrt(g.area)
+        if where != "iberia" or h < 62 or not 8 < side < 24 or h < 3.4 * side or (q.get("min_height") or 0) > 1 or q.get("roof_shape") not in (None, "flat") or any(b is not g and b.centroid.distance(g.centroid) < .3 * side and (t.get("height") or 0) > .6 * h for t, b in parts):
+            out.append((q, g))
+            continue
+        box = g.minimum_rotated_rectangle
+        g = box if g.area > .86 * box.area else g  # (a step of a hand's breadth in the outline would put a wall across the great window)
+        c, r = g.centroid, .44 * side
+        eight = shapely.Polygon(o.ngon((c.x, c.y), r / math.cos(math.pi / 8), 8, roofs.principal(g)[0] + math.pi / 8))
+        body, neck = h - 2.05 * side, h - 1.42 * side
+        out += [({**q, "height": body, "stage": 1}, g), ({**q, "min_height": body, "height": h - .42 * side, "roof_shape": "dome", "roof_height": h - .42 * side - neck, "stage": 2, "carved": True}, eight)]
+    return out
 
 
 def _stepped(parts: list, look) -> list:
@@ -531,7 +549,7 @@ def _level(j, E, front) -> float:
     far = mid[ahead] @ front
     ahead = ahead[far > far.max() - 9]
     level = float(np.average(j.edges[ahead, 2:4].astype(float).mean(1), weights=L[ahead])) + .1
-    return level if .7 < abs(level - j.ground) < min(.4 * j.height, 9) else j.ground
+    return level if .7 < abs(level - j.ground) < min(.8 * j.height, 12) else j.ground
 
 
 def dress(j, M, A, look, rng):
@@ -1026,7 +1044,7 @@ def tower(j, M, A, m, look, front, rng):
         turn = lambda q: float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)))
         P = P if turn(P) * turn(ms.corners(m.poly)) > 0 else P[::-1]
     others = [q for q in A if q is not m and q.role not in ("column", "pole", "tower") and q.poly.distance(shapely.Point(c)) < side]
-    clear = max([q.peak for q in others if q.peak < y1 and not (q.role == "deck" and q.foot > m.foot + 1)], default=ground)  # where it leaves the roofs behind
+    clear = max([m.foot, ground] + [q.peak for q in others if q.peak < y1 and not (q.role == "deck" and q.foot > m.foot + 1)])  # where it leaves the roofs behind
     k = TRIM if look.white else BLANK
     if not m.cap and m.kind != roofs.FLAT:  # the map gave it a plain roof of its own
         S = ms.sides(j, A, m, None, M, k)
@@ -1059,7 +1077,7 @@ def tower(j, M, A, m, look, front, rng):
             for a, d, L in faces:
                 w = side * (0.15 if len(P) < 6 else .08)
                 for u in (w / 2, L - w / 2):
-                    o.buttress(M, a, d, u, w, w * 1.2, j.base - 0.4, y1 - bell * 0.4)
+                    o.buttress(M, a, d, u, w, w * 1.2, j.base - 0.4 if m.foot < ground + 2 else m.foot, y1 - bell * 0.4)
     if bell:
         for a, d, L in faces:
             y0 = y1 - bell + 0.25
@@ -1129,7 +1147,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = SHEET if look.sheet else PITCHED
+    skin = BLANK if m.tags.get("carved") else SHEET if look.sheet else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))
