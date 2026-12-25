@@ -435,6 +435,18 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
+def _paved(w, x: float, z: float, yaw: float) -> float:
+    """How much of the ground before one's feet is a road or a car park, 0 to 1."""
+    k = (w.data.get("classes") or [None])[0]
+    if k is None:
+        return 0.0
+    a, d = (q.ravel() for q in np.meshgrid(np.radians(yaw + np.array([-22, -8, 8, 22])), np.arange(3, 34, 3.0)))
+    X, Z, g = x + d * np.sin(a), z - d * np.cos(a), w.grids[0]
+    on = g.contains(X, Z, g.cell)
+    r, c = (np.clip((q * (k.shape[0] / g.n)).astype(int), 0, k.shape[0] - 1) for q in g.rc(X, Z))
+    return float((np.isin(k[r, c], frame.PAVED) & on).mean())
+
+
 def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
     """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in; and a great one that a map has marked also from
     any of the spots already `stood` on, since nobody gets to the foot of Niagara, and all look from the rim."""
@@ -465,7 +477,7 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 6, yaw + 6, STEP, far=6000)
                 P = lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None]
                 seen = float(np.mean(f.sees(P, 2.0)))
-                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
+                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1) - .7 * _paved(w, x, z, yaw)
                 if seen > .55 and (best is None or v > best[0]):
                     best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
         for x, z, f in stood if grand else ():
@@ -479,7 +491,7 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 best = v, x, z, math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360, math.degrees(math.atan2(foot[1] + .5 * high - f.eye[1], d)), f
         if best:
             v, *spot = best
-            out.append(((3.3 if grand else 2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+            out.append(((3.6 if grand else 3.1 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
     for long in {q["great"] for q in w.data.get("falls") or [] if q.get("great")}:
         out += _great_fall(w, [q for q in w.data["falls"] if q.get("great") == long], long, reach, wet)
     return out
@@ -521,6 +533,20 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
     if best is None:
         return []
     v, *spot = best
+    if "classes" in w.data:  # a few degrees to that side where less of the near bank stands in the corner, as long as the brink stays in sight
+        x, z, yaw, up, f = spot
+        at, look = np.degrees(np.arctan2(lips[:, 0] - x, z - lips[:, 2])), frame.Look(w, f.eye, yaw)
+
+        def worth(turn):
+            p = look.seen(yaw + turn, max(up - 3, -22))
+            hither = np.hypot(p.P[:, 0] - x, p.P[:, 2] - z) < .7 * math.hypot(foot[0] - x, foot[2] - z)
+            for r in (1, 0):  # (the river itself is no bank)
+                if r in wet:
+                    on = w.grids[r].contains(p.P[:, 0], p.P[:, 2], w.grids[r].cell)
+                    hither[on] &= w.grids[r].sample(wet[r].astype(np.float32), p.P[on, 0], p.P[on, 2]) < .5
+            return 1.6 * float(np.mean(f.sees(lips, 3.0) & (np.abs((at - yaw - turn + 180) % 360 - 180) < 38))) - 2 * max(p.floor - .04, 0) - 3 * p.near - 2 * float(p.share[hither].sum()) - .004 * abs(turn)
+        yaw += max((0, -3, 3, -6, 6, -9, 9), key=worth)
+        spot = [x, z, yaw % 360, up, f]
     return [(4.2 + min(long / 200, 1.2) + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
 
 
@@ -685,6 +711,16 @@ def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
         if wet.get(r) is not None and (on := w.grids[r].contains(X, Z, w.grids[r].cell)).any():
             out[on] = w.grids[r].sample(wet[r].astype(np.float32), X[on], Z[on])
     return float(out.mean())
+
+
+def skyline(w, v: dict) -> float:
+    """The highest tower, in degrees, of a city of towers that stands across the water before one; 0 where there is none."""
+    T = np.array([(f.geom.centroid.x, f.geom.centroid.y, h) for k in ("near", "mid") for f in w.data.get(k, {}).get("building", []) if (h := f.props.get("height") or 0) > 90]).reshape(-1, 3)
+    d, a = np.hypot(T[:, 0] - v["x"], T[:, 1] - v["z"]), math.radians(v["yaw"])
+    m = (_between(np.degrees(np.arctan2(T[:, 0] - v["x"], v["z"] - T[:, 1])), v["yaw"]) < 33) & (d > 400)
+    if m.sum() < 25 or _wet(w, v["x"], v["z"], np.array([math.sin(a), -math.cos(a)]), 400) < .8:
+        return 0.0
+    return float(np.degrees(np.arctan2(T[m, 2], d[m])).max())
 
 
 def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((0, 4))) -> list[tuple]:
@@ -1088,7 +1124,7 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
     if m.get("bay"):  # the boat lies where the islands stand best about it: many behind one another, one or two of them tall
         best = max(((*_isles(f), x, z) for x, z, f in stood if float(w.height(x, z)[0]) + w.origin_elevation < .5), default=(0, m["bearing"], 0.0, 0.0))
         return [(ASKED, *best[2:], best[1], 6.0, None, "Among the islands")]
-    (tx, tz, top), best = m["top"], None
+    (tx, tz, top), some = m["top"], []
     top -= w.origin_elevation
     for x, z, f in stood:
         d, r = math.hypot(tx - x, tz - z), math.hypot(x, z)
@@ -1098,13 +1134,20 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         v = over - .4 * r / reach
         if m.get("walls"):  # people walk to where a stronghold shows best, and a railing before one costs a little
             v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2)
-        if r < reach and (best is None or v > best[0]) and not (v > -9 and _under(w, f.eye, to, up)):
+        if r < reach:
+            some.append((v, x, z, to, up, f))
+    best = None
+    for v, x, z, to, up, f in sorted(some, key=lambda q: -q[0])[:24]:
+        if best is not None and v <= best[0]:
+            break
+        v -= .3 * min(frame.Look(w, f.eye, to).seen(to, max(up - 6, 0), 40.0).cost, 2)  # (beside the tower of Rothenburg's own wall half the picture was that tower)
+        if (best is None or v > best[0]) and not _under(w, f.eye, to, up):
             best = v, x, z, to, float(np.clip(up + 3, 0, 40)), None, m["name"]  # (the look is laid 3 degrees under this)
     if best and (w.data.get("springs") or {}).get("pools"):  # a basin of hot springs is looked down into
         v, x, z, to, up, *rest = best
         to, up = _aim(w, x, float(w.height(x, z)[0]) + EYE, z, to, up - 3, None)
         best = v, x, z, to, up + 3, *rest
-    return [(ASKED if best[0] > .2 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
+    return [(ASKED if best[0] > .1 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
 
 
 def _name(w, yaw, water, f, held: float = 0) -> str:
@@ -1298,6 +1341,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())
                 one = dict(one, pitch=round(min(one["pitch"], up - .2 * one.get("lens", 48)), 1))
+        if not road and not fall and (high := skyline(w, one)):  # the towers fill the picture, and not the water before them
+            lens = float(np.clip(high / .55, 26, 48))
+            one = dict(one, lens=round(lens, 1), pitch=round(.24 * lens, 1))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))

@@ -351,7 +351,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const butt = (k: N): N => k.add(fract(k.mul(k).mul(0.381966).add(k.mul(0.7549)).add(row.mul(row).mul(0.2360679)).add(row.mul(0.3247))).sub(0.5).mul(0.56).mul(max(uneven, max(old, heap)))), k = k0.sub(step(x, butt(k0))).add(step(butt(k0.add(1)), x)).toVar(), from = butt(k).toVar(), long = butt(k.add(1)).sub(from).mul(mean).toVar();
       const id = h2(k.mul(0.37), row.mul(0.53)).toVar(), id2 = h1(id.mul(91.7)).toVar();
       const dx = x.sub(from).mul(mean).sub(long.mul(0.5)).toVar(), dy = v.sub(sill).sub(high.mul(0.5)).toVar(), ex = long.mul(0.5).sub(abs(dx)).toVar(), ey = high.mul(0.5).sub(abs(dy)).toVar(), edge = min(ex, ey).toVar();
-      const laid = step(size, 5.05).toVar(), seen = smoothstep(high.mul(0.75), high.mul(0.16), px).mul(laid).toVar(), fit = smoothstep(0.28, 0.74, texture(noiseTexture(), vec2(u, v).div(1.9)).r).toVar(), wide = select(brick.greaterThan(0.5), mix(float(0.005), texture(noiseTexture(), vec2(u, v).div(0.41)).g.mul(0.009).add(0.0045), limed), mix(mix(mix(float(0.0028), float(0.0078), fit), float(0.026), smoothstep(0.012, 0.05, px)), mix(float(0.011), float(0.034), smoothstep(0.012, 0.05, px)), rock)).toVar(); // the joints of dressed stone are a hair here and wider there. From afar the shade that rough blocks throw into their joints counts too
+      const laid = step(size, 5.05).toVar(), seen = smoothstep(high.mul(0.75), high.mul(0.16), px).mul(laid).toVar(), fit = smoothstep(0.28, 0.74, texture(noiseTexture(), vec2(u, v).div(1.9)).r).toVar(), wide = select(brick.greaterThan(0.5), mix(float(0.005), texture(noiseTexture(), vec2(u, v).div(2.3)).g.mul(0.011).add(texture(noiseTexture(), vec2(u, v).div(0.61)).b.mul(0.0045)).add(0.001), limed), mix(mix(mix(float(0.0028), float(0.0078), fit), float(0.026), smoothstep(0.012, 0.05, px)), mix(float(0.011), float(0.034), smoothstep(0.012, 0.05, px)), rock)).toVar(); // the joints of dressed stone are a hair here and wider there. From afar the shade that rough blocks throw into their joints counts too
       // `laid` is nought on a face that is one stone by itself (greats.py WHOLE)
       If(laid.lessThan(0.5), () => { id.assign(h1(tone.x.mul(911).add(tone.y.mul(377)))); id2.assign(h1(id.mul(91.7))); });
       const near = max(smoothstep(high.mul(0.30), high.mul(0.05), px).mul(0.6).add(0.4), smoothstep(0.012, 0.045, px).mul(rock).mul(0.9)).toVar(), afar = smoothstep(0.012, 0.045, px).mul(rock).mul(laid).toVar();
@@ -366,23 +366,27 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const way = p.x.mul(0.83).add(p.z.mul(0.56)).toVar(), sway = texture(noiseTexture(), vec2(way.div(23), p.y.div(31))).rg.sub(0.5).toVar(), h = p.y.add(sway.x.mul(2.6)).add(p.x.add(p.z).mul(0.045)).toVar();
         const thick = texture(noiseTexture(), vec2(way.div(97), h.div(8.3))).r, thin = texture(noiseTexture(), vec2(way.div(61), h.div(2.1))).g, veins = texture(noiseTexture(), vec2(way.div(37), h.div(0.53))).b.sub(0.5).mul(smoothstep(0.08, 0.02, px));
         const band = thick.mul(0.5).add(thin.mul(0.5)).add(veins.mul(0.25)).toVar();
-        col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.50)));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.42)));
         // and it has not weathered evenly: patches as wide as a man is tall are paler or browner than what is round them, dust lies on what looks up, and dark water stains hang from the ledges
-        const patch_ = texture(noiseTexture(), vec2(way.div(9.7), p.y.div(7.9)).add(0.37)).toVar(), blot = texture(noiseTexture(), vec2(way.div(2.9), p.y.div(3.7)).add(0.13)).toVar();
-        col.mulAssign(patch_.r.sub(0.5).mul(0.42).add(blot.g.sub(0.5).mul(0.24)).mul(living).add(1));
-        col.assign(mix(col, col.dot(vec3(0.33)).mul(vec3(1.10, 0.98, 0.88)), smoothstep(0.48, 0.70, patch_.b.mul(0.6).add(blot.r.mul(0.4))).mul(0.34).mul(living)));
-        const hang = texture(noiseTexture(), vec2(way.div(3.1), p.y.div(37))).r.mul(0.6).add(texture(noiseTexture(), vec2(way.div(0.83), p.y.div(19)).add(0.4)).b.mul(0.4)).toVar();
-        col.mulAssign(oneMinus(smoothstep(0.55, 0.72, hang).mul(smoothstep(0.35, 0.6, patch_.g)).mul(0.36).mul(living)));
-        run.assign(mix(run, float(0.45), living.mul(0.5)));
+        const roof = smoothstep(0.35, 0.8, n.y.negate()).toVar(), patch_ = texture(noiseTexture(), vec2(way.div(9.7), p.y.div(7.9)).add(0.37)).toVar(), blot = texture(noiseTexture(), vec2(way.div(2.9), p.y.div(3.7)).add(0.13)).toVar(); // (`roof`: what looks down was never washed, and is black with soot and seepage in great patches)
+        col.mulAssign(patch_.r.sub(0.5).mul(0.42).add(blot.g.sub(0.5).mul(0.16)).mul(living).add(1));
+        col.assign(mix(col, col.dot(vec3(0.33)).mul(vec3(1.10, 0.98, 0.88)), smoothstep(0.42, 0.74, patch_.b.mul(0.6).add(blot.r.mul(0.4))).mul(0.34).mul(oneMinus(roof)).mul(living)));
+        const hang = texture(noiseTexture(), vec2(way.div(5.3), p.y.div(43))).r.mul(0.7).add(texture(noiseTexture(), vec2(way.div(2.1), p.y.div(29)).add(0.4)).b.mul(0.3)).toVar();
+        col.mulAssign(oneMinus(smoothstep(0.55, 0.72, hang).mul(smoothstep(0.35, 0.6, patch_.g)).mul(oneMinus(roof)).mul(0.20).mul(living)));
+        const soot = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)).div(41), p.z.div(37)).add(0.21)).r.mul(0.8).add(texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)).div(7.9), p.z.div(7.1)).add(0.6)).r.mul(0.2)).toVar();
+        col.mulAssign(oneMinus(smoothstep(0.24, 0.74, soot).mul(0.45).mul(roof).mul(living)));
+        run.assign(mix(run, float(0.45), living.mul(0.85)));
       });
       // From afar the upright joints of rough stone close up, and of the level ones only stretches show, where the course over them hangs out
       const dash = texture(noiseTexture(), vec2(u.div(14).add(row.mul(0.377)), row.mul(0.219))).r.mul(0.55).add(texture(noiseTexture(), vec2(u.div(7.3).add(row.mul(0.713)), row.mul(0.131))).r.mul(0.45)).toVar();
       const cut = (e: N): N => clamp(wide.sub(e).add(px.mul(0.5)).div(px), 0, 1), joint = max(cut(ey).mul(mix(float(1), smoothstep(0.44, 0.58, dash), afar)), cut(ex).mul(oneMinus(afar.mul(select(id2.greaterThan(0.45), float(0.05), float(0.5)))))).mul(seen).mul(near).mul(mix(float(1), smoothstep(0.30, 0.66, texture(noiseTexture(), vec2(u, v).div(2.7).add(0.41)).g).mul(0.75).add(0.35), oneMinus(max(rock, max(brick, rubble))).mul(smoothstep(0.03, 0.01, px)))).toVar();
       // every stone its own shade: some darker, some browner, some greyer. (Dressed stone came from one quarry: a step from block to block that shows from across a square is a patchwork.)
       const dressed = oneMinus(max(rock, max(brick, rubble))).toVar(), each = id.sub(0.5).mul(mix(mix(mix(float(0.46), float(0.13), laid.mul(dressed)), float(0.10), sawn), mix(float(0.52), mix(float(0.54), float(0.40), sunny), afar), max(rock, max(brick, rubble)))).add(1).mul(oneMinus(smoothstep(0.80, 0.90, h1(id.mul(57.3))).mul(rock).mul(afar.mul(-0.04).add(0.16)))).add(smoothstep(0.88, 0.92, h1(id.mul(57.3))).mul(dressed).mul(laid).mul(0.05)).sub(1).mul(oneMinus(old.mul(select(foot.lessThan(-1.5e4), float(0.85), float(0.5))))).add(1).toVar(); /* (travertine of one quarry: next to nothing apart) */ // and one rough block in seven black with age; among dressed ones a paler one now and then, put in later
-      // out of the same kiln came gray ones, buff ones, some nearly orange and some burnt black
-      const kiln = h1(id.mul(43.3)).toVar(), fired = mix(mix(vec3(0.80, 0.83, 0.86), vec3(1.10, 1.05, 0.96), smoothstep(0.1, 0.6, kiln)), vec3(1.34, 1.06, 0.80), smoothstep(0.80, 0.86, kiln)).mul(oneMinus(smoothstep(0.90, 0.94, h1(id2.mul(77.1))).mul(0.42)));
+      // out of the same kiln came gray ones, buff ones, a few browner and some burnt black
+      const kiln = h1(id.mul(43.3)).toVar(), fired = mix(mix(vec3(0.80, 0.83, 0.86), vec3(1.10, 1.05, 0.96), smoothstep(0.1, 0.6, kiln)), vec3(1.20, 1.04, 0.86), smoothstep(0.92, 0.96, kiln)).mul(oneMinus(smoothstep(0.90, 0.94, h1(id2.mul(77.1))).mul(0.42)));
       col.mulAssign(mix(vec3(1), mix(mix(vec3(1.04, 1.0, 0.94), vec3(1.03, 1.0, 0.91), rock), vec3(0.98, 1.0, 1.015), id2.sub(0.5).mul(oneMinus(dressed.mul(laid).mul(0.6))).add(0.5)).mul(each).mul(mix(vec3(1), fired, limed)), seen.mul(0.85).mul(near.mul(0.5).add(0.5))));
+      // four hundred years of rain and hands: a wall of such bricks is dark in broad patches, with runs down from its top
+      col.mulAssign(oneMinus(smoothstep(0.46, 0.70, texture(noiseTexture(), vec2(u.div(4.7), v.div(2.9))).r.mul(0.65).add(texture(noiseTexture(), vec2(u.div(0.9), v.div(5.1)).add(0.3)).g.mul(0.35))).mul(0.34).mul(limed)));
       col.mulAssign(rock.mul(laid).mul(smoothstep(0.045, 0.012, px)).mul(-0.15).add(1)); // broken faces hold shade and soot in their pits: close by they are darker than smooth ones of the same granite
       // rock faces bulge from a cut margin; dressed ones are flat with a soft arris
       const rim = mix(float(0.018), high.mul(0.30), max(rock, rubble)).toVar(), slopeX = smoothstep(rim, 0, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), slopeY = smoothstep(rim, 0, ey).mul(select(dy.greaterThan(0), float(1), float(-1)));
@@ -432,7 +436,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       });
       seam.assign(joint);
       col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint.mul(oneMinus(dressed.mul(oneMinus(rock)).mul(smoothstep(0.018, 0.045, px)).mul(0.7))).mul(oneMinus(limed))));
-      col.assign(mix(col, vec3(0.50, 0.46, 0.39).mul(texture(noiseTexture(), vec2(u, v).div(1.9)).r.mul(0.6).add(0.62)), joint.mul(limed).mul(0.88))); // (past fifty metres one no longer sees the joints of cut stone, only that it is of stone: each block outlined was a drawing of a tower)
+      col.assign(mix(col, vec3(0.50, 0.46, 0.39).mul(texture(noiseTexture(), vec2(u, v).div(1.9)).r.mul(0.7).add(texture(noiseTexture(), vec2(u, v).div(0.31)).b.mul(0.7)).add(0.18)), joint.mul(limed).mul(0.88))); // (past fifty metres one no longer sees the joints of cut stone, only that it is of stone: each block outlined was a drawing of a tower)
       col.mulAssign(oneMinus(under.mul(mix(float(0.16), float(0.62), sunny)).min(0.66)));
       tilt.mulAssign(oneMinus(joint.mul(dressed).mul(laid))); // mortar lies flat between two stones: the slope of their arrises carried on into it made two lines of one
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
@@ -576,16 +580,16 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const stone_ = vec3(tone).mul(vec3(0.80, 0.80, 0.82)).mul(big.r.sub(0.5).mul(0.62).add(1)).mul(mid.g.sub(0.5).mul(0.40).mul(some).add(1)).mul(small.b.sub(0.5).mul(0.30).mul(some).add(1)).toVar();
         stone_.assign(mix(stone_, stone_.mul(vec3(1.05, 0.93, 0.74)), smoothstep(0.52, 0.72, big.b.mul(0.6).add(mid.a.mul(0.4))).mul(0.30))); // iron in it
         // runnels and the foot are dark with algae
-        const runs = texture(noiseTexture(), vec2(u.div(4.3), v.div(41))).b.mul(0.6).add(mid.r.mul(0.4)).toVar(), wet = max(smoothstep(0.42, 0.76, runs).mul(0.62), smoothstep(0.9, 0.05, tall.add(mid.b.sub(0.5).mul(0.9))).mul(0.62)).mul(oneMinus(up.mul(0.6))).toVar();
+        const runs = texture(noiseTexture(), vec2(u.div(4.3), v.div(41))).b.mul(0.6).add(mid.r.mul(0.4)).toVar(), wet = max(smoothstep(0.42, 0.76, runs).mul(0.44), smoothstep(0.5, 0.0, tall.add(mid.b.sub(0.5).mul(0.6))).mul(0.40)).mul(oneMinus(up.mul(0.6))).toVar();
         stone_.assign(mix(stone_, stone_.mul(vec3(0.42, 0.43, 0.42)), wet));
         // lichens, in specks that join, so that no patch has a line round it
         const ragged = small.r.sub(0.5).mul(0.42).mul(some).add(grain_.g.sub(0.5).mul(0.50).mul(close)).toVar();
         const pale = smoothstep(0.34, 0.78, mid.r.mul(0.45).add(small.a.mul(0.25)).add(big.g.mul(0.30)).add(up.mul(0.07)).add(ragged)).mul(oneMinus(wet.mul(0.7))).toVar();
-        stone_.assign(mix(stone_, vec3(0.41, 0.41, 0.395).mul(small.g.sub(0.5).mul(0.3).add(1)), pale.mul(0.36)));
+        stone_.assign(mix(stone_, vec3(0.41, 0.41, 0.395).mul(small.g.sub(0.5).mul(0.3).add(1)), pale.mul(0.24)));
         const sage = smoothstep(0.46, 0.76, mid.b.mul(0.6).add(big.r.mul(0.4)).add(wind.mul(0.08)).add(ragged)).mul(smoothstep(0.3, 1.6, tall)).toVar();
         stone_.assign(mix(stone_, vec3(0.235, 0.265, 0.155).mul(small.b.sub(0.5).mul(0.5).add(1)), sage.mul(0.20)));
         // the crowns wear a dark one, that thins out downward
-        stone_.assign(mix(stone_, stone_.mul(vec3(0.46, 0.47, 0.46)), max(up, smoothstep(0.62, 0.80, mid.g.mul(0.6).add(big.b.mul(0.4)))).mul(smoothstep(0.30, 0.62, small.r.mul(0.6).add(mid.b.mul(0.4)).add(ragged.mul(0.5)))).mul(0.46)));
+        stone_.assign(mix(stone_, stone_.mul(vec3(0.46, 0.47, 0.46)), max(up, smoothstep(0.62, 0.80, mid.g.mul(0.6).add(big.b.mul(0.4)))).mul(smoothstep(0.30, 0.62, small.r.mul(0.6).add(mid.b.mul(0.4)).add(ragged.mul(0.5)))).mul(0.26)));
         const gold = smoothstep(0.66, 0.74, mid.a.mul(0.5).add(small.a.mul(0.5)).add(up.mul(0.05))).mul(some).toVar();
         stone_.assign(mix(stone_, vec3(0.42, 0.27, 0.06), gold.mul(0.32)));
         const pit = smoothstep(0.27, 0.07, all(5.3, 0.53).b).mul(smoothstep(0.45, 0.70, big.g)).mul(close).toVar(), pock = smoothstep(0.24, 0.10, grain_.r).mul(touch).toVar();
@@ -635,10 +639,18 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const tiny = texture(noiseTexture(), vec2(u, v).div(0.37)).r, dust = texture(noiseTexture(), vec2(v, u).div(0.083).add(0.4)).b, close = smoothstep(0.03, 0.006, px).toVar(), touch = smoothstep(0.006, 0.0015, px).toVar();
         // it grows in specks that run together, so its rim is a scatter of dots and nowhere a line
         const fair = smoothstep(0.34, 0.46, tone.dot(vec3(0.21, 0.72, 0.07))).toVar();
+        const lava = step(foot, -1.01e4).mul(step(-1.03e4, foot)).toVar(); // Java's temples (chandi.py): gray lava stone full of pores, block by block its own gray, here and there a tan one, darkened by rain all over and not in patches
+        If(lava.greaterThan(0.5), () => {
+          const g = tone.dot(vec3(0.33)).toVar();
+          col.assign(mix(col, vec3(g).mul(vec3(1.02, 1.0, 0.96)), 0.35)).mulAssign(id.sub(0.5).mul(0.62).mul(seen).add(1));
+          col.assign(mix(col, vec3(g).mul(vec3(1.62, 1.36, 0.98)), smoothstep(0.84, 0.90, id2).mul(seen).mul(0.62)));
+          const pore = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(u, v).div(0.19)).g.mul(0.5).add(texture(noiseTexture(), vec2(v, u).div(0.113).add(0.7)).r.mul(0.5))).mul(close).toVar();
+          col.mulAssign(oneMinus(pore.mul(0.55)));
+        });
         const crust = smoothstep(0.34, 0.68, field.mul(0.42).add(tongue.mul(0.30)).add(rag.mul(0.28)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.22)).add(tiny.sub(0.5).mul(close).mul(0.42)).add(dust.sub(0.5).mul(touch).mul(0.40))).toVar();
-        col.assign(mix(col, col.mul(vec3(0.25, 0.25, 0.26)).add(vec3(0.006)), crust.mul(mix(float(0.84), float(0.34), fair))));  // (pale travertine in a drier town goes grey at the most)
+        col.assign(mix(col, col.mul(vec3(0.25, 0.25, 0.26)).add(vec3(0.006)), crust.mul(mix(mix(float(0.84), float(0.34), fair), float(0.46), lava))));  // (pale travertine in a drier town goes grey at the most)
         const ring = texture(noiseTexture(), vec2(u.mul(0.6).sub(v.mul(0.8)), v.mul(0.6).add(u.mul(0.8))).div(2.3).add(0.31)).b.mul(0.55).add(field.mul(0.45)), spot = smoothstep(0.56, 0.78, ring.mul(0.5).add(tiny.mul(0.32)).add(dust.mul(0.18))).mul(close.mul(0.7).add(0.15)).toVar();
-        col.assign(mix(col, vec3(0.34, 0.35, 0.30), spot.mul(crust.mul(0.45).add(0.12)).mul(fair.mul(-0.75).add(1))));  // (and has next to no lichen)
+        col.assign(mix(col, vec3(0.34, 0.35, 0.30), spot.mul(crust.mul(0.45).add(0.12)).mul(fair.mul(-0.75).add(1)).mul(oneMinus(lava.mul(0.72)))));  // (and has next to no lichen)
         tilt.addAssign(vec2(tiny.sub(0.5), dust.sub(0.5)).mul(0.40).mul(close));
         rough.assign(0.95);
       });
@@ -834,10 +846,10 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const soiled = step(foot, -1.3199e4).mul(step(-1.345e4, foot)).toVar();
       If(soiled.greaterThan(0.5), () => {
         const drop = foot.negate().sub(1.32e4).max(0).toVar(), way = p.x.mul(0.79).add(p.z.mul(0.61)).toVar(), wide_ = texture(noiseTexture(), vec2(way.div(7.3), drop.div(23)).add(0.17)).toVar(), thin_ = texture(noiseTexture(), vec2(way.div(1.31), drop.div(9.1)).add(0.53)).toVar(), rag = texture(noiseTexture(), vec2(way, p.y).div(1.7)).toVar();
-        const tongue = smoothstep(0.02, 0.22, wide_.r.mul(0.5).add(thin_.b.mul(0.5)).sub(0.40).sub(drop.mul(0.075)).add(rag.g.sub(0.5).mul(0.16))).mul(oneMinus(flat)).toVar(), lip = smoothstep(0.34, 0.05, drop.add(rag.r.sub(0.5).mul(0.3))).mul(0.55).toVar();
+        const tongue = smoothstep(0.02, 0.22, wide_.r.mul(0.5).add(thin_.b.mul(0.5)).sub(0.47).sub(drop.mul(0.24)).add(rag.g.sub(0.5).mul(0.16))).mul(oneMinus(flat)).toVar(), lip = smoothstep(0.34, 0.05, drop.add(rag.r.sub(0.5).mul(0.3))).mul(0.55).toVar();
         const soot = max(tongue, lip).mul(rag.b.sub(0.5).mul(0.7).add(0.9)).clamp(0, 1).toVar();
-        col.mulAssign(vec3(0.87, 0.88, 0.885)).mulAssign(wide_.g.sub(0.5).mul(0.30).add(1));
-        col.assign(mix(col, col.mul(vec3(0.36, 0.355, 0.35)), soot.mul(0.74)));
+        col.mulAssign(vec3(0.87, 0.88, 0.885)).mulAssign(wide_.g.sub(0.5).mul(0.16).add(1));
+        col.assign(mix(col, col.mul(vec3(0.36, 0.355, 0.35)), soot.mul(0.60)));
         col.assign(mix(col, col.mul(vec3(0.86, 0.74, 0.56)), smoothstep(0.50, 0.72, thin_.r.mul(0.5).add(rag.a.mul(0.5))).mul(0.16)));
         col.assign(mix(col, vec3(0.30, 0.295, 0.27), smoothstep(0.5, 0.9, n.y).mul(smoothstep(0.35, 0.65, rag.r.mul(0.6).add(wide_.b.mul(0.4))).mul(0.45).add(0.15))));
       });
