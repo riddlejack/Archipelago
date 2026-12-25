@@ -1361,7 +1361,8 @@ def tower(j, M, A, m, look, front, rng):
         gap = y1 - bell - max(clear if inside or clear >= ground + first else ground + 5, ground + 5)
         for i in range(int(min(3, gap // 4.5))):
             o.opening(M, a, d, L / 2, min(0.7, L * 0.14), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))) + 1.5, look.arch, frame=0.1)
-        if look.clock and side > 2.3 and m.cap != "needle" and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
+        below = any(q is not m and q.role == "tower" and q.eave < m.foot + 3 and q.eave - q.foot > 12 and q.poly.centroid.distance(m.poly.centroid) < .4 * side for q in A)  # (Delft's great tower told the time three times over, storey by storey)
+        if look.clock and side > 2.3 and m.cap != "needle" and not below and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
             r = side * 0.2
             y = y1 - bell - r * 1.35
             for a, d, L in faces:

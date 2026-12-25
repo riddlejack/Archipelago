@@ -1039,9 +1039,9 @@ def fill(w) -> None:
             if town and (dug := [i + 1 for i, q in enumerate(out) if q["kind"] == "canal" and q["poly"].area > 1000]):
                 # a canal's edge is a wall, and the map has it to the foot; houseboats and their moorings gave the laser back, and half of the Prinsengracht was a paved slope
                 lab = np.where(np.isin(mapped, dug), mapped, np.where(np.isin(lab, dug) & (mapped == 0), 0, lab))
-            for i, q in enumerate(out):  # a great lake gives the laser back in some strips and swallows it in others
-                if "level" in q and q["level"] is not None and "far" not in q:
-                    lab[(mapped == i + 1) & (open_ + curve < q["level"] + .6)] = i + 1
+            # a great lake gives the laser back in some strips and swallows it in others
+            stand = np.array([-np.inf] + [q["level"] if q.get("level") is not None and "far" not in q else -np.inf for q in out])
+            lab = np.where(open_ + curve < stand[mapped] + .6, mapped, lab)
         air, clear = np.zeros_like(wet), G
         if r < 2 and over:
             air = surface.rasterize([(falls.gap(f), 1) for f in over if f["ring"] <= r] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0

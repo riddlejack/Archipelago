@@ -101,6 +101,11 @@ def test_a_nave_told_as_a_bare_box_gets_its_steep_roofs():
     assert churches._roofed(told, look, aisles.area) is told
 
 
+def test_slate_is_the_color_of_a_roof():
+    from photocopy.buildings import _slate
+    assert _slate("#778899") and _slate("#708090") and not any(map(_slate, ("blue", "#cdaa7d", "#8d8d8d", "#a8c8e8", "#2040a0", "", None)))
+
+
 def test_a_minster_drawn_in_storeys_gets_its_spire():
     """A pointed church's tower told as outlines standing on each other: windows in each storey, and pierced stone at the top, not a hat of slates."""
     import shapely
