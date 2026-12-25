@@ -32,6 +32,7 @@ import { Afield } from './afield';
 import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
+import { OuterStreets } from './outskirt-street';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
@@ -107,6 +108,7 @@ export class App {
   life!: Life;
   rocks!: Rocks;
   paving!: Paving;
+  private outer: OuterStreets | null = null;
   street!: Street;
   trimmings!: Trimmings;
   screens!: Screens;
@@ -316,7 +318,8 @@ export class App {
       this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
       this.up.done('life');
       await breath();
-      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun);
+      this.outer = await OuterStreets.load(this.src, doc, this.terrain);
+      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
       if (this.ms) street.hour(this.ms);
@@ -1125,6 +1128,7 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    if (this.outer && this.paving.paint) this.outer.paint(camera.position, this.paving.paint, this.paving.group, true);
     await this.plants.arrive(camera.position);
     this.plants.patience = 2.5;
     this.plants.high = height;
@@ -1252,6 +1256,7 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     yield* this.street.steps(this.camera, this.clock);
     this.street.update(this.camera, this.clock);
+    if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
     this.trimmings?.update(this.camera, this.clock);
     yield;
