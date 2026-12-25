@@ -32,8 +32,8 @@ export async function find(photo: Picture, scene: Scene, guess: Guess, by: Steps
     const lead = apart(best, 3, 4, 5), rough = lead.map((l) => l.score);
     let sharp = await go(f.climb(lead.map((l) => l.view), 11, [2.5, 0.8, 0.5, 0.03], (v) => f.along(v, 5), 3), 'lines');
     sharp = await go(f.climb(sharp.map((l) => l.view), 9, [0.8, 0.25, 0.2, 0.01], (v) => f.along(v, 2), 3), 'lines');
-    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + line[i]), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0], lone = top.length < 2 ? 1 : sum[a] - sum[top[1]];
-    const good = depth ? 1.85 : 1.6, sure = shape[a] > good && lone > 0.12 ? 'yes' : shape[a] > good - 0.25 ? 'maybe' : 'no'; tick('judge'); void rough;
+    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + (line[i] > 0.2 ? line[i] : -0.5)), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0], lone = top.length < 2 ? 1 : sum[a] - sum[top[1]];
+    const good = depth ? 1.85 : 1.6, sure = shape[a] > good && line[a] > 0.3 && lone > 0.12 ? 'yes' : shape[a] > good - 0.25 && line[a] > 0.2 ? 'maybe' : 'no'; tick('judge'); void rough;
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
     return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], others: top.slice(1).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }

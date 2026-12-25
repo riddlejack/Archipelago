@@ -15,7 +15,7 @@ for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}
 
 const page = `
 import { find } from '${viewer}src/lineup/run.ts'; import { Draw, metres, SKY, GROUND } from '${viewer}src/lineup/draw.ts';
-import { matrix, rotation, lens } from '${viewer}src/lineup/camera.ts'; import { lineUp, warmUp, readPhoto } from '${viewer}src/lineup/index.ts';
+import { Finder } from '${viewer}src/lineup/find.ts'; import { reading } from '${viewer}src/lineup/reading.ts'; import { matrix, rotation, lens } from '${viewer}src/lineup/camera.ts'; import { lineUp, warmUp, readPhoto } from '${viewer}src/lineup/index.ts';
 let seed = 5; const some = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 window.town = (n) => { const houses = [], side = Math.ceil(Math.sqrt(n)), hill = (x, z) => 6 * Math.sin(x / 260) + 5 * Math.cos(z / 310);
   for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) { const x = (i - side / 2) * 34 + 4 * (i % 3), z = (j - side / 2) * 38 + 5 * (j % 4), w = 18 + some() * 9, d = 16 + some() * 11, a = 0.12; if (some() < 0.12) continue; const y = hill(x, z), c = Math.cos(a), s = Math.sin(a), at = (u, v) => [x + u * c - v * s, z + u * s + v * c];
@@ -31,6 +31,8 @@ window.shoot = (v, fov) => { const w = 800, h = 600, d = new Draw(window.scene, 
 window.go = async (v, fov, told, net) => { const { photo, depth } = window.shoot(v, fov), guess = { x: v[0] + told.x, z: v[2] + told.z, error: told.error, vfov: told.lens ? fov : null }, picture = new ImageData(photo.data, photo.w, photo.h), out = {};
   let t = performance.now(); const r = await find(photo, window.scene, guess, { depth: async () => depth }); out.took = (performance.now() - t) / 1000; Object.assign(out, r);
   t = performance.now(); const plain = await lineUp({ picture, scene: window.scene, guess }); out.plain = { pose: plain.pose, sure: plain.sure, took: (performance.now() - t) / 1000 };
+  // the card's sums against the page's own, on the same cameras
+  const d = new Draw(window.scene, [0, 0]), views = Array.from({ length: 12 }, (_, i) => [v[0] + i * 0.4, v[1], v[2] - i * 0.3, v[3] + i * 0.2, v[4], v[5], lens(photo.h, fov)]), [mine, card] = [false, true].map((on) => { const f = new Finder(d, window.scene, photo, reading(photo, depth), guess, on); return [!!f['judge'] || !on, ...f.alike(views), ...f.along(views, 2)]; }); out.sums = card[0] ? Math.max(...mine.map((a, i) => Math.abs(a - card[i]))) : null; d.close();
   if (net) { t = performance.now(); await warmUp(net); out.warm = (performance.now() - t) / 1000; for (const k of ['first', 'again']) { const c = new ImageData(photo.data.slice(), photo.w, photo.h); c.data[0] = k === 'first' ? 3 : 9; t = performance.now(); const q = await readPhoto(c, net); out[k] = (performance.now() - t) / 1000; out.net = q.near ? 'yes' : 'no'; } }
   return out; };
 window.card = () => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none'; };
@@ -50,8 +52,8 @@ for (const [i, s] of shots.entries()) {
   [s.v[0], s.v[2]] = await p.evaluate(([x, z]) => window.outside(x, z), [s.v[0], s.v[2]]); // not in the middle of a house
   s.v[1] = await p.evaluate(([x, z]) => window.hill(x, z) + 1.6, [s.v[0], s.v[2]]);
   const o = await p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
-  if (m > 5 || d > 2.5) lost++;
-  console.log(`photo ${i + 1}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
+  if (m > 5 || d > 2.5 || o.sums > 0.002) lost++;
+  console.log(`photo ${i + 1}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
 }
 await browser.close(); server.close();
 if (lost) { console.error(`${lost} of ${shots.length} lost`); process.exit(1); }

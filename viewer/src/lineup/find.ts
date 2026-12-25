@@ -5,6 +5,7 @@ import { type View, lens, matrix, rotation, vfov } from './camera';
 import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
 import { FFT } from './fft';
 import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
+import { Judge } from './score';
 import type { Guess, Reading, Scene } from './types';
 
 const RAD = Math.PI / 180;
@@ -21,14 +22,14 @@ const formed = metres.map((d) => form(1 / d)), nothing = form(0);
 export interface Found { view: View; score: number }
 interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number }
 /** The photo at the size of the climb. */
-interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
+export interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
 /** The photo's lines by direction, for the last steps. */
-interface Fine { w: number; h: number; k: number; far: Float32Array[] }
+export interface Fine { w: number; h: number; k: number; far: Float32Array[] }
 
 export class Finder {
-  private fft = new FFT(NX); private lookup: Int32Array; private stretch: Float32Array; private small: Small; private fine: Fine; private high: { a: Uint8Array; x0: number; z0: number; step: number; n: number } | null = null;
+  private fft = new FFT(NX); private lookup: Int32Array; private stretch: Float32Array; private small: Small; private fine: Fine; private judge: Judge | null; private high: { a: Uint8Array; x0: number; z0: number; step: number; n: number } | null = null;
   readonly up: Upright; readonly fs: number[]; drawn = 0;
-  constructor(readonly draw: Draw, readonly scene: Scene, readonly photo: Picture, readonly read: Reading, readonly guess: Guess) {
+  constructor(readonly draw: Draw, readonly scene: Scene, readonly photo: Picture, readonly read: Reading, readonly guess: Guess, onCard = true) {
     const given = guess.vfov == null ? null : [guess.vfov].flat(), long = Math.max(photo.w, photo.h), wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
     const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [28, 36, 46, 58, 72];
     this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
@@ -39,7 +40,7 @@ export class Finder {
       const x = Math.max(0, Math.min(FACE - 1, Math.floor(((u + 1) / 2) * FACE))), y = Math.floor(((v - BOTTOM) / (TOP - BOTTOM)) * TALL);
       this.lookup[j * NX + i] = y < 0 || y >= TALL ? -1 : y * FACE * 4 + face * FACE + x; this.stretch[j * NX + i] = Math.log2(Math.sqrt(1 + u * u + v * v)) / SPAN * 65535;
     }
-    this.small = this.shrink(176); this.fine = this.lined(512);
+    this.small = this.shrink(176); this.fine = this.lined(512); this.judge = onCard ? Judge.made(draw, this.small, this.fine) : null;
   }
   /** Every height one can stand at there, eyes included. */
   eyes(x: number, z: number): number[] {
@@ -52,20 +53,23 @@ export class Finder {
   /** Whether a house stands over that spot, told from a plan drawn from above. */
   private indoors(x: number, z: number): boolean {
     if (!this.high) {
-      const n = 512, half = this.guess.error * 1.3 + 40, { x: X, z: Z } = this.guess, top = 3000, m = new Float32Array([1 / half, 0, 0, -X / half, 0, 0, -1 / half, Z / half, 0, -1 / 4000, 0, 0, 0, 0, 0, 1]);
-      this.high = { a: this.draw.tiles([{ x: 0, y: 0, w: n, h: n, matrix: m, eye: [0, 0, 0], back: [0, 1, 0], f: 1e9, fine: 0 }], n, n, 0, true), x0: X - half, z0: Z + half, step: (2 * half) / n, n }; void top;
+      const [x0, x1, z0, z1] = this.circles.reduce((b, c) => [Math.min(b[0], c.x - c.error), Math.max(b[1], c.x + c.error), Math.min(b[2], c.z - c.error), Math.max(b[3], c.z + c.error)], [Infinity, -Infinity, Infinity, -Infinity]), X = (x0 + x1) / 2, Z = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) * 0.65 + 40, n = half < 300 ? 512 : 1024, m = new Float32Array([1 / half, 0, 0, -X / half, 0, 0, -1 / half, Z / half, 0, -1 / 4000, 0, 0, 0, 0, 0, 1]);
+      this.high = { a: this.draw.tiles([{ x: 0, y: 0, w: n, h: n, matrix: m, eye: [0, 0, 0], back: [0, 1, 0], f: 1e9, fine: 0 }], n, n, 0, true), x0: X - half, z0: Z + half, step: (2 * half) / n, n };
     }
     const { a, x0, z0, step, n } = this.high, i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
     return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE;
   }
-  spots(): [number, number, number][] {
-    const { x, z, error } = this.guess, step = Math.max(3, Math.min(16, error / 2.5)) * (error > 250 ? error / 250 : 1), n = Math.ceil(error / step), out: [number, number, number][] = [];
+  private get circles(): { x: number; z: number; error: number }[] { return [this.guess, ...(this.guess.also ?? [])]; }
+  /** How far outside every circle it was told of a spot lies: 1 is the rim of the nearest. */
+  private outside(x: number, z: number): number { let best = Infinity; for (const c of this.circles) best = Math.min(best, Math.hypot(x - c.x, z - c.z) / c.error); return best; }
+  spots(): [number, number, number][] { const out: [number, number, number][] = []; this.circles.forEach((c, i) => this.within(c, i, out)); return out; }
+  private within({ x, z, error }: { x: number; z: number; error: number }, before: number, out: [number, number, number][]): void {
+    const step = Math.max(3, Math.min(16, error / 2.5)) * (error > 250 ? error / 250 : 1), n = Math.ceil(error / step), done = this.circles.slice(0, before);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       const u = (i + (j & 1) / 2) * step, v = j * step;
-      if (Math.hypot(u, v) > error || this.indoors(x + u, z + v)) continue;
+      if (Math.hypot(u, v) > error || done.some((c) => Math.hypot(x + u - c.x, z + v - c.z) < c.error) || this.indoors(x + u, z + v)) continue;
       for (const y of this.eyes(x + u, z + v)) out.push([x + u, y, z + v]);
     }
-    return out;
   }
   /** The photo's near and far laid level, as it would lie in an all-round picture. */
   private pattern(f: number): Pattern | null {
@@ -161,14 +165,19 @@ export class Finder {
     return { w, h, k, far: on.map((o) => distances(o, w, h, 24)) };
   }
   private tile(v: View, fine: number, k: number, w: number, h: number, x: number, y: number): Tile { const r = rotation(v[3], v[4], v[5]), f = v[6] * k; return { x, y, w, h, matrix: matrix(v[0], v[1], v[2], r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye: [v[0], v[1], v[2]], back: [r[2], r[5], r[8]], f, fine }; }
+  private laid(views: View[], fine: number, k: number, w: number, h: number): { tiles: Tile[]; W: number; H: number; across: number } {
+    const across = Math.max(1, Math.min(views.length, Math.floor(this.draw.widest / w))); this.drawn += views.length;
+    return { tiles: views.map((v, i) => this.tile(v, fine, k, w, h, (i % across) * w, Math.floor(i / across) * h)), W: across * w, H: Math.ceil(views.length / across) * h, across };
+  }
   private sheet(views: View[], fine: number, k: number, w: number, h: number): { px: Uint8Array; W: number; at: (i: number) => number } {
-    const across = Math.max(1, Math.min(views.length, Math.floor(this.draw.widest / w))), W = across * w, H = Math.ceil(views.length / across) * h;
-    const px = this.draw.tiles(views.map((v, i) => this.tile(v, fine, k, w, h, (i % across) * w, Math.floor(i / across) * h)), W, H, 14); this.drawn += views.length;
+    const { tiles, W, H, across } = this.laid(views, fine, k, w, h), px = this.draw.tiles(tiles, W, H);
     return { px, W, at: (i) => (Math.floor(i / across) * h * W + (i % across) * w) * 4 };
   }
   /** How alike photo and world are from each of these cameras: near and far, sky, and the steps in depth against the photo's edges. */
   alike(views: View[], fine = 1.6): number[] {
-    const { w, h, k, near, sky, skies, steps, lines } = this.small, { px, W, at } = this.sheet(views, fine, k, w, h), n = w * h, form1 = new Float32Array(n), code = new Uint16Array(n), jump = (0.12 / Math.LN2 / SPAN) * 65535, last = Math.round((Math.log2(3e4) - LOW) / SPAN * 65535);
+    const { w, h, k, near, sky, skies, steps, lines } = this.small, jump = (0.12 / Math.LN2 / SPAN) * 65535, last = Math.round((Math.log2(3e4) - LOW) / SPAN * 65535);
+    if (this.judge) { const { tiles, W, H, across } = this.laid(views, fine, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.alike(views.length, across, jump, last); this.draw.busy += (performance.now() - begun) / 1000; return got; }
+    const { px, W, at } = this.sheet(views, fine, k, w, h), n = w * h, form1 = new Float32Array(n), code = new Uint16Array(n);
     return views.map((_, i) => {
       const o = at(i); let s1 = 0, s2 = 0, ns = 0, both = 0;
       for (let y = 0; y < h; y++) for (let x = 0, a = o + (h - 1 - y) * W * 4, b = y * w; x < w; x++, a += 4, b++) {
@@ -187,7 +196,9 @@ export class Finder {
   }
   /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
   along(views: View[], reach: number): number[] {
-    const { w, h, k, far } = this.fine, { px, W, at } = this.sheet(views, 0.8, k, w, h), n = w * h, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535), ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
+    const { w, h, k, far } = this.fine, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535);
+    if (this.judge) { const { tiles, W, H, across } = this.laid(views, 0.8, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.along(views.length, across, jump, reach); this.draw.busy += (performance.now() - begun) / 1000; return got; }
+    const { px, W, at } = this.sheet(views, 0.8, k, w, h), n = w * h, ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
     const code = new Uint16Array(n), kind = new Uint8Array(n), way = new Uint8Array(n), across = new Uint8Array(n), down = new Uint8Array(n);
     // how strongly there is a line between two pixels side by side: the sky's edge counts double, corners of a house a little less
     const mark = (a: number, b: number): number => {
@@ -224,11 +235,11 @@ export class Finder {
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
-    const [p, r, share] = tilt(this.up, v[6]), s = Math.min(share / 0.5, 1) * Math.min(this.up.count / 2000, 1), { x, z, error, bearing, bearingError = 25 } = this.guess;
-    let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2;
+    const [p, r, share] = tilt(this.up, v[6]), s = Math.min(share / 0.5, 1) * Math.min(this.up.count / 2000, 1), { bearing, bearingError = 25 } = this.guess;
+    let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
     if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.04) ** 2; } else t += 0.02 * Math.max(0, Math.abs(Math.log(v[6] / (0.95 * Math.max(this.photo.w, this.photo.h)))) - 0.5) ** 2;
     if (bearing != null) t += 0.03 * Math.max(0, Math.abs(((v[3] - bearing + 540) % 360) - 180) / bearingError - 1) ** 2;
-    t += 0.05 * Math.max(0, Math.hypot(v[0] - x, v[2] - z) / error - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
+    t += 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
     return t;
   }
   /** Several climbs side by side, drawn together: each keeps a cloud of cameras that moves and shapes itself toward the better ones (CMA-ES). */
