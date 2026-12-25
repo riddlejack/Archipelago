@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { along, hash, type Arm, type At, type Node, type Road } from './roads';
 import { PRIORITY, paint } from './roadside-look';
+import { nameBoards } from './name-boards';
 import { SignAtlas } from './sign-atlas';
 import { Edge, Plates, type Plate } from './sign-plates';
 import { TALLEST, ownPost, signPost } from './roadside-shapes';
@@ -63,6 +64,7 @@ export class Signs {
     for (const r of this.f.roads.roads) this.street(r);
     for (const n of this.f.roads.nodes) this.names(n);
     this.crossings();
+    if (this.f.doc.called) nameBoards(this, this.f, this.f.doc.called);
   }
 
   /** Those that a photo shows, each on its own post; none is made up beside them. */

@@ -69,6 +69,9 @@ export class Pieces {
   private readonly tick = { id: 0, time: 0, own: { id: 0, time: 0 } };
   /** for looking at: worlds drawn, the frames each took, and what pieces they were in */
   readonly told = { worlds: 0, frames: 0, took: 0, passes: 0, weights: [] as number[] };
+  /** milliseconds the page itself needed for a world, of late */
+  busy = 0;
+  private at = 0;
   /** the page's clock when the world that is shown was begun, and its own (motion.ts) */
   shownAt = 0;
 
@@ -85,18 +88,25 @@ export class Pieces {
       this.spent += weight(o, rest[2]);
       draw.call(renderer, o, m, s, ...rest);
     };
-    // (what is asked for while the last picture is shown is there already)
-    p.updateBefore = (f: N) => (this.temporal.held ? false : before(f));
+    // (what is asked for while the last picture is shown is there already; and so is what light and shade ask for, once the pieces are all drawn: three.js would draw the whole world
+    // once more for them, in one go)
+    p.updateBefore = (f: N) => (this.temporal.held || this.there ? false : before(f));
     this.scene = before;
+    // (three.js keeps a thing's shader by how many pictures deep it is drawn. The world's own pass is as deep as whoever asks for it first, so it is given one depth for good: drawn
+    // whole or in pieces, what was made for one is there for the other)
+    const kept = r._renderContexts, get = kept.get.bind(kept);
+    kept.get = (t: unknown, mrt: unknown, depth: number) => get(t, mrt, t && t === p.renderTarget ? 77 : depth);
   }
   private readonly scene: (f: N) => unknown;
+  /** the world's own pass has been drawn in pieces, and is being read */
+  private there = false;
 
   /** a world has been begun and is not whole yet */
   get on(): boolean { return !!this.work; }
 
   /** One of the screen's frames: go on with the world for a share of it. `begin` says how a world is drawn. True when one was made whole. */
   step(begin: () => Generator<void, void>): boolean {
-    const f = this.frame, { tick } = this;
+    const f = this.frame, { tick } = this, from = performance.now();
     this.until = this.every > 1 ? performance.now() + this.page : Infinity;
     this.live.save(this.camera);
     this.spent = 0;
@@ -104,7 +114,7 @@ export class Pieces {
     let done = false;
     tick.own.id = f.frameId; tick.own.time = f.time;
     if (!this.work) {
-      this.sum = this.count = 0;
+      this.sum = this.count = this.at = 0;
       this.fresh = true;
       this.told.weights.length = 0;
       this.work = begin();
@@ -125,7 +135,8 @@ export class Pieces {
       f.time = Math.max(f.time, tick.own.time);
     }
     this.told.frames++;
-    if (done) { this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; }
+    this.at += performance.now() - from;
+    if (done) { this.busy += (Math.min(this.at, 150) - this.busy) * (this.busy ? 0.15 : 1); this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; }
     return done;
   }
   private sum = 0;
@@ -183,11 +194,12 @@ export class Pieces {
 
   /** As if it were asked for from within the picture on the screen, `deep` pictures down: three.js keeps its shaders by that, and by the colours that picture is in. */
   private within(deep: number, draw: () => void): void {
+    this.there = true;
     const r = this.renderer as N, was = [r.toneMapping, r.outputColorSpace, r.getRenderTarget()];
     r._callDepth += deep;
     r.toneMapping = THREE.NoToneMapping;
     r.outputColorSpace = THREE.ColorManagement.workingColorSpace;
-    try { draw(); } finally { r._callDepth -= deep; [r.toneMapping, r.outputColorSpace] = was as [THREE.ToneMapping, string]; r.setRenderTarget(was[2]); }
+    try { draw(); } finally { this.there = false; r._callDepth -= deep; [r.toneMapping, r.outputColorSpace] = was as [THREE.ToneMapping, string]; r.setRenderTarget(was[2]); }
   }
 }
 

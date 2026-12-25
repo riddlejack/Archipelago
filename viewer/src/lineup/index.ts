@@ -41,6 +41,8 @@ function pixels(p: ImageBitmap | ImageData | HTMLImageElement | HTMLCanvasElemen
 const whole = (net: string | null) => (net === null ? null : new URL(net, document.baseURI).href);
 /** Fetches the network ahead of time: call it as soon as somebody reaches for a photo. */
 export const warmUp = (net: string): Promise<void> => ask<void>({ what: 'warm', net: whole(net) });
+/** Lets go of the network, its worker and its place on the graphics card, once nothing more is looked for. The next call starts anew. */
+export function release(): void { for (const w of waiting.values()) w.no(new DOMException('stopped', 'AbortError')); waiting.clear(); worker?.terminate(); worker = null; }
 /** Sky, skyline and what is near, before any place is known. */
 export const readPhoto = (picture: Parameters<typeof pixels>[0], net: string | null, signal?: AbortSignal): Promise<Reading> => ask<Reading>({ what: 'read', photo: pixels(picture), net: whole(net) }, undefined, signal);
 export interface LineUp {

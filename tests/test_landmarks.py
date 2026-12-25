@@ -253,7 +253,7 @@ def test_a_great_front_of_piers_gets_portals_and_a_rose():
     j = N(ground=0.0, base=0.0, where="france", near=True)
     for A, want in (([wall, *piers], True), ([wall], False), ([box(-30, -20, -5, 20, h=20.0), *piers], False)):
         M = B.Mesh()
-        assert westfront.bays(j, M, A, np.array([1.0, 0.0]), N(rose=True)) is want
+        assert westfront.bays(j, M, A, np.array([1.0, 0.0]), N(rose=True, known={})) is want
         if want:
             P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
             glass, wood = P[K == B.GLASS], P[K == B.TIMBER]
@@ -262,6 +262,47 @@ def test_a_great_front_of_piers_gets_portals_and_a_rose():
             assert P[:, 0].max() < 1.5 and P[:, 0].min() > -7  # nothing far before the piers or behind the wall
         else:
             assert not len(M.P)
+
+
+def test_a_famous_front_has_its_own_count_of_doors():
+    """Orleans: five bare doors, three roses, and over them two towers that no map has."""
+    from types import SimpleNamespace as N
+    from photocopy import buildings as B, roofs, westfront
+    from photocopy.masses import Mass
+    known = landmarks.counted(47.9017, 1.9103)
+    assert known["doors"] == (2, 1, 2) and not landmarks.counted(47.9, 1.95) and not landmarks.counted(47.9017, None)
+    box = lambda *b, h=50.0: Mass(shapely.box(*b), 0.0, h, [(0.0, 0.0, h)], roofs.FLAT)
+    A = [box(-30, -20, -5, 20), *(box(-6, z - 1.5, 0, z + 1.5) for z in (-19, -7, 7, 19))]
+    M = B.Mesh()
+    assert westfront.bays(N(ground=0.0, base=0.0, where="france", near=True), M, A, np.array([1.0, 0.0]), N(rose=True, known=known))
+    P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
+    z = np.sort(np.unique(P[K == B.TIMBER][:, 2].round(1)))
+    assert 1 + (np.diff(z) > 1.2).sum() >= 5 and 78 < P[:, 1].max() < 86
+    assert np.abs(P[P[:, 1] > 60][:, 2]).min() > 4, "and the sky between its towers"
+
+
+def test_pinnacles_higher_than_the_top_of_a_tower_are_a_crown_without_a_spire():
+    """Ghent's St. Bavo: three outlines within each other and four spikes that stand higher than all of them. It had got a pointed hat."""
+    from types import SimpleNamespace as N
+    from photocopy import churches
+    sq = lambda r, x=0.0, z=0.0: shapely.box(x - r, z - r, x + r, z + r)
+    pile = [({"height": 60.0}, sq(6.8)), ({"height": 78.0}, sq(5.1)), ({"height": 83.0, "roof_shape": "flat"}, sq(3.3))]
+    spikes = [({"height": 89.0, "roof_shape": "pyramidal"}, sq(1, x, z)) for x in (-6, 6) for z in (-6, 6)]
+    hat = lambda parts: [q for q, _ in churches._piled(parts, N(arch=3)) if q.get("stage") and q.get("roof_shape") == "pyramidal"]
+    assert hat(pile) and not hat(pile + spikes)
+
+
+def test_a_church_is_not_as_high_as_its_towers():
+    """Bayeux: the map gives the whole the height of a tower, the towers and the nave theirs, and nothing to what is between. All of that had stood 65 m high."""
+    from types import SimpleNamespace as N
+    from photocopy import masses, roofs
+    whole = shapely.box(-50, -24, 46, 24)
+    parts = [({"height": 60.0, "roof_shape": "hipped", "roof_height": 30.0}, shapely.box(-50, z - 4, -42, z + 4)) for z in (-12, 12)]
+    parts += [({"height": 20.0, "roof_shape": "gabled"}, shapely.box(-42, -11, 46, 11))]
+    j = N(poly=whole, ground=0.0, base=0.0, tags={"height": 76.5}, where="france", family=None, near=True)
+    A = masses.from_parts(j, parts, 76.5)
+    assert max(m.peak for m in A if m.role != "tower") < 21
+    assert sum(m.role == "tower" for m in A) == 2 and all(m.kind != roofs.HIP or m.cap or m.rise > 25 for m in A if m.role == "tower")
 
 
 def test_a_hall_on_open_arches_lets_one_walk_through():
