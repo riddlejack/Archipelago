@@ -17,7 +17,8 @@ import shapely
 FILES = sorted(m.name for m in pkgutil.iter_modules(__path__))
 
 # Each file's ROWS: name; `at` a spot inside the building of the map it stands for; `front` where the middle of its front stands, on the ground; `way` which way one walks in
-# there, in degrees from north; `level` where its ground is measured, if not all round it: a spot, or "front"; `gone` spots in other buildings of the map that are a part of it
+# there, in degrees from north; `level` where its ground is measured, if not all round it: a spot, or "front"; `gone` spots in other buildings of the map that are a part of it;
+# `basin` that a wide pool lies before it, as its file's `pools` tells, and how far out from the water the square is level with it: beyond that steps lead up
 AT: list[dict] = [{**row, "by": f} for f in FILES for row in importlib.import_module(f".{f}", __name__).ROWS]
 
 
@@ -118,9 +119,44 @@ def under(fr, horns: list) -> list:
     return out
 
 
+STEP = (.16, .36)  # metres: how high and how deep the steps down to such a basin are
+
+
+def basin(fr, m: dict) -> shapely.Polygon:
+    """Where the water before one of them lies."""
+    a, (x, z) = math.radians(m["way"]), map(float, fr.xz(*m["front"]))
+    e = (math.sin(a), -math.cos(a))
+    line = importlib.import_module(f".{m['by']}", __name__).pools(m["name"])[0]["line"]
+    return shapely.Polygon([(x + u * e[0] - v * e[1], z + u * e[1] + v * e[0]) for u, v in line]).buffer(0)
+
+
+def basins(w) -> list:
+    """The pools that such buildings bring with them: nobody stands in one."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return []
+    return [basin(w.frame, m) for m in AT if m.get("basin") and math.hypot(*map(float, w.frame.xz(*m["at"]))) < 1500]
+
+
+def _dug(fr, h: np.ndarray, grid, m: dict) -> np.ndarray:
+    """A pool is level though the square before the building slopes: the ground goes down to it, by steps where it lies higher, and gently up to it where it lies lower."""
+    q = basin(fr, m)
+    if grid.cell > 2 or not grid.contains(q.centroid.x, q.centroid.y, 40):
+        return h
+    X, Z = grid.centres()
+    near = np.hypot(X - q.centroid.x, Z - q.centroid.y) < 60
+    off = shapely.distance(q, shapely.points(X[near], Z[near]))
+    was = h[near]
+    level, d = float(np.percentile(was[off == 0], 30)), np.maximum(off - m["basin"], 0)
+    h = h.copy()
+    h[near] = np.where(d > 0, np.clip(was, level - .07 * d, level + STEP[0] / STEP[1] * d - .06), level)
+    return h
+
+
 def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float = 27.0) -> np.ndarray:
     """The ground round such a statue made level, as its builders made it."""
     for m in AT:
+        if m.get("basin"):
+            h = _dug(fr, h, grid, m)
         if not m.get("alone"):
             continue
         x, z = map(float, fr.xz(*m["at"]))
@@ -159,12 +195,36 @@ def holds(w, spot) -> bool:
     return any(g.contains(spot) for g in grounds(w))
 
 
+def steps(w, q, at: float, out: float) -> list[tuple[np.ndarray, float]]:
+    """The steps down to a basin, wherever the land beyond is as high as they are: the edge of each and the height it lies at."""
+    found = []
+    for k in range(40):
+        y = at + STEP[0] * (k + 1)
+        ring = q.buffer(out + STEP[1] * k, quad_segs=6).exterior
+        p = np.array([ring.interpolate(t).coords[0] for t in np.arange(0, ring.length, .8)])
+        beyond = shapely.get_coordinates(shapely.shortest_line(q, shapely.points(p))).reshape(-1, 2, 2)
+        way = beyond[:, 1] - beyond[:, 0]
+        far = p + way / np.maximum(np.hypot(*way.T), 1e-6)[:, None] * STEP[1]
+        on = np.asarray(w.height(far[:, 0], far[:, 1])) > y - .11
+        if not on.any():
+            break
+        first = int(np.argmin(on)) if not on.all() else 0
+        p, on = np.roll(p, -first, 0), np.roll(on, -first)
+        if on.all():
+            found.append((np.vstack([p, p[:1]]), y))
+            continue
+        edge = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
+        found += [(p[a:b], y) for a, b in zip(edge[::2], edge[1::2]) if b - a > 2]
+    return found
+
+
 def scheme(w, m: dict, at: float):
     from ..gothic import Scheme
     a = math.radians(m["way"])
     out = np.array(importlib.import_module(f".{m['by']}", __name__).ground(m["name"]), float)
+    land = steps(w, basin(w.frame, m), at, m["basin"]) if m.get("basin") and hasattr(w, "height") else None
     return Scheme(np.array([float(v) for v in w.frame.xz(*m["front"])]), np.array([math.sin(a), -math.cos(a)]), at, float(out[:, 0].max()), 5.0, 10.0, 15.0, [(float(np.abs(out[:, 1]).max()), 10.0)], None, [],
-                  float(np.abs(out[:, 1]).max()), 5.0, square=True, style=dict(front="marvel", name=m["name"], by=m["by"], outline=out))
+                  float(np.abs(out[:, 1]).max()), 5.0, square=True, style=dict(front="marvel", name=m["name"], by=m["by"], outline=out, steps=land))
 
 
 def raise_(S, fine: bool):

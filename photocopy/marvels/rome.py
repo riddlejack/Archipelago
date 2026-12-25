@@ -15,7 +15,7 @@ from ..gothic import Wall, quad, saint, wearing
 
 TREVI, ALTAR, CASTLE = "Trevi Fountain", "Altare della Patria", "Castel Sant'Angelo"
 ROWS = [
-    dict(name=TREVI, at=(41.90114, 12.48332), front=(41.9010639, 12.4832494), way=-19.453),
+    dict(name=TREVI, at=(41.90114, 12.48332), front=(41.9010639, 12.4832494), way=-19.453, level="front", basin=2.0),
     dict(name=ALTAR, at=(41.89459, 12.48306), front=(41.8953652, 12.4827264), way=162.279, level="front"),
     dict(name=CASTLE, at=(41.90303, 12.46636), front=(41.902638, 12.4663807), way=-2.301),
 ]
@@ -603,6 +603,8 @@ def _pool(M, S, fine) -> None:
     M.level(p, S.y + .12, TRIM)  # (its water is the page's: `water`)
     path = [S.w(*q) for q in _smooth(POOL)]
     o.moulding(M, path[::-1] if _side_of(path, S.w(-10, 0)) else path, [(.85, S.y - 1), (.85, S.y + .16), (.3, S.y + .17), (.3, S.y + .55), (.36, S.y + .6), (.42, S.y + .74), (.36, S.y + .92), (-.3, S.y + .95), (-.34, S.y + .45)], False, TRIM)
+    for path, y in S.style.get("steps") or []:  # down from the street, which climbs along the square
+        o.moulding(M, path[::-1] if _side_of(path, S.w(-10, 0)) else path, [(.5, y), (0, y), (0, y - .24)], False, LEVEL)
     n = 22 if fine else 8
     a0 = math.atan2(-S.e[1], -S.e[0]) - 1.75
     for u, r, y in SHELLS:

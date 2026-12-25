@@ -44,3 +44,21 @@ def test_the_trevis_water_falls_from_shell_to_shell_into_the_basin():
     assert len(veils) == 3 and all(top > land for _, top, land in veils)
     pools = sorted(p["y"] for f in F for p in f["pools"])
     assert abs(min(v[2] for v in veils) - pools[0]) < .05, "the last lands on the basin's water"
+
+
+def test_steps_lead_down_to_the_trevi_where_the_square_is_higher_and_nobody_stands_in_it():
+    from photocopy.raster import Grid
+    m = next(m for m in marvels.AT if m["name"] == "Trevi Fountain")
+    w = world(m)
+    g = Grid(128.0, 256)
+    X, Z = g.centres()
+    q = marvels.basin(w.frame, m)
+    h = marvels.terrace(w.frame, (.08 * (X - q.centroid.x)).astype(np.float32), g, [])
+    inside = shapely.contains_xy(q.buffer(1), X, Z)
+    assert np.ptp(h[inside]) < .01, "the water lies level"
+    assert np.allclose(h[np.hypot(X - q.centroid.x, Z - q.centroid.y) > 60], .08 * (X - q.centroid.x)[np.hypot(X - q.centroid.x, Z - q.centroid.y) > 60], atol=1e-4)
+    w.height = lambda x, z: g.sample(h, x, z)
+    found = marvels.scheme(w, m, float(h[inside][0])).style["steps"]
+    assert len(found) > 3
+    assert all(p[:, 0].mean() > q.centroid.x for p, _ in found[2:]), "only on the side where the land is higher"
+    assert [q.equals(b) for b in marvels.basins(w)] == [True]
