@@ -294,9 +294,10 @@ export class Afar {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot, where it is a wall: down a slope that one can walk up they are gullies, and those the survey has
           const wall = smoothstep(0.72, 0.54, n.y).toVar();
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, wall, 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, wall, 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, wall, 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
+          // (seven tenths of the light at most, and no wider than a chimney one climbs in: eleven meters of black were slashes of ink on every great wall from a kilometer off)
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 7, wall.mul(0.7), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 4.2, wall.mul(0.7), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 4.4, wall.mul(0.7), 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
           // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
           const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
