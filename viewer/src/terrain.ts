@@ -17,6 +17,7 @@ import { lampLight, thrownLight } from './lamplight';
 import { fill as buried } from './snow';
 import { WALKED, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
+import { reuse } from './reuse';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
 import type { Turn, Yard } from './season-sums';
@@ -601,6 +602,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.metalnessNode = float(0);
   mat.setupLightingModel = () => new GroundLight(pM) as never;
   if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
+  const within = g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).lessThan(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.or(b) : b), null);
+  reuse(mat, { colour: pC, facing: pN, rough: pR, open: pS, light: pM }, within);
 }
 
 interface Stone { doc: StoneDoc; seen: THREE.Texture[] }

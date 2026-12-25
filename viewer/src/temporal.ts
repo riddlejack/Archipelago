@@ -129,6 +129,8 @@ export interface Temporal {
   begin: (renderer: WebGPURenderer, width: number, height: number, averaged?: boolean) => void;
   /** After it: the camera as it was. */
   end: () => void;
+  /** How far beside its place a pixel's sample lies that was worked out in an earlier frame, in the scene pass's pixels, right and down (reuse.ts). Set before the first frame. */
+  aside: ((pixel: N) => N) | null;
   /** Forget the past (a cut, a frame drawn unseen): the next frame starts again. */
   reset: () => void;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
@@ -302,6 +304,7 @@ export function keepsOwnShade(material: Material): void {
 
 export function makeTemporal(scenePass: PassNode, camera: Camera, options: { shade?: (colour: N, at: N) => N; spec?: TemporalSpec } = {}): Temporal {
   patchNodes();
+  let aside: ((pixel: N) => N) | null = null;
   const spec: Required<TemporalSpec> = { ...TEMPORAL_DEFAULTS, ...options.spec };
   const target = (name: string, filter: typeof LinearFilter | typeof NearestFilter): RenderTarget => {
     const t = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, minFilter: filter, magFilter: filter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
@@ -398,6 +401,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const base: N = floor(p).toVar();
       const f: N = p.sub(base).sub(0.5).toVar();
       const last: N = ivec2(uIn).sub(1);
+      // (from the place its sample was worked out for)
+      const from0: N = aside ? f.sub(aside((ivec2(base) as N).clamp(ivec2(0), last))).toVar() : f;
       const taps: { x: number; y: number; c: N }[] = [];
       const m1: N = vec3(0).toVar();
       const m2: N = vec3(0).toVar();
@@ -546,7 +551,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const sum: N = vec3(0).toVar();
       const w: N = float(0).toVar();
       for (const t of taps) {
-        const d: N = vec2(t.x, t.y).sub(f);
+        const d: N = t.x || t.y ? vec2(t.x, t.y).sub(f) : from0;
         const k: N = exp(dot(d, d).mul(fall).negate()).toVar();
         sum.addAssign(t.c.mul(k));
         w.addAssign(k);
@@ -555,7 +560,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // ... and what it is worth: a whole sample if one fell on the pixel's middle, little if none came near
       // (of what moves, never little: with so short a past, a glint would show in the pixels its samples fell on and not
       // between them, as rows of dots along the sea)
-      const worth: N = exp(dot(f, f).mul(fine).negate()).clamp(moves.select(float(MOVER_WORTH), FOLLOWED ? led.select(mix(float(MOVER_WORTH), float(0.04), smoothstep(float(1), float(5), asked)), float(0.04)) : float(0.04)), 1).toVar();
+      const worth: N = exp(dot(from0, from0).mul(fine).negate()).clamp(moves.select(float(MOVER_WORTH), FOLLOWED ? led.select(mix(float(MOVER_WORTH), float(0.04), smoothstep(float(1), float(5), asked)), float(0.04)) : float(0.04)), 1).toVar();
 
       const holds: N = most.lessThan(1.5).and(dot(hi.sub(lo), LUMA).mul(uExposure).greaterThan(0.04));
       const earned: N = holds.select(credit.add(missed.select(RETURN, float(0))).min(1), credit.mul(0.95));
@@ -703,6 +708,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     reset: () => {
       forget = true;
       count = 0;
+    },
+    get aside() {
+      return aside;
+    },
+    set aside(f) {
+      aside = f;
     },
     get most() {
       return most;
