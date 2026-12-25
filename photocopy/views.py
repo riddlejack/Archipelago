@@ -780,9 +780,37 @@ def skyline(w, v: dict) -> float:
     return float(np.degrees(np.arctan2(T[m, 2], d[m])).max())
 
 
-def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((0, 4))) -> list[tuple]:
+def _round_a_rock(az: np.ndarray, rays: np.ndarray) -> tuple[float, float] | None:
+    """Of a river seen from above, by how much of it lies on each ray: the middle and the breadth of what it goes round, in degrees; None where it runs by."""
+    on = rays > max(1., .02 * rays.max())
+    n = len(az)
+    if on.all() or on.sum() * STEP < 50:
+        return None
+    # the longest run of rays with river on them, gaps of a few degrees let be
+    gap, best, start, last = int(10 / STEP), (0, 0), None, None
+    first = int(np.argmin(np.convolve(np.concatenate([on, on[:n // 12]]), np.ones(n // 12), "valid")))  # (starting where there is none)
+    for q in range(n + 1):
+        k = (first + q) % n
+        if q < n and on[k]:
+            start = q if start is None else start
+            last = q
+        elif start is not None and (q == n or q - last > gap):
+            best = max(best, (last - start + 1, start))
+            start = None
+    wide = best[0] * STEP
+    if not 50 < wide < 260:
+        return None
+    run = rays[(first + best[1] + np.arange(best[0])) % n]
+    left, middle, right = np.array_split(run, 3)
+    if middle.mean() > .6 * min(left.max(), right.max()):  # it comes near once and goes by, as every river does
+        return None
+    return float(az[(first + best[1] + best[0] // 2) % n]), wide
+
+
+def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((0, 4)), framed: dict | None = None) -> list[tuple]:
     """Down into a gorge from its brink: a river far under one's feet with walls beyond it. Every other look is laid along the horizon, and from the rim of the
-    Horseshoe Bend that shows a plain, for the river lies 300 m down in front of one's toes."""
+    Horseshoe Bend that shows a plain, for the river lies 300 m down in front of one's toes. A river that goes round a rock before one, from the left hand to the right,
+    is what people come for, and wants a wide lens that holds both its arms (`framed`: lens and pitch)."""
     best, masks = None, w.data.get("wet") or {}
     rivers = [q for q in w.data["near"].get("water", []) if q.name and q.geom.geom_type != "Point"]
     for x, z, f in stood:
@@ -807,9 +835,12 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
         held = np.convolve(np.concatenate([rays[-(n // 2):], rays, rays[:n // 2]]), np.ones(n), "valid")  # square degrees of river in a picture
         k = int(held.argmax())
         mine = _between(f.az[i], f.az[k]) < WIDE / 2
+        arms = _round_a_rock(f.az, rays)
         v = 2.6 + 2.6 * float(np.clip(held[k] / 160, 0, 1)) - .45 * math.hypot(x, z) / reach
         if (near := (np.hypot(houses[:, 0] - x, houses[:, 2] - z) < 250).sum()) > 40:  # who stands in Oia came for the white houses over the water, and not for the water with his back to them
             v -= 1.6 * min(near / 120, 1) * (1 - float(_village(f, houses)[k]))
+        if arms is not None:
+            v += 2.8 * float(np.clip((arms[1] - 45) / 25, 0, 1))
         if held[k] > 40 and (best is None or v > best[0]):
             low = float(np.average(f.elev[i, j][mine], weights=size[mine]))
             t = shapely.Point(np.average(X[wet][mine], weights=size[mine]), np.average(Z[wet][mine], weights=size[mine]))
@@ -817,6 +848,17 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
             turn = float(np.average((f.az[i][mine] - f.az[k] + 180) % 360 - 180, weights=size[mine]))
             rim = float(np.percentile(f.skyline[_between(f.az, f.az[k]) < WIDE / 3], 80))  # the far side belongs in it to its top (at Ronda with the bridge)
             best = v, x, z, (float(f.az[k]) + turn) % 360, max(low + 6, -18.0, min(rim, 14) - 18), None, f"{name[1]} far below" if name[0] < 400 else "The river far below", True
+            wide = None
+            if arms is not None:
+                here = _between(f.az[i], arms[0]) < arms[1] / 2 + 2
+                order = np.argsort(f.elev[i, j][here])
+                feet = float(f.elev[i, j][here][order][np.searchsorted(np.cumsum(size[here][order]), .12 * size[here].sum())])
+                top = float(np.percentile(f.skyline[_between(f.az, arms[0]) < 50], 80)) + 5
+                lens = float(np.clip(top - feet, 44, 68))
+                best = (*best[:3], arms[0], top - lens / 2, *best[5:])
+                wide = x, z, round(lens, 1), round(top - lens / 2, 1)
+    if best and wide and framed is not None:
+        framed[wide[0], wide[1]] = wide[2:]
     return [best] if best else []
 
 
@@ -1446,11 +1488,12 @@ def _found(w, reach: float, many: int) -> list[dict]:
     vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
     framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
     hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
-    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach, houses) + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
+    gorges = _gorges(w, stood, reach, houses, framed)
+    for v, x, z, yaw, up, _, name, *down in gorges + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
-    hung = {(r[1], r[2]) for r in hung}
+    hung = {(r[1], r[2]) for r in hung} | {(r[1], r[2]) for r in gorges if (r[1], r[2]) in framed}
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:

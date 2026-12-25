@@ -60,3 +60,13 @@ def test_which_names_are_arches():
     names = {"Delicate Arch": 1, "Landscape Arch": 1, "Delicate Arch Trail": 0, "Arches National Park": 0, "Marble Arch": 0, "La Porte d'Aval": 1, "Rocher Percé": 1, "Arc de Triomphe": 0, "Durdle Door": 1, "Durdle Door Beach": 0}
     w = World(place=[Named(n, 50 * i, 0) for i, n in enumerate(names)])
     assert {n for n, *_ in windowrock.named(w)} == {n for n, yes in names.items() if yes}
+
+
+def test_nothing_hangs_in_the_air():
+    f = np.ones((20, 20, 6), np.float32)
+    f[2:18, 15:18, 1:5] = -1  # a span
+    f[2:5, :18, 1:5] = f[15:18, :18, 1:5] = -1  # on two feet
+    f[9:11, 6:9, 2:4] = -1  # and a stone in the opening
+    out = windowrock._rests(f, np.arange(20) * .5, np.zeros((20, 6)), .5)
+    assert (out[9:11, 6:9, 2:4] > 0).all()
+    assert ((out < 0) == (f < 0))[:, 10:].all() and (out[2:5, 0, 1:5] < 0).all()
