@@ -55,7 +55,7 @@ export const roll = (seed: number, n: number): number => {
 /** Where the floors of a wall lie. */
 export function storeys(k: KitHouse, facts: ArrayLike<number>, ground: number, eave: number, crown: number, told: number): Grid {
   const H = Math.max(eave - ground, 1), use = Math.max(H - crown, 1), fh = Math.max(k.storey, k.use === 'civic' ? 3.7 : 2.3), gh = facts[31] > 1 ? facts[31] : 0;
-  let n = gh ? Math.max(1, Math.round((use - gh) / fh) + 1) : Math.max(1, Math.round(use / fh));
+  let n = gh ? Math.max(1, Math.round((use - gh) / fh + ((use - gh) / fh < 0.5 && use > 5 ? 0.14 : 0)) + 1) : Math.max(1, Math.round(use / fh)); // (two meters of blank wall over a shop are a low second floor)
   if (told && H / told > 2.4 && H / told < 5.6) n = told;
   const whole = gh ? gh + (n - 1) * fh : n * fh, slack = use - whole, q = !facts[37] && slack > 0 && slack < 0.55 * fh ? 1 : use / whole;
   if (n === 1 && gh) return { ground, first: ground + (q === 1 ? gh : use), storey: fh, floors: 0 };
@@ -123,6 +123,8 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- walls
   const style = [0, 1, 2, 3, 4, 5].map((i) => roll(h.seed, 20 + i));
+  // (one number of floors for the whole house: counted wall by wall, the side over the shops came out with none, a bare wall above them. Plaza Serrano)
+  const whole = storeys(k, f, h.ground, top + upstand, crown, h.floors), levels = whole.floors + (f[31] > 1 ? 1 : 0);
   // (all its timbers near by; from the next streets a post between every two windows; and further off none, for they run into one)
   const off = Math.hypot(h.x, h.z), framed = off < 330 && roll(h.seed, 62) < (FRAMED[k.family] ?? 0);
   let door = false;
@@ -166,7 +168,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (party && near && f[15] < 0.5 && e.L > 4.2 && e.beside > -1e8 && wallTop - e.beside > 3.4) { const at = Math.min(e.ga, e.gb); M.row(e.L, storeys(k, f, at, wallTop, crown, h.floors), 0, SIDE, -1, 0, 0, 0, ax, az, e.dx, e.dz); }
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
-    const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
+    const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors || (Math.abs(ground - h.ground) < 1.1 ? levels : 0)), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
     let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));

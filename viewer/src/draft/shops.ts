@@ -44,7 +44,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
   // elsewhere, houses between shops mostly have one as well. But in a town whose shops are on the map a house without one has none: at most a window with
   // nothing over it, as one shop in ten or so has. (Three signs in four were made up in Soest and Hexham, whose own shops were all known.)
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = !!plot.known && !lively, among = keeping(plot), kept = new Map<string, Cells<[number, number]>>(), apart = lively ? 25 : 55, keep = (t: string, x: number, z: number): void => { let c = kept.get(t); if (!c) kept.set(t, (c = new Cells(apart))); c.add(x, z, [x, z]); };
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = !!plot.known && !lively, row = known && plot.old, among = keeping(plot), kept = new Map<string, Cells<[number, number]>>(), apart = lively ? 25 : 55, keep = (t: string, x: number, z: number): void => { let c = kept.get(t); if (!c) kept.set(t, (c = new Cells(apart))); c.add(x, z, [x, z]); };
   for (const { have, e } of fronts) for (const { name, t, u } of have) if (name && t) keep(t, e.x + e.dx * u, e.z + e.dz * u);
   const stand = fronts.flatMap(({ have, e }) => have.map(({ u }): [number, number] => [e.x + e.dx * u, e.z + e.dz * u]));
   for (const f of fronts) {
@@ -56,7 +56,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       if (known ? h.kit.use !== 'shop' || e.L < 3 || !stand.some(([x, z]) => Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 34 + e.L / 2) : !h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
-    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / (lively ? 3.7 : known ? 13 : 6)), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);
+    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / (lively ? 3.7 : row ? 6.4 : known ? 13 : 6)), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);
     for (const s of f.have.sort((a, b) => a.u - b.u)) {
       const want = Math.min(units - 1, Math.max(0, Math.floor((s.u / e.L) * units)));
       let free = -1;
@@ -73,7 +73,9 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       // whom the map does not name has the trade over the door, most of them
       // (and never a trade that somebody nearby has already: three butchers in one short street are none)
       const x = e.x + (e.dx * e.L * (q + 0.5)) / units, z = e.z + (e.dz * e.L * (q + 0.5)) / units, held = (t: string): boolean => { let is = false; kept.get(t)?.near(x, z, apart, ([a, b]) => { is ||= Math.hypot(a - x, b - z) < apart; }); return is; };
-      let word = !known && !s?.name && !s?.t && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
+      // (on the famous streets of an old center one shop stands beside the next, and the map has heard of half: half of the rest say what they sell, never whose
+      // they are; the others are a window in the wall with no board. Krakow had one museum over twenty meters and an empty board beside it)
+      let word = !s?.name && !s?.t && roll(f.seed, 60 + q) < (!known ? 0.96 : row ? 0.55 : 0) ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t, pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
       last = name ?? '';

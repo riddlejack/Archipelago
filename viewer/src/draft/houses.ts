@@ -506,6 +506,8 @@ function chooser(plot: Plot) {
       if (k.facts[3] === RENDER && / brick$/.test(k.family) && plot.living === 'suburb') s += 3;
       // (what is low in the grid of a city on the Plate is older than concrete: tall doors, hoods and a cornice, seven of ten. Plaza Serrano's corner was a green box)
       if (plate && c.where < 2 && guess < 13.5 && /^(flat|painted) concrete$/.test(k.family) && l.area > 45 && roll(l.seed, 61) < 0.72) s += 2.4;
+      // (a homestead with green shutters is no block in the middle of Cape Town)
+      if (k.family === 'cape dutch' && plot.living === 'city') s += guess > 7 || l.area > 220 ? 7 : 2;
       if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
       if (plaza && /^(office grid|office ribbon|modern infill)$/.test(k.family)) s -= 14;
       // (a plaza, a hotel or a block of offices is somebody's own: four in a row in Kampala wore the same balconies, and read as one house a hundred metres long)
@@ -838,7 +840,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   for (const h of made) raise(M, h);
   const first = M.rows.n / ROW, R = M.rows;
   for (let r = 0; r < first; r++) if (R.a[r * ROW + 11] > 0) R.a[r * ROW + 11] += first - 1;
-  for (const s of shops) { R.room(ROW); R.a.fill(0, R.n, R.n + ROW); R.a.set([...linear(s.c.slice(1)), s.k], R.n); R.n += ROW; }
+  for (const s of shops) { R.room(ROW); R.a.fill(0, R.n, R.n + ROW); R.a.set([...linear(s.c.slice(1)), s.k + (s.n ? 0 : 0.25)], R.n); R.n += ROW; }
   if (!M.count) return { files: {}, doc: {} };
   const homely = plot.living === 'suburb' && LAWNED.test(plot.kit.cc);
   const files: Part['files'] = M.pack();
