@@ -43,7 +43,7 @@
       }
     },
     "aux": {
-      "file": "aux.png",
+      "file": "extra.png",
       "nx": 821,
       "nz": 841,
       "cell": 1.0,
@@ -6366,7 +6366,7 @@
     "Measured: the ground at x >= 0: PNOA-LiDAR's 2024 bare-earth model at 0.5 m (MDT50CM, float metres, no dequantising), read through the slab's frame by a cubic B-spline, true to scale, rotated, no vertical exaggeration. Land is the survey's ground over 2.4 m or rough; the water's own returns (0.9 to 2.1 m) are sea. Every road, path, wall, cliff line and building on it is OpenStreetMap's, moved -1.5 m east and +1.5 m north onto the survey's road bench (the lighthouse's node is not moved). canopy.png is the surface model less the bare earth.",
     "Drawn: nothing on land. The cape is cut straight across at x = 0, through the hill; the island's skirt shows the section there. The sea stands about 100 m round the cape's other three sides (the slab's edges are open sea).",
     "Measured: the seabed off the cape's south-east face and its tip's east face, from the 2024 Balearic isobaths (Roca, Lee, Pertiwi, Blume, Caballero, Navarro et al., CC BY 4.0; the lines from 25 m down, dated by the same authors' 10 m raster): their median distances from the coast make a profile (25 m at 64 m, 30 m at 78 m, 35 m at 103 m, 40 m at 143 m, 43 m at 201 m, 46 m at 264 m), stretched inside the 25 m line to its own distance there and carried past it by the lines' own departures from the profile; past the deepest line (46 m) on at its slope (0.05). Modelled from it: the north-west face, which has no line within 1.5 km (the same profile), and the water inside the 25 m line everywhere (the source's shallower lines run in to the coastline it takes as 0 m). Drawn: the shore's last 3 m (a ramp from the water to the survey's first land height) and a fall of 2 to 9 m at the cliff foot growing with the height of the cliff within 20 m of the coast. Not used: EMODnet's DTM (satellite-derived within 1 km of the cape, saturating near 15 to 20 m) and IDEIB's 10 m isobaths (generalised chart lines). Drawn: the bed off the drawn shores.",
-    "The road and buildings are marked in aux.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings).",
+    "The road and buildings are marked in extra.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings).",
     "Not in this data: wind ripples (a tiling material detail), the lighthouse's tower (lighthouse.ts), the plants as objects (canopy.png has their heights)."
   ],
   "sources": [
