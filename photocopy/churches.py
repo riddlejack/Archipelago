@@ -18,6 +18,7 @@ from . import nd as ndimage
 
 from . import buildings as B
 from . import classical
+from . import facades as fa
 from . import masses as ms
 from . import ornament as o
 from . import roofs
@@ -488,8 +489,10 @@ def _supply(j, A, look, rng):
             crown.eave += 0.5 * short
             crown.rise += 0.5 * short
             crown.block.planes = crown.planes = [(0, 0, crown.eave)]
+    ridge = [(m.peak * L, m) for m in A if m.role in ("nave", "body") and m.poly.area > max(120, .06 * j.poly.area) and m.kind != roofs.FLAT for _, L, W in [roofs.principal(m.poly)] if L > 1.7 * W and m.poly.area > .7 * L * W]
+    nave = max(ridge, key=lambda t: t[0])[1].poly.centroid if ridge else None
     for m in A:
-        m.tags = {**m.tags, "front": tuple(d)}
+        m.tags = {**m.tags, "front": tuple(d), "nave": nave and (nave.x, nave.y)}
         side = math.sqrt(m.poly.area)
         if m.role == "tower":
             told, h = m.tags.get("roof_shape"), m.eave - j.ground
@@ -1119,7 +1122,8 @@ def cap(j, M, m, P, c, look, front, near):
             o.moulding(M, P, [(0.02, y + 0.2), (0.02, y + 0.9), (-0.3, y + 0.9), (-0.3, y)], closed=True)
         return
     told = m.tags.get("roof_color")
-    if look.arch == 3 and near and told and told == m.tags.get("facade_color") and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
+    bare = getattr(j, "where", "") in ("iberia", "italy") and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
+    if look.arch == 3 and near and (bare or told and told == m.tags.get("facade_color")) and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
         # said to be of one color with its walls: masons' work to the tip, a gable on every face and leaves up the edges (Vienna's two old towers stood under gray slate)
         from . import gothic
         Q = P if n in (4, 8) else o.ngon(c, side / 2 * 1.06, 8, math.atan2(d[1], d[0]) + math.pi / 8)

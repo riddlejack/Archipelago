@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
+from . import bridges, castles, dzong, eastern, fountains, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1016,13 +1016,16 @@ def _thing(w, reach: float) -> list[tuple]:
         return []
     f = max(some, key=lambda f: (math.sqrt(f.geom.area) / 6 - f.geom.distance(here) / 6))
     c, half = np.array(f.geom.centroid.coords[0][:2]), math.sqrt(f.geom.area) / 2
-    foot, h = float(w.height(*c)[0]), float(f.props.get("height") or 0) or (3 + .5 * half)
+    foot, h = float(w.height(*c)[0]), float(f.props.get("height") or 0) or (18.0 if fountains.SPIRE.search(f.name) else 3 + .5 * half)
     a, d = np.meshgrid(np.radians(np.arange(0, 360, 10)), half + (6 + 1.6 * h) * np.array([.7, 1, 1.4, 2]))
     q = np.column_stack([(c[0] + d * np.sin(a)).ravel(), (c[1] - d * np.cos(a)).ravel()])
     k = w.grids[0].contains(*q.T, 6) & (shapely.distance(f.geom, shapely.points(q)) > 3)
     k[k] = _open(w, *q[k].T, by=1.5) if k.any() else False
     square = [g.geom for g in w.data["near"].get("land_use", []) if g.props.get("class") in ("plaza", "pedestrian", "park")]
     rim, best = shapely.get_coordinates(f.geom), None
+    # a church or a tower that looks over it from the back: Nuremberg's fountain was seen before a row of shops, with the church of the square behind one's back
+    tall = [(np.array(b.geom.centroid.coords[0][:2]), float(w.height(*b.geom.centroid.coords[0][:2])[0]), max(float(b.props.get("height") or 0), 22.0)) for b in w.data["near"].get("building", [])
+            if b.name and 25 < b.geom.distance(here) < 260 and (b.props.get("class") in ("church", "cathedral", "castle", "townhall") or b.props.get("subtype") == "religious" or (b.props.get("height") or 0) > 38) and b.geom.area > 200]
     for (x, z), far in zip(q[k], d.ravel()[k]):
         e = np.array([x, float(w.height(x, z)[0]) + EYE, z])
         v = sight.fan(w, e, 0, 360 - STEP, STEP, far=400, start=2.5)
@@ -1032,6 +1035,10 @@ def _thing(w, reach: float) -> list[tuple]:
         seen, yaw = float(v.sees(P, 3.0).mean()), math.degrees(math.atan2(to[0], -to[1])) % 360
         broad = np.ptp(rim @ [-to[1], to[0]]) / max(np.hypot(*np.ptp(rim, 0)), 1e-6)  # (its front, and not its end)
         good = 2 * seen + .8 * broad - .5 * abs(math.log(far / (half + 6 + 1.6 * h))) + .3 * any(g.distance(shapely.Point(x, z)) < 1 for g in square)
+        for at, low, tip in tall:
+            off = abs((math.degrees(math.atan2(at[0] - x, z - at[1])) - yaw + 180) % 360 - 180)
+            if 5 < off < 26 or off <= 5 and tip > 1.5 * h:
+                good += .5 * float(v.sees(np.array([[at[0], low + tip * j, at[1]] for j in (.6, .9)]), 1.0).mean())
         if seen >= .5 and (best is None or good > best[0]):
             best = good, float(x), float(z), yaw, math.degrees(math.atan2(foot + .55 * h - e[1], far)), v
     return [(3.8 + best[0], *best[1:], f.name)] if best else []

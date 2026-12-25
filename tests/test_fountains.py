@@ -15,7 +15,7 @@ def job(poly, cc="FR", name="", seed=3, **tags):
 
 
 @pytest.mark.parametrize("r", [0.8, 2.0, 5.0, 9.0])
-@pytest.mark.parametrize("cc", ["IT", "US"])
+@pytest.mark.parametrize("cc", ["IT", "US", "DE"])
 def test_water_lands_in_the_fountain(r, cc):
     for seed in range(6):
         j = job(shapely.Point(4, -7).buffer(r), cc, seed=seed)
