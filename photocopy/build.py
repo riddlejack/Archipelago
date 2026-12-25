@@ -248,6 +248,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
+        w.data["old_men"] = [dict(name=q.name, x=q.x, z=q.z, high=q.lift, wide=q.pillar) for q in horns if q.pillar]
         w.data["towers_of_rock"] = [(q.x, q.z, q.reach, q.top) for q in horns if q.tower]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
@@ -1368,6 +1369,24 @@ def _parted(w: World) -> list[tuple]:
     return sorted(((f.geom, float(f.props["height"])) for f in w.data["near"].get("building_part") or [] if f.props.get("building_id") in low and (f.props.get("height") or 0) > 6), key=lambda q: q[1])
 
 
+def _sheds(rise: np.ndarray, known: np.ndarray, cell: float) -> np.ndarray:
+    """Where the laser met a flat lid some metres up that is on no map: a shed over the pavement, a tent, a stage. Nobody builds it here, and it hides
+    nothing: St. Patrick's was being mended in the year of the flight, and the builder took it that its doors could not be seen from Fifth Avenue."""
+    n = max(int(round(2 / cell)), 1)
+    size, r = 2 * n + 1, np.asarray(rise, np.float64)
+    rough = np.sqrt(np.maximum(ndimage.uniform_filter(r * r, size) - ndimage.uniform_filter(r, size) ** 2, 0))
+    flat = (rise > 2.4) & (rise < 12) & ~known & (rough < .5)  # (no crown is as level)
+    of, many = ndimage.label(ndimage.maximum_filter(flat, 3))
+    if not many:
+        return np.zeros(rise.shape, bool)
+    large = np.concatenate([[False], np.bincount(of.ravel(), flat.ravel(), many + 1)[1:] * cell ** 2 > 40])
+    core = large[of] & flat
+    if not core.any():
+        return core
+    lid = ndimage.maximum_filter(np.where(core, rise, 0), 4 * n + 1)
+    return (lid > 0) & ~known & (rise < lid + .8)
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -1377,6 +1396,9 @@ def _tops(w: World):
             x, z = g.centres()
             top = s.surface - w.origin_elevation - geo.drop(x * x + z * z)
             ok = (s.surface - s.ground > 1.5)
+            if r == 0 and w.data.get("footprints"):
+                deck = bridges.deck_height(w, x, z) if w.data.get("bridges") else np.full(x.shape, np.nan)
+                ok &= ~_sheds(top - w.ground[r], (surface.rasterize([(p, 1) for p, _, _ in w.data["footprints"]], g) > 0) | ndimage.maximum_filter(np.isfinite(deck), 5), g.cell)
             w.top[r] = np.where(ok, np.maximum(top, w.ground[r]), w.ground[r]).astype(np.float32)
         mesh = w.data.get("buildings")
         if mesh:

@@ -39,12 +39,16 @@ class Horn:
     pillar: float = 0.0  # half its width at the foot, metres, where it is one that stands free
 
 
+def known(name: str | None) -> tuple[float, float] | None:
+    """How high the pillar of that name stands over its foot, and half its width."""
+    return STANDS.get(re.sub(r"^the ", "", (name or "").strip().lower()))
+
+
 def _free(f, rings: list[tuple]) -> Horn | None:
     """A pillar everybody knows, where the map has it, if only a coarse survey was there."""
-    known = STANDS.get(re.sub(r"^the ", "", (f.name or "").strip().lower()))
-    if not known or f.geom.geom_type != "Point":
+    if not (its := known(f.name)) or f.geom.geom_type != "Point":
         return None
-    (high, wide), x, z = known, f.geom.x, f.geom.y
+    (high, wide), x, z = its, f.geom.x, f.geom.y
     ring = next((r for r in rings if bool(r[0].contains(x, z, 200))), None)
     if ring is None or float(ring[0].sample(ring[2], np.array([x]), np.array([z]))[0]) < COARSE:
         return None

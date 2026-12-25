@@ -19,7 +19,7 @@ export class Finder {
   /** street addresses have been asked for with these words */
   private deep = '';
 
-  constructor(private readonly on: { pick(p: Place, when?: string): void; look(p: Place | null): void; open(is: boolean): void }) {
+  constructor(private readonly on: { pick(p: Place, when?: string): void; look(p: Place | null): void; open(is: boolean): void; /** finished places by such a name */ done(text: string): Place[]; /** whether a place found is finished */ is(p: Place): boolean }) {
     this.field = el('input', {
       type: 'text', id: 'find', placeholder: 'Any place or address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
       'aria-expanded': 'false', 'aria-controls': 'found', 'aria-autocomplete': 'list',
@@ -38,7 +38,7 @@ export class Finder {
     this.when = day ?? undefined;
     this.root.toggleAttribute('data-full', typed.trim() !== '');
     if (!text.trim()) { this.show([]); this.note.textContent = ''; this.on.look(null); return; }
-    const got = await this.search.find(text);
+    const done = this.on.done(text), got = [...done, ...(await this.search.find(text)).filter((p) => !done.some((d) => d.name === p.name || (Math.abs(d.lat - p.lat) + Math.abs(d.lon - p.lon) < 0.004)))].slice(0, 7);
     if (n !== this.asked) return;
     this.show(got);
     this.note.textContent = got.length ? this.day(no) : text.trim() ? 'Press Enter to look for it as a street address.' : '';
@@ -52,7 +52,8 @@ export class Finder {
     this.found = l;
     this.at = l.length ? 0 : -1;
     this.list.replaceChildren(...l.map((p, i) => {
-      const li = el('li', { role: 'option', id: `found-${i}` }, el('b', {}, p.name), el('span', {}, [p.where, SKIP.has(p.kind) || p.where === 'Coordinates' ? '' : p.kind].filter(Boolean).join(', ')));
+      const li = el('li', { role: 'option', id: `found-${i}` }, el('b', {}, p.name), el('span', {}, this.on.is(p) ? 'Finished' : [p.where, SKIP.has(p.kind) || p.where === 'Coordinates' ? '' : p.kind].filter(Boolean).join(', ')));
+      li.toggleAttribute('data-done', this.on.is(p));
       li.addEventListener('pointerdown', (e) => e.preventDefault()); // (the field keeps the focus)
       li.addEventListener('click', () => this.choose(p));
       li.addEventListener('pointermove', () => { if (this.at !== i) this.move(i); });

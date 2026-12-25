@@ -308,7 +308,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           col.mulAssign(mix(float(1), slow1.r.sub(0.53).mul(0.55).add(quick1.b.sub(0.5).mul(0.10)).add(1).clamp(0.78, 1.15), washed));
           col.assign(mix(col, mix(col, vec3(gray2), 0.16).mul(1.09), again.mul(washed).mul(0.8)));
           // the coat is a finger thick and breaks in flakes: under it the gray first coat, and where that has gone too the bricks. Its upper lip throws a line of shade, the lower one catches the light
-          const loose1 = slow1.b.mul(0.45).add(quick1.r.mul(0.55)).sub(0.075).add(weak.mul(mix(float(0.19), float(0.09), spared))).toVar();
+          const loose1 = slow1.b.mul(0.45).add(quick1.r.mul(0.55)).sub(0.14).add(weak.mul(mix(float(0.27), float(0.16), spared))).toVar(); // (hardly ever in the middle of a wall: there it looked stamped on)
           If(loose1.greaterThan(0.74), () => {
             const flake = (up: number): N => { const at = vec2(u, p.y.add(up)); return loose1.add(texture(noiseTexture(), at.div(vec2(0.83, 0.61)).add(seed)).r.sub(0.5).mul(0.11)).add(texture(noiseTexture(), at.div(vec2(0.17, 0.13)).add(seed.mul(7))).g.sub(0.5).mul(0.045)); };
             const soft1 = fwidth(p.y).mul(0.35).add(0.002).min(0.02), gone = (f: N): N => smoothstep(float(0.82).sub(soft1), float(0.82).add(soft1), f), here1 = flake(0).toVar(), bare = gone(here1).toVar(), over1 = gone(flake(0.022)).toVar(), nigh = smoothstep(0.020, 0.006, max(du, dv)).toVar();
@@ -440,7 +440,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         };
         const open = (x: N, v: N, grow: N, du_: N, dv_: N): N => cover(x, x0.sub(grow), x1.add(grow), du_).mul(cover(v, v0.sub(grow), v1.add(grow).sub(crown(x)), dv_));
         // openings.ts asks the same question, for what hangs round the windows
-        const keep = step(lotNode(iu, float(90), rowId), oneMinus(shed.mul(0.45))).mul(step(float(0.06).mul(step(face, 2.5)), lotNode(iu, iv, rowId))).toVar();
+        const keep = step(lotNode(iu, float(90), rowId), oneMinus(shed.mul(0.45))).mul(step(float(0.06).mul(step(face, 2.5)).mul(step(bays, 4.5)), lotNode(iu, iv, rowId))).toVar();
         const win = open(fu, fv, float(0), du, dv).mul(inGrid).mul(keep).toVar();
         // over round heads in a wall of two bricks: a pale ring, a dark one and a thin label, sprung from a dark belt
         If(vaulted.greaterThan(0.5).and(mod(said, 16).greaterThan(7.5)), () => {
