@@ -7,7 +7,7 @@ import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
-import { Known, camera, look } from './auto';
+import { Known, camera, cool, look } from './auto';
 import { Cone } from './cone';
 import { Plan } from './plan';
 import { Sheet, type Look } from './sheet';
@@ -15,8 +15,8 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
-/** So far from where a photo says it was taken its camera is looked for at least, meters. */
-const ROUND = 15;
+/** So far from where a photo says it was taken its camera is looked for at least, meters (?round). */
+const ROUND = Number(new URLSearchParams(location.search).get('round')) || 15;
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
@@ -184,7 +184,7 @@ export class Reveal {
     this.eye = over;
     this.trust = { ...this.trust, height: 12 };
   }
-  private readonly parts = new Known();
+  private parts = new Known();
   /** it is looking for the camera by itself: not yet, just now, or done with it */
   private missed = false;
   /** what it found it is not sure of itself */
@@ -670,7 +670,12 @@ export class Reveal {
     cancelAnimationFrame(this.asked);
     this.sheet?.quit();
     this.sheet = null;
+    // (the print in the corner still knows of this, for the way back to the photo's view)
     this.lands = [];
+    this.parts = new Known();
+    this.houses = null;
+    this.image = null;
+    cool();
     document.body.style.removeProperty('--foot');
     this.root.remove();
     delete document.body.dataset.reveal;

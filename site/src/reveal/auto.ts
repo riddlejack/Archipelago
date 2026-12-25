@@ -10,6 +10,9 @@ const finder = () => import('../../../viewer/src/lineup');
 /** Somebody has a photo in hand: the network is on its way by the time there is a place for it. */
 export function warm(): void { if (!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) void finder().then((f) => f.warmUp(NET)).catch(() => undefined); }
 
+/** Nothing more is looked for: the network makes room for the copy. */
+export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
+
 /** The paper as it came so far, in the finder's terms. */
 export class Known {
   private readonly houses: House[] = [];
