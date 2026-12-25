@@ -345,7 +345,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const many6 = smoothstep(0.08, 0.30, rec(12).x).toVar(), a6 = texture(noiseTexture(), vec2(u.div(2.7).add(seed.mul(11)), p.y.div(3.1))).rgb.toVar(), b6 = texture(noiseTexture(), vec2(u.div(0.71).add(seed.mul(3)), p.y.div(1.9))).r;
           const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(smoothstep(-2.4, -0.7, y.add(a6.b))).mul(many6.mul(0.6).add(0.35)).toVar();
           col.mulAssign(mix(vec3(1), vec3(0.60, 0.585, 0.52), wet6.mul(b6.mul(0.6).add(0.62))));
-          col.mulAssign(a6.g.sub(0.5).mul(many6.mul(0.30).add(0.10)).add(1));
+          col.mulAssign(texture(noiseTexture(), vec2(u.div(5.7).add(seed.mul(7)), p.y.div(8.3))).g.sub(0.5).mul(many6.mul(0.26).add(0.08)).add(a6.g.sub(0.5).mul(many6.mul(0.10).add(0.03))).add(1)); // (broad clouds: small ones looked dabbed on with a sponge)
         });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
