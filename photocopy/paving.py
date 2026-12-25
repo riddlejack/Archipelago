@@ -1005,6 +1005,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             if soil_ is not None:  # and nowhere into the foot of a planted bed
                 for side, d in ((a, -1), (b, 1)):
                     q = shapely.distance(shapely.points(at), shapely.intersection(shapely.linestrings(np.stack([at, at + out * (d * side[:, None])], 1)), soil_))
+                    q[q + .35 > side] = np.nan  # (one that only reaches under the kerb's own gutter is no bed in the street: the bricks stopped a hand short of the gutter there)
                     side[:] = np.where(q > half * .4, np.fmin(side, q + .03), side)
             row = np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)])
             for tip, by in ((0, 1), (n - 1, n - 2)) if tuck < 0 else ():
