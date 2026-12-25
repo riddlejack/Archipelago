@@ -43,7 +43,9 @@ const AMENITY: Record<string, number> = { restaurant: 0, fast_food: 0, food_cour
 /** The words the goods in a window go by (../goods.ts), where the second map says it otherwise. */
 const SAID: Record<string, string> = { alcohol: 'liquor_store', clothes: 'clothing_store', shoes: 'shoe_store', books: 'bookstore', chemist: 'drugstore', gift: 'gift_shop', hairdresser: 'hair_salon', beauty: 'beauty_salon', jewelry: 'jewelry_store', optician: 'optical', toys: 'toy_store', butcher: 'butcher_shop', hardware: 'hardware_store', doityourself: 'hardware_store', mobile_phone: 'mobile_phone_store', travel_agency: 'travel_agent', estate_agent: 'real_estate' };
 
-const loose = (s: string): string => s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/['’`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** what has been worked out for a string stays, for as long as one draft is made: names are held against each other many times */
+function kept<T>(f: (s: string) => T): (s: string) => T { const had = new Map<string, T>(); return (s) => { let v = had.get(s); if (v === undefined) { if (had.size > 20000) had.clear(); had.set(s, (v = f(s))); } return v; }; }
+const loose = kept((s: string): string => s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/ł/g, 'l').replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/['’`´]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
 /** what says only that it is a street, whichever side of the name it stands on */
 const WAYS = /^(st|street|saint|ave|avenue|av|rd|road|blvd|boulevard|bd|dr|drive|ln|lane|ct|court|pl|place|sq|square|hwy|highway|pkwy|ter|terrace|cir|way|rue|r|allee|chemin|impasse|quai|cours|strasse|str|weg|platz|straat|plein|laan|ul|ulica|al|aleja|aleje|plac|os|osiedle|rua|avenida|travessa|praca|alameda|calle|c|cl|plaza|paseo|via|viale|piazza|corso|vicolo|largo|the|de|du|des|la|le|les|d|l|da|do|dos|das|del|della|di|van|der|den|n|s|e|w|north|south|east|west)$/;
 /** "Brüderstraße", "Brüderstr." and "BRUDERSTRASSE" are one street, and so are "R. Dr. Costa Leite" and "Rua Doutor Costa Leite". */
@@ -56,12 +58,13 @@ function core(words: string[]): string[] { const c = words.filter((w) => !WAYS.t
 const FORM = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|pvt|gmbh|mbh|ug|ohg|kg|gbr|e k|sarl|sas|sasu|eurl|sci|bv|b v|vof|v o f|nv|sp z o o|spolka|ltda|eireli|me|epp|s a|srl|llp|plc|co)\.?$/i;
 /** How alike two names are to whoever stands before the shop: the same words but for what kind of shop it is. */
 const COMMON = new Set('the and of de la le du des der die das und et restaurant restauracja restaurante cafe caffe bar pub shop store salon hotel ltd inc llc gmbh co hair pizzeria bistro market supermarket bank'.split(' '));
+const ownWords = kept((s: string) => new Set(s.split(' ').filter((w) => w.length > 1 && !COMMON.has(w))));
 export function alike(a: string, b: string): boolean {
   const p = loose(a), q = loose(b);
   if (!p || !q) return false;
   const P = p.replace(/ /g, ''), Q = q.replace(/ /g, '');
   if (P === Q || (Math.min(P.length, Q.length) > 4 && (P.includes(Q) || Q.includes(P)))) return true;
-  const own = (s: string) => new Set(s.split(' ').filter((w) => w.length > 1 && !COMMON.has(w))), A = own(p), B = own(q);
+  const A = ownWords(p), B = ownWords(q);
   if (!A.size || !B.size) return false;
   let n = 0;
   for (const w of A) if (B.has(w)) n++;
@@ -199,7 +202,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
   for (const c of claims) if (!c.house) c.house = houseAt(c.x, c.z, 20);
   // ---- one name is one shop; two of a chain stand farther apart than that
   claims.sort((a, b) => b.worth - a.worth);
-  const kept: Claim[] = [], had = new Grid<Claim>(48);
+  const stay: Claim[] = [], had = new Grid<Claim>(48);
   for (const c of claims) {
     if (c.kind < 0) continue;
     let twice = false;
@@ -208,16 +211,16 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     if (c.kind === PUBLIC) { if (c.worth > 0.75 && !names.some((n) => alike(n.name, c.name) && Math.hypot(n.x - c.x, n.z - c.z) < 200)) names.push({ name: c.name, word: c.word, x: c.x, z: c.z, house: c.house }); continue; }
     if (c.worth < (c.kind === OFFICE ? 0.8 : 0.52)) continue;
     // (a shop registered in somebody's home: a small house with no other trade by it)
-    had.put(c, c.x, c.z); kept.push(c);
+    had.put(c, c.x, c.z); stay.push(c);
   }
   // ---- who is behind the window: one shop to one number, and as many to a house as its street front has room for (shops.ts)
   const doorOf = new Map<string, Claim>(), at = new Grid<Claim>(48);
-  for (const c of kept) at.put(c, c.x, c.z);
+  for (const c of stay) at.put(c, c.x, c.z);
   // (Where people have mapped a town's shops themselves, a name nobody but one old list has is seldom there: of 219 such in six towns 12% were, against 64% of
   // those the shops keep up themselves. In Vendôme's main street, photographed in June 2026, all four had gone. The window stays, for a shop it mostly was.)
-  const mapped = met > 40, held = new Set(kept.filter((c) => !c.faint && c.house).map((c) => c.house!.s.id));
+  const mapped = met > 40, held = new Set(stay.filter((c) => !c.faint && c.house).map((c) => c.house!.s.id));
   const out: Shape[] = [];
-  for (const c of kept) {
+  for (const c of stay) {
     const hearsay = mapped && c.faint;
     if (hearsay && (c.kind === OFFICE || !c.house || held.has(c.house.s.id))) continue;
     let round = 0;
