@@ -6,10 +6,13 @@ import {
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
+import { reuse } from './reuse';
 import type { Source, WorldDoc } from './load';
 import { scree, scrub, type Afar, type ColumnDoc } from './afar';
 import type { CliffTile } from './cliff-sums';
-import { aside } from './aside';
+import { aside, HANDS } from './aside';
+import { inSpells } from './breath';
+import type { BulgeAsk } from './bulge';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseReady, noiseTexture } from './noise';
@@ -83,6 +86,15 @@ function varnish(p: N, n: N, dx: N, dy: N): N {
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
 const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight });
 
+const NONE = new Uint8Array(0);
+/** `standing` (bulge.ts) of all the tiles, shared out among the workers, each getting about as many corners. */
+async function stood(tiles: CliffTile[], broad: BulgeAsk['broad'], noise: BulgeAsk['noise']): Promise<Float64Array[]> {
+  const parts = Array.from({ length: Math.min(HANDS, tiles.length) }, () => ({ sum: 0, of: [] as number[] })), out: Float64Array[] = [];
+  for (const i of tiles.map((_, i) => i).sort((a, b) => tiles[b].xyz.length - tiles[a].xyz.length)) { const p = parts.reduce((a, b) => (b.sum < a.sum ? b : a)); p.of.push(i); p.sum += tiles[i].xyz.length; }
+  await Promise.all(parts.map(async ({ of }) => { const got = await aside('standing', { tiles: of.map((i) => ({ xyz: tiles[i].xyz, gk: tiles[i].gk, idx: tiles[i].idx })), broad, noise }); of.forEach((i, k) => { out[i] = got[k]; }); }));
+  return out;
+}
+
 export class Cliffs {
   readonly group = new THREE.Group();
   private readonly tiles: THREE.Mesh[] = [];
@@ -109,7 +121,7 @@ export class Cliffs {
     return aside('cliffTiles', { pos, nor, col, quads, ways, whose, tiles: d.tiles.map(({ at, step, points, quads }) => ({ at, step, points, quads })), faces, column }, [pos, nor, col, quads, ...(ways ? [ways] : []), ...(whose ? [whose] : [])]);
   }
 
-  static async load(src: Source, doc: WorldDoc, tiles: Promise<CliffTile[]>, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null): Promise<Cliffs> {
+  static async load(src: Source, doc: WorldDoc, tiles: Promise<CliffTile[]>, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null, soon = false): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
     c.great = await Promise.all((doc.bigwalls ?? []).map((q) => BigWall.load(src, q, grain, sun, afar)));
     for (const q of c.great) c.group.add(q.group);
@@ -126,11 +138,17 @@ export class Cliffs {
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss, feet), d.coat?.much);
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss, feet, c.near?.instead);
     if (c.near) (mat as N).castShadowPositionNode = c.near.sunk(attribute('nk', 'vec4'));
-    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
-    if (grain && made.length) {
+    type Made = CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array };
+    let made: Made[] = await tiles;
+    const shaped = async (give: boolean): Promise<Made[]> => {
+      if (!grain) return made;
       const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
-      made = await aside('bulge', { tiles: made, broad, falls, tight: d.tight, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
-    }
+      const noise = { data: data as unknown as Uint16Array, side }, stand = await stood(made, broad, noise);
+      return aside('bulge', { tiles: give ? made : made.map(({ xyz, nk, gk, wk, idx }) => ({ xyz, nk, gk, wk, idx, rgba: NONE, ok: null })), broad, falls, tight: d.tight, noise, stand }, give ? made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))) : []);
+    };
+    const wait = soon && !!grain && made.length > 0;
+    if (wait) for (const t of made) { t.big = new Float32Array(t.xyz.length / 3); t.bk = t.gk!.slice(); for (let o = 3; o < t.bk.length; o += 4) t.bk[o] = 0; }
+    else if (made.length) made = await shaped(true);
     for (const { xyz, nk, rgba, wk, ok, gk, idx, big, bk } of made) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
@@ -144,21 +162,44 @@ export class Cliffs {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
-      c.near?.add(g);
+      if (!wait) c.near?.add(g);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       c.group.add(m);
       c.tiles.push(m);
     }
-    if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
+    const hewn = grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off' ? async (): Promise<void> => {
       const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
       c.hew = new Hewn({ doc: plain(d), falls, seen: S?.ledges ? { stone: S, ledges: new Uint8Array(await src.bin(S.ledges.bin)) } : null }, (a, b) => near?.swap(a, b));
-      c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
+      await inSpells((function* () { for (const [i, m] of c.tiles.entries()) { c.hew!.add(m, made[i].far!); if (i % 8 === 7) yield; } })());
+    } : null;
+    if (!wait) await hewn?.();
+    else {
+      const now = shaped(false);
+      now.catch(() => undefined);
+      c.rise = async () => {
+        made = await now;
+        await inSpells((function* () {
+          for (const [i, { geometry: g }] of c.tiles.entries()) {
+            const { xyz, big, bk } = made[i];
+            for (const [name, a] of [['position', xyz], ['big', big!], ['bk', bk!]] as const) { const at = g.getAttribute(name) as THREE.BufferAttribute; at.array = a; at.needsUpdate = true; }
+            g.computeBoundingSphere();
+            g.computeBoundingBox();
+            c.near?.add(g);
+            if (i % 8 === 7) yield;
+          }
+        })());
+        await hewn?.();
+      };
     }
     if (c.near) c.group.add(c.near.group);
     return c;
   }
+
+  /** A world first seen from high above is put up with its walls as smooth as the survey has them: the rock's great forms move a corner by a metre or two, and are
+   *  worked out while one looks down at it. This gives them to the walls; null where they have them already. */
+  rise: (() => Promise<void>) | null = null;
 
   /** Have the walls near a place cut as they are to be seen from there, before a picture from it that has to have everything in it. `alone`: `update` for that eye comes next, whatever the page draws meanwhile. */
   async ready(eye: THREE.Vector3, alone = false): Promise<boolean> { return (await this.hew?.ready(eye, alone)) ?? false; }
@@ -325,6 +366,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
   keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
+  if (instead) reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, length(vec3(skin.at).sub(G!.eye)).lessThan(instead), () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
   return mat;
 }
 

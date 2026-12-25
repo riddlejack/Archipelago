@@ -12,6 +12,7 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { begin } from './reveal';
+import { Rise } from './rise';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { Better, clip } from './panel';
@@ -43,7 +44,7 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
@@ -74,10 +75,16 @@ function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: n
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
 function look(p: { lat: number; lon: number; kind?: string } | null): void {
   earth.look(p);
+  clearTimeout(resting);
   if (!p) return;
   const w = places.world(p);
-  if (w?.picture) new Image().src = w.picture; else void shore(p).then(ready);
+  if (w?.picture) { new Image().src = w.picture; return; }
+  const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
+  void at.then((s) => ready(s));
+  // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
+  if (guesses < 4) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses < 4) { guesses++; void ready(s, true); } }), 600);
 }
+let resting = 0, guesses = 0;
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
@@ -300,9 +307,9 @@ const row = (part: string, text: string, done: boolean): void => {
 };
 let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
-const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); };
+const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); now?.reveal?.along(far); };
 
-async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string): Promise<void> {
+async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string, again?: string): Promise<void> {
   now?.stop.abort();
   if (now?.shot && now.shot !== photo) URL.revokeObjectURL(now.shot.url);
   original?.remove();
@@ -318,7 +325,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   receipt.replaceChildren();
   acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
   kind.textContent = '';
-  state.textContent = '';
+  state.textContent = again ?? '';
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
@@ -329,10 +336,15 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   goingName.focus({ preventScroll: true });
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
-  const layer = document.getElementById('reveal')!, reveal = photo ? begin({ shot: photo, spot, layer, signal: stop.signal }) : null;
+  const layer = document.getElementById('reveal')!, reveal = photo ? begin({
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
+    elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+  }) : null;
+  if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
   document.body.toggleAttribute('data-reveal', !!reveal);
   try {
+    if (again) { await wait(1500); if (gone()) return; } // (the browser needs a moment to find the card again)
     await places.ready;
     if (reveal && !photo!.placed) {
       const at = await reveal.spot;
@@ -346,10 +358,17 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
-    const files = me.world ? me.world.path : await making(me);
+    // of a rough copy there is a paper model long before it is made: the plan folds up into it
+    const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
+    if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
+    if (me.world && reveal) void onPaper(me);
+    const files = me.world ? me.world.path : await making(me, rise);
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
+    const paper = rise ? await rise.hold() : null;
+    if (gone()) return;
+    if (rise && !paper) earth.asleep = false;
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -360,7 +379,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
-    }, 150);
+    }, 500); // (each change of the page waits for a card that is busy with the place)
     const a = await next.app;
     clearInterval(watch);
     if (gone()) return;
@@ -370,7 +389,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
-    if (!there && !reveal) overhead(a, across(), spot);
+    if (paper) a.show.rig.set(paper, 'stand');
+    else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
@@ -383,13 +403,13 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await a.whole();
     along_(1);
     await fall;
-    await wait(calm ? 0 : 260);
     if (gone()) return;
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
+    rise?.end();
     if (gone()) return;
     if (reveal) { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); }
     be('there');
@@ -402,17 +422,24 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
   } catch (e) {
-    if (!gone()) trouble(e, me);
+    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me))) trouble(e, me);
   }
 }
 
+/** A finished place has no draft; the paper that a photo is lined up on is made for it all the same, and nothing more than that. */
+async function onPaper(me: Going): Promise<void> {
+  const enough = new AbortController(), parts = new Set<string>();
+  await draft(me.spot.lat, me.spot.lon, { signal: AbortSignal.any([me.stop.signal, enough.signal]), onPaper: (p) => { me.reveal!.paper(p); for (const k of Object.keys(p)) parts.add(k); if (parts.has('houses') && parts.has('far') && parts.has('marks')) enough.abort(); } }).catch(() => undefined);
+}
+
 /** Have the draft made, and say what is found as it is found. */
-async function making(me: Going): Promise<Record<string, string>> {
+async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
+    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
     onStep: (s) => {
       if (now !== me) return;
@@ -442,7 +469,17 @@ stage.onOver = (a) => {
   better.clear();
 };
 
-/** The graphics card let go of the place one was in. Trying again leads back to the same view. */
+/** Open a place again with less on the card, if that has not been tried in this visit. */
+function lighter(me: Going): boolean {
+  if (stage.less) return false;
+  stage.less = true;
+  console.warn('the graphics card was lost: the place is opened again with less on it');
+  void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
+  return true;
+}
+
+/** The graphics card let go of the place one was in. The first time it is opened again by itself, at the same view and with less on the card; after that whoever
+ *  looks on decides. */
 function lost(a: App): void {
   if (app !== a || !now) return;
   const u = new URL(address(a));
@@ -450,6 +487,7 @@ function lost(a: App): void {
   history.replaceState(null, '', u);
   original?.remove();
   original = null;
+  if (lighter(now)) return;
   put(false);
   be('going');
   trouble(new Error('The graphics card was lost.'), now);
@@ -460,6 +498,7 @@ function trouble(e: unknown, me: Going): void {
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2'), busy = /fetch|network|load failed|no answer|\b(403|404|429|5\d\d)\b/i.test(why), rests = e instanceof Rest;
   stage.close();
   app = null;
+  me.reveal?.end();
   if (me.world) { plate.clear(); earth.asleep = false; void earth.down(me.spot, across()); }
   state.textContent = !navigator.onLine ? 'You are offline, and the maps have to be downloaded.'
     : !shows ? 'This browser can’t draw 3D: WebGPU and WebGL 2 are both missing or turned off. A recent Chrome, Edge, Firefox or Safari will work.'
@@ -478,7 +517,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 2300, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
@@ -600,4 +639,4 @@ else {
   // (once the globe is there: nobody has typed a name before that)
   setTimeout(() => { if (!now) void ready(); }, 1200);
 }
-(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; } };
+(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };

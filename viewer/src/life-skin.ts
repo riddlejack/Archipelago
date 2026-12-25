@@ -9,6 +9,7 @@ import { flat } from './flat';
 import { solid } from './casters';
 import { noiseTexture } from './noise';
 import { EAR, EYE, HEAD, HORN, LEG, NECK, TAIL, type Body } from './life-shape';
+import { POINT, type Close } from './life-near';
 import { BEAD, NAPE, SHANK, WINGL, WINGR } from './life-bird';
 import { FeatherLight } from './leaf-light';
 import type { Sky } from './sky';
@@ -30,12 +31,49 @@ export class Herd {
   /** the dark on the ground below each of them; of the birds those that stand on it */
   readonly shade?: THREE.Mesh;
   readonly at: THREE.InstancedBufferAttribute[];
-  readonly triangles: number;
+  triangles = 0;
+  /** every body's points and the numbers it moves by */
+  readonly numbers: THREE.DataTexture;
   count = 0;
   private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly flat?: THREE.InstancedBufferGeometry;
 
-  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, pixel: N, under: Under, marks: Marks[], sky: Sky) {
+  /** `close`: one species' own modelled skin (life-near.ts), which moves by the numbers in the herd's texture `by`. */
+  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, pixel: N, under: Under, marks: Marks[], sky: Sky, close?: { body: Close; by: THREE.DataTexture }) {
+    const t = close ? this.skinned(close.body, close.by) : this.netted(bodies, marks);
+    this.numbers = t;
+    this.at = ['lifeA', 'lifeB', 'lifeC', 'lifeD'].map((k) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
+      a.setUsage(THREE.DynamicDrawUsage);
+      this.geo.setAttribute(k, a);
+      return a;
+    });
+    this.geo.instanceCount = 0;
+    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under, !!close) : birdSkin(t, clock, pixel, sky));
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = plan === 'beast'; // of the birds only the near ones have one (life.ts): further off it is too small and quick to be missed, and costs four more draws
+    this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+    const g = (this.flat = new THREE.InstancedBufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
+    g.setIndex([0, 2, 1, 0, 3, 2]);
+    ['lifeA', 'lifeB', 'lifeC', 'lifeD'].forEach((k, i) => g.setAttribute(k, this.at[i]));
+    g.instanceCount = 0;
+    this.shade = new THREE.Mesh(g, plan === 'beast' ? underneath(t, clock, under) : beneath(under));
+    this.shade.name = plan === 'beast' ? 'beasts contact' : 'birds contact';
+    this.shade.renderOrder = 2;
+    this.shade.frustumCulled = this.shade.visible = false;
+  }
+
+  private skinned(c: Close, by: THREE.DataTexture): THREE.DataTexture {
+    const b = new THREE.InterleavedBuffer(c.points, POINT);
+    ['position', 'lifeN', 'lifeP', 'lifeT', 'lifeK'].forEach((k, i) => this.geo.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4)));
+    this.geo.setIndex(new THREE.BufferAttribute(c.idx, 1));
+    this.triangles = c.idx.length / 3;
+    return by;
+  }
+
+  private netted(bodies: Body[], marks: Marks[]): THREE.DataTexture {
     const pts = bodies[0].flesh.pts, n = pts.length, tex = new Float32Array(n * ROWS * bodies.length * 4);
     bodies.forEach((b, s) => {
       const put = (row: number, i: number, v: readonly number[]) => tex.set(v, ((s * ROWS + row) * n + i) * 4);
@@ -54,27 +92,7 @@ export class Herd {
     this.geo.setAttribute('position', new THREE.BufferAttribute(who, 3));
     this.geo.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(bodies[0].flesh.idx) : new Uint16Array(bodies[0].flesh.idx), 1));
     this.triangles = bodies[0].flesh.idx.length / 3;
-    this.at = ['lifeA', 'lifeB', 'lifeC', 'lifeD'].map((k) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
-      a.setUsage(THREE.DynamicDrawUsage);
-      this.geo.setAttribute(k, a);
-      return a;
-    });
-    this.geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel, sky));
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = plan === 'beast'; // of the birds only the near ones have one (life.ts): further off it is too small and quick to be missed, and costs four more draws
-    this.mesh.receiveShadow = true;
-    this.mesh.visible = false;
-    const g = (this.flat = new THREE.InstancedBufferGeometry());
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
-    g.setIndex([0, 2, 1, 0, 3, 2]);
-    ['lifeA', 'lifeB', 'lifeC', 'lifeD'].forEach((k, i) => g.setAttribute(k, this.at[i]));
-    g.instanceCount = 0;
-    this.shade = new THREE.Mesh(g, plan === 'beast' ? underneath(t, clock, under) : beneath(under));
-    this.shade.name = plan === 'beast' ? 'beasts contact' : 'birds contact';
-    this.shade.renderOrder = 2;
-    this.shade.frustumCulled = this.shade.visible = false;
+    return t;
   }
 
   clear(): void { this.count = 0; }
@@ -127,12 +145,15 @@ const walk = (clock: N, A: N, B: N, C: N, stride: N) => {
  * lifeC: the length of the straights of the loop it wanders, the radius of its ends (below 0 it turns left), steps it takes a cycle, how much it looks about.
  * lifeD: the colour of its own coat; then, before the point, how light its kind's coat is in thousandths (0: it wears that one), and after it how far it has let itself down to lie, in heights of its shoulder.
  */
-function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshStandardNodeMaterial {
+function beastSkin(tex: THREE.DataTexture, clock: N, under: Under, close = false): THREE.MeshStandardNodeMaterial {
   const v = varyings();
   const place = Fn(() => {
-    const who = attribute('position', 'vec3') as N, A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, W = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).toVar(), vi = int(who.x.add(0.5)).toVar();
+    // a net's points lie in the texture, a row for every species; a modelled skin brings its own (life-near.ts: `lifeP` which piece, on which side, how much of it and how far along)
+    const own4 = (k: string) => attribute(k, 'vec4') as N, piece = close ? own4('lifeP') : null, reach4 = close ? own4('lifeT') : null, tint4 = close ? own4('lifeK') : null;
+    const who = close ? vec3(0, piece!.xy) : attribute('position', 'vec3') as N, A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, W = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).toVar(), vi = int(who.x.add(0.5)).toVar();
     const load = (r: number, i: N) => textureLoad(tex, ivec2(i, row.add(int(r))), int(0)), fact = (i: number) => load(4, int(i)).toVar();
-    const loc = load(0, vi).toVar(), nr = load(1, vi).toVar(), rest = load(3, vi).toVar(), part = float(who.y).toVar();
+    const spot = close ? own4('position') : null, face = close ? own4('lifeN') : null;
+    const loc = (close ? vec4(reach4!.xy, spot!.z, piece!.w) : load(0, vi)).toVar(), nr = (close ? vec4(face!.xyz, spot!.w) : load(1, vi)).toVar(), rest = (close ? vec4(spot!.xyz, face!.w) : load(3, vi)).toVar(), part = float(who.y).toVar();
     const [f0, f1, f2, f3, f4, f5, f6, f7] = [0, 1, 2, 3, 4, 5, 6, 7].map(fact);
     const seed = B.w, S = B.x, hop = f3.w, stride = f5.w, duty = f7.z;
 
@@ -167,15 +188,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     const root = trunk(stoop(f3.xy)).toVar(), poll = root.add(bend(f3.z, na, nb, float(1)).xy).toVar();
     const aroundRoot = (angle: N) => { const c = cos(angle).toVar(), q = sin(angle).toVar(), dx = p.x.sub(root.x).toVar(), z = float(p.z).toVar(), nx = float(n.x).toVar(), nz = float(n.z).toVar(); p.x.assign(root.x.add(dx.mul(c)).sub(z.mul(q))); p.z.assign(dx.mul(q).add(z.mul(c))); n.x.assign(nx.mul(c).sub(nz.mul(q))); n.z.assign(nx.mul(q).add(nz.mul(c))); };
 
-    If(part.lessThan(NECK - 0.5), () => {
-      p.xy.assign(trunk(stoop(rest.xy.add(nr.xy.mul(sin(clock.mul(1.7).add(seed.mul(9))).mul(0.003))))));
-      n.xy.assign(spin(nr.xy, pitch.add(na.sub(f4.x).mul(0.40).mul(smoothstep(crest.sub(f7.y.mul(0.10)), f7.y.mul(0.5), rest.x)).mul(oneMinus(hop)))));
-    }).ElseIf(part.lessThan(NECK + 0.5), () => {
-      const q = bend(f3.z, na, nb, loc.x).toVar(), w = smoothstep(0, 0.34, loc.x).toVar();
-      p.xy.assign(mix(trunk(stoop(rest.xy)), root.add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)), w));
-      n.xy.assign(spin(nr.xy, q.z));
-      aroundRoot(aside.mul(loc.x));
-    }).ElseIf(part.lessThan(HORN + 0.5).or(part.greaterThan(EYE - 0.5)), () => {
+    const headOf = () => {
       const own2 = vec2(loc.xy).toVar();
       If(abs(part.sub(EAR)).lessThan(0.5), () => { // now and then an ear flicks
         const t = abs(loc.w), f = smoothstep(0.90, 0.97, sin(clock.mul(0.9).add(seed.mul(50)).add(who.z.mul(1.7)))).mul(sin(clock.mul(21)));
@@ -184,14 +197,16 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       p.xy.assign(poll.add(spin(own2, nh)));
       n.xy.assign(spin(nr.xy, nh));
       aroundRoot(aside);
-    }).ElseIf(part.lessThan(TAIL + 0.5), () => {
+    };
+    const tailOf = () => {
       // (one that hangs down behind a leaper lies on the ground while it stands, and streams after it as it leaps)
       const rests = step(f6.w, -1.5).mul(hop).toVar(), streams = rests.mul(go), lift = pitch.mul(mix(float(1), mix(float(0.3), float(0.12), rests), hop)), q = bend(f6.z, f6.w.add(lift).sub(streams.mul(0.9)), f7.x.add(lift).sub(streams.mul(0.1)), loc.x).toVar();
       p.xy.assign(trunk(f6.xy).add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)));
       n.xy.assign(spin(nr.xy, q.z));
       const beat = sin(clock.mul(3.1).add(seed.mul(30)).sub(loc.x.mul(1.4))).mul(smoothstep(-0.2, 0.6, sin(clock.mul(0.43).add(seed.mul(12))))).mul(f7.w);
       p.z.addAssign(loc.x.mul(loc.x).mul(f6.z).mul(beat).mul(0.42));
-    }).Else(() => {
+    };
+    const legOf = () => {
       // a leg: hung from the trunk, its foot where the ground says, its joint wherever that leaves it
       const hind = step(1.5, who.z).toVar(), off = fract(who.z.mul(0.5)).toVar(); // off: 0 left, a half right
       const H0 = mix(f0.xy, f1.xy, hind).toVar(), K0 = mix(f0.zw, f1.zw, hind).toVar(), F0 = mix(f2.xy, f2.zw, hind).toVar();
@@ -215,21 +230,45 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       n.xy.assign(cmul(nr.xy, normalize(mix(mix(t1, t2, low), t3, end))));
       // on a bend the foot stays where it was put while the body swings round it
       p.z.assign(z.add(oneMinus(hang).mul(low).mul(bent.mul(back).mul(F0.x).add(bent.mul(back).mul(back).mul(0.5)))));
-    });
+    };
+    if (close) {
+      // the trunk with its neck carries every point; what belongs to the head, a leg or the tail goes with that as far as its share says, so no piece has an edge
+      const breath = rest.xy.add(nr.xy.mul(sin(clock.mul(1.7).add(seed.mul(9))).mul(0.003))), turned = pitch.add(na.sub(f4.x).mul(0.40).mul(smoothstep(crest.sub(f7.y.mul(0.10)), f7.y.mul(0.5), rest.x)).mul(oneMinus(hop))), lay = mix(f4.x, f4.y, loc.x).toVar();
+      const q = bend(f3.z, na, nb, loc.x).toVar(), w = smoothstep(0, 0.34, loc.x).mul(step(0.5, abs(part.sub(TAIL)))).toVar();
+      p.xy.assign(mix(trunk(stoop(breath)), root.add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)), w));
+      n.xy.assign(spin(nr.xy, mix(turned, q.z.sub(lay), w)));
+      aroundRoot(aside.mul(min(loc.x, 1)).mul(w));
+      const p0 = p.toVar(), n0 = n.toVar(), share = piece!.z;
+      p.assign(rest.xyz); n.assign(nr.xyz);
+      If(part.greaterThan(LEG - 0.5), legOf).ElseIf(part.greaterThan(TAIL - 0.5), () => { nr.xy.assign(spin(nr.xy, mix(f6.w, f7.x, loc.x).negate())); tailOf(); }).ElseIf(part.greaterThan(HEAD - 0.5), () => {
+        const back = f4.z.negate(), from = f3.xy.add(bend(f3.z, f4.x, f4.y, float(1)).xy);
+        loc.xy.assign(spin(rest.xy.sub(from), back)); nr.xy.assign(spin(nr.xy, back));
+        headOf();
+      });
+      p.assign(mix(p0, p, share)); n.assign(normalize(mix(n0, n, share)));
+    } else If(part.lessThan(NECK - 0.5), () => {
+      p.xy.assign(trunk(stoop(rest.xy.add(nr.xy.mul(sin(clock.mul(1.7).add(seed.mul(9))).mul(0.003))))));
+      n.xy.assign(spin(nr.xy, pitch.add(na.sub(f4.x).mul(0.40).mul(smoothstep(crest.sub(f7.y.mul(0.10)), f7.y.mul(0.5), rest.x)).mul(oneMinus(hop)))));
+    }).ElseIf(part.lessThan(NECK + 0.5), () => {
+      const q = bend(f3.z, na, nb, loc.x).toVar(), w = smoothstep(0, 0.34, loc.x).toVar();
+      p.xy.assign(mix(trunk(stoop(rest.xy)), root.add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)), w));
+      n.xy.assign(spin(nr.xy, q.z));
+      aroundRoot(aside.mul(loc.x));
+    }).ElseIf(part.lessThan(HORN + 0.5).or(part.greaterThan(EYE - 0.5)), headOf).ElseIf(part.lessThan(TAIL + 0.5), tailOf).Else(legOf);
     v.nor.assign(vec3(n.x.mul(cy).sub(n.z.mul(sy)), n.y, n.x.mul(sy).add(n.z.mul(cy))));
-    const col = load(2, vi).toVar();
+    const col = (close ? vec4(tint4!.xyz, reach4!.z) : load(2, vi)).toVar();
     // a coat of its own colour, as light and dark from part to part as its kind's is; eyes and horns keep theirs
     const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).toVar(), pale = max(smoothstep(1.3, 2.0, light).mul(hop), smoothstep(2.4, 3.2, light)), // a red kangaroo's legs, belly and tail are as pale as a gray one's, and a black cow's nose ring and white face as white as a red one's
       wears = mix(col.rgb, mix(W.xyz.mul(light.min(1.5)), col.rgb, pale), step(-1.5, col.a).mul(step(0.0005, plain)));
     v.col.assign(vec4(wears.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)), seed));
-    v.pos.assign(vec4(rest.xyz, part));
+    v.pos.assign(vec4(rest.xyz, close ? tint4!.w : part));
     v.mark.assign(vec4(col.a, load(4, int(8)).yzw));
     v.occ.assign(nr.w.add(load(4, int(8)).x.mul(2))); // the pattern's number rides on the shade
     v.hair.assign(rest.w);
     const w = p.mul(S).toVar();
     return vec3(at.x.add(w.x.mul(cy)).sub(w.z.mul(sy)), base.add(w.y).sub(sunk.mul(S)), at.y.add(w.x.mul(sy)).add(w.z.mul(cy)));
   });
-  return dress(place(), v, true);
+  return dress(place(), v, true, undefined, close);
 }
 
 /** The soft dark under a beast, where its body hides the sky from the grass: faint below one that stands, deep and close round one that lies. */
@@ -349,7 +388,7 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.M
 }
 
 /** Coat or plumage: the painted colour, broken up as hair and feathers break it, and matt. */
-function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky): THREE.MeshStandardNodeMaterial {
+function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky, close = false): THREE.MeshStandardNodeMaterial {
   const m = solid(new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }));
   m.userData.snow = false;
   m.positionNode = place;
@@ -427,6 +466,8 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   m.normalNode = transformNormalToView(n);
   m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye).sub(wet.mul(0.30));
   m.specularIntensityNode = mix(float(fur ? 0.28 : 0.4), float(1), max(eye, hornlike.mul(0.5)));
+  // short hair that lies flat shines along a horse's back and quarters, long hair along its length, wool not at all
+  if (close) { const sleek = oneMinus(smoothstep(0.1, 0.65, v.hair)).mul(oneMinus(eye)); m.roughnessNode = mix(m.roughnessNode as N, float(0.6), sleek); m.specularIntensityNode = mix(m.specularIntensityNode as N, float(0.5), sleek); }
   m.metalnessNode = float(0);
   if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.30)) as never;
   m.aoNode = occ;

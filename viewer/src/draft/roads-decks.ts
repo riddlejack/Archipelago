@@ -1,6 +1,6 @@
 // BRIDGES OF A DRAFT: a plain slab of concrete from bank to bank, with a parapet on both sides and legs where it is long. What kind of
 // bridge it really is nobody has told; photocopy/bridges.py knows of many more.
-import { NOT, tagOf } from './water';
+import { NOT, piersOf, tagOf } from './water';
 import type { WorldDoc } from '../load';
 import type { Files } from './plot';
 import { within, type Plot } from './plot';
@@ -17,7 +17,46 @@ export function wetness(plot: Plot, half: number): (x: number, z: number) => boo
     for (let i = 0; i < s.p[0].length; i += 2) { x0 = Math.min(x0, s.p[0][i]); x1 = Math.max(x1, s.p[0][i]); z0 = Math.min(z0, s.p[0][i + 1]); z1 = Math.max(z1, s.p[0][i + 1]); }
     if (x1 > -half && x0 < half && z1 > -half && z0 < half) by.put(s.p, Math.max(x0, -half), Math.max(z0, -half), Math.min(x1, half), Math.min(z1, half));
   }
-  return (x, z) => by.at(x, z).some((p) => within(p, x, z));
+  const piers = piersOf(plot);
+  return (x, z) => by.at(x, z).some((p) => within(p, x, z)) && !piers.some((p) => within(p, x, z));
+}
+
+/** How high the water stands over the ground there, and where its top is. */
+function over(plot: Plot, x: number, z: number): { deep: number; top: number } | null {
+  const S = plot.shore, { half, n, h } = plot.lands[0], i = Math.floor(x + half), j = Math.floor(z + half);
+  if (!S || i < 0 || j < 0 || i >= n || j >= n || !S.wet[j * n + i] || !Number.isFinite(S.level[j * n + i])) return null;
+  return { deep: S.level[j * n + i] - h[j * n + i], top: S.level[j * n + i] };
+}
+
+/** A way that the map leads out over the water, and says nothing of a bridge or a pier: people walk there on something. Such stretches are
+ *  cut out of their roads and put up in the air, with a step of the bank at either end. */
+export function ashore(roads: Road[], plot: Plot): Road[] {
+  if (!plot.shore) return roads;
+  return roads.flatMap((r) => {
+    if (r.up || r.deep || r.rail) return [r];
+    const l = new Line(r.p), m = Math.max(1, Math.round(l.length)), at = (i: number): number => (l.length * i) / m;
+    const wet = Array.from({ length: m + 1 }, (_, i) => (over(plot, ...l.at(at(i)))?.deep ?? 0) > 0.35);
+    // (a brook that one steps over is none, and a gap of a few steps between two is no ground)
+    for (let a = 0; a <= m; a++) if (wet[a]) { let b = a; while (b < m && wet[b + 1]) b++; if (b - a < 2) wet.fill(false, a, b + 1); a = b; }
+    if (!wet.includes(true)) return [r];
+    for (let a = 1; a <= m; a++) if (!wet[a] && wet[a - 1]) { let b = a; while (b <= m && !wet[b]) b++; if (b <= m && b - a < 5) wet.fill(true, a, b); a = b; }
+    const out: Road[] = [], piece = (a: number, b: number, up: boolean): void => {
+      if (b - a < 0.5) return;
+      const p = [...l.at(a)];
+      for (let i = 0; i < l.n; i++) if (l.s[i] > a + 0.05 && l.s[i] < b - 0.05) p.push(l.x[i], l.z[i]);
+      p.push(...l.at(b));
+      out.push({ ...r, p, up, joins: r.joins.filter((q) => q.at >= a && q.at <= b).map((q) => ({ ...q, at: q.at - a })) });
+    };
+    let from = 0;
+    for (let a = 0; a <= m; a++) if (wet[a]) {
+      let b = a; while (b < m && wet[b + 1]) b++;
+      const s = a ? Math.max(from, at(a) - 1.5) : 0, e = b < m ? Math.min(l.length, at(b) + 1.5) : l.length;
+      piece(from, s, false); piece(s, e, true);
+      from = e; a = b;
+    }
+    piece(from, l.length, false);
+    return out;
+  });
 }
 
 export interface Span { line: Line; /** how far it reaches to its left and to its right */ side: [number, number]; /** another deck lies right beside it there */ open: [boolean, boolean]; road: Road; deck: (s: number) => number; /** its way, if cars go over it */ way: Way | null; wet: boolean }
@@ -70,12 +109,14 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
       a.side[mine] = a.way.half; a.open[mine] = true;
     }
   });
+  // (the end of a landing stage stands over the water, not on its bed)
+  const clear = (x: number, z: number): number => { const w = over(plot, x, z); return w && w.deep > 0.35 ? w.top + 1.1 : -Infinity; };
   // an end that only other decks share hangs between them
   const nodes = new Map<string, { y: number; fast: boolean; of: { b: string; l: number }[]; x: number; z: number }>();
   for (const a of all) {
     const p = [a.line.at(0), a.line.at(a.line.length)] as const;
     a.at = [key(p[0]), key(p[1])];
-    p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], v = nodes.get(k) ?? { y: Math.max(plot.ground(x, z), Math.min(out, plot.ground(x, z) + 6)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
+    p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], v = nodes.get(k) ?? { y: Math.max(clear(x, z), plot.ground(x, z), Math.min(out, plot.ground(x, z) + 6)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
   }
   const lands = new Set<string>();
   for (const q of ground) for (const s of [0, q.line.length]) lands.add(key(q.line.at(s)));

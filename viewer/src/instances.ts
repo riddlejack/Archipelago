@@ -13,6 +13,7 @@ import { GLOW, type Prop } from './props';
 import type { Floor } from './floor';
 import type { Sky } from './sky';
 import { pitSoil } from './tree-pits';
+import { worn } from './worn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -59,19 +60,26 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
     return turn(p).add(at.xyz);
   })();
-  const nW = normalize(varying(turn(attribute('normal', 'vec3')))) as N;
-  m.normalNode = transformNormalToView(nW);
+  const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1);
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
-  const own = mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5));
-  m.colorNode = vec4(own, glass ? 0.22 : 1);
+  const own = property('vec3', 'propOwn') as N, rough = property('float', 'propRough') as N, nW = property('vec3', 'propLie') as N;
+  const lot = varying(vec4(cs, sn, at.x.mul(0.31).add(at.z.mul(0.17)), at.y)) as N; // (one parcel: a card hands sixteen things on from corners to pixels, and no more)
+  m.colorNode = Fn(() => { // (worked out first of all: the gloss and the lie of it are read from here)
+    const n = normalize(nO).toVar();
+    own.assign(mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5))); rough.assign(stuff.x);
+    if (!glass) n.assign(worn(pO, n, lot.z, select(glow.greaterThan(0.5).and(abs(glow.sub(GLOW.tint)).greaterThan(0.5)), float(6), skin), positionWorld.sub(cameraPosition).length(), own, rough));
+    nW.assign(normalize(vec3(n.x.mul(lot.x).add(n.z.mul(lot.y)), n.y, n.z.mul(lot.x).sub(n.x.mul(lot.y)))));
+    return vec4(own, glass ? 0.22 : 1);
+  })();
+  m.normalNode = transformNormalToView(nW);
   if (!glass) solid(m);
-  m.roughnessNode = stuff.x;
-  m.metalnessNode = stuff.y;
+  m.roughnessNode = rough;
+  m.metalnessNode = metal;
   if (glass) return m;
   const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(oneMinus(step(abs(code.sub(GLOW.tint)), 0.5)));
-  const high = positionWorld.y.sub(varying(at.y)), lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
+  const high = positionWorld.y.sub(lot.w), lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
   m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(0.45))).mul(g.screen)
-    .add(own.mul(oneMinus(stuff.y.mul(0.5))).mul(lampShape(positionWorld, nW, high).add(thrownLight(positionWorld, nW, high)))); // and what falls on it from lamps, shops and sunlit walls
+    .add(own.mul(oneMinus(metal.mul(0.5))).mul(lampShape(positionWorld, nW, high).add(thrownLight(positionWorld, nW, high)))); // and what falls on it from lamps, shops and sunlit walls
   return m;
 }
 
