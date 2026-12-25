@@ -618,8 +618,16 @@ def things(w, raw) -> list[Thing]:
     pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])
     marble = ((getattr(w, "place", None) or {}).get("cc") or "") in ("IT", "VA", "GR", "SM")
     for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
-        if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and not towers.known(q.props)):
+        if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and (not towers.known(q.props) or towers.of_whom(q.props) == "robed") or towers.of_whom(q.props) == "a"):
             q.props["marble"] = True
+    ways = [f.geom for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype", "road") == "road" and f.props.get("class") not in ("steps", "service") and f.geom.length > 8] if any(q.what == "statue" for q in out) else []
+    street = shapely.STRtree(ways) if ways else None
+    for q in out:  # one looks at whoever comes by: across the bridge on whose wall it stands, or over the street (they had looked wherever chance had it)
+        if q.what == "statue" and street is not None and q.props.get("direction") is None and (q.props.get("min_height") or 0) < 1:
+            c = q.poly.centroid
+            i = street.query_nearest(c, max_distance=30, all_matches=False)
+            if len(i) and (at := ways[int(i[0])].interpolate(ways[int(i[0])].project(c))).distance(c) > 1.2:
+                q.props["direction"] = math.degrees(math.atan2(at.x - c.x, c.y - at.y)) % 360
     for q in out:  # figures round the rim of a fountain are smaller than one on a square, and where they stand there is no bowl over bowl (Zagreb's angels were giants under a waterfall)
         if q.what == "fountain" and q.poly.area > 6 and (by := [t for t in out if t.what == "statue" and q.poly.buffer(.5).contains(t.poly.centroid)]):
             q.props["peopled"] = len(by)
