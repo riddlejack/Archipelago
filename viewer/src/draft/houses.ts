@@ -2,6 +2,7 @@
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { LAWNED } from './ground';
+import { era, unlike, type Stuff } from './registers';
 import { trades } from './shops';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
@@ -77,7 +78,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-export interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean } }
+export interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; /** what a register of houses has of it: 0 and '' where nothing (registers.ts) */ year: number; stuff: Stuff | ''; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean } }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -154,7 +155,7 @@ function lots(plot: Plot): Lot[] {
     let round = 0;
     for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) round += Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
     return {
-      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)),
+      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)), year: n0(whole.props['@year']), stuff: (whole.props['@stuff'] as Stuff | undefined) ?? '',
       from, rise: n0(pr.roof_height), roof: SHAPES[String(pr.roof_shape ?? '')] ?? null, part, who: 0, group: part ? whole.id : s.id,
     };
   };
@@ -400,7 +401,7 @@ const STORE = /^west storefront$/;
 /** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
 const FAMED = /^(brownstone|west storefront|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
 function chooser(plot: Plot) {
-  const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
+  const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), time = K.map((k) => era(k.family)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
   // (and what is common among the houses of two floors says nothing of the tall ones: each has a count of its own)
@@ -460,6 +461,7 @@ function chooser(plot: Plot) {
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
+      if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
       s += 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }
     }
@@ -622,7 +624,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
   const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
   const coats = new Cells<number[]>(32);
-  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 40, near_ = new Cells<{ l: Lot; k: KitHouse }>(32), beside = (i: number): KitHouse[] => {
+  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 25, near_ = new Cells<{ l: Lot; k: KitHouse }>(32), beside = (i: number): KitHouse[] => {
     if (!mixed || round[i].where > 1) return [];
     const got = new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q)), { x, z, area } = all[i], half = Math.sqrt(area) / 2;
     // (and across a gap one can hardly walk through: three fronts alike in a row are one builder's sheet, whether they touch or not)
@@ -685,7 +687,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
-    if (l.open) eave = Math.min(l.told || 4.2, 14) - 0.35;
+    // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
+    if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {

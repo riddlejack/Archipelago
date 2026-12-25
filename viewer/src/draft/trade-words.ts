@@ -15,6 +15,12 @@ export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vac
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 export function windowed(s: Shape): boolean {
   if (typeof s.props.kind === 'number') return s.props.kind >= 0 && !s.props.above; // (places.ts has looked at it already)
+  let is = shops.get(s);
+  if (is === undefined) shops.set(s, (is = kept(s)));
+  return is;
+}
+const shops = new WeakMap<Shape, boolean>();
+function kept(s: Shape): boolean {
   return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
@@ -59,9 +65,11 @@ export function keeping(plot: Plot): (s: Shape) => number {
 
 /** Whether a spot lies before shops, by squares of four metres out to half a kilometre: nobody grows a lawn up to a shop window, nor before the door between two of them. */
 export function shopfronts(plot: Plot): (x: number, z: number) => boolean {
-  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && windowed(s) && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540).map((s) => s.p[0]);
+  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540 && windowed(s)).map((s) => s.p[0]);
   for (const [x, z] of all) {
-    const r = all.filter((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 1600).length > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
+    let round = 0;
+    for (let i = 0; i < all.length && round < 4; i++) if ((all[i][0] - x) ** 2 + (all[i][1] - z) ** 2 < 1600) round++;
+    const r = round > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
     for (let j = Math.max(0, b - k); j <= Math.min(255, b + k); j++) for (let i = Math.max(0, a - k); i <= Math.min(255, a + k); i++) if ((i * 4 - 510 - x) ** 2 + (j * 4 - 510 - z) ** 2 < r * r) near[j * 256 + i] = 1;
   }
   return (x, z) => near[Math.floor((z + 512) / 4) * 256 + Math.floor((x + 512) / 4)] === 1;
