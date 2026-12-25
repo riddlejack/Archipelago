@@ -19,6 +19,7 @@ import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf, sized } from './vehicles';
 import { Walks, type Walk } from './walks';
+import { Railway } from './railway';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
@@ -175,6 +176,7 @@ export class Street {
       s.group.add((s.trains = new Trains(doc, sky, (x, z) => terrain.height(x, z), walls)).group);
       s.notes.push({ part: 'elevated trains', how: 'invented', source: 'Photocopy', detail: `trains of the kinds that run there on ${doc.elevated.tracks.length} tracks, some minutes apart; which line, how full and when are made up` });
     };
+    if (doc.railways?.lines.length) { const r = new Railway(doc.railways, terrain, lift); if (r.group.children.length) s.group.add(r.group); }
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { overhead(); return s; }
     const worn = stageWear(doc.folk?.throngs ?? []);
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
