@@ -16,9 +16,9 @@
    51.67666
   ],
   "up": 14.82,
-  "bearing": 113,
-  "tilt": -5,
-  "lens": 24,
+  "bearing": 112,
+  "tilt": -4,
+  "lens": 19,
   "when": "2026-06-14T16:40",
   "clear": 2
  },
@@ -30,6 +30,12 @@
  ],
  "touches": [
   {
+   "clear": "trees",
+   "at": "32.657083,51.676782",
+   "within": 24,
+   "why": "nothing but low clipped bushes stands before the palace in photos"
+  },
+  {
    "thing": "Ali Qapu",
    "at": "32.657098,51.676568",
    "turn": 259,
@@ -39,7 +45,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       10.9,
       12.9,
@@ -54,7 +60,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.7,
       8.4
@@ -78,7 +84,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.7,
       8.4
@@ -148,7 +154,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       2.75,
       0.75,
@@ -171,7 +177,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.68,
       -8.7
@@ -195,7 +201,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.68,
       -8.7
@@ -219,7 +225,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       10.9,
       12.9,
@@ -234,7 +240,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       3.7,
       8.4
@@ -258,7 +264,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       3.7,
       8.4
@@ -328,7 +334,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       2.75,
       0.75,
@@ -351,7 +357,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       14.68,
       -8.7
@@ -375,7 +381,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       14.68,
       -8.7
@@ -399,7 +405,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -3.7,
       8.45
@@ -427,7 +433,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -3.7,
       3.5
@@ -481,7 +487,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       5.4,
       0.9,
@@ -496,7 +502,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -3.65,
       8.0
@@ -512,7 +518,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       3.65,
       8.0
@@ -558,7 +564,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -14.7,
       8.55
@@ -596,7 +602,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -14.58,
       -8.7
@@ -634,7 +640,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       14.58,
       -8.7
@@ -1231,6 +1237,22 @@
        7.95
       ],
       [
+       -11.1,
+       13.2,
+       7.95
+      ]
+     ],
+     "apart": 3.4
+    },
+    {
+     "is": "people",
+     "line": [
+      [
+       0.2,
+       13.2,
+       7.95
+      ],
+      [
        13.1,
        13.2,
        7.95
@@ -1241,7 +1263,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "size": [
       18.8,
       32.6,
@@ -1256,7 +1278,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -10.2,
       -8.9
@@ -1280,7 +1302,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       3.4,
       -8.9
@@ -1304,7 +1326,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -10.2,
       -8.9
@@ -1328,7 +1350,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       3.4,
       -8.9
@@ -1352,7 +1374,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -3.4,
       -8.85
@@ -1441,7 +1463,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -8.9
@@ -1471,7 +1493,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1495,7 +1517,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1519,7 +1541,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1543,7 +1565,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1567,7 +1589,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1597,7 +1619,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1621,7 +1643,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1645,7 +1667,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1669,7 +1691,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1693,7 +1715,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1723,7 +1745,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1747,7 +1769,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1771,7 +1793,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1795,7 +1817,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1819,7 +1841,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
