@@ -578,8 +578,8 @@ def test_no_tree_stands_in_the_stream():
     ground[:, 38:40] = -.2  # shallow by the east bank
     ground[:, 18:20] = -3.0  # dug away behind the west quay, whose trees stand on its pavement (embank.sunk)
     w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet], water_level=[np.zeros((64, 64), np.float32)], covers=[None]))
-    T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9]], np.float32)
-    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False]
+    T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9], [-13, 0, 9]], np.float32)
+    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False, False]
 
 
 def test_no_canal_lies_in_a_pit_under_the_canals_it_runs_into():
@@ -594,10 +594,6 @@ def test_no_canal_lies_in_a_pit_under_the_canals_it_runs_into():
     river = [piece(0, 3.0), piece(200, 0.0, kind="river"), piece(400, 3.0)]
     ponds = [piece(0, 3.0, cls="pond"), piece(200, 0.0, cls="pond"), piece(400, 3.0, cls="pond")]
     assert not water._no_sump(river) and not water._no_sump(ponds)
-
-
-    T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9], [-13, 0, 9]], np.float32)
-    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False, False]
 
 
 def test_nameless_water_between_two_pieces_of_a_river_is_the_river():

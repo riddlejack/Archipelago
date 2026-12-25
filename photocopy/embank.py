@@ -24,6 +24,7 @@ OUT = 6.0  # metres: how far out in the water, by the map, the survey may still 
 RAIL = 2.4  # over which people are kept from falling
 REACH = 3  # cells over which a survey smears a wall
 PIECE = 14.0
+DRIVEN = ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified")
 
 
 def _disk(r: float) -> np.ndarray:
@@ -240,8 +241,33 @@ def _walked(g, walk: np.ndarray, level: np.ndarray, survey: np.ndarray) -> np.nd
 
 def _driven(w, g) -> np.ndarray:
     """Where cars go. A survey may hold the step of an old underpass, or of a bridge's landing, but no wall crosses a carriageway."""
-    ways = [f for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified") and not surface.raised(f)]
+    ways = [f for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in DRIVEN and not surface.raised(f)]
     return surface.rasterize([(f.geom.buffer(max(surface.width_of(f) / 2 - .5, 1.5), cap_style="flat"), 1) for f in ways], g) > 0
+
+
+def _between(w, g, D: np.ndarray) -> np.ndarray:
+    """Where a step may stand in what the map takes for a carriageway after all: it runs along the street and not across it, well off its middle. A map gives streets a round breadth, and where two run
+    side by side at two heights, a quay's lower road and the street above it, those overlap: with no wall between them the tar hung down the bank like a cloth."""
+    from scipy.spatial import cKDTree
+    out = np.zeros(D.shape, bool)
+    P, T, H = [], [], []
+    for f in w.data["near"].get("segment", []):
+        if f.props.get("subtype") != "road" or f.props.get("class") not in DRIVEN or surface.raised(f) or f.geom.geom_type != "LineString" or f.geom.length < 4:
+            continue
+        c = shapely.get_coordinates(shapely.line_interpolate_point(f.geom, np.arange(.5, f.geom.length, 1.0)))[:, :2]
+        t = np.gradient(c, axis=0)
+        P.append(c), T.append(t / np.maximum(np.hypot(*t.T), 1e-6)[:, None]), H.append(np.full(len(c), surface.width_of(f) / 2))
+    r, c = np.nonzero(_driven(w, g))
+    if not P or not len(r):
+        return out
+    P, T, H = (np.concatenate(q) for q in (P, T, H))
+    v, u = np.gradient(ndimage.gaussian_filter(D.astype(np.float32), 1.5), g.cell)
+    u, v = u[r, c], v[r, c]
+    x, z = g.cx - g.half + (c + .5) * g.cell, g.cz - g.half + (r + .5) * g.cell
+    d, i = cKDTree(P).query(np.column_stack([x, z]), workers=-1)
+    along = np.abs(u * T[i, 0] + v * T[i, 1]) < .4 * np.maximum(np.hypot(u, v), 1e-6)
+    out[r, c] = along & (d > np.maximum(2.2, .5 * H[i]))
+    return out
 
 
 def _lines(D: np.ndarray, step: np.ndarray, g) -> list[np.ndarray]:
@@ -675,7 +701,7 @@ def lay(w) -> None:
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town, port=port)
     if not fine and step.any():
         step &= _fronted(w, g, roofs) | (False if port is None else port)
-    step &= ~_driven(w, g)
+    step &= ~_driven(w, g) | (_between(w, g, D) if fine else False)
     if fine and out is not None and out.any():  # a wall has land behind it: one that the survey shows well out in the stream is a barge, a pier's fender or the seam between two flights
         step &= ndimage.distance_transform_edt(out) * g.cell < OUT
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
