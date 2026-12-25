@@ -262,14 +262,17 @@ def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
     return c
 
 
-def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Places every `step` along a line, and the way it runs there."""
+BEND = 4  # where a hedge turns, each length of it is laid in so many
+
+
+def _run(line: np.ndarray, step: float, parts: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Places every `step` along a line, and the way it runs there; `parts`: or each of those steps in so many."""
     d = np.hypot(*np.diff(line, axis=0).T)
     line, d = line[np.r_[True, d > 1e-3]], d[d > 1e-3]
     if not len(d):
         return np.zeros((0, 2)), np.zeros(0)
     s, L = np.r_[0, np.cumsum(d)], d.sum()
-    n = max(1, round(L / step))
+    n, step = max(1, round(L / step)) * parts, step / parts
     t = (np.arange(n) + .5) * L / n
     p = np.column_stack([np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])])
     e = np.minimum(t + step / 2, L), np.maximum(t - step / 2, 0)  # over its own length: a hedge goes round a bend
@@ -334,15 +337,23 @@ def plant(w) -> dict | None:
                 rows.append(np.column_stack([first_ + which_, p, h * np.clip(rng.normal(1, .11, n), .75, 1.3), rng.uniform(0, 2 * np.pi, n), rng.uniform(.9, 1.1, n), rng.uniform(.88, 1.12, n)]))
                 continue
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
-            if (key := (kind[1], h, urban)) not in by:
-                by[key] = len(kinds)
-                leaf, set_ = LEAVES[kind[1]]
-                kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h), box=[long, broad, .012 if urban else .11, leaf, TWIGS.index(set_)]))
-            p, a = _run(_eased(line), long * .92)
+            for short in (False, True):
+                if (kind[1], h, urban, short) not in by:
+                    by[kind[1], h, urban, short] = len(kinds)
+                    leaf, set_ = LEAVES[kind[1]]
+                    kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h),
+                                      box=[round(long * .92 / BEND + .08, 3) if short else long, broad, .012 if urban else .11, leaf, TWIGS.index(set_)]))
+            line = _eased(line)
+            p, a = _run(line, long * .92)
+            turn = np.abs((np.diff(a) + np.pi) % (2 * np.pi) - np.pi) * broad / 2 > .03  # two straight pieces would gape by that much at the outside of a bend
+            bent = np.r_[False, turn] | np.r_[turn, False] if len(a) else np.zeros(0, bool)
+            parts, way = _run(line, long * .92, BEND)
+            on = np.repeat(bent, BEND)
+            p, a, which_ = np.concatenate([p[~bent], parts[on]]), np.concatenate([a[~bent], way[on]]), np.r_[np.full((~bent).sum(), by[kind[1], h, urban, False]), np.full(on.sum(), by[kind[1], h, urban, True])]
             ok = inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))
-            p, a = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum())  # (seen from either side, no two alike in a row)
-            metres += long * .92 * len(p)
-            rows.append(np.column_stack([np.full(len(p), by[key]), p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
+            p, a, which_ = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum()), which_[ok]  # (seen from either side, no two alike in a row)
+            metres += long * .92 * len(p) - long * .92 * (1 - 1 / BEND) * (which_ == by[kind[1], h, urban, True]).sum()
+            rows.append(np.column_stack([which_, p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
     month = (w.when.month - 1 + (6 if w.frame.lat < 0 and abs(w.frame.lat) > 12 else 0)) % 12 + 1
     choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
     if beds and choice:
