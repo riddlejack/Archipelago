@@ -392,3 +392,15 @@ def test_a_great_dome_on_a_drum_means_columns_not_buttresses():
         l, _ = landmarks.look("church", p, where, 3000, 5, cc, 48.85, 2.31)
         assert l.grand and l.order and l.arch != 3 and not l.buttress
         assert not landmarks.look("church", {**p, "parts": p["parts"][1:]}, where, 3000, 5, cc, 48.85, 2.31)[0].grand
+
+
+def test_a_neighborhoods_flat_mosque_gets_no_great_dome():
+    over = lambda area, **p: landmarks.look("mosque", p, "levant", area, 7, "IL", 32.05)[0].dome
+    assert over(500, roof_shape="flat") == "" and over(180) == "low" and over(1200) == "dome"
+
+
+def test_an_angel_has_wings_and_is_of_marble():
+    from photocopy import towers
+    who = lambda n, **k: towers.of_whom({"name": n, **k})
+    assert {who(n) for n in ("Angelo con la croce", "Statua dell'Angelo", "Friedensengel", "Archangel Michael", "Vittoria Alata")} == {"a"}
+    assert who("Friedrich Engels") == who("Los Angeles pioneers") == who("Angelo Brofferio") == "m" and who("San Pietro") == "robed"

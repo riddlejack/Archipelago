@@ -470,12 +470,15 @@ def sheet(w) -> np.ndarray | None:
     return _near(w, w.data["sheet"]) if w.data.get("sheet") else None
 
 
+def distance(w) -> np.ndarray | None:
+    """And the one ahead, in the far ring."""
+    return _far(w, w.data["ahead"]) if w.data.get("ahead") else None
+
+
 def paint(w, out, name: str) -> str | None:
     from .bundle import srgb8
-    if name == "near":
-        c, out.sheet = sheet(w) if out.sheet is False else out.sheet, False
-    else:
-        c = _far(w, w.data["ahead"]) if w.data.get("ahead") else None
+    c = out.get(name, sheet if name == "near" else distance, w)
+    out.drop(name)
     return None if c is None else out.image(f"colour_{name}", srgb8(c), 84)
 
 

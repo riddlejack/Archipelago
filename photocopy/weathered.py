@@ -8,6 +8,8 @@ are drawn out down it (`level`), and what is told of a wall finer than that is t
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import cv2
 import numpy as np
 
@@ -115,15 +117,17 @@ def sheets(w) -> dict:
     """The run of water over every grid that has walls in it: name of the grid (a ring's number, or `sheet` and `ahead` in w.data), its Grid and `runs` of it."""
     if (got := getattr(w, "_runs", None)) is not None:
         return got
-    w._runs = {}
-    for name in (0, 1, 2, "sheet", "ahead"):
+
+    def over(name):
         a = None if isinstance(name, int) else w.data.get(name)
         if a is None and not isinstance(name, int):
-            continue
+            return None
         g, h = (w.grids[name], w.ground[name]) if a is None else (a["grid"], a["ground"])
         steep = lean(h, g.cell)[0] > .8
-        if steep.sum() * g.cell**2 > 1500:
-            w._runs[name] = g, runs(h, g.cell, steep, _seed(w))
+        return (g, runs(h, g.cell, steep, _seed(w))) if steep.sum() * g.cell**2 > 1500 else None
+    names = 0, 1, 2, "sheet", "ahead"
+    with ThreadPoolExecutor(3) as hands:
+        w._runs = {name: got for name, got in zip(names, hands.map(over, names)) if got is not None}
     return w._runs
 
 
