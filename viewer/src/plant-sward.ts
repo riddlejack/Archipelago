@@ -12,7 +12,6 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
-import { worn } from './floor';
 import { OWN, REST } from './grass-colour';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
@@ -54,12 +53,6 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
   A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05).add(up.mul(0.10)), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
-}
-
-/** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
-export function patches(n1: N, n2: N): N {
-  const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
-  return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
 }
 
 /** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
