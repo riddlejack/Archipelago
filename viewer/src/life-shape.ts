@@ -339,6 +339,8 @@ const HORNS: Record<string, Horn> = {
   spear: { beam: [[0, 0, 0], [-.35, .55, .05], [-.72, 1.1, .11], [-1.05, 1.65, .16], [-1.36, 2.2, .20]], r: [.048, .010], tines: [], from: .16, ribs: 1 },
   hook: { beam: [[0, 0, 0], [.02, .30, .05], [.02, .58, .09], [-.08, .74, .11], [-.22, .66, .12]], r: [.036, .010], tines: [], from: .20 },
   ibex: { beam: [[0, 0, 0], [-.12, .55, .10], [-.55, 1.05, .22], [-1.15, 1.25, .34], [-1.65, 1.05, .42], [-1.90, .72, .44]], r: [.095, .018], tines: [], from: .16, ribs: 1 },
+  // what the females of wild goats and wild sheep wear, and both sexes of the mountain goat: short, plain, bent back
+  nanny: { beam: [[0, 0, 0], [-.06, .24, .05], [-.18, .46, .09], [-.34, .62, .12]], r: [.052, .012], tines: [], from: .14, ribs: 1 },
   ram: { beam: [[0, 0, 0], [-.35, .28, .24], [-.72, .05, .42], [-.70, -.42, .52], [-.28, -.62, .60], [.10, -.42, .72], [.16, -.12, .80]], r: [.125, .022], tines: [], from: .12, ribs: 1 },
   cow: { beam: [[0, 0, .05], [-.02, .02, .24], [.02, .06, .36], [.09, .15, .41], [.15, .25, .38]], r: [.056, .012], tines: [], from: .03 },
   // a zebu's: thick, smooth, out from the side of the poll and up, hardly longer than its face
