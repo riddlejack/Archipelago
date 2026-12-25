@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
 from photocopy import floor, library, plants, surface, trees, tufts
 from photocopy.raster import Grid
@@ -156,6 +157,20 @@ def test_a_plaza_that_the_map_calls_a_park_is_paved(seen, paved):
     assert k[8, 8] == surface.GRASS and low[2, 2] == 254
     w.credits = {}
     assert plants.unlawn(w, low) == 0
+
+
+def test_a_lawn_somebody_has_told_of_is_no_plaza_however_pale():
+    c, k, low = np.zeros((128, 128, 3), np.float32) + (.32, .30, .28), np.full((256, 256), surface.GRASS, np.uint8), np.full((64, 64), 254, np.uint8)
+    w = SimpleNamespace(data=dict(colours=[c], classes=[k], grounds=[dict(geom=shapely.box(-20, -20, 0, 20), laid="grass")]), grids=[Grid(32, 64)], credits={"air": ""})
+    assert plants.unlawn(w, low) > 0
+    assert k[128, 80] == surface.GRASS and k[128, 180] == surface.PAVING
+
+
+def test_the_credit_of_the_haze_is_not_that_of_a_picture_from_an_aeroplane():
+    """Else every place takes a satellite's ten metres for such a picture, and the credit of the real one is lost."""
+    from pathlib import Path
+    from photocopy import build
+    assert 'w.credits["air"]' not in Path(build.__file__).read_text()
 
 
 def test_dry_ground_is_left_alone():

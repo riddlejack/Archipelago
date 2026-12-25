@@ -513,7 +513,7 @@ def _skies(w: World, when: datetime, chosen: bool):
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
     try:
         w.data["air"], same = air.at(*at, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
-        w.credits["air"] = air.CREDIT
+        w.credits["haze"] = air.CREDIT  # ("air" is the picture from an aeroplane)
         w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
     except net.Unavailable as e:
         w.data["air"] = None
