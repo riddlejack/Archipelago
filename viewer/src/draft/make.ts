@@ -90,6 +90,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     mid: survey(frame, 'base', FAR, 4200, 12),
     heights: lend('heights', { lat, lon }, (d, c) => { if (c) nearby(c); hears.step(d); }), close,
     colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
+    toward: rows.then(({ month }) => lend('toward', { lat, lon, month })).catch(() => null),
   };
   for (const p of [all.roofs, all.segments, all.base, all.mid, all.heights, all.rows]) p.catch(() => undefined); // (whoever waits for it hears of it)
   return all;
@@ -409,8 +410,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const surveys = Promise.all([roofs, asked(fetched.segments), asked(fetched.base), asked(fetched.mid)]);
   void fetched.close.then(() => mark('close'));
   const looking = fetched.colours.then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
-  // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it)
-  void Promise.all([rows, surveys]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
+  // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it. A quick line has room for it before: in a small town it is what comes last)
+  const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
+  void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
   if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
@@ -429,7 +431,6 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
   const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
   if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
-  const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base]) (map[s.layer] ??= []).push(s);
   const entered = enter(buildings, await byNow<Known>(fetched.entries)), far = trade();
@@ -457,7 +458,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: null, ground: overland(H.lands) }, files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -493,6 +494,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (main && lit(ms) < 0.2) for (let t = noon - 6 * 3.6e6, most = lit(ms) + 0.2; t < noon + 6 * 3.6e6; t += 6e5) if (sun(lat, lon, t).alt > 14 && lit(t) > most && !dark(t)) { most = lit(t); ms = t; }
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
+  // (none of that asked for a color, and a slow satellite has kept nobody waiting)
+  const sat = await looking, sats = [sat, sat];
+  plot.seen = sat;
   // (the ground past the near square needs no streets, and is made meanwhile)
   const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: outside(plot) }, month: row.month, mid, sat, held: wet.held, houses });
@@ -520,7 +524,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
-  const drawing = near.asides.map(({ name, ask }) => ({ name, got: ask.sum === 'colour' ? kerbs.then(() => o.lend('picture', { ...ask, beds: rest.beds })) : o.lend('picture', ask) }));
+  const drawing = [...near.asides, ...rest.asides].map(({ name, ask }) => ({ name, got: ask.sum === 'colour' && ask.ring === 0 ? kerbs.then(() => o.lend('picture', { ...ask, beds: rest.beds })) : o.lend('picture', ask) }));
   for (const { got } of drawing) got.catch(() => null);
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   const green = trees(plot, { ...land, classes: [strewn, ...land.classes.slice(1)] }, sats, way.barred);

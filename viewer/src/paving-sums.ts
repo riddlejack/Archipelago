@@ -21,8 +21,8 @@ const PAINTED = [null, [0.36, 0.030, 0.026], [0.58, 0.36, 0.035], [0.035, 0.12, 
 export const STONE = 0.15, CHANNEL = 0.32, EDGING = 0.06;
 /** a kerb and its gutter cast in one, two feet over all, before a strip of grass; and what a kerb's points say of what ends them there (photocopy/suburb.py) */
 const BROAD = 0.45, LAWN = 3;
-/** a kerb with no more pavement than this has none; how far the turf behind it takes to come down to the lawn, and its colour, twice as light as it is drawn (it is laid as tar is) */
-const BARE = 0.21, VERGE = 0.42, TURF = [0.155, 0.235, 0.09];
+/** a kerb with no more pavement than this has none; how far the turf behind it takes to come down to the lawn, its colour, and its number among what is laid (paving.ts) */
+const BARE = 0.21, VERGE = 0.42, TURF = [0.132, 0.179, 0.083], SOD = 10;
 
 /** how deep the slope behind a kerb let down is */
 const RAMP = 1.4;
@@ -360,7 +360,7 @@ export class Laid {
             t.v.position.push(px, y, pz);
             if (part > 1 && !face) tread[e === o ? 0 : 1].push(off, y);
             if (face) t.v.normal.push(-nx * face, 0, -nz * face); else t.v.normal.push(ux / l, 1 / l, uz / l);
-            t.v.at.push(s, off, part, turf ? 4 : surface);
+            t.v.at.push(s, off, part, turf ? SOD : surface);
             // (paint is for drivers to see: the stone along the back of a pavement has none)
             if (back) t.v.kerbA.push(kr, kg, kb, 0); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);

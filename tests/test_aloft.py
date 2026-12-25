@@ -42,3 +42,10 @@ def test_nothing_is_shown_from_beyond_the_border(monkeypatch):
     assert aloft.picture("NL", HERE, GRID) is None
     monkeypatch.setattr(aloft.net, "get", lambda url, **k: _piece(url, east, border=east + 450))
     assert aloft.picture("NL", HERE, GRID)[:, -10:].max() < .85  # a strip of it takes the colour of the rest
+
+
+def test_czechia_is_asked_in_its_servers_own_words(monkeypatch):
+    asked = []
+    monkeypatch.setattr(aloft.net, "get", lambda url, **k: asked.append(url))
+    aloft.picture("CZ", Frame(48.8108, 14.3152), GRID)
+    assert asked and all("BBOX=" not in u and "bboxSR=32633" in u and "{" not in u for u in asked)

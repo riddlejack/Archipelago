@@ -726,6 +726,7 @@ def lay(w) -> None:
         if b.more.get("build") == "galata":
             galata.profile(b)
         greats.layout(b)
+    _on_the_piers(B)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
     joins.decks(B)
@@ -1217,13 +1218,35 @@ def deck_height(w, x, z):
     return y
 
 
+def pier_tops(b) -> list[tuple[float, float]]:
+    """Where along Tower Bridge its two piers stand, and how high the flagstones on them lie: the road runs downhill from the towers, and a pier's top keeps under it."""
+    at = sorted(b.more.get("piers") or [])
+    return [(float(t), float(min(b.deck(t) - .35, b.deck(t - 10.65) - .3, b.deck(t + 10.65) - .3)))
+            for t in (at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length))]
+
+
+def _on_the_piers(B) -> None:
+    """Whoever crosses Tower Bridge on foot goes round its towers on the flagstones of their piers. The map has these ways as small bridges of their own, and they had a
+    beam and a railing two metres lower, inside the stone."""
+    for t in [b for b in B if b.more.get("build") == "tower bridge"]:
+        for (_, y), pier in zip(pier_tops(t), _piers(t)):
+            stone = shapely.Polygon(pier)
+            for b in B:
+                if b.road is not None or b.rail or b.length > 60 or not stone.contains(shapely.Point(b.at(b.length / 2))):
+                    continue
+                on = np.flatnonzero(shapely.contains_xy(stone.buffer(-.35), *b.c.T))
+                k = slice(on[0], on[-1] + 1)
+                b.s, b.c, b.n, b.half, b.y, b.low = b.s[k] - b.s[k][0], b.c[k], b.n[k], b.half[k], np.full(len(b.s[k]), y - .01), b.low[k]  # (a finger's breadth under the flags, which are the floor one sees)
+                b.outline = _band(b)
+                b.more["build"] = "flagstones"
+
+
 def _piers(b) -> list:
     """Outlines on the plan of the piers of Tower Bridge that stand in the river (greats.py builds them so)."""
-    at = sorted(b.more.get("piers") or [])
     if b.more.get("build") != "tower bridge" or b.more.get("water", -1e4) < -1e3:
         return []
     out, half = [], float(np.median(b.half)) + 11
-    for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+    for t, _ in pier_tops(b):
         turn = np.linspace(0, math.pi, 13)
         c, d = b.at(t, 0), (b.at(t + 1, 0) - b.at(t - 1, 0)) / 2
         n = b.at(t, 1) - c
@@ -1272,6 +1295,11 @@ def street_height(w, p):
     Y = np.array([q[0] for q in B] + [np.full(n, np.nan)])  # and last, nothing
     some = np.isfinite(Y).any(0)
     cost = np.vstack([np.where(np.isfinite(y), c, 1e9) for y, c in zip(Y, [q[1] for q in B])] + [np.where(some, 1.5, .5)])
+    if n > 1 and len(B) > 1:  # of two decks with one plan (Porto's Luís I) it lies on the one that comes out at its own ends: cars from the quay drove along the upper one, among the trams
+        for k, u in ((0, 1), (-1, -2)):
+            far = p[k] + (p[k] - p[u]) * 8 / max(np.hypot(*(p[k] - p[u])), 1e-6)
+            off = np.abs(Y[:-1, k] - float(w.height(*far)[0]))
+            cost[:-1, k] += .3 * np.clip(np.nan_to_num(off, nan=0), 0, 10) / 10
     best, back = cost[:, 0], np.zeros((n, len(Y)), int)
     for k in range(1, n):
         a, z = Y[:, k - 1][:, None], Y[:, k][None]
@@ -1363,10 +1391,8 @@ def pack(w) -> list[dict]:
                 out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
         if b.more.get("build") == "tower bridge":  # one walks round each tower on its pier
             half = float(np.median(b.half)) + 11
-            at = sorted(b.more.get("piers") or [])
-            for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+            for t, lid in pier_tops(b):
                 s = np.linspace(t - 10.6, t + 10.6, 3)
-                lid = min(float(b.deck(t)) - .35, float(np.min(b.deck(s[[0, 2]]))) - .3)
                 out.append(dict(p=np.round(np.column_stack([b.at(s, 0), np.full(3, lid), np.full(3, half)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
