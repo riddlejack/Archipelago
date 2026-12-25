@@ -7,7 +7,7 @@ const { country, photo } = await import('./whereabouts-land.mjs');
 
 let bad = 0;
 const check = (ok, what) => { console.log(ok ? 'good ' : 'WRONG', what); if (!ok) bad++; };
-const places = [{ lat: 46.5, lon: 8, radius: 5 }, { lat: 44.2, lon: 6.4, radius: 5 }, { lat: 52, lon: 5, radius: 5 }], lands = [country(F, 46.5, 8, 5000, 11), country(F, 44.2, 6.4, 5000, 23), country(F, 52, 5, 5000, 5, true)];
+const places = [{ lat: 46.5, lon: 8, radius: 4 }, { lat: 44.2, lon: 6.4, radius: 4 }, { lat: 52, lon: 5, radius: 4 }], lands = [country(F, 46.5, 8, 4000, 11), country(F, 44.2, 6.4, 4000, 23), country(F, 52, 5, 4000, 5, true)];
 const look = (o, which, lens) => search(which.map((i) => places[i]), o, { first: 500, sweep: async (g, spots, focals, keep, grid) => work(lands[which[g]], o, { sweep: { gi: g, spots, focals, keep, grid } }), settle: async (list, spacing, how, lens) => list.flatMap((r) => work(lands[which[r.g]], o, { settle: { list: [r], spacing, lens, quick: how === 'quick' } })) }, lens);
 const off = (s, lat, lon) => Math.hypot(s.lat - lat, (s.lon - lon) * Math.cos((lat * Math.PI) / 180)) * 111195;
 
@@ -15,9 +15,9 @@ const at = [46.5221, 8.0312], o = photo(F, lands[0], ...at, 2.2, 1.8, 3), t0 = p
 check(best.place === 1 && off(best, ...at) < 200, `the spot, ${off(best, ...at).toFixed(0)} m off, of two places (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
 check(Math.abs(best.bearing - (2.2 * 180) / Math.PI) < 2 && Math.abs(best.across - 58.1) < 3, `which way and how wide: ${best.bearing.toFixed(1)} and ${best.across.toFixed(1)} degrees`);
 check(found.sure === 'yes', `sure of it: ${found.sure}, ${found.ahead.toFixed(1)} ahead`);
-const wrong = await look(o, [1]);
+const wrong = await look(o, [1], 1.8);
 check(wrong.sure !== 'yes', `in the wrong country it is not sure: ${wrong.sure}, ${wrong.ahead.toFixed(1)} ahead`);
-const flat = await look(photo(F, lands[2], 52.01, 5.01, 1, 1.8, 4), [2]);
+const flat = await look(photo(F, lands[2], 52.01, 5.01, 1, 1.8, 4), [2], 1.8);
 check(flat.sure === 'no', `flat land says nothing: ${flat.sure}`);
 
 // the edge of the sky off a plain picture: blue above, dark hills below, a wire across

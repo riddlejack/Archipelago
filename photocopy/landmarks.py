@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
 import shapely.ops
 
 from . import facades as fa
+from .counts import counted
 from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
@@ -70,6 +71,7 @@ class Look:
     statues: bool = False
     grand: bool = False  # so large that it is dressed as a palace
     laid: bool = False  # its family's walls are already what the map says of them
+    known: dict = field(default_factory=dict)  # what is on record of this one church (COUNTS)
 
 
 # ------------------------------------------------------------------------------------------------ what a thing is
@@ -603,10 +605,10 @@ def things(w, raw) -> list[Thing]:
             q.props["company"] = len(host["saints"])
     out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
-    out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
+    out += [Thing("steps", shape, props | embank.before_a_church(w, shape)) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
     out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
-    out += [Thing("garden wall", shape, props) for shape, props in fences.things(w)]
+    out += [Thing("garden wall", shape, props | embank.before_a_church(w, shape)) for shape, props in fences.things(w)]
     out += [Thing("embankment", shape, props) for shape, props in embank.things(w)]
     out += [Thing("bridge", shape, props) for shape, props in spans.things(w)]
     eastern.fitted(w, out)
@@ -690,6 +692,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
             if (wall := rgb(f.walls[0]))[0] > 1.4 * wall[2]:  # carved out of the same red stone as the wall, and only a little paler where hands and rain have kept it clean (Strasbourg's had cream lace on it)
                 f = replace(f, trim=tuple("#" + "".join(f"{round(.66 * w + .34 * v):02x}" for w, v in zip(wall, rgb(t))) for t in f.trim))
+        if area > 1500 and (known := counted(lat, lon)):
+            l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") in ("rose", "roses"))
+            if known.get("stone"):
+                f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f
@@ -754,6 +760,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "garden wall": fences.look(p, where, F),
          "steps": replace(F, walls=("#cfc6b4", "#c9bfac"), skin=fa.STUCCO, roof=("#d2c9b8", "#cbc1af")) if p.get("wide", 0) > 18 and where in ("italy", "iberia", "france", "greece", "levant", "latin") else  # before a great front, of its own pale stone
+         replace(F, walls=(p["stone"],), skin=fa.ASHLAR, trim=(p["stone"],), roof=(p["stone"],)) if p.get("stone") else
          replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
          replace(embank.stone(where, F), roof=("#a89f90", "#9d9587", "#b0a899") if where in ("italy", "france", "iberia", "levant") else ("#8f8c85", "#989590", "#858279")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),

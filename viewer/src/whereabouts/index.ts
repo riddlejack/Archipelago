@@ -10,7 +10,7 @@ import type { Ask, Word } from './finder';
 import type { Place, Spot as Whole } from './search';
 export type { Place } from './search';
 
-export type Spot = Omit<Whole, 'fit' | 'score'> & { /** degrees from the top of the photo to its bottom */ vfov: number; /** metres above the sea */ eye: number };
+export type Spot = Omit<Whole, 'fit' | 'score'> & { /** degrees from the top of the photo to its bottom */ vfov: number; /** degrees the bearing and `vfov` may be off, four times in five */ bearingError: number; vfovError: number; /** metres above the sea */ eye: number };
 export interface Answer { spots: Spot[]; sure: 'yes' | 'maybe' | 'no'; /** milliseconds since the start at which each step was done */ took: Record<string, number>; /** whether the graphics card did it */ card: boolean }
 type Picture = ImageBitmap | ImageData | HTMLImageElement | HTMLCanvasElement;
 export interface FindSpot {
@@ -51,7 +51,7 @@ export function findSpot({ picture, places, across, skyline, data, signal, onSte
       if ('part' in d) { onStep?.(d.part); return; }
       end();
       if ('error' in d) { no(new Error(d.error)); return; }
-      yes({ sure: d.found.sure, took: d.took, card: d.card, spots: d.found.spots.map(({ fit, score, ...s }) => ({ ...s, eye: fit.eye, vfov: (2 * Math.atan(tall / fit.focal) * 180) / Math.PI })) });
+      yes({ sure: d.found.sure, took: d.took, card: d.card, spots: d.found.spots.map(({ fit, score, ...s }) => ({ ...s, eye: fit.eye, vfov: (2 * Math.atan(tall / fit.focal) * 180) / Math.PI, bearingError: across ? 3 : 5, vfovError: across ? 1 : 5 })) });
     };
     w.postMessage({ photo, places, data, card, lens: across ? 1 / Math.tan((across * Math.PI) / 360) : undefined, skyline: skyline ? sized(skyline, photo.w, photo.w / skyline.length) : null } satisfies Ask);
   });

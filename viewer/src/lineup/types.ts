@@ -36,6 +36,8 @@ export interface Lined {
   match: number;
   /** how alike their shapes are (near and far, sky, outlines), about 2 where it fits */
   shape: number;
+  /** how much of what scored well looks the same way, 0 to 1: near 1 the direction may be right even where the spot is not */
+  agree: number;
   /** other cameras worth offering, best first */
   others: Placed[];
   /** whether the depth network took part */

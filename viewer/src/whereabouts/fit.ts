@@ -276,6 +276,11 @@ export function settle(g: Ground, s: Rough, whole: Outline, spacing: number, len
     }
     return b;
   };
+  // finer heights may put a knoll or a gully's side before a spot that saw over the coarse ones: begin at the best one around it
+  if (!quick) for (const [d, k0] of [[0.6, 0], [1.3, 0.5], [2.4, 0]]) for (let k = 0; k < 8; k++) {
+    const x = s.x + (Math.cos(((k + k0) * Math.PI) / 4) * d * spacing) / per, y = s.y + (Math.sin(((k + k0) * Math.PI) / 4) * d * spacing) / per, eye = up(x, y) + 3, w = weighAt(x, y, eye, s.bearing, s.focal);
+    if (w.score > best.score) best = { x, y, a: s.bearing, f: s.focal, eye, ...w };
+  }
   look(best.x, best.y, best.eye); best = turn(best, quick ? 0.006 : 0.004, quick ? 0.05 : 0.02);
   for (let d = spacing * 0.6; d > (quick ? 60 : 12); ) {
     let c = best;

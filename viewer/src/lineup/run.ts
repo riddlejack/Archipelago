@@ -5,7 +5,11 @@ import { Finder, type Found } from './find';
 import { type Picture, reading } from './reading';
 import type { Guess, Lined, Placed, Scene } from './types';
 
-export interface Steps { depth?: (p: Picture) => Promise<{ near: Float32Array; w: number; h: number } | null>; onStep?: (name: string, done: number, now?: Placed) => void; stopped?: () => boolean; rest?: () => Promise<void> }
+export interface Steps { depth?: (p: Picture) => Promise<{ near: Float32Array; w: number; h: number } | null>; onStep?: (name: string, done: number, now?: Placed) => void; stopped?: () => boolean; rest?: () => Promise<void>; plan?: typeof PLAN }
+/** How many views are climbed from, how far apart they are, and for both climbs how many cameras a round and how many rounds. */
+const PLAN = { starts: 14, metres: 9, first: [10, 8], second: [6, 12, 12] };
+/** Lets waiting messages in. A timer would cost 4 ms each time. */
+function breath(): () => Promise<void> { const { port1, port2 } = new MessageChannel(); let on: (() => void) | null = null; port1.onmessage = () => { on?.(); on = null; }; return () => new Promise<void>((r) => { on = r; port2.postMessage(0); }); }
 const turned = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 /** The likeliest that are not the same place and direction over again. */
 function apart(all: Found[], most: number, metres: number, degrees: number): Found[] {
@@ -16,25 +20,31 @@ function apart(all: Found[], most: number, metres: number, degrees: number): Fou
 export async function find(photo: Picture, scene: Scene, guess: Guess, by: Steps = {}, kept?: Draw): Promise<Lined> {
   const seconds: Record<string, number> = {}; let last = performance.now();
   const tick = (name: string) => { const t = performance.now(); seconds[name] = (seconds[name] ?? 0) + (t - last) / 1000; last = t; };
-  const rest = by.rest ?? (() => new Promise<void>((r) => setTimeout(r)));
+  const rest = by.rest ?? breath();
   const depth = by.depth ? await by.depth(photo).catch(() => null) : null; tick('network');
   const read = reading(photo, depth), draw = kept ?? new Draw(scene, [guess.x, guess.z]); tick('ready');
   try {
     const f = new Finder(draw, scene, photo, read, guess), placed = (v: View): Placed => ({ position: [v[0], v[1], v[2]], yaw: ((v[3] % 360) + 360) % 360, pitch: v[4], roll: v[5], vfov: f.vfov(v) }); tick('tilt');
     const go = async <T>(g: Generator<number, T>, name: string): Promise<T> => { for (;;) { const s = g.next(); if (s.done) { tick(name); return s.value; } by.onStep?.(name, s.value); await rest(); if (by.stopped?.()) throw new DOMException('stopped', 'AbortError'); } };
-    const seen = await go(f.around(f.spots()), 'around'), picks = apart(seen, 12, Math.min(30, Math.max(5, guess.error / 2)), 12);
+    const seen = await go(f.closer(await go(f.around(f.spots()), 'around'), 12, f.step), 'around'), { starts, metres, first, second } = by.plan ?? PLAN, picks = apart(seen, starts, Math.min(metres, Math.max(5, guess.error / 2)), 10);
     if (!picks.length) throw new Error('nothing to stand on there');
     by.onStep?.('around', 1, placed(picks[0].view));
-    const order = (a: Found[]) => a.sort((p, q) => q.score - p.score), alike = (v: View[]) => f.alike(v), wide = Math.min(9, Math.max(3, guess.error / 2));
-    let best = order(await go(f.climb(picks.map((p) => p.view), 9, [wide, 3, 1, 0.08], alike), 'climb'));
-    best = order(await go(f.climb(apart(best, 5, 4, 5).map((p) => p.view), 14, [wide * 0.55, 1.8, 0.7, 0.05], alike), 'climb'));
-    by.onStep?.('climb', 1, placed(best[0].view));
-    const lead = apart(best, 3, 4, 5), rough = lead.map((l) => l.score);
-    let sharp = await go(f.climb(lead.map((l) => l.view), 11, [2.5, 0.8, 0.5, 0.03], (v) => f.along(v, 5), 3), 'lines');
-    sharp = await go(f.climb(sharp.map((l) => l.view), 9, [0.8, 0.25, 0.2, 0.01], (v) => f.along(v, 2), 3), 'lines');
-    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + (line[i] > 0.2 ? line[i] : -0.5)), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0], lone = top.length < 2 ? 1 : sum[a] - sum[top[1]];
-    const good = depth ? 1.85 : 1.6, sure = shape[a] > good && line[a] > 0.3 && lone > 0.12 ? 'yes' : shape[a] > good - 0.25 && line[a] > 0.2 ? 'maybe' : 'no'; tick('judge'); void rough;
+    const order = (a: Found[]) => a.sort((p, q) => q.score - p.score), alike = (v: View[]) => f.alike(v, 4), wide = Math.min(9, Math.max(3, guess.error / 2));
+    let best = order(await go(f.climb(picks.map((p) => p.view), first[1], [wide, 3, 1, 0.14], alike, 1, first[0]), 'climb'));
+    by.onStep?.('climb', 0.5, placed(best[0].view));
+    best = order(await go(f.climb(apart(best, second[0], 4, 5).map((p) => p.view), second[2], [wide * 0.55, 1.8, 0.7, 0.05], alike, 1, second[1]), 'climb'));
+    by.onStep?.('climb', 1, placed(best[0].view)); const other = best.slice();
+    const lead = apart(best, 4, 4, 5), both = (reach: number) => (v: View[]) => { const l = f.along(v, reach), a = f.alike(v, 2); return l.map((q, i) => 3 * q + a[i]); };
+    let sharp = await go(f.climb(lead.map((l) => l.view), 11, [2.5, 0.8, 0.5, 0.03], both(5)), 'lines');
+    by.onStep?.('lines', 0.5, placed(sharp.reduce((a, b) => (b.score > a.score ? b : a)).view));
+    sharp = await go(f.climb(sharp.map((l) => l.view), 9, [0.8, 0.25, 0.2, 0.01], both(2)), 'lines');
+    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + 3 * line[i] - (line[i] < 0.12 ? 0.5 : 0)), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0];
+    tick('judge');
+    // how much of what scored well looks the same way: the direction is often sure when the spot is not
+    const votes = [...other.map((o) => [o.score - other[0].score, o.view[3]]), ...sum.map((q, i) => [q - sum[a], views[i][3]])].map(([d, yaw]) => [Math.exp(d / 0.15), yaw]), agree = votes.reduce((t, [q, yaw]) => t + (turned(yaw, views[a][3]) < 10 ? q : 0), 0) / votes.reduce((t, [q]) => t + q, 0);
+    // on fifty photos of Chicago: every one with a sum over 2.6 whose rivals all looked the same way was right, and no sum alone could tell
+    const sure = depth && sum[a] > 2.6 && agree > 0.9 ? 'yes' : sum[a] > 2.5 || (agree > 0.9 && sum[a] > 2.2) ? 'maybe' : 'no';
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
-    return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], others: top.slice(1).map((i) => placed(views[i])), net: !!depth, seconds };
+    return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], agree, others: top.slice(1).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
 }

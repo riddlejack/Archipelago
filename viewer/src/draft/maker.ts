@@ -15,9 +15,9 @@ export type Word = { step: Step } | { kit: Common } | { stands: Omit<Made, 'took
 export interface Ready { ready: string; at: { lat: number; lon: number } | null; /** they have rested on it: fetch its map too (make.ts, `ready`) */ firm?: boolean; half?: boolean }
 const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
 
-// Two or three hands, so that a phone's memory lasts. They are hired before there is anything to do: a worker can't start one of its own while it is busy itself.
+// Two or three hands, so that a phone's memory lasts, and five where there are cores for them. They are hired before there is anything to do: a worker can't start one of its own while it is busy itself.
 interface Hired { worker: Worker; busy: number }
-const most = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number, close?: Close) => void; done: (d: Done) => void }>();
+const most = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) > 7 && !/Mobi|Android/.test(navigator.userAgent) ? 5 : 3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number, close?: Close) => void; done: (d: Done) => void }>();
 let asked = 0;
 function hire(data: string): void {
   let h: Hired;
@@ -36,12 +36,12 @@ function hire(data: string): void {
   h.worker.postMessage({ settle: data });
   hands.push(h);
 }
-/** Who has fetched what lies far off, and will be asked for its ground. */
-let far: Hired | null = null;
+/** What goes to whoever did another job before: the ground far off to who has fetched it, the houses to who knows where they stand. */
+const AFTER: Partial<Record<Job, Job>> = { afar: 'beyond', raise: 'stand' }, did = new Map<Job, Hired>();
 /** One job to whoever has the least to do; done here if nobody can be had, or it failed there. */
 const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number, close?: Close) => void): Promise<Got<J>> => {
-  const by = job === 'afar' && far && hands.includes(far) ? far : hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
-  if (job === 'beyond') far = by;
+  const last = did.get(AFTER[job] ?? job), by = AFTER[job] && last && hands.includes(last) ? last : hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
+  if (by) did.set(job, by);
   if (by) {
     by.busy++;
     const id = ++asked, d = await new Promise<Done>((done) => { out.set(id, { by, step, done }); by.worker.postMessage({ id, job, ask } satisfies Task); });

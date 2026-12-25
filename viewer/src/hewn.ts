@@ -5,6 +5,7 @@
 //
 // Switch: ?hewn=here cuts on the page's thread, as a browser does that can't start the worker.
 import * as THREE from 'three/webgpu';
+import { fine } from './cliff-sums';
 import Hewer from './hew-worker?worker&inline';
 import { Hew, REST, loose, meet, widthOf, type Cut, type Known, type Rock, type Wall } from './hew';
 import type { HewAnswer, HewAsk } from './hew-worker';
@@ -69,7 +70,7 @@ export class Hewn {
 
   private rock(g: THREE.BufferGeometry, far: Float32Array): Rock {
     const all = (n: string) => { const a = g.getAttribute(n) as THREE.BufferAttribute | undefined; return a ? [{ name: n, a: a.array as Known['a'], w: a.itemSize, norm: a.normalized }] : []; };
-    return { at: g.getAttribute('position').array as Float32Array, idx: g.index!.array as Uint32Array, far, rest: [...REST, 'bk'].flatMap(all) };
+    return { at: g.getAttribute('position').array as Float32Array, idx: fine(g), far, rest: [...REST, 'bk'].flatMap(all) };
   }
 
   /** The worker is gone: the page cuts from now on. */
@@ -166,7 +167,7 @@ export class Hewn {
       let cuts = ring ? 1 : 0;
       // (a mesh in courses that came this fine has all its ledges, and near-face.ts cuts it for its grain: squares of a hand's breadth, thousands to a stride, left that no reach)
       while (ring && (this.free || t.cell > FINE) && (ring !== AFAR || t.cell < COARSE) && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
-      const n = (t.plain.index!.count / 3) * cuts * cuts;
+      const n = (fine(t.plain).length / 3) * cuts * cuts;
       if (cuts > 1 && sum + n > TRIANGLES) cuts = 1; else if (cuts > 1) sum += n;
       return { t, cuts };
     });
