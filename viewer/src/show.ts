@@ -71,13 +71,16 @@ export class Show {
     const rails = new Set<number>();
     for (const { line } of doc.elevated?.tracks ?? []) for (const [x, , z] of line) for (const i of [-8, 0, 8]) for (const j of [-8, 0, 8]) rails.add(square(x + i, z + j));
     this.rig.rough = (x, z) => {
-      const c = app.terrain.classAt(x, z), cost = (app.street.isPaved(c) ? 0 : FEET[c] ?? 12) + (rails.has(square(x, z)) ? 45 : 0); // (it is dark between the posts of an elevated railway)
+      const c = app.terrain.classAt(x, z), cost = (app.street.isRoad(c) ? FEET[c] : app.street.laid(x, z) ? 0 : FEET[c] ?? 12) + (rails.has(square(x, z)) ? 45 : 0); // (it is dark between the posts of an elevated railway)
       if (cost >= WILD) return cost;
       if (app.trees?.data) young ??= saplings(app.trees.data);
+      // (two metres from the water, or a wave is over one's feet)
+      if ([0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const u = x + Math.sin(k * 0.785) * 2, v = z + Math.cos(k * 0.785) * 2; return app.street.deep(u, v, app.street.upper(u, v)) > 0; })) return WILD;
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = young?.get(square(x + i * 8, z + j * 8)); if (l) for (let k = 0; k < l.length; k += 3) if (Math.hypot(l[k] - x, l[k + 1] - z) < l[k + 2]) return WILD; }
       if (this.ride.wood(x, z, 1.5) || app.street.set(x, z, 1.2)) return WILD;
       return app.plants?.thickets?.(x, z, 4).some(([u, v, , half, high]) => high > 0.4 && Math.hypot(u - x, v - z) < 2 + half) ? WILD : cost;
     };
+    this.rig.wild = (x, z) => !app.street.laid(x, z);
     this.rig.top = (x, z) => app.street.upper(x, z);
     this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
     this.rig.yard = app.doc.rings[0];

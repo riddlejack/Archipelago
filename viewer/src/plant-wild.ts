@@ -102,7 +102,7 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
       const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.10 + r() * 0.14, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
       g.group((j / pairs) * 0.45 + i * 0.03, at);
-      const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.50 + 0.70 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
+      const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.24 + 0.92 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
       g.strap(path, () => l * 0.27, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
     const e = rib(0.86), way = rib(1).sub(e).normalize();
@@ -319,6 +319,26 @@ export function barrel(seed: number, leaf: C3, bloom: C3 | null, H: number): Gro
   if (bloom) for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283, f = new V(lean * H + Math.cos(a) * rad * 0.36, H * 0.97 - rad * 0.06, Math.sin(a) * rad * 0.36), l = 0.05; g.group(0.05 + r() * 0.05, f); for (let q = 0; q < 2; q++) g.card(f, new V(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3).normalize().multiplyScalar(l), flat(a + q * 1.57).multiplyScalar(l * 0.5), PETALS, UP, scale(bloom, 0.75 + r() * 0.3), 0.95, undefined, 0.7); }
   columns(g, [{ path: [path[0], path[N >> 1], path[N - 1]], r: rad * 0.88 }], scale(leaf, 0.85), H);
   return { plant: g.sized(H), radius: rad / H, tall: H };
+}
+
+/** Claret cup and its kin: a low mound of many small stems, each two or three fingers thick, crowded shoulder to shoulder, the outer ones leaning out; cups of flowers on their shoulders. */
+export function hedgehog(seed: number, leaf: C3, bloom: C3 | null, H: number): Grown {
+  const r = mulberry(seed), g = new Plant(), rad = Math.min(0.027, H * 0.15), R = H * (1.0 + r() * 0.5), n = Math.max(7, Math.min(40, Math.round((R / (rad * 1.95)) ** 2))), spine: C3 = r() < 0.5 ? [.34, .31, .25] : [.30, .22, .15], tops: P3[] = [];
+  g.stiff = true;
+  for (let i = 0; i < n; i++) {
+    const q = Math.sqrt((i + 0.3) / n), a = i * GOLDEN + gauss(r) * 0.12, d = flat(a), h = H * (1 - 0.42 * q * q) * (0.82 + r() * 0.24), w = rad * (0.85 + r() * 0.3), foot = d.clone().multiplyScalar(R * q * 0.80).setY(-0.01), out = h * 0.34 * q;
+    const path = [0, 0.45, 0.82, 0.96, 1].map((t) => foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01)), rank = ((i * 0.618) % 1) * 0.03;
+    ribbed(g, path, [w * 0.8, w, w * 0.92, w * 0.55, 0.004], 6, mixed(scale(leaf, 0.85 + r() * 0.3), spine, 0.18), rank, scale(spine, 0.8));
+    for (let k = 0; k < 11; k++) { // spines cover much of each stem, and gray it
+      const t = 0.22 + 0.70 * ((k + r()) / 11), e = flat(k * 2.4 + r()), at = foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01).addScaledVector(e, w * 0.98), l = 0.026 + r() * 0.014;
+      g.group(0.04 + r() * 0.35, at);
+      g.card(at.setY(at.y - l * 0.5), new V(0, l, 0), new V(-e.z, 0, e.x).multiplyScalar(l * 0.6), SPINES, e, scale(spine, 0.42 + r() * 0.3), 0.8, undefined, 1);
+    }
+    if (bloom && r() < 0.4) tops.push(foot.clone().addScaledVector(d, out * 0.9 + w * 0.5).setY(h * 0.93));
+  }
+  if (bloom) for (const f of tops) { const a = r() * 6.283, l = 0.034 + r() * 0.012; g.group(0.03 + r() * 0.05, f); for (let q = 0; q < 2; q++) g.card(f, new V(Math.cos(a) * l * 0.3, l, Math.sin(a) * l * 0.3), flat(a + q * 1.57).multiplyScalar(l * 0.6), PETALS, UP, scale(bloom, 0.8 + r() * 0.4), 0.9); }
+  columns(g, [{ path: [new V(0, 0, 0), new V(0, H * 0.45, 0), new V(0, H * 0.78, 0)], r: R * 0.72 }], mixed(scale(leaf, 0.85), spine, 0.35), H);
+  return { plant: g.sized(H), radius: R / H, tall: H };
 }
 
 /** Dwarf fan palm, saw palmetto: a few short woolly stems in a clump, fans on long stalks every way out of each, dead ones hanging under. */

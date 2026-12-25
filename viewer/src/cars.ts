@@ -7,7 +7,7 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { dialled } from './vehicle-names';
-import { Herd, Shapes, joint, type Lot } from './joint';
+import { Herd, Shapes, joint, waited, type Lot } from './joint';
 import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
 import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
@@ -16,6 +16,8 @@ import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared }
 import { adds } from './casters';
 import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
+import { breath } from './breath';
+import { turn } from './side-by-side';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
 import type { Coming, WorldDoc } from './load';
@@ -184,6 +186,7 @@ export class Cars {
     this.beams.mesh!.renderOrder = 2;
     if (this.beams.over) { this.beams.over.renderOrder = 2; this.group.add(this.beams.over); }
     this.halos.mesh!.renderOrder = 3;
+    for (const m of [this.patches.mesh, this.beams.mesh, this.beams.over, this.halos.mesh]) if (m) turn(m, 'last');
     this.group.add(this.patches.mesh!, this.beams.mesh!, this.halos.mesh!);
   }
 
@@ -234,15 +237,20 @@ export class Cars {
       // a name that ends in a plus is that design with a taxi's sign on its roof
       const own = await this.kit.get(name.replace('+', ''), this.choice.other), m = { ...own, name };
       const had = [...new Set(m.info.wheels)].filter((w) => !this.rims.has(w));
-      for (const w of await Promise.all(had.map((v) => this.kit.get(v)))) if (!this.rims.has(w.name)) this.rims.set(w.name, this.build(w, true));
-      this.fleets.set(name, { info: m.info, wheels: m.info.wheels, levels: this.build(m, false) });
-      this.stale = true;
+      const rims = await Promise.all(had.map((v) => this.kit.get(v)));
+      // (one design after another: a street's all come at about the same time, and each has a frame to itself or two)
+      await (this.line = this.line.then(async () => {
+        for (const w of rims) if (!this.rims.has(w.name)) this.rims.set(w.name, await this.build(w, true));
+        this.fleets.set(name, { info: m.info, wheels: m.info.wheels, levels: await this.build(m, false) });
+        this.stale = true;
+      }).catch((e: unknown) => { console.warn(`no ${name}:`, e); }));
     })().catch((e: unknown) => console.warn(`no ${name}:`, e))));
     return p;
   }
 
-  private build(m: Model, wheel: boolean): Slots[] {
-    const levels = m.levels.map((mo, level) => {
+  private line: Promise<void> = Promise.resolve();
+  private async build(m: Model, wheel: boolean): Promise<Slots[]> {
+    const one = (mo: Mould, level: number): Slots => {
       const close = level === 1 || level === 2;
       if (wheel && !close) return null as unknown as Slots;
       const full = wheel ? mo : this.fitted(m, mo, level);
@@ -261,16 +269,20 @@ export class Cars {
       const s = new Slots(mesh, NAMES, over);
       s.room(32);
       return s;
-    });
+    }, levels: Slots[] = [];
+    for (const [level, mo] of m.levels.entries()) { levels.push(one(mo, level)); await breath(); }
     return levels;
   }
 
+  /** what draws the finer shapes, and whether the card has yet to do so for the first time */
+  private readonly close: THREE.Object3D[] = [];
+  private waiting = false;
   /** Those that are drawn jointly in this material: for the eye, or for one of the sun's maps. */
   private herd(material: THREE.Material, map = -1): Herd {
     const key = `${material.uuid} ${map}`;
     let h = this.herds.get(key);
     if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.glass : null, (m, glass) => {
-      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else m.receiveShadow = true;
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else { m.receiveShadow = true; if (waited.on && material === this.paint[1]) { waited.for.add(m); this.close.push(m); } }
       this.group.add(m);
     })));
     return h;
@@ -434,6 +446,8 @@ export class Cars {
     let mid = Math.min(reach, this.middle);
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
+    const waiting = this.close.length > 0 && this.close.every((m) => waited.for.has(m));
+    if (waiting !== this.waiting) { this.waiting = waiting; this.stale = true; }
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
     if (!all && !this.moving.length && !this.had) return void this.cast();
     const half = Math.min(Math.PI, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.14), cosH = Math.cos(half);
@@ -455,7 +469,12 @@ export class Cars {
       const s = f.levels[l];
       if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
       s.data.set(from.subarray(o, o + F), s.n++ * F);
-      if (l === 1 || l === 2) this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+      if (l === 1 || l === 2) {
+        this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+        // (until the card has the shader of the finer ones the far one stands there: in a place just opened on a slow machine there was a shadow in the road, and no car)
+        const a = f.levels[0];
+        if (this.waiting) { if ((a.n + 1) * F > a.data.length) this.more.add(a); else a.data.set(from.subarray(o, o + F), a.n++ * F); }
+      }
       if (l < 3) list.push({ f, look, l, from, o, at, turn });
       if (shaded(at.x, at.z)) this.patch(f.info, from, o, at.steer ?? 0);
     };

@@ -28,6 +28,8 @@ from .masses import Mass, flat, gable, hip, shed
 from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
+BROAD = 640.0  # how far along a wall of bricks lies when its joints are as broad as they are (facade.ts)
+
 
 # ------------------------------------------------------------------------------------------------ reading an outline
 
@@ -220,7 +222,7 @@ def plan(j, look, rng) -> list[Mass]:
         r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
         if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
-        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 1.7}[look.dome]
+        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 2.3}[look.dome]
         rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75, "tiled": .62}[look.dome]
         base = ridge - (0.3 if look.dome != "low" else 0.15) * r
         if tower:
@@ -229,9 +231,11 @@ def plan(j, look, rng) -> list[Mass]:
         if look.dome == "onion" and poly.area > 260:
             e = min(0.32 * w, 0.3 * (n1 - n0))
             spot += [(cu + a * e, (v0 + v1) / 2 + b * e, r * 0.55) for a in (-1, 1) for b in (-1, 1)]
+        if look.dome == "tiled" and n1 - n0 > 1.7 * w:  # a monastery's church on the Greek mainland has two: one over the nave, and a smaller one over the hall before it
+            spot = [(cu - q * .2 * (n1 - n0), (v0 + v1) / 2, r), (cu + q * .27 * (n1 - n0), (v0 + v1) / 2, r * .8)]
         for cu, cv, rr in spot:
             k = rr / r
-            y = base - (0 if k == 1 else 0.6 * r)
+            y = base - (0 if k == 1 or look.dome == "tiled" else 0.6 * r)
             ring = shapely.Point(P(cu, cv)).buffer(rr, quad_segs=4)
             out.append(Mass(ring, y - r, y + hd * (k ** 0.5 if k < 1 else 1), [(0, 0, y + hd)], role="drum", cap={"cone": "cone", "onion": "onion"}.get(look.dome, "dome"), rise=rise * k))
     for m in out:
@@ -342,10 +346,27 @@ def _aisles(parts: list, area: float) -> list:
     return [({**q, "height": round(max(nave * (.5 if g.area > .2 * area else .3), 6.0), 1)}, g) if not q.get("height") and not q.get("min_height") and not q.get("min_floor") and (q.get("num_floors") or 9) < 2 and g.area > 25 else (q, g) for q, g in parts]
 
 
+def _laid_on(j, parts: list) -> list:
+    """The parts that somebody drew of a great pointed church, with the heights a laser found. Its points lie a metre apart: they know how high a nave is, better than most who
+    wrote it down (Bayeux's 20 m are 33), but not one pier, and a spire's few were taken for birds. Raised from them alone Orleans was a wall like corrugated iron."""
+    x, z, y, _ = j.laser
+    out = []
+    for q, g in parts:
+        on = shapely.contains_xy(g, x, z)
+        if on.sum() >= 60 and g.area > 200 and (told := float(np.percentile(y[on], 97)) - j.ground) > 6 and not (q.get("min_height") or 0) and (not q.get("height") or .5 < told / q["height"] and abs(told / q["height"] - 1) > .08 and q["height"] < 60):
+            low = float(np.percentile(y[on], 25)) - j.ground
+            q = {**q, "height": told} | ({"roof_height": float(np.clip(told - low, .2 * told, .4 * told))} if q.get("roof_shape") in ("gabled", "hipped") else {})
+        out.append((q, g))
+    return out
+
+
 def raise_church(j, M, look, rng):
     parts = _aisles(j.tags.get("parts") or [], j.poly.area)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
-    if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
+    great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
+    if great and j.laser is not None:
+        parts = _laid_on(j, parts)
+    if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2 and not great:
         A, measured = from_laser(j, look, rng), True
     elif parts and look.arch == 3 and j.poly.area > 1800 and not j.tags.get("height") and all((q.get("height") or 0) > 2.4 * math.sqrt(g.area) and g.area < .06 * j.poly.area for q, g in parts) and (high := max(q["height"] for q, _ in parts)) > 45:
         # somebody drew the towers of a great church and nothing else: what stands between them is a nave with its aisles, half as high (Metz lay flat under two chimneys)
@@ -355,7 +376,7 @@ def raise_church(j, M, look, rng):
         A, measured = [m for m in plan(body, replace(look, tower=None), rng) if m.role != "tower"] + towers, False
         _supply(j, A, look, rng)
     elif parts:
-        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), j.height), False
+        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), max(j.height, great and j.tags.get("height") or 0)), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
@@ -1287,7 +1308,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet else PITCHED
+    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet and not (look.tiled and kind == "pyramid") else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))
@@ -1518,8 +1539,8 @@ def cupola(j, M, A, m, look, front):
     if look.dome == "tiled" and m.cap == "dome":  # Greek: eight walls of brick with a tall window in each, a wavy hem of tiles, and a low tent of eight sides
         wall = o.ngon(c, r, 8, math.pi / 8)
         for i in range(8):
-            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS)
-        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS)
+            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS, u0=BROAD)
+        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS, slit=.42, u0=BROAD)
         rim = o.ngon(c, r * 1.16, 8, math.pi / 8)
         for i in range(8):
             a, b = rim[i], rim[(i + 1) % 8]

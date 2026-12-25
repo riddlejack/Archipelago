@@ -1117,14 +1117,14 @@ def great_lantern(M, c, r, y, h, pairs=16, kind=SHEET):
     return y + h
 
 
-def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0, kind=BLANK, sides=None):
+def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0, kind=BLANK, sides=None, slit=1.0, u0=0.0):
     """A round or many-sided wall with a window on every side or between columns, and a cornice."""
     n = sides or max(windows * 2, sides_for(r, fine))
     h = y1 - y0
     if sides:
         q = ngon(c, r, sides, start)
         for i in range(sides):
-            M.upright(q[i], q[(i + 1) % sides], y0, y1, y1, kind)
+            M.upright(q[i], q[(i + 1) % sides], y0, y1, y1, kind, u0=u0)
     else:
         lathe(M, c, [(r, y0), (r, y1)], n, kind, start)
     t = min(TAU / windows * r * 0.42, h * 0.32, 2.6)
@@ -1133,7 +1133,7 @@ def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0
         d = (math.sin(a), -math.cos(a))
         rr = r * (math.cos(math.pi / sides) if sides and sides == windows else math.cos(math.pi / n) if not sides else math.cos(math.pi / n))
         p = (c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr)
-        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, GLASS, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
+        opening(M, p, d, 0, t * slit, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, GLASS, frame=t * 0.16 + 0.04 if slit == 1 else 0.17, fine=fine, proud=0.12, o=0.02)
         if columns:
             for e in (-0.5,) if r < 8 else (-0.62, -0.38):
                 b = a + e * TAU / windows
