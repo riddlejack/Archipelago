@@ -556,7 +556,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), seen: skied, mapped: unseen ? null : lines.roads });
+  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), leveled: () => { void o.lend('leveled', { h: H.lands[0].h as Float32Array }).catch(() => null); }, seen: skied, mapped: unseen ? null : lines.roads });
   const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);

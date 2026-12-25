@@ -667,8 +667,8 @@ function beside(p: number[], x: number, z: number): number {
 
 type Built = Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] };
 /** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that; and which of them go down a hillside in steps
- *  is nearly always the same before and after, so all of them are thought out on the ground as it lies, and once more if it was another. */
-export async function houses(plot: Plot, laid?: Promise<void>): Promise<Built> {
+ *  hangs on the ground as it was leveled for the streets (`leveled`), and hardly ever on what is done to it after that: so all of them are thought out then, and once more if it was another. */
+export async function houses(plot: Plot, laid?: Promise<void>, leveled?: Promise<void>): Promise<Built> {
   const said = lots(plot);
   // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
   if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
@@ -678,6 +678,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Built> {
   main(said, plot, near);
   const apart = plots(said, plot);
   if (laid) {
+    await leveled;
     const before: number[] = [], after: number[] = [];
     let again: Lot[] = [];
     const built = await up(terraces(apart.map((l) => ({ ...l, rings: [...l.rings] })), plot, before), plot, near, laid.then(() => { again = terraces(apart, plot, after); return after.length === before.length && after.every((v, i) => v === before[i]); }));
