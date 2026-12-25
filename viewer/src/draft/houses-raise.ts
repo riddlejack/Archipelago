@@ -3,6 +3,7 @@
 import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { beside, churchfront, westward } from './houses-church';
 import { arcade, pier, type Span } from './houses-spans';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -44,6 +45,8 @@ export interface House {
   posts?: number;
   /** how many of such houses have windows in little houses of their own on the roof, and whether those are broad ones at the eaves (France) or small ones halfway up (Franconia) */
   dormers?: [number, boolean];
+  /** a church of a country where they built with pointed arches */
+  pointed?: boolean;
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -150,7 +153,7 @@ export function raise(M: Mesh, h: House): boolean {
     return g.floors > 0 && g.first - g.ground > 2.35 && g.first - g.ground < 4.6 ? out_ : 0;
   });
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
-  const terraces = new Set<number>();
+  const terraces = new Set<number>(), west = near ? westward(h, roof?.peak) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
     let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
     const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);
@@ -201,6 +204,7 @@ export function raise(M: Mesh, h: House): boolean {
     let n = e.L > 1.5 ? Math.max(1, Math.round(seenL / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
+    if (i === west) n = beside(e);
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
@@ -271,6 +275,7 @@ export function raise(M: Mesh, h: House): boolean {
     }
     if (!near) continue;
     // ---- what stands out from it
+    if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
