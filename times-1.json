@@ -1,0 +1,2102 @@
+[
+ {
+  "name": "eiffel-tower",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": null,
+  "there": null,
+  "steps": "papers 2.5, card 3.1",
+  "stops": [
+   [
+    875,
+    269
+   ],
+   [
+    1797,
+    317
+   ],
+   [
+    3178,
+    739
+   ],
+   [
+    3917,
+    813
+   ]
+  ],
+  "made": {
+   "whole": 0,
+   "moving": 0,
+   "frames": 0,
+   "uses": 0,
+   "page": 0,
+   "card": 0
+  },
+  "card": {
+   "textures": 0,
+   "buffers": 0,
+   "most": 0,
+   "lost": {
+    "at": 2415,
+    "why": "Device was destroyed.",
+    "undone": [],
+    "of": 0,
+    "last": [],
+    "textures": 0,
+    "buffers": 0,
+    "most": 0
+   },
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 4,
+    "at": 2285,
+    "sure": 11,
+    "ms": 23,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 6,
+    "at": 2311,
+    "sure": 10,
+    "ms": 23,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 2,
+    "at": 2254,
+    "sure": 4,
+    "ms": 29,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 1,
+    "at": 2246,
+    "sure": 0,
+    "ms": 8,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 3,
+    "at": 2283,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 5,
+    "at": 2308,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 7,
+    "at": 2334,
+    "sure": 0,
+    "ms": 3,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 8,
+    "at": 2337,
+    "sure": 0,
+    "ms": 23,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 9,
+    "at": 2360,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 10,
+    "at": 2362,
+    "sure": 0,
+    "ms": 23,
+    "what": ": compute (1)"
+   }
+  ],
+  "failed": "the card was lost",
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "fell": {
+   "reports": [],
+   "system": []
+  }
+ },
+ {
+  "name": "eiffel-tower",
+  "query": "",
+  "what": "open",
+  "engine": "webkit",
+  "opened": null,
+  "there": null,
+  "steps": "papers 1.9, card 1.9",
+  "stops": [
+   [
+    399,
+    1093
+   ],
+   [
+    3197,
+    271
+   ]
+  ],
+  "made": {
+   "whole": 0,
+   "moving": 0,
+   "frames": 0,
+   "uses": 0,
+   "page": 0,
+   "card": 0
+  },
+  "card": {
+   "textures": 0,
+   "buffers": 0,
+   "most": 0,
+   "lost": {
+    "at": 1828,
+    "why": "destroyed",
+    "undone": [],
+    "of": 0,
+    "last": [],
+    "textures": 0,
+    "buffers": 0,
+    "most": 0
+   },
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2,
+    "at": 1699,
+    "sure": 6,
+    "ms": 24,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 10,
+    "at": 1784,
+    "sure": 6,
+    "ms": 18,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 4,
+    "at": 1726,
+    "sure": 3,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 1,
+    "at": 1695,
+    "sure": 0,
+    "ms": 4,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 3,
+    "at": 1724,
+    "sure": 0,
+    "ms": 1,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 5,
+    "at": 1743,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 6,
+    "at": 1745,
+    "sure": 0,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 7,
+    "at": 1762,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 8,
+    "at": 1764,
+    "sure": 0,
+    "ms": 18,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 9,
+    "at": 1782,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 11,
+    "at": 1802,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 12,
+    "at": 1804,
+    "sure": 0,
+    "ms": 18,
+    "what": ": compute (1)"
+   }
+  ],
+  "failed": "the card was lost",
+  "trouble": [],
+  "fell": {
+   "reports": [],
+   "system": [
+    "2026-12-25 11:14:16.149 A  com.apple.WebKit.GPU.Development[1994:264e] (CoreFoundation) Resetting CFPreferences/NSUserDefaults",
+    "2026-12-25 11:14:16.277 Df com.apple.WebKit.GPU.Development[1994:264e] [com.apple.xpc:connection] [0xc00e8c280] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:14:16.277 Df com.apple.WebKit.GPU.Development[1994:264e] [com.apple.xpc:connection] [0xc00e8c280] invalidated after a failed init",
+    "2026-12-25 11:14:16.279 E  com.apple.WebKit.GPU.Development[1994:264e] [com.apple.TCC:access] send_message_with_reply_sync(): XPC_ERROR_CONNECTION_INVALID for message 0xc010600c0",
+    "2026-12-25 11:14:16.351 F  com.apple.WebKit.GPU.Development[1994:264e] [com.apple.CarbonCore:sharedcache] checkinWithServer Failed bootstrap_lookup2 for name of coreservicesd, kern_return_t=#1100/0x44c Permission denied name=com.apple.CoreServices.coreservicesd",
+    "2026-12-25 11:14:16.429 Df com.apple.WebKit.GPU.Development[1994:264e] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOChatFlavor, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:14:16.429 Df com.apple.WebKit.GPU.Development[1994:264e] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOIsAutoChatFlavorEnabled, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:14:16.430 Df com.apple.WebKit.GPU.Development[1994:264e] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> AVAUVoiceIOGetSupportedChatFlavorsForBundleID: Default supported chat flavors: <private>->unknown get supported chat flavors: <private>",
+    "2026-12-25 11:14:16.703 E  com.apple.WebKit.GPU.Development[1994:2672] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)",
+    "2026-12-25 11:14:16.847 Df com.apple.WebKit.GPU.Development[1994:2654] [com.apple.xpc:connection] [0xc00e8cc80] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:14:16.847 Df com.apple.WebKit.GPU.Development[1994:2654] [com.apple.xpc:connection] [0xc00e8cc80] invalidated after a failed init",
+    "2026-12-25 11:14:17.542 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface f, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.749 E  com.apple.WebKit.GPU.Development[1994:26a3] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface f, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.759 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1a, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.841 E  com.apple.WebKit.GPU.Development[1994:26a3] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:14:17.871 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1b, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.874 E  com.apple.WebKit.GPU.Development[1994:26a4] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1a, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.930 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1c, task id token: 15143, error: 8",
+    "2026-12-25 11:14:17.987 E  com.apple.WebKit.GPU.Development[1994:26a3] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:14:18.106 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1d, task id token: 15143, error: 8",
+    "2026-12-25 11:14:18.673 E  com.apple.WebKit.GPU.Development[1994:2670] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 20, task id token: 15143, error: 8",
+    "2026-12-25 11:14:19.344 E  com.apple.WebKit.GPU.Development[1994:26a4] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 20, task id token: 15143, error: 8",
+    "2026-12-25 11:14:19.915 E  com.apple.WebKit.GPU.Development[1994:2718] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:14:20.183 E  com.apple.WebKit.GPU.Development[1994:2718] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:14:20.692 E  com.apple.WebKit.GPU.Development[1994:26a3] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1b, task id token: 15143, error: 8"
+   ]
+  }
+ },
+ {
+  "name": "eiffel-tower",
+  "query": "&less=off",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 31.8,
+  "there": 89.6,
+  "steps": "papers 0.9, card 1.3, ground 4.3, water 4.5, houses 5.5, plants 10.7, rocks 11.0, life 11.2, streets 17.1, trimmings 17.1, things 17.1, sky 18.7, ready 18.7, whole 85.3",
+  "stops": [
+   [
+    1362,
+    860
+   ],
+   [
+    3469,
+    320
+   ],
+   [
+    4803,
+    1046,
+    "writeTexture 25 537",
+    "createBuffer 172 12"
+   ],
+   [
+    6182,
+    973
+   ],
+   [
+    8868,
+    323
+   ],
+   [
+    9191,
+    309
+   ],
+   [
+    9499,
+    1308
+   ],
+   [
+    10816,
+    278
+   ],
+   [
+    11198,
+    460
+   ],
+   [
+    12124,
+    328
+   ],
+   [
+    12947,
+    311
+   ],
+   [
+    18574,
+    2649,
+    "writeTexture 31 147",
+    "createBuffer 169 69"
+   ],
+   [
+    21223,
+    9546,
+    "writeTexture 56 6269",
+    "submit 319 84"
+   ],
+   [
+    30769,
+    2424,
+    "writeTexture 10 338",
+    "submit 179 251"
+   ],
+   [
+    33192,
+    4717,
+    "writeTexture 1 288",
+    "createPipelineLayout 5 127"
+   ],
+   [
+    37909,
+    11321,
+    "writeTexture 19 900",
+    "submit 366 116"
+   ],
+   [
+    49231,
+    2140,
+    "writeTexture 3 136"
+   ],
+   [
+    51370,
+    5303,
+    "writeTexture 78 2968",
+    "createShaderModule 8 385"
+   ],
+   [
+    56673,
+    2571,
+    "writeTexture 12 924"
+   ],
+   [
+    59244,
+    2175,
+    "submit 184 130",
+    "copyExternalImageToTexture 1 107"
+   ],
+   [
+    61419,
+    2522,
+    "submit 102 598",
+    "copyExternalImageToTexture 1 544"
+   ],
+   [
+    63941,
+    311,
+    "copyExternalImageToTexture 1 131",
+    "writeTexture 1 64"
+   ],
+   [
+    64252,
+    504,
+    "copyExternalImageToTexture 1 501"
+   ],
+   [
+    64937,
+    395,
+    "writeTexture 3 224",
+    "submit 5 91"
+   ],
+   [
+    67281,
+    591,
+    "createBindGroup 421 19"
+   ],
+   [
+    73070,
+    267
+   ],
+   [
+    82851,
+    252,
+    "writeTexture 9 38"
+   ],
+   [
+    85178,
+    594
+   ],
+   [
+    87295,
+    1468
+   ],
+   [
+    88762,
+    270
+   ],
+   [
+    89462,
+    375
+   ],
+   [
+    89978,
+    639,
+    "submit 48 49"
+   ],
+   [
+    90617,
+    1101
+   ],
+   [
+    91718,
+    740
+   ],
+   [
+    92458,
+    1129
+   ],
+   [
+    93754,
+    598,
+    "submit 70 94"
+   ],
+   [
+    94548,
+    369
+   ],
+   [
+    94917,
+    813,
+    "writeTexture 4 101",
+    "submit 100 74"
+   ],
+   [
+    96293,
+    666,
+    "writeTexture 19 169",
+    "submit 85 50"
+   ],
+   [
+    97280,
+    1507,
+    "createBindGroup 252 98",
+    "copyExternalImageToTexture 2 66"
+   ],
+   [
+    98787,
+    567
+   ],
+   [
+    99823,
+    1723,
+    "submit 48 46"
+   ],
+   [
+    101886,
+    316
+   ],
+   [
+    102789,
+    416,
+    "submit 95 71"
+   ],
+   [
+    103205,
+    256
+   ],
+   [
+    104729,
+    572
+   ],
+   [
+    105992,
+    476
+   ],
+   [
+    107501,
+    451,
+    "submit 46 14"
+   ]
+  ],
+  "made": {
+   "whole": 93,
+   "moving": 39,
+   "frames": 25,
+   "uses": 18,
+   "page": 1183.9000000000233,
+   "card": 12305.200000000012
+  },
+  "card": {
+   "textures": 1034,
+   "buffers": 264,
+   "most": 1657,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 204,
+    "at": 18974,
+    "sure": 6735,
+    "ms": 9539,
+    "what": "renderContext_8:   2048x2048 rg16float (1)"
+   },
+   {
+    "n": 2595,
+    "at": 70368,
+    "sure": 2134,
+    "ms": 2146,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 4866,
+    "at": 103324,
+    "sure": 1904,
+    "ms": 2355,
+    "what": "smaller copies of a layer: draw  640x80 r8unorm (27)"
+   },
+   {
+    "n": 2704,
+    "at": 75070,
+    "sure": 1390,
+    "ms": 1408,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4845,
+    "at": 103204,
+    "sure": 1269,
+    "ms": 1839,
+    "what": "renderContext_11:  output 720x405 rgba16float, texture to texture 720x405 rgba16float, texture to texture 720x405 depth32float (4)"
+   },
+   {
+    "n": 2746,
+    "at": 76984,
+    "sure": 1193,
+    "ms": 1207,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2984,
+    "at": 81628,
+    "sure": 1180,
+    "ms": 1187,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 4932,
+    "at": 107805,
+    "sure": 1152,
+    "ms": 1238,
+    "what": "renderContext_11:  output 720x405 rgba16float, texture to texture 720x405 rgba16float, texture to texture 720x405 depth32float (4)"
+   },
+   {
+    "n": 2335,
+    "at": 67462,
+    "sure": 1151,
+    "ms": 1190,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 126,
+    "at": 17404,
+    "sure": 983,
+    "ms": 993,
+    "what": "renderContext_0:   256x256 rgba8unorm (1)"
+   },
+   {
+    "n": 3286,
+    "at": 85650,
+    "sure": 783,
+    "ms": 885,
+    "what": "renderContext_12:   2048x2048 r8unorm (1)"
+   },
+   {
+    "n": 2950,
+    "at": 80755,
+    "sure": 747,
+    "ms": 756,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2656,
+    "at": 73895,
+    "sure": 690,
+    "ms": 697,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 3,
+    "at": 4975,
+    "sure": 584,
+    "ms": 1386,
+    "what": ": compute (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "eiffel-tower",
+  "query": "&less=off",
+  "what": "open",
+  "engine": "webkit",
+  "opened": 47.8,
+  "there": 162.2,
+  "steps": "papers 0.7, card 1.4, ground 13.8, water 14.6, houses 14.7, plants 22.9, rocks 23.1, life 23.4, streets 30.0, trimmings 30.0, things 30.0, sky 31.3, ready 31.3, whole 158.2",
+  "stops": [
+   [
+    251,
+    396
+   ],
+   [
+    693,
+    871
+   ],
+   [
+    1564,
+    818
+   ],
+   [
+    2382,
+    798
+   ],
+   [
+    8080,
+    441,
+    "writeTexture 25 70"
+   ],
+   [
+    8813,
+    726
+   ],
+   [
+    11156,
+    1037
+   ],
+   [
+    12216,
+    298
+   ],
+   [
+    14741,
+    896
+   ],
+   [
+    15721,
+    360
+   ],
+   [
+    16081,
+    427
+   ],
+   [
+    17908,
+    396
+   ],
+   [
+    18304,
+    955
+   ],
+   [
+    19259,
+    699
+   ],
+   [
+    19958,
+    2756
+   ],
+   [
+    23011,
+    273
+   ],
+   [
+    23371,
+    267
+   ],
+   [
+    23706,
+    262
+   ],
+   [
+    24597,
+    390
+   ],
+   [
+    25057,
+    271
+   ],
+   [
+    31165,
+    26561,
+    "createBindGroup 1039 860",
+    "submit 505 422"
+   ],
+   [
+    57726,
+    4710,
+    "writeTexture 10 77"
+   ],
+   [
+    62436,
+    2828,
+    "writeTexture 1 102"
+   ],
+   [
+    65303,
+    1813,
+    "writeTexture 3 47"
+   ],
+   [
+    67116,
+    7716,
+    "writeTexture 17 249",
+    "writeBuffer 189 71"
+   ],
+   [
+    74832,
+    7027,
+    "writeTexture 24 431",
+    "createBindGroup 472 12"
+   ],
+   [
+    81859,
+    11802,
+    "writeTexture 68 721",
+    "writeBuffer 1141 31"
+   ],
+   [
+    93661,
+    8973,
+    "copyExternalImageToTexture 2 554",
+    "writeTexture 2 18"
+   ],
+   [
+    102634,
+    712,
+    "createBuffer 110 78",
+    "writeTexture 1 51"
+   ],
+   [
+    103346,
+    2418,
+    "createBuffer 441 79",
+    "writeTexture 1 29"
+   ],
+   [
+    105764,
+    3077,
+    "copyExternalImageToTexture 2 256"
+   ],
+   [
+    108841,
+    3844,
+    "writeTexture 3 87"
+   ],
+   [
+    112685,
+    5216,
+    "copyExternalImageToTexture 2 201",
+    "writeTexture 2 56"
+   ],
+   [
+    117901,
+    4612,
+    "createBuffer 280 929",
+    "createShaderModule 6 189"
+   ],
+   [
+    122524,
+    3196,
+    "writeTexture 3 32"
+   ],
+   [
+    125720,
+    3390
+   ],
+   [
+    129110,
+    3112
+   ],
+   [
+    132222,
+    2234
+   ],
+   [
+    134456,
+    461
+   ],
+   [
+    134965,
+    928
+   ],
+   [
+    136922,
+    265
+   ],
+   [
+    140949,
+    403
+   ],
+   [
+    142321,
+    262
+   ],
+   [
+    142583,
+    301
+   ],
+   [
+    143184,
+    2325
+   ],
+   [
+    147181,
+    398
+   ],
+   [
+    149395,
+    358
+   ],
+   [
+    151297,
+    1874
+   ],
+   [
+    153655,
+    3219,
+    "getMappedRange 2 1955",
+    "writeTexture 9 21"
+   ],
+   [
+    156893,
+    1593
+   ],
+   [
+    158542,
+    252
+   ],
+   [
+    158842,
+    389
+   ],
+   [
+    159459,
+    269
+   ],
+   [
+    159728,
+    282
+   ],
+   [
+    160010,
+    1256
+   ],
+   [
+    161637,
+    277
+   ],
+   [
+    161914,
+    322
+   ],
+   [
+    162447,
+    2880
+   ],
+   [
+    165327,
+    2308,
+    "finish 24 46"
+   ],
+   [
+    167665,
+    1752
+   ],
+   [
+    169417,
+    1195
+   ],
+   [
+    170612,
+    1664,
+    "writeTexture 2 105",
+    "submit 48 104"
+   ],
+   [
+    172276,
+    326
+   ],
+   [
+    172602,
+    2041
+   ],
+   [
+    174643,
+    499
+   ],
+   [
+    175142,
+    2261
+   ],
+   [
+    177403,
+    1755
+   ],
+   [
+    179158,
+    4007,
+    "writeTexture 4 16"
+   ],
+   [
+    183165,
+    2511,
+    "copyExternalImageToTexture 1 14"
+   ]
+  ],
+  "made": {
+   "whole": 93,
+   "moving": 18,
+   "frames": 40,
+   "uses": 16,
+   "page": 1921,
+   "card": 17012
+  },
+  "card": {
+   "textures": 996,
+   "buffers": 259,
+   "most": 1440,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 3919,
+    "at": 135109,
+    "sure": 1745,
+    "ms": 1766,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 4102,
+    "at": 145030,
+    "sure": 1649,
+    "ms": 1664,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 1,
+    "at": 8107,
+    "sure": 1634,
+    "ms": 1657,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 4163,
+    "at": 149587,
+    "sure": 1318,
+    "ms": 1335,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 4129,
+    "at": 147307,
+    "sure": 1042,
+    "ms": 1062,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 7,
+    "at": 8224,
+    "sure": 1016,
+    "ms": 1069,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 105,
+    "at": 8452,
+    "sure": 983,
+    "ms": 996,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 4068,
+    "at": 140991,
+    "sure": 969,
+    "ms": 1230,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 126,
+    "at": 30377,
+    "sure": 612,
+    "ms": 634,
+    "what": "renderContext_0:   256x256 rgba8unorm (1)"
+   },
+   {
+    "n": 4148,
+    "at": 148696,
+    "sure": 547,
+    "ms": 566,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3980,
+    "at": 138496,
+    "sure": 533,
+    "ms": 553,
+    "what": "renderContext_5:   1081x667 rgba16float (1)"
+   },
+   {
+    "n": 3948,
+    "at": 137003,
+    "sure": 527,
+    "ms": 549,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3967,
+    "at": 137805,
+    "sure": 516,
+    "ms": 527,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4007,
+    "at": 139169,
+    "sure": 512,
+    "ms": 523,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   }
+  ],
+  "trouble": []
+ },
+ {
+  "name": "eiffel-tower",
+  "query": "&again=1",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 30.7,
+  "there": 70.5,
+  "steps": "papers 1.0, card 1.3, ground 6.3, water 6.7, houses 9.1, plants 14.4, rocks 14.5, life 14.8, streets 20.0, trimmings 20.0, things 20.1, sky 21.0, ready 21.0, whole 64.7",
+  "stops": [
+   [
+    888,
+    354
+   ],
+   [
+    1262,
+    373
+   ],
+   [
+    1816,
+    1084
+   ],
+   [
+    2900,
+    824
+   ],
+   [
+    5344,
+    653
+   ],
+   [
+    6912,
+    798
+   ],
+   [
+    8471,
+    1052,
+    "writeTexture 25 204"
+   ],
+   [
+    9905,
+    519
+   ],
+   [
+    10465,
+    303
+   ],
+   [
+    12097,
+    719
+   ],
+   [
+    13010,
+    1431
+   ],
+   [
+    14738,
+    267
+   ],
+   [
+    15349,
+    275
+   ],
+   [
+    15624,
+    650
+   ],
+   [
+    16796,
+    275
+   ],
+   [
+    17124,
+    411
+   ],
+   [
+    20916,
+    2555,
+    "writeTexture 31 129",
+    "submit 183 35"
+   ],
+   [
+    23471,
+    1567,
+    "writeTexture 29 281",
+    "submit 118 37"
+   ],
+   [
+    25037,
+    4907,
+    "writeTexture 31 796",
+    "submit 295 345"
+   ],
+   [
+    29944,
+    1171,
+    "submit 88 82",
+    "writeTexture 9 70"
+   ],
+   [
+    31114,
+    1367,
+    "submit 91 77",
+    "writeTexture 1 58"
+   ],
+   [
+    32482,
+    1735,
+    "writeTexture 9 369",
+    "submit 183 20"
+   ],
+   [
+    34217,
+    3644,
+    "writeTexture 22 418",
+    "submit 374 269"
+   ],
+   [
+    37861,
+    413,
+    "writeTexture 11 91"
+   ],
+   [
+    38273,
+    2475,
+    "writeTexture 62 2346",
+    "submit 66 60"
+   ],
+   [
+    40748,
+    569,
+    "copyExternalImageToTexture 1 191",
+    "writeTexture 8 106"
+   ],
+   [
+    41317,
+    616,
+    "copyExternalImageToTexture 1 610"
+   ],
+   [
+    41988,
+    1507,
+    "copyExternalImageToTexture 3 581",
+    "submit 13 301"
+   ],
+   [
+    43764,
+    395,
+    "copyExternalImageToTexture 2 156",
+    "writeTexture 1 14"
+   ],
+   [
+    45832,
+    692,
+    "createBindGroup 346 57",
+    "writeBuffer 96 13"
+   ],
+   [
+    64566,
+    291
+   ],
+   [
+    67532,
+    267
+   ],
+   [
+    68211,
+    398
+   ],
+   [
+    68609,
+    282
+   ],
+   [
+    68890,
+    256
+   ],
+   [
+    69147,
+    384,
+    "submit 45 17"
+   ],
+   [
+    69531,
+    900,
+    "submit 92 17"
+   ],
+   [
+    70430,
+    353
+   ],
+   [
+    70998,
+    289
+   ],
+   [
+    71287,
+    312
+   ],
+   [
+    72746,
+    325,
+    "writeTexture 2 71"
+   ],
+   [
+    73569,
+    405,
+    "submit 98 19"
+   ],
+   [
+    74352,
+    884,
+    "writeTexture 17 127",
+    "submit 66 20"
+   ],
+   [
+    75236,
+    1569,
+    "submit 91 61",
+    "copyExternalImageToTexture 2 32"
+   ],
+   [
+    80187,
+    495
+   ],
+   [
+    80682,
+    464
+   ]
+  ],
+  "made": {
+   "whole": 93,
+   "moving": 41,
+   "frames": 18,
+   "uses": 22,
+   "page": 1379.4000000002561,
+   "card": 13214.299999999697
+  },
+  "card": {
+   "textures": 653,
+   "buffers": 265,
+   "most": 1510,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 4961,
+    "at": 81022,
+    "sure": 2210,
+    "ms": 2267,
+    "what": "renderContext_11:  output 720x405 rgba16float, texture to texture 720x405 rgba16float, texture to texture 720x405 depth32float (4)"
+   },
+   {
+    "n": 4854,
+    "at": 77405,
+    "sure": 1978,
+    "ms": 2473,
+    "what": "smaller copies of a layer: draw  640x80 r8unorm (27)"
+   },
+   {
+    "n": 2051,
+    "at": 50974,
+    "sure": 1940,
+    "ms": 1950,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 821,
+    "at": 32331,
+    "sure": 1735,
+    "ms": 4056,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2144,
+    "at": 55875,
+    "sure": 1229,
+    "ms": 1238,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2411,
+    "at": 61028,
+    "sure": 1222,
+    "ms": 1231,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2192,
+    "at": 57855,
+    "sure": 798,
+    "ms": 810,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2131,
+    "at": 55058,
+    "sure": 776,
+    "ms": 782,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1950,
+    "at": 48228,
+    "sure": 748,
+    "ms": 752,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1703,
+    "at": 47153,
+    "sure": 734,
+    "ms": 746,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2112,
+    "at": 54310,
+    "sure": 698,
+    "ms": 706,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2173,
+    "at": 57161,
+    "sure": 643,
+    "ms": 658,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2070,
+    "at": 52959,
+    "sure": 593,
+    "ms": 606,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2083,
+    "at": 53612,
+    "sure": 593,
+    "ms": 610,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "eiffel-tower",
+  "query": "&again=1",
+  "what": "open",
+  "engine": "webkit",
+  "opened": null,
+  "there": null,
+  "steps": "papers 1.8, card 1.9",
+  "stops": [
+   [
+    337,
+    1179
+   ],
+   [
+    2238,
+    456
+   ]
+  ],
+  "made": {
+   "whole": 0,
+   "moving": 0,
+   "frames": 0,
+   "uses": 0,
+   "page": 0,
+   "card": 0
+  },
+  "card": {
+   "textures": 0,
+   "buffers": 0,
+   "most": 0,
+   "lost": {
+    "at": 1795,
+    "why": "destroyed",
+    "undone": [],
+    "of": 0,
+    "last": [],
+    "textures": 0,
+    "buffers": 0,
+    "most": 0
+   },
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 12,
+    "at": 1764,
+    "sure": 3,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 6,
+    "at": 1706,
+    "sure": 1,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 1,
+    "at": 1653,
+    "sure": 0,
+    "ms": 5,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 2,
+    "at": 1659,
+    "sure": 0,
+    "ms": 22,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 3,
+    "at": 1681,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 4,
+    "at": 1683,
+    "sure": 0,
+    "ms": 19,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 5,
+    "at": 1702,
+    "sure": 0,
+    "ms": 3,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 7,
+    "at": 1723,
+    "sure": 0,
+    "ms": 1,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 8,
+    "at": 1725,
+    "sure": 0,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 9,
+    "at": 1742,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 10,
+    "at": 1744,
+    "sure": 0,
+    "ms": 18,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 11,
+    "at": 1762,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   }
+  ],
+  "failed": "the card was lost",
+  "trouble": [],
+  "fell": {
+   "reports": [],
+   "system": [
+    "2026-12-25 11:21:25.503 A  com.apple.WebKit.GPU.Development[11143:8a5b] (CoreFoundation) Resetting CFPreferences/NSUserDefaults",
+    "2026-12-25 11:21:25.627 Df com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.xpc:connection] [0xc6e4a8280] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:21:25.627 Df com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.xpc:connection] [0xc6e4a8280] invalidated after a failed init",
+    "2026-12-25 11:21:25.629 E  com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.TCC:access] send_message_with_reply_sync(): XPC_ERROR_CONNECTION_INVALID for message 0xc6f090060",
+    "2026-12-25 11:21:25.675 F  com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.CarbonCore:sharedcache] checkinWithServer Failed bootstrap_lookup2 for name of coreservicesd, kern_return_t=#1100/0x44c Permission denied name=com.apple.CoreServices.coreservicesd",
+    "2026-12-25 11:21:25.722 Df com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOChatFlavor, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:21:25.722 Df com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOIsAutoChatFlavorEnabled, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:21:25.722 Df com.apple.WebKit.GPU.Development[11143:8a5b] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> AVAUVoiceIOGetSupportedChatFlavorsForBundleID: Default supported chat flavors: <private>->unknown get supported chat flavors: <private>",
+    "2026-12-25 11:21:26.059 Df com.apple.WebKit.GPU.Development[11143:8a71] [com.apple.xpc:connection] [0xc6e4a8a00] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:21:26.059 Df com.apple.WebKit.GPU.Development[11143:8a71] [com.apple.xpc:connection] [0xc6e4a8a00] invalidated after a failed init",
+    "2026-12-25 11:21:26.789 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 18, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.328 E  com.apple.WebKit.GPU.Development[11143:8b3d] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 18, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.386 E  com.apple.WebKit.GPU.Development[11143:8b3e] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 19, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.402 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1a, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.472 E  com.apple.WebKit.GPU.Development[11143:8b3d] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:21:27.529 E  com.apple.WebKit.GPU.Development[11143:8b3d] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:21:27.553 E  com.apple.WebKit.GPU.Development[11143:8b3e] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:21:27.659 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1b, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.762 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1c, task id token: 15131, error: 8",
+    "2026-12-25 11:21:27.980 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1d, task id token: 15131, error: 8",
+    "2026-12-25 11:21:28.133 E  com.apple.WebKit.GPU.Development[11143:8adc] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1e, task id token: 15131, error: 8",
+    "2026-12-25 11:21:28.764 E  com.apple.WebKit.GPU.Development[11143:8b3e] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1e, task id token: 15131, error: 8",
+    "2026-12-25 11:21:28.770 E  com.apple.WebKit.GPU.Development[11143:8b3e] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:21:29.639 E  com.apple.WebKit.GPU.Development[11143:8b3e] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1b, task id token: 15131, error: 8",
+    "2026-12-25 11:21:30.157 E  com.apple.WebKit.GPU.Development[11143:8b49] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 22, task id token: 15131, error: 8"
+   ]
+  }
+ },
+ {
+  "name": "tower-bridge",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 26.9,
+  "there": 75,
+  "steps": "papers 0.9, card 0.9, ground 4.2, water 5.0, houses 6.4, plants 12.0, rocks 12.2, life 12.9, streets 17.4, trimmings 17.5, things 17.5, sky 18.4, ready 18.4, whole 73.0",
+  "stops": [
+   [
+    1144,
+    436
+   ],
+   [
+    1691,
+    284
+   ],
+   [
+    3117,
+    544
+   ],
+   [
+    4197,
+    301
+   ],
+   [
+    4639,
+    315
+   ],
+   [
+    5140,
+    364
+   ],
+   [
+    5828,
+    946,
+    "writeTexture 25 241"
+   ],
+   [
+    7103,
+    673
+   ],
+   [
+    7824,
+    251
+   ],
+   [
+    10884,
+    484
+   ],
+   [
+    11520,
+    512
+   ],
+   [
+    12056,
+    378
+   ],
+   [
+    12502,
+    377
+   ],
+   [
+    12879,
+    575
+   ],
+   [
+    14394,
+    292
+   ],
+   [
+    16373,
+    292
+   ],
+   [
+    18314,
+    6703,
+    "writeTexture 58 1427",
+    "submit 297 350"
+   ],
+   [
+    25017,
+    2872,
+    "writeTexture 37 348",
+    "createShaderModule 10 256"
+   ],
+   [
+    27889,
+    2970,
+    "submit 187 492",
+    "writeTexture 15 149"
+   ],
+   [
+    30859,
+    1341,
+    "writeTexture 12 131"
+   ],
+   [
+    32200,
+    2082,
+    "submit 89 108",
+    "writeTexture 2 27"
+   ],
+   [
+    34281,
+    1360,
+    "writeTexture 3 148",
+    "submit 172 23"
+   ],
+   [
+    35642,
+    1559,
+    "writeTexture 12 171",
+    "submit 98 23"
+   ],
+   [
+    37201,
+    557,
+    "writeTexture 12 144",
+    "submit 98 44"
+   ],
+   [
+    37757,
+    4388,
+    "writeTexture 64 2048",
+    "submit 326 81"
+   ],
+   [
+    42389,
+    281,
+    "copyExternalImageToTexture 1 276"
+   ],
+   [
+    42706,
+    1014,
+    "writeTexture 1 1008"
+   ],
+   [
+    46116,
+    1088,
+    "submit 88 28",
+    "createBindGroup 620 14"
+   ],
+   [
+    70211,
+    1378,
+    "createBindGroup 20 41"
+   ],
+   [
+    71588,
+    569
+   ],
+   [
+    72856,
+    261,
+    "submit 101 12"
+   ],
+   [
+    76014,
+    370
+   ],
+   [
+    76979,
+    402
+   ],
+   [
+    78007,
+    753
+   ],
+   [
+    78760,
+    291
+   ],
+   [
+    79855,
+    665,
+    "submit 50 30"
+   ],
+   [
+    80519,
+    547,
+    "submit 52 44"
+   ],
+   [
+    81556,
+    371,
+    "writeTexture 4 84"
+   ],
+   [
+    81928,
+    421
+   ],
+   [
+    82348,
+    260
+   ],
+   [
+    83430,
+    1232,
+    "writeTexture 18 275",
+    "submit 95 57"
+   ],
+   [
+    84662,
+    979,
+    "submit 48 238"
+   ],
+   [
+    85753,
+    812,
+    "writeTexture 13 57",
+    "copyExternalImageToTexture 2 32"
+   ],
+   [
+    86565,
+    448
+   ],
+   [
+    87324,
+    319,
+    "submit 24 15"
+   ],
+   [
+    88264,
+    368
+   ],
+   [
+    91757,
+    315
+   ]
+  ],
+  "made": {
+   "whole": 92,
+   "moving": 43,
+   "frames": 19,
+   "uses": 20,
+   "page": 1798.2999999998137,
+   "card": 18845.500000000233
+  },
+  "card": {
+   "textures": 619,
+   "buffers": 379,
+   "most": 1495,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2169,
+    "at": 60939,
+    "sure": 3152,
+    "ms": 3177,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2050,
+    "at": 52048,
+    "sure": 2275,
+    "ms": 2281,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2069,
+    "at": 54379,
+    "sure": 1774,
+    "ms": 1785,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4571,
+    "at": 88377,
+    "sure": 1724,
+    "ms": 1906,
+    "what": "smaller copies of a layer: draw  640x80 r8unorm (90)"
+   },
+   {
+    "n": 2133,
+    "at": 59059,
+    "sure": 1679,
+    "ms": 1684,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2362,
+    "at": 67356,
+    "sure": 1617,
+    "ms": 1633,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 2001,
+    "at": 49447,
+    "sure": 1520,
+    "ms": 1528,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 534,
+    "at": 27494,
+    "sure": 1426,
+    "ms": 2966,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 947,
+    "at": 34235,
+    "sure": 1343,
+    "ms": 2902,
+    "what": "renderContext_12:   4096x2048 r8unorm (1)"
+   },
+   {
+    "n": 2099,
+    "at": 57232,
+    "sure": 1127,
+    "ms": 1143,
+    "what": "renderContext_5:   788x486 rgba16float (1)"
+   },
+   {
+    "n": 4537,
+    "at": 88084,
+    "sure": 1118,
+    "ms": 1339,
+    "what": "renderContext_5:   728x243 rgba16float (1)"
+   },
+   {
+    "n": 4676,
+    "at": 91872,
+    "sure": 1035,
+    "ms": 1177,
+    "what": "renderContext_5:   728x243 rgba16float (1)"
+   },
+   {
+    "n": 2086,
+    "at": 56200,
+    "sure": 959,
+    "ms": 965,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3,
+    "at": 5937,
+    "sure": 920,
+    "ms": 1021,
+    "what": ": texture to texture 2560x2048 rgba8unorm (12)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "tower-bridge",
+  "query": "",
+  "what": "open",
+  "engine": "webkit",
+  "opened": null,
+  "there": null,
+  "steps": "papers 1.4, card 1.4",
+  "stops": [
+   [
+    198,
+    806
+   ]
+  ],
+  "made": {
+   "whole": 0,
+   "moving": 0,
+   "frames": 0,
+   "uses": 0,
+   "page": 0,
+   "card": 0
+  },
+  "card": {
+   "textures": 0,
+   "buffers": 0,
+   "most": 0,
+   "lost": {
+    "at": 1357,
+    "why": "destroyed",
+    "undone": [],
+    "of": 0,
+    "last": [],
+    "textures": 0,
+    "buffers": 0,
+    "most": 0
+   },
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2,
+    "at": 1232,
+    "sure": 11,
+    "ms": 22,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 8,
+    "at": 1297,
+    "sure": 3,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 12,
+    "at": 1335,
+    "sure": 1,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 1,
+    "at": 1227,
+    "sure": 0,
+    "ms": 5,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 3,
+    "at": 1255,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 4,
+    "at": 1257,
+    "sure": 0,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 5,
+    "at": 1274,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 6,
+    "at": 1276,
+    "sure": 0,
+    "ms": 18,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 7,
+    "at": 1294,
+    "sure": 0,
+    "ms": 3,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 9,
+    "at": 1314,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 10,
+    "at": 1316,
+    "sure": 0,
+    "ms": 17,
+    "what": ": compute (1)"
+   },
+   {
+    "n": 11,
+    "at": 1333,
+    "sure": 0,
+    "ms": 2,
+    "what": ": compute (1)"
+   }
+  ],
+  "failed": "the card was lost",
+  "trouble": [],
+  "fell": {
+   "reports": [],
+   "system": [
+    "2026-12-25 11:23:21.433 A  com.apple.WebKit.GPU.Development[14087:a7ed] (CoreFoundation) Resetting CFPreferences/NSUserDefaults",
+    "2026-12-25 11:23:21.516 Df com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.xpc:connection] [0x74a4a0280] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:23:21.516 Df com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.xpc:connection] [0x74a4a0280] invalidated after a failed init",
+    "2026-12-25 11:23:21.518 E  com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.TCC:access] send_message_with_reply_sync(): XPC_ERROR_CONNECTION_INVALID for message 0x74b0b8060",
+    "2026-12-25 11:23:21.581 F  com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.CarbonCore:sharedcache] checkinWithServer Failed bootstrap_lookup2 for name of coreservicesd, kern_return_t=#1100/0x44c Permission denied name=com.apple.CoreServices.coreservicesd",
+    "2026-12-25 11:23:21.611 Df com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOChatFlavor, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:23:21.611 Df com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> vpio_preferenceChangedListener: new value ((null)) for key AUVoiceIOClients/unknown/AUVoiceIOIsAutoChatFlavorEnabled, translatedBundleID unknown, bundleIDs {(",
+    "2026-12-25 11:23:21.611 Df com.apple.WebKit.GPU.Development[14087:a7ed] [com.apple.cameracapture:] <<<< AVAUVoiceIOChatFlavor >>>> AVAUVoiceIOGetSupportedChatFlavorsForBundleID: Default supported chat flavors: <private>->unknown get supported chat flavors: <private>",
+    "2026-12-25 11:23:21.824 Df com.apple.WebKit.GPU.Development[14087:a7ee] [com.apple.xpc:connection] [0x74a4a0a00] failed to do a bootstrap look-up: xpc_error=[159: Unknown error: 159]",
+    "2026-12-25 11:23:21.824 Df com.apple.WebKit.GPU.Development[14087:a7ee] [com.apple.xpc:connection] [0x74a4a0a00] invalidated after a failed init",
+    "2026-12-25 11:23:22.597 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 18, task id token: 15131, error: 8",
+    "2026-12-25 11:23:22.711 E  com.apple.WebKit.GPU.Development[14087:a818] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:23:22.901 E  com.apple.WebKit.GPU.Development[14087:a819] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:23:23.030 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1b, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.092 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1c, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.164 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1d, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.210 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1e, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.337 E  com.apple.WebKit.GPU.Development[14087:a803] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1f, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.892 E  com.apple.WebKit.GPU.Development[14087:a81f] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 1f, task id token: 15131, error: 8",
+    "2026-12-25 11:23:23.904 E  com.apple.WebKit.GPU.Development[14087:a81f] [com.apple.WebKit:VirtualMemory] SharedMemoryHandle::setOwnershipOfMemory: Failed ownership of shared memory. Error: (os/kern) no access (8)",
+    "2026-12-25 11:23:24.682 E  com.apple.WebKit.GPU.Development[14087:a81f] [com.apple.WebKit:Process] IPC::Signal::signal Could not send mach message, error 10000003",
+    "2026-12-25 11:23:24.952 E  com.apple.WebKit.GPU.Development[14087:a81f] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 18, task id token: 15131, error: 8",
+    "2026-12-25 11:23:26.222 E  com.apple.WebKit.GPU.Development[14087:a818] [com.apple.WebKit:IOSurface] IOSurface::setOwnershipIdentity: Failed to claim ownership of IOSurface 2a, task id token: 15131, error: 8"
+   ]
+  }
+ }
+]
