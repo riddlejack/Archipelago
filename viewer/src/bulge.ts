@@ -30,7 +30,10 @@ const fract = (x: number) => x - Math.floor(x);
  *  between two names is looked for under both: else the two sides of a seam part. */
 export function namer(): { of(x: number, y: number, z: number): number; count(): number } {
   // centimetres along x and z in twenty bits each, and thirteen of height: two corners eighty metres apart on one plumb line are never both on a rim
-  const names = new Map<number, number>(), name = (i: number, j: number, k: number) => ((i + 524288) * 1048576 + k + 524288) * 8192 + (j & 8191);
+  let size = 1 << 16, keys = new Float64Array(size), ids = new Int32Array(size).fill(-1), count = 0; // (a Map of a cliff's half million numbers took a second)
+  const slot = (key: number): number => { let o = (Math.imul(key % 4294967296, 2654435761) ^ Math.imul(key / 4294967296, 1597334677)) >>> 8 & (size - 1); while (ids[o] >= 0 && keys[o] !== key) o = (o + 1) & (size - 1); return o; };
+  const grow = () => { const k = keys, v = ids; size *= 4; keys = new Float64Array(size); ids = new Int32Array(size).fill(-1); for (let i = 0; i < v.length; i++) if (v[i] >= 0) { const o = slot(k[i]); keys[o] = k[i]; ids[o] = v[i]; } };
+  const name = (i: number, j: number, k: number) => ((i + 524288) * 1048576 + k + 524288) * 8192 + (j & 8191);
   const near = (r: number) => { const d = r - Math.round(r); return Math.abs(d) > 0.4 ? Math.sign(d) : 0; };
   return {
     of(x, y, z) {
@@ -38,13 +41,15 @@ export function namer(): { of(x: number, y: number, z: number): number; count():
       const i = Math.round(x), j = Math.round(y), k = Math.round(z), a = near(x), b = near(y), c = near(z);
       for (let n = 0; n < 8; n++) {
         if ((n & 1 && !a) || (n & 2 && !b) || (n & 4 && !c)) continue;
-        const got = names.get(name(n & 1 ? i + a : i, n & 2 ? j + b : j, n & 4 ? k + c : k));
-        if (got !== undefined) return got;
+        const got = ids[slot(name(n & 1 ? i + a : i, n & 2 ? j + b : j, n & 4 ? k + c : k))];
+        if (got >= 0) return got;
       }
-      names.set(name(i, j, k), names.size);
-      return names.size - 1;
+      if (count * 2 > size) grow();
+      const key = name(i, j, k), o = slot(key);
+      keys[o] = key; ids[o] = count;
+      return count++;
     },
-    count: () => names.size,
+    count: () => count,
   };
 }
 
@@ -136,6 +141,28 @@ export interface BulgeAsk {
   falls: ArrayBuffer | null;
   /** the middle of narrow clefts, x and z in turn (see `room`) */
   tight?: readonly number[];
+  /** what `standing` said of each tile, if it was asked beforehand */
+  stand?: Float64Array[];
+}
+
+/** How finely the squares are read for a mesh with corners so far apart, and how far that is. */
+function spacing(P: Float32Array, I: Uint32Array, b: Broad): { long: number; level: number } {
+  let long = 0;
+  const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
+  for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
+  return { long, level: Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))) };
+}
+/** How upright a wall has to be to stand out. */
+const upright = (ny: number): number => smooth(0.74, 0.44, ny);
+
+/** How high the rock's great step stands at every corner of some tiles, which is most of the work of `bulge` and can be shared out: no corner asks what is beside it. */
+export function standing({ tiles, broad, noise }: { tiles: Pick<CliffTile, 'xyz' | 'gk' | 'idx'>[]; broad: Broad; noise: BulgeAsk['noise'] }): Float64Array[] {
+  const high = stands(broad, greys(noise.data, noise.side));
+  return tiles.map(({ xyz: P, gk, idx }) => {
+    const n = P.length / 3, G = gk!, { level } = spacing(P, idx, broad), out = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const ny = G[k * 4 + 1] / 127; if (upright(ny) > 0) out[k] = high(P[k * 3], P[k * 3 + 1], P[k * 3 + 2], G[k * 4] / 127, ny, G[k * 4 + 2] / 127, level); }
+    return out;
+  });
 }
 
 /** Where the skin of a coarse wall ends it goes under: the ground beside it is drawn in steps as wide, and a corner of the one may stand clear of the other. */
@@ -197,9 +224,9 @@ export function room(falls: Float32Array | null, tight: readonly number[] = [], 
 
 /** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and gives the tiles back, each with
  *  how many metres that was in `big`, the way it faces since in `bk`, and how far it is from where the rock ends in `far`, as long as that is near. */
-export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array; far: Float32Array })[] {
+export function bulge({ tiles, broad: b, noise, falls, tight, stand }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array; far: Float32Array })[] {
   const free = room(falls && new Float32Array(falls), tight);
-  const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from([...b.heights, ...b.other]).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
+  const heights = stand ?? standing({ tiles, broad: b, noise }), sorted = Float32Array.from([...b.heights, ...b.other]).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
   const names = namer(), all = tiles.map((g) => {
     const P = g.xyz, I = g.idx, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);
@@ -210,62 +237,61 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
     return { g, P, I, n, who, far: new Float32Array(n).fill(1e9), out: new Float32Array(n) };
   });
   // an edge that only one square has is where the rock ends: there it stays on the ground it stands on
-  const S = names.count(), edges = new Map<number, number>(), shared = new Float32Array(S).fill(1e9);
-  const round = (I: Uint32Array, i: number) => [I[i], I[i + 1], I[i + 2], I[i + 5]];
+  const S = names.count(), seams: number[] = [], shared = new Float32Array(S).fill(1e9);
+  /** the four corners of the square that begins at `i`, by number */
+  const ROUND = [0, 1, 2, 5, 0];
   for (const { I, who } of all) for (let i = 0; i < I.length; i += 6) {
-    const v = round(I, i);
     for (let e = 0; e < 4; e++) {
-      const p = who[v[e]], q = who[v[(e + 1) % 4]];
-      if (p < 0 || q < 0) continue;
-      const k = Math.min(p, q) * S + Math.max(p, q);
-      edges.set(k, (edges.get(k) ?? 0) + 1);
+      const p = who[I[i + ROUND[e]]], q = who[I[i + ROUND[e + 1]]];
+      if (p >= 0 && q >= 0) seams.push(Math.min(p, q) * S + Math.max(p, q));
     }
   }
-  for (const [k, n] of edges) if (n === 1) shared[Math.floor(k / S)] = shared[k % S] = 0;
+  const edges = Float64Array.from(seams).sort();
+  for (let i = 0; i < edges.length; i++) { const k = edges[i]; if (k !== edges[i - 1] && k !== edges[i + 1]) shared[Math.floor(k / S)] = shared[k % S] = 0; }
   const enough = Math.max((b.depth * 0.8) / SLANT, 6); // from here on an edge no longer holds anything back, here or in hew.ts
+  // (a tile that nothing has moved in since it was last gone through is not gone through again: most lie far from every edge)
+  const stirs = new Uint8Array(all.length).fill(1);
   for (let hop = 0; hop < HOPS; hop++) {
-    for (const { P, I, who, far } of all) {
-      for (let k = 0; k < far.length; k++) if (who[k] >= 0) far[k] = Math.min(far[k], shared[who[k]]);
+    for (const [t, { P, I, who, far }] of all.entries()) {
+      let stir = stirs[t];
+      for (let k = 0; k < far.length; k++) if (who[k] >= 0 && shared[who[k]] < far[k]) { far[k] = shared[who[k]]; stir = 1; }
+      if (!stir) continue;
+      stirs[t] = 0;
       for (let i = 0; i < I.length; i += 6) {
-        const v = round(I, i);
         for (let e = 0; e < 4; e++) {
-          const p = v[e], q = v[(e + 1) % 4];
+          const p = I[i + ROUND[e]], q = I[i + ROUND[e + 1]];
           if (far[p] > enough && far[q] > enough) continue;
           const x = P[p * 3] - P[q * 3], y = P[p * 3 + 1] - P[q * 3 + 1], z = P[p * 3 + 2] - P[q * 3 + 2], d = Math.sqrt(x * x + y * y + z * z);
-          far[p] = Math.min(far[p], far[q] + d);
-          far[q] = Math.min(far[q], far[p] + d);
+          if (far[q] + d < far[p]) { const was = far[p]; far[p] = far[q] + d; if (far[p] < was) stirs[t] = 1; }
+          if (far[p] + d < far[q]) { const was = far[q]; far[q] = far[p] + d; if (far[q] < was) stirs[t] = 1; }
         }
       }
       for (let k = 0; k < far.length; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], far[k]);
     }
   }
   shared.fill(1e9);
-  for (const { g, P, I, n, who, far, out } of all) {
-    let long = 0;
-    const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
-    for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
-    const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.gk!, W = g.wk;
+  for (const [t, { g, P, I, n, who, far, out }] of all.entries()) {
+    const { long } = spacing(P, I, b), high = heights[t], G = g.gk!, W = g.wk;
     // near a lip nothing is pushed out, for there it would go up as well: teeth along a brink
     let lip = new Float32Array(n);
     for (let k = 0; k < n; k++) lip[k] = G[k * 4 + 1] / 127;
     const hops = Math.min(8, Math.max(2, Math.round(2.5 / long))), less = hops > 2 ? 0.3 / hops : 0; // two and a half metres of it, however fine the mesh
     for (let hop = 0; hop < hops; hop++) {
       const next = lip.slice();
-      for (let i = 0; i < I.length; i += 6) { const v = round(I, i), top = Math.max(lip[v[0]], lip[v[1]], lip[v[2]], lip[v[3]]) - less; for (const k of v) if (top > next[k]) next[k] = top; }
+      for (let i = 0; i < I.length; i += 6) { const top = Math.max(lip[I[i]], lip[I[i + 1]], lip[I[i + 2]], lip[I[i + 5]]) - less; for (let e = 0; e < 4; e++) { const k = I[i + ROUND[e]]; if (top > next[k]) next[k] = top; } }
       lip = next;
     }
     for (let k = 0; k < n; k++) {
-      const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
+      const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], ny = G[k * 4 + 1] / 127;
       // ledges stay level: things stand on them; and rock that leans back is worn, or looking along it one sees nothing but edges. A photographed face is where it is
-      const much = smooth(0.74, 0.44, ny) * smooth(0.95, 0.65, lip[k]) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT * ease(far[k]), free(x, y, z));
+      const much = upright(ny) * smooth(0.95, 0.65, lip[k]) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT * ease(far[k]), free(x, y, z));
       if (much <= 0 || room <= 0) continue;
-      out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
+      out[k] = Math.min(Math.max(0, high[k] - foot) * b.depth * 0.8 * much, room);
     }
     // Round the edge of a ledge the corners look away from each other: pushed out two metres where they lie a foot apart, they drew it out into a spike over the abyss
     for (let i = 0; i < I.length; i += 6) {
-      const v = round(I, i);
       for (let e = 0; e < 4; e++) {
-        const p = v[e], q = v[(e + 1) % 4], a = Math.max(out[p], out[q]);
+        const p = I[i + ROUND[e]], q = I[i + ROUND[e + 1]], a = Math.max(out[p], out[q]);
         if (a <= 0) continue;
         const turn = Math.hypot(G[p * 4] - G[q * 4], G[p * 4 + 1] - G[q * 4 + 1], G[p * 4 + 2] - G[q * 4 + 2]) / 127, most = (SPREAD * Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2])) / Math.max(turn, 0.02);
         if (out[p] > most) out[p] = most;
@@ -276,17 +302,20 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
   }
   // No corner stands out much further than the next one: where the slots and edges of the great step came through as walls of their own, the finer rock laid on them
   // was bent round corners sharper than it could follow, and stood there as torn flakes
+  stirs.fill(1);
   for (let hop = 0; hop < ROUNDS; hop++) {
-    for (const { P, I, who, out, n } of all) {
-      for (let k = 0; k < n; k++) if (who[k] >= 0) out[k] = shared[who[k]];
+    for (const [t, { P, I, who, out, n }] of all.entries()) {
+      let stir = stirs[t];
+      for (let k = 0; k < n; k++) if (who[k] >= 0 && out[k] !== shared[who[k]]) { out[k] = shared[who[k]]; stir = 1; }
+      if (!stir) continue;
+      stirs[t] = 0;
       for (let i = 0; i < I.length; i += 6) {
-        const v = round(I, i);
         for (let e = 0; e < 4; e++) {
-          const p = v[e], q = v[(e + 1) % 4];
+          const p = I[i + ROUND[e]], q = I[i + ROUND[e + 1]];
           if (out[p] === out[q]) continue;
           const most = RISE * Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]);
-          out[p] = Math.min(out[p], out[q] + most);
-          out[q] = Math.min(out[q], out[p] + most);
+          if (out[q] + most < out[p]) { const was = out[p]; out[p] = out[q] + most; if (out[p] < was) stirs[t] = 1; }
+          if (out[p] + most < out[q]) { const was = out[q]; out[q] = out[p] + most; if (out[q] < was) stirs[t] = 1; }
         }
       }
       for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);

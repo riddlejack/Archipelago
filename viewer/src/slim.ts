@@ -8,8 +8,11 @@
 // - On a phone, whose tab is closed when it takes too much, the largest copy of each is let go: a quarter of the room as well. So is what
 //   the page itself still holds of the picture, unless `userData.kept` says that somebody will look there again.
 //
+// - On a computer that has to do with less (less.ts) it is both.
+//
 // `?slim=off` leaves them as they come, `?slim=half` and `?slim=pack` choose.
 import * as THREE from 'three/webgpu';
+import { LESS, PHONE } from './less';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -255,7 +258,7 @@ export function slim(renderer: THREE.WebGPURenderer): void {
   if (!b.isWebGPUBackend || !utils || q.has('take')) return;
   // a card that is no card at all, but a program, would be at it for minutes
   const soft = /swiftshader|llvmpipe|software/i.test(`${device.adapterInfo?.architecture} ${device.adapterInfo?.description}`);
-  const how = q.get('slim') ?? (soft ? 'off' : matchMedia('(pointer: coarse)').matches ? 'half' : device.features.has('texture-compression-bc') ? 'pack' : 'off');
+  const how = q.get('slim') ?? (soft ? 'off' : PHONE ? 'half' : device.features.has('texture-compression-bc') ? 'pack' : 'off');
   if (how !== 'half' && how !== 'pack') return;
   const plain = new WeakMap<THREE.Texture, N>(), able = (t: N): boolean => {
     const { width: w, height: h } = b.get(t).texture ?? {};
@@ -313,7 +316,12 @@ export function slim(renderer: THREE.WebGPURenderer): void {
   const slimmer = (t: N): void => {
     if (!able(t)) return;
     const d = b.get(t), from = d.texture, desc = d.textureDescriptorGPU;
-    swap(t, how === 'half' ? halve(from, desc) : pack(from, desc));
+    if (how === 'half') swap(t, halve(from, desc));
+    else {
+      const { width: w, height: h, depthOrArrayLayers: l } = from, small = LESS && w * h * l >= HALVED && Math.min(w, h) >= 256 && w % 8 === 0 && h % 8 === 0 ? halve(from, desc) : null;
+      swap(t, pack(small ?? from, desc));
+      small?.destroy();
+    }
     from.destroy();
     if (t === done) return;
     plain.set(t, desc);
