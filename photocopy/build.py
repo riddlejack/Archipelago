@@ -681,7 +681,7 @@ def _classes(w: World):
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         k = coast.washed(w, r, knolls.show(w, r, k))
         if taken is not None and w.data.get("ocean"):
-            k = surface.unseen(k, taken, grid.cell)
+            k = surface.unseen(k, taken, grid.cell, slope)
         if r:  # nothing loose lies steeper than some forty degrees, whatever a map calls the whole mountainside
             k[(k == surface.GRAVEL) & (slope > .82)] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)

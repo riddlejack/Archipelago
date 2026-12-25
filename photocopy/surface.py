@@ -680,9 +680,12 @@ def dried(wc: np.ndarray, wet: np.ndarray | None) -> np.ndarray:
     return wc if wet is None or not wet.any() else ashore(wc, wet)
 
 
-def unseen(k: np.ndarray, taken: np.ndarray, cell: float, reach: float = 45) -> np.ndarray:
-    """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock."""
+def unseen(k: np.ndarray, taken: np.ndarray, cell: float, slope: np.ndarray | None = None, reach: float = 45) -> np.ndarray:
+    """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock.
+    Nor is a bank a town's yard because the nearest square is a quay's, where `slope` says that nobody could stand a crate on it."""
     lost, known = taken & (k == SOIL), ~taken & np.isin(k, (GRASS, SCRUB, ROCK))
+    if slope is not None:
+        lost |= taken & (k == PAVING) & (slope > .2)
     if not lost.any() or not known.any():
         return k
     far, at = ndimage.distance_transform_edt(~known, return_indices=True)

@@ -59,6 +59,16 @@ def test_squares_of_water_on_a_dry_hillside_go_by_the_sea_as_by_a_pond():
     assert surface.dried(cover, None) is cover and surface.dried(cover, np.zeros((20, 20), bool)) is cover
 
 
+def test_a_bank_by_a_quay_that_was_taken_for_water_is_no_yard():
+    k = np.full((40, 40), surface.GRASS, np.uint8)
+    k[:, 20:] = surface.PAVING
+    taken = np.zeros((40, 40), bool)
+    taken[:, 20:30] = True
+    slope = np.where(np.arange(40)[:, None] < 20, .5, .02) * np.ones((1, 40))
+    out = surface.unseen(k, taken, 1.0, slope)
+    assert (out[:20, 20:30] == surface.GRASS).all() and (out[20:, 20:] == surface.PAVING).all() and (out[:, 30:] == surface.PAVING).all()
+
+
 def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_under_the_horizon():
     from types import SimpleNamespace as S
 

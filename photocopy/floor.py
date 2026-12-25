@@ -102,6 +102,14 @@ def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = No
     return "gravel", "desert-ground", .25
 
 
+def leafy(k: np.ndarray, c: np.ndarray) -> float:
+    """How much of the earth between a field's plants has its own colour. From above one sees the crop, and its dark green on the clods below, in the shade of the leaves besides, was black (Agra)."""
+    if c.shape[:2] != k.shape or (f := (k == FIELD)[::2, ::2]).sum() < 200:
+        return 0.
+    f = c[::2, ::2][f]
+    return round(.8 * float((f[:, 1] > 1.04 * f[:, 0]).mean()), 2)
+
+
 def lay(w) -> dict:
     """For each kind of living ground: the square laid on most of it, the one in patches between, the share of the second, and how much
     of the colour is the square's own rather than what was seen from above."""
@@ -127,7 +135,7 @@ def lay(w) -> dict:
         GRASS: ["straw", earth, .25, .25] if dry else ["mown-turf", "mown-turf", 0., .10] if mown > .5 else ["thin-turf", earth, .40, .20] if parched else ["mown-turf", "thin-turf" if bald else "turf", .25, .10] if straw < .4 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
         SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
-        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
+        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, leafy(k, w.data["colours"][0])],
     }
     black = earth == "dark-grit"
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
