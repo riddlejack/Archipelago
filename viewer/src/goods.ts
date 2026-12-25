@@ -110,7 +110,7 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
     if (px) data.set(px, layer * one);
     else for (let q = layer * one; q < (layer + many) * one; q += 4) data.set([150, 143, 130, 0], q);
   };
-  later(Promise.all([...kinds.map((k, i) => bring(k, i * 2, 2)), ...again.map((k, i) => bring(`${k}-2`, kinds.length * 2 + i, 1))]).then(() => { t.needsUpdate = true; }));
+  later(Promise.all([...kinds.map((k, i) => bring(k, i * 2, 2)), ...again.map((k, i) => bring(`${k}-2`, kinds.length * 2 + i, 1))]).then(() => { t.needsUpdate = true; }), true);
   return {
     sheet: t,
     of(_, nth) {
