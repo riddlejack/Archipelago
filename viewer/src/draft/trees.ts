@@ -222,7 +222,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));
     f.setUint8(o + 19, Math.min(127, Math.round(t.s)));
   }
-  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, trunks: T.filter((t) => t.d < 420 * 420).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
+  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, trunks: T.filter((t) => t.d < 570 * 570).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
 }
 
 /** How much of a town's ground lies under trees, by the satellite's colours: learnt from 16 towns on six continents, set against a map of crowns
