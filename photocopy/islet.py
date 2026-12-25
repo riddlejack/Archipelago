@@ -12,21 +12,26 @@ from . import nd as ndimage, sight
 
 LARGE, SMALL = 4e4, 150.0  # square metres of land that count as an islet
 AROUND = 60.0  # metres of water it has on most sides
+MEANT = 380.0  # metres from a pin that was set in a lake to the islet in it
 EYE = 1.65
 
 
 def of(w, r: int = 0) -> np.ndarray | None:
-    """The land that the place asked for stands on, as a mask of ring `r`, where that is an islet; else None."""
+    """The land that the place asked for stands on, or that lies in the lake it was set in, as a mask of ring `r`, where that is an islet; else None."""
     wet = (w.data.get("wet") or {}).get(r)
     if wet is None:
         return None
     g, dry = w.grids[r], ~np.asarray(wet, bool)
     lab, n = ndimage.label(ndimage.binary_opening(dry, iterations=max(1, int(2 / g.cell))))  # (a footbridge does not make it a cape)
     X, Z = g.centres()
-    near = (np.hypot(X, Z) < 40) & (lab > 0)
-    if not near.any():
-        return None
-    own = lab == lab[near][int(np.hypot(X, Z)[near].argmin())]
+    off, size = np.hypot(X, Z), np.bincount(lab.ravel()) * g.cell**2
+    fits = (size > SMALL) & (size < LARGE)
+    here = (off < 40) & (lab > 0)
+    if not here.any():  # a pin in the middle of a lake, as for its name: its islet is what it is known for
+        here = (off < MEANT) & (lab > 0) & fits[lab]
+        if not here.any():
+            return None
+    own = lab == lab[here][int(off[here].argmin())]
     if not SMALL < own.sum() * g.cell**2 < LARGE or own[[0, -1]].any() or own[:, [0, -1]].any():
         return None
     far = ndimage.distance_transform_edt(~own) * g.cell

@@ -734,6 +734,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
     # and no leaf sends back less than half as much red as green: seen so it lay in a cliff's shade, and the bank of Vernal Fall's pool came out emerald
     leaf = np.isin(k, (SCRUB, GRASS, FOREST, FIELD))
     base[..., 0] = np.where(leaf, np.maximum(base[..., 0], .52 * base[..., 1]), base[..., 0])
+    # nor is bare stone ever green: seen so it lay under a lake that has since gone down, as at the foot of Torres del Paine
+    stone = np.isin(k, (SAND, ROCK, GRAVEL))
+    base[..., 0] = np.where(stone, np.maximum(base[..., 0], .82 * base[..., 1]), base[..., 0])
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 

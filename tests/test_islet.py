@@ -39,3 +39,14 @@ def test_what_is_large_or_no_island_is_left_alone():
     w = _lake()
     w.data["wet"][0] &= w.grids[0].centres()[0] < 0  # half of it a meadow: a cape
     assert islet.of(w) is None
+
+
+def test_a_pin_in_the_lake_means_its_islet():
+    w = _lake()
+    g = Grid(512.0, 1024, 0, 0)
+    X, Z = g.centres()
+    w.data["wet"][0] = (np.hypot(X, Z) < 420) & (np.hypot(X + 250, Z) > 55)
+    own = islet.of(w)
+    assert own is not None and abs(X[own].mean() + 250) < 3
+    w.data["wet"][0] = np.hypot(X, Z) < 420  # and a lake without one is a lake
+    assert islet.of(w) is None

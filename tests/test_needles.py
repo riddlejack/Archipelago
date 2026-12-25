@@ -124,6 +124,18 @@ def test_in_october_the_green_ones_have_needles_in_the_sun_and_out_of_it(monkeyp
     assert (out[T[:, 0] < -15, 11] == 0).mean() > .9 and (out[T[:, 0] > 15, 11] == 1).mean() > .9
 
 
+def test_what_is_green_in_october_is_no_larch(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(4))
+    T[T[:, 11] == 0, 11] = np.where(np.arange((T[:, 11] == 0).sum()) % 2, 2, 0)  # half of the needle trees are larches
+    c = u["camera"]
+    left = np.arange(1200)[None] < c.project(np.array([[0., 30, -200]]))[0][0, 0]
+    photo = np.where(left[..., None], np.array([70, 84, 40]), np.array([98, 84, 30])) * (image[..., :1] > 0)
+    out, _ = needles.tell(u, T, photo.astype(np.uint8), [*HELD, "larix-decidua"])
+    assert (out[T[:, 0] < -15, 11] == 0).mean() > .9 and (out[T[:, 0] > 15, 11] != 0).mean() > .9
+
+
 def test_how_far_autumn_has_come(monkeypatch):
     from photocopy import unfold
     monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))

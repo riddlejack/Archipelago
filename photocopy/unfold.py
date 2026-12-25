@@ -1142,10 +1142,25 @@ def bushes(u: dict, world, reach: float = 32.0, image: np.ndarray | None = None)
             break
         wide = float(np.clip(1.15 * v, .5, 1.6))
         k = at[i, j]
-        out.append((X0[k], Z0[k], max(v, LEAST) if away[i, j] < 14 else v, wide))
+        aside, broad = _room(c, on, np.array([X0[k], y[k] + .5 * v, Z0[k]]), side[k], wide) if away[i, j] < 14 else (0.0, wide)
+        out.append((X0[k] + side[k, 0] * aside, Z0[k] + side[k, 1] * aside, max(v, LEAST) if away[i, j] < 14 else v, broad))
         H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
     out = np.array(out, np.float32).reshape(-1, 4)
     return np.column_stack([out, _lush(out, c, world, image)]).astype(np.float32)
+
+
+def _room(c: Camera, on: np.ndarray, at: np.ndarray, side: np.ndarray, wide: float) -> tuple[float, float]:
+    """How far to `side` a bush `wide` metres broad must stand, and how broad it can be, so that it covers only what is leaves in the photo."""
+    h, w = on.shape
+    t = np.arange(0, wide / 2 + .05, .05)
+    ends = []
+    for way in (-1, 1):
+        px, d = c.project(np.column_stack([at[0] + side[0] * way * t, np.full(len(t), at[1]), at[2] + side[1] * way * t]))
+        inside = (d > .3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        bare = inside & ~on[a[:, 1], a[:, 0]]  # (nobody knows what is beside the frame)
+        ends.append(float(t[bare.argmax()]) if bare.any() else wide / 2)
+    return (ends[1] - ends[0]) / 2, max(sum(ends), .4)
 
 
 def reeds(u: dict, world, image: np.ndarray | None, reach: float = 26.0) -> np.ndarray:

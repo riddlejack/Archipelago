@@ -358,6 +358,10 @@ def _solve(w, path: Path, a):
         if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
+        from . import posted
+        if fit.confidence not in ("low", "none") and not a.old and posted.lay(w, ident, replace(fit.camera, k1=0.0).scaled(straight.shape[1]), straight):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
