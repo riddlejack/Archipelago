@@ -301,7 +301,7 @@ async function clock({ parts, tries, card }) {
     without['all, again'] = again;
   }
   // the same again with something changed by hand: [name, what to do, how to undo it], both with the page's world as `a`
-  const tried = {}, short = (t) => ({ ms: t.mid, page: t.pageMid, draws: t.draws, triangles: t.triangles });
+  const tried = {}, short = (t) => ({ ms: t.ms, mid: t.mid, page: t.page, draws: t.draws, triangles: t.triangles }); // (`ms` is the mean: where something is drawn in every other frame the middle one says nothing)
   if (tries) {
     const plain = async (k) => { tried[k] = short(await time(40)); };
     await plain('as it is');
