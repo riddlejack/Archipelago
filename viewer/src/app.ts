@@ -57,7 +57,7 @@ import { Horizon } from './horizon';
 import { Roofs } from './roofs';
 import { atOnce, between, breath, inSpells, livingIn, unseen } from './breath';
 import { Raised } from './raised';
-import { SideBySide } from './side-by-side';
+import { SideBySide, turn } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
@@ -298,6 +298,7 @@ export class App {
       add(plants);
       this.up.done('plants');
       this.paving = await paving;
+      turn(this.paving.group, 'first');
       this.paving.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = 0.4; });
       add(this.paving);
       this.seen.land = -1;
@@ -346,6 +347,7 @@ export class App {
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
     if (above) await later; else await (this.furnished = this.furnish());
+    for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
     await breath();
     this.sky.shade.over(this.terrain);

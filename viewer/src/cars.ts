@@ -17,6 +17,7 @@ import { adds } from './casters';
 import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { breath } from './breath';
+import { turn } from './side-by-side';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
 import type { Coming, WorldDoc } from './load';
@@ -185,6 +186,7 @@ export class Cars {
     this.beams.mesh!.renderOrder = 2;
     if (this.beams.over) { this.beams.over.renderOrder = 2; this.group.add(this.beams.over); }
     this.halos.mesh!.renderOrder = 3;
+    for (const m of [this.patches.mesh, this.beams.mesh, this.beams.over, this.halos.mesh]) if (m) turn(m, 'last');
     this.group.add(this.patches.mesh!, this.beams.mesh!, this.halos.mesh!);
   }
 
