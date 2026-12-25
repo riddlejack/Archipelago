@@ -287,6 +287,25 @@ def test_a_harbour_wall_keeps_the_swell_out():
     assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end
 
 
+def test_the_sea_has_the_waves_of_its_hour(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from photocopy.sources import weather
+
+    n = 400
+    sea = np.zeros((n, n), bool)
+    sea[n // 2 + 2:] = True  # open to the south
+    w = N(grids=[None, None, Grid(20000, n)], data={"water_sea": [None, None, sea], "weather": {}}, frame=N(lat=43., lon=-70., latlon=lambda x, z: (43 - z / 111000, -70.)), when=None)
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: None)
+    guess = water._open_sea(w)
+    assert guess["swell"] > 1.5 and abs(guess["toward"]) % 360 < 10 and w.data["waves_then"] is None
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: dict(wave_height=.5, wave_period=6., wave_direction=150))
+    calm = water._open_sea(w)
+    assert .3 < calm["swell"] <= .5 and calm["period"] < 7 and calm["toward"] == 330
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: dict(wave_height=.5, wave_period=6., wave_direction=0))
+    assert abs(water._open_sea(w)["toward"]) % 360 < 10  # what runs off the land is not what breaks here
+
+
 def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
     """A river held level by a lock between walls: a grid cell half on the wall is no ground to stand in the water; the quay itself stays."""
     from types import SimpleNamespace as N

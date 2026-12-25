@@ -375,7 +375,7 @@ const wheeled = {
   }, 28, 120, 0.5, 0.9, 35),
   /** a barrow of goods, its bar over the origin */
   cart: () => gear((k, near) => {
-    k.dye(WHITE, 0.6).soft(0.8, 0.045, 1.3, 0, 0.78, 0.95, 0.01); for (const x of [-0.39, 0.39]) k.soft(0.025, 0.16, 1.3, x, 0.88, 0.95, 0.008).bar([[x, 0.80, 0.35], [x * 0.8, 1.0, 0.02]], 0.014, 0.014, near ? 7 : 4); for (const z of [0.31, 1.59]) k.soft(0.8, 0.16, 0.025, 0, 0.88, z, 0.008);
+    k.dye(WHITE, 0.6).made('boardZ').soft(0.8, 0.045, 1.3, 0, 0.78, 0.95, 0.01); for (const x of [-0.39, 0.39]) k.soft(0.025, 0.16, 1.3, x, 0.88, 0.95, 0.008).bar([[x, 0.80, 0.35], [x * 0.8, 1.0, 0.02]], 0.014, 0.014, near ? 7 : 4); for (const z of [0.31, 1.59]) k.soft(0.8, 0.16, 0.025, 0, 0.88, z, 0.008);
     k.own(0x8f9498, 0.4, 0.6).bar([[-0.31, 1.0, 0.02], [0.31, 1.0, 0.02]], 0.016, 0.016, near ? 7 : 4); for (const x of [-0.36, 0.36]) k.soft(0.05, 0.78, 0.05, x, 0.39, 0.42, 0.01);
     heap(k, near, 0.36, 1.18, 0.82, -0.19, 0.95, 0.045, 3, [0xd97a16, 0xe08c1f], 0.10); heap(k, near, 0.36, 1.18, 0.82, 0.19, 0.95, 0.042, 4, [0xb03a1c, 0xc4501e, 0xa8b53a], 0.09);
     for (const x of [-0.45, 0.45]) spoked(k, near, 0.36, 1.12, 0.36, x, 12, 0.024);
@@ -414,7 +414,7 @@ const planks = {
 // ---------------------------------------------------------------------------------------------------------------- market
 
 export const crate = (k: Soft, near: boolean, x: number, y: number, z: number, w: number, d: number, tilt: number, seed: number, r: number, hues: number[], hand = false): void => {
-  k.own(0xb39263, 0.9);
+  k.own(0xa9865a, 0.9).made('boardX');
   if (near) { for (const q of [-1, 1]) { for (const h of [0.03, 0.085]) k.soft(w, 0.042, 0.010, x, y + h - q * tilt * d * 0.5, z + q * (d / 2), 0.003).soft(0.010, 0.042, d, x + q * (w / 2), y + h, z, 0.003, tilt); } k.soft(w, 0.008, d, x, y + 0.01, z, 0.003, tilt); }
   else k.box(w, 0.11, d, x, y + 0.055, z, tilt);
   heap(k, near, w - 0.03, d - 0.03, y + 0.07, x, z, r, seed, hues, 0.05, hand);
@@ -435,10 +435,10 @@ const stalls = {
     const W = 1.2;
     k.own(0x8d9296, 0.45, 0.6); for (const x of [-W, W]) k.bar([[x, 0, 0.62], [x, 2.02, 0.62]], 0.018, 0.018, near ? 7 : 4).bar([[x, 0, -1.05], [x, 2.36, -1.05]], 0.018, 0.018, near ? 7 : 4);
     const n = 10, roof = (u: number, v: number): V3 => { const x = (u - 0.5) * 2 * (W + 0.12); return [x, 2.38 - v * 0.40 - 0.05 * Math.sin(v * Math.PI) - 0.012 * Math.sin(u * n * Math.PI) ** 2, -1.15 + v * 2.15]; };
-    for (let i = 0; i < n; i++) { if (i % 2) k.dye2(WHITE, 0.92); else k.dye(WHITE, 0.92); k.skin(near ? 2 : 1, near ? 6 : 2, (u, v) => roof((i + u) / n, v)).skin(near ? 3 : 1, 1, (u, v) => { const p = roof((i + u) / n, 1); return [p[0], p[1] - v * (0.15 + 0.05 * Math.sin(u * Math.PI)), p[2] + v * 0.015]; }); }
+    for (let i = 0; i < n; i++) { if (i % 2) k.dye2(WHITE, 0.92); else k.dye(WHITE, 0.92); k.made('cloth').skin(near ? 2 : 1, near ? 6 : 2, (u, v) => roof((i + u) / n, v)).skin(near ? 3 : 1, 1, (u, v) => { const p = roof((i + u) / n, 1); return [p[0], p[1] - v * (0.15 + 0.05 * Math.sin(u * Math.PI)), p[2] + v * 0.015]; }); }
     // the board, and a cloth down its front
-    k.own(WOOD, 0.8).soft(2.3, 0.03, 0.86, 0, 0.80, 0.18, 0.006); for (const x of [-1.08, 1.08]) for (const z of [-0.2, 0.55]) k.soft(0.045, 0.79, 0.045, x, 0.395, z, 0.006);
-    k.dye2(0xc8c8c8, 0.95).skin(near ? 28 : 4, 1, (u, v) => [(u - 0.5) * 2.32, 0.815 - v * 0.66, 0.622 + 0.018 * Math.sin(u * 44) * v]);
+    k.own(WOOD, 0.8).made('boardX').soft(2.3, 0.03, 0.86, 0, 0.80, 0.18, 0.006); k.made('boardY'); for (const x of [-1.08, 1.08]) for (const z of [-0.2, 0.55]) k.soft(0.045, 0.79, 0.045, x, 0.395, z, 0.006);
+    k.dye2(0xc8c8c8, 0.95).made('cloth').skin(near ? 28 : 4, 1, (u, v) => [(u - 0.5) * 2.32, 0.815 - v * 0.66, 0.622 + 0.018 * Math.sin(u * 44) * v]);
     if (near) k.own(0xd9d6cc, 0.5).box(0.26, 0.02, 0.2, 0.92, 0.83, -0.16).own(STEEL, 0.3, 0.7).turned([[0, 0.86], [0.13, 0.875], [0.13, 0.88]], 0.92, -0.16, 14).own(0xcfd2d2, 0.4).box(0.2, 0.09, 0.14, 0.92, 0.84, -0.16);
   }, 32, 260, 1.2, 1.8, 80),
   /** hung on a cord under the roof of a stall; they shine once it is dark */

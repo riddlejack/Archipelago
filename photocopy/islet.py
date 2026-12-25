@@ -66,6 +66,18 @@ def _behind_leaves(T: np.ndarray, e: np.ndarray, az: np.ndarray, up: np.ndarray,
     return out
 
 
+def _bridge(w, isle: np.ndarray) -> np.ndarray | None:
+    """Points along the deck of the bridge that leads from the shore to it."""
+    import shapely
+    land = shapely.multipoints(isle)
+    some = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "bridge" and f.geom.geom_type == "LineString" and 25 < f.geom.length < 260 and f.geom.distance(land) < 25]
+    if not some:
+        return None
+    c = np.array([q.coords[0][:2] for q in (max(some, key=lambda q: q.length).interpolate(k, normalized=True) for k in np.linspace(.05, .95, 9))])
+    y = w.height(*c.T)
+    return np.column_stack([c[:, 0], np.linspace(y[0], y[-1], 9) + 1.0, c[:, 1]])
+
+
 def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
     """The best spot on the shore across, as views._found takes them, its lens and pitch in `framed`. `free(x, z)` says where one can stand."""
     if (own := of(w)) is None:
@@ -78,6 +90,7 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
     level, high = float(w.height(*isle.T).min()), float(np.quantile(top, .98))
     T = w.data.get("trees")
     T = np.zeros((0, 12), np.float32) if T is None else T
+    way = _bridge(w, isle)
     side, rise = (q.ravel() for q in np.meshgrid(np.linspace(-26, 26, 14), np.linspace(-6, 12, 7)))
     best = None
     for a in np.radians(np.arange(0, 360, 6)):
@@ -104,11 +117,23 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
             up = math.degrees(math.atan2(high - e[1], d[i]))
             v = 1.2 * seen + 1.4 * clear + math.exp(-(math.log2(max(wide, 1) / 20) / 1.2) ** 2) + .7 * min(max(float(np.quantile(sky, .8)) - .5 * up, 0) / 9, 1)  # (with the hills behind it)
             v += .3 * min((e[1] - EYE - level) / 25, 1) - .4 * float(np.clip((d[i] - 380) / 100, 0, 1))
+            mid = 0.0
+            if way is not None:  # the bridge that leads to it belongs to the picture, laid out to one side and not end on (Eilean Donan was any tower by any shore)
+                q = way - (e[0], 0, e[2])
+                b = np.degrees(np.arctan2(to[0] * q[:, 2] - to[1] * q[:, 0], q[:, [0, 2]] @ to))
+                far = float(b[np.abs(b).argmax()])
+                shows = float(f.sees(way, 1.5).mean()) * float(np.clip((abs(far) - .5 * wide) / 14, 0, 1)) * (abs(far) < 48) * (np.hypot(q[:, 0], q[:, 2]).min() > 22)
+                v += 1.6 * shows
+                if shows > .2:
+                    low, up_ = min(float(turn.min()), far), max(float(turn.max()), far)
+                    v += .9 * (math.exp(-(math.log2((up_ - low) / 42) / .8) ** 2) - math.exp(-(math.log2(max(wide, 1) / 20) / 1.2) ** 2))
+                    v -= .8 * float(np.clip((d[i] - 180) / 200, 0, 1))
+                    mid, wide = (low + up_) / 2, .62 * (up_ - low)
             if best is None or v > best[0]:
-                lens = float(np.clip(max(wide / .72, 2.1 * float(np.quantile(sky, .95))), 24, 46))
-                best = v, float(e[0]), float(e[2]), yaw, lens, up
+                lens = float(np.clip(max(wide / .72, (1.4 if mid else 2.1) * float(np.quantile(sky, .95))), 24, 46))
+                best = v, float(e[0]), float(e[2]), (yaw + mid) % 360, lens, up, mid != 0
     if best is None:
         return []
-    v, x, z, yaw, lens, up = best
-    framed[x, z] = round(lens, 1), round(min(.10 * lens, 4.0), 1)
+    v, x, z, yaw, lens, up, beside = best
+    framed[x, z] = round(lens, 1), round(min((.04 if beside else .10) * lens, 4.0), 1)  # (with a bridge there is less that stands up, and more shore)
     return [(5.2 + v, x, z, yaw, up, None, _name(w, own, 0))]

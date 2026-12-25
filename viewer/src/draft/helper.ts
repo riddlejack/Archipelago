@@ -3,6 +3,7 @@
 import { Frame } from './frame';
 import { bared, ground, work, type Aside, type Grounds, type Roofs } from './ground';
 import { heights, readyHeights, type Heights } from './heights';
+import type { Close } from './heights';
 import { houses } from './houses';
 import { overland, survey, type Part, type Plot, type Shape } from './plot';
 import { seen, type Seen } from './sat';
@@ -40,7 +41,7 @@ export interface Afar extends Grounds { water: Part; wet: (Uint8Array | null)[];
 export const JOBS = {
   picture,
   raise: async (p: Sent): ReturnType<typeof houses> => houses(whole(p)),
-  heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
+  heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number, close?: Close) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
   /** what `heights` asks first; with a spot, for that one */
   ready: (at: { lat: number; lon: number } | null): Promise<void> => readyHeights(at ? new Frame(at.lat, at.lon) : undefined),
   /** the colours of the middle square */
@@ -60,6 +61,6 @@ export type Job = keyof Jobs;
 export type Ask<J extends Job> = Parameters<Jobs[J]>[0];
 export type Got<J extends Job> = Awaited<ReturnType<Jobs[J]>>;
 /** Has a job done by whoever is free. */
-export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number) => void) => Promise<Got<J>>;
+export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, close?: Close) => void) => Promise<Got<J>>;
 /** Does it on the spot. */
-export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
+export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, close?: Close) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);

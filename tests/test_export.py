@@ -140,6 +140,21 @@ def test_robes_go_along_only_where_somebody_wears_them(bundle, dist, tmp_path):
         assert ('data-file="people/robes.bin"' in export.html(world, tmp_path / "x.html", dist=dist).read_text()) == there
 
 
+
+def test_a_modelled_animal_goes_along_only_where_one_lives(bundle, dist, tmp_path):
+    (dist / "atlas" / "land.json").unlink()
+    (dist / "life").mkdir()
+    for n in ("horse", "sheep"):
+        (dist / "life" / f"{n}.bin").write_bytes(b"skin")
+    world = tmp_path / "farm"
+    shutil.copytree(bundle, world)
+    doc = json.loads((world / "world.json").read_text())
+    doc["life"] = {"seed": 1, "species": [{"form": "sheep"}]}
+    (world / "world.json").write_text(json.dumps(doc))
+    page = export.html(world, tmp_path / "x.html", dist=dist).read_text()
+    assert 'data-file="life/sheep.bin"' in page and 'data-file="life/horse.bin"' not in page
+
+
 @pytest.fixture
 def dist(tmp_path):
     d = tmp_path / "dist"
