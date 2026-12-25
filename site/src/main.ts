@@ -402,6 +402,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
+    reveal?.face(a);
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
