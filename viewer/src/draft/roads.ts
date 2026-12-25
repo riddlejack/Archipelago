@@ -36,7 +36,7 @@ export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; ha
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares);
 type LayYards = typeof yardsOf;
-export type Roads = Part & { /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes, some of it once `lay` has done its part */ rest: (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>) => { files: Files; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
+export type Roads = Part & { /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes, some of it once `lay` has done its part */ rest: (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>) => { files: Files; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; /** gates that only this part of the world has, x and z by turns */ signs: number[]; named: { name: string | null; p: number[] }[] };
 
 /** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
 function tops(w: Hold, k: number): Fronts['screens'] {
@@ -298,7 +298,7 @@ export async function roads(plot: Plot): Promise<Roads> {
       return { 'p_squares.gzb': at, 'p_squares_i.gzb': index };
     }) };
   };
-  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], named: drive };
+  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], signs: gardens?.signs ?? [], named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks

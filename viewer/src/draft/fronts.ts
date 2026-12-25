@@ -55,7 +55,7 @@ const LEAF: Record<string, [string, [number, number, number], number, number]> =
 type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
 /** A run of what one can't see over or hardly: its points, how high it is, how much of a picture it may fill (little, if that is not said) and which wall it is part of. */
 export type Screen = [p: number[][], high: number, may?: number, whose?: string];
-export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; screens: Screen[]; /** metres of each, by the map and by custom */ told: number; made: number }
+export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; screens: Screen[]; /** where gates stand that only this part of the world has, x and z by turns */ signs: number[]; /** metres of each, by the map and by custom */ told: number; made: number }
 
 interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
@@ -155,7 +155,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       for (const s of [1, -1]) quad([w[0] * s, 0, w[1] * s], [[-1, low - 0.05], [-1, up + 0.02], [1, up + 0.02], [1, low - 0.05]].map(([e, y]) => { const c = at(i, 0.03 * s, y); return [c[0] + u[0] * 0.03 * (e + 1), c[1], c[2] + u[1] * 0.03 * (e + 1)]; }), DRY, METAL, col, 0);
     }
   };
-  const screens: Fronts['screens'] = [];
+  const screens: Fronts['screens'] = [], signs: number[] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
     if (style === 'hedge') { // (it is broad: who stands a step from its line has its end before them)
@@ -305,6 +305,19 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
       if (l.length > 3) lined.push(l);
     }
+    // (between the shops of a Balinese street lie the ways into the families' courts, each through its split gate in a wall of brick)
+    if (bali) for (const l of lined) for (let a = 0; a < l.length;) {
+      if (l[a].who === -2 || l[a].far < 5) { a++; continue; }
+      let b = a;
+      while (b < l.length && l[b].who !== -2 && l[b].far >= 5) b++;
+      const gap = l.slice(a, b), id = `court ${Math.round(l[a].x)} ${Math.round(l[a].z)}`, long = gap.length * STEP;
+      a = b;
+      if (long < 2.6 || long > 26 || dice(id, 'open') < 0.2) continue;
+      const door = (0.35 + 0.3 * dice(id, 'door')) * gap.length;
+      for (const run of [gap.filter((_, i) => i < door - 0.62 / STEP), gap.filter((_, i) => i > door + 0.62 / STEP)]) pieces(run.map((q) => [q.x, q.z]), 'brick', 1.75 + 0.3 * dice(id, 'high'), id, true);
+      for (const q of gap) q.who = -2;
+      const at = gap[Math.min(gap.length - 1, Math.floor(door))]; signs.push(Math.round(at.x), Math.round(at.z));
+    }
     for (const l of lined) {
       // the gaps between houses are shared out among the neighbours
       for (let a = 0; a < l.length;) {
@@ -353,5 +366,5 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
     }
   }
-  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), screens, ...out };
+  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), screens, signs, ...out };
 }
