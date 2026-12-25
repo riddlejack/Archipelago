@@ -4,11 +4,15 @@
 //
 // It errs toward showing too much. A square counts only where a roof covers its neighbours too, so a gap between two houses is five metres
 // wider here than it is, and never lost between two of the horizon's rays; and not where there is a way through underneath.
+// A house without walls down to the ground, or to a roof below it, is none: the tracks and the ballast over Dumbo's streets are told as one, a kilometre long
+// and 36 metres up, and to whoever rode beneath them the town beyond the next forty metres was gone, all but its water tanks and fire escapes.
 import type { Buildings } from './facade';
 
 const CELL = 2.5, N = 1024, HALF = (N * CELL) / 2;
 /** metres out to which houses are looked for */
 export const OUT = 1200;
+/** what begins so far over what is under it does not stand on it, and what a wall is at least high, metres */
+const ALOFT = 3, WALL = 1.2;
 
 export class Roofs {
   /** the highest there is */
@@ -28,17 +32,30 @@ export class Roofs {
     this.all = top;
     this.sure = new Float32Array(N * N).fill(-Infinity);
     if (!S) return;
-    for (const c of b.group.children) {
-      const g = (c as unknown as { geometry: { index: { array: Uint32Array }; boundingBox: { min: { x: number; z: number }; max: { x: number; z: number } }; attributes: Record<string, { array: Float32Array | Int8Array }> } }).geometry, { min, max } = g.boundingBox;
-      if (max.x < -HALF || max.z < -HALF || min.x > HALF || min.z > HALF) continue;
-      const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array;
+    const about = b.group.children.map((c) => (c as unknown as { geometry: Told }).geometry).filter(({ boundingBox: { min, max } }) => max.x >= -HALF && max.z >= -HALF && min.x <= HALF && min.z <= HALF);
+    const foot = new Float32Array(1 << 16).fill(Infinity), walled = new Uint8Array(1 << 16), hangs = new Uint8Array(1 << 16), aloft: { y: number; P: ArrayLike<number>; a: number; b: number; c: number }[] = [];
+    for (const g of about) {
+      const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array, W = g.attributes.wall.array;
+      for (let i = 0; i < ix.length; i += 3) {
+        const id = W[ix[i] * 4 + 3], p = P[ix[i] * 3 + 1], q = P[ix[i + 1] * 3 + 1], r = P[ix[i + 2] * 3 + 1], low = Math.min(p, q, r), faces = K[ix[i] * 4 + 1];
+        if (low < foot[id]) foot[id] = low;
+        if (faces > -25 && faces < 25 && Math.max(p, q, r) - low > WALL) walled[id] = 1;
+      }
+    }
+    for (const g of about) {
+      const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array, W = g.attributes.wall.array;
       for (let i = 0; i < ix.length; i += 3) {
         const faces = K[ix[i] * 4 + 1], deck = K[ix[i] * 4 + 3] > 14.5 && K[ix[i] * 4 + 3] < 18.5;
-        if (faces > 25 && !deck) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => { if (y > top[k]) top[k] = y; });
+        const id = W[ix[i] * 4 + 3];
+        if (faces > 25 && !hangs[id]) hangs[id] = !walled[id] || foot[id] > ground(P[ix[i] * 3], P[ix[i] * 3 + 2]) + ALOFT ? 2 : 1;
+        if (faces > 25 && !deck && hangs[id] === 2) aloft.push({ y: walled[id] ? foot[id] : P[ix[i] * 3 + 1], P, a: ix[i] * 3, b: ix[i + 1] * 3, c: ix[i + 2] * 3 });
+        else if (faces > 25 && !deck) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => { if (y > top[k]) top[k] = y; });
         // (whatever faces down is over a way through, a yard or a loading bay; and under a bridge one sees on)
         else if (faces < -25 || deck) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 1, (k) => { open[k] = 1; });
       }
     }
+    // (an upper part may stand on a lower one)
+    for (const f of aloft.sort((p, q) => p.y - q.y)) fill(f.P, f.a, f.b, f.c, 0, (k, y) => { if (top[k] < f.y - ALOFT) open[k] = 1; else if (y > top[k]) top[k] = y; });
     for (let k = 0; k < N * N; k++) if (!open[k]) this.sure[k] = top[k];
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) if (top[j * N + i] > -Infinity) this.settle(j * N + i);
   }

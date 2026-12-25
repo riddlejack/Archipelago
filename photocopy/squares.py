@@ -357,6 +357,53 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
         lay(w, houses, [(p, 0) for _, p in rows], lambda *_: edge, high, along=[q for q, _ in rows])
 
 
+def mend(w, ground, least: float = .3) -> float:
+    """Where the ground of a square was laid anew after the square itself (drywall.squared), its paving goes on over it, course by course, as it lies next to it. Gives how many square metres."""
+    if not w.data.get("squares") or ground.is_empty:
+        return 0.0
+    P, I = w.data["squares"]
+    T = np.asarray(I).reshape(-1, 3)
+    x, z = P[T, 0].astype(float), P[T, 1].astype(float)
+    a, b, c, d = ground.buffer(2.5).bounds
+    near = np.flatnonzero((x.max(1) > a) & (x.min(1) < c) & (z.max(1) > b) & (z.min(1) < d))
+    tri = shapely.polygons(np.stack([x[near], z[near]], 2)) if len(near) else np.zeros(0, object)
+    stone = shapely.area(tri) > .05
+    near, tri = near[stone], tri[stone]
+    if not len(near):
+        return 0.0
+    left = ground.difference(shapely.union_all(tri).buffer(.03)).buffer(-.1).buffer(.12, join_style="mitre")
+    tree, add, faces, n, area = shapely.STRtree(tri), [], [], len(P), 0.0
+    for g in getattr(left, "geoms", [left]):
+        if g.geom_type != "Polygon" or g.area < least:
+            continue
+        # laid as most of what it touches is
+        at = shapely.points(shapely.get_coordinates(shapely.segmentize(g.exterior, 1)))
+        i = tree.query_nearest(at, max_distance=2.5, all_matches=False)[1]
+        if not len(i):
+            continue
+        kind = P[T[near[i], 0]][:, 5:].round(3)
+        which, count = np.unique(kind, axis=0, return_counts=True)
+        i = i[(kind == which[count.argmax()]).all(1)]
+        i = i[shapely.area(tri[i]).argmax()]
+        q = P[T[near[i]]].astype(float)
+        course = np.linalg.lstsq(np.column_stack([q[:, :2] - q[0, :2], np.ones(3)]), q[:, 3:5], rcond=None)[0]
+        x0, z0, x1, z1 = g.bounds
+        xs, zs = np.meshgrid(np.arange(np.floor(x0), x1), np.arange(np.floor(z0), z1))
+        cells = shapely.intersection(g, shapely.box(xs.ravel(), zs.ravel(), xs.ravel() + 1, zs.ravel() + 1))
+        for h in (p for c in cells for p in getattr(c, "geoms", [c]) if p.geom_type == "Polygon" and p.area > 1e-3):
+            for t in shapely.constrained_delaunay_triangles(h).geoms:
+                v = np.asarray(t.exterior.coords)[:3, :2]
+                if np.linalg.det(np.array([v[1] - v[0], v[2] - v[0]])) > 0:
+                    v = v[::-1]
+                add.append(np.column_stack([v, np.full(3, q[:, 2].min()), np.column_stack([v - q[0, :2], np.ones(3)]) @ course, np.tile(q[0, 5:], (3, 1))]))
+                faces.append([n, n + 1, n + 2])
+                n += 3
+        area += g.area
+    if add:
+        w.data["squares"] = np.concatenate([P, np.concatenate(add).astype(P.dtype)]), np.concatenate([np.asarray(I).ravel(), np.asarray(faces).ravel()]).astype(np.asarray(I).dtype).reshape(-1, *np.shape(I)[1:])
+    return area
+
+
 def goes_on(g, manners: list, least: float = 8.0):
     """The square that `g` is the edge of, or None. What a map leaves out along a walk is laid by the same hands with the same stone: a seam down the middle
     of a quay, with other slabs beyond it, is only where somebody stopped drawing."""
