@@ -18,7 +18,7 @@ import { grave } from './grave.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), args = process.argv[1] === fileURLToPath(import.meta.url) ? process.argv.slice(2) : [], opt = {}, places = [];
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--draft') { const [lat, lon, ...name] = args[++i].split(','); places.push({ lat: +lat, lon: +lon, name: name.join(',') || `${lat},${lon}` }); } else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
+  if (args[i] === '--draft') { const [lat, lon, ...name] = args[++i].split(','); places.push({ lat: +lat, lon: +lon, name: name.join(',') || `${lat},${lon}` }); } else if (args[i] === '--keep') opt.keep = true; else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
   else places.push({ world: resolve(args[i]), name: args[i].replace(/\/+$/, '').split('/').pop() });
 }
 if (opt.places) places.push(...JSON.parse(readFileSync(opt.places, 'utf8')));

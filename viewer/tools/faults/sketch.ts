@@ -54,7 +54,7 @@ export function sketch(a: App, soup: Soup, f: Fault, floor: (x: number, z: numbe
   // the land, coarser further off, and still water
   for (const [step, from, till] of [[1, 0, 40], [4, 40, R]]) for (let i = Math.floor((eye[0] - till) / step); i * step < eye[0] + till; i++) for (let j = Math.floor((eye[2] - till) / step); j * step < eye[2] + till; j++) {
     const x = i * step, z = j * step; if (from && near(x + step / 2, z + step / 2, from - 0.1)) continue;
-    const at = (p: number, q: number): V => [p, shown(p, q), q], A = at(x, z), B = at(x + step, z), C = at(x + step, z + step), D = at(x, z + step), k = a.terrain.classAt(x + step / 2, z + step / 2), col: V = k === 3 ? [105, 105, 110] : k === 4 || k === 12 ? [170, 160, 150] : k === 6 ? [150, 130, 115] : [125, 155, 95];
+    const at = (p: number, q: number): V => [p, shown(p, q), q], A = at(x, z), B = at(x + step, z), C = at(x + step, z + step), D = at(x, z + step), k = a.terrain.classAt(x + step / 2, z + step / 2), col: V = k === 3 ? [105, 105, 110] : k === 4 || k === 12 ? [170, 160, 150] : k === 7 || k === 15 ? [186, 170, 128] : k === 6 ? [150, 130, 115] : [125, 155, 95];
     tri(A, B, C, col); tri(A, C, D, col);
     const w = top(x + step / 2, z + step / 2);
     if (w !== null) { tri([x, w, z], [x + step, w, z], [x + step, w, z + step], [70, 120, 190]); tri([x, w, z], [x + step, w, z + step], [x, w, z + step], [70, 120, 190]); }
