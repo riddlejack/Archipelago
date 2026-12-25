@@ -22,7 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
-from . import breadth, strewn
+from . import breadth, kerbline, strewn
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1883,6 +1883,7 @@ def build(w: World, log=None) -> World:
     greatwall.laid(w)
     apron.even(w)
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
+    kerbline.true(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)
