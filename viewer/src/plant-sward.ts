@@ -258,31 +258,37 @@ export class Sward {
   private readonly litter: Tiles[] = [];
   private readonly ball = new THREE.Sphere();
 
+  private constructor(readonly S: Shared, private readonly home: PlantGround | null) {}
+
   /** On the near ring, with its stones and fallen leaves; or `like` that one, on the ground that goes along with a visitor. */
-  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>> | Sward, private readonly home: PlantGround | null = null, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
-    const g = S.ground, like = stones instanceof Sward ? stones : null;
+  static *lay(sheet: TuftSheet, S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>> | Sward, home: PlantGround | null = null, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null): Generator<void, Sward> {
+    const lawn = new Sward(S, home), g = S.ground, like = stones instanceof Sward ? stones : null;
     const add = (r: Ring, a: Uint8Array, shape: THREE.BufferGeometry, mat: THREE.Material, want = 0) => {
       const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
-      this.tiles.push(t);
-      this.group.add(t.mesh);
+      lawn.tiles.push(t);
+      lawn.group.add(t.mesh);
     };
-    const has = this.finds();
-    for (const r of TUFTS) add(r, has(r.size, false), like?.tiles.find((t) => t.ring === r)?.shape ?? tuftShape(r), tuftMaterial(r, S, sheet));
+    const has = lawn.finds();
+    yield;
+    for (const r of TUFTS) { add(r, has(r.size, false), like?.tiles.find((t) => t.ring === r)?.shape ?? tuftShape(r), tuftMaterial(r, S, sheet)); yield; }
     if (fallen) {
       const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
       for (const ring of [FALLEN, LYING, STREWN]) {
         const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
         for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
         add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
-        this.litter.push(this.tiles[this.tiles.length - 1]);
+        lawn.litter.push(lawn.tiles[lawn.tiles.length - 1]);
+        yield;
       }
     }
-    STONES.forEach((r, i) => {
+    for (const [i, r] of STONES.entries()) {
       const a = has(r.size, true);
-      if (stones instanceof Sward) return add(r, a, stones.tiles.find((t) => t.ring === r && t.want === 1)!.shape, pebbleMaterial(r, S, false), 1);
+      if (stones instanceof Sward) { add(r, a, stones.tiles.find((t) => t.ring === r && t.want === 1)!.shape, pebbleMaterial(r, S, false), 1); yield; continue; }
       if (a.includes(2)) add(r, a, pack(stones[i].heap!.a, stones[i].heap!.idx), pebbleMaterial(r, S, true, true), 2);
       add(r, a, pack(stones[i].loose.a, stones[i].loose.idx), pebbleMaterial(r, S, a.includes(2)), 1);
-    });
+      yield;
+    }
+    return lawn;
   }
 
   /** The ground has been laid out anew: which tiles hold anything now? */
