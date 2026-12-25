@@ -483,6 +483,30 @@ def _bent(poly, d) -> float:
     return float(size[end & (skew > .3) & (skew < .954)].sum() / max(size[end].sum(), 1e-6))
 
 
+def _carried(j, A) -> None:
+    """What the map hangs in the air stands on something. A mapper draws a turret from twenty metres up because the posts under it are drawn one by one, and a
+    post as thick as an arm is nothing to us; or draws nothing under it at all (the whole front of Siena's cathedral hung so). Its walls go down to the
+    next roof below, or to the ground. A flying buttress leans on its wall, and a slab on its columns is a porch: they stay."""
+    for m in sorted(A, key=lambda m: m.foot):
+        if m.foot < j.ground + 2 or m.role in ("pole", "lantern") or m.poly.area < .6:
+            continue
+        if m.poly.area > 40 and sum((q.role in ("pole", "column") or q.poly.area < 4) and q.foot < j.ground + 3 and j.ground + .6 * (m.foot - j.ground) < q.peak < m.foot + 1.5 and q.poly.distance(m.poly) < .3 for q in A) > 2:
+            continue
+        below = [q for q in A if q is not m and q.role != "pole" and q.foot < m.foot - .1 and q.peak > m.foot - 1.2]
+        held = shapely.union_all([q.poly for q in below]).buffer(.3) if below else shapely.Polygon()
+        if m.poly.intersection(held).area > .35 * m.poly.area:
+            continue
+        _, L, W = roofs.principal(m.poly)
+        long = L > 3 * W and m.poly.area > 10 or m.tags.get("roof_shape") == "skillion"  # (a flying buttress touches its wall only with its end)
+        if long and any(q.peak > m.foot + 1 and q.poly.intersection(m.poly.buffer(.35)).area > .02 * m.poly.area for q in below if q.role != "column"):
+            continue
+        roofs_ = [(min(q.peak, float(q.top(*q.poly.intersection(m.poly).representative_point().coords[0]))), q.poly.intersection(m.poly).area) for q in A if q is not m and q.foot < m.foot - .1 and q.role != "pole" and q.poly.intersects(m.poly)]
+        under = max((y for y, a in roofs_ if a > .35 * m.poly.area and y < m.foot), default=None)
+        m.foot = under - .3 if under is not None else j.base - .4
+        if m.role == "deck" or m.role == "drum" and m.poly.area < 60:
+            m.role = "body" if m.role == "deck" else "tower"
+
+
 def _supply(j, A, look, rng):
     """What the map's parts leave out: which way the front is, and a cap on a tower drawn flat."""
     for m in sorted(A, key=lambda m: m.foot):  # a part that starts a little above the roof it stands on is let down to it: nothing hangs in the air
@@ -491,6 +515,7 @@ def _supply(j, A, look, rng):
             under = max((min(q.peak, float(q.top(c.x, c.y))) for q in A if q is not m and q.foot < m.foot - .1 and q.poly.contains(c)), default=None)
             if under is not None and .02 < m.foot - under < 7:
                 m.foot = under - .3
+    _carried(j, A)
     if look.arch == 3 and not look.dome:  # a pointed church has no drum: a tall round part is a mapper's short hand for its square tower (St Peter Mancroft in Norwich)
         for m in A:
             if m.role == "drum" and m.poly.area > 25 and m.eave - m.foot > 1.4 * math.sqrt(m.poly.area):
@@ -635,6 +660,10 @@ def dress(j, M, A, look, rng):
             c = m.poly.centroid
             if m.eave > max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=ground) - 0.5:
                 b = max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=m.foot)
+                if b < ground + 4 < m.eave - 2 and m.foot < ground + 9:  # a slim shaft before the front, drawn from the pavement up: it carries what is above it, and no cross stands before the door
+                    r = math.sqrt(m.poly.area) / 2
+                    M.box((c.x, c.y), front, (r, r), max(b, m.foot) - .2, m.eave, BLANK)
+                    continue
                 if sum(q.role == "pole" and abs(q.eave - m.eave) < 3 and q.poly.distance(c) < 16 for q in A) > 2:  # one at each corner: little spikes, and no four crosses of gold (St Mary's in Cracow)
                     o.pinnacle(M, (c.x, c.y), front, .3, b - .2, float(np.clip(m.eave - b, 1.0, 3)))
                 else:

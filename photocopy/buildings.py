@@ -385,6 +385,10 @@ def build_one(j: Job):
             raise
         print(f"  a landmark could not be raised, a plain house stands in its place: {j.tags.get('name') or j.tags.get('id')} ({type(e).__name__}: {e})", flush=True)
         done, M = None, Mesh()
+    if done is not None and j.near and M.T and j.tags.get("look") and not j.tags.get("thing"):
+        from . import floating
+        if mended := floating.mend(M, j.ground):
+            print(f"  hung in the air: {j.tags.get('name') or 'a landmark'}, {', '.join(f'{n} triangles {how}' for how, n in mended[:4])}", flush=True)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
