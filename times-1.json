@@ -1,0 +1,219 @@
+[
+ {
+  "name": "globe-ny",
+  "what": "globe",
+  "engine": "chrome",
+  "parts": {
+   "coming up": {
+    "perSecond": 31,
+    "middle": 16.7,
+    "of95": 149.7,
+    "worst": 553.8,
+    "over50": 7,
+    "seconds": 2.6
+   },
+   "turning by itself": {
+    "perSecond": 57,
+    "middle": 16.7,
+    "of95": 18.2,
+    "worst": 116.6,
+    "over50": 2,
+    "seconds": 4.3
+   },
+   "dragged round": {
+    "perSecond": 60,
+    "middle": 16.7,
+    "of95": 17.8,
+    "worst": 19.4,
+    "over50": 0,
+    "seconds": 3.1
+   },
+   "wheel down to a country": {
+    "perSecond": 51,
+    "middle": 16.7,
+    "of95": 33.3,
+    "worst": 34.8,
+    "over50": 0,
+    "seconds": 1.8
+   },
+   "on to the city": {
+    "perSecond": 58,
+    "middle": 16.7,
+    "of95": 17.8,
+    "worst": 33.4,
+    "over50": 0,
+    "seconds": 1.6
+   },
+   "on to its streets": {
+    "perSecond": 57,
+    "middle": 16.7,
+    "of95": 28.6,
+    "worst": 33.3,
+    "over50": 0,
+    "seconds": 1.9
+   },
+   "at rest there": {
+    "perSecond": 53,
+    "middle": 16.7,
+    "of95": 33.3,
+    "worst": 41.3,
+    "over50": 0,
+    "seconds": 2.5
+   },
+   "about over it": {
+    "perSecond": 55,
+    "middle": 16.7,
+    "of95": 17.8,
+    "worst": 234.2,
+    "over50": 2,
+    "seconds": 3.4
+   },
+   "out again": {
+    "perSecond": 52,
+    "middle": 16.8,
+    "of95": 33.2,
+    "worst": 35.4,
+    "over50": 0,
+    "seconds": 5.3
+   }
+  },
+  "stops": [
+   {
+    "at": 259,
+    "ms": 3521,
+    "card": []
+   }
+  ],
+  "metresAcross": 21781197,
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "globe-ny",
+  "what": "globe",
+  "engine": "webkit",
+  "parts": {
+   "coming up": {
+    "perSecond": 57,
+    "middle": 17,
+    "of95": 19,
+    "worst": 115,
+    "over50": 2,
+    "seconds": 3
+   },
+   "turning by itself": {
+    "perSecond": 54,
+    "middle": 17,
+    "of95": 19,
+    "worst": 259,
+    "over50": 3,
+    "seconds": 4
+   },
+   "dragged round": {
+    "perSecond": 60,
+    "middle": 17,
+    "of95": 18,
+    "worst": 19,
+    "over50": 0,
+    "seconds": 1.8
+   },
+   "wheel down to a country": {
+    "perSecond": 60,
+    "middle": 17,
+    "of95": 18,
+    "worst": 22,
+    "over50": 0,
+    "seconds": 1.3
+   },
+   "on to the city": {
+    "perSecond": 52,
+    "middle": 17,
+    "of95": 46,
+    "worst": 73,
+    "over50": 3,
+    "seconds": 1.9
+   },
+   "on to its streets": {
+    "perSecond": 60,
+    "middle": 17,
+    "of95": 18,
+    "worst": 43,
+    "over50": 0,
+    "seconds": 1.6
+   },
+   "at rest there": {
+    "perSecond": 59,
+    "middle": 17,
+    "of95": 18,
+    "worst": 81,
+    "over50": 1,
+    "seconds": 2.5
+   },
+   "about over it": {
+    "perSecond": 60,
+    "middle": 17,
+    "of95": 18,
+    "worst": 19,
+    "over50": 0,
+    "seconds": 2
+   },
+   "out again": {
+    "perSecond": 50,
+    "middle": 17,
+    "of95": 39,
+    "worst": 376,
+    "over50": 8,
+    "seconds": 5.7
+   }
+  },
+  "stops": [
+   {
+    "at": 283,
+    "ms": 2121,
+    "card": []
+   },
+   {
+    "at": 2404,
+    "ms": 1422,
+    "card": []
+   },
+   {
+    "at": 10861,
+    "ms": 787,
+    "card": []
+   },
+   {
+    "at": 29541,
+    "ms": 428,
+    "card": []
+   },
+   {
+    "at": 30048,
+    "ms": 753,
+    "card": []
+   }
+  ],
+  "metresAcross": 21781197,
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
