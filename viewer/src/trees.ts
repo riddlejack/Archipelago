@@ -892,6 +892,7 @@ export class Trees {
       if (Math.hypot(T[q + 2] - e.x, T[q + 3] - e.y, T[q + 4] - e.z) > T[q + 5] + far) continue;
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, slot = d[o + 5], H = d[o + 3], R = Math.abs(d[o + 4]), dx = d[o] - e.x, dz = d[o + 2] - e.z;
+        if (this.gone.size && this.gone.has(i)) continue;
         if (!this.can[Math.floor(slot / ROWS)] || slot % ROWS === VARS || Math.hypot(dx, dz) > R * 1.3 + far || d[o + 1] - e.y > far || d[o + 1] + H * 1.1 < e.y - far) continue;
         const cs = Math.cos(d[o + 7]), sn = Math.sin(d[o + 7]), m = Math.sign(d[o + 4]), at = (HEAD + slot * TEXELS) * 4, n = this.facing[i * 3];
         for (let c = 0; c < n; c++) {
@@ -931,6 +932,16 @@ export class Trees {
   /** The ground they stand on, once it is there; without it none are hidden. */
   height: ((x: number, z: number) => number) | null = null;
 
+  /** trees that are drawn no more */
+  private readonly gone = new Set<number>();
+  /** Leaves out the trees within `far` meters of a spot that `not` says aren't there: it gets their foot, height and the reach of their crown. How many went. */
+  fell(x: number, z: number, far: number, not: (x: number, y: number, z: number, high: number, wide: number) => boolean): number {
+    const d = this.data, had = this.gone.size;
+    for (let i = 0; i < this.count; i++) { const o = i * 12; if (Math.hypot(d[o] - x, d[o + 2] - z) < far && not(d[o], d[o + 1], d[o + 2], d[o + 3], Math.abs(d[o + 4]))) this.gone.add(i); }
+    if (this.gone.size > had) { this.last.set(1e9, 0, 0); this.pickedAt.e.set(1e9, 0, 0); }
+    return this.gone.size - had;
+  }
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.count) return;
     const e = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3());
@@ -961,6 +972,7 @@ export class Trees {
       if (D > tr + BEHIND && this.land.hides(B[b], B[b + 1], B[b + 2], B[b + 3], B[b + 4])) continue;
       if (D - tr > Math.max(CAST_FAR, most * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
       for (let i = T[q]; i < T[q + 1]; i++) {
+        if (this.gone.size && this.gone.has(i)) continue;
         const o = i * 12, h = d[o + 3], dx = d[o] - e.x, dy = d[o + 1] + h * 0.5 - e.y, dz = d[o + 2] - e.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
         const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h || alsoSeen(also, dx, dy, dz, L, h), lim = most * f[i * 3 + 2];
         if (L < lim + step_ && (seen || L < 110)) { near.push(i); how.push(seen ? L : -L); }

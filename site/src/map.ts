@@ -28,6 +28,8 @@ export class Streets {
   private last: Picture | null = null;
   /** one from farther out, which lies under it: what is seen beyond its edges when somebody goes back out */
   private wide: Picture | null = null;
+  /** The map covers all that is seen: until then the picture of the Earth shows through. */
+  whole = false;
   private out: { id: number; view: View; for: string } | null = null;
   /** counts the tiles that have come */
   private fresh = 0;
@@ -40,6 +42,7 @@ export class Streets {
         const { out } = this;
         if (!out || out.id !== e.data.id) return e.data.picture?.close();
         this.out = null;
+        this.whole = e.data.whole;
         if (e.data.picture) this.keep({ picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for });
         this.drawn();
       };
@@ -105,7 +108,7 @@ export class Streets {
    *  where the view is widening it is drawn for what will be seen soon, `wider` times as much.
    *  True where it has to be drawn again. */
   draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, wider = 1): boolean {
-    if (this.plan) return this.plan.draw(g, r, v, calm);
+    if (this.plan) { this.whole = this.plan.ready(v); return this.plan.draw(g, r, v, calm); }
     const over = busy ? (wider > 1 ? 1.5 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
     const is = [v.lat, v.lon, view.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
     if (!this.out && (last?.for !== is || last.moving)) {

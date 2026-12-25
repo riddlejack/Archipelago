@@ -176,3 +176,16 @@ def test_a_look_toward_a_mountain_turns_to_the_highest_of_them():
     f.elev[(az > 55) & (az < 72)] = [12, 13, 14, 15]  # the slope beside one rises there, and hides all but the top (Zion's Canyon Overlook)
     f.best[(az > 55) & (az < 72)] = [-90, 12, 13, 14.9]
     assert views._highest(w, f, 86.0, "Towards Moraine Dome") == ("Towards Moraine Dome", 86.0)
+
+
+def test_the_one_tower_a_town_is_known_by():
+    """The Space Needle stands by itself; a skyscraper among others, and a mast without a name, are nothing to turn to."""
+    from types import SimpleNamespace
+
+    import shapely
+
+    from photocopy import views
+    house = lambda x, z, h, name=None: SimpleNamespace(geom=shapely.Point(x, z).buffer(15), props={"height": h}, name=name)
+    w = SimpleNamespace(data={"mid": {"building": [house(800, 1000, 184, "Space Needle"), house(900, 1100, 70), house(2000, 0, 200, "First Tower"), house(2100, 0, 180, "Second Tower"), house(-900, 0, 120)]}},
+                        height=lambda x, z: np.array([10.]))
+    assert [tuple(round(v) for v in q) for q in views._masts(w)] == [(800, 194, 1000, 184)]

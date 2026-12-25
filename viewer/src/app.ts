@@ -58,6 +58,7 @@ import { Roofs } from './roofs';
 import { atOnce, between, breath, inSpells, livingIn, unseen } from './breath';
 import { Raised } from './raised';
 import { SideBySide, turn } from './side-by-side';
+import { InSight } from './in-sight';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
@@ -119,6 +120,8 @@ export class App {
   scars = new Scars();
   finish!: Finish;
   shutter!: Shutter;
+  /** what the picture shows at a spot of the window */
+  inSight!: InSight;
   rain!: Rain;
   snow!: Snow;
   show: Show | null = null;
@@ -380,6 +383,7 @@ export class App {
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
+    this.inSight = new InSight(p.getTextureNode('depth'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
@@ -626,6 +630,9 @@ export class App {
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
     if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
+    // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
+    const off = t.away(c);
+    if (off.turn > 0.9 || off.metres > 0.6 * Math.max(3, (c.position.y - this.terrain.height(c.position.x, c.position.z)) * 0.5)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);

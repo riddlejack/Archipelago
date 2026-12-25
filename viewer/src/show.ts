@@ -93,6 +93,8 @@ export class Show {
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(this.rig.mode === 'air' ? 'This is as far as the place goes. Turn round' : 'That\u2019s the edge. Fly goes on from here', 3200); } };
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
+    const see = app.inSight;
+    this.marks.drawn = (at) => { if (see.lost) { this.marks.drawn = null; return null; } return see.ask(app.renderer, app.camera, at, innerWidth, innerHeight); };
     this.sound = new Sound(app);
     this.ride = new Ride(app, this.rig);
     this.ride.hour = () => this.localHour();
