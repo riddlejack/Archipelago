@@ -337,13 +337,13 @@ def _masts(w) -> np.ndarray:
 
 def _steeples(w) -> np.ndarray:
     """The church towers of an old town, one a church, as `_towers` has the rocks: over Tallinn's lower town people look for its steeples, and the first
-    view had its back to all of them, over a park to a row of offices."""
+    view had its back to all of them, over a park to a row of offices. A town with one or two is known for something else."""
     out = []
     for some in (w.data.get("towers") or {}).values():
         x, z, *_, peak = max(some, key=lambda q: q[-1])
         if (high := peak - float(w.height(x, z)[0])) >= 22:
             out.append((float(x), float(peak), float(z), high))
-    return np.array(out).reshape(-1, 4)
+    return np.array(out if len(out) > 2 else []).reshape(-1, 4)
 
 
 def _spires(w) -> np.ndarray:

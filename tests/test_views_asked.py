@@ -198,5 +198,7 @@ def test_an_old_towns_steeples_count_one_a_church():
     from photocopy import views
     towers = {"olaf": [(400., -390., 9., 0., 60., 130.), (380., -390., 9., 0., 20., 35.)], "porch": [(0., 0., 4., 0., 12., 18.)]}
     w = SimpleNamespace(data={"towers": towers}, height=lambda x, z: np.array([10.]))
-    assert [tuple(round(v) for v in q) for q in views._steeples(w)] == [(400, 130, -390, 120)]
+    assert not len(views._steeples(w))  # (one church is a village)
+    towers |= {k: [(x, 0., 8., 0., 40., 60.)] for k, x in (("nicholas", 100.), ("dome", -80.))}
+    assert [tuple(round(v) for v in q) for q in views._steeples(w)] == [(400, 130, -390, 120), (100, 60, 0, 50), (-80, 60, 0, 50)]
     assert not len(views._steeples(SimpleNamespace(data={}, height=w.height)))
