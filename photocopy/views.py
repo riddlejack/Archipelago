@@ -773,10 +773,16 @@ def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
 
 def _about(w, g, h: float) -> list[tuple]:
     """Spots all round the great church that was asked for, a few steps apart: the streets walked for the town's own views gave Leiden's Pieterskerk five, and none before its doors."""
-    rings = [g.convex_hull.buffer(max(h * k, 14)).exterior for k in (.5, .75, 1, 1.4)]
+    rings = [g.convex_hull.buffer(max(h * k, 14)).exterior for k in ((.3, .5, .75, 1, 1.4) if h > 70 else (.5, .75, 1, 1.4))]  # (under spires of a hundred metres one stands across the street: St. Patrick's)
     q = np.array([r.interpolate(t, normalized=True).coords[0][:2] for r in rings for t in np.arange(0, 1, 1 / min(max(r.length / 11, 20), 36))])
     q = q[w.grids[0].contains(*q.T, 8)]
-    q = q[_open(w, *q.T, by=2.0)] if len(q) else q
+    ok = _open(w, *q.T, by=2.0) if len(q) else np.zeros(0, bool)
+    for a in np.arange(0, 6.2, 1.05):  # (a car that stood there on the day of the flight is no wall: a few steps on)
+        if not ok.all():
+            to = q + 4.5 * np.array([math.sin(a), math.cos(a)])
+            on = ~ok & w.grids[0].contains(*to.T, 8) & _open(w, *to.T, by=2.0)
+            q, ok = np.where(on[:, None], to, q), ok | on
+    q = q[ok]
     wet = (w.data.get("wet") or {}).get(0)
     q = q[w.grids[0].sample(wet.astype(np.float32), *q.T) < .01] if wet is not None and len(q) else q
     return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=1500)) for x, z in q]
@@ -1021,7 +1027,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
-            edge = c - to * min(max(half, deep), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
+            edge = c - to * min(max(half, deep) + (3 if meant else 0), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
             off = np.array([(R[:, 0] - x), (R[:, 1] - z)]).T
             turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
             wide = float(np.ptp(turn))  # degrees from end to end
