@@ -247,6 +247,33 @@ const offLine = (s: Line, x: number, z: number): number => { const dx = s.bx - s
 const rim = (o: number[], x: number, z: number): number => { let d = Infinity; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) d = Math.min(d, offLine({ ax: o[j], az: o[j + 1], bx: o[i], bz: o[i + 1], half: 0 }, x, z)); return d; };
 const inside = (o: number[], x: number, z: number): boolean => { let is = false; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (o[i + 1] > z !== o[j + 1] > z && x < ((o[j] - o[i]) * (z - o[i + 1])) / (o[j + 1] - o[i + 1]) + o[i]) is = !is; return is; };
 
+/** Houses round a yard that the map draws as one ring (Cusco has whole blocks of them): one beside the other along its street and its back, and wings between. */
+function wings(l: Lot): Lot[] | null {
+  if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 260 || l.area > 7000 || l.told > 15 || l.floors > 4 || !/^(house|flats|shop|)$/.test(l.use) || l.s.props['@name']) return null;
+  const o = l.rings[0], yard = l.rings.slice(1).reduce((a, b) => (Math.abs(turn(b)) > Math.abs(turn(a)) ? b : a));
+  if (Math.abs(turn(yard)) / 2 < 30) return null;
+  let L = 0, ux = 1, uz = 0;
+  for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, d = Math.hypot(o[j] - o[i], o[j + 1] - o[i + 1]); if (d > L) { L = d; ux = (o[j] - o[i]) / d; uz = (o[j + 1] - o[i + 1]) / d; } }
+  const span = (p: number[]): [number, number, number, number] => { const q: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity]; for (let i = 0; i < p.length; i += 2) { const a = p[i] * ux + p[i + 1] * uz, b = p[i + 1] * ux - p[i] * uz; q[0] = Math.min(q[0], a); q[1] = Math.max(q[1], a); q[2] = Math.min(q[2], b); q[3] = Math.max(q[3], b); } return q; };
+  const [a0, a1, b0, b1] = span(o), h = span(yard), ha0 = Math.max(h[0], a0 + 4.5), ha1 = Math.min(h[1], a1 - 4.5), hb0 = Math.max(h[2], b0 + 4.5), hb1 = Math.min(h[3], b1 - 4.5);
+  if (a1 - a0 < 20 || ha1 - ha0 < 3 || hb1 - hb0 < 3) return null;
+  const got: Lot[] = [], put = (p0: number, p1: number, q0: number, q1: number, along: boolean): void => {
+    const W = along ? p1 - p0 : q1 - q0, m = Math.max(1, Math.round(W / (9 + 4 * dice(l.group, 'wing', got.length))));
+    for (let k = 0; k < m; k++) {
+      const at = (i: number): number => (i <= 0 ? -1 : i >= m ? W + 1 : (W * (i + 0.4 * (dice(l.group, 'wing', got.length - k, i) - 0.5))) / m), edge = (v: number, lo: number, hi: number, open0: boolean, open1: boolean): number => (v < 0 ? (open0 ? lo - 1 : lo) : v > hi - lo ? (open1 ? hi + 1 : hi) : lo + v);
+      const [c0, c1] = along ? [edge(at(k), p0, p1, true, true), edge(at(k + 1), p0, p1, true, true)] : [p0, p1], [d0, d1] = along ? [q0, q1] : [edge(at(k), q0, q1, false, false), edge(at(k + 1), q0, q1, false, false)];
+      const one = slab(o, ux, uz, c0, c1), two = one.length < 6 ? one : slab(one, -uz, ux, d0, d1), r = two.length < 6 ? two : plain(two, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+      if (area < 14) continue;
+      let x = 0, z = 0, around = 0;
+      for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
+      const n = got.length;
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', n) * 4294967296) | 0, told: l.told * (0.9 + 0.22 * dice(l.group, 'high', n)), rise: 0, group: `${l.group}/w${n}` });
+    }
+  };
+  put(a0, a1, b0 - 1, hb0, true); put(a0, a1, hb1, b1 + 1, true); put(a0 - 1, ha0, hb0, hb1, false); put(ha1, a1 + 1, hb0, hb1, false);
+  return got.length > 2 ? got : null;
+}
+
 /** A street of shops was built house by house, and where the map draws a length of it as one outline there still stand several side by side, each with
  *  its own front, windows and roof. */
 function plots(all: Lot[], plot: Plot): Lot[] {
@@ -262,7 +289,8 @@ function plots(all: Lot[], plot: Plot): Lot[] {
     return is;
   };
   for (const l of all) {
-    const o = l.rings[0];
+    const o = l.rings[0], round_ = (plot.old || lively) && l.rings.length > 1 ? wings(l) : null;
+    if (round_) { out.push(...round_); continue; }
     if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
@@ -394,7 +422,7 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
-  // (how high a house in the middle of such a town usually is: where nobody has measured any, none is taken for a box of one floor. One stood on Istanbul's grandest street)
+  // (how high a house in the middle of such a town usually is: where nobody has measured one, it is not taken for a box of one floor among tall ones. One stood on Istanbul's grandest street)
   const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
   let usual = 0;
   for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
@@ -416,7 +444,7 @@ function chooser(plot: Plot) {
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
-      if (!guess && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * usual - wall[i])) / Math.max(2.5, 0.2 * usual);
+      if (!h && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
@@ -548,7 +576,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   const said = lots(plot);
   // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
   if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
-  main(said, plot, roads(plot));
+  const near = roads(plot);
+  main(said, plot, near);
   const all = terraces(plots(said, plot), plot), kit = plot.kit;
   // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
   if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
@@ -616,6 +645,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     if (!k) chosen.set(l.group, (k = choose(all[lead], round[lead], flatness(all[lead], round[lead]), plans[lead].party)));
     return k;
   };
+  /** Does it stand at a street that has more than people on foot from its own yard? */
+  const fronting = (l: Lot): boolean => { const o = l.rings[0]; let is = false; for (let q = 0; q < o.length && !is; q += 2) near.near(o[q], o[q + 1], 24, (w) => { is ||= w.half >= 2.5 && offLine(w, o[q], o[q + 1]) < w.half + 4; }); return is; };
   /** The water a spot lies under, if it does. */
   const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
@@ -652,7 +683,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       // whole floors, between what such a house has and what its neighbours have
       const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * (mixed ? 5.5 : 3.2);
       eave = holy ? Math.min(6.5, 2.6 + Math.sqrt(l.area) * 0.12) : k.use === 'church' ? Math.min(kh, 5 + Math.sqrt(l.area) * 0.42) : k.use === 'civic' || k.use === 'shed' ? Math.min(kh, 3 + Math.sqrt(l.area) * 0.35) : gh + Math.max(0, Math.round((aim + jog * (c.sure ? 0.6 : 0.2) - gh - 0.35) / k.storey)) * k.storey + 0.35;
-      if (l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
+      // (nor is what stands on the street itself: in the middle of a big town a shed there made a gap like a drawn tooth)
+      if (!(c.where < 1 && l.area > 40 && plot.living === 'city' && fronting(l)) && l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
@@ -716,7 +748,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     owner.push(l);
   });
   // ---- which way each wall looks
-  const near = roads(plot), squares = (plot.map.land_use ?? []).filter((s) => s.kind === 3 && /^(pedestrian|plaza|marketplace)$/.test(String(s.props.class ?? '')) && Math.abs(turn(s.p[0])) > 800).map((s) => ({ p: s.p, box: bounds(s.p[0]) })).filter((s) => s.box[0] < NEAR && s.box[1] < NEAR && s.box[2] > -NEAR && s.box[3] > -NEAR);
+  const squares = (plot.map.land_use ?? []).filter((s) => s.kind === 3 && /^(pedestrian|plaza|marketplace)$/.test(String(s.props.class ?? '')) && Math.abs(turn(s.p[0])) > 800).map((s) => ({ p: s.p, box: bounds(s.p[0]) })).filter((s) => s.box[0] < NEAR && s.box[1] < NEAR && s.box[2] > -NEAR && s.box[3] > -NEAR);
   made.forEach((h, i) => {
     for (const e of h.edges) if (e.beside > 0) e.beside = tops[e.beside] ?? -1e9;
     if (h.far < 2) faces(h, owner[i].who, fine, near, squares);

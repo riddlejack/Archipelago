@@ -84,7 +84,7 @@ def _ends(wet: np.ndarray) -> list[tuple[int, int]]:
         q, last = deque([s]), s
         while q:
             i, j = last = q.popleft()
-            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1), (i + 1, j + 1), (i + 1, j - 1), (i - 1, j + 1), (i - 1, j - 1)):  # (corner to corner as well: a river no wider than a cell goes on that way, and its mouth was once taken to be there)
                 if 0 <= a < d.shape[0] and 0 <= b < d.shape[1] and wet[a, b] and d[a, b] < 0:
                     d[a, b] = d[i, j] + 1
                     q.append((a, b))
@@ -537,6 +537,21 @@ def _lip(g, fall, wet):
     return sl, d.min(0), v[d.argmin(0), 1]
 
 
+def _to_brink(g, lies, wet, lev, runs, fx, fz, G, air):
+    """The river goes on to the line its water falls over by. The map often ends it a few metres before that, or draws it to a point, and whoever looks down on the fall
+    sees it spring from dry gravel."""
+    short, high, past = lies(*(np.broadcast_to(q, wet.shape) for q in g.centres()))
+    by = wet & runs & (short > 0) & (short < 24) & (past < 4) & (np.abs(lev - high) < 2)
+    if not by.any():
+        return wet, lev, runs, fx, fz, G
+    more = ndimage.binary_dilation(by, np.ones((3, 3)), iterations=int(14 / g.cell)) & ~wet & ~air & (short > 0) & (past < .15 * short) & (G < high + 1.5)
+    lab, _ = ndimage.label(more | by)  # (no puddle by itself)
+    more &= np.isin(lab, np.unique(lab[by]))
+    lev, fx, fz = (np.where(more, _spread(q, by), q) for q in (lev, fx, fz))
+    lev = np.where(more, np.minimum(lev, high + .12 + .035 * short), lev)
+    return wet | more, lev, runs | more, fx, fz, np.where(more, np.minimum(G, lev - .3), G).astype(G.dtype)
+
+
 def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> np.ndarray:
     """Where the river gets through, when the stones found would dam it: by the wettest way from piece to piece, a few metres wide."""
     from scipy.sparse import coo_matrix
@@ -864,6 +879,8 @@ def fill(w) -> None:
             if lip:
                 sl, near, high = lip
                 lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
+        for _, lies in falls.brinks(w) if r == 0 else []:
+            wet, lev, runs, fx, fz, G = _to_brink(g, lies, wet, lev, runs, fx, fz, G, air)
         if r == 0 and scan is None:
             for f in over:
                 wet, lev, runs, fx, fz, G = _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve)
