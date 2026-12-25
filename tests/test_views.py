@@ -431,3 +431,16 @@ def test_a_towns_gate_is_told_from_a_hotel_and_a_motor_works():
     old = ["Markusturm", "Klingentor", "Brama Floriańska", "Staroměstská věž", "Porta Nuova", "Galata Kulesi", "Zytglogge clock tower", "Raekoja torn"]
     assert all(views.GATES.search(q) for q in old)
     assert not any(views.GATES.search(q) for q in ["Elektromotor", "Rathaus", "Turmcafé Müller", "Harry's Bar", "Portal Verlag"])
+
+
+def test_a_fjord_is_a_look_between_two_walls():
+    az = np.arange(0, 360, views.STEP)
+    d = np.array([100.0, 1000.0, 4000.0])
+    elev = np.full((len(az), 3), -5.0)
+    side = views._between(az, 90)
+    elev[(side >= 9) & (side <= 40), 2] = 20.0  # high to the left and to the right, a kilometre and more away
+    f = SimpleNamespace(az=az, d=d, elev=elev, skyline=elev.max(1))
+    t = views._trough(f, np.zeros(len(az), bool))
+    assert t.max() > .9 and views._between(az[t.argmax()], 90) < 7
+    assert t[views._between(az, 270) < 60].max() == 0
+    assert views._trough(f, np.ones(len(az), bool)).max() == 0, "not from under a house's wall"

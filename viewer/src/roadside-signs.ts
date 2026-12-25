@@ -318,9 +318,10 @@ export class Signs {
     for (const e of two) {
       if (this.luck(n.id, a.road.id, e + 24) > 0.65) continue;
       for (const back of [1, 2, 3.2]) {
-        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14);
+        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), up = 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14, up + h / 2 + 0.15);
         if (!at) continue;
-        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), low = f.ground.height(at.x, at.z) + 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const low = f.ground.height(at.x, at.z) + up;
         // (never on a shop's sign: over the shop then, if that is still a height to read it from)
         const over = f.built.boards?.(at.x, at.z) ?? -Infinity, y = over > low - 0.9 && over < low + 3 ? Math.max(low, over + 0.16 + h / 2) : low;
         this.plates.words(t, { x: at.x + Math.sin(at.yaw) * 0.03, y, z: at.z + Math.cos(at.yaw) * 0.03, yaw: at.yaw, seed: this.luck(n.id, a.road.id, 28) }, w, h, cap, ground, ink, f.side.cc === 'FR' && colour === 'blue' ? Edge.green : Edge.line);
