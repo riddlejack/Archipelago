@@ -904,7 +904,9 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       break;
     case LITTER: // what lies under trees: dead leaves every way up, needles and bits of twig
       for (let k = 0; k < 90; k++) twig((r() - 0.5) * 236, -8 - r() * 236, r() * 6.283, 14 + r() * 34, 1.8 + r() * 1.6, 60 + r() * 80);
-      for (let k = 0; k < 75; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 104; leaf(Math.cos(a) * q, -126 + Math.sin(a) * q, r() * 6.283, 26 + r() * 24, 6 + r() * 6, 60 + r() * 130, 0.02 + r() * 0.16, 0.55); }
+      for (let k = 0; k < 105; k++) { // (each casts its shade on those below: all of one tone they ran together, and a heap of ovals was one great oak leaf)
+        const a = r() * 6.283, q = Math.sqrt(r()) * 104, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q; over(x, y, 24, 0.42); leaf(x, y, r() * 6.283, 22 + r() * 22, 6 + r() * 6, 70 + r() * 165, 0.02 + r() * 0.16, 0.55);
+      }
       break;
     case DUFF: // and under brush of dry country: leaves no longer than a fingernail is wide, gone grey, crumbs of bark and thin twigs, thinning out to all sides
       for (let k = 0; k < 46; k++) { const a = r() * 6.283, q = r() * 112; twig(Math.cos(a) * q, -128 + Math.sin(a) * q, r() * 6.283, 10 + r() * 30, 1.2 + r() * 0.9, 60 + r() * 100, 0.06); }
