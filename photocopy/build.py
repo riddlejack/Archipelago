@@ -769,7 +769,7 @@ def _classes(w: World):
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
-            k = ghats.pave(w, embank.dressed(w, k))
+            k = infill.pave(w, ghats.pave(w, embank.dressed(w, k)))
         c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
