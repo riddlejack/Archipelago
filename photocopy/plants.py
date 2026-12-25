@@ -263,12 +263,12 @@ def _reeds(season: int, cold: float) -> tuple[float, float, float]:
     return tuple(round(a + (b - a) * dry, 3) for a, b in zip((.060, .088, .026), (.300, .225, .115)))
 
 
-def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
+def _bushes(got: list, z: dict, season: int, cold: float, turned: float | None = None) -> list[dict]:
     """The chosen brush as the viewer reads it, dressed for the month."""
     out = []
     many = flora.densities(got, z)
     for q in got:
-        leaf, bloom = flora.dressed(q, season, cold)
+        leaf, bloom = flora.dressed(q, season, cold, turned)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
@@ -413,7 +413,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     cold = float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1))
     if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
         cold = max(cold, .26)
-    bushes = _bushes(got, z, season, cold)
+    bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None))
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
@@ -518,6 +518,13 @@ def ground(w) -> tuple[np.ndarray, int]:
     return out, n
 
 
+def _seen_lawn(w, n: int) -> np.ndarray | None:
+    """Where somebody has stood and seen grass, on `n` by `n` cells of the nearest ring."""
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]
+    g = w.grids[0] if told else None
+    return rasterize(told, Grid(g.half, n, g.cx, g.cz)) > 0 if told else None
+
+
 def unlawn(w, low: np.ndarray) -> int:
     """A park on the map is a lawn from edge to edge, and in it lie plazas that nobody drew. From an aeroplane they show: pale, and as blue as they are
     red, which no grass is, green or withered. Square metres of them, which from here on are paved."""
@@ -528,9 +535,8 @@ def unlawn(w, low: np.ndarray) -> int:
     f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     even = np.dstack([ndimage.uniform_filter(c[..., i], max(3, round(2.5 / cell))) for i in range(3)])
     lawn = (f(low, c.shape[0]) == 254) & np.isin(f(k, c.shape[0]), (GRASS, SCRUB, MOWN))
-    if told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]:  # somebody has stood there and seen grass
-        g = w.grids[0]
-        lawn &= rasterize(told, Grid(g.half, c.shape[0], g.cx, g.cz)) == 0
+    if (told := _seen_lawn(w, c.shape[0])) is not None:
+        lawn &= ~told
     bare = lawn & (even @ np.array([.3, .6, .1], np.float32) > .12) & (even[..., 2] > .74 * even[..., 0]) & (even[..., 1] < 1.04 * even[..., 0])
     parts, n = ndimage.label(ndimage.binary_opening(bare, iterations=max(1, round(.8 / cell))))
     if not n:
@@ -560,6 +566,8 @@ def tended(w, cut: np.ndarray) -> None:
     f = lambda a: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     lawn = (f(k) == GRASS) & f(cut) | (f(k) == PITCH)
     much = .75 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
+    if (told := _seen_lawn(w, n)) is not None:  # from above it was half a path or a quay: what somebody has seen there is as green as any lawn
+        much = np.maximum(much, ndimage.gaussian_filter((told & lawn).astype(np.float32), 1.5) * lawn)
     lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .08)
     c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .33], np.float32) - c)
 

@@ -197,8 +197,13 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     likely = _likely(arr) if likely is None else likely
-    fit = solve.solve(w, arr, near=_depth(arr), likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+    near = _depth(arr)
+    fit = solve.solve(w, arr, near=near, likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
+    if fit.confidence in ("low", "none") and s.lat is None and near is not None and not pins and a.tilt is None and not getattr(a, "strict", False):
+        print("  it was not taken from the spot given; looking from all round it, in case that is the place of the thing in the picture")
+        other = solve.about(w, arr, near=near, likely=likely, at=at, vfov=vfov, fov_known=known, eye=a.eye, sky=mask(a.sky), ignore=ignore, log=lambda t: print(f"  {t}"))
+        fit = other if other and other.confidence not in ("low", "none") else fit
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit

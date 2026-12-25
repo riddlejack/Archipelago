@@ -166,6 +166,14 @@ def test_a_lawn_somebody_has_told_of_is_no_plaza_however_pale():
     assert k[128, 80] == surface.GRASS and k[128, 180] == surface.PAVING
 
 
+def test_a_lawn_somebody_has_told_of_is_green_where_the_satellite_saw_a_quay():
+    k, cut = np.full((128, 128), surface.GRASS, np.uint8), np.ones((64, 64), bool)
+    w = SimpleNamespace(data=dict(colours=[np.zeros((64, 64, 3), np.float32) + (.30, .29, .27)], classes=[k], grounds=[dict(geom=shapely.box(-20, -20, 0, 20), laid="grass")]), grids=[Grid(32, 64)])
+    plants.tended(w, cut)
+    c = w.data["colours"][0]
+    assert c[32, 20, 1] > 1.4 * c[32, 20, 0] and c[32, 20, 1] > 2 * c[32, 20, 2] and abs(c[32, 50, 1] - c[32, 50, 0]) < .05
+
+
 def test_the_credit_of_the_haze_is_not_that_of_a_picture_from_an_aeroplane():
     """Else every place takes a satellite's ten metres for such a picture, and the credit of the real one is lost."""
     from pathlib import Path
