@@ -135,13 +135,14 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       const its = chaos(q.which, int(43 + e)).toVar(), far = q.d.div(lies).toVar(), bay = chaos(q.at, int(47 + e)).sub(0.5).toVar();
       // a few stop short, and each is wide in one bed and nearly shut in the next
       const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).mul(!bed ? 1 : own ? great.oneMinus() : smoothstep(mix(float(0.80), float(0.44), great), mix(float(0.88), float(0.56), great), its)).toVar();
-      const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).mul(shut).mul(mix(float(1), smoothstep(0.7, 0.85, its).mul(1.3).add(1.2), near)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+      const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).mul(shut).mul(mix(float(1), smoothstep(0.7, 0.85, its).mul(1.2).add(0.7), near)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
       const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).toVar(); // (its edge is an edge, and where it ends it closes and does not pale)
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one looks into it: one of its walls has light on it, the other ends at a sharp edge. As a black line it was drawn with ink
+      // (and light falls some way into whatever is wide enough to look into: its walls are rock, a third as bright as the face. Dark in its color, shut off from the sky and black with damp all at once, it was ink again at a dozen paces)
       const out = far.div(wide).toVar(), turned = q.side.greaterThan(0);
       const side = mix(smoothstep(0.35, 0.95, out).mul(select(turned, float(0.45), float(0.14))), select(turned, smoothstep(0.02, 0.75, out).mul(0.8), smoothstep(0.75, 1, out).mul(0.4)), near).toVar();
-      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.84), near))).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
-      open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.97), near)).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
+      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.66), near))).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.8), near)).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
       lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)))));
     });
