@@ -70,7 +70,16 @@ def test_missing_houses_are_put_between_the_drawn_ones():
     assert all(b.buffer(.01).contains(a) for a, b in zip(was, (f.geom for f in drawn)))
     assert infill.plots(m, [box(0, z, 200, 60, str(z)) for z in (-40, 40)], [street], [], 128) == []  # a town that is mapped is left alone
     near, mid = dict(building=list(drawn), segment=[street]), dict(building=[], segment=[])
-    assert infill.fill([m, None], near, mid, [shapely.box(-300, -300, 300, 300)]) == 0  # nor is one that somebody has told of
+    n = infill.fill([m, None], near, mid)
+    assert n > 20 and len(near["building"]) == len(drawn) + n
+
+
+def test_a_guessed_house_yields_to_what_somebody_told_of():
+    """Eleven shophouses stood beside Singapore's ArtScience Museum, on a promenade that a place file had told of."""
+    near, mid = dict(building=[box(0, 0, 10, 10, "drawn")] + [Feature(shapely.box(x, 0, x + 9, 9), dict(id=f"plot/{x}", plot=True)) for x in (-5, 25, 60)]), {}
+    assert infill.yield_to([], near, mid) == 0
+    assert infill.yield_to([shapely.box(-10, -10, 10, 10)], near, mid) == 2
+    assert [f.props["id"] for f in near["building"]] == ["drawn", "plot/60"]
 
 
 def test_every_country_has_streets():
