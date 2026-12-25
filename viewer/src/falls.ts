@@ -304,8 +304,8 @@ export class Falls {
         const wall = smoothstep(-0.14, 0.02, p.z.div(H)); // nothing in the rock
         const burst = exp(up.mul(mix(mix(float(-14), float(-16), within), float(-11), smoothstep(0, 0.12, off)))) /* (lower before the fall than beside it, or nobody sees the water land) */.mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.06), 0).mul(-7))).mul(mix(float(2), float(2.6), smoothstep(0, 0.1, off))) /* (and its strands can be read nearly down to the pool) */;
         const plume = exp(up.mul(-9)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-4.2))).mul(0.2);
-        // and what has fallen again creeps out low over the pool
-        const creep = exp(up.mul(-26)).mul(exp(off.mul(-3.2))).mul(exp(max(out, 0).mul(-2))).mul(mix(float(0.1), float(0.05), within));
+        // and what has fallen again creeps out low over the pool, so that the white does not end where the water begins, but over some twenty metres
+        const creep = exp(up.mul(-26)).mul(exp(off.mul(-3.2))).mul(exp(max(out, 0).mul(-3))).mul(mix(float(0.24), float(0.14), within));
         const tower = exp(up.mul(-1.5)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-3))).mul(smoothstep(0, 0.3, up)).mul(soars.mul(soars)).mul(0.3);
         const shape = burst.add(plume).add(tower).add(creep).mul(wall).mul(exp(off.mul(this.mirrored).mul(-6))) /* (the mirror can't say where the cliff to its side stands before it, and it would end there on an upright edge) */.toVar();
         // it boils up and rolls out: each size of billow goes at its own pace
