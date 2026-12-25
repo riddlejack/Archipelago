@@ -16,6 +16,7 @@ import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
 import { Makers } from './makers';
+import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
 import { lens, print, shot, stand, type Shot } from './photo';
@@ -26,6 +27,8 @@ import { entrance, land, overhead } from './world';
 
 if (location.hostname.startsWith('www.')) location.replace(location.href.replace('//www.', '//')); // one address for everything that is copied and kept
 const q = new URLSearchParams(location.search), page = document.getElementById('page')!, glass = document.getElementById('glass')!, held = document.getElementById('held')!, laid = document.getElementById('laid')!, lamp = document.getElementById('lamp')!;
+/** written down after each build: site/tools/ahead.mjs */
+const SHADERS = new URL('shaders.gzb', location.href).href;
 /** metres of ground across the window's shorter side, where the globe's fall ends and the place begins */
 const across = () => (Math.min(innerWidth, innerHeight) < 600 ? 430 : 720);
 const PARTS: Record<Step['part'], string> = { heights: 'Ground', map: 'Map', colour: 'Color', ground: 'Soil', houses: 'Houses', roads: 'Streets', trees: 'Trees', water: 'Water' };
@@ -357,6 +360,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
     if (!me.world) stage.early();
+    ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
@@ -641,5 +645,8 @@ else {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
   // (once the globe is there: nobody has typed a name before that)
   setTimeout(() => { if (!now) void ready(); }, 1200);
+  // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
+  setTimeout(() => ahead(SHADERS), 2500);
+  for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
 }
 (window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };
