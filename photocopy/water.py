@@ -326,6 +326,8 @@ def _bodies(w):
     out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    if ocean is not None:
+        ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
     return _joined(out, lines), ocean
 
 
@@ -1518,6 +1520,16 @@ def stirred(w) -> float:
     return max((high for lat, lon, far, high in STIRRED if math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far), default=0.)
 
 
+# Cold inlets where the tide keeps the plankton stirred in: dark green, and one sees a man's height or two down. From above they pass for clear.
+INLETS = ((49.31, -123.05, 38), (47.65, -122.45, 60), (48.5, -123.45, 30))  # Burrard Inlet, Puget Sound, Saanich Inlet
+INLET = [.0075, .0165, .0115], [.62, .36, .47]
+
+
+def inlet(w) -> bool:
+    ew = 111.2 * math.cos(math.radians(w.frame.lat))
+    return any(math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far for lat, lon, far in INLETS)
+
+
 def ocean(seen: np.ndarray, estuary: bool = False, tide: float = 0) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
     from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
@@ -2021,6 +2033,8 @@ def pack(w, out) -> dict | None:
                 if c is not None:
                     break
         back, takes = ocean(c, w.data.get("tidal_share", 0) > .4, tide) if c is not None else optics(CLEAR["sea"])
+        if inlet(w):
+            back, takes = INLET
         if c is not None and tide:
             w.note("the sea's colour", "inferred", "", f"grey-green with silt: a tide of about {tide:g} m runs over a flat, soft shore here, and stirs it up twice a day")
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
