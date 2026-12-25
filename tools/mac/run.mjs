@@ -584,6 +584,10 @@ async function visit(place, engine) {
   let profile = null;
   page.on('console', (m) => { if (cdp && /draft made/.test(m.text()) && !steps.length) void cdp.send('Profiler.start').catch(() => {}); });
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
+  // "way": "film" takes a picture every half second on the way there, "pace" says when the page's frames came late meanwhile, and what was on the glass
+  if (place.way === 'pace') await page.evaluate(() => { const l = (window.__late = []); let was = 0; const on = (t) => { if (was && t - was > 40 && l.length < 600) l.push([Math.round(t), Math.round(t - was), document.querySelector('.rise[data-still]') ? 'paper still' : document.querySelector('.rise[data-on]') ? 'paper' : document.body.hasAttribute('data-crossing') ? 'lamp' : document.body.dataset.at]); was = t; requestAnimationFrame(on); }; requestAnimationFrame(on); }).catch(() => {});
+  let filming = place.way === 'film';
+  const film = filming ? (async () => { for (let i = 0; filming && i < 60; i++) { const at = sec(t0), b = await within(20, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null); if (b) await writeFile(join(out, `${place.name}-${engine}-way-${String(i).padStart(2, '0')}-${at.toFixed(1)}s.jpg`), b); await new Promise((ok) => setTimeout(ok, 350)); } })() : null;
   const inside = async () => { for (const f of page.frames()) if (await within(20, f.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show))).catch(() => false)) return f; return null; };
   try {
     let frame = null, opened = null;
@@ -594,7 +598,8 @@ async function visit(place, engine) {
       if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops || place.functions ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
+    const there = sec(t0); filming = false;
+    const stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops || place.functions ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
     const busy = await whose(browser, page, engine, place.whose);
     if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
     await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
@@ -632,7 +637,8 @@ async function visit(place, engine) {
       trouble.push(...found); log(`${place.name}: ${found.join('; ')}`);
     }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
-    if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
+    const late = place.way === 'pace' ? await within(20, page.evaluate(() => window.__late)).catch(() => null) : undefined;
+    if (place.brief) return { opened, there, late, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
@@ -641,7 +647,7 @@ async function visit(place, engine) {
       stops.push(...(c?.[0] ?? [])); if (place.stops) pipes.push(...(c?.[1] ?? []));
     }
     return { failed: String(e).slice(0, 700), stops, pipes, steps, trouble };
-  } finally { await within(20, browser.close()).catch(() => {}); }
+  } finally { filming = false; await film; await within(20, browser.close()).catch(() => {}); }
 }
 
 /** Runs in the page before anything else: how long each frame took, by what the visitor was doing. */
