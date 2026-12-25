@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "onnxruntime-web": "1.23.2",
     "three": "0.186.1"
   },
   "devDependencies": {
