@@ -103,6 +103,42 @@ export function shy(roads: Road[], plot: Plot): void {
   }
 }
 
+/** And where it still comes to the brink, for a part of its way, the wall of the quay stands out in the water by as much as the street and somebody beside it need: its
+ *  pavement hung down over the wall like a cloth. The map knows a bank to a metre or two at best. */
+export function yielding(roads: Road[], plot: Plot): void {
+  const S = plot.shore, { half, n, h } = plot.lands[0];
+  if (!S?.walls.length) return;
+  const by = new Filed<[Road, Line]>(16), cell = (x: number, z: number): number => { const i = Math.floor(x + half), j = Math.floor(z + half); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  for (const r of roads) if (!r.up && !r.deep && !r.rail && CARRIAGE.has(r.cls)) {
+    const l = new Line(r.p), far = r.w / 2 + 6;
+    let a = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let s = 0, m = Math.max(1, Math.ceil(l.length / 40)); s <= m; s++) { const [x, z] = l.at((l.length * s) / m), was = a; a = [x, z, x, z]; if (s) by.put([r, l], Math.min(was[0], x) - far, Math.min(was[1], z) - far, Math.max(was[2], x) + far, Math.max(was[3], z) + far); }
+  }
+  for (const w of S.walls) {
+    const m = w.p.length, unit = w.n.map(([u, v]) => { const l = Math.hypot(u, v) || 1; return [u / l, v / l]; });
+    const ask = w.p.map(([x, z], i) => {
+      const [u, v] = unit[i];
+      let most = 0;
+      for (const [r, l] of by.at(x, z)) {
+        const q = l.near(x, z), way = l.way(q.s, 3), mid = l.at(q.s), in_ = (mid[0] - x) * u + (mid[1] - z) * v;
+        // (one that leads over the water, or ends at it, needs a bridge and no broader bank)
+        if (q.s < 1 || q.s > l.length - 1 || Math.abs(way[0] * u + way[1] * v) > 0.5 || in_ < 0.5 || S.wet[cell(...mid)]) continue;
+        most = Math.max(most, r.w / 2 + (/^(service|track|unknown)$/.test(r.cls) || r.country ? 1.6 : 2.6) - in_);
+      }
+      if (most < 0.15) return 0;
+      let wide = 1; while (wide < 12) { const o = cell(x - u * wide, z - v * wide); if (o < 0 || (!S.wet[o] && wide > 1.5)) break; wide++; }
+      return Math.min(most, 3, wide * 0.3);
+    });
+    if (!ask.some((v) => v > 0.15)) continue;
+    const out = ask.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { let b = 0; for (let e = -3; e <= 3; e++) b = Math.max(b, ask[i + k + e] ?? 0); if (ask[i + k] !== undefined) { s += b; c++; } } return s / c; });
+    for (let i = 0; i < m; i++) for (let f = 0; f < 1; f += 0.25) {
+      const j = Math.min(m - 1, i + 1), at = (k: number, t: number): [number, number] => [w.p[k][0] - unit[k][0] * t, w.p[k][1] - unit[k][1] * t], top = w.top[i] * (1 - f) + w.top[j] * f;
+      for (let t = -1.5; t < 1; t += 0.125) { const g = Math.max(0, t), a = at(i, t < 0 ? t : g * out[i]), b = at(j, t < 0 ? t : g * out[j]), o = cell(a[0] * (1 - f) + b[0] * f, a[1] * (1 - f) + b[1] * f); if (o >= 0 && S.wet[o] && Math.max(out[i], out[j]) > 0.15) { S.wet[o] = 0; h[o] = top; if (S.firm) S.firm[o] = 1; } }
+    }
+    w.p = w.p.map(([x, z], i) => [x - unit[i][0] * out[i], z - unit[i][1] * out[i]]);
+  }
+}
+
 /** Heights of the decks: from bank to bank, with room below for what goes under. */
 export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet: (x: number, z: number) => boolean): Span[] {
   const all: { line: Line; side: [number, number]; open: [boolean, boolean]; with: number; road: Road; way: Way | null; y: [number, number]; at: [string, string]; bump: number; wet: boolean }[] = [], key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;
