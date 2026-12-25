@@ -21,8 +21,8 @@ const WORK = /* wgsl */`
   out[at.x & 63u] = v;
 }`;
 
-/** How many billion products and sums a second the graphics card gets through beside whatever else has it: some 400 for the built-in graphics of an
- *  older laptop, 2,500 and up for a Mac's. It takes 20 to 150 ms, on a card of its own, and nobody sees it. NaN where that can't be told. */
+/** How many billion products and sums a second the graphics card gets through beside whatever else has it: some 300 for the built-in graphics of an
+ *  older laptop, 620 to 860 for GitHub's virtual Macs, by their makers' numbers 2,000 and up for real ones. It takes 20 to 150 ms, on a card of its own, and nobody sees it. NaN where that can't be told. */
 export async function strength(): Promise<number> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +60,7 @@ export async function strength(): Promise<number> {
 }
 
 /** below this a card draws a street at a few frames a second with everything on it, and at so few points that it shows no difference */
-const SLOW = 500;
+const SLOW = 1000;
 
 /** Whether this computer's card is a slow one or shares little memory with everything else that runs: then every place begins with less. (Chrome and its kin
  *  say how much memory there is, up to 8 GB; Intel's graphics from before Arc are slow whatever they say. The rest are tried, once a day.) */

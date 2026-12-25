@@ -1040,6 +1040,18 @@ def village(w) -> bool:
     return w.data["village"]
 
 
+def _grounded(w, q: np.ndarray, y0: np.ndarray, most: float = 2.5) -> np.ndarray | None:
+    """The feet of a wall let down to the ground as it is now, or None where the brink it was to hold has gone: cliffs are cut to their rock after the walls are found,
+    and along Ronda's gorge pieces of wall were left in the air before the face."""
+    from . import ornament as o
+    q, y0 = np.asarray(q, float), np.asarray(y0, float)
+    now = np.asarray(w.height(*(q + o.mitre(q) * .3).T), float)
+    gap = y0 - .9 - now  # (raise_wall lets it nine tenths of a metre into the ground)
+    if np.median(gap) > most or np.mean(gap > most) > .4:
+        return None
+    return np.where(gap > -.3, now + .6, y0)
+
+
 def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
@@ -1055,6 +1067,8 @@ def things(w):
     spot = lambda v: tuple(np.round(np.asarray(v, float), 2))
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     for q, y1, y0, under, way, *far in w.data["embanked"]:
+        if not under and (y0 := _grounded(w, q, y0)) is None:
+            continue
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)

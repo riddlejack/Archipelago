@@ -393,11 +393,18 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (g.index > 0) still.assign(smoothstep(260, 120, dist));
     // the gravel of a road's shoulder is crushed fine
     const wayside = float(0).toVar();
-    if (lying?.verges && g.index === 0) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
-      for (let q = 0; q < 8; q++) {
-        const r = q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
+    if (lying?.verges && g.index < 2) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
+      for (let q = 0; q < 8; q += g.index ? 2 : 1) { // (out there a square of the map is eight metres wide, and the next one is near enough)
+        const r = g.index ? 8 : q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
         wayside.assign(max(wayside, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(3)), 0.5)));
       }
+      if (!lying.lanes) return;
+      const shore = float(0).toVar();
+      for (let q = 0; q < 16; q++) {
+        const r = q % 2 ? 24 : 12, at = uv.add(vec2(Math.cos(q * 0.393) * r, Math.sin(q * 0.393) * r).div(half * 2));
+        shore.assign(max(shore, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(11)), 0.5)));
+      }
+      wayside.assign(max(wayside, oneMinus(shore)));
     });
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();

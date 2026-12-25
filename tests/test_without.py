@@ -1,4 +1,5 @@
 """What somebody says is not there does not stand, also where the map draws a building in parts."""
+import numpy as np
 import shapely
 
 from photocopy.buildings import _without
@@ -33,6 +34,9 @@ class Bare:
     """As much of a world as taking buildings apart asks for."""
     def __init__(self, scans=None):
         self.data = {"scans": [scans]}
+
+    def height(self, x, z, what="ground"):
+        return np.zeros(np.shape(x))
 
 
 def test_a_building_does_not_go_for_a_skylight():
