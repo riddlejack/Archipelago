@@ -22,6 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
+from . import breadth, strewn
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -416,7 +417,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             if sky := heights.maps(fr, w.grids):
                 near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
-                made = infill.fill(sky, w.data["near"], w.data["mid"], [ground for _, ground in things.over(w)])
+                made = infill.fill(sky, w.data["near"], w.data["mid"])
                 n, k = heights.lift(sky, near_, mid_)
                 w.credits["heights"] = heights.CREDIT
                 log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
@@ -634,6 +635,9 @@ def _classes(w: World):
         if r == 0 and w.data.get("laid"):
             laid = surface.rasterize([(q, kind + 1) for q, kind in w.data["laid"]], grid)
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
+        elif r == 1 and (told := [(q["geom"], surface.LAID_WITH.get(q["laid"], surface.PAVING) + 1) for q in w.data.get("grounds") or []]):  # what somebody has told of holds past the nearest ring as well
+            laid = surface.rasterize(told, grid)
+            k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             if r == 0 and (told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "sand"]):  # somebody has seen that this beach is none of sand
@@ -735,7 +739,7 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
-        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+        for q in w.data.get("grounds") or [] if r < 2 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
             if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
@@ -1775,6 +1779,7 @@ def build(w: World, log=None) -> World:
     if n := ruins.fell(w):
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
+    breadth.lay(w, log)
     roads.ease(w)
     tract.plan(w, log)
     aboard = _afloat(w)
@@ -1783,6 +1788,7 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    infill.yield_to([ground for _, ground in things.over(w)], w.data["near"], w.data["mid"])
     wheels.find(w)
     chandi.lay(w)
     above.look(w)
@@ -1805,6 +1811,7 @@ def build(w: World, log=None) -> World:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     _courts(w)
+    strewn.clear(w)
     necropolis.level(w)
     things.lands(w)
     shelf.cut(w)

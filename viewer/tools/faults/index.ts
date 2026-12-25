@@ -380,6 +380,8 @@ class Checks {
         if (l < 5.5) continue; // (round a corner)
         // (the same lists tell where a pavement ends at a wall or a lawn, which nobody sees as a line)
         if (![0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const u = w[8].x + Math.cos(k * 0.785) * 0.7, v = w[8].z + Math.sin(k * 0.785) * 0.7; return a.paving.crown(u, v) > 0 || a.terrain.classAt(u, v) === 3; })) continue;
+        // (a lane paved from wall to wall ends under the walls, and jumps where a house stands farther back)
+        if (K[from * of + 5] < 0.05 && w.filter((k) => [0, 1, 2, 3].some((e) => a.street.plan?.solid(k.x + Math.cos(e * 1.57) * 0.45, k.z + Math.sin(e * 1.57) * 0.45))).length > 3) continue;
         const side = w.map((k) => ((k.x - p.x) * (q.z - p.z) - (k.z - p.z) * (q.x - p.x)) / l), off = (v: number[], least: number): { most: number; turns: number } => {
           // take away the best line and arc
           const T = v.map((_, k) => (k - 8) / 8), m = v.length, S = [0, 1, 2, 3, 4].map((e) => T.reduce((c, t) => c + t ** e, 0)), B = [0, 1, 2].map((e) => v.reduce((c, y, k) => c + y * T[k] ** e, 0)), D = S[2] * S[0] - S[1] ** 2;

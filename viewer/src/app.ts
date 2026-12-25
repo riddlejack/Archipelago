@@ -58,7 +58,8 @@ import { Horizon } from './horizon';
 import { Roofs } from './roofs';
 import { atOnce, between, breath, inSpells, livingIn, unseen } from './breath';
 import { Raised } from './raised';
-import { SideBySide } from './side-by-side';
+import { SideBySide, turn } from './side-by-side';
+import { InSight } from './in-sight';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
@@ -121,6 +122,8 @@ export class App {
   scars = new Scars();
   finish!: Finish;
   shutter!: Shutter;
+  /** what the picture shows at a spot of the window */
+  inSight!: InSight;
   rain!: Rain;
   snow!: Snow;
   show: Show | null = null;
@@ -300,6 +303,7 @@ export class App {
       add(plants);
       this.up.done('plants');
       this.paving = await paving;
+      turn(this.paving.group, 'first');
       this.paving.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = 0.4; });
       add(this.paving);
       this.seen.land = -1;
@@ -311,7 +315,7 @@ export class App {
       add(this.rocks);
       this.up.done('rocks');
       await breath();
-      this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
+      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
       this.up.done('life');
       await breath();
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
@@ -349,6 +353,7 @@ export class App {
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
     if (above) await later; else await (this.furnished = this.furnish());
+    for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
     await breath();
     this.sky.shade.over(this.terrain);
@@ -381,6 +386,7 @@ export class App {
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
+    this.inSight = new InSight(p.getTextureNode('depth'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
@@ -627,6 +633,9 @@ export class App {
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
     if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
+    // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
+    const off = t.away(c);
+    if (off.turn > 0.9 || off.metres > 0.6 * Math.max(3, (c.position.y - this.terrain.height(c.position.x, c.position.z)) * 0.5)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);

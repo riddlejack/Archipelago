@@ -263,12 +263,12 @@ def _reeds(season: int, cold: float) -> tuple[float, float, float]:
     return tuple(round(a + (b - a) * dry, 3) for a, b in zip((.060, .088, .026), (.300, .225, .115)))
 
 
-def _bushes(got: list, z: dict, season: int, cold: float, turned: float | None = None) -> list[dict]:
-    """The chosen brush as the viewer reads it, dressed for the month."""
+def _bushes(got: list, z: dict, season: int, cold: float, turned: float | None = None, day: float = .5) -> list[dict]:
+    """The chosen brush as the viewer reads it, dressed for the month and how much of it is over."""
     out = []
     many = flora.densities(got, z)
     for q in got:
-        leaf, bloom = flora.dressed(q, season, cold, turned)
+        leaf, bloom = flora.dressed(q, season, cold, turned, day)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
@@ -413,10 +413,10 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     cold = float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1))
     if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
         cold = max(cold, .26)
-    bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None))
+    bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None), (day - 1) / 31)
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
-        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
+        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .95 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
     flowers = _over(flowers, got, season)
     if kind != "desert":
@@ -680,6 +680,28 @@ def bared(w) -> None:
         c[..., i] *= 1 + rust * part
 
 
+def lawned(w) -> None:
+    """Lawns are as green as the lawns round them. In a town's picture from the air a square of grass is mixed with the walls, shadows and asphalt at its side,
+    or the picture is of a spring before the leaves: what is mown then came out gray, brown or purple, with a few green tufts standing on it like weeds. In a green
+    country and season grass whose picture is not green gets the colour of what is, and keeps some of its own light and dark."""
+    p = w.data["plants"]
+    if p["kind"] in ("steppe", "desert", "alpine", "polar") or p["straw"] > .45 or "low" not in p or (p["low"] == 254).mean() < .004:
+        return
+    for r_, (c, k) in enumerate(list(zip(w.data["colours"], w.data["classes"]))[:2]):
+        at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+        k = k[np.ix_(at, at)]
+        town = ndimage.uniform_filter(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH)).astype(np.float32), max(3, int(240 * c.shape[0] / (2 * w.grids[r_].half))))
+        on = np.isin(k, (GRASS, MOWN)) & (town > .06)  # (hills behind the town are as dry as they are)
+        if on.sum() < 50:
+            continue
+        r, g, b = c[on].T
+        green = (r < .92 * g) & (b < .80 * g) & (g > .03)
+        own = np.median(c[on][green], 0) if green.sum() > 400 else np.array([.075, .100, .045])
+        gone = np.clip(np.maximum((r / np.maximum(g, 1e-3) - .86) / .10, (b / np.maximum(g, 1e-3) - .72) / .12), 0, 1)[:, None] * np.clip((town[on] - .06) / .06, 0, 1)[:, None]
+        light = np.clip((r * .3 + g * .6 + b * .1) / (own @ (.3, .6, .1)), .5, 1.6)[:, None] ** .4
+        c[on] = (c[on] * (1 - gone) + own * light * gone).astype(c.dtype)
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
@@ -705,6 +727,7 @@ def grow(w) -> None:
     tended(w, p["low"] == 254)
     golden(w)
     bared(w)
+    lawned(w)
     w.data["fallen"] = fallen(w, None)
     if (leaves := fallen(w, p["season"])) is not None:
         c, k = w.data["colours"][0], w.data["classes"][0]
