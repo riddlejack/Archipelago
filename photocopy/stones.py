@@ -91,6 +91,43 @@ def choose(w) -> tuple[str, str, str, str]:
     return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
 
 
+# What each kind of rock is like inside, which decides how it looks however a surface cuts it: a wall across the beds is a stack of courses, a hillside along them a stair of ledges
+# (viewer/src/body.ts). `bed`: metres its beds are thick on the whole; `turns`: how unlike one bed is to the next, 0 to 1, hard ones standing out and soft ones worn back; `apart`: how many
+# times as far apart as its beds are thick the joints stand; `gapes`: how wide water has opened them, 0 to 1; `worn`: how round its edges go, 0 to 1; `dips`: how far its beds lie from level,
+# in degrees, where nobody has said; `sheets`: beds are none, but as it is unloaded it splits in shells along its own surface. From geology textbooks' common ranges, not measured at a place.
+NATURES = {
+    "limestone": dict(bed=.35, turns=.6, apart=1.7, gapes=.5, worn=.5, dips=10),
+    "karst": dict(bed=.8, turns=.25, apart=1.6, gapes=1., worn=.35, dips=8),
+    "sandstone": dict(bed=.5, turns=.35, apart=3., gapes=.4, worn=.6, dips=5),
+    "slate": dict(bed=.12, turns=.4, apart=4., gapes=.3, worn=.1, dips=50),
+    "turbidite": dict(bed=.22, turns=.9, apart=1.5, gapes=.5, worn=.2, dips=22),
+    "tuff": dict(bed=1.5, turns=.2, apart=3., gapes=.3, worn=.9, dips=5),
+    "chalk": dict(bed=.6, turns=.25, apart=1.1, gapes=.35, worn=.6, dips=4),
+    "conglomerate": dict(bed=1.6, turns=.3, apart=2.5, gapes=.3, worn=.9, dips=8),
+    "basalt": dict(bed=3.2, turns=.3, apart=.35, gapes=.5, worn=.35, dips=3),
+    "gneiss": dict(bed=.9, turns=.3, apart=2.2, gapes=.4, worn=.7, dips=24, sheets=.6),
+    "granite": dict(bed=1.8, turns=.1, apart=2.4, gapes=.4, worn=.8, dips=0, sheets=1.),
+}
+
+
+def nature(kind: str, lie=None, dip=None, wet: float = .4, seed: int = 0) -> dict:
+    """The inside of the rock of a place (`NATURES`), with `pole`, the way the tops of its beds look: as somebody has seen it (`lie`), as the land's own ledges lie, where it is stepped (`dip`, the metres
+    they fall by for one to the east and one to the south), or else leaning as such rock mostly does, whichever way. `wet`, the share of days with rain: water opens the joints of what it dissolves."""
+    n = dict(NATURES[kind])
+    dips = math.radians(n.pop("dips"))
+    if lie:
+        pole = lie
+    elif dip and math.hypot(*dip) > .02:
+        pole = (dip[0], 1., dip[1])
+    else:
+        way = seed * 2.39996  # (the golden angle: places near one another in number are not alike)
+        pole = (math.sin(dips) * math.cos(way), math.cos(dips), math.sin(dips) * math.sin(way))
+    long = math.hypot(*pole)
+    if kind in ("limestone", "karst", "chalk"):
+        n["gapes"] = round(n["gapes"] * float(np.interp(wet, [.1, .4], [.4, 1])), 3)
+    return n | dict(pole=[round(float(q) / long, 4) for q in pole])
+
+
 MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in linear light
 SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and grass and herbs with it
 
@@ -155,6 +192,8 @@ def lend(w, doc: dict, out) -> int:
     lent, size = library.lend_surfaces(PACK, [kind], out)
     doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
     doc["cliffs"]["kind"] = kind
+    wet = w.fact("climate.wet")
+    doc["cliffs"]["nature"] = nature(kind, doc["cliffs"].get("lie"), doc["cliffs"].get("dip") if doc["cliffs"].get("bedded", 0) > .5 else None, wet.value if wet else .4, int(abs(w.frame.lat * 97 + w.frame.lon * 61)))
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]
@@ -164,5 +203,5 @@ def lend(w, doc: dict, out) -> int:
     elif w.data.get("matted") and any(q["id"] == "turf" for q in doc["materials"]["list"]):  # dry grass and scrub over the brink: cliffs.matted
         doc["cliffs"]["coat"] = dict(kind="turf", much=.7, colours=[[.050, .052, .024], [.172, .140, .080]], painted=True)
         w.note("dry grass on the cliffs", "inferred", w.fact("climate.wet").source if w.fact("climate.wet") else "how green the land about them is", "how far it comes down from the brink, and what is grass and what scrub")
-    w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))
+    w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks, how thick its beds are and what it is like close by come from the library, not from this place", more) if q))
     return size

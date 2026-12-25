@@ -6,7 +6,7 @@ import { el } from './dom';
 import { where } from './world';
 
 /** `placed`: whether the picture says where it was taken; most of those out of a phone don't, because Android takes that out on the way to a page and iPhones ask first. */
-export interface Shot { placed: boolean; lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string }
+export interface Shot { placed: boolean; lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean }
 
 type Tags = Map<number, number[] | string>;
 /** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
