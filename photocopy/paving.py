@@ -1271,6 +1271,12 @@ def _ease(t):
     return 1 - t * t * (3 - 2 * t)
 
 
+def _might(half: float, kind: str) -> float:
+    """How much a street has to say in the height of what it meets: as much as it is broad. A drive has less than a street that is hardly broader: one that ran beside a street up to a yard
+    two metres higher took half of the street's tar up with it (Loitzenberg; viewer/src/draft/roads-ground.ts has the same)."""
+    return half * (.8 if kind == "service" else 1)
+
+
 def _crossings(laid: list[tuple]) -> list[np.ndarray]:
     """Where streets meet, the ground is one plane: each leans as the other climbs. (Each lying level across itself, the corner between two that climb had half the
     height of both, and the street that ran on fell off the broad one's edge in a step.) What is narrower is then brought up or down to the broader one, over a length
@@ -1325,18 +1331,25 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
                 total += np.clip(l, *((-LEAN, LEAN) if through else (-SIDE, SIDE))) * f
                 share += f
             lean[a][right] = total / np.maximum(1, share)
-    for b in sorted(range(len(laid)), key=lambda q: -laid[q][3]):
+    trees = {}
+    for b in sorted(range(len(laid)), key=lambda q: -_might(*laid[q][3:])):
         p, n = laid[b][0], len(up[b])
         total, share = np.zeros(n), np.zeros(n)
         for i, a, k, _ in meets[b]:
             q, side, _, half, _ = laid[a]
-            if laid[b][3] >= half - .8:
+            if _might(*laid[b][3:]) >= half - .8:
                 continue
-            v = p - q[k]
-            off, f = v @ side[k], k + (v[:, 0] * side[k][1] - v[:, 1] * side[k][0]) / step[a]
+            if a not in trees:
+                trees[a] = spatial.cKDTree(q)
+            d, c = trees[a].query(p)  # (beside which of its points: reckoned from the one where they meet, what met it in a bend climbed with the arm it doesn't touch)
+            v = p - q[c]
+            off, past = (v * side[c]).sum(1), (v[:, 0] * side[c, 1] - v[:, 1] * side[c, 0]) / step[a]
+            tip = np.where(past < 0, c == 0, c == len(q) - 1)
+            f = c + np.clip(past, *np.where(tip, [[-1], [1]], [[-.5], [.5]]))
             at = np.arange(len(up[a]))
             high = np.interp(f, at, up[a]) + np.where(off > 0, np.interp(f, at, lean[a][1]), np.interp(f, at, lean[a][0])) * off
-            on = (np.abs(off) <= half + (WALKED + MOUTH) / 2) & (f >= -1) & (f <= len(at))
+            on = np.where(tip, np.abs(off), d) <= half + (WALKED + MOUTH) / 2
+            on &= ~tip | (np.abs(past) <= 1)
             for e in (-1, 1):
                 j, more = i, None
                 while 0 <= j < n and on[j]:
@@ -1353,6 +1366,17 @@ def _crossings(laid: list[tuple]) -> list[np.ndarray]:
                 total[rest] += more * f
                 share[rest] += f
         up[b] = up[b] + total / np.maximum(1, share)
+    # Two that are as broad as each other give way to neither, and one of them may have been brought to a third since: where they meet, they meet half-way. (Two that forked
+    # lay a metre and a quarter apart, with a heap between them. Where the survey has more than that between two, one runs above the other along a wall.)
+    for _ in range(2):
+        for b, those in enumerate(meets):
+            for i, a, k, _ in those if drives[b] else ():
+                more = up[a][k] - up[b][i]
+                if a < b or not .05 <= abs(more) <= 1.5 or _might(*laid[b][3:]) < laid[a][3] - .8 or _might(*laid[a][3:]) < laid[b][3] - .8:
+                    continue
+                far = min(40, max(8, abs(more) / 2 / RAMP))
+                for q, at, by in ((a, k, -more / 2), (b, i, more / 2)):
+                    up[q] = up[q] + by * _ease(np.abs(np.arange(len(up[q])) - at) * step[q] / far)
     return up, lean
 
 
@@ -1361,7 +1385,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
     `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say; `mouths`: whether a narrow street that comes into a broad one gives way to it (_broader)."""
-    at, up, broad, halves, laid = [], [], [], [], []
+    at, up, broad, halves, mights, laid = [], [], [], [], [], []
     tips = [(b.c[-e], float(b.y[-e]), float(np.asarray(b.half)[-e])) for b in w.data.get("bridges") or [] if b.road is not None and not b.rail for e in (0, 1)]
     tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
 
@@ -1406,7 +1430,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             y = y + ends
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
-        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach)), halves.append(np.full(n, surface.width_of(s) / 2 if mouths else 0))
+        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach)), halves.append(np.full(n, surface.width_of(s) / 2 if mouths else 0)), mights.append(np.full(n, _might(surface.width_of(s) / 2, s.props.get("class")) if mouths else 0))
         laid.append((p, side, y, surface.width_of(s) / 2, s.props.get("class"))) if mouths else None
     if not at:
         return
@@ -1431,19 +1455,19 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         dx, dz = x[:, None] - at[i, 0], z[:, None] - at[i, 1]
         off, along = dx * sides[i, 0] + dz * sides[i, 1], dx * sides[i, 1] - dz * sides[i, 0]
         return up[i] + rises[i] * np.clip(along, -1.5, 1.5) + leans[(off > 0).astype(int), i] * np.clip(off, -halves[i] - MOUTH, halves[i] + MOUTH)
-    halves = np.concatenate(halves)
+    halves, mights = np.concatenate(halves), np.concatenate(mights)
     target, reach = (high(i, x, z) * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - np.where(hid, np.inf, d).min(1)) / soft, 0, 1)
     if mouths:
         wide, off = (q[:, near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
-        here = np.flatnonzero((halves[i] < wide[0][:, None] - .8).any(1))
+        here = np.flatnonzero((mights[i] < wide[0][:, None] - .8).any(1))
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
             d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(60, len(at)), workers=-1)
             say = np.ones(i.shape)
             for q in (0, 1):
                 f = np.clip((off[q][c, None] - WALKED) / (MOUTH - WALKED), 0, 1)
-                say *= np.where(halves[i] < wide[q][c, None] - .8, f * f * (3 - 2 * f), 1)
+                say *= np.where(mights[i] < wide[q][c, None] - .8, f * f * (3 - 2 * f), 1)
             hid = _beyond(w, x[c], z[c], at[i], d)
             reached = np.where(hid, 0, np.clip((broad[i] + soft - d) / soft, 0, 1))
             k = np.where(hid, 1e-12, np.maximum(reached, 1e-6)) / np.maximum(d, .3) ** 3

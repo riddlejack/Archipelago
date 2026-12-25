@@ -14,14 +14,14 @@ import { downhill, glades, patches, scree, scrub, slabs, turf, type Afar, type C
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
-import { lampLight, thrownLight } from './lamplight';
+import { hollowed, lampLight, thrownLight } from './lamplight';
 import { fill as buried, walked } from './snow';
 import { ABOVE, WALKED, patches as lawns, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { reuse } from './reuse';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
-import { ASKED, EDGE, FINE, TIMES } from './outskirt-sums';
+import { ASKED, EDGE, FINE, SIDEWALK, TIMES } from './outskirt-sums';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
@@ -33,8 +33,7 @@ type N = any;
 /** ?less=yonder,scrub: the ground without these, to see what each costs the graphics card (tools/mac/draw.py "queries") */
 const LESS = new Set((new URLSearchParams(location.search).get('less') ?? '').split(',')), has = (part: string): boolean => !LESS.has(part);
 
-/** how wide a sidewalk is where only the streets' lines are known, metres */
-export const SIDEWALK = 2.8;
+export { SIDEWALK };
 const MAX_PATCHES = 1500, MAX_CAST = 500;
 export const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
@@ -69,7 +68,7 @@ export class Streets {
   static lay(src: Source, ring: Ring, classes: Uint8Array, tar: readonly number[]): Streets | null {
     const s = ring.streets;
     if (!s || ring.classes.n % TIMES) return null;
-    return new Streets(ring, classes, tar, Promise.all([src.bin(s.runs), src.bin(s.corners)]).then(([a, b]) => aside('streetSheet', { runs: new Uint16Array(a), corners: new Int16Array(b), step: s.step, n: ring.classes.n * TIMES, half: ring.half })));
+    return new Streets(ring, classes, tar, Promise.all([src.bin(s.runs), src.bin(s.corners), s.uses ? src.bin(s.uses) : null]).then(([a, b, c]) => aside('streetSheet', { runs: new Uint16Array(a), corners: new Int16Array(b), uses: c && new Uint8Array(c), step: s.step, n: ring.classes.n * TIMES, half: ring.half })));
   }
   /** where in the texture the class of a square lies */
   square(q: N): N { const v = q.toVar(); return ivec2(v.x.add(v.y.mod(TIMES).mul(this.n / TIMES)), v.y.div(TIMES)); }
@@ -396,6 +395,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // where only one of the two is seen the other is not looked up
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     if (g.index === 0) { const trod = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(7)), 0.5)); walked.assign(mix(trod(main), trod(other), k)); } // tar, paving and gravel, where there is a path at all
+    if (g.index === 0) { // What the houses hide of the sky the finish takes from all that lies between them. Said here too, bare paving in an alley was ten times as dark as the slabs and the tar beside it.
+      const hard = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(12)), 0.5));
+      open.assign(mix(open, float(1), mix(hard(main), hard(other), k).mul(hollowed)));
+    }
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
     const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
@@ -532,7 +535,14 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     // over a wood the picture from above shows crowns; what lies beneath them has a colour of its own
     const base = (finer ? finer.colour(p.xz, seen) : seen).toVar();
-    if (px && edge) { // worn tar: its lanes paler than the gutter, and here and there a patch that is newer
+    if (px && edge) {
+      // Between a town's houses the picture from above has mixed ten metres of slabs, roofs and lawns to one olive, and the ground was mud from wall to wall. Where it leans to green (bare soil: nearly everywhere) there is a lawn,
+      // with an edge; the rest is laid, and grey; and what one walks on is paler than either.
+      const bare = step(abs(here), 0.5).toVar(), court = step(abs(here.sub(4)), 0.5).add(bare).mul(clamp(edge.sub(SIDEWALK).div(max(px, 0.3)).add(0.5), 0, 1)).toVar(), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
+      const ragged = texture(noiseTexture(), p.xz.div(31)).b.sub(0.5).mul(0.07), lawn = smoothstep(1.075, 1.1, seen.g.div(seen.r.add(seen.b).mul(0.5).max(0.004)).add(ragged).add(bare.mul(0.05)));
+      base.assign(mix(base, mix(vec3(1.2, 1.17, 1.1), vec3(0.42, 0.52, 0.27), lawn).mul(light), court.mul(0.85)));
+      base.assign(mix(base, vec3(0.235, 0.226, 0.208).mul(light.mul(2).add(0.7)), clamp(float(SIDEWALK).sub(edge).div(max(px, 0.08)).add(0.5), 0, 1).mul(0.8)));
+      // worn tar: its lanes paler than the gutter, and here and there a patch that is newer
       const old = texture(noiseTexture(), p.xz.div(41)).b.sub(0.5).mul(0.2).add(smoothstep(-0.2, -1.8, edge).mul(0.16)).add(0.88).sub(smoothstep(0.71, 0.74, texture(noiseTexture(), p.xz.div(67).add(0.31)).r).mul(0.14)).mul(mid).add(oneMinus(mid));
       base.assign(mix(base, vec3(...(g.streets!.tar as [number, number, number])).mul(old), clamp(float(0.5).sub(edge.div(max(px, 0.08))), 0, 1)));
     }

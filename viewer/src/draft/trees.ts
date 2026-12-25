@@ -18,7 +18,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
-  const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string }[] | undefined)?.[k.kind - 64] : undefined; return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
+  const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string; flute?: number }[] | undefined)?.[k.kind - 64] : undefined; if (w !== 'wood' && (l?.flute ?? 0) > 2) return false; /* (nor does a kapok put its buttresses into a pavement) */ return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
   // (and in a desert town what gives the street its look is what needs no hose: the broad crowns that lists of city trees are full of stand in few places)
   const thirsty = (k: Kind): boolean => kit.biome === 13 && k.kind >= 64 && /^(ulmus|acer|populus|platanus|quercus|fraxinus|tilia)/.test((kit.trees.library as unknown as { id?: string }[] | undefined)?.[k.kind - 64]?.id ?? '');
   const by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w)).map((k) => (w !== 'wood' && thirsty(k) ? { ...k, share: k.share * 0.12 } : k));
@@ -175,7 +175,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     }
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, Math.max(1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop)
+    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, Math.max(1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }

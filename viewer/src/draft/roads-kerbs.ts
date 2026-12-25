@@ -267,7 +267,7 @@ function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: num
 
 /** Between kerbs, a carriageway the map calls paved with stones. */
 /** `tarred`: how far a spot lies inside the tar of a street that crosses one's way there. A lane's setts end where they come to that. */
-export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number): void {
+export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number, cast = false): void {
   ways.forEach((q, k) => {
     const L = q.line.length, end = (from: number, to: number): number => { let s = 0; while (s < 14 && tarred(...q.line.at(from + to * s), ...q.line.way(from + to * s)) > 0) s += 0.25; return s < 14 ? s : 0; }, a = end(0, 1), len = L - a - end(L, -1);
     if (len < 5) return;
@@ -279,8 +279,8 @@ export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (
       out.p.push(x, z, dz, -dx, 2 * hw, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }
     if (c < 4) { out.p.length = first * POINT; return; }
-    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : h.setts;
-    out.runs.push([first, c, stone, ...(hue(stone, h) ?? (small(stone) ? [0.27, 0.265, 0.255] : h.tint[0])), ...h.kerb, ...h.kerb, 0, +q.seed.toFixed(3)]);
+    const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.setts;
+    out.runs.push([first, c, stone, ...(hue(stone, h) ?? (small(stone) ? [0.27, 0.265, 0.255] : stone === BLOCKS ? [0.215, 0.208, 0.196] : h.tint[0])), ...h.kerb, ...h.kerb, 0, +q.seed.toFixed(3)]);
   });
 }
 
