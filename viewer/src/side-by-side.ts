@@ -258,7 +258,8 @@ export class SideBySide {
       this.left = false; this.fresh = this.making = 0; this.made.frames++;
       const from = performance.now();
       this.as('whole', frame);
-      this.slice_ = Math.min(LONGEST, Math.max(SLICE, performance.now() - from - this.making));
+      // (each slice goes over the whole place first. Where that takes a third of a second by itself, slices no longer than that cost GitHub's Mac 15 s of 50)
+      this.slice_ = Math.min(LONGEST, Math.max(SLICE, 3 * (performance.now() - from - this.making)));
       if (this.left || this.gather) {
         this.gather = this.left; // (after the last slice comes a frame that counts)
         this.sending(SENDING);

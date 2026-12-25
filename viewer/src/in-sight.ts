@@ -2,7 +2,7 @@
 // after the ground was measured, a bush, a bus. The picture just drawn knows, for it keeps how far off everything in it is. So it is asked, for a
 // few dozen spots at once and a few times a second: one row of pixels, one pixel a spot.
 import * as THREE from 'three/webgpu';
-import { Fn, float, max, screenCoordinate, uniform, uniformArray, vec2, vec4 } from './nodes';
+import { Fn, float, max, screenCoordinate, texture, uniform, uniformArray, vec2, vec4 } from './nodes';
 import { metres } from './photo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,9 +22,12 @@ export class InSight {
   /** it could not be asked: then nobody waits for it again */
   lost = false;
 
-  /** `depth`: the node the drawn scene's depth is read from. */
-  constructor(depth: N) {
-    const spots = uniformArray(this.spots, 'vec4') as N;
+  private readonly depth: N;
+
+  /** `scene`: the pass whose depth is asked. Its picture is taken as it lies there, and not by the pass's own node: whoever draws with that has the whole world drawn
+   *  first, and outside of side-by-side.ts, which held the page for one to three seconds just as a place came into sight. */
+  constructor(private readonly scene: { getTexture(name: string): THREE.Texture }) {
+    const depth = (this.depth = texture(scene.getTexture('depth')) as N), spots = uniformArray(this.spots, 'vec4') as N;
     const m = new THREE.NodeMaterial();
     m.fragmentNode = Fn(() => {
       const at = spots.element(screenCoordinate.x.toInt()).toVar(), far = float(0).toVar();
@@ -43,6 +46,7 @@ export class InSight {
     try {
       const n = Math.min(MOST, at.length);
       for (let i = 0; i < n; i++) this.spots[i].set(at[i].x / w, at[i].y / h, 0, 0);
+      this.depth.value = this.scene.getTexture('depth');
       this.lens.value.set(camera.near, camera.far, renderer.reversedDepthBuffer ? 1 : 0);
       this.pixel.value.set(1 / w, 1 / h);
       this.state = THREE.RendererUtils.resetRendererState(renderer, this.state as never);
