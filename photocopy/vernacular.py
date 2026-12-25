@@ -381,7 +381,7 @@ LOCALS = (
     L("Afghanistan", "AF", (), "arid earth 6; punjab house 2", "punjab house 4; tiled front 2", "arid earth 1", 0, 0, 6),
     L("old Tbilisi", "GE", (41.66, 41.72, 44.76, 44.84), "tbilisi yard house 5; old tbilisi 3", "old tbilisi 4; tbilisi yard house 3; stalinka 1; modern infill .3", "tbilisi yard house 1", 0, 0, 6),
     # --- North Africa and the Near East
-    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 6; medina blue foot 4", "medina blue 5; medina blue foot 4", "", 0, 6.0, 4),
+    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 6; medina blue foot 4", "medina blue 5; medina blue foot 4", "", 0, 6.0, 3),
     L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1; rose walk-up 1.2", "rose walk-up 5; medina rose 1.5", "medina rose 1", 0, 8.0, 5),
     L("the new towns of Morocco", "MA", (), "maroc walk-up 3; medina white 1", "maroc walk-up 7; tropical concrete .7", "arid earth 1", 0, 8.0, 6),
     L("the Maghreb's coast", "DZ TN LY", (), "medina white 3; maroc walk-up 1.5; arid earth .5", "medina white 2; maroc walk-up 3; tropical concrete 1", "arid earth 1", 0, 8.0, 6),
