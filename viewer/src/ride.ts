@@ -296,7 +296,8 @@ export class Ride {
     } else {
       // round the corner, and it follows the street again
       this.since = Math.abs(h.turn) > 0.05 || h.stop ? 0 : this.since + dt;
-      if (!this.loose && this.since > 0.8 && (h.go || (this.was && this.v > 1))) {
+      if (h.stop) this.was = false; // (who brakes wants to stand; who was steered against a tree wants to get on)
+      if (!this.loose && this.since > 0.8 && (h.go || this.was)) {
         const l = this.nearestLane(this.x, this.z, 7, this.yaw), a = l && along(l.lane, l.s, EMPTY);
         // (steered onto a lawn it does not roll on across it either, but back to the street)
         if ((a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) || (!l && !this.laid(this.x, this.z) && this.track)) { this.led = true; this.way = null; }

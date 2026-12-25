@@ -14,7 +14,7 @@ import type { Place } from './sums';
 export type { Place } from './sums';
 export type { Credit } from './finder';
 
-export interface Spot { lat: number; lon: number; /** metres, two times in three */ error: number; /** the photos it rests on, best first: name them wherever they are shown */ credit: Credit[]; /** how many points the best of them has in common with this photo */ points: number }
+export interface Spot { lat: number; lon: number; /** metres, two times in three */ error: number; /** degrees clockwise from north, where it is known which way a photo it rests on looked; ten off at most in 15 of 18 */ bearing?: number; /** the photos it rests on, best first: name them wherever they are shown */ credit: Credit[]; /** how many points the best of them has in common with this photo */ points: number }
 export interface Answer { spots: Spot[]; sure: 'yes' | 'maybe' | 'no'; /** milliseconds since the start at which each step was done */ took: Record<string, number>; /** fetched for this photo */ bytes: number }
 type Picture = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
 export interface FindStreet { /** upright (createImageBitmap turns it by itself) */ picture: Picture; /** circles to look in, radius in kilometres */ places: Place[]; /** the site's data folder: the index is in its `street` */ data: string; signal?: AbortSignal }

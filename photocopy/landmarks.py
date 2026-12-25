@@ -489,6 +489,7 @@ def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
     g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
+    taken += [q["poly"].buffer(2) for q in w.data.get("tombs") or [] if q.get("sort") == "tower"]  # (a minaret that registan.py has built)
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
     for r in raw:
