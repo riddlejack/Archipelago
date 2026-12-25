@@ -28,6 +28,7 @@ const FINE = 23;
 
 export class Paving {
   readonly group = new THREE.Group();
+  /** what the lines on the road are painted with, where there are any */ paint: THREE.Material | null = null;
   private up: Uint8Array | null = null;
   private road: Bed | null = null;
   private readonly n = 2048;
@@ -65,7 +66,7 @@ export class Paving {
     p.add(got.stones, stone);
     if (got.mats) p.add([got.mats], matMaterial());
     p.add(got.squares, stone);
-    if (got.paint.length) p.add(got.paint, paintMaterial(S!), -1); // (before all else that can be seen through)
+    if (got.paint.length) p.add(got.paint, (p.paint = paintMaterial(S!)), -1); // (before all else that can be seen through)
     got.sunk.forEach((h, i) => terrain.sinks[i].sink(h));
     return p;
   }

@@ -15,6 +15,7 @@ import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
 import { Riders, type Placed } from './riders';
+import type { OuterStreets } from './outskirt-street';
 import { fullness, parked, parking, type Pick } from './parking';
 import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
@@ -160,6 +161,8 @@ export class Street {
   roads: Roads | null = null;
   /** where cars stand */
   parked: readonly CarAt[] = [];
+  /** has the cars at the kerbs past the near ring chosen for where one is */
+  private outer: ((eye: THREE.Vector3) => void) | null = null;
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
   /** where that is in the world being drawn, if it is drawn from elsewhere than where one is now (app.ts, foresee) */
@@ -213,7 +216,7 @@ export class Street {
   }
 
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null, outer: OuterStreets | null = null): Promise<Street> {
     const s = Street.bare(doc, terrain, sky, lift, crown);
     let walls: Walls | null = begun?.walls ?? null;
     const overhead = (): void => {
@@ -290,6 +293,11 @@ export class Street {
       cars.setParked(standing);
       await breath();
       s.parked = standing;
+      // past the near ring as many stand at the kerb as in it: as large a share of the bays, and fewer where even here hardly a kerb has any, for every house has its drive
+      let kerbs = 0;
+      for (const r of roads.roads) if (r.rank > 0) kerbs += 2 * r.line.len;
+      const room = slots.length - bikes.size, full = Math.min(0.97, kerbside / (room || 1)) * Math.min(1, (room * 6.5) / (kerbs * 0.35 || 1));
+      s.outer = outer && ((eye) => { const more = outer.standing(eye, pick, full, (c) => s.settle(c)); if (more) { cars.setAround(more); s.parked = [...standing, ...more]; } });
       await cars.ready([...standing, ...s.traffic.cars as { kind: CarKind; seed: number }[]]);
       if (kerbside) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${kerbside} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars${s.traffic.riders.length ? ` and ${s.traffic.riders.length} on two wheels` : ''}, of the kinds the country drives and as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
@@ -609,6 +617,7 @@ export class Street {
         this.settle(o, aloft(c), c.y);
       }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
       this.cars.setMoving(this.shownCars);
+      this.outer?.(e);
       this.cars.update(camera, time);
     }
     if (this.people) {

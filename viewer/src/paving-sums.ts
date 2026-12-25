@@ -169,7 +169,7 @@ export class Bed {
 
 /** Paint: ruler edges, for it is sprayed through a mask or laid hot between two shoes, and worn from within, first off the stones that
  *  stand highest and where the tyres run. */
-function layPaint(P: Float32Array, stand: (x: number, z: number) => number): Piece[] {
+export function layPaint(P: Float32Array, stand: (x: number, z: number) => number): Piece[] {
   const tiles = new Map<string, { pos: number[]; nor: number[]; at: number[]; of: number[]; idx: number[]; n: number }>();
   for (let i = 0; i < P.length; i += STRIP) {
     const [x0, z0, x1, z1, w0, w1, colour, r0, r1, y0, y1, from] = P.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, own = y0 > GROUND, k = `${Math.floor(x0 / TILE)},${Math.floor(z0 / TILE)}`;
