@@ -500,8 +500,12 @@ def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.n
         return out
     every = np.arange(1, n + 1)
     size = ndimage.sum_labels(np.ones_like(h), who, every) * g.cell**2
-    built = surface.rasterize([(q.geom.buffer(4), 1) for k in ("building", "segment") for q in scope.get(k, [])], g) > 0
-    fit = (size < most) & (size > 12) & (ndimage.maximum(h, who, every) > 2.5 - w.origin_elevation) & (ndimage.maximum(built, who, every) == 0)
+    fit = (size < most) & (size > 12) & (ndimage.maximum(h, who, every) > 2.5 - w.origin_elevation)
+    if not fit.any():
+        return out
+    all_ = [q.geom for k in ("building", "segment") for q in scope.get(k, [])]
+    built = surface.rasterize([(q.buffer(4), 1) for q, k in zip(all_, surface.beside(all_, np.r_[False, fit][who], g, 5)) if k], g) > 0
+    fit &= ndimage.maximum(built, who, every) == 0
     return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
 
 
@@ -558,7 +562,9 @@ def find(w) -> None:
         rocks = _islets(w, g, h, scope)
         if cov is not None:  # a step in a town is a wall
             no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m) & ~_abyss(w, r, g, f, m)
-        near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
+        at = ndimage.maximum_filter(m, int(40 / g.cell) | 1)  # (of a flat town's hundred thousand houses hardly one stands by a rock)
+        near = [q for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
+        near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q, k in zip(near, surface.beside([q.geom for q in near], at, g, 30)) if k]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
         if r == 0:
@@ -581,7 +587,8 @@ def find(w) -> None:
         no |= bank
         if r == 0 and (planted := stairs.banks(w, g)) is not None:
             no |= planted
-        no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
+        houses = [q.geom for q in scope.get("building", [])]
+        no |= (surface.rasterize([(q.buffer(2), 1) for q, k in zip(houses, surface.beside(houses, at, g, 3)) if k], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
         sat = w.data["sats"][0] if r == 0 else over_sheet(w, w.data["sats"][1])

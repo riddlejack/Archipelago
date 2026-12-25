@@ -231,6 +231,8 @@ def clinging(w) -> int:
     if not hole.any():
         return 0
     rng, out = np.random.default_rng(int(hole.sum())), []
+    told = [float(f.props["num_floors"]) for f in near["building"] if f.props.get("num_floors")]
+    most = int(np.clip(np.median(told), 1, 4)) if len(told) > 30 else 2
     taken = ~hole
     x, z = g.centres()
     # along each line of equal height, then the next one down: rows as the slope lays them
@@ -261,7 +263,7 @@ def clinging(w) -> int:
                 poly = shapely.Polygon(C)
                 taken[r, c] = True
                 q = poly.centroid
-                out.append(Feature(poly, dict(id=f"plot/{q.x:.1f}/{q.y:.1f}", plot=True)))
+                out.append(Feature(poly, dict(id=f"plot/{q.x:.1f}/{q.y:.1f}", plot=True, clinging=True, num_floors=max(1, most - int(rng.random() < .55)))))
     # rows of two tiles that lie differently may cross
     tree, gone = shapely.STRtree([f.geom for f in out]), set()
     for i, j in tree.query([f.geom for f in out], predicate="intersects").T if out else ():
@@ -269,4 +271,14 @@ def clinging(w) -> int:
             gone.add(j)
     out = [f for i, f in enumerate(out) if i not in gone]
     near["building"] += out
+    w.data["lanes"] = surface.rasterize([(f.geom.buffer(2.2), 1) for f in out], g) > 0 if out else None
     return len(out)
+
+
+def pave(w, k: np.ndarray) -> np.ndarray:
+    """What lies between those houses is lanes and stairs, and no meadow: `k` is twice as fine as the ground."""
+    m = w.data.get("lanes")
+    if m is not None:
+        m = np.kron(m, np.ones((2, 2), bool))
+        k[m & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.FIELD, surface.GRAVEL))] = surface.PAVING
+    return k
