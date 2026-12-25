@@ -588,3 +588,12 @@ def test_a_street_ends_at_the_wall_of_its_quay():
     assert tar.covers(shapely.LineString([(-60, 32.7), (-20, 32.7)]))
     assert not tar.intersects(shapely.LineString([(-60, 33.4), (-20, 33.4)]))  # what the map gives it too much, over the river
     assert tar.covers(shapely.LineString([(-60, 38), (-20, 38)]))  # the lane at the water's edge has its own
+
+
+def test_no_trunk_stands_in_a_parks_walk():
+    from photocopy import trees
+    walk, side = road([(-40, 100), (40, 100)], "footway"), road([(-40, 110), (40, 110)], "footway", subclass="sidewalk")
+    w = town("US", [walk, side])
+    T = trees.off_road(np.array([[0, 100.4, 15, 4], [10, 104, 15, 4], [20, 110.2, 15, 4]], np.float32), np.ones(3, bool), paving.trodden(w))
+    assert T[0, 3] == 4 and 1.3 < T[0, 1] - 100 < 1.8  # beside it now
+    assert (T[1:, :2] == np.float32([[10, 104], [20, 110.2]])).all()  # a street's own tree has a pit in the pavement
