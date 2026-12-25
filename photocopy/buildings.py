@@ -1985,7 +1985,7 @@ def raise_all(w, log) -> None:
     runs = {t.props["wall_of"]: s for key, t in stood if t.props.get("wall_of") and (s := said.get(key)) and (s.get("told") or {}).get("whole")}  # a town wall is told of from end to end by one of its pieces
     said = {**said, **{key: s for key, t in stood if key not in said and (s := runs.get(t.props.get("wall_of")))}}
     for key, t in stood:  # statues, fountains, town walls and towers that are no building
-        if things.covered(w, t.poly, (t.props.get("names") or {}).get("primary") if t.what in ("statue", "fountain", "obelisk", "column") else None):
+        if things.covered(w, t.poly, ((t.props.get("names") or {}).get("primary") or t.props.get("name")) if t.what in ("statue", "sculpture", "fountain", "obelisk", "column") else None):
             continue
         if said.get(key, {}).get("gone"):
             continue

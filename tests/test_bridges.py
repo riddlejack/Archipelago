@@ -232,6 +232,14 @@ def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
     assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}
 
 
+
+def test_the_great_arch_stands_over_the_water_and_not_over_the_longer_way_up_to_it():
+    """Sydney had its Harbour Bridge twice: the map has 540 metres of it over the harbour and 570 over the streets before it."""
+    names = {"primary": "Sydney Harbour Bridge"}
+    B = laid(valley([road([(-125, 60), (-38, 60)], "motorway", road_flags=BRIDGE, names=names), road([(-30, 60), (30, 60)], "motorway", road_flags=BRIDGE, names=names)], cc="AU"))
+    assert sorted((round(b.length), b.kind == "through") for b in B) == [(60, True), (87, False)]
+
+
 def test_great_towers_stand_where_the_laser_saw_them():
     from photocopy.geo import Frame
     for name, ((a, b), (c, d)) in bridges.STAND.items():
