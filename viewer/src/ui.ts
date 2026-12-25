@@ -161,8 +161,8 @@ export class Ui {
       return b;
     };
     const views = open('Views', this.views), more = open('More', this.tools);
-    // a click beside a list puts it away, and does nothing else there
-    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open')) this.lay(null); }, { capture: true });
+    // a click beside a list puts it away; but the panel stays at the side, so that one can look about while the light changes
+    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open') && !(this.tools.hasAttribute('open') && !this.touch && innerWidth > 1000)) this.lay(null); }, { capture: true });
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.lay(null); this.help.removeAttribute('open'); this.sheet.removeAttribute('open'); } else if (e.key === '?') this.pressed('help'); });
     if (doc.photos.length) this.views.prepend(this.strip);
     this.dock.append(this.ways, ...(this.spots.size || doc.photos.length ? [views] : []), more);
@@ -191,6 +191,7 @@ export class Ui {
   private lay(list: HTMLElement | null): void {
     for (const [l, b] of this.lists) { l.toggleAttribute('open', l === list); b.setAttribute('aria-expanded', String(l === list)); }
     if (!list) return;
+    if (list === this.tools && innerWidth > 1000) return void (list.style.left = ''); // (at the right, out of the picture's middle: style.css)
     const r = this.lists.get(list)!.getBoundingClientRect(), wide = list.offsetWidth;
     list.style.left = `${Math.max(8, Math.min(innerWidth - wide - 8, r.left + r.width / 2 - wide / 2))}px`;
   }

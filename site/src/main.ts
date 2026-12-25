@@ -73,7 +73,7 @@ const others = el('span', { class: 'others', hidden: true }, ' ', word('Cities o
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to make a rough copy of it.`),
-    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, to walk around in. It stays with you unless you choose to send it in.'),
+    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, to walk around in. It stays with you unless you send it in.'),
     finished,
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say daily' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
@@ -115,6 +115,15 @@ function be(s: 'globe' | 'going' | 'there'): void {
   front.inert = zoom.inert = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
 }
 be('globe');
+/** Words that would run under the strips: the one about the weather goes first. */
+function fit(): void {
+  if (document.body.hasAttribute('data-near')) return;
+  document.body.removeAttribute('data-tight');
+  const words = front.querySelectorAll('.say'), last = words[words.length - 1].getBoundingClientRect();
+  document.body.toggleAttribute('data-tight', last.height > 0 && last.bottom > tabs.getBoundingClientRect().top - 12);
+}
+addEventListener('resize', fit, { capture: true }); // (before the globe asks how far the words go)
+void document.fonts.ready.then(() => dispatchEvent(new Event('resize')));
 
 void makers.ready.then(() => { others.hidden = !makers.all.length; dispatchEvent(new Event('resize')); });
 void places.ready.then(() => {
@@ -478,7 +487,7 @@ header,.was{display:none}[data-k="link"],[data-k="receipt"],[data-k="shutter"]{d
 .hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 62px)}
 .ways{gap:0}.ways button{height:50px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
 .stick,.lift button{border:0;border-radius:0;background:#f4f4f2b8}.stick i{border-radius:0;background:#131313}.lift button{background:#f4f4f2;color:#131313}
-.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
+.tools{right:14px}.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
 .story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
 .sky{border:0;border-top:1px solid #dededa;border-bottom:1px solid #dededa;padding:12px 14px 14px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
 .sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}

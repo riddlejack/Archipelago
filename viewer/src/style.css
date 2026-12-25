@@ -60,7 +60,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .list > button { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 11px; min-height: 40px; padding: 4px 12px 4px 10px; border-radius: 8px; text-align: left; }
 .list > button:hover { background: #ffffff14; }
 .list > [aria-pressed]::after { content: "off"; font-size: 13px; color: var(--dim); } .list > [aria-pressed="true"]::after { content: "on"; color: inherit; font-weight: 600; }
-.tools { width: 320px; } .list .strip { max-width: 330px; padding: 5px; }
+.tools { width: 320px; right: 18px; } .list .strip { max-width: 330px; padding: 5px; }
 .spot svg { width: 22px; height: 22px; fill: currentColor; stroke: none; } .spot path { opacity: .45; }
 .spot[data-on] { background: var(--ink); color: #14171b; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
