@@ -141,7 +141,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       }
       list.forEach((b, i) => { if (seen[i].length > 3) b.level = +median(seen[i]).toFixed(2); });
     }
-    const low = (b: Body): number => Math.min(...b.parts.filter((q) => q.ring === 0).map(({ p }) => brim(p, l.h, l.half, n) + drop(p[0][0], p[0][1]) + 0.25));
+    const low = (b: Body): number => Math.min(...b.parts.filter((q) => q.ring === 0).map(({ p }) => brim(p, l.h, l.half, n) + drop(p[0][0], p[0][1])));
     list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && Number.isNaN(b.level)) b.level = +Math.min(quantile(sums[i], 0.25), r || b.area > 2e4 ? Infinity : low(b)).toFixed(2); });
     // (a basin the map has twice, or a pond told again inside its lake, gets no cell of its own)
     for (const [b, k] of num) if (!b.runs && !b.sea && Number.isNaN(b.level)) { let own = 0, all = 0; for (const { p } of b.parts.filter((q) => q.ring <= r)) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { all++; if (!of[o] || of[o] === k) own++; } }); b.twice = all > 0 && !own; }
@@ -194,7 +194,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     for (let o = n + 1; o < n * n - n - 1; o++) if (!on[o] && dl[o] < l.cell * 1.6) { let up = -1e9; for (const k of N4) if (on[o + k]) up = Math.max(up, lev[o + k]); if (up > -1e8 && l.h[o] < up + 0.12) l.h[o] = up + 0.12; }
 
     if (!r) shored(l.h, lev, n, (o) => on[o] === 1, (o) => !run[o] && !own[o]);
-    if (!r) for (const b of list) if (b.kind === 'pool' && Number.isFinite(b.level)) for (const q of b.parts) if (q.ring === 0) terraced(q.p, b.level - drop(q.p[0][0], q.p[0][1]), l.h, l.half, n, (o) => on[o] === 1);
+    if (!r) for (const b of list) if (!b.runs && !b.sea && (b.kind === 'pool' || b.area < 3000) && Number.isFinite(b.level)) for (const q of b.parts) if (q.ring === 0) terraced(q.p, b.level - drop(q.p[0][0], q.p[0][1]), l.h, l.half, n, b.kind === 'pool', (o) => on[o] === 1);
 
     // ---- the map: which way it flows, how far the shore is
     const m = new Uint8Array(n * n * 4).fill(128, 0, n * n * 2);

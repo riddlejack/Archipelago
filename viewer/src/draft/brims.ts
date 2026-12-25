@@ -26,7 +26,8 @@ export function banked(f: Float32Array, h: Float32Array, n: number, reach: (o: n
   }
 }
 
-/** A pond or a pool on a slope is as high as its lower side: told by the ground in it alone, it hung over that side by the height of a man. What the ground is there, from the cells beside it. */
+/** How high a pond or a pool on a slope may stand: a hand's breadth over its lower side, where it hung by the height of a man when the ground in it told its level. But no more than a meter
+ *  under most of its rim: where one end of a garden's pool comes to a brink the terrace is built up there (`terraced`), and the pool doesn't lie in a pit. */
 export function brim(rings: Float64Array[], h: Float32Array, half: number, n: number): number {
   const c = (2 * half) / n, s: number[] = [], p = rings[0], way = Math.sign(turn(p)), small = Math.abs(turn(p)) < 160; // (a fountain's own stones stand out of the square it is on)
   for (let i = 0; i < p.length; i += 2) {
@@ -37,7 +38,7 @@ export function brim(rings: Float64Array[], h: Float32Array, half: number, n: nu
       if (x >= 0 && z >= 0 && x < n && z < n) s.push(h[z * n + x]);
     }
   }
-  return s.length ? quantile(s, 0.04) : Infinity;
+  return s.length ? Math.max(quantile(s, 0.04) + 0.25, quantile(s, 0.5) - 1) : Infinity;
 }
 
 /** Where the land beside still water lies lower than the water, by the survey's error or a dam nobody mapped, a low bank holds it, which runs out over some meters.
@@ -61,8 +62,8 @@ export function shored(h: Float32Array, level: Float32Array, n: number, wet: (o:
   for (const [o, y] of up) if (!wet(o)) h[o] = Math.max(h[o], y);
 }
 
-/** Round a swimming pool lies a terrace, cut into the hill above it. */
-export function terraced(rings: Float64Array[], y: number, h: Float32Array, half: number, n: number, wet: (o: number) => boolean = () => false): void {
+/** Round a swimming pool lies a terrace, built up on its lower side and cut into the hill above it (`dug`); round any other small basin it is built up alone. */
+export function terraced(rings: Float64Array[], y: number, h: Float32Array, half: number, n: number, dug = true, wet: (o: number) => boolean = () => false): void {
   const mine: number[] = [], inn = new Set<number>(), cut = new Map<number, number>(), R = 5;
   fill(rings, half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { mine.push(o); inn.add(o); } });
   for (const o of mine) {
@@ -71,7 +72,7 @@ export function terraced(rings: Float64Array[], y: number, h: Float32Array, half
       const q = o + b * n + a, d = Math.hypot(a, b);
       if (d > R || q < 0 || q >= n * n || inn.has(q) || wet(q)) continue;
       const top = y + 0.12 + Math.max(0, d - 2.3) * 0.9;
-      if (h[q] > top) cut.set(q, Math.min(Math.max(top, h[q] - 3), cut.get(q) ?? Infinity)); // (no deeper than a man can reach: a cliff stays one, without a jagged edge)
+      if (h[q] > top) { if (dug) cut.set(q, Math.min(Math.max(top, h[q] - 3), cut.get(q) ?? Infinity)); } // (no deeper than a man can reach: a cliff stays one, without a jagged edge)
       else if (d < 2.3 && h[q] < y + 0.12) h[q] = y + 0.12;
     }
   }
