@@ -81,7 +81,7 @@ def lay(ground: np.ndarray, g, at: np.ndarray, up: np.ndarray, reach: np.ndarray
     """The ground brought to the roads: level on them, and beside them no steeper than a cut above or a bank below."""
     x, z = g.centres()
     tree = spatial.cKDTree(at)
-    d, i = tree.query(np.column_stack([x.ravel(), z.ravel()]), k=4, distance_upper_bound=REACH)
+    d, i = tree.query(np.column_stack([x.ravel(), z.ravel()]), k=4, distance_upper_bound=REACH, workers=-1)
     on = np.isfinite(d[:, 0])
     d, i, y = d[on], np.minimum(i[on], len(at) - 1), ground.ravel()[on].astype(float)
     k = 1 / np.maximum(d, .5) ** 3  # nought where there is no fourth so near

@@ -57,7 +57,7 @@ self.onmessage = (e: MessageEvent<Ask | Ready>) => {
   // (what it could not have now is asked for again when it is needed)
   if ('ready' in e.data) { const { ready: data, at, firm, half } = e.data; void Promise.all([ready(data, at, firm ? lend : null, half), firm ? null : lend('ready', at)]).catch(() => undefined); return; }
   const { lat, lon, data, half, name, stories, stands, paper } = e.data, had: Record<string, unknown> = {};
-  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(stands ? { stands: (m) => { Object.assign(had, m.files); post({ stands: m }); } } : {}) }, (step) => post({ step })).then((made) => {
+  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(stands ? { stands: (m, kept) => { Object.assign(had, m.files); const not = new Set(memory(kept)); post({ stands: m }, memory(m.files).filter((b) => !not.has(b))); } } : {}) }, (step) => post({ step })).then((made) => {
     for (const h of hands) h.worker.terminate();
     for (const [n, f] of Object.entries(had)) if (made.files[n] === f) delete made.files[n]; // (the page has it)
     post({ made }, memory(made.files));
