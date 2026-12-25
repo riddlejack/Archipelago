@@ -216,6 +216,29 @@ export class Whole {
   }
 }
 
+/** pictures a second under which a computer is too slow for the whole world in each; pixels a side from which on there is nothing left to give; seconds after a place opened in which the
+ *  page is still busy with what comes in */
+const ENOUGH = 40, BARE = 0.66, COMING = 15;
+/** Says when to go over from Whole to Pacer: the world has as few pixels as it may, or nearly, and still comes less than forty times a second, two seconds in a row. Or it comes so
+ *  seldom that Whole takes no measure of it. (While a place is still coming in, the page's own work holds up any computer, and that passes.) A computer that keeps up never hears of it. */
+export class Tardy {
+  private slow = 0;
+  private open = 0;
+  private n = 0;
+  private s = 0;
+  private work = 0;
+  /** `sharp`: whoever asks for that is content with half as many */
+  frame(dt: number, work: number, ratio: number, sharp = false): boolean {
+    dt = Math.min(dt, 0.5); // (a page that was put away and comes back is late once)
+    this.n++; this.s += dt; this.open += dt; this.work += work;
+    if (this.s < 1) return false;
+    const rate = this.n / this.s, slow = rate < (sharp ? ENOUGH / 2 : ENOUGH) && (ratio <= BARE || rate < 5) && (this.open > COMING || this.work < this.s * 600);
+    this.slow = slow ? this.slow + 1 : 0;
+    this.n = this.s = this.work = 0;
+    return this.slow >= 2;
+  }
+}
+
 /** Tells `each` how many ms the card was at what one frame sent it: from when it could begin until it was done. `ask` after the frame's last job. */
 export function cardTime(queue: { onSubmittedWorkDone(): Promise<unknown> } | undefined, each: (ms: number, shown: boolean) => void): { ask(shown: boolean): void } {
   let free = 0, waiting = 0;

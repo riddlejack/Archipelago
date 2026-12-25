@@ -50,7 +50,10 @@ function stony(plot: Plot, plain: number): number {
   const share = (stone + 400 * (HEWN.test(plot.kit.cc) ? 0.75 : plain)) / (stone + tar + 400); // (a street or two prove little)
   return share > 0.55 ? 1 : share < 0.25 ? Math.min(0.1, plain) : share;
 }
-export const quarter = (plain: Habit, plot: Plot): Habit => {
+/** Nobody cut small granite there: what a lane has that is not tar was cast in blocks. (Jaipur and Ubud had the setts of Prague.) */
+export const CAST = /^(IN|PK|BD|LK|NP|MM|TH|VN|KH|LA|ID|PH|MY|NG|GH|BJ|TG|CI|SN|CM|KE|UG|TZ|RW|ET|MW|ZM|ZW|MZ|AO|CD|MG)$/;
+export const quarter = (told_: Habit, plot: Plot): Habit => {
+  const plain = CAST.test(plot.kit.cc) && told_.setts === 3 ? { ...told_, setts: 5, hewn: told_.hewn ?? 3, foot: told_.foot.map(([k, n]): [number, number] => [k === 3 ? 5 : k, n]) } : told_;
   const h = { ...plain, ...(plot.old ? { shared: stony(plot, plain.shared) } : {}), ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
   const kind = (plot.kit.rock as { kind?: string } | null)?.kind, c = h.cobble ?? FIELD[kind ?? ''] ?? GREYISH, share = found(plot);
   if (!share) return { ...h, cobble: c };

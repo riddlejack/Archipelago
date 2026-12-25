@@ -1121,8 +1121,23 @@ def afar(w) -> None:
                     y = g.sample(top, *q.T)
                     w.data["embanked"].append((q, y, g.sample(L, *q.T) - 1.2, True, True, 2 * reach + .6))
             total += ln.length
+            _to_the_rim(w, ln, g, top)
     if total:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
+
+
+def _to_the_rim(w, ln, g, top: np.ndarray) -> None:
+    """Such a wall runs a few metres into the near square, whose own walls stop short of its edge. The fine ground there still went down to the river as the survey smeared the wall, and the walk
+    behind the parapet fell into a paved trough (Tower Bridge's south bank)."""
+    n = w.grids[0]
+    if ln.distance(shapely.box(n.cx - n.half, n.cz - n.half, n.cx + n.half, n.cz + n.half)) > 16 or ln.length < 4:
+        return
+    behind = surface.rasterize([(ln.buffer(-16, single_sided=True, cap_style="flat"), 1)], n) > 0  # (land lies on shapely's right)
+    x, z = n.centres()
+    rim = np.clip((np.maximum(np.abs(x - n.cx), np.abs(z - n.cz)) - n.half + 20) / 6, 0, 1)
+    j, i = np.nonzero(behind & (rim > 0))
+    G = w.ground[0]
+    G[j, i] += (np.maximum(g.sample(top, x[j, i], z[j, i]) - G[j, i], 0) * rim[j, i]).astype(G.dtype)
 
 
 def _shored(G: np.ndarray, L: np.ndarray, wet: np.ndarray, part: np.ndarray | None = None) -> np.ndarray:
