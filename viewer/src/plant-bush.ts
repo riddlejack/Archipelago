@@ -139,7 +139,7 @@ export const LOOKS: Record<string, Look> = {
   dwarf: { ...PLAIN, dense: true, broad: [1.7, 1.3], lobes: 10, low: [-1.6, -1.0], even: .55, rough: .014, gap: .034, cards: 4, len: [.045, .078], aspect: .50, cells: [ROUND], up: .55, out: .5, stray: .95, gaps: .03, dead: .02, inner: .1, feet: 8, spread: .2, crook: .45, tip: .0012, wood: [.10, .062, .046], twigs: 50, foot: .62, lead: .15, old: [.05, [.115, .052, .018]] },
   krummholz: { ...PLAIN, broad: [1.5, 1.15], lobes: 10, low: [-.9, -.3], even: .46, rough: .06, gap: .105, cards: 4, len: [.15, .24], aspect: .46, cells: [NEEDLE], up: .75, out: .65, stray: .32, gaps: .12, dead: .03, inner: .25, feet: 6, spread: .12, crook: .55, tip: .004, most: .07, wood: [.105, .082, .066], grey: [.25, .235, .215], twigs: 90, foot: .50, lead: .22 },
   saltbush: { ...PLAIN, old: [.06, [.21, .18, .10]], broad: [.85, .7], lobes: 7, low: [-.8, -.4], even: .62, rough: .045, gap: .070, cards: 4, len: [.09, .15], aspect: .47, cells: [SALT], up: .6, out: .65, stray: .42, gaps: .20, dead: .12, inner: .2, crook: .4, wood: [.22, .195, .165], twigs: 90, foot: .66, lead: .12,
-    wands: { cell: WINGS, n: 190, len: [.11, .25], aspect: .34, sunk: .10, stray: .5, some: .5, bunch: -.12, colours: [[.34, .275, .185], [.27, .275, .175], [.38, .315, .22], [.26, .215, .15]] } },
+    wands: { cell: WINGS, n: 190, len: [.11, .25], aspect: .34, sunk: .10, stray: .5, some: .5, bunch: -.12, colours: [[.25, .21, .14], [.21, .215, .135], [.27, .23, .16], [.20, .165, .115]] } },
   mangrove: { ...PLAIN, broad: [.62, .55], lobes: 9, low: [.34, .46], even: .66, rough: .08, gap: .125, cards: 4, len: [.15, .23], aspect: .48, cells: [WHORL, WHORL, BROAD], up: .6, out: .7, stray: .35, gaps: .10, inner: .35, feet: 3, spread: .05, crook: .34, tip: .0036, most: .05, wood: [.125, .10, .080], twigs: 100, foot: .55, lead: .10, stilts: 18 },
   protea: { ...PLAIN, lobes: 7, low: [-.4, .05], even: .60, rough: .05, gap: .125, cards: 3, len: [.17, .24], aspect: .48, cells: [WHORL], up: .85, out: .5, stray: .22, gaps: .14, inner: .2, feet: 4, crook: .22, tip: .0036, wood: [.16, .125, .095], twigs: 90, foot: .60, vase: .3, lead: .12,
     bloom: { cell: LANCE, share: .20, len: .105, aspect: .5, up: .9, above: .35, tuft: true, cup: true } },
@@ -165,6 +165,13 @@ const LEAVES: Record<string, Look['each']> = {
   rubus: [3, 0.066, 0.36, 2], 'rhododendron-ponticum': [1, 0.150, 0.17, 5, LEATHER], aucuba: [1, 0.145, 0.23, 4, LEATHER], coccoloba: [1, 0.135, 0.50, 4, LEATHER],
   calotropis: [1, 0.170, 0.29, 4, LEATHER], clerodendrum: [1, 0.200, 0.42, 3], 'rhus-typhina': null,
 };
+/** And those of tall shrubs that have no picture, by genus: under a flame of the forest nobody looks at a hazel's toothed leaf. */
+const BLADES: Record<string, Look['each']> = {
+  Butea: [3, 0.120, 0.42, 2, LEATHER], Calotropis: [1, 0.150, 0.29, 4, LEATHER], Piliostigma: [1, 0.100, 0.52, 4, LEATHER], Annona: [1, 0.110, 0.34, 4, LEATHER], Byrsonima: [1, 0.170, 0.28, 3, LEATHER],
+  Curatella: [1, 0.170, 0.30, 3, LEATHER], Talipariti: [1, 0.120, 0.52, 3, LEATHER], Cordia: [1, 0.080, 0.40, 4, LEATHER], Clerodendrum: [1, 0.190, 0.42, 3],
+};
+export const bladed = (form: string, latin = ''): Look | undefined => (form === 'broadshrub' && BLADES[latin.split(' ')[0]] ? { ...LOOKS[form], each: BLADES[latin.split(' ')[0]] } : undefined);
+
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
@@ -393,7 +400,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
         continue;
       }
       if (W.cell === LAVENDER) g.group(0.05 + r() * 0.25, f);
-      g.card(f, dir.multiplyScalar(len), new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(len * W.aspect), W.cell, UP, W.splay ? mixed(leaf, bloom!, 0.25) : scale(W.colours[Math.floor(r() * W.colours.length)], 0.8 + r() * 0.4), W.cell === PANICLE ? -0.95 : 0.95, // (like wood, a wand stays as long as it is where others are left out: grown for them they were pale plates as large as a hand)
+      g.card(f, dir.multiplyScalar(len), new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(len * W.aspect), W.cell, UP, W.splay ? mixed(leaf, bloom!, 0.25) : scale(W.colours[Math.floor(r() * W.colours.length)], 0.8 + r() * 0.4), W.splay ? 0.95 : -0.95, // (like wood, a wand stays as long as it is where others are left out: grown for them they were pale plates as large as a hand)
         W.splay ? scale(bloom!, 0.8 + r() * 0.5, (r() - 0.5) * 0.1) : undefined, 0.8);
     }
   }

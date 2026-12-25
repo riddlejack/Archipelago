@@ -330,6 +330,8 @@ STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own 
 # suit it better, so nobody wears them: at a threshold of alpha 110, their first cell fills 90 of every 100 pixels between the ends of its rows.
 CLOTTED = ("arctostaphylos-patula", "atriplex-confertifolia", "betula-nana", "calotropis-procera", "carissa-spinarum", "cistus-salviifolius", "clerodendrum-paniculatum", "cornus-sanguinea", "lantana-camara",
            "salix-arctica", "scaevola-taccada", "symphoricarpos-occidentalis", "vaccinium-myrtillus", "viburnum-opulus", "ziziphus-nummularia")
+# whose open twigs stand for theirs, where the leaves are as large and as whole-edged (without them a karonda at the Taj Mahal was a clipped cypress)
+INSTEAD = {"Carissa *": "ilex-glabra", "Ziziphus *": "grewia-bicolor"}
 
 
 @functools.lru_cache(1)
@@ -345,7 +347,9 @@ def twigs(latin: str, form: str) -> str | None:
     if form not in LEAFY:
         return None
     kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
-    return own if kin and (own := max(kin)[1]) not in CLOTTED else None
+    if kin and (own := max(kin)[1]) not in CLOTTED:
+        return own
+    return next((k for p, k in INSTEAD.items() if kin and form not in STRICT and fnmatchcase(latin, p)), None)
 
 
 def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
