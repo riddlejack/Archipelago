@@ -1782,6 +1782,8 @@ def build(w: World, log=None) -> World:
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)
+    if gone := bridges.buried(w):
+        log(f"footbridges that lay in the ground, taken away: {len(gone)}")
     spans.raise_all(w)
     stairs.sink(w)
     touches.footed(w)
