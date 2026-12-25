@@ -845,7 +845,7 @@ function clockwork() {
 }
 
 /** Somebody on the move, and every frame of the screen kept: "film": [{"name": "windows", "mode": "walk", "beside": [x, z], "yaw": 200, "look": 20, "frames": 12}]. "beside" looks for the nearest spot with a
- *  wall at arm's length that way and turns "look" degrees toward it; "at": [x, z] is the spot itself. "mode": walk, ride or air ("up": metres). "turn": degrees a frame. "lead": frames gone before the first is kept, "parts":
+ *  wall at arm's length that way and turns "look" degrees toward it; "at": [x, z] is the spot itself. "mode": walk, ride or air ("up": metres). "turn": degrees a frame. "people": "all" has them walk. "lead": frames gone before the first is kept, "parts":
  *  so many such stretches, "query": switches of this film. Every frame is a sixtieth of a second to the page; `?pieces=3` has a world take three of them, as on a card that needs as long. */
 async function film(world, engine) {
   const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine), shots = [], says = [];
@@ -859,6 +859,7 @@ async function film(world, engine) {
         const a = window.photocopy, rig = a.show.rig; let at = f.at, yaw = f.yaw ?? 0;
         if (f.beside) { const b = window.__clock.beside(f.beside, yaw); if (!b) return null; at = b; yaw += b[2] * (f.look ?? 0); }
         if (at) rig.set({ position: [at[0], a.street.footing(at[0], at[1], a.terrain.height(at[0], at[1]) + 1) + (f.up ?? 1.65), at[1]], yaw, pitch: f.pitch ?? 0, roll: 0, vfov: 45 }, f.mode === 'air' ? 'air' : 'walk');
+        if (f.people) a.quality({ people: f.people });
         if (f.mode === 'ride') await Promise.race([a.show.mountUp(true), new Promise((ok) => setTimeout(ok, 40000))]);
         return [...rig.pos.toArray(), yaw];
       }, f));
