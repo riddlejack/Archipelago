@@ -38,8 +38,20 @@ function found(plot: Plot): number {
   if (of > Math.max(150, much.get('sett') ?? 0)) return of / [...much.values()].reduce((a, b) => a + b);
   return SEEN.some(([a, b, km]) => away(plot, a, b) < km) ? 0.5 : 0;
 }
+/** In an old town: how many of its narrow streets are laid with stone, going by those that somebody described. An old town where nobody did is mostly stone on
+ *  the continent of Europe and in what Spain and Portugal built overseas; elsewhere it is as its country has it. */
+const HEWN = /^(IT|SM|VA|MT|ES|PT|FR|BE|LU|NL|DE|AT|CH|CZ|SK|PL|HU|SI|HR|BA|ME|AL|MK|GR|RS|RO|BG|EE|LV|LT|UA|MX|GT|NI|CU|DO|PA|CO|EC|PE|BO|BR|UY)$/;
+function stony(plot: Plot, plain: number): number {
+  let stone = 0, tar = 0;
+  for (const s of plot.map.segment ?? []) if (s.props.subtype === 'road' && /^(residential|living_street|unclassified|service)$/.test(roadClass(s))) for (const r of told<Rule[]>(s.props, 'road_surface') ?? []) {
+    const v = String(r.value), [a, b] = r.between ?? [0, 1], is = /sett|cobble|paving_stones|brick/.test(v);
+    if (is || /asphalt|concrete/.test(v)) for (const p of s.p) if (Math.hypot(p[0], p[1]) < HEREABOUTS) { const l = ((b ?? 1) - (a ?? 0)) * lengthOf(p); if (is) stone += l; else tar += l; }
+  }
+  const share = (stone + 400 * (HEWN.test(plot.kit.cc) ? 0.75 : plain)) / (stone + tar + 400); // (a street or two prove little)
+  return share > 0.55 ? 1 : share < 0.25 ? Math.min(0.1, plain) : share;
+}
 export const quarter = (plain: Habit, plot: Plot): Habit => {
-  const h = { ...plain, ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
+  const h = { ...plain, ...(plot.old ? { shared: stony(plot, plain.shared) } : {}), ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
   const kind = (plot.kit.rock as { kind?: string } | null)?.kind, c = h.cobble ?? FIELD[kind ?? ''] ?? GREYISH, share = found(plot);
   if (!share) return { ...h, cobble: c };
   const times = (k: number): number[] => c.map((v) => v * k), foot = h.foot.filter((q) => q[0] !== 8);
