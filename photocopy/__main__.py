@@ -134,6 +134,7 @@ def landmarks(w) -> list[dict]:
 def _depth(arr):
     """How near everything in the photo is, or None without the network: the solver does without, only less well."""
     from . import unfold
+    from .net import Unavailable
     try:
         return unfold.nearness(arr)
     except Unavailable as e:
@@ -143,6 +144,7 @@ def _depth(arr):
 def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
+    from .net import Unavailable
     try:
         v = None if close else parts.likely(arr, close=False)
         return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
