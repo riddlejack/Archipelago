@@ -421,6 +421,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     flowers = _over(flowers, got, season)
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
+    if kind in ("temperate", "boreal", "heath") and straw < .45:  # nor do tall herbs stand about in a meadow that is grazed or cut: they keep to its edges, the scrub and the woods
+        flowers = [q | dict(per=q["per"] | {str(GRASS): round(q["per"][str(GRASS)] * .08, 5)}) if q["h"][1] > .9 and str(GRASS) in q["per"] and not q.get("wet") else q for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
         # (not out on a green meadow, which is mown or grazed)
         bushes.append(SPROUT if kind in ("tropic", "desert", "steppe") or straw > .4 else SPROUT | dict(per={str(GRAVEL): .55, str(SOIL): .02}))
