@@ -1601,7 +1601,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
     kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
     squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
-    if hems := [(q, p) for q in hems for p, _ in squares.apart([(q.buffer(squares.EDGE / 2, cap_style="flat"), 0)], w.data["paved"] + left)]:
+    if hems := [(hems[i], p) for i, p in squares.free_of([q.buffer(squares.EDGE / 2, cap_style="flat") for q in hems], w.data["paved"] + left)]:
         squares.lay(w, houses, [(p, CONCRETE) for _, p in hems], lambda *_: tuple(v * .8 for v in h.kerb), h.high, along=[q for q, _ in hems])
     w.data.pop("manners", None)
     join(w, left)
