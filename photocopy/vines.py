@@ -33,7 +33,7 @@ def grown(w) -> tuple[bool, list]:
     month = w.when.month if lat > 0 else (w.when.month + 5) % 12 + 1
     if not 4 <= month <= 10:
         return False, []
-    here = (w.place.get("cc") or "").upper() in LAND and 36 < lat < 51 and float(months(lat, w.frame.lon, w.origin_elevation)["warm"][3:10].mean()) >= RIPENS
+    here = bool(w.data.get("drywalls")) and (w.place.get("cc") or "").upper() in LAND and 36 < lat < 51 and float(months(lat, w.frame.lon, w.origin_elevation)["warm"][3:10].mean()) >= RIPENS
     return here, [f.geom for f in near if f.props.get("class") == "vineyard"]
 
 
@@ -93,7 +93,7 @@ def rows(w) -> np.ndarray:
     """(n, 7): all vines, those of mapped vineyards and those on the terraces nobody has mapped."""
     walls, out = w.data.get("drywalls") or [], []
     here, yards = grown(w)
-    if not (here and walls) and not yards:
+    if not here and not yards:
         return np.zeros((0, 7), np.float32)
     here = flight(walls) & here if walls else np.zeros(0, bool)
     if here.any() and (d := crowd.per_km2(w.frame, 4096)) is not None and d.mean() > CITY:
