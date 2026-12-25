@@ -1955,6 +1955,39 @@ def _no_hem(w, tiles: list) -> list:
     return out
 
 
+def _drawn_back(w) -> None:
+    """The ground kept behind the walls as they came out. It was drawn back by a measure of its own, and a high wall whose ledges and hollows had moved further than that had spears of pale ground standing
+    before it, up to thirty metres tall (Zion). Wherever a cell and all about it are covered, the ground there goes under the lowest that the wall reaches in it; along the brink and the foot it stays."""
+    tiles = [q for q in w.data["cliffs"] if len(q[4])]
+    if not tiles:
+        return
+    lands = w.data.get("lands") or {}
+    for key, g in ((0, w.grids[0]), ("near", lands["near"]["grid"] if "near" in lands else None), (1, w.grids[1])):
+        if g is None or key not in w.data["under"]:
+            continue
+        low = np.full(g.n * g.n, np.inf, np.float32)
+        for at, _, _, _, quads, *_ in tiles:
+            at, quads = np.asarray(at), np.asarray(quads)
+            if not g.contains(at[:, 0], at[:, 2], -2 * g.cell).any():
+                continue
+            # its corners, and points on each of its pieces as close as the cells are
+            m = min(5, 1 + int(np.ceil(np.percentile(np.hypot(*(at[quads[:, 0]] - at[quads[:, 2]])[:, [0, 2]].T), 95) / g.cell)))
+            t = (np.arange(m) + .5) / m
+            for u in t:
+                for v in t:
+                    p = (at[quads[:, 0]] * (1 - u) + at[quads[:, 1]] * u) * (1 - v) + (at[quads[:, 3]] * (1 - u) + at[quads[:, 2]] * u) * v
+                    c, r = (np.floor((p[:, k] - o + g.half) / g.cell).astype(int) for k, o in ((0, g.cx), (2, g.cz)))
+                    on = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+                    np.minimum.at(low, r[on] * g.n + c[on], p[on, 1].astype(np.float32))
+        low = low.reshape(g.n, g.n)
+        over = ndimage.binary_closing(np.isfinite(low), iterations=1)
+        inner = ndimage.binary_erosion(over, np.ones((3, 3)), iterations=2)
+        if inner.any():
+            a = w.data["under"][key]
+            low = ndimage.minimum_filter(low, 3)
+            w.data["under"][key] = np.where(inner & np.isfinite(low), np.minimum(a, low - .3), a).astype(a.dtype)
+
+
 def _hemmed(w) -> None:
     """Where the finest square ends the ground was drawn back behind the skin by one measure on this side and by another on that. The sky stood in the slit: a blue hole in the hillside. Both go as low as the lower."""
     g, low = w.grids[0], w.data["under"].get("near")
@@ -2148,6 +2181,7 @@ def skin(w, log=None) -> None:
     w.data["cliffs"] = [(falls.lipped(w, q[0]).astype(q[0].dtype), *q[1:]) for q in w.data["cliffs"]]
     if w.data.get("column"):
         w.data["cliffs"] = _no_hem(w, w.data["cliffs"])
+    _drawn_back(w)
     _hemmed(w)
     _cache.clear()
     n = sum(len(q[4]) for q in w.data["cliffs"])

@@ -803,6 +803,8 @@ def fill(w) -> None:
             if box is None:
                 continue
             m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
+            if r == 2 and q["kind"] in RUNS and m.sum() < 12:
+                continue  # one cell of the far land says neither how high a brook lies nor that it falls: in Zion one hung level in the air, a hundred metres over its bed
             core = ndimage.binary_erosion(m, iterations=2)
             h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
