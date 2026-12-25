@@ -13,16 +13,18 @@ const lin = new THREE.Color();
 /** Collects painted pieces into one geometry. */
 export class Kit {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
-  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0; private of = 0;
+  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0; private of = 0; private all = 0;
   constructor(readonly seg = 10) {}
 
   paint(hex: number, rough = 0.6, metal = 0, glow = 0): this {
     lin.set(hex);
-    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = Math.min(metal, 0.95); this.glow = glow; this.of = 0;
+    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = Math.min(metal, 0.95); this.glow = glow; this.of = this.all;
     return this;
   }
   /** What the pieces after it are made of, until the next paint: it says how they wear (worn.ts). */
   made(of: keyof typeof SKIN): this { this.of = SKIN[of]; return this; }
+  /** What everything after it is made of, whatever it is painted. */
+  wears(of: keyof typeof SKIN): this { this.all = this.of = SKIN[of]; return this; }
   /** What follows turns round this axle as the thing rolls along, where whoever draws it can have it so (doings-props.ts). */
   turns(_y = 0, _z = 0, _rate = 0): this { return this; }
   protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {

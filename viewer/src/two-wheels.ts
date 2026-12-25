@@ -308,4 +308,4 @@ const moto = (k: Kit, { near, tint, lamp }: How): void => {
 };
 
 const DRAW: Record<Model, (k: Kit, how: How) => void> = { scooter: modern, classic, cub, motorcycle: moto };
-export const twoWheeler = (k: Kit, model: Model, how: How): void => { DRAW[model](k, how); if (how.stood) stand(k, how.near); };
+export const twoWheeler = (k: Kit, model: Model, how: How): void => { k.wears('coach'); DRAW[model](k, how); if (how.stood) stand(k, how.near); k.wears('plain'); };
