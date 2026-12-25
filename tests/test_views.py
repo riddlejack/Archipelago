@@ -58,6 +58,12 @@ def test_a_waterfall_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 3 and 8 < np.hypot(foot[0] - best["x"], foot[2] - best["z"]) < 60
 
 
+def test_an_arch_of_rock_is_what_one_comes_for(world, monkeypatch):
+    monkeypatch.setattr(views.windowrock, "views", lambda w, reach, free: [(8.0, 30.0, 10.0, 123.0, 4.0, None, "Test Arch", 31.0)])
+    best = views.find(world, many=1)[0]
+    assert (best["name"], best["x"], best["z"], best["yaw"], best["pitch"], best["lens"]) == ("Test Arch", 30, 10, 123, 4, 31)
+
+
 def test_a_great_fall_nobody_gets_to_the_foot_of_is_looked_at_from_the_rim():
     from types import SimpleNamespace
     # the foot lies in a gorge under water: only the rim, 300 m off and as high as the lip, is left to stand on; one more spot lies behind the fall

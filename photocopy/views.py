@@ -1424,7 +1424,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     framed = {}  # (the lens and the pitch for a long low bridge)
-    hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
+    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
+    hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
     for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach, houses) + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))

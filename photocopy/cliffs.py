@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
+from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -141,6 +141,8 @@ def sharpen(w) -> None:
         put(w, r, h)
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
+    if done or mapped or cleft or slot:
+        _seated(w)
     if mapped > 2000:
         w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
     if cleft > .1:
@@ -159,6 +161,19 @@ def sharpen(w) -> None:
             beyond = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) > q.half
             w.ground[1] = np.where(beyond, pillars.stand(w.ground[1], x, z, lying, g.cell, crags.built(w, g)), w.ground[1])
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _seated(w) -> None:
+    """The finest square's rim lies on the wide sheet again. What was guessed of a wall there looked for its brink and foot past the square's edge and found neither: down a tower of the Torres del Paine
+    the two stood tens of metres apart, and the ground looked out through the rock in a dark band."""
+    g, q = w.grids[0], grid(w, WIDE)
+    if abs(g.cx - q.cx) + g.half > q.half or abs(g.cz - q.cz) + g.half > q.half:
+        return
+    x, z = g.centres()
+    t = np.clip((np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half - .84) / .15, 0, 1)
+    on = t > 0
+    t = t[on] ** 2 * (3 - 2 * t[on])
+    w.ground[0][on] += (t * (q.sample(ground(w, WIDE), x[on], z[on]) - w.ground[0][on])).astype(w.ground[0].dtype)
 
 
 def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarray:
@@ -1462,6 +1477,9 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     if (pile := w.data.get("column")) and not (real and rock.stone["true"]):
         c, soil = column.rock(pile, x, y + rock.sway(x, y, z), z)
         c = _dusted(look, pile, x, y, z, c)
+    elif (seen := w.data.get("bands")) and not real:
+        much = bands.times(seen, x, y + rock.sway(x, y, z), z)
+        c, soil = c * much, soil * much ** .7
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     if not real:
@@ -1483,6 +1501,12 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         a, many = max(3.0, 2.6 * v), np.clip(n[0](x / 90, y / 700, z / 90) * 1.6 + .45, 0, 1)
         ran = np.clip(n[1](x / (3.5 * a), y / 460, z / (3.5 * a)) + .5 * n[2](x / a, y / 210, z / a) - .22, 0, .42) / .42
         c *= (1 - .42 * (1 - B / .4) * ran * many * np.exp(-under / 160) * np.clip(under / 3, 0, 1) * (N[:, 1] < .6))[:, None]
+    elif not real and not pile and dry < .5:  # and beds or none, a wall steeper than some 65 degrees is told by what ran down it: black where water comes over a rim after every rain, pale with lime between
+        a, wall = max(2.6, 2.6 * v), np.clip((.48 - N[:, 1]) / .2, 0, 1) * np.clip(under / 5, 0, 1)
+        many = np.clip(n[0](x / 75, y / 600, z / 75) * 1.7 + .5, 0, 1)
+        ran = np.clip(n[1](x / (3.1 * a), y / 380, z / (3.1 * a)) + .55 * n[2](x / a, y / 170, z / a) - .16, 0, .4) / .4
+        pale = np.clip(n[2](x / (4.3 * a), y / 260, z / (4.3 * a)) - .08, 0, .45) / .45
+        c *= (1 + wall * (.16 * pale * (1 - ran) - .52 * ran * many))[:, None]
     if pile and not (real and rock.stone["true"]):
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]

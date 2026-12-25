@@ -63,6 +63,18 @@ def test_a_coarse_survey_gets_its_cliff_back():
     assert any(r["part"].startswith("cliff") for r in w.receipt)
 
 
+def test_the_finest_square_meets_the_sheet_round_it():
+    """A coarse survey's wall that crosses the near square's edge was mended there from half of what lies round it, and stood tens of metres off the sheet outside."""
+    w = world()
+    coast.shape(w)
+    cliffs.sharpen(w)
+    g, q = w.grids[0], w.data["sheet"]
+    x, z = g.centres()
+    off = np.abs(w.ground[0] - q["grid"].sample(q["ground"], x, z))
+    rim = np.maximum(np.abs(x), np.abs(z)) > g.half * .985
+    assert off[rim].max() < 1.5
+
+
 def test_ground_told_level_keeps_its_height_beside_a_cliff():
     w = world()
     shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
