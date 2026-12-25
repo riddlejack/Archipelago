@@ -154,6 +154,21 @@ def test_a_bank_between_steps_and_a_house_in_town_is_planted():
         m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.9))
         on = stairs.banks(w, g)
         x, z = g.centres()
-        assert on[(np.abs(x - 1.5) < 1) & (np.abs(z) < 14)].all() and not on[(x < -8) | (np.abs(z) > 27)].any()
+        assert on[(np.abs(x - 2.5) < .6) & (np.abs(z) < 14)].all() and not on[(x < -8) | (np.abs(z) > 27)].any()
         m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.2))
         assert stairs.banks(w, g) is None  # in open country it may well be rock
+
+
+def test_the_ground_between_a_streets_steps_and_a_house_lies_as_high_as_the_steps(monkeypatch):
+    g = Grid(32, 64)
+    x, z = g.centres()
+    h = np.where(x > 4, 5., np.clip((x - 1.5) / 2.5, 0, 1) * 5).astype(np.float32)  # the yard behind the house, smeared out over its front wall at x = 4
+    steps = SimpleNamespace(geom=shapely.LineString([(0, -20), (0, 20)]), props={"class": "steps", "pavement": True, "width_rules": [{"value": 1.6}]})
+    house = SimpleNamespace(geom=shapely.box(4, -15, 14, 15), props={})
+    w = SimpleNamespace(grids=[g], ground=[h], data={"near": {"segment": [steps], "building": [house]}}, place={"cc": "US"})
+    w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
+    monkeypatch.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.9))
+    assert stairs.fronts(w) > 60
+    a = np.linspace(-12, 12, 20)
+    assert max(w.height(np.full(20, t), a).max() for t in (1.5, 2.5, 3.5, 4)) < 1.4
+    assert w.height([9.], [0.])[0] == 5  # the house stands on what it stood on

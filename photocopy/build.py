@@ -685,13 +685,13 @@ def _classes(w: World):
                 k[sheer & (surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0)] = surface.ROCK
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
-            if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ") and (k == surface.ROCK).any():  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
+            if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ"):  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
                 houses = surface.rasterize([(f.geom.buffer(7), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0
                 m = max(3, round(13 / grid.cell))
                 tall = ndimage.maximum_filter(ground, m // 2 + 1) - ndimage.minimum_filter(ground, m // 2 + 1)
                 k[houses & (k == surface.ROCK) & (np.kron(tall, np.ones((2, 2), np.float32)) < 7)] = surface.SCRUB
                 if (planted := stairs.banks(w, grid)) is not None:
-                    k[planted & (k == surface.ROCK)] = surface.SCRUB
+                    k[planted & (np.isin(k, (surface.ROCK, surface.SOIL)) | (k == surface.PAVING) & (slope > .35))] = surface.SCRUB  # (nor lays anybody slabs there on a slope one would slide down)
             k = plants.openings(w, k)
             was, k = k, _under_walls(w, _tufts(w, k, slope))
             w.data["tufted"] = ((k == surface.SCRUB) & (was != surface.SCRUB)).reshape(g.n, 2, g.n, 2).sum((1, 3)) > 1  # (plants.ground sets bushes there)
@@ -1885,7 +1885,9 @@ def build(w: World, log=None) -> World:
     water.stumps(w)
     things.floors(w)
     greatwall.raised(w)
+    stairs.fronts(w)
     _classes(w)
+    stairs.planted(w)
     greatwall.laid(w)
     drywall.squared(w)
     apron.even(w)
