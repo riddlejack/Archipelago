@@ -634,6 +634,9 @@ def _classes(w: World):
         if r == 0 and w.data.get("laid"):
             laid = surface.rasterize([(q, kind + 1) for q, kind in w.data["laid"]], grid)
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
+        elif r == 1 and (told := [(q["geom"], surface.LAID_WITH.get(q["laid"], surface.PAVING) + 1) for q in w.data.get("grounds") or []]):  # what somebody has told of holds past the nearest ring as well
+            laid = surface.rasterize(told, grid)
+            k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             bare = coast.rocky(w, r, sand)
@@ -733,8 +736,8 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
-        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
-            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
+        for q in w.data.get("grounds") or [] if r < 2 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+            if q.get("colour") and (r == 1 and q["laid"] != "grass" or q["laid"] in ("sand", "dirt", "gravel", "rock")):  # (stone near by has stones of its own, laid over the ground)
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
                     light = c[m] @ np.array([.3, .6, .1], np.float32)
