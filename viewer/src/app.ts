@@ -62,7 +62,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, cardTime, type Look } from './pacing';
+import { Pacer, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -607,6 +607,7 @@ export class App {
   /** the world in pieces, behind the picture that is shown (pieces.ts) */
   pieces: Pieces | null = null;
   private pacer: Pacer | null = null;
+  private even: Whole | null = null;
   private get apart(): boolean { return !!this.pieces && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
@@ -696,6 +697,13 @@ export class App {
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
       this.bear(dt);
+      return;
+    }
+    const queue = (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue;
+    if (!old && queue && this.temporal && this.q.get('govern') !== 'late') {
+      const g = (this.even ??= new Whole(this.ratio, lo, hi));
+      this.card ??= cardTime(queue, (ms) => this.even?.card(ms));
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
     if (!old) {

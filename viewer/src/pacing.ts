@@ -147,6 +147,53 @@ export class Pacer {
   }
 }
 
+/** The same for a world that is drawn whole in every frame: as sharp as goes in a sixtieth of a second, also on a screen that is quicker than that. (govern.ts guesses from late frames: on
+ *  Jack's MacBook it saw 110 frames a second for eighty seconds and left Tower Bridge at 0.8.) */
+export class Whole {
+  ratio: number;
+  cost = 0;
+  private care = 1;
+  private readonly cards: number[] = [];
+  private frames = 0;
+  private late = 0;
+  private works = 0;
+  private spell = 0;
+  private skip = 1;
+  private readonly lo: number;
+  private readonly hi: number;
+  constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
+
+  card(ms: number): void { if (ms < 400) this.cards.push(ms); }
+
+  frame(dt: number, work = 0): boolean {
+    if (dt > 0.3) return false;
+    this.frames++;
+    this.works += work;
+    this.spell += dt;
+    if (dt > 0.021) this.late++;
+    if (this.spell < SPELL || this.frames < FEW) return false;
+    const c = this.cards.splice(0).sort((a, b) => a - b), late = this.late / this.frames, page = this.works / this.frames;
+    this.spell = this.frames = this.late = this.works = 0;
+    if (this.skip) { this.skip--; return false; }
+    if (c.length < FEW / 2) return false;
+    // (a frame in which something was made says nothing of the others)
+    const cost = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
+    this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
+    // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
+    if (late > SOME && page < 11 && this.cost < 17) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
+    const { ratio, lo, hi } = this, room = (1000 / 60) * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
+    let r = most(room);
+    // (where sixty a second are out of reach they are not worth every last pixel)
+    if (r < SOFT) r = Math.min(SOFT, Math.max(r, most(room * 2)));
+    r = Math.max(lo, Math.min(hi, r));
+    if (Math.abs(r / ratio - 1) < 0.1 && !(r === hi && ratio !== hi)) return false;
+    this.ratio = Math.max(ratio * 0.65, Math.min(r, ratio * 1.4));
+    this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
+    this.skip = 1;
+    return true;
+  }
+}
+
 /** Tells `each` how many ms the card was at what one frame sent it: from when it could begin until it was done. `ask` after the frame's last job. */
 export function cardTime(queue: { onSubmittedWorkDone(): Promise<unknown> } | undefined, each: (ms: number, shown: boolean) => void): { ask(shown: boolean): void } {
   let free = 0, waiting = 0;

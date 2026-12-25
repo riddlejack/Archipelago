@@ -1,7 +1,7 @@
 // Whether the camera keeps the screen's pace and the world is as sharp as there is time for (viewer/src/pacing.ts), on imitated computers.
 //   node --experimental-strip-types tests/pacing.mjs [show]
 import assert from 'node:assert/strict';
-import { Pacer } from '../viewer/src/pacing.ts';
+import { Pacer, Whole } from '../viewer/src/pacing.ts';
 
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
@@ -56,4 +56,30 @@ e = live('and lets it go again', { page: 6, fixed: 8, each: 16, change: [{ at: 2
 is('what was given up comes back', e.fps > 57 && e.ratio >= 1.2 && e.world > 13, e);
 e = live('a page that is slow by itself', { page: 6, own: 30, fixed: 4, each: 3 });
 is('it does not get soft for nothing', e.ratio > 0.9, e);
+
+/** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
+function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1 }) {
+  let r = 7, t = 0, owed = 0, frames = 0, soft = 0, steps = 0;
+  const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Whole(start, 0.4, 2), slot = 1000 / hz, log = [];
+  while (t < seconds) {
+    const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each }), card = (n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) * (1 - noise + rand() * noise * 2);
+    g.card(card + over);
+    let ms = Math.max(n.page, card) + (rand() < 0.02 ? 50 : 0);
+    owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3);
+    t += ms / 1000;
+    if (t > seconds - 15) { frames++; soft += g.ratio; }
+    if (g.frame(ms / 1000, n.page)) { steps++; log.push(`${t.toFixed(1)}s ${g.ratio.toFixed(2)}`); }
+  }
+  const e = { fps: +(frames / 15).toFixed(1), ratio: +(soft / frames).toFixed(2), steps };
+  if (show) console.log(`whole, ${name}: ${JSON.stringify(e)}\n   ${log.slice(0, 14).join(', ')}`);
+  return e;
+}
+e = whole('MacBook at Tower Bridge', { hz: 120, page: 5, fixed: 3, each: 2.2, start: 0.8 });
+is('what draws 110 a second at 0.8 is drawn at 2', e.ratio > 1.95 && e.fps > 55, e);
+e = whole('a middling card', { fixed: 4, each: 8 });
+is('as sharp as sixty a second allow, in few steps', e.ratio > 0.9 && e.ratio < 1.25 && e.fps > 55 && e.steps < 6, e);
+e = whole('a slow opening', { fixed: 4, each: 3, change: [{ at: 0, page: 50, fixed: 30, each: 20 }, { at: 12, page: 6, fixed: 4, each: 3 }] });
+is('what was slow only while opening is forgotten', e.ratio > 1.6 && e.fps > 55, e);
+e = whole("GitHub's Mac", { page: 32, fixed: 17, each: 23 });
+is('a card that is far too slow keeps something to look at', e.ratio >= 0.6 && e.fps > 24, e);
 console.log(`pacing: ${good} of ${all}`);
