@@ -333,7 +333,7 @@ export class Earth extends Atlas {
     if (px > 0.0003) { g.globalAlpha = clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
     document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
     if (px > 0.0012 && !this.bare) {
-      if (!this.flight) this.streets.want(v);
+      if (!this.flight) this.streets.want(Math.abs(this.pull.left) > 0.5 ? { ...v, px: Math.min(v.px * Math.exp(this.pull.left), this.scale(300) / EARTH) } : v); // (while the wheel still pulls: what it is pulling towards)
       if (this.streets.draw(g, r, v, (a, b) => this.project(a, b), calm || this.bound)) this.dirty = true;
       g.setTransform(r, 0, 0, r, 0, 0);
     }

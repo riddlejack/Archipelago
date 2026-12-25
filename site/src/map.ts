@@ -12,8 +12,8 @@ export interface View { lat: number; lon: number; /** pixels a metre */ px: numb
 const lonOf = (x: number, z: number) => (x / 2 ** z) * 360 - 180, latOf = (y: number, z: number) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) / D;
 /** the zooms fetched of each theme, and how many pixels a metre make each worth its bytes */
 const STEPS: Record<Theme, [number, number][]> = {
-  land: [[8, 0.0014], [10, 0.006], [12, 0.03]],
-  streets: [[8, 0.0024], [10, 0.0085], [12, 0.034], [14, 0.2]],
+  land: [[6, 0.0010], [8, 0.0036], [10, 0.0085], [12, 0.03]],
+  streets: [[8, 0.0027], [10, 0.0085], [12, 0.034], [14, 0.2]],
   houses: [[14, 0.2]],
 };
 const ORDER: Theme[] = ['land', 'streets', 'houses'];
@@ -77,7 +77,7 @@ export class Streets {
     const tx = (lon: number) => ((lon + 180) / 360) * n, ty = (lat: number) => ((1 - Math.asinh(Math.tan(Math.max(-85, Math.min(85, lat)) * D)) / Math.PI) / 2) * n;
     for (let y = Math.max(0, Math.floor(ty(v.lat + half[1]))); y <= Math.min(n - 1, Math.floor(ty(v.lat - half[1]))); y++) for (let x = Math.floor(tx(v.lon - half[0])); x <= Math.floor(tx(v.lon + half[0])); x++) out.push([((x % n) + n) % n, y]);
     const cx = tx(v.lon), cy = ty(v.lat);
-    return out.sort((a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy)).slice(0, 24);
+    return out.sort((a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy)).slice(0, 40);
   }
 
   /** Have what is seen from a view fetched, the middle first. */
@@ -115,25 +115,32 @@ export class Streets {
         const k = calm ? 1 : Math.min(1, (now - t.at) / 600), wide = Math.hypot(a[0] - o[0], a[1] - o[1]) / 4096, metres = (EARTH * 2 * Math.PI * Math.cos(latOf(t.y + 0.5, t.z) * D)) / 2 ** t.z / 4096;
         if (k < 1) moving = true;
         if (wide < 1e-5) continue;
-        const m = new DOMMatrix([((a[0] - o[0]) / 4096) * r, ((a[1] - o[1]) / 4096) * r, ((b[0] - o[0]) / 4096) * r, ((b[1] - o[1]) / 4096) * r, o[0] * r, o[1] * r]);
-        g.save();
-        g.setTransform(m);
         const d = project(latOf(t.y + 1, t.z), lonOf(t.x + 1, t.z)), slant = Math.hypot(d[0] - a[0] - b[0] + o[0], d[1] - a[1] - b[1] + o[1]);
-        const lap = (1 / r + slant) / wide; // over its neighbour by a hair, and by as much as its fourth corner is off (it is drawn with straight sides), or a seam shows
-        g.beginPath(); g.rect(-lap, -lap, 4096 + 2 * lap, 4096 + 2 * lap); g.clip();
-        const fill = (n: string, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.fillStyle = c; g.fill(p); } };
-        const line = (n: string, w: number, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.strokeStyle = c; g.lineWidth = w / wide; g.stroke(p); } };
-        g.lineCap = g.lineJoin = 'round';
-        if (theme === 'land') {
-          fill('wood', '#dededa', 1); fill('park', '#e6e6e2', 1);
-          fill('water', '#b4b4b0', 1); line('stream', 1, '#b4b4b0', 1);
-        } else if (theme === 'streets') {
-          for (const n of ['path', 'road1', 'road2', 'road3', 'road4', 'rail']) { const [least, m2, c] = LINE[n]; line(n, Math.max(least, (m2 / metres) * wide), c, n === 'path' || n === 'road1' ? Math.min(1, v.px / 0.25) : 1); }
-          if (t.z === 14 && v.px > 0.55) for (const n of t.names) names.push({ n, at: m, t, k });
-        } else {
-          fill('house', INK, 1); line('house', 0.7, PAPER, 1); // (a hair of paper between neighbors)
+        // A tile is drawn with straight sides, and the Earth is round: a wide one goes down in bands, so that none is off by more than some two points at its fourth corner
+        const bands = Math.min(12, Math.ceil((slant * r) / 2) || 1), lap = (1 / r + slant / bands) / wide; // (over its neighbour by as much and a hair, or a seam shows)
+        for (let i = 0; i < bands; i++) {
+          const up = latOf(t.y + i / bands, t.z), down = latOf(t.y + (i + 1) / bands, t.z), h = 4096 / bands, top = i * h;
+          const p = bands > 1 ? project(up, lonOf(t.x, t.z)) : o, q = bands > 1 ? project(up, lonOf(t.x + 1, t.z)) : a, s = bands > 1 ? project(down, lonOf(t.x, t.z)) : b;
+          if (Math.max(p[1], q[1], s[1]) < -20 || Math.min(p[1], q[1], s[1]) > v.h + 20) continue;
+          const ax = (q[0] - p[0]) / 4096, ay = (q[1] - p[1]) / 4096, bx = (s[0] - p[0]) / h, by = (s[1] - p[1]) / h;
+          const m = new DOMMatrix([ax * r, ay * r, bx * r, by * r, (p[0] - bx * top) * r, (p[1] - by * top) * r]);
+          g.save();
+          g.setTransform(m);
+          g.beginPath(); g.rect(-lap, top - lap, 4096 + 2 * lap, h + 2 * lap); g.clip();
+          const fill = (n: string, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.fillStyle = c; g.fill(p); } };
+          const line = (n: string, w: number, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.strokeStyle = c; g.lineWidth = w / wide; g.stroke(p); } };
+          g.lineCap = g.lineJoin = 'round';
+          if (theme === 'land') {
+            fill('wood', '#dededa', 1); fill('park', '#e6e6e2', 1);
+            fill('water', '#b4b4b0', 1); line('stream', 1, '#b4b4b0', 1);
+          } else if (theme === 'streets') {
+            for (const n of ['path', 'road1', 'road2', 'road3', 'road4', 'rail']) { const [least, m2, c] = LINE[n]; line(n, Math.max(least, (m2 / metres) * wide), c, n === 'path' || n === 'road1' ? Math.min(1, v.px / 0.25) : 1); }
+            if (t.z === 14 && v.px > 0.55) for (const n of t.names) if (n.y * bands >= i && n.y * bands < i + 1) names.push({ n, at: m, t, k });
+          } else {
+            fill('house', INK, 1); line('house', 0.7, PAPER, 1); // (a hair of paper between neighbors)
+          }
+          g.restore();
         }
-        g.restore();
       }
     }
     // the streets' names, along them, where there is room
