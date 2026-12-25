@@ -553,6 +553,16 @@ def dress(j, M, A, look, rng):
                 continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
+        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
+            # a spire that somebody says is sheathed in copper or slate: plain and sharp, and nothing carved on it (both spires of St. Mary's in Krakow were of brick with leaves)
+            ms.sides(j, A, m, E, M, BLANK)
+            P, c = ms.corners(m.poly), np.array([m.poly.centroid.x, m.poly.centroid.y])
+            P, tip = c + (P - c) * 1.12, max(m.peak, m.eave + 1)
+            for p_, q_ in zip(P, np.roll(P, -1, 0)):
+                o.pane(M, [(p_[0], m.eave - .1, p_[1]), (q_[0], m.eave - .1, q_[1]), (c[0], tip, c[1])], SHEET, (c[0], m.eave, c[1]))
+            if m.poly.area > 8:
+                o.cross(M, (c[0], c[1]), tip - .3, 1.8, (front[1], -front[0]), look.cross)
+            continue
         if look.arch == 3 and look.buttress and near and 1 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.peak - m.foot > 4 * math.sqrt(m.poly.area):  # a stair turret or a buttress with its spike: of stone to the tip, whatever hat the map gives it
             from . import gothic
             c, w, h = m.poly.centroid, math.sqrt(m.poly.area), m.peak - m.foot
