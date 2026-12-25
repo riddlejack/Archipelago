@@ -755,6 +755,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
         g = ndimage.gaussian_filter
         gain = np.clip(blo / lo, 0.2, 3)
         base, laid = np.clip(a * gain, 0.012, 0.9), base
+        if (m := k == SNOW).any():  # lifted to snow's brightness a lawn seen in June was a neon green; of a picture that has no snow only a little shade is news
+            white = np.clip((.16 - np.ptp(a[m], axis=1) / np.maximum(a[m].max(1), 1e-3)) / .06, 0, 1) * np.clip((a[m].min(1) - .2) / .15, 0, 1)
+            base[m] = laid[m] * (np.clip(a[m].mean(-1) / lo[m].mean(-1), .4, 1.6) ** (.08 + .5 * white))[:, None]
         if grid.cell < 4:  # the picture has parked cars and the shadows of houses lying on every street
             for c, keep in ((ASPHALT, .2), (PAVING, .3)):
                 m = k == c

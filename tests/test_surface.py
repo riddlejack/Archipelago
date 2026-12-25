@@ -183,3 +183,15 @@ def test_a_shape_whose_corner_the_box_only_grazes_costs_no_world(monkeypatch):
         raise shapely.errors.GEOSException("Invalid number of points in LinearRing found 3 - must be 0 or >= 4")
     monkeypatch.setattr(shapely, "clip_by_rect", throws)
     assert [round(q.area, 6) for q in surface.cut([shapely.box(0, 0, 4, 4), shapely.box(8, 8, 9, 9)], 2, 2, 6, 6)] == [4, 0]
+
+
+def test_a_lawn_seen_in_june_is_white_under_snow():
+    """Central Park on 2 February 2021: the aerial picture's summer green, lifted to snow's brightness, was a neon lawn."""
+    n = 64
+    k = np.full((n, n), surface.SNOW, np.uint8)
+    seen = np.tile(np.array([.33, .47, .30], np.float32), (n, n, 1))
+    seen[:, 40:] = (.86, .88, .9)  # and a glacier that was as white in the picture keeps the shade in its hollows
+    seen[20:30, 45:55] *= .8
+    c = surface.colour(surface.Grid(n / 2, n), k, None, None, seen)
+    assert (np.ptp(c[:, :36], axis=-1) < .09).all() and c[:, :36].min() > .6
+    assert c[25, 50].mean() < .93 * c[45, 60].mean()

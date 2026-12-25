@@ -87,9 +87,9 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
     const sway = sin(s.div(23).add(seed.mul(41))).mul(0.07).add(sin(s.div(59).add(seed.mul(17))).mul(0.11)), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
     const track = exp(abs(v).sub(0.87).div(0.27).pow(2).negate()).mul(driven).mul(fromEdge).toVar(), waits = smoothstep(34, 1, stop).toVar();
-    col.mulAssign(track.mul(age.mul(0.22).add(0.04)).mul(lived).add(1));
-    rough.subAssign(track.mul(0.15));
-    slope.mulAssign(track.mul(-0.35).add(1));
+    col.mulAssign(track.mul(age.mul(0.09).add(0.02)).mul(lived).add(1));
+    rough.subAssign(track.mul(0.02)); // (toward a low sun more of it was two bright rails up every lane, brighter than its paint)
+    slope.mulAssign(track.mul(-0.08).add(1));
     const drip = noise(vec2(s.div(1.9), t.div(0.55)).add(seed.mul(13))).b, oil = exp(v.div(0.27).pow(2).negate()).mul(driven).mul(mix(float(0.42), float(1), waits)).mul(smoothstep(0.2, 0.75, drip.add(waits.mul(0.2))).mul(0.5).add(0.5)).toVar();
     col.mulAssign(oil.mul(-0.36).mul(lived).max(-0.55).add(1));
     // tyres leave some of themselves where cars brake for a line, and one now and then all of it
@@ -228,8 +228,7 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
     heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
     // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
-    // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain. (By a little: toward a low sun
-    // two bright rails ran up every lane, brighter than its paint)
+    // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
     const rubbed = track.mul(mix(float(1), noise(vec2(s.div(7.3), t.div(0.83)).add(seed)).g.mul(0.7).add(noise(vec2(s.div(1.9), t.div(0.31)).add(seed)).b.mul(0.3)).mul(2), 0.4)).toVar(); // not evenly, as the lorries' tyres left it
     // what shines is the road's own skin, and that is broken everywhere: worn smooth here and rough a hand further on, ravelled, patched, strewn with grit
     const skin = noise(vec2(s.div(6.1), t.div(2.7)).add(seed.mul(3))).b.mul(0.45).add(noise(vec2(p.x.mul(0.8).sub(p.z.mul(0.6)), p.x.mul(0.6).add(p.z.mul(0.8))).div(3.7)).b.mul(0.33)).add(noise(p.xz.div(1.31)).a.mul(0.22)), uneven = smoothstep(0.30, 0.70, skin).mul(1.5).add(0.2).mul(smoothstep(0.66, 0.44, noise(vec2(s.div(13), t.div(4.1)).add(seed)).r).mul(0.5).add(0.5)).mul(dull).toVar();
