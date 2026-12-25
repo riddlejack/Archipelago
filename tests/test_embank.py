@@ -7,7 +7,7 @@ import pytest
 import shapely
 from scipy import ndimage
 
-from photocopy import embank, quays, surface
+from photocopy import embank, quays, surface, water
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -1023,8 +1023,12 @@ def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_besid
     sea, pond = x < 20, x > 44
     more = (x == 20) | (x == 21) | (x == 44)
     w = SimpleNamespace(data={"water_sea": [sea.copy()], "water_wet": [pond.copy()]})
-    embank._flooded(w, more)
+    water.flooded(w, more)
     assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
     w = SimpleNamespace(data={"water_sea": [None], "water_wet": [pond.copy()]})
-    embank._flooded(w, more)
+    water.flooded(w, more)
     assert np.array_equal(w.data["water_wet"][0], pond | more)
+    # and what only counts as wet is somebody's before it is packed
+    w = SimpleNamespace(data={"wet": {0: sea | pond | more}, "water_sea": [sea.copy()], "water_wet": [pond.copy()]})
+    water.owned(w)
+    assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
