@@ -363,7 +363,7 @@ const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|k
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
 const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
 /** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
-const FAMED = /^(brownstone|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
+const FAMED = /^(brownstone|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));

@@ -135,6 +135,20 @@ HOUSES = (
       cornice=(.6, .85), brackets=True, shops=.92, sides=.3, roof="#8d8a84 #a8a59e #75736f"),
     F("london stucco", "#efe9da #f2eee2 #ebe4d2 #efe9da #f4f1e8 #e6dfcd", skin=STUCCO, trim="#f4f1e8 #efe9da", sash="#f2efe7", accent="#1a1a1c #17261f #1d2a3a #4f1a1a", fh=3.5, gh=3.9, bay=2.3, ww=1.05, wh=2.15, sill=.45, panes=(2, 3), surround=FRAME, reveal=.16, band=.8, base=.9,
       cornice=(.45, .6), brackets=True, balcony=RUNNING, balconies=.7, porch=.8, pitched=.55, kind="mansard", pitch=.7, eaves=.05, chimney=.95, shops=.12, stain=.15, roof="#4b4e54 #55575b #3f4145", roof_skin=SLATE),
+    # (Lübeck, Stralsund, Wismar, Lüneburg: gables of dark red brick up in steps, some whitewashed or plastered since)
+    F("hanse brick house", "#8a4334 #7c3b2e #97503c #6f362b #a05a44 #8d4a3a #ddd5c2 #7a4032 #cfc3a8", skin=BRICK, trim="#8a4a3a #d8cfba #6f3a2e", sash="#efeadd #e6e0d0 #2f4a3a", accent="#2f4a3a #4a3a2c #1d2a3a #5b231d", fh=3.1, gh=3.8, bay=1.9, ww=.98, wh=1.7, sill=.7, panes=(2, 3), arch=1, surround=NONE, reveal=.16, band=.2, base=.25, cornice=(.12, .2),
+      pitched=1, pitch=1.3, eaves=.1, gable=.9, shops=.6, stoop=.2, sides=.2, stain=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
+    # (what Brussels built from 1840 to 1914, plot after plot of six metres: three windows across, tall below and lower above, a cornice of painted wood on brackets; plastered in cream, or brick with bands of bluestone and lime)
+    F("brussels house", "#e9e4d8 #e2dccb #ddd6c6 #efece4 #d3c8b2 #c9bfae #e6ddc8", skin=STUCCO, trim="#efeae0 #e2dccb", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.5, gh=3.7, bay=2.0, ww=1.05, wh=2.15, sill=.45, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, base=.8,
+      cornice=(.5, .55), brackets=True, balcony=JULIET, balconies=.35, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
+    F("brussels brick", "#9b5a44 #8a4a38 #b9845f #c2a27c #7d4336 #a86a50 #d8d0be", skin=BRICK, trim="#d9d2c2 #cfc6b4 #8d9294", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.4, gh=3.7, bay=2.0, ww=1.08, wh=2.05, sill=.5, panes=(2, 2), arch=1, surround=LINTEL, reveal=.18, band=.8, base=.9,
+      cornice=(.45, .5), brackets=True, balcony=JULIET, balconies=.4, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
+    # (the streetcar streets of Portland and Seattle: one or two floors of boards or plaster behind a flat false front, painted again by every shop)
+    F("west storefront", "#c9c4b4 #6f827e #3a464c #b8a07a #8a5a44 #dcd6c8 #5d6b58 #a04c3c #2f3436 #d0b070", skin=CLAPBOARD, trim="#efeadd #2f3436 #d9d2c2", sash="#f0ece1 #26292b #4a3a2c", accent="#26292b #7a2f24 #2f4a42", fh=3.3, gh=4.2, bay=2.7, ww=1.25, wh=1.55, sill=.8, panes=(1, 2), surround=FRAME, reveal=.1, band=.15,
+      cornice=(.25, .45), shops=.95, sides=.3, ac=.05, stain=.12, roof="#8d8a84 #a8a59e #75736f"),
+    # (every other old tenement of Manhattan has been painted once, and wears its fire escape in the same color or in black)
+    F("painted tenement", "#e2dccb #c9c2b2 #a9a59a #b98a5e #cdb48a #6b6f70 #3a3a3a #b7604a #d8cdb6", skin=BRICK, trim="#e6dfcf #b7a184 #55524c #c9b998", sash="#e8e5dc #2a2f2c #4a4038", fh=3.15, gh=3.8, bay=2.1, ww=.98, wh=1.75, sill=.75, surround=HOOD, reveal=.11, band=.4, cornice=(.6, .9), brackets=True, escape=.95, ac=.22,
+      shops=.7, stain=.3, roof="#8d8a84 #a8a59e #bdbab3 #5e5c5a"),
 )
 
 
@@ -189,7 +203,9 @@ TOWNS = (
     O("gb-aberdeen", ((57.1470, -2.1000, 4.0),), "city", "Aberdeen", "granite terrace 7; harled house 1", "granite terrace 8", 7.0, 5),
     O("gb-york", ((53.9590, -1.0820, 1.8), (53.1910, -2.8910, 1.2), (52.2020, .1190, 1.2)), "town", "the walled towns of England", "village villa 4; half timbered 2; harled house 1", "village villa 5; half timbered 2.5; harled house 1", 6.0),
     # --- the north
-    O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
+    O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
+    O("de-luebeck", ((53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.8910, 11.4650, .8), (53.2490, 10.4090, 1.0)), "city", "the brick towns of the Hanse", "hanse brick house 6; hanse house 2", "hanse brick house 6; hanse house 1.6; modern infill .4", 7.0, 5),
+    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 4; brussels brick 5", "brussels house 4; brussels brick 5; modern infill .8; curtain wall .2", 6.0, 6, True),
     O("se-gamla-stan", ((59.3250, 18.0710, .6),), "city", "Gamla Stan", "gamla stan house 1", "gamla stan house 1", 8.0, 6),
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2),), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
@@ -254,6 +270,12 @@ TOWNS = (
     # (the brownstone belt of Brooklyn and Harlem: four floors of brown sandstone over a high stoop, tree beside tree; tenements and flats on the avenues)
     O("us-brownstones", ((40.6710, -73.9790, 1.3), (40.6845, -73.9950, 1.0), (40.6960, -73.9950, .6), (40.6880, -73.9690, 1.0), (40.6830, -73.9420, 1.4), (40.6760, -73.9560, .9), (40.8085, -73.9475, 1.0)), "city",
       "the brownstone blocks of Brooklyn and Harlem", "brownstone 7; rowhouse brick 2.5; tenement .5", "brownstone 5; rowhouse brick 2; tenement 2; prewar apartments 1.5; modern infill .2", 5.9, 6, True),
+    # (the Lower East Side, the East Village, Hell's Kitchen, Yorkville and East Harlem: five or six floors of brick, a cornice of pressed tin, iron stairs down the front)
+    O("us-tenements", ((40.7265, -73.9850, 1.1), (40.7180, -73.9900, 1.1), (40.7630, -73.9910, .9), (40.7760, -73.9510, 1.0), (40.7970, -73.9400, 1.1), (40.7130, -73.9580, 1.0)), "city",
+      "the tenement quarters of New York", "tenement 5; painted tenement 3; rowhouse brick 1.5; brownstone .5", "tenement 5; painted tenement 3; rowhouse brick 1; brick loft .5; modern infill .3; postwar brick .3", 7.6, 7, True),
+    # (the high streets of the bungalow quarters: Hawthorne, Alberta, Mississippi, Ballard Avenue)
+    O("us-west-streets", ((45.5130, -122.6300, 3.0), (45.5570, -122.6600, 3.0), (47.6600, -122.3550, 3.2)), "city",
+      "the streetcar streets of Portland and Seattle", "craftsman bungalow 5; us house 2.5; west storefront .6; modern infill .4", "west storefront 6; downtown brick 1.4; modern infill 1; postwar brick .6", 0, 5, True),
     O("us-west-downtown", ((37.8705, -122.2680, .8), (37.8050, -122.2705, 1.1), (37.3350, -121.8895, .7), (37.4455, -122.1615, .5), (38.5795, -121.4935, 1.0), (45.5200, -122.6765, 1.0), (47.2530, -122.4390, .7), (47.6015, -122.3335, .5)), "city",
       "the old downtowns of the West Coast", "downtown brick 4; terracotta block 1; postwar brick .5", "downtown brick 4; terracotta block 4; brick loft 1; modern infill .5; postwar brick .4", 10.0, 14, True),
     O("us-desert-downtown", ((33.4150, -111.8315, 1.0), (33.4255, -111.9400, .7), (33.3035, -111.8410, .7), (33.3540, -111.7900, .6), (33.4935, -111.9240, .8), (33.5385, -112.1860, .7), (32.2220, -110.9690, 1.0), (32.8795, -111.7575, .7), (32.7255, -114.6190, .7), (32.3120, -106.7780, .8), (31.3405, -110.9340, .7)), "city",

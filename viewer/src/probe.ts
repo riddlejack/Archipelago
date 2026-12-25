@@ -43,8 +43,10 @@ const city = (p: N, n: N, above: N, d: N): { to: N; sky: N; trust: N } => {
   const there = across(p, n, d).toVar(), flat = max(length(d.xz), 0.05), y0 = above.add(d.y.mul(there.x.div(flat))).toVar();
   // down to the road, if that comes first
   const run = select(y0.lessThan(0), above.div(max(d.y.negate(), 0.02)), there.x.div(flat)).toVar(), way = p.add(d.mul(run)).sub(spot).toVar(), aslant = dot(way, n).div(max(length(way), 0.01));
-  const sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(there.z).toVar();
-  return { to: mix(d, normalize(way), there.z), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(there.z))).toVar() };
+  // (over a square, or where a street opens, nothing stands within the plan's forty meters: down in the street the picture itself says what lies out there, as it is
+  // far off. The open sky was put there once, clouds and all, and a row of shops looked out over the sea)
+  const met = there.z.mul(max(smoothstep(2, 4, there.y), smoothstep(5, 10, above))).toVar(), sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(met).toVar();
+  return { to: mix(d, normalize(way), met), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(met))).toVar() };
 };
 /** cityShare for a pane that looks along n and mirrors what lies along d. */
 export const paneShare = (p: N, n: N, above: N, d: N): N => max(cityShare(p).mul(city(p, n, above, d).trust), townShare(above, cityShare(p)));

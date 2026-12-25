@@ -19,7 +19,7 @@ import { eased, evened, flush, rest } from './roads-rest';
 import { layTar } from './roads-tar';
 import { borders } from './plantings';
 import { carparks } from './carparks';
-import { verges } from './verges';
+import { setbacks, verges } from './verges';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
 
 const HALF = 512, N = 2048;
@@ -136,7 +136,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   // (whatever leaves the street there, on wheels or on foot, leaves by a gap between the beds)
   const across = new Filed<Line>(16), crossed = (plot.map.infrastructure ?? []).filter((s) => s.kind === 1 && /^(crossing|bus_stop|traffic_signals|platform)$/.test(String(s.props.class))).map((s) => s.p[0]);
   for (const r of all) if (!r.deep && !r.up && !r.kerbed && !r.rail && r.sub !== 'sidewalk') { const l = new Line(r.p); for (let s = 0; s <= l.length; s += 6) { const [x, z] = l.at(s); across.put(l, x - 6, z - 6, x + 6, z + 6); } }
-  const strip = verges(K, field, plot, (x, z, u, v) => across.at(x, z).some((l) => { const n = l.near(x, z), w = l.way(n.s); return n.d < 2.6 && Math.abs(w[0] * u + w[1] * v) > 0.6; }) || crossed.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 30), first);
+  const passed = (x: number, z: number, u: number, v: number): boolean => across.at(x, z).some((l) => { const n = l.near(x, z), w = l.way(n.s); return n.d < 2.6 && Math.abs(w[0] * u + w[1] * v) > 0.6; }) || crossed.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 30), strip = verges(K, field, plot, passed, first);
   const drive_ = drives(plot, plot.yards ?? {}, field, K, sq, HALF, H.high, inside);
   { const more = drives(plot, over_, field, K, sq, HALF, H.high, inside); drive_.mouths.push(...more.mouths); drive_.rings.push(...more.rings);
     // (they are nobody's yard, to be laid once more)
@@ -179,7 +179,9 @@ export async function roads(plot: Plot): Promise<Roads> {
   const parks = carparks(plot, all, K, sheet, solid, own, of, HALF, N);
   if (parks.bays.length) doc.bays = parks.bays;
   const rows = Float32Array.from([...lines, ...parks.paint]);
-  { const first_ = planted.kinds.length; planted.kinds.push(...strip.kinds); strip.rows.forEach((v, i) => planted.rows.push(i % 7 ? v : v + first_)); }
+  const yards_ = plot.living === 'city' ? setbacks(K, strip.first, field, plot, (x, z) => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; return i >= 0 && j >= 0 && i < N && j < N && !solid[o] && !own[o] && of[o] === 255 && sheet[o] > 0.6 && !parks.taken(x, z); }, passed) : null;
+  yards_?.rings.forEach((r, i) => area(of, [r], yards_.of[i], HALF, N));
+  for (const more of [strip, yards_]) if (more) { const first_ = planted.kinds.length; planted.kinds.push(...more.kinds); more.rows.forEach((v, i) => planted.rows.push(i % 7 ? v : v + first_)); }
   for (const r of planted.rings) area(of, [r], 0, HALF, N, (was) => was === 255);
   // (where a sidewalk lies against its kerb beside gardens the ground knows of it too, or a desert's bushes grow up through the slabs)
   for (const [a, m] of K.runs.slice(0, strip.first)) for (let i = a; i + 1 < a + m; i++) {
