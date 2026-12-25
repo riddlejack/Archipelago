@@ -466,7 +466,7 @@ export class Plants {
         if (h > most * (BULKY.includes(K.form) ? 1.3 : 2.4)) return;
         h = Math.min(h, most);
       }
-      out[k].push(x, y + (K.form === 'litter' ? 0.035 : K.bush && h > 0.35 ? -Math.min(0.10, 0.07 * h) : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      out[k].push(x, y + (K.form === 'litter' ? 0.035 : K.bush && h > 0.35 ? -Math.min(0.20, 0.04 + 0.11 * h) : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
       // what it has dropped lies under it, and trails off to the side that the wind blows to
       const lost = this.kinds.findIndex((q) => q.form === 'duff');
       if (lost < 0 || !K.bush || !K.dry || h < 0.3 || gale > 0.12 || [GRASS, FOREST].includes(c)) return;

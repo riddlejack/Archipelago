@@ -139,18 +139,22 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // (seen along the ground such rows run together. Whoever looks down on them, from a height or at a slope, sees between them, and a meadow was corduroy: there each is a tuft no wider than
     // it grew, stands as it likes, and the ground between is turf from above, terrain.ts)
     const square = smoothstep(0.07, 0.24, dot(to, up).div(dist)).mul(ABOVE).toVar();
-    if (ring.size > 2) wide.mulAssign(mix(float(1), float(1 / ring.stretch).mul(mix(float(1), float(0.72), mown)), square));
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).mul(bare.mul(-0.45).add(1)).toVar();
+    // (and where they stand apart, a row of them is a pale dash on bare earth, from wherever it is seen)
+    if (ring.size > 2) wide.mulAssign(mix(float(1), float(1 / ring.stretch).mul(mix(float(1), float(0.72), mown)), max(square, smoothstep(0.6, 0.25, full))));
+    // (a tuft a hand high is as wide as that: a low broad card, seen from above, is a stroke)
+    const low = smoothstep(0.30, 0.14, high).mul(square).toVar();
+    wide.assign(mix(wide, wide.min(high.mul(1.7)), low));
     // (in dry country they stand where one stood before and held the soil: in drifts some paces wide, with bare ground of the same width between)
     const drift = smoothstep(0.49, 0.60, n2.r.mul(0.65).add(n1.r.mul(0.35))).toVar();
     const tuft = max(step(h.z, full.mul(mix(float(0.15), float(2.7), drift))), young.mul(mix(float(0.03), float(0.95), drift))).mul(mix(float(0.55), float(1.35), h.x));
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? step(0.01, B.w).mul(0.3).add(1) : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.2, 3.2, to.y)).mul(ABOVE)));
+    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(6, 26, dist.add(n2.g.sub(0.5).mul(9))))));
     // (and any closed sward from far above: the few tufts still standing there were bright specks on it)
     dens.mulAssign(oneMinus(square.mul(smoothstep(0.3, 0.7, full)).mul(smoothstep(60, 130, dist))));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
@@ -167,7 +171,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const gust = S.gust(root2).toVar(), blow = length(sky.wind).add(0.01), push = clamp(blow.div(11), 0.03, 1);
     const flutter = sin(time.mul(r.z.mul(3).add(3.5)).add(r.x.mul(6.28)).add(root2.x)).mul(0.03).mul(push.add(0.25));
     // looked down on, a picture lies back, or it would be seen edge on
-    const down = clamp(to.y.div(dist), 0, 1), lie = out2.mul(down.mul(down.mul(0.6).add(0.4)).mul(-0.75));
+    const down = clamp(to.y.div(dist), 0, 1), lie = out2.mul(down.mul(down.mul(0.6).add(0.4)).mul(-0.75).sub(down.mul(low).mul(0.7)));
     const lean = lie.add(any.yx.mul(r.z.sub(0.5).mul(0.5).add(flutter))).add(sky.wind.div(blow).mul(gust.mul(push).mul(0.55))).toVar();
     const bend = t.mul(t).mul(0.65).add(t.mul(0.35)), rise = oneMinus(dot(lean, lean).min(1).mul(0.36).mul(t));
     const along = normalize(vec3(lean.x, 1, lean.y).add(up.mul(0.0))).toVar(), side = vec3(side2.x, 0, side2.y).toVar();
@@ -195,8 +199,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // (seen from above green and withered blades lie side by side as fine as dust, and make the one colour that was measured from there: told apart, whole tufts of either were confetti)
     const calm = square.mul(full.min(1)).mul(0.88).toVar(), one = base.mul(tone.mul(0.95).add(0.12)).toVar(); // (in lightness they do differ: without that a meadow from a few meters up was paint)
     vGreen.assign(mix(leaf.mul(tone), one, calm));
-    // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
-    const straw = mix(leaf.mul(ratio), vec3(...STRAW).mul(0.8), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
+    // (part of the red seen from above was the earth's: withered grass is straw wherever it grows; on dark earth no more than twice as light as that, or it was hail)
+    const straw = mix(leaf.mul(ratio), vec3(...STRAW).mul(lum.mul(9).clamp(0.35, 1).mul(0.8)), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
     vStraw.assign(vec4(mix(straw.mul(tone), one, calm), some));
     // tall grasses of hot country redden as they ripen, one stand before the next
     const rust = smoothstep(0.30, 0.48, A.x).mul(smoothstep(0.36, 0.66, mix(n2.g, h.y, 0.6)));
@@ -228,9 +232,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     pAO.assign(mix(mix(float(1.5), deep.mul(1.45).add(0.45), vUp.w), deep.mul(0.35).add(1.05), vAlong.w));
     col.mulAssign(mix(mix(float(1), deep.mul(0.74).add(0.45), vUp.w), deep.mul(0.80).add(0.56), vAlong.w));
     // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
-    col.mulAssign(mix(mix(vec3(1.38, 1.38, 1.62), vec3(1.2, 1.2, 1.2), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w)));
+    col.mulAssign(mix(mix(vec3(1.38, 1.38, 1.62), vec3(1.2, 1.2, 1.2), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w).max(oneMinus(vUp.w))));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong.xyz));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.xyz.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
+    pNor.assign(normalize(mix(pNor, vUp.xyz, vAlong.w.mul(0.65)))); // (looked down on, a sward takes the light as the turf under it does: by the way each card stands, half of them were black strokes)
     pDead.assign(max(dead, oneMinus(leafy)));
     const lit = thin(sky, S.eye, pNor, vUp.xyz, col, oneMinus(pDead.mul(0.88)), mix(float(0.45), float(0.8), smoothstep(60, 12, vUV.w)), float(1));
     pCol.assign(lit.col);
