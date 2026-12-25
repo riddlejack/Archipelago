@@ -612,8 +612,10 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
+        taken = None
         if r < 2 and cov is not None and (pool := (w.data.get("water_wet") or [None] * 2)[r]) is not None and pool.any():
-            cov = surface.ashore(cov, pool)
+            was, cov = cov, surface.ashore(cov, pool)
+            taken = (was == 80) & (cov != 80)
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
@@ -672,7 +674,9 @@ def _classes(w: World):
             k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
-        k = knolls.show(w, r, k)
+        k = coast.washed(w, r, knolls.show(w, r, k))
+        if taken is not None and w.data.get("ocean"):
+            k = surface.unseen(k, taken, grid.cell)
         if r:  # nothing loose lies steeper than some forty degrees, whatever a map calls the whole mountainside
             k[(k == surface.GRAVEL) & (slope > .82)] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)
@@ -729,7 +733,7 @@ def _classes(w: World):
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
         if sat is not None and r < 2 and (sea := (w.data.get("sea") or {}).get(r)) is not None:
-            sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
+            sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0], taken=taken)
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None and scan.intensity is not None:
@@ -1276,9 +1280,11 @@ def _trees(w: World):
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
-    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
-                                         if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
-                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w))
+    roads = [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
+             if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+             for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w)
+    P = trees.off_road(P, T[i, 5] == 0, roads)
+    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot], roads)
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
@@ -1923,6 +1929,7 @@ def build(w: World, log=None) -> World:
     cliffs.skin(w, log)
     cliffs.crumbs(w)
     coast.tideline(w)
+    paving.out_of_water(w)  # (quays and banks have dug the river's floor since the streets were laid)
     aboard()
     wheels.find(w)  # (`aboard` puts every house of the map back with the ships, and the wheels among them)
     B.raise_all(w, log)

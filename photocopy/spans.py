@@ -1381,7 +1381,7 @@ def raise_all(w) -> None:
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         meets.clear(M, b)
         out.join(M)
-    from . import elevated, fences, greatwall, harbour, necropolis, skyline, standing, things
+    from . import elevated, farspans, fences, greatwall, harbour, necropolis, skyline, standing, things
     elevated.stand(w, out)
     skyline.stand(w, out)
     harbour.moor(w)
@@ -1389,6 +1389,8 @@ def raise_all(w) -> None:
     fences.stand(w, out)
     if stood := things.stand(w, out):
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
+    if far := farspans.stand(w, out):
+        w.note("bridges on the horizon", "surveyed", "OpenStreetMap, Wikidata", ", ".join(far))
     necropolis.stand(w, out)
     standing.stand(w, out)
     greatwall.stand(w, out)
