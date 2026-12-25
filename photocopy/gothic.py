@@ -1117,7 +1117,15 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0, side=False
                 o.lathe(M, c, [(.2, S.y + lintel * 1.02), (.42, S.y + lintel * 1.06), (.42, S.y + lintel * 1.16), (.2, S.y + lintel * 1.2), (0, S.y + lintel * 1.42)], 6, TRIM)
     W.plate(rib(lancet(x, w, -.6, y1, 9), .4).intersection(shapely.box(x - w, y1 - w, x + w, y1 + 2)), .3, 0, TRIM)
     if gable:
-        gablet(W, x, w * .62, y1 - w * .30, gable, 0, 1.1, 6)
+        # it springs where the arch does and rides over it: on a level beam across the arch's top it looked like a hat laid on a box
+        half, foot, top, base = w * .62, y1 - w * .80, y1 - w * .18 + gable, y1 + .25
+        slim = half * (top - base) / (top - foot)
+        side_ = shapely.Polygon([(x - half, foot), (x + half, foot), (x + slim, base), (x - slim, base)])
+        arch, t = lancet(x, w * 1.01, -.6, y1, 9), max(.2, min(half * .13, .38))
+        W.plate(side_.difference(arch), .96, 0, BLANK)
+        W.plate(shapely.union_all([shapely.LineString([(x + k * half, foot), (x + k * slim, base)]).buffer(t, cap_style="flat", single_sided=True) if k < 0 else shapely.LineString([(x + slim, base), (x + half, foot)]).buffer(t, cap_style="flat", single_sided=True) for k in (-1, 1)]).buffer(0).intersection(side_.buffer(.02)).difference(arch), 1.1, .9, TRIM)
+        W.plate(rib(arch, .26).intersection(shapely.box(x - w, foot, x + w, y1 + 2)).intersection(side_.buffer(.02)), 1.08, .9, TRIM)
+        gablet(W, x, slim, base, top - base, 0, 1.1, 6)
 
 
 def arcade(W: Wall, y0, y1, step, z=0.0, back=1.2, x0=0.0, x1=None, figures=0.0, wall=True, bar=.16):
