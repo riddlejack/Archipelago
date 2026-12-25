@@ -5,6 +5,7 @@ import { bared, early, ground, work, type Aside, type Early, type Grounds, type 
 import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
+import { settle, type Told } from './places';
 import { overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
 import { seen, type Seen } from './sat';
@@ -66,6 +67,8 @@ export const JOBS = {
   /** the colours of the middle square */
   colours: ({ lat, lon, month }: Spot): Promise<Seen | null> => seen(new Frame(lat, lon), 4300, 860, month, 20, 2),
   beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),
+  /** which shop is in which house (places.ts): the map's places, its doors and the other map's, `far` metres round the spot, with no more of the houses and streets than that takes */
+  shops: async ({ places, doors, twice, buildings, streets, far, cc }: { places: Shape[]; doors: Shape[]; twice: Shape[]; buildings: Shape[]; streets: Shape[]; far: number; cc: string }): Promise<Told> => settle(places, doors, twice, buildings, streets, far, cc),
   /** the near square's ground, as far as it goes without its streets; `layer`: what of the map says it (`bared`) */
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses */

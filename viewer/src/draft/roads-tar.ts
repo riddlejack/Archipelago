@@ -110,7 +110,14 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
 
   // ---- what is left over at corners and bends
   code = USE.junction;
-  const cell = (2 * half2) / n, seen = new Set<number>(), own = (x: number, z: number): number => tar.read(x, z, Infinity, false), open = (x: number, z: number): number => Math.min(own(x, z) + 0.015, 0.03 - tar.read(x, z)), B = 4; // blocks of four cells: two metres
+  const cell = (2 * half2) / n, seen = new Set<number>(), own = (x: number, z: number): number => tar.read(x, z, Infinity, false), B = 4; // blocks of four cells: two metres
+  // (four squares meet at a corner and each of them asks: corners lie on whole sixteenths of a metre, so what was said once is found again)
+  const said = new Map<number, number>(), open = (x: number, z: number): number => {
+    const key = Math.round((x + half2) * 16) * 65536 + Math.round((z + half2) * 16);
+    let v = said.get(key);
+    if (v === undefined) said.set(key, (v = Math.min(own(x, z) + 0.015, 0.03 - tar.read(x, z))));
+    return v;
+  };
   // (where concrete meets tar, the corners go to the side street: its edge along the main one is straight, and halfway between them it would be all steps)
   const spots: [number, number, number, number[]][] = [], nth = new Map(ways.map((q, k) => [q, k]));
   for (const q of ways) if (!q.deck) for (const { k } of q.knots) {

@@ -26,6 +26,10 @@ export const wheels: N = property('float', 'snowWheels');
 /** Where a road's plough leaves its snow, 0 to 1. */
 export const heaped: N = property('float', 'snowHeap');
 
+/** How much of the open ground here is a walk that people keep clear, or tread, 0 to 1: the land's shader writes it (terrain.ts), where its name is `KEPT`. */
+export const walked: N = property('float', 'snowWalked');
+export const KEPT = 'ground0';
+
 const { diffuseColor, diffuseContribution, roughness, metalness, specularColorBlended, clearcoat, normalViewGeometry } = TSL as N;
 const SIDE = 1024, HALF = 110, HIGH = 700, RANGE = 1000;
 const amount: Record<Lies, N> = { open: uniform(0).setGroup(renderGroup), things: uniform(0).setGroup(renderGroup), paved: uniform(0).setGroup(renderGroup), road: uniform(0).setGroup(renderGroup), twigs: uniform(0).setGroup(renderGroup) };
@@ -63,7 +67,7 @@ const footprints = (p: N, near: N): N => Fn(() => {
 /** Lay it over what the material has worked out, before any light falls on it. Gives how much of the pixel it is. */
 function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const p = positionWorld, n1 = texture(noiseTexture(), p.xz.div(6.1)).toVar(), n2 = texture(noiseTexture(), p.xz.div(0.77)).toVar(), n3 = texture(noiseTexture(), p.xz.div(43)).r;
-  const patch = n1.b.mul(0.45).add(n2.r.mul(0.3)).add(n3.mul(0.25)).toVar(), up = normalWorld.y.toVar(), c = amount[kind];
+  const patch = n1.b.mul(0.45).add(n2.r.mul(0.3)).add(n3.mul(0.25)).toVar(), up = normalWorld.y.toVar(), c: N = kind === 'open' && m.name === KEPT ? mix(amount.open, amount.paved, walked) : amount[kind];
   const hold = kind === 'twigs' ? smoothstep(0, 0.7, up).mul(0.9) : kind === 'open' ? smoothstep(0.45, 0.72, up) : smoothstep(0.42, 0.75, up);
   // what hangs over a place keeps it bare; the wind carries some in under the edge. (Not on the land further out: little hangs over that, and the finest of it reads
   // sixteen pictures already. With a seventeenth a card that gives sixteen draws no ground at all: Horseshoe Bend in snow.)
@@ -74,7 +78,7 @@ function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const foot = kind === 'paved' ? footprints(p.xz, smoothstep(16, 7, length(p.sub(cameraPosition)))) : null;
   const k = smoothstep(patch.mul(0.78).add(0.02), patch.mul(0.78).add(0.27), much).mul(hold).toVar();
   // trodden and driven on it goes grey
-  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : float(0);
+  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : kind === 'open' && m.name === KEPT ? walked.mul(steps.mul(0.4).add(n1.g.mul(0.16))) : float(0);
   const white = mix(WHITE, SLUSH, trod.mul(n2.b.mul(0.5).add(0.6)).clamp(0, 1)).mul(n2.r.sub(0.5).mul(0.06).add(1)).toVar();
   if (foot) white.mulAssign(oneMinus(foot.z.mul(n1.g.mul(0.16))));
   // what is laid over something else, as paint on a road, is gone under it: the snow is on what lies below

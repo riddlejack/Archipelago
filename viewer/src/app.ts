@@ -32,6 +32,7 @@ import { Afield } from './afield';
 import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
+import { OuterStreets } from './outskirt-street';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
@@ -107,6 +108,7 @@ export class App {
   life!: Life;
   rocks!: Rocks;
   paving!: Paving;
+  private outer: OuterStreets | null = null;
   street!: Street;
   trimmings!: Trimmings;
   screens!: Screens;
@@ -316,7 +318,8 @@ export class App {
       this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
       this.up.done('life');
       await breath();
-      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun);
+      this.outer = await OuterStreets.load(this.src, doc, this.terrain);
+      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
       if (this.ms) street.hour(this.ms);
@@ -383,7 +386,7 @@ export class App {
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
-    this.inSight = new InSight(p.getTextureNode('depth'));
+    this.inSight = new InSight(p as unknown as { getTexture(name: string): THREE.Texture });
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
@@ -416,6 +419,8 @@ export class App {
   private furnish: () => Promise<void> = () => Promise.resolve();
   /** when all of that is there; null before it is begun */
   furnished: Promise<void> | null = null;
+  /** Whoever uncovers the place with something that must not falter (the site's lamp): what is still to come waits until this is over. */
+  curtain: Promise<void> | null = null;
   /** Bring it in while the place is seen, in spells between its frames. */
   private bring(): void {
     if (this.furnished) return;
@@ -934,7 +939,7 @@ export class App {
     this.sky.street?.again(); // (what glass mirrors was drawn first of all, with half the town still missing)
     this.open = true;
     this.up.whole();
-    this.bring();
+    if (this.curtain && this.q.get('bring') !== 'now') void this.curtain.then(() => this.bring()); else this.bring();
   }
 
   /** How long the card and the page take over one frame, milliseconds: the quickest of a few, for a card that was idle is slow at first. */
@@ -1125,6 +1130,7 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    if (this.outer && this.paving.paint) this.outer.paint(camera.position, this.paving.paint, this.paving.group, true);
     await this.plants.arrive(camera.position);
     this.plants.patience = 2.5;
     this.plants.high = height;
@@ -1252,6 +1258,7 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     yield* this.street.steps(this.camera, this.clock);
     this.street.update(this.camera, this.clock);
+    if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
     this.trimmings?.update(this.camera, this.clock);
     yield;
