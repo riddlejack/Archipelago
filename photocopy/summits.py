@@ -183,6 +183,22 @@ def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.nda
                     thin += noise(tile[1], x, z, 19.0)
             c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
             x, z = x + way * step * ux[r, c], z + way * step * uz[r, c]
+    # a mountainside of a thousand metres has spurs of its own between its gullies, which such a survey has only where they are great
+    span = 2 * round(250 / cell) + 1
+    great = np.clip((ndimage.maximum_filter(f, span) - ndimage.minimum_filter(f, span) - 260) / 240, 0, 1)
+    known = np.sqrt(ndimage.gaussian_filter((f - ndimage.gaussian_filter(f, 70 / cell)) ** 2, 160 / cell))
+    great = (great * np.clip((60 - known) / 25, .4, 1))[j, i]
+    broad = np.zeros(len(j), np.float32)
+    if great.any() and not dry:
+        for way in (1, -1):
+            x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
+            for m in range(16):
+                if m or way > 0:
+                    broad += noise(tile[0], x + 5000, z, 150.0)
+                c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
+                x, z = x + way * 24 * ux[r, c], z + way * 24 * uz[r, c]
+        broad = np.abs(broad / max(broad.std(), 1e-6))
+    h_ = f[j, i]
     some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
     wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
     d = np.zeros((n, n), np.float32)
@@ -190,6 +206,13 @@ def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.nda
         d[j, i] = -much[j, i] * ((9 + 20 * some) * np.clip(1 - wide / .85, 0, 1) + (1 + 3 * some) * np.clip(1 - thin / .5, 0, 1))
     else:
         d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
+        x, z = x0 + i * cell, z0 + j * cell
+        step = noise(tile[0], x + 777, z + .8 * h_, 120.0) + .6 * noise(tile[1], x, z + .8 * h_ + 333, 55.0)  # and no rib runs from the crest to the sea in one line: it breaks off on shelves
+        if great.any():
+            on, spurs = np.zeros((2, n, n), np.float32)
+            on[j, i] = much[j, i] * great
+            spurs[j, i] = on[j, i] * (34 * (np.minimum(broad, 1.8) - .77) + 17 * step)
+            d += spurs - on * ndimage.gaussian_filter(spurs, 130 / cell) / np.maximum(ndimage.gaussian_filter(on, 130 / cell), 1e-3)  # (and the mountain is as high as it was)
     if k > 1:
         d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
         d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])

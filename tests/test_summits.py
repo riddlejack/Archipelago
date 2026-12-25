@@ -57,9 +57,9 @@ def test_ground_flown_over_is_not_touched():
 def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
     h = (1500 + 1.2 * X).astype(np.float32)  # falls to the west
     d = (summits.fluted(h, COARSE, G) - h)[60:-60, 60:-60]
-    assert 3 < d.std() < 12 and abs(d.mean()) < 1.5
+    assert 3 < d.std() < 20 and abs(d.mean()) < 1.5
     across, down = np.abs(np.diff(d, axis=0)).mean(), np.abs(np.diff(d, axis=1)).mean()
-    assert across > 2.5 * down  # long down the slope, thin across it
+    assert across > 2.2 * down  # long down the slope, thin across it, with shelves here and there
 
 
 def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plain():
