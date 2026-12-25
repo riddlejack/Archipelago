@@ -171,3 +171,15 @@ def test_cream_brick_stays_cream_and_red_brick_is_held_back():
         assert r > g > b
     r, g, _ = buildings._fired(np.array([.8, .1, .05]))
     assert r < .45 and g > .13
+
+
+def test_an_old_street_is_of_every_age():
+    """All of one age, a village was a model of one: some fronts are fresh, some streaked, and in a tidy country none is falling apart."""
+    from types import SimpleNamespace
+
+    from photocopy import buildings
+    from photocopy import facades as fa
+    f = next(q for q in fa.FAMILIES.values() if q.skin == fa.STUCCO and not q.stain and fa.SINCE.get(q.name, 1900) < 1950)
+    of = lambda where: [buildings._years(f, SimpleNamespace(seed=s * 7, where=where)) for s in range(101)]
+    alps, south = of("alps"), of("italy")
+    assert min(alps) > .1 and max(alps) < .28 and max(south) > .4 and len({round(v, 2) for v in south}) > 12

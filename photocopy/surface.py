@@ -858,6 +858,12 @@ def combed(h: np.ndarray, cell: float, reach: float = 5.0, times: int = 3) -> np
     return wide + q
 
 
+def tillage(lat: float) -> float:
+    """Metres above the sea to which people have made fields: beyond four thousand in the Andes and Tibet, to two thousand over Zermatt and hardly up a hill in Norway. Higher up a slope in steps is
+    rock in its beds (Seceda had two dry stone walls hung in its cliff)."""
+    return float(np.interp(abs(lat), [30, 40, 47, 62], [4400, 2700, 2000, 700]))
+
+
 def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
     three or more one above another. A rough slope has steep places too, but not a flat one below each."""

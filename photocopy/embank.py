@@ -861,6 +861,9 @@ def again(w) -> None:
         return
     stands = k["good"] & (shapely.distance(shapely.union_all(left), shapely.points(k["p"])) < 1)
     G = w.ground[0].copy()
+    # nor where the street has been laid level on both sides of it: there it was a trench along the Colosseum's square
+    low = np.minimum(*(g.sample(G, *(k["p"] - k["up"] * q).T) for q in (2.7, 3.6)))
+    stands &= low < k["foot"] + .5 * np.maximum(k["top"] - k["foot"], .3)
     G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
     w.ground[0] = G
 
