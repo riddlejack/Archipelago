@@ -47,11 +47,11 @@ tree("Norway maple", "Acer platanoides", "oak", 17, 5.8, .32, "#55804a", "#6a594
      stem=c("#a5784e"))
 tree("sugar maple", "Acer saccharum", "oak", 22, 6.0, .38, "#4f7a40", "#6b5444", ("#8d877c", "#443d35"), ("Acer nigrum", "Acer floridanum", "Acer grandidentatum", "Acer leucoderme"),
      leader=.6, uneven=.35, climb=.42, base=.2, wild=.12, crown=[(0, .4), (.12, .78), (.32, 1), (.58, .96), (.8, .72), (.94, .36), (1, .05)], shape="maple", long=.15, opposite=True, hang=.95,
-     stalk=.42, ribs=5, stem=c("#a08a58"), twigs=T(5, .42, .8, bare=.1, clear=0), autumn=("#cf6a22", "#d98a2c", "#bf4a1c"), scan="ridged", fill=.36, back="#8da67e", spray=.8, heads=.15, open=1.05,
+     stalk=.42, ribs=5, stem=c("#a08a58"), twigs=T(5, .42, .8, bare=.1, clear=0), autumn=("#cf6a22", "#d98a2c", "#bf4a1c"), scan="ridged", fill=.36, back="#738f64", spray=.8, heads=.15, open=1.05,
      tufts=60, gather=.35, limbs=6)
 tree("red maple", "Acer rubrum", "oak", 19, 5.2, .30, "#4c7340", "#5e3d38", ("#8b867e", "#3b3631"), ("Acer saccharinum", "Acer freemanii", "Acer pictum*", "Acer mono"),
      leader=.66, uneven=.3, climb=.38, crown=TALL, shape="red maple", long=.145, opposite=True, hang=1.0, stalk=.5, stem=c("#96504e"), ribs=5,
-     twigs=T(5, .42, .8, bare=.12, clear=0, stray=.35), autumn=RED, scan="cypress", fill=.36, back="#94a884", upper=dict(colour="#aca79f", above=.42), spray=.75, heads=.15, open=1.15,
+     twigs=T(5, .42, .8, bare=.12, clear=0, stray=.35), autumn=RED, scan="cypress", fill=.56, shoots=.32, back="#738f60", upper=dict(colour="#8f8a82", above=.42), spray=.75, heads=.15, open=1.15,
      tufts=60, gather=.35, broad=.8)
 tree("Japanese maple", "Acer palmatum", "oak", 6.5, 3.6, .17, "#5a8a3e", "#6f4a3c", ("#857e72", "#4f4a41"), ("Acer japonicum", "Acer amoenum", "Acer sieboldianum", "Acer circinatum"),
      base=.46, leader=.05, uneven=.6, climb=.4, wild=.32, sprays=1500, spray=.48, layer=.65, crown=[(0, .45), (.2, .82), (.45, 1), (.7, .95), (.87, .7), (1, .25)], shape="fingers",
@@ -486,7 +486,7 @@ like("quercus-robur", "white oak", "Quercus alba", "oak", 21, 10.8, .5, "#567541
      ("Quercus macrocarpa", "Quercus stellata", "Quercus bicolor", "Quercus montana", "Quercus garryana", "Quercus gambelii"), shape="~white oak", wide=1.1, long=.155, spray=1.05, autumn=PALE_OAK,
      scan="camphor", stretch=1.8, base=.17, gloss=.14, hang=.65, pleat=.008, uneven=.4, climb=.1, tip=.024, heads=.12, fill=.52, teeth=None, bite=None)
 like("acer-rubrum", "silver maple", "Acer saccharinum", "oak", 22, 8.0, .45, "#5b7d48", ("#918b80", "#49433b"), ("Acer freemanii", "Acer negundo"), leader=.12, base=.2, climb=(.75, .1), limbs=5, droop=.18,
-     crown=[(0, .4), (.14, .7), (.4, .96), (.65, 1), (.83, .86), (.94, .6), (1, .2)], back="#aab9a3", shape="silver maple", long=.16, autumn=YELLOW, scan="willow_old", tufts=60, wave=.02, stem=c("#a59a6c"),
+     crown=[(0, .4), (.14, .7), (.4, .96), (.65, 1), (.83, .86), (.94, .6), (1, .2)], back="#849f73", shape="silver maple", long=.16, autumn=YELLOW, scan="willow_old", tufts=60, wave=.02, stem=c("#a59a6c"),
      hang=1.15, broad=.9, stretch=1.7, flute=.09, flare=.7, tip=.022, twigs=T(5, .42, .8, bare=.12, clear=0, stray=.18), wide=1.1)
 like("tilia-europaea", "littleleaf linden", "Tilia cordata", "lime", 17, 5.0, .3, "#4a7139", ("#7b7870", "#3a3731"), ("Tilia japonica", "Tilia mongolica", "Tilia amurensis"), long=.08, spray=.85, uneven=.2,
      teeth=32, crown=[(0, .7), (.12, .96), (.3, 1), (.52, .9), (.74, .66), (.9, .38), (1, .06)], wide=1.24, bite=.011, lop=.05, twig="#75594a", twigs=T(8, .42, .5, stray=.18, crook=.2))
