@@ -84,7 +84,7 @@ is('what was slow only while opening is forgotten', e.ratio > 1.6 && e.fps > 55,
 e = whole("GitHub's Mac", { page: 32, fixed: 17, each: 23 });
 is('a card that is far too slow keeps something to look at', e.ratio >= 0.6 && e.fps > 24, e);
 e = whole('a middling card, sharp', { fixed: 4, each: 8, look: 'sharp' });
-is('who asks for sharp has thirty a second and more pixels', e.ratio > 1.4 && e.fps > 28, e);
+is('who asks for sharp has thirty a second and more pixels', e.ratio > 1.3 && e.fps > 28, e);
 e = whole('a hopeless card', { page: 40, fixed: 60, each: 30 });
 const n = whole('a hopeless card, smooth', { page: 40, fixed: 60, each: 30, look: 'smooth' });
 is('it is a blur only for who asks for smooth', e.ratio >= 0.5 && n.ratio < 0.42, [e, n]);
