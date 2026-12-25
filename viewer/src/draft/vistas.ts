@@ -2,7 +2,7 @@
 // street. Viewpoints on the map come first. The rest are found by looking out from many spots, over the ground, the woods and the roofs.
 import type { FallsDoc } from '../falls';
 import type { ViewDoc } from '../load';
-import { ASPHALT, BED, COBBLE, FOREST, PAVING, ROOFTOP, type Grounds } from './ground';
+import { ASPHALT, BED, COBBLE, FOREST, PAVING, PITCH, ROOFTOP, type Grounds } from './ground';
 import { RINGS, type Plot } from './plot';
 
 const D = 180 / Math.PI, TURNS = 40, EYE = 1.62, NAMES = 'north northeast east southeast south southwest west northwest'.split(' ');
@@ -94,6 +94,9 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
   const torn = (q: Spot): number => { const u = Math.sin(q.yaw / D), v = -Math.cos(q.yaw / D); let n = 0, k = 0; for (let d = 3; d < 26; d *= 1.25) for (const t of [-0.8, -0.4, 0, 0.4, 0.8]) { const x = q.x + u * d - v * d * t, z = q.z + v * d + u * d * t; k++; if (!roof(x, z) && Math.hypot(plot.ground(x + 1, z) - plot.ground(x - 1, z), plot.ground(x, z + 1) - plot.ground(x, z - 1)) > 1.5) n++; } return n / k; };
   for (const q of all) q.score -= 2.5 * Math.max(0, paved(q) - 0.35) + (kind === 'wild' ? 0 : 30 * Math.min(0.25, Math.max(0, torn(q) - 0.04)));
   for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2) + 22 * Math.min(1.5, walls(q, true));
+  // (nor a clay court or a playing field right before one, nor out from under a branch: Wengen's first view had both)
+  const field = (q: Spot): number => { const u = Math.sin(q.yaw / D), v = -Math.cos(q.yaw / D); let n = 0, k = 0; for (let d = 4; d < 32; d *= 1.35) for (const t of [-0.6, -0.3, 0, 0.3, 0.6]) { k++; if (cls(q.x + u * d - v * d * t, q.z + v * d + u * d * t) === PITCH) n++; } return n / k; };
+  for (const q of all) q.score -= 16 * Math.max(0, field(q) - 0.1) + 9 * hidden(plot, trees, q.x, q.z, q.yaw, 11);
   let b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
   // (who has come to the end of a pier or a terrace for its view walks on to the rail, and does not stop with twenty metres of empty paving before their feet: Positano)
