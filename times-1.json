@@ -1,0 +1,4061 @@
+[
+ {
+  "name": "Warm",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 64,
+   "longest": 2154,
+   "late": 22,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 79.9,
+  "there": 97.8,
+  "stops": [
+   {
+    "at": 1709,
+    "ms": 589,
+    "card": []
+   },
+   {
+    "at": 2450,
+    "ms": 401,
+    "card": []
+   },
+   {
+    "at": 3421,
+    "ms": 387,
+    "card": []
+   },
+   {
+    "at": 4016,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 4275,
+    "ms": 273,
+    "card": []
+   },
+   {
+    "at": 4800,
+    "ms": 305,
+    "card": []
+   },
+   {
+    "at": 5705,
+    "ms": 881,
+    "card": []
+   },
+   {
+    "at": 6586,
+    "ms": 804,
+    "card": [
+     "getMappedRange 2 34",
+     "createRenderPipeline 1 31"
+    ]
+   },
+   {
+    "at": 7390,
+    "ms": 871,
+    "card": []
+   },
+   {
+    "at": 8262,
+    "ms": 366,
+    "card": []
+   },
+   {
+    "at": 8813,
+    "ms": 369,
+    "card": []
+   },
+   {
+    "at": 9873,
+    "ms": 267,
+    "card": []
+   },
+   {
+    "at": 11028,
+    "ms": 789,
+    "card": [
+     "submit 31 15",
+     "writeTexture 2 15",
+     "createBuffer 36 10"
+    ]
+   },
+   {
+    "at": 11817,
+    "ms": 1491,
+    "card": [
+     "submit 14 34"
+    ]
+   },
+   {
+    "at": 13308,
+    "ms": 957,
+    "card": []
+   },
+   {
+    "at": 14584,
+    "ms": 3654,
+    "card": [
+     "writeTexture 50 802",
+     "createShaderModule 4 26"
+    ]
+   },
+   {
+    "at": 18238,
+    "ms": 1755,
+    "card": [
+     "writeTexture 26 1154",
+     "createBindGroup 272 54"
+    ]
+   },
+   {
+    "at": 19993,
+    "ms": 925,
+    "card": [
+     "submit 38 87",
+     "createRenderPipelineAsync 2 74"
+    ]
+   },
+   {
+    "at": 20918,
+    "ms": 1269,
+    "card": [
+     "submit 19 52"
+    ]
+   },
+   {
+    "at": 22187,
+    "ms": 3378,
+    "card": [
+     "writeTexture 10 1256",
+     "submit 49 55",
+     "createBindGroup 123 34",
+     "createBuffer 114 33",
+     "getMappedRange 113 16"
+    ]
+   },
+   {
+    "at": 25565,
+    "ms": 2347,
+    "card": [
+     "writeTexture 10 456",
+     "submit 49 39"
+    ]
+   },
+   {
+    "at": 27912,
+    "ms": 267,
+    "card": []
+   },
+   {
+    "at": 28178,
+    "ms": 590,
+    "card": []
+   },
+   {
+    "at": 29062,
+    "ms": 1196,
+    "card": [
+     "finish 38 77",
+     "submit 38 22"
+    ]
+   },
+   {
+    "at": 30258,
+    "ms": 971,
+    "card": []
+   },
+   {
+    "at": 31229,
+    "ms": 2367,
+    "card": [
+     "writeTexture 28 1659",
+     "createBindGroup 332 65",
+     "createShaderModule 2 41",
+     "submit 68 26"
+    ]
+   },
+   {
+    "at": 33596,
+    "ms": 1022,
+    "card": [
+     "submit 26 12"
+    ]
+   },
+   {
+    "at": 34735,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 37046,
+    "ms": 259,
+    "card": [
+     "submit 13 16"
+    ]
+   },
+   {
+    "at": 37586,
+    "ms": 380,
+    "card": []
+   },
+   {
+    "at": 38657,
+    "ms": 1052,
+    "card": [
+     "createShaderModule 4 23"
+    ]
+   },
+   {
+    "at": 39709,
+    "ms": 597,
+    "card": [
+     "submit 13 31"
+    ]
+   },
+   {
+    "at": 41963,
+    "ms": 371,
+    "card": []
+   },
+   {
+    "at": 49787,
+    "ms": 874,
+    "card": []
+   },
+   {
+    "at": 50661,
+    "ms": 470,
+    "card": []
+   },
+   {
+    "at": 51130,
+    "ms": 563,
+    "card": []
+   },
+   {
+    "at": 53347,
+    "ms": 2007,
+    "card": []
+   },
+   {
+    "at": 57810,
+    "ms": 416,
+    "card": []
+   },
+   {
+    "at": 59123,
+    "ms": 3494,
+    "card": [
+     "writeTexture 24 2594",
+     "createBuffer 166 37",
+     "createTexture 12 14",
+     "createRenderPipeline 3 14"
+    ]
+   },
+   {
+    "at": 62764,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 63050,
+    "ms": 440,
+    "card": []
+   },
+   {
+    "at": 63490,
+    "ms": 4642,
+    "card": [
+     "writeTexture 64 4137",
+     "createBuffer 665 31"
+    ]
+   },
+   {
+    "at": 68473,
+    "ms": 571,
+    "card": []
+   },
+   {
+    "at": 70482,
+    "ms": 857,
+    "card": [
+     "writeTexture 12 104",
+     "copyExternalImageToTexture 3 47"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":3172,\"sat\":3246,\"map\":6133,\"called\":6546,\"close\":7273,\"heights\":7946,\"places\":9049,\"rise\":9068,\"water\":13930,\"roads\":46669,\"near\":48618,\"ground\":49151,\"houses\":52966,\"trees\":57572,\"views\":60299,\"afield\":60997,\"pictures\":60998,\"yards\":60998,\"all\":61203}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Old 1",
+  "query": "&paper=page&soil=off&bites=off",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 32,
+   "longest": 1967,
+   "late": 12,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 48.1,
+  "there": 62.1,
+  "late": [
+   [
+    527,
+    268,
+    "going"
+   ],
+   [
+    576,
+    49,
+    "going"
+   ],
+   [
+    759,
+    184,
+    "going"
+   ],
+   [
+    809,
+    50,
+    "going"
+   ],
+   [
+    892,
+    83,
+    "going"
+   ],
+   [
+    975,
+    83,
+    "going"
+   ],
+   [
+    1026,
+    50,
+    "going"
+   ],
+   [
+    1812,
+    353,
+    "going"
+   ],
+   [
+    1942,
+    100,
+    "going"
+   ],
+   [
+    2509,
+    51,
+    "going"
+   ],
+   [
+    2792,
+    100,
+    "going"
+   ],
+   [
+    2858,
+    66,
+    "going"
+   ],
+   [
+    3109,
+    217,
+    "going"
+   ],
+   [
+    3176,
+    67,
+    "going"
+   ],
+   [
+    3292,
+    50,
+    "going"
+   ],
+   [
+    3526,
+    233,
+    "going"
+   ],
+   [
+    3626,
+    51,
+    "going"
+   ],
+   [
+    3742,
+    117,
+    "going"
+   ],
+   [
+    3826,
+    83,
+    "going"
+   ],
+   [
+    5259,
+    233,
+    "going"
+   ],
+   [
+    5325,
+    66,
+    "going"
+   ],
+   [
+    5425,
+    83,
+    "going"
+   ],
+   [
+    5475,
+    51,
+    "going"
+   ],
+   [
+    5541,
+    49,
+    "going"
+   ],
+   [
+    5659,
+    118,
+    "going"
+   ],
+   [
+    5709,
+    50,
+    "going"
+   ],
+   [
+    5876,
+    84,
+    "going"
+   ],
+   [
+    5959,
+    50,
+    "going"
+   ],
+   [
+    6008,
+    49,
+    "going"
+   ],
+   [
+    6209,
+    100,
+    "going"
+   ],
+   [
+    6376,
+    100,
+    "going"
+   ],
+   [
+    6508,
+    132,
+    "going"
+   ],
+   [
+    6826,
+    318,
+    "going"
+   ],
+   [
+    6876,
+    50,
+    "going"
+   ],
+   [
+    7026,
+    100,
+    "going"
+   ],
+   [
+    7159,
+    134,
+    "going"
+   ],
+   [
+    7225,
+    66,
+    "going"
+   ],
+   [
+    7576,
+    167,
+    "paper"
+   ],
+   [
+    7826,
+    51,
+    "paper"
+   ],
+   [
+    8026,
+    50,
+    "paper"
+   ],
+   [
+    8276,
+    83,
+    "paper"
+   ],
+   [
+    8559,
+    283,
+    "paper"
+   ],
+   [
+    10126,
+    1567,
+    "paper"
+   ],
+   [
+    10492,
+    367,
+    "paper"
+   ],
+   [
+    12076,
+    1583,
+    "paper"
+   ],
+   [
+    12258,
+    183,
+    "paper"
+   ],
+   [
+    14043,
+    1784,
+    "paper"
+   ],
+   [
+    14442,
+    362,
+    "paper"
+   ],
+   [
+    14726,
+    284,
+    "paper"
+   ],
+   [
+    14829,
+    103,
+    "paper"
+   ],
+   [
+    14942,
+    113,
+    "paper"
+   ],
+   [
+    15109,
+    133,
+    "paper"
+   ],
+   [
+    15209,
+    65,
+    "paper"
+   ],
+   [
+    15958,
+    749,
+    "paper"
+   ],
+   [
+    16476,
+    517,
+    "paper"
+   ],
+   [
+    16609,
+    134,
+    "paper"
+   ],
+   [
+    16776,
+    167,
+    "paper"
+   ],
+   [
+    16859,
+    83,
+    "paper"
+   ],
+   [
+    16992,
+    133,
+    "paper"
+   ],
+   [
+    17192,
+    167,
+    "paper"
+   ],
+   [
+    17392,
+    183,
+    "paper"
+   ],
+   [
+    17459,
+    67,
+    "paper"
+   ],
+   [
+    17609,
+    100,
+    "paper"
+   ],
+   [
+    17742,
+    133,
+    "paper"
+   ],
+   [
+    17792,
+    50,
+    "paper"
+   ],
+   [
+    17909,
+    50,
+    "paper"
+   ],
+   [
+    18326,
+    134,
+    "paper"
+   ],
+   [
+    18392,
+    67,
+    "paper"
+   ],
+   [
+    18476,
+    83,
+    "paper"
+   ],
+   [
+    18542,
+    66,
+    "paper"
+   ],
+   [
+    19859,
+    51,
+    "paper"
+   ],
+   [
+    20308,
+    49,
+    "paper"
+   ],
+   [
+    25009,
+    83,
+    "paper"
+   ],
+   [
+    25059,
+    50,
+    "paper"
+   ],
+   [
+    25225,
+    99,
+    "paper"
+   ],
+   [
+    26279,
+    1054,
+    "paper"
+   ],
+   [
+    26392,
+    100,
+    "paper"
+   ],
+   [
+    29792,
+    2397,
+    "paper"
+   ],
+   [
+    31659,
+    198,
+    "paper"
+   ],
+   [
+    31776,
+    83,
+    "paper"
+   ],
+   [
+    35728,
+    3236,
+    "paper"
+   ],
+   [
+    36493,
+    69,
+    "paper"
+   ],
+   [
+    36594,
+    51,
+    "paper still"
+   ],
+   [
+    37476,
+    882,
+    "paper still"
+   ],
+   [
+    37578,
+    82,
+    "paper still"
+   ],
+   [
+    38026,
+    234,
+    "paper still"
+   ],
+   [
+    38325,
+    232,
+    "paper still"
+   ],
+   [
+    38408,
+    83,
+    "paper still"
+   ],
+   [
+    38725,
+    317,
+    "paper still"
+   ],
+   [
+    38900,
+    175,
+    "paper still"
+   ],
+   [
+    38976,
+    48,
+    "paper still"
+   ],
+   [
+    39094,
+    119,
+    "paper still"
+   ],
+   [
+    39352,
+    227,
+    "paper still"
+   ],
+   [
+    40075,
+    723,
+    "paper still"
+   ],
+   [
+    40279,
+    137,
+    "paper still"
+   ],
+   [
+    41562,
+    970,
+    "paper still"
+   ],
+   [
+    41693,
+    131,
+    "paper still"
+   ],
+   [
+    41809,
+    81,
+    "paper still"
+   ],
+   [
+    44629,
+    2636,
+    "paper still"
+   ],
+   [
+    45727,
+    1099,
+    "paper still"
+   ],
+   [
+    46342,
+    615,
+    "paper still"
+   ],
+   [
+    46659,
+    317,
+    "paper still"
+   ],
+   [
+    46925,
+    267,
+    "paper still"
+   ],
+   [
+    47009,
+    50,
+    "paper still"
+   ],
+   [
+    47060,
+    51,
+    "paper still"
+   ],
+   [
+    47175,
+    116,
+    "paper still"
+   ],
+   [
+    51959,
+    4760,
+    "paper still"
+   ],
+   [
+    52361,
+    318,
+    "paper still"
+   ],
+   [
+    52458,
+    97,
+    "paper still"
+   ],
+   [
+    57691,
+    117,
+    "paper still"
+   ],
+   [
+    58542,
+    52,
+    "paper still"
+   ],
+   [
+    58592,
+    51,
+    "paper still"
+   ],
+   [
+    58690,
+    66,
+    "paper still"
+   ],
+   [
+    59475,
+    82,
+    "paper still"
+   ],
+   [
+    59759,
+    201,
+    "there"
+   ],
+   [
+    60326,
+    566,
+    "there"
+   ],
+   [
+    60526,
+    184,
+    "there"
+   ],
+   [
+    60643,
+    50,
+    "there"
+   ],
+   [
+    60693,
+    50,
+    "there"
+   ],
+   [
+    60792,
+    100,
+    "there"
+   ],
+   [
+    61159,
+    367,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 805,
+    "ms": 426,
+    "card": []
+   },
+   {
+    "at": 2251,
+    "ms": 313,
+    "card": []
+   },
+   {
+    "at": 2584,
+    "ms": 328,
+    "card": []
+   },
+   {
+    "at": 4403,
+    "ms": 312,
+    "card": []
+   },
+   {
+    "at": 5706,
+    "ms": 509,
+    "card": [
+     "createBindGroupLayout 2 20"
+    ]
+   },
+   {
+    "at": 6286,
+    "ms": 274,
+    "card": []
+   },
+   {
+    "at": 7582,
+    "ms": 1923,
+    "card": [
+     "writeTexture 74 227",
+     "submit 80 37",
+     "createShaderModule 17 30"
+    ]
+   },
+   {
+    "at": 9504,
+    "ms": 2188,
+    "card": [
+     "writeTexture 26 561",
+     "createBindGroup 279 20"
+    ]
+   },
+   {
+    "at": 11692,
+    "ms": 944,
+    "card": [
+     "createShaderModule 2 73",
+     "submit 21 21",
+     "createBindGroup 26 14",
+     "finish 21 11",
+     "createRenderPipelineAsync 1 11"
+    ]
+   },
+   {
+    "at": 13426,
+    "ms": 746,
+    "card": []
+   },
+   {
+    "at": 14596,
+    "ms": 302,
+    "card": []
+   },
+   {
+    "at": 15235,
+    "ms": 758,
+    "card": []
+   },
+   {
+    "at": 15992,
+    "ms": 390,
+    "card": [
+     "finish 38 25"
+    ]
+   },
+   {
+    "at": 16592,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 24613,
+    "ms": 1069,
+    "card": []
+   },
+   {
+    "at": 26768,
+    "ms": 2436,
+    "card": []
+   },
+   {
+    "at": 31850,
+    "ms": 3284,
+    "card": [
+     "writeTexture 24 2754"
+    ]
+   },
+   {
+    "at": 35915,
+    "ms": 953,
+    "card": []
+   },
+   {
+    "at": 37133,
+    "ms": 284,
+    "card": []
+   },
+   {
+    "at": 37453,
+    "ms": 345,
+    "card": []
+   },
+   {
+    "at": 37798,
+    "ms": 497,
+    "card": [
+     "writeTexture 2 48",
+     "createBuffer 2 15"
+    ]
+   },
+   {
+    "at": 38502,
+    "ms": 995,
+    "card": []
+   },
+   {
+    "at": 41368,
+    "ms": 2701,
+    "card": [
+     "writeTexture 26 592",
+     "copyExternalImageToTexture 1 15",
+     "createRenderPipeline 11 14",
+     "createShaderModule 44 12"
+    ]
+   },
+   {
+    "at": 44069,
+    "ms": 1668,
+    "card": [
+     "writeTexture 65 786",
+     "createShaderModule 6 115",
+     "createBindGroup 839 19",
+     "submit 234 16"
+    ]
+   },
+   {
+    "at": 45737,
+    "ms": 614,
+    "card": [
+     "writeTexture 28 502",
+     "copyExternalImageToTexture 1 45"
+    ]
+   },
+   {
+    "at": 46595,
+    "ms": 4788,
+    "card": [
+     "writeTexture 2 352"
+    ]
+   },
+   {
+    "at": 51383,
+    "ms": 385,
+    "card": [
+     "finish 86 12",
+     "submit 86 10"
+    ]
+   },
+   {
+    "at": 58930,
+    "ms": 349,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1969,\"kit\":3740,\"close\":4491,\"map\":5307,\"heights\":5758,\"places\":6029,\"rise\":6030,\"water\":7935,\"sat\":7953,\"roads\":22068,\"near\":23365,\"ground\":23366,\"houses\":25790,\"trees\":30163,\"views\":32961,\"afield\":34207,\"pictures\":35102,\"yards\":35102,\"all\":35198}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "New 1",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 143,
+   "longest": 416,
+   "late": 12,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 42.5,
+  "there": 51.9,
+  "late": [
+   [
+    464,
+    252,
+    "going"
+   ],
+   [
+    596,
+    133,
+    "going"
+   ],
+   [
+    681,
+    84,
+    "going"
+   ],
+   [
+    846,
+    166,
+    "going"
+   ],
+   [
+    898,
+    52,
+    "going"
+   ],
+   [
+    980,
+    81,
+    "going"
+   ],
+   [
+    1166,
+    186,
+    "going"
+   ],
+   [
+    1730,
+    449,
+    "going"
+   ],
+   [
+    1863,
+    133,
+    "going"
+   ],
+   [
+    2980,
+    47,
+    "going"
+   ],
+   [
+    4233,
+    136,
+    "going"
+   ],
+   [
+    5313,
+    233,
+    "going"
+   ],
+   [
+    5380,
+    67,
+    "going"
+   ],
+   [
+    5530,
+    150,
+    "going"
+   ],
+   [
+    5613,
+    84,
+    "going"
+   ],
+   [
+    5846,
+    117,
+    "going"
+   ],
+   [
+    5980,
+    133,
+    "going"
+   ],
+   [
+    6096,
+    117,
+    "going"
+   ],
+   [
+    6680,
+    567,
+    "going"
+   ],
+   [
+    8513,
+    384,
+    "going"
+   ],
+   [
+    8646,
+    133,
+    "going"
+   ],
+   [
+    8696,
+    51,
+    "going"
+   ],
+   [
+    8780,
+    67,
+    "going"
+   ],
+   [
+    8999,
+    169,
+    "going"
+   ],
+   [
+    9130,
+    131,
+    "going"
+   ],
+   [
+    9184,
+    54,
+    "going"
+   ],
+   [
+    9296,
+    113,
+    "going"
+   ],
+   [
+    9430,
+    50,
+    "going"
+   ],
+   [
+    9562,
+    99,
+    "going"
+   ],
+   [
+    9663,
+    66,
+    "going"
+   ],
+   [
+    9780,
+    51,
+    "going"
+   ],
+   [
+    9879,
+    99,
+    "going"
+   ],
+   [
+    10046,
+    100,
+    "going"
+   ],
+   [
+    10180,
+    133,
+    "going"
+   ],
+   [
+    10295,
+    116,
+    "going"
+   ],
+   [
+    11030,
+    734,
+    "paper"
+   ],
+   [
+    11163,
+    133,
+    "paper"
+   ],
+   [
+    11230,
+    67,
+    "paper"
+   ],
+   [
+    11346,
+    83,
+    "paper"
+   ],
+   [
+    11396,
+    50,
+    "paper"
+   ],
+   [
+    11579,
+    149,
+    "paper"
+   ],
+   [
+    11779,
+    200,
+    "paper"
+   ],
+   [
+    11963,
+    101,
+    "paper"
+   ],
+   [
+    12046,
+    51,
+    "paper"
+   ],
+   [
+    12163,
+    50,
+    "paper"
+   ],
+   [
+    12230,
+    67,
+    "paper"
+   ],
+   [
+    12430,
+    83,
+    "paper"
+   ],
+   [
+    12512,
+    49,
+    "paper"
+   ],
+   [
+    12663,
+    83,
+    "paper"
+   ],
+   [
+    12713,
+    50,
+    "paper"
+   ],
+   [
+    12796,
+    50,
+    "paper"
+   ],
+   [
+    12846,
+    50,
+    "paper"
+   ],
+   [
+    13013,
+    150,
+    "paper"
+   ],
+   [
+    13430,
+    417,
+    "paper"
+   ],
+   [
+    14063,
+    633,
+    "paper"
+   ],
+   [
+    14280,
+    217,
+    "paper"
+   ],
+   [
+    14730,
+    450,
+    "paper"
+   ],
+   [
+    14830,
+    100,
+    "paper"
+   ],
+   [
+    15396,
+    567,
+    "paper"
+   ],
+   [
+    15580,
+    184,
+    "paper"
+   ],
+   [
+    16364,
+    784,
+    "paper"
+   ],
+   [
+    16696,
+    333,
+    "paper"
+   ],
+   [
+    17113,
+    417,
+    "paper"
+   ],
+   [
+    17246,
+    133,
+    "paper"
+   ],
+   [
+    17363,
+    117,
+    "paper"
+   ],
+   [
+    17526,
+    163,
+    "paper"
+   ],
+   [
+    17663,
+    136,
+    "paper"
+   ],
+   [
+    18380,
+    717,
+    "paper"
+   ],
+   [
+    18496,
+    117,
+    "paper"
+   ],
+   [
+    18746,
+    250,
+    "paper"
+   ],
+   [
+    18846,
+    100,
+    "paper"
+   ],
+   [
+    19146,
+    300,
+    "paper"
+   ],
+   [
+    19413,
+    250,
+    "paper"
+   ],
+   [
+    19546,
+    116,
+    "paper"
+   ],
+   [
+    19680,
+    100,
+    "paper"
+   ],
+   [
+    20013,
+    317,
+    "paper"
+   ],
+   [
+    20096,
+    67,
+    "paper"
+   ],
+   [
+    20263,
+    150,
+    "paper"
+   ],
+   [
+    20363,
+    100,
+    "paper"
+   ],
+   [
+    20480,
+    117,
+    "paper"
+   ],
+   [
+    21015,
+    519,
+    "paper"
+   ],
+   [
+    21130,
+    97,
+    "paper"
+   ],
+   [
+    21258,
+    129,
+    "paper"
+   ],
+   [
+    21313,
+    55,
+    "paper"
+   ],
+   [
+    21513,
+    166,
+    "paper"
+   ],
+   [
+    21666,
+    120,
+    "paper"
+   ],
+   [
+    22113,
+    433,
+    "paper"
+   ],
+   [
+    22346,
+    200,
+    "paper"
+   ],
+   [
+    22480,
+    117,
+    "paper"
+   ],
+   [
+    22697,
+    184,
+    "paper"
+   ],
+   [
+    22796,
+    84,
+    "paper"
+   ],
+   [
+    22846,
+    51,
+    "paper"
+   ],
+   [
+    22996,
+    83,
+    "paper"
+   ],
+   [
+    23148,
+    85,
+    "paper"
+   ],
+   [
+    23280,
+    66,
+    "paper"
+   ],
+   [
+    23363,
+    50,
+    "paper"
+   ],
+   [
+    23813,
+    64,
+    "paper"
+   ],
+   [
+    24029,
+    44,
+    "paper"
+   ],
+   [
+    24316,
+    81,
+    "paper"
+   ],
+   [
+    24680,
+    51,
+    "paper"
+   ],
+   [
+    24846,
+    81,
+    "paper"
+   ],
+   [
+    24996,
+    65,
+    "paper"
+   ],
+   [
+    29530,
+    334,
+    "paper"
+   ],
+   [
+    29762,
+    180,
+    "paper"
+   ],
+   [
+    30629,
+    867,
+    "paper"
+   ],
+   [
+    30764,
+    135,
+    "paper"
+   ],
+   [
+    30930,
+    51,
+    "paper"
+   ],
+   [
+    31396,
+    251,
+    "paper"
+   ],
+   [
+    33496,
+    1214,
+    "paper"
+   ],
+   [
+    33563,
+    48,
+    "paper"
+   ],
+   [
+    33651,
+    88,
+    "paper"
+   ],
+   [
+    36664,
+    1045,
+    "paper"
+   ],
+   [
+    37230,
+    499,
+    "paper still"
+   ],
+   [
+    38563,
+    1333,
+    "paper still"
+   ],
+   [
+    38696,
+    81,
+    "paper still"
+   ],
+   [
+    38995,
+    299,
+    "paper still"
+   ],
+   [
+    39179,
+    133,
+    "paper still"
+   ],
+   [
+    40596,
+    468,
+    "paper still"
+   ],
+   [
+    42096,
+    1449,
+    "paper still"
+   ],
+   [
+    47846,
+    83,
+    "paper still"
+   ],
+   [
+    48730,
+    50,
+    "paper still"
+   ],
+   [
+    48946,
+    150,
+    "paper still"
+   ],
+   [
+    49030,
+    83,
+    "paper still"
+   ],
+   [
+    49246,
+    50,
+    "paper still"
+   ],
+   [
+    49380,
+    50,
+    "paper still"
+   ],
+   [
+    49546,
+    64,
+    "paper still"
+   ],
+   [
+    49596,
+    49,
+    "paper still"
+   ],
+   [
+    49645,
+    50,
+    "paper still"
+   ],
+   [
+    49779,
+    67,
+    "there"
+   ],
+   [
+    49997,
+    219,
+    "there"
+   ],
+   [
+    50133,
+    135,
+    "there"
+   ],
+   [
+    50380,
+    214,
+    "there"
+   ],
+   [
+    50479,
+    99,
+    "there"
+   ],
+   [
+    50580,
+    68,
+    "there"
+   ],
+   [
+    50646,
+    67,
+    "there"
+   ],
+   [
+    50736,
+    71,
+    "there"
+   ],
+   [
+    50813,
+    77,
+    "there"
+   ],
+   [
+    51431,
+    618,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 739,
+    "ms": 591,
+    "card": []
+   },
+   {
+    "at": 4532,
+    "ms": 470,
+    "card": []
+   },
+   {
+    "at": 5214,
+    "ms": 364,
+    "card": []
+   },
+   {
+    "at": 5578,
+    "ms": 587,
+    "card": []
+   },
+   {
+    "at": 7571,
+    "ms": 545,
+    "card": []
+   },
+   {
+    "at": 8274,
+    "ms": 317,
+    "card": []
+   },
+   {
+    "at": 9413,
+    "ms": 1088,
+    "card": [
+     "createTexture 4 24"
+    ]
+   },
+   {
+    "at": 12365,
+    "ms": 1159,
+    "card": [
+     "createShaderModule 13 14"
+    ]
+   },
+   {
+    "at": 13524,
+    "ms": 850,
+    "card": [
+     "submit 13 18"
+    ]
+   },
+   {
+    "at": 14374,
+    "ms": 1467,
+    "card": [
+     "writeTexture 50 314",
+     "submit 61 42",
+     "createTexture 18 15"
+    ]
+   },
+   {
+    "at": 15841,
+    "ms": 997,
+    "card": [
+     "writeTexture 26 125"
+    ]
+   },
+   {
+    "at": 16838,
+    "ms": 1052,
+    "card": []
+   },
+   {
+    "at": 17890,
+    "ms": 423,
+    "card": [
+     "createShaderModule 2 18"
+    ]
+   },
+   {
+    "at": 18313,
+    "ms": 559,
+    "card": [
+     "writeTexture 20 266",
+     "submit 60 66"
+    ]
+   },
+   {
+    "at": 19163,
+    "ms": 386,
+    "card": []
+   },
+   {
+    "at": 19956,
+    "ms": 591,
+    "card": [
+     "writeTexture 14 432"
+    ]
+   },
+   {
+    "at": 21148,
+    "ms": 434,
+    "card": []
+   },
+   {
+    "at": 28639,
+    "ms": 370,
+    "card": []
+   },
+   {
+    "at": 29052,
+    "ms": 1048,
+    "card": []
+   },
+   {
+    "at": 30592,
+    "ms": 282,
+    "card": []
+   },
+   {
+    "at": 31723,
+    "ms": 1249,
+    "card": []
+   },
+   {
+    "at": 35063,
+    "ms": 1098,
+    "card": [
+     "writeTexture 24 885",
+     "createBindGroup 194 23"
+    ]
+   },
+   {
+    "at": 36290,
+    "ms": 324,
+    "card": []
+   },
+   {
+    "at": 36614,
+    "ms": 1416,
+    "card": [
+     "writeTexture 65 1334"
+    ]
+   },
+   {
+    "at": 38091,
+    "ms": 390,
+    "card": []
+   },
+   {
+    "at": 39556,
+    "ms": 542,
+    "card": [
+     "copyExternalImageToTexture 5 55",
+     "writeTexture 15 48"
+    ]
+   },
+   {
+    "at": 49239,
+    "ms": 323,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":3348,\"kit\":4884,\"sat\":6141,\"close\":6168,\"map\":6454,\"heights\":7698,\"places\":8406,\"rise\":8408,\"water\":11250,\"roads\":24239,\"near\":25677,\"ground\":25819,\"houses\":28972,\"trees\":31971,\"views\":32775,\"afield\":33135,\"pictures\":33135,\"yards\":33135,\"all\":33143}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "New 2",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 127,
+   "longest": 367,
+   "late": 17,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 58.1,
+  "there": 68.6,
+  "late": [
+   [
+    688,
+    450,
+    "going"
+   ],
+   [
+    888,
+    200,
+    "going"
+   ],
+   [
+    1189,
+    301,
+    "going"
+   ],
+   [
+    1387,
+    198,
+    "going"
+   ],
+   [
+    1771,
+    384,
+    "going"
+   ],
+   [
+    2088,
+    317,
+    "going"
+   ],
+   [
+    2304,
+    100,
+    "going"
+   ],
+   [
+    2555,
+    51,
+    "going"
+   ],
+   [
+    2721,
+    83,
+    "going"
+   ],
+   [
+    2955,
+    85,
+    "going"
+   ],
+   [
+    3371,
+    100,
+    "going"
+   ],
+   [
+    3505,
+    134,
+    "going"
+   ],
+   [
+    3603,
+    98,
+    "going"
+   ],
+   [
+    3905,
+    302,
+    "going"
+   ],
+   [
+    3969,
+    65,
+    "going"
+   ],
+   [
+    4055,
+    50,
+    "going"
+   ],
+   [
+    4371,
+    317,
+    "going"
+   ],
+   [
+    4421,
+    50,
+    "going"
+   ],
+   [
+    4696,
+    126,
+    "going"
+   ],
+   [
+    4788,
+    92,
+    "going"
+   ],
+   [
+    4938,
+    150,
+    "going"
+   ],
+   [
+    5471,
+    484,
+    "going"
+   ],
+   [
+    6571,
+    300,
+    "going"
+   ],
+   [
+    6672,
+    101,
+    "going"
+   ],
+   [
+    6786,
+    114,
+    "going"
+   ],
+   [
+    6855,
+    69,
+    "going"
+   ],
+   [
+    6937,
+    51,
+    "going"
+   ],
+   [
+    7038,
+    67,
+    "going"
+   ],
+   [
+    7188,
+    119,
+    "going"
+   ],
+   [
+    7438,
+    250,
+    "going"
+   ],
+   [
+    7503,
+    65,
+    "going"
+   ],
+   [
+    7555,
+    52,
+    "going"
+   ],
+   [
+    7621,
+    67,
+    "going"
+   ],
+   [
+    7788,
+    50,
+    "going"
+   ],
+   [
+    7888,
+    100,
+    "going"
+   ],
+   [
+    7955,
+    67,
+    "going"
+   ],
+   [
+    8153,
+    49,
+    "going"
+   ],
+   [
+    8305,
+    152,
+    "going"
+   ],
+   [
+    8438,
+    50,
+    "paper"
+   ],
+   [
+    8687,
+    217,
+    "paper"
+   ],
+   [
+    8822,
+    136,
+    "paper"
+   ],
+   [
+    8953,
+    100,
+    "paper"
+   ],
+   [
+    9086,
+    134,
+    "paper"
+   ],
+   [
+    9187,
+    100,
+    "paper"
+   ],
+   [
+    9386,
+    199,
+    "paper"
+   ],
+   [
+    9670,
+    284,
+    "paper"
+   ],
+   [
+    9821,
+    118,
+    "paper"
+   ],
+   [
+    9971,
+    118,
+    "paper"
+   ],
+   [
+    10055,
+    67,
+    "paper"
+   ],
+   [
+    10321,
+    133,
+    "paper"
+   ],
+   [
+    10373,
+    53,
+    "paper"
+   ],
+   [
+    10636,
+    182,
+    "paper"
+   ],
+   [
+    10687,
+    51,
+    "paper"
+   ],
+   [
+    10753,
+    66,
+    "paper"
+   ],
+   [
+    11388,
+    635,
+    "paper"
+   ],
+   [
+    11471,
+    83,
+    "paper"
+   ],
+   [
+    11571,
+    100,
+    "paper"
+   ],
+   [
+    11705,
+    52,
+    "paper"
+   ],
+   [
+    11786,
+    65,
+    "paper"
+   ],
+   [
+    11938,
+    83,
+    "paper"
+   ],
+   [
+    12055,
+    50,
+    "paper"
+   ],
+   [
+    12156,
+    84,
+    "paper"
+   ],
+   [
+    12321,
+    83,
+    "paper"
+   ],
+   [
+    12487,
+    66,
+    "paper"
+   ],
+   [
+    12538,
+    50,
+    "paper"
+   ],
+   [
+    12604,
+    50,
+    "paper"
+   ],
+   [
+    12686,
+    67,
+    "paper"
+   ],
+   [
+    12753,
+    67,
+    "paper"
+   ],
+   [
+    12888,
+    67,
+    "paper"
+   ],
+   [
+    13188,
+    283,
+    "paper"
+   ],
+   [
+    13971,
+    783,
+    "paper"
+   ],
+   [
+    14088,
+    117,
+    "paper"
+   ],
+   [
+    14488,
+    400,
+    "paper"
+   ],
+   [
+    15071,
+    583,
+    "paper"
+   ],
+   [
+    15188,
+    117,
+    "paper"
+   ],
+   [
+    15288,
+    100,
+    "paper"
+   ],
+   [
+    15471,
+    184,
+    "paper"
+   ],
+   [
+    16455,
+    983,
+    "paper"
+   ],
+   [
+    16505,
+    50,
+    "paper"
+   ],
+   [
+    17788,
+    1283,
+    "paper"
+   ],
+   [
+    17921,
+    133,
+    "paper"
+   ],
+   [
+    18338,
+    417,
+    "paper"
+   ],
+   [
+    18454,
+    115,
+    "paper"
+   ],
+   [
+    19107,
+    653,
+    "paper"
+   ],
+   [
+    19355,
+    249,
+    "paper"
+   ],
+   [
+    19654,
+    298,
+    "paper"
+   ],
+   [
+    19860,
+    207,
+    "paper"
+   ],
+   [
+    19988,
+    128,
+    "paper"
+   ],
+   [
+    20055,
+    67,
+    "paper"
+   ],
+   [
+    20103,
+    49,
+    "paper"
+   ],
+   [
+    20188,
+    85,
+    "paper"
+   ],
+   [
+    20371,
+    183,
+    "paper"
+   ],
+   [
+    20421,
+    50,
+    "paper"
+   ],
+   [
+    20521,
+    100,
+    "paper"
+   ],
+   [
+    21071,
+    467,
+    "paper"
+   ],
+   [
+    21121,
+    50,
+    "paper"
+   ],
+   [
+    21871,
+    749,
+    "paper"
+   ],
+   [
+    21938,
+    67,
+    "paper"
+   ],
+   [
+    22521,
+    583,
+    "paper"
+   ],
+   [
+    22621,
+    100,
+    "paper"
+   ],
+   [
+    23005,
+    383,
+    "paper"
+   ],
+   [
+    23089,
+    85,
+    "paper"
+   ],
+   [
+    23722,
+    633,
+    "paper"
+   ],
+   [
+    24188,
+    466,
+    "paper"
+   ],
+   [
+    24588,
+    400,
+    "paper"
+   ],
+   [
+    24821,
+    233,
+    "paper"
+   ],
+   [
+    25338,
+    517,
+    "paper"
+   ],
+   [
+    25405,
+    67,
+    "paper"
+   ],
+   [
+    26088,
+    683,
+    "paper"
+   ],
+   [
+    26237,
+    116,
+    "paper"
+   ],
+   [
+    26471,
+    217,
+    "paper"
+   ],
+   [
+    26606,
+    118,
+    "paper"
+   ],
+   [
+    26770,
+    49,
+    "paper"
+   ],
+   [
+    26855,
+    67,
+    "paper"
+   ],
+   [
+    27088,
+    200,
+    "paper"
+   ],
+   [
+    27154,
+    49,
+    "paper"
+   ],
+   [
+    27271,
+    100,
+    "paper"
+   ],
+   [
+    27438,
+    150,
+    "paper"
+   ],
+   [
+    27571,
+    118,
+    "paper"
+   ],
+   [
+    27920,
+    133,
+    "paper"
+   ],
+   [
+    28021,
+    85,
+    "paper"
+   ],
+   [
+    28105,
+    84,
+    "paper"
+   ],
+   [
+    28321,
+    184,
+    "paper"
+   ],
+   [
+    28454,
+    116,
+    "paper"
+   ],
+   [
+    28555,
+    67,
+    "paper"
+   ],
+   [
+    28839,
+    151,
+    "paper"
+   ],
+   [
+    29072,
+    68,
+    "paper"
+   ],
+   [
+    29171,
+    68,
+    "paper"
+   ],
+   [
+    29519,
+    164,
+    "paper"
+   ],
+   [
+    29690,
+    153,
+    "paper"
+   ],
+   [
+    34805,
+    150,
+    "paper"
+   ],
+   [
+    35005,
+    99,
+    "paper"
+   ],
+   [
+    35436,
+    431,
+    "paper"
+   ],
+   [
+    39177,
+    1585,
+    "paper"
+   ],
+   [
+    42492,
+    87,
+    "paper"
+   ],
+   [
+    42637,
+    51,
+    "paper"
+   ],
+   [
+    46703,
+    3630,
+    "paper"
+   ],
+   [
+    46821,
+    118,
+    "paper still"
+   ],
+   [
+    47872,
+    1034,
+    "paper still"
+   ],
+   [
+    48121,
+    249,
+    "paper still"
+   ],
+   [
+    48371,
+    250,
+    "paper still"
+   ],
+   [
+    48736,
+    365,
+    "paper still"
+   ],
+   [
+    49504,
+    735,
+    "paper still"
+   ],
+   [
+    49786,
+    282,
+    "paper still"
+   ],
+   [
+    49889,
+    49,
+    "paper still"
+   ],
+   [
+    50220,
+    331,
+    "paper still"
+   ],
+   [
+    55272,
+    4818,
+    "paper still"
+   ],
+   [
+    55339,
+    67,
+    "paper still"
+   ],
+   [
+    55505,
+    167,
+    "paper still"
+   ],
+   [
+    55572,
+    67,
+    "paper still"
+   ],
+   [
+    55691,
+    86,
+    "paper still"
+   ],
+   [
+    56206,
+    84,
+    "paper still"
+   ],
+   [
+    56854,
+    64,
+    "paper still"
+   ],
+   [
+    60308,
+    2383,
+    "paper still"
+   ],
+   [
+    60360,
+    51,
+    "paper still"
+   ],
+   [
+    60574,
+    214,
+    "paper still"
+   ],
+   [
+    60706,
+    66,
+    "paper still"
+   ],
+   [
+    63153,
+    45,
+    "paper still"
+   ],
+   [
+    63196,
+    43,
+    "paper still"
+   ],
+   [
+    63307,
+    81,
+    "paper still"
+   ],
+   [
+    63507,
+    168,
+    "paper still"
+   ],
+   [
+    64661,
+    205,
+    "paper still"
+   ],
+   [
+    64706,
+    45,
+    "paper still"
+   ],
+   [
+    64941,
+    53,
+    "paper still"
+   ],
+   [
+    65038,
+    43,
+    "paper still"
+   ],
+   [
+    65157,
+    53,
+    "paper still"
+   ],
+   [
+    65320,
+    70,
+    "paper still"
+   ],
+   [
+    65405,
+    51,
+    "paper still"
+   ],
+   [
+    65488,
+    83,
+    "paper still"
+   ],
+   [
+    65600,
+    93,
+    "paper still"
+   ],
+   [
+    65938,
+    252,
+    "there"
+   ],
+   [
+    66108,
+    170,
+    "there"
+   ],
+   [
+    66469,
+    345,
+    "there"
+   ],
+   [
+    67822,
+    1303,
+    "there"
+   ],
+   [
+    68071,
+    250,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 122,
+    "ms": 492,
+    "card": []
+   },
+   {
+    "at": 627,
+    "ms": 718,
+    "card": []
+   },
+   {
+    "at": 2455,
+    "ms": 379,
+    "card": []
+   },
+   {
+    "at": 2834,
+    "ms": 374,
+    "card": []
+   },
+   {
+    "at": 3229,
+    "ms": 387,
+    "card": []
+   },
+   {
+    "at": 5503,
+    "ms": 422,
+    "card": []
+   },
+   {
+    "at": 6311,
+    "ms": 366,
+    "card": []
+   },
+   {
+    "at": 7719,
+    "ms": 340,
+    "card": []
+   },
+   {
+    "at": 8301,
+    "ms": 342,
+    "card": []
+   },
+   {
+    "at": 8642,
+    "ms": 301,
+    "card": []
+   },
+   {
+    "at": 9884,
+    "ms": 741,
+    "card": []
+   },
+   {
+    "at": 12144,
+    "ms": 1074,
+    "card": [
+     "submit 45 19",
+     "createShaderModule 13 11"
+    ]
+   },
+   {
+    "at": 13218,
+    "ms": 476,
+    "card": []
+   },
+   {
+    "at": 13694,
+    "ms": 841,
+    "card": [
+     "submit 26 13"
+    ]
+   },
+   {
+    "at": 14536,
+    "ms": 1192,
+    "card": [
+     "writeTexture 50 352",
+     "createBindGroup 276 47",
+     "submit 48 47",
+     "createTexture 18 28",
+     "getMappedRange 267 12"
+    ]
+   },
+   {
+    "at": 15727,
+    "ms": 1455,
+    "card": [
+     "writeTexture 26 236"
+    ]
+   },
+   {
+    "at": 17182,
+    "ms": 1437,
+    "card": []
+   },
+   {
+    "at": 18619,
+    "ms": 495,
+    "card": []
+   },
+   {
+    "at": 19340,
+    "ms": 275,
+    "card": [
+     "submit 19 14"
+    ]
+   },
+   {
+    "at": 19838,
+    "ms": 521,
+    "card": []
+   },
+   {
+    "at": 20359,
+    "ms": 1399,
+    "card": [
+     "writeTexture 20 713",
+     "submit 60 23"
+    ]
+   },
+   {
+    "at": 21758,
+    "ms": 572,
+    "card": [
+     "writeTexture 14 174",
+     "submit 34 40"
+    ]
+   },
+   {
+    "at": 22330,
+    "ms": 1739,
+    "card": [
+     "writeTexture 14 422"
+    ]
+   },
+   {
+    "at": 24069,
+    "ms": 1264,
+    "card": [
+     "createBindGroup 4 110"
+    ]
+   },
+   {
+    "at": 25496,
+    "ms": 352,
+    "card": []
+   },
+   {
+    "at": 26413,
+    "ms": 269,
+    "card": [
+     "submit 32 92"
+    ]
+   },
+   {
+    "at": 28573,
+    "ms": 368,
+    "card": []
+   },
+   {
+    "at": 34250,
+    "ms": 438,
+    "card": []
+   },
+   {
+    "at": 36823,
+    "ms": 1628,
+    "card": []
+   },
+   {
+    "at": 42288,
+    "ms": 3722,
+    "card": [
+     "writeTexture 24 3167",
+     "createBuffer 166 17"
+    ]
+   },
+   {
+    "at": 46154,
+    "ms": 432,
+    "card": []
+   },
+   {
+    "at": 46660,
+    "ms": 709,
+    "card": []
+   },
+   {
+    "at": 47369,
+    "ms": 649,
+    "card": [
+     "createBuffer 4 66",
+     "writeTexture 4 32"
+    ]
+   },
+   {
+    "at": 48151,
+    "ms": 883,
+    "card": []
+   },
+   {
+    "at": 49052,
+    "ms": 414,
+    "card": []
+   },
+   {
+    "at": 49686,
+    "ms": 4906,
+    "card": [
+     "writeTexture 70 3529",
+     "copyExternalImageToTexture 2 77",
+     "createShaderModule 31 40",
+     "createBuffer 805 23",
+     "submit 296 11"
+    ]
+   },
+   {
+    "at": 57141,
+    "ms": 2480,
+    "card": []
+   },
+   {
+    "at": 63675,
+    "ms": 272,
+    "card": []
+   },
+   {
+    "at": 64939,
+    "ms": 336,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":3219,\"kit\":4455,\"sat\":4525,\"close\":4809,\"map\":8116,\"heights\":8882,\"places\":9550,\"rise\":9554,\"water\":12072,\"roads\":30446,\"near\":32217,\"ground\":32403,\"houses\":35611,\"trees\":40590,\"views\":41996,\"afield\":44095,\"pictures\":44096,\"yards\":44096,\"all\":44139}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Old 2",
+  "query": "&paper=page&soil=off&bites=off",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 40,
+   "longest": 1850,
+   "late": 18,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 57.4,
+  "there": 74.3,
+  "late": [
+   [
+    642,
+    366,
+    "going"
+   ],
+   [
+    702,
+    60,
+    "going"
+   ],
+   [
+    869,
+    166,
+    "going"
+   ],
+   [
+    969,
+    100,
+    "going"
+   ],
+   [
+    1019,
+    50,
+    "going"
+   ],
+   [
+    1087,
+    69,
+    "going"
+   ],
+   [
+    1454,
+    101,
+    "going"
+   ],
+   [
+    1602,
+    149,
+    "going"
+   ],
+   [
+    1685,
+    65,
+    "going"
+   ],
+   [
+    1819,
+    134,
+    "going"
+   ],
+   [
+    2022,
+    202,
+    "going"
+   ],
+   [
+    2121,
+    99,
+    "going"
+   ],
+   [
+    2303,
+    115,
+    "going"
+   ],
+   [
+    2377,
+    40,
+    "going"
+   ],
+   [
+    2690,
+    119,
+    "going"
+   ],
+   [
+    2754,
+    52,
+    "going"
+   ],
+   [
+    2887,
+    66,
+    "going"
+   ],
+   [
+    3004,
+    117,
+    "going"
+   ],
+   [
+    3086,
+    82,
+    "going"
+   ],
+   [
+    3487,
+    382,
+    "going"
+   ],
+   [
+    3602,
+    83,
+    "going"
+   ],
+   [
+    3736,
+    134,
+    "going"
+   ],
+   [
+    4037,
+    233,
+    "going"
+   ],
+   [
+    4220,
+    149,
+    "going"
+   ],
+   [
+    4936,
+    78,
+    "going"
+   ],
+   [
+    5435,
+    316,
+    "going"
+   ],
+   [
+    5486,
+    51,
+    "going"
+   ],
+   [
+    5587,
+    101,
+    "going"
+   ],
+   [
+    5687,
+    85,
+    "going"
+   ],
+   [
+    5737,
+    50,
+    "going"
+   ],
+   [
+    5821,
+    69,
+    "going"
+   ],
+   [
+    5937,
+    117,
+    "going"
+   ],
+   [
+    6103,
+    49,
+    "going"
+   ],
+   [
+    6203,
+    100,
+    "going"
+   ],
+   [
+    6271,
+    67,
+    "going"
+   ],
+   [
+    6371,
+    100,
+    "going"
+   ],
+   [
+    6452,
+    48,
+    "going"
+   ],
+   [
+    6686,
+    132,
+    "going"
+   ],
+   [
+    6821,
+    67,
+    "going"
+   ],
+   [
+    6887,
+    67,
+    "going"
+   ],
+   [
+    6987,
+    100,
+    "going"
+   ],
+   [
+    7621,
+    633,
+    "paper"
+   ],
+   [
+    7787,
+    167,
+    "paper"
+   ],
+   [
+    7869,
+    81,
+    "paper"
+   ],
+   [
+    7986,
+    117,
+    "paper"
+   ],
+   [
+    8154,
+    135,
+    "paper"
+   ],
+   [
+    8254,
+    50,
+    "paper"
+   ],
+   [
+    8435,
+    50,
+    "paper"
+   ],
+   [
+    8537,
+    102,
+    "paper"
+   ],
+   [
+    8686,
+    49,
+    "paper"
+   ],
+   [
+    8821,
+    69,
+    "paper"
+   ],
+   [
+    9421,
+    267,
+    "paper"
+   ],
+   [
+    11221,
+    1800,
+    "paper"
+   ],
+   [
+    13071,
+    1817,
+    "paper"
+   ],
+   [
+    13387,
+    300,
+    "paper"
+   ],
+   [
+    13537,
+    118,
+    "paper"
+   ],
+   [
+    13587,
+    50,
+    "paper"
+   ],
+   [
+    13788,
+    200,
+    "paper"
+   ],
+   [
+    13937,
+    150,
+    "paper"
+   ],
+   [
+    14037,
+    100,
+    "paper"
+   ],
+   [
+    14120,
+    66,
+    "paper"
+   ],
+   [
+    14304,
+    150,
+    "paper"
+   ],
+   [
+    14371,
+    50,
+    "paper"
+   ],
+   [
+    16004,
+    1618,
+    "paper"
+   ],
+   [
+    17787,
+    1783,
+    "paper"
+   ],
+   [
+    19071,
+    1283,
+    "paper"
+   ],
+   [
+    19287,
+    216,
+    "paper"
+   ],
+   [
+    20004,
+    717,
+    "paper"
+   ],
+   [
+    20157,
+    153,
+    "paper"
+   ],
+   [
+    20436,
+    199,
+    "paper"
+   ],
+   [
+    20771,
+    117,
+    "paper"
+   ],
+   [
+    21342,
+    54,
+    "paper"
+   ],
+   [
+    21554,
+    51,
+    "paper"
+   ],
+   [
+    21954,
+    50,
+    "paper"
+   ],
+   [
+    28896,
+    41,
+    "paper"
+   ],
+   [
+    29454,
+    199,
+    "paper"
+   ],
+   [
+    29704,
+    200,
+    "paper"
+   ],
+   [
+    29754,
+    51,
+    "paper"
+   ],
+   [
+    32020,
+    2266,
+    "paper"
+   ],
+   [
+    32121,
+    67,
+    "paper"
+   ],
+   [
+    37137,
+    3650,
+    "paper"
+   ],
+   [
+    37369,
+    96,
+    "paper"
+   ],
+   [
+    38997,
+    42,
+    "paper"
+   ],
+   [
+    42444,
+    106,
+    "paper"
+   ],
+   [
+    42704,
+    213,
+    "paper"
+   ],
+   [
+    47137,
+    3533,
+    "paper still"
+   ],
+   [
+    48602,
+    1465,
+    "paper still"
+   ],
+   [
+    48671,
+    49,
+    "paper still"
+   ],
+   [
+    48720,
+    49,
+    "paper still"
+   ],
+   [
+    48854,
+    50,
+    "paper still"
+   ],
+   [
+    49037,
+    183,
+    "paper still"
+   ],
+   [
+    49437,
+    317,
+    "paper still"
+   ],
+   [
+    49521,
+    83,
+    "paper still"
+   ],
+   [
+    49870,
+    350,
+    "paper still"
+   ],
+   [
+    49940,
+    69,
+    "paper still"
+   ],
+   [
+    50104,
+    164,
+    "paper still"
+   ],
+   [
+    50321,
+    133,
+    "paper still"
+   ],
+   [
+    51754,
+    1397,
+    "paper still"
+   ],
+   [
+    52054,
+    249,
+    "paper still"
+   ],
+   [
+    52280,
+    41,
+    "paper still"
+   ],
+   [
+    55554,
+    3061,
+    "paper still"
+   ],
+   [
+    56121,
+    567,
+    "paper still"
+   ],
+   [
+    56920,
+    800,
+    "paper still"
+   ],
+   [
+    57303,
+    383,
+    "paper still"
+   ],
+   [
+    57654,
+    350,
+    "paper still"
+   ],
+   [
+    61852,
+    4199,
+    "paper still"
+   ],
+   [
+    62319,
+    467,
+    "paper still"
+   ],
+   [
+    62418,
+    99,
+    "paper still"
+   ],
+   [
+    62519,
+    51,
+    "paper still"
+   ],
+   [
+    66199,
+    50,
+    "paper still"
+   ],
+   [
+    68513,
+    48,
+    "paper still"
+   ],
+   [
+    68558,
+    44,
+    "paper still"
+   ],
+   [
+    70730,
+    117,
+    "paper still"
+   ],
+   [
+    71280,
+    104,
+    "paper still"
+   ],
+   [
+    71463,
+    67,
+    "paper still"
+   ],
+   [
+    71647,
+    49,
+    "paper still"
+   ],
+   [
+    71815,
+    85,
+    "paper still"
+   ],
+   [
+    72019,
+    48,
+    "paper still"
+   ],
+   [
+    72170,
+    49,
+    "paper still"
+   ],
+   [
+    72254,
+    66,
+    "paper still"
+   ],
+   [
+    72319,
+    48,
+    "paper still"
+   ],
+   [
+    72413,
+    95,
+    "paper still"
+   ],
+   [
+    72602,
+    79,
+    "paper still"
+   ],
+   [
+    72941,
+    287,
+    "there"
+   ],
+   [
+    73120,
+    179,
+    "there"
+   ],
+   [
+    73319,
+    165,
+    "there"
+   ],
+   [
+    73522,
+    203,
+    "there"
+   ],
+   [
+    73592,
+    70,
+    "there"
+   ],
+   [
+    73738,
+    77,
+    "there"
+   ],
+   [
+    73920,
+    150,
+    "there"
+   ],
+   [
+    74520,
+    600,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 607,
+    "ms": 262,
+    "card": []
+   },
+   {
+    "at": 869,
+    "ms": 430,
+    "card": []
+   },
+   {
+    "at": 2072,
+    "ms": 280,
+    "card": []
+   },
+   {
+    "at": 2352,
+    "ms": 446,
+    "card": []
+   },
+   {
+    "at": 3066,
+    "ms": 313,
+    "card": []
+   },
+   {
+    "at": 4366,
+    "ms": 465,
+    "card": []
+   },
+   {
+    "at": 6085,
+    "ms": 803,
+    "card": [
+     "writeTexture 66 13"
+    ]
+   },
+   {
+    "at": 6889,
+    "ms": 272,
+    "card": []
+   },
+   {
+    "at": 8408,
+    "ms": 2085,
+    "card": [
+     "writeTexture 74 148",
+     "submit 80 22",
+     "createBindGroup 361 13",
+     "createShaderModule 19 10"
+    ]
+   },
+   {
+    "at": 10494,
+    "ms": 1867,
+    "card": [
+     "writeTexture 26 267",
+     "createBuffer 267 48"
+    ]
+   },
+   {
+    "at": 12361,
+    "ms": 430,
+    "card": [
+     "submit 40 34",
+     "copyExternalImageToTexture 1 10"
+    ]
+   },
+   {
+    "at": 12860,
+    "ms": 445,
+    "card": [
+     "submit 38 34"
+    ]
+   },
+   {
+    "at": 13758,
+    "ms": 412,
+    "card": []
+   },
+   {
+    "at": 15261,
+    "ms": 3085,
+    "card": [
+     "writeTexture 11 884",
+     "submit 30 25",
+     "createBuffer 111 19"
+    ]
+   },
+   {
+    "at": 18345,
+    "ms": 1085,
+    "card": [
+     "writeTexture 10 380",
+     "submit 30 19",
+     "createBindGroup 122 11"
+    ]
+   },
+   {
+    "at": 28733,
+    "ms": 298,
+    "card": []
+   },
+   {
+    "at": 29031,
+    "ms": 2261,
+    "card": []
+   },
+   {
+    "at": 32743,
+    "ms": 3712,
+    "card": []
+   },
+   {
+    "at": 42851,
+    "ms": 5043,
+    "card": [
+     "writeTexture 24 2857",
+     "createBuffer 166 121"
+    ]
+   },
+   {
+    "at": 48371,
+    "ms": 769,
+    "card": []
+   },
+   {
+    "at": 49592,
+    "ms": 625,
+    "card": []
+   },
+   {
+    "at": 51737,
+    "ms": 3655,
+    "card": [
+     "writeTexture 83 1429",
+     "createShaderModule 38 28",
+     "createBuffer 880 14",
+     "createBindGroupLayout 10 13",
+     "createBindGroup 1028 12"
+    ]
+   },
+   {
+    "at": 55392,
+    "ms": 1183,
+    "card": [
+     "writeTexture 16 478",
+     "submit 193 80",
+     "copyExternalImageToTexture 1 40"
+    ]
+   },
+   {
+    "at": 56575,
+    "ms": 598,
+    "card": [
+     "writeTexture 4 49",
+     "copyExternalImageToTexture 2 27"
+    ]
+   },
+   {
+    "at": 57627,
+    "ms": 4064,
+    "card": [
+     "copyExternalImageToTexture 2 41",
+     "writeTexture 4 40"
+    ]
+   },
+   {
+    "at": 71914,
+    "ms": 420,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1879,\"kit\":3949,\"close\":5000,\"map\":5526,\"heights\":6232,\"places\":6786,\"rise\":6787,\"water\":9268,\"sat\":9304,\"roads\":24673,\"near\":26662,\"ground\":26663,\"houses\":32204,\"trees\":41174,\"views\":44206,\"afield\":44970,\"pictures\":44972,\"yards\":44972,\"all\":45022}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
