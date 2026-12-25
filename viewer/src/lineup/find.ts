@@ -1,0 +1,286 @@
+// The search for a photo's camera: from a rough spot to the pixel, by drawing the world small a few hundred times and comparing shapes.
+//   1. look round from every spot on a grid: the photo's near and far, laid level, is slid along the whole horizon at once (`around`)
+//   2. from the likeliest few, all numbers of the camera climb together (`climb`), first on shapes, then on the lines themselves
+import { type View, lens, matrix, rotation, vfov } from './camera';
+import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
+import { FFT } from './fft';
+import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
+import type { Guess, Reading, Scene } from './types';
+
+const RAD = Math.PI / 180;
+/** The all-round picture: so many columns for the whole circle, so many rows from UP down to DOWN degrees. */
+const NX = 512, DEG = 360 / NX, UP = 66, DOWN = -27, NY = 66, ROW = (UP - DOWN) / NY;
+/** Its four faces are drawn this large. */
+const FACE = 112, TALL = 176, TOP = Math.tan((UP + 1) * RAD) * 1, BOTTOM = Math.tan((DOWN - 1) * RAD) * 1;
+/** The photo's own scale of near and far is not known; these are tried, one over meters for its nearest. */
+const SCALES = [0.03, 0.12], FINER = [0.02, 0.05, 0.12];
+const form = (q: number) => Math.log(q + 0.004);
+/** The same for a distance as the card writes it. */
+const formed = metres.map((d) => form(1 / d)), nothing = form(0);
+
+export interface Found { view: View; score: number }
+interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number }
+/** The photo at the size of the climb. */
+interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
+/** The photo's lines by direction, for the last steps. */
+interface Fine { w: number; h: number; k: number; far: Float32Array[] }
+
+export class Finder {
+  private fft = new FFT(NX); private lookup: Int32Array; private stretch: Float32Array; private small: Small; private fine: Fine; private high: { a: Uint8Array; x0: number; z0: number; step: number; n: number } | null = null;
+  readonly up: Upright; readonly fs: number[]; drawn = 0;
+  constructor(readonly draw: Draw, readonly scene: Scene, readonly photo: Picture, readonly read: Reading, readonly guess: Guess) {
+    const given = guess.vfov == null ? null : [guess.vfov].flat(), long = Math.max(photo.w, photo.h), wide = (v: number) => (2 * Math.atan(long / 2 / lens(photo.h, v))) / RAD;
+    const fovs = given ? given.flatMap((v) => [wide(v) * 0.92, wide(v), wide(v) * 1.08]) : [28, 36, 46, 58, 72];
+    this.up = upright(photo, [...fovs].sort((a, b) => b - a)); this.fs = given ? given.map((v) => lens(photo.h, v)) : this.up.f;
+    // which pixel of the four faces every point of the all-round picture lies in, and how much longer its ray is than its distance along the view
+    this.lookup = new Int32Array(NX * NY); this.stretch = new Float32Array(NX * NY);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const a = (i + 0.5) * DEG, e = (UP - (j + 0.5) * ROW) * RAD, face = Math.round(a / 90) % 4, b = (((a - face * 90 + 540) % 360) - 180) * RAD, u = Math.tan(b), v = Math.tan(e) / Math.cos(b);
+      const x = Math.max(0, Math.min(FACE - 1, Math.floor(((u + 1) / 2) * FACE))), y = Math.floor(((v - BOTTOM) / (TOP - BOTTOM)) * TALL);
+      this.lookup[j * NX + i] = y < 0 || y >= TALL ? -1 : y * FACE * 4 + face * FACE + x; this.stretch[j * NX + i] = Math.log2(Math.sqrt(1 + u * u + v * v)) / SPAN * 65535;
+    }
+    this.small = this.shrink(176); this.fine = this.lined(512);
+  }
+  /** Every height one can stand at there, eyes included. */
+  eyes(x: number, z: number): number[] {
+    const eye = this.guess.eye ?? 1.6, out: number[] = [];
+    for (const g of this.scene.ground) { const y = level(g, x, z); if (!Number.isNaN(y)) { out.push(y + eye); break; } }
+    for (const g of this.scene.floors ?? []) { const y = level(g, x, z); if (!Number.isNaN(y) && !out.some((o) => Math.abs(o - y - eye) < 0.7)) out.push(y + eye); }
+    return out;
+  }
+  private nearest(x: number, z: number, y: number): number { let best = NaN; for (const e of this.eyes(x, z)) if (!(Math.abs(e - y) >= Math.abs(best - y))) best = e; return best; }
+  /** Whether a house stands over that spot, told from a plan drawn from above. */
+  private indoors(x: number, z: number): boolean {
+    if (!this.high) {
+      const n = 512, half = this.guess.error * 1.3 + 40, { x: X, z: Z } = this.guess, top = 3000, m = new Float32Array([1 / half, 0, 0, -X / half, 0, 0, -1 / half, Z / half, 0, -1 / 4000, 0, 0, 0, 0, 0, 1]);
+      this.high = { a: this.draw.tiles([{ x: 0, y: 0, w: n, h: n, matrix: m, eye: [0, 0, 0], back: [0, 1, 0], f: 1e9, fine: 0 }], n, n, 0, true), x0: X - half, z0: Z + half, step: (2 * half) / n, n }; void top;
+    }
+    const { a, x0, z0, step, n } = this.high, i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
+    return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE;
+  }
+  spots(): [number, number, number][] {
+    const { x, z, error } = this.guess, step = Math.max(3, Math.min(16, error / 2.5)) * (error > 250 ? error / 250 : 1), n = Math.ceil(error / step), out: [number, number, number][] = [];
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const u = (i + (j & 1) / 2) * step, v = j * step;
+      if (Math.hypot(u, v) > error || this.indoors(x + u, z + v)) continue;
+      for (const y of this.eyes(x + u, z + v)) out.push([x + u, y, z + v]);
+    }
+    return out;
+  }
+  /** The photo's near and far laid level, as it would lie in an all-round picture. */
+  private pattern(f: number): Pattern | null {
+    const { photo, read, up } = this, [pitch, roll] = tilt(up, f), r = rotation(0, pitch, roll), half = Math.min(75, Math.atan(Math.hypot(photo.w, photo.h) / 2 / f) / RAD + 10), wide = 2 * Math.round(half / DEG), n = NX * NY;
+    const near = SCALES.map(() => new Float64Array(n)), mask = new Float64Array(n), sky = new Float64Array(n), kx = read.w / photo.w, ky = read.h / photo.h;
+    let count = 0, skies = 0;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < wide; i++) {
+      const a = ((i + 0.5) * DEG - (wide * DEG) / 2) * RAD, e = (UP - (j + 0.5) * ROW) * RAD, x = Math.sin(a) * Math.cos(e), y = Math.sin(e), z = -Math.cos(a) * Math.cos(e);
+      const d = -(x * r[2] + y * r[5] + z * r[8]);
+      if (d < 0.05) continue;
+      const u = photo.w / 2 + (f * (x * r[0] + y * r[3] + z * r[6])) / d, v = photo.h / 2 - (f * (x * r[1] + y * r[4] + z * r[7])) / d;
+      if (u < 0 || v < 0 || u >= photo.w || v >= photo.h) continue;
+      const o = j * NX + i, k = Math.floor(v * ky) * read.w + Math.floor(u * kx);
+      mask[o] = 1; count++; if (read.sky[k]) { sky[o] = 1; skies++; }
+      if (read.near) for (let s = 0; s < near.length; s++) near[s][o] = form(read.near[k] * d * SCALES[s]);
+    }
+    if (count < 300) return null;
+    const norms: number[] = [], own = (a: Float64Array) => { let m = 0; for (let i = 0; i < n; i++) m += a[i]; m /= count; let q = 0; for (let i = 0; i < n; i++) if (mask[i]) { a[i] -= m; q += a[i] * a[i]; } return Math.sqrt(q); };
+    if (read.near) for (const a of near) norms.push(own(a));
+    const useful = skies > 0.01 * count && skies < 0.99 * count, skyNorm = useful ? own(sky) : 0;
+    const turn = (a: Float64Array): Float64Array[] => { const re = a.slice(), im = new Float64Array(n); for (let j = 0; j < NY; j++) this.fft.run(re, im, j * NX); return [re, im]; };
+    return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, count, norms, skyNorm, wide };
+  }
+  private face(t: number, spot: [number, number, number], x: number, y: number): Tile { const r = rotation(t * 90, 0, 0); return { x, y, w: FACE, h: TALL, matrix: matrix(...spot, r, [-1, 1, BOTTOM, TOP]), eye: spot, back: [r[2], r[5], r[8]], f: FACE / 2, fine: 1.2 }; }
+  /** Every spot looked round from; the best few hundred views in order. */
+  *around(spots: [number, number, number][]): Generator<number, Found[]> {
+    const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [], { bearing, bearingError = 25 } = this.guess;
+    const per = Math.max(1, Math.floor(this.draw.widest / 2 / TALL)), wide = FACE * 4, across = Math.max(1, Math.floor(this.draw.widest / 2 / wide)), batch = per * across;
+    const re = new Float64Array(n), im = new Float64Array(n), re2 = new Float64Array(n), im2 = new Float64Array(n);
+    for (let from = 0; from < spots.length; from += batch) {
+      const some = spots.slice(from, from + batch), W = wide * Math.min(across, some.length), H = TALL * Math.ceil(some.length / across), tiles: Tile[] = [];
+      some.forEach((s, i) => { for (let t = 0; t < 4; t++) tiles.push(this.face(t, s, (i % across) * wide + t * FACE, Math.floor(i / across) * TALL)); });
+      const px = this.draw.tiles(tiles, W, H, 14); this.drawn += tiles.length;
+      for (let s = 0; s < some.length; s++) {
+        const x0 = (s % across) * wide, y0 = Math.floor(s / across) * TALL;
+        // two real pictures in one transform: near and far as the real part, its square as the other; the sky by itself
+        re2.fill(0); im2.fill(0);
+        for (let k = 0; k < n; k++) {
+          const l = this.lookup[k], o = l < 0 ? -1 : (((l / wide) | 0) + y0) * W * 4 + ((l % wide) + x0) * 4, kind = o < 0 ? SKY : px[o + 3];
+          const v = kind === SKY ? nothing : formed[Math.min(65535, (px[o] * 256 + px[o + 1] + this.stretch[k]) | 0)];
+          re[k] = v; im[k] = v * v; re2[k] = kind === SKY ? 1 : 0;
+        }
+        for (let j = 0; j < NY; j++) { this.fft.run(re, im, j * NX); this.fft.run(re2, im2, j * NX); }
+        for (const p of pats) for (const f of this.slide(p, re, im, re2, im2)) {
+          const yaw = ((f.at + p.from) * DEG) % 360, off = bearing == null ? 0 : Math.abs(((yaw - bearing + 540) % 360) - 180) / bearingError;
+          out.push({ score: f.score - 0.1 * Math.max(0, off - 1) ** 2, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
+        }
+      }
+      yield Math.min(1, (from + batch) / spots.length);
+    }
+    return out.sort((a, b) => b.score - a.score);
+  }
+  /** One photo slid round one all-round picture: how alike they are at each bearing, and the three best. */
+  private slide(p: Pattern, re: Float64Array, im: Float64Array, sr: Float64Array, si: Float64Array): { at: number; score: number }[] {
+    const N = NX, parts = p.near.length, sums = Array.from({ length: parts + 4 }, () => [new Float64Array(N), new Float64Array(N)]);
+    const join = (a: Float64Array[], j: number, k: number, xr: number, xi: number, into: Float64Array[]) => { const o = j * N + k, c = a[0][o], d = a[1][o]; into[0][k] += c * xr + d * xi; into[1][k] += c * xi - d * xr; };
+    for (let j = 0; j < NY; j++) for (let k = 0; k < N; k++) {
+      const o = j * N + k, m = j * N + ((N - k) % N), gr = (re[o] + re[m]) / 2, gi = (im[o] - im[m]) / 2, qr = (im[o] + im[m]) / 2, qi = (re[m] - re[o]) / 2;
+      for (let s = 0; s < parts; s++) join(p.near[s], j, k, gr, gi, sums[s]);
+      if (parts) { join(p.mask, j, k, gr, gi, sums[parts]); join(p.mask, j, k, qr, qi, sums[parts + 1]); }
+      if (p.sky) { join(p.sky, j, k, sr[o], si[o], sums[parts + 2]); join(p.mask, j, k, sr[o], si[o], sums[parts + 3]); }
+    }
+    for (const s of sums) this.fft.run(s[0], s[1], 0, true);
+    const v = new Float64Array(N), spread = (sum: number, squares: number) => Math.sqrt(Math.max(1e-6, squares - (sum * sum) / p.count));
+    for (let b = 0; b < N; b++) {
+      let c = 0, s = 0;
+      if (parts) { c = -1; const g = spread(sums[parts][0][b] / N, sums[parts + 1][0][b] / N); for (let q = 0; q < parts; q++) c = Math.max(c, sums[q][0][b] / N / (p.norms[q] * g)); }
+      if (p.sky) { const t = sums[parts + 3][0][b] / N; s = sums[parts + 2][0][b] / N / (p.skyNorm * Math.max(1, spread(t, t))); }
+      v[b] = (c + 0.8 * s) * (1 - 1.5 / Math.sqrt(p.count));
+    }
+    const best: { at: number; score: number }[] = [];
+    for (let t = 0; t < 3; t++) { let at = 0; for (let b = 1; b < N; b++) if (v[b] > v[at]) at = b; if (v[at] < -4) break; best.push({ at, score: v[at] }); for (let q = -9; q <= 9; q++) v[(at + q + N) % N] = -9; }
+    return best;
+  }
+  private shrink(size: number): Small {
+    const { photo, read } = this, k = size / Math.max(photo.w, photo.h), w = Math.round(photo.w * k), h = Math.round(photo.h * k), W = w * 2, H = h * 2;
+    const g = blur(gray(photo, W, H), W, H, 1), e = edges(slopes(g, W, H), W, H, 40, 120), lines = distances(e, W, H, 6), sky = resize(Float32Array.from(read.sky), read.w, read.h, w, h), skies = new Uint8Array(w * h);
+    let near: Float32Array[] | null = null, steps: Float32Array | null = null, count = 0;
+    for (let i = 0; i < skies.length; i++) { skies[i] = sky[i] > 0.5 ? 1 : 0; count += skies[i]; }
+    let from = sky;
+    if (read.near) { const q = resize(read.near, read.w, read.h, w, h); near = FINER.map((s) => q.map((v) => form(v * s))); from = resize(read.near, read.w, read.h, W, H).map((v) => Math.log(v + 0.01)); } else from = resize(sky, w, h, W, H);
+    const s = slopes(from, W, H).size, on = new Uint8Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (s[y * W + x] > (read.near ? 0.5 : 1.5)) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) on[(y + a) * W + x + b] = 1;
+    if (read.near) steps = distances(on, W, H, 16);
+    return { w, h, k, near, sky: skies, skies: count, steps, lines };
+  }
+  private lined(size: number): Fine {
+    const { photo } = this, k = size / Math.max(photo.w, photo.h), w = Math.round(photo.w * k), h = Math.round(photo.h * k), s = slopes(blur(gray(photo, w, h), w, h, 1), w, h), e = edges(s, w, h, 25, 70), ways = 8;
+    const loud = blur(s.size.map((v) => v * v), w, h, 12), on = Array.from({ length: ways }, () => new Uint8Array(w * h));
+    for (let i = 0; i < e.length; i++) if (e[i] && s.size[i] > 0.5 * (Math.sqrt(loud[i]) + 6)) {
+      const t = (((Math.atan2(s.y[i], s.x[i]) / Math.PI) % 1) + 1) % 1 * ways, a = Math.floor(t) % ways, b = (Math.round(t) + (Math.round(t) > t ? 0 : -1) + ways) % ways; on[a][i] = 1; on[b][i] = 1; if (t - Math.floor(t) > 0.6) on[(a + 1) % ways][i] = 1; if (t - Math.floor(t) < 0.4) on[(a + ways - 1) % ways][i] = 1;
+    }
+    return { w, h, k, far: on.map((o) => distances(o, w, h, 24)) };
+  }
+  private tile(v: View, fine: number, k: number, w: number, h: number, x: number, y: number): Tile { const r = rotation(v[3], v[4], v[5]), f = v[6] * k; return { x, y, w, h, matrix: matrix(v[0], v[1], v[2], r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye: [v[0], v[1], v[2]], back: [r[2], r[5], r[8]], f, fine }; }
+  private sheet(views: View[], fine: number, k: number, w: number, h: number): { px: Uint8Array; W: number; at: (i: number) => number } {
+    const across = Math.max(1, Math.min(views.length, Math.floor(this.draw.widest / w))), W = across * w, H = Math.ceil(views.length / across) * h;
+    const px = this.draw.tiles(views.map((v, i) => this.tile(v, fine, k, w, h, (i % across) * w, Math.floor(i / across) * h)), W, H, 14); this.drawn += views.length;
+    return { px, W, at: (i) => (Math.floor(i / across) * h * W + (i % across) * w) * 4 };
+  }
+  /** How alike photo and world are from each of these cameras: near and far, sky, and the steps in depth against the photo's edges. */
+  alike(views: View[], fine = 1.6): number[] {
+    const { w, h, k, near, sky, skies, steps, lines } = this.small, { px, W, at } = this.sheet(views, fine, k, w, h), n = w * h, form1 = new Float32Array(n), code = new Uint16Array(n), jump = (0.12 / Math.LN2 / SPAN) * 65535, last = Math.round((Math.log2(3e4) - LOW) / SPAN * 65535);
+    return views.map((_, i) => {
+      const o = at(i); let s1 = 0, s2 = 0, ns = 0, both = 0;
+      for (let y = 0; y < h; y++) for (let x = 0, a = o + (h - 1 - y) * W * 4, b = y * w; x < w; x++, a += 4, b++) {
+        const none = px[a + 3] === SKY, c = none ? last : Math.min(last, px[a] * 256 + px[a + 1]), v = none ? nothing : formed[c];
+        code[b] = c; form1[b] = v; s1 += v; s2 += v * v; if (none) { ns++; both += sky[b]; }
+      }
+      let c = near ? -1 : 0;
+      const g = Math.sqrt(Math.max(1e-9, s2 - (s1 * s1) / n));
+      if (near) for (const q of near) { let a = 0, a2 = 0, ab = 0; for (let b = 0; b < n; b++) { const v = q[b]; a += v; a2 += v * v; ab += v * form1[b]; } c = Math.max(c, (ab - (a * s1) / n) / (Math.sqrt(Math.max(1e-9, a2 - (a * a) / n)) * g)); }
+      const s = skies > 20 && skies < n - 20 && ns > 0 && ns < n ? (both - (ns * skies) / n) / Math.sqrt((ns - (ns * ns) / n) * (skies - (skies * skies) / n)) : 0;
+      let count = 0, d1 = 0, d2 = 0;
+      for (let y = 1; y < h; y++) for (let x = 1, b = y * w + 1; x < w; x++, b++) if (Math.abs(code[b] - code[b - w]) > jump || Math.abs(code[b] - code[b - 1]) > jump) { const q = y * 2 * w * 2 + x * 2; count++; d2 += lines[q]; if (steps) d1 += steps[q]; }
+      const e = count < 30 ? -1 : steps ? 1 - (d1 / count / 16 + d2 / count / 6) : 1 - d2 / count / 3;
+      return (near ? c + 0.8 * s : 1.5 * s) + 0.8 * e;
+    });
+  }
+  /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
+  along(views: View[], reach: number): number[] {
+    const { w, h, k, far } = this.fine, { px, W, at } = this.sheet(views, 0.8, k, w, h), jump = (0.03 / Math.LN2 / SPAN) * 65535, ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
+    return views.map((_, i) => {
+      const o = at(i), row = -W * 4, first = o + (h - 1) * W * 4; let sum = 0, all = 0;
+      const kind = (x: number, y: number) => px[first + y * row + x * 4 + 3], code = (x: number, y: number) => { const a = first + y * row + x * 4; return px[a] * 256 + px[a + 1]; }, way = (x: number, y: number) => px[first + y * row + x * 4 + 2];
+      const mark = (x: number, y: number, X: number, Y: number): number => { // how strongly there is a line between two pixels side by side
+        const a = kind(x, y), b = kind(X, Y);
+        if (a !== b && (a === SKY || b === SKY)) return 2;
+        if (a === SKY) return 0;
+        if (a === GROUND && b === GROUND) return 0;
+        if (Math.abs(code(x, y) - code(X, Y)) > jump) return 1;
+        if (a !== HOUSE || b !== HOUSE) return 0;
+        const p = way(x, y), q = way(X, Y), t = !p !== !q ? 90 : !p ? 0 : Math.abs(((((p - q) * 360) / 254 + 540) % 360) - 180);
+        return t > 45 ? 0.6 : 0;
+      };
+      for (let y = 3; y < h - 3; y += 1) for (let x = 3; x < w - 3; x += 1) {
+        const across = mark(x - 1, y, x, y), down = mark(x, y - 1, x, y), m = Math.max(across, down);
+        if (!m) continue;
+        // which way it runs: looked up among the marks a few pixels on
+        let gx = 0, gy = 0;
+        for (let t = -2; t <= 2; t++) { if (mark(x + t - 1, y - 2, x + t, y - 2)) gx -= t; if (mark(x + t - 1, y + 2, x + t, y + 2)) gx += t; if (mark(x - 2, y + t - 1, x - 2, y + t)) gy -= t; if (mark(x + 2, y + t - 1, x + 2, y + t)) gy += t; }
+        // steep lines are told by how x moves with y, flat ones by how y moves with x
+        const angle = across >= down && Math.abs(gx) <= 4 && !(down && Math.abs(gy) < Math.abs(gx)) ? Math.atan2(-gx / 4, 1) : Math.atan2(1, -gy / 4), t = ((angle / Math.PI) % 1 + 1) % 1;
+        const d = far[Math.min(ways - 1, Math.floor(t * ways))][y * w + x]; all += m; sum += m * fall[Math.min(255, Math.round(d * 10))];
+      }
+      return all < 150 ? 0 : sum / all;
+    });
+  }
+  /** How far a camera strays from what is known beforehand. */
+  private odd(v: View, from: View): number {
+    const [p, r, share] = tilt(this.up, v[6]), s = Math.min(share / 0.5, 1) * Math.min(this.up.count / 2000, 1), { x, z, error, bearing, bearingError = 25 } = this.guess;
+    let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2;
+    if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.04) ** 2; } else t += 0.02 * Math.max(0, Math.abs(Math.log(v[6] / (0.95 * Math.max(this.photo.w, this.photo.h)))) - 0.5) ** 2;
+    if (bearing != null) t += 0.03 * Math.max(0, Math.abs(((v[3] - bearing + 540) % 360) - 180) / bearingError - 1) ** 2;
+    t += 0.05 * Math.max(0, Math.hypot(v[0] - x, v[2] - z) / error - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
+    return t;
+  }
+  /** Several climbs side by side, drawn together: each keeps a cloud of cameras that moves and shapes itself toward the better ones (CMA-ES). */
+  *climb(from: View[], rounds: number, reach: number[], value: (v: View[]) => number[], weight = 1, size = 12): Generator<number, Found[]> {
+    const clouds = from.map((v, i) => new Cloud(6, 0.6, size, 7 + i));
+    const full = (u: Float64Array, o: View): View => { const x = o[0] + u[0] * reach[0], z = o[2] + u[1] * reach[0]; return [x, o[1], z, o[3] + u[2] * reach[1], o[4] + u[3] * reach[1], o[5] + u[4] * reach[2], o[6] * Math.exp(u[5] * reach[3])]; };
+    const best: Found[] = from.map((view) => ({ view, score: -Infinity }));
+    for (let r = 0; r < rounds; r++) {
+      const all: View[] = [], asked = clouds.map((c, i) => c.ask().map((u) => { const v = full(u, from[i]), y = this.nearest(v[0], v[2], from[i][1]); v[1] = Number.isNaN(y) ? v[1] : y; all.push(v); return u; }));
+      const got: number[] = [], most = Math.max(12, Math.floor((this.draw.widest / 512) ** 2 / 2) * 2); for (let i = 0; i < all.length; i += most) got.push(...value(all.slice(i, i + most)));
+      let k = 0;
+      asked.forEach((us, i) => { const cost = us.map(() => { const v = all[k], s = got[k++] * weight - this.odd(v, from[i]); if (s > best[i].score) best[i] = { view: v, score: s }; return -s; }); clouds[i].tell(us, cost); });
+      yield (r + 1) / rounds;
+    }
+    return best;
+  }
+  vfov(v: View): number { return vfov(this.photo.h, v[6]); }
+}
+
+/** Covariance matrix adaptation (Hansen 2016), for a handful of numbers. */
+class Cloud {
+  private mean: Float64Array; private C: Float64Array; private pc: Float64Array; private ps: Float64Array; private B: Float64Array; private D: Float64Array; private w: number[]; private mu: number; private eff: number; private t = 0;
+  constructor(readonly n: number, private sigma: number, private size: number, private seed: number) {
+    this.mean = new Float64Array(n); this.pc = new Float64Array(n); this.ps = new Float64Array(n); this.C = eye(n); this.B = eye(n); this.D = new Float64Array(n).fill(1); this.mu = size >> 1;
+    const w = Array.from({ length: this.mu }, (_, i) => Math.log((size + 1) / 2) - Math.log(i + 1)), s = w.reduce((a, b) => a + b, 0); this.w = w.map((v) => v / s); this.eff = 1 / this.w.reduce((a, b) => a + b * b, 0);
+  }
+  private random(): number { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return (this.seed + 0.5) / 4294967296; }
+  private normal(): number { return Math.sqrt(-2 * Math.log(this.random())) * Math.cos(2 * Math.PI * this.random()); }
+  ask(): Float64Array[] {
+    const { n, B, D } = this;
+    return Array.from({ length: this.size }, () => { const z = Array.from({ length: n }, (_, i) => this.normal() * D[i]), x = new Float64Array(n); for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += B[i * n + j] * z[j]; x[i] = this.mean[i] + this.sigma * s; } return x; });
+  }
+  tell(x: Float64Array[], cost: number[]): void {
+    const { n, B, D, C, pc, ps, w, mu, eff } = this, order = cost.map((_, i) => i).sort((a, b) => cost[a] - cost[b]), old = this.mean.slice(), y = new Float64Array(n);
+    this.t++;
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < mu; k++) s += w[k] * x[order[k]][i]; this.mean[i] = s; y[i] = (s - old[i]) / this.sigma; }
+    const cs = (eff + 2) / (n + eff + 5), ds = 1 + 2 * Math.max(0, Math.sqrt((eff - 1) / (n + 1)) - 1) + cs, cc = (4 + eff / n) / (n + 4 + (2 * eff) / n), c1 = 2 / ((n + 1.3) ** 2 + eff), cm = Math.min(1 - c1, (2 * (eff - 2 + 1 / eff)) / ((n + 2) ** 2 + eff)), chi = Math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n));
+    const z = new Float64Array(n); for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) s += B[i * n + j] * y[i]; z[j] = s / D[j]; }
+    let len = 0; for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += B[i * n + j] * z[j]; ps[i] = (1 - cs) * ps[i] + Math.sqrt(cs * (2 - cs) * eff) * s; len += ps[i] * ps[i]; }
+    len = Math.sqrt(len); const on = len / Math.sqrt(1 - (1 - cs) ** (2 * this.t)) / chi < 1.4 + 2 / (n + 1) ? 1 : 0;
+    for (let i = 0; i < n; i++) pc[i] = (1 - cc) * pc[i] + on * Math.sqrt(cc * (2 - cc) * eff) * y[i];
+    for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) { let r = 0; for (let k = 0; k < mu; k++) r += (w[k] * (x[order[k]][i] - old[i]) * (x[order[k]][j] - old[j])) / (this.sigma * this.sigma); const v = (1 - c1 - cm) * C[i * n + j] + c1 * (pc[i] * pc[j] + (1 - on) * cc * (2 - cc) * C[i * n + j]) + cm * r; C[i * n + j] = v; C[j * n + i] = v; }
+    this.sigma *= Math.exp(Math.min(1, (cs / ds) * (len / chi - 1)));
+    const e = own(C, n); this.B = e.vectors; for (let i = 0; i < n; i++) this.D[i] = Math.sqrt(Math.max(1e-14, e.values[i]));
+  }
+}
+const eye = (n: number) => { const a = new Float64Array(n * n); for (let i = 0; i < n; i++) a[i * n + i] = 1; return a; };
+/** Axes and lengths of a symmetric matrix, by Jacobi's turns. */
+function own(M: Float64Array, n: number): { values: Float64Array; vectors: Float64Array } {
+  const A = M.slice(), V = eye(n);
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let off = 0; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) off += A[i * n + j] ** 2;
+    if (off < 1e-22) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const a = A[p * n + q]; if (Math.abs(a) < 1e-300) continue;
+      const th = (A[q * n + q] - A[p * n + p]) / (2 * a), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const x = A[k * n + p], y = A[k * n + q]; A[k * n + p] = c * x - s * y; A[k * n + q] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = A[p * n + k], y = A[q * n + k]; A[p * n + k] = c * x - s * y; A[q * n + k] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = V[k * n + p], y = V[k * n + q]; V[k * n + p] = c * x - s * y; V[k * n + q] = s * x + c * y; }
+    }
+  }
+  return { values: Float64Array.from({ length: n }, (_, i) => A[i * n + i]), vectors: V };
+}
