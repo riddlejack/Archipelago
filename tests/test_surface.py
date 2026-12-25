@@ -209,3 +209,14 @@ def test_a_lawn_seen_in_june_is_white_under_snow():
     c = surface.colour(surface.Grid(n / 2, n), k, None, None, seen)
     assert (np.ptp(c[:, :36], axis=-1) < .09).all() and c[:, :36].min() > .6
     assert c[25, 50].mean() < .93 * c[45, 60].mean()
+
+
+def test_a_road_that_parts_round_an_island_has_half_its_lanes_on_either_side():
+    way = lambda *line, **more: Feature(shapely.LineString(line), {"subtype": "road", "class": "trunk", **more})
+    one = {"access_restrictions": [{"access_type": "denied", "when": {"heading": "backward"}}]}
+    before = way((0, 0), (80, 0))
+    left, right = way((80, 0), (95, -6), (110, 0), **one), way((110, 0), (95, 6), (80, 0), **one)
+    alone = way((200, 0), (260, 0), **one)
+    surface.fit_roads([before, left, right, alone], [], "GB")
+    whole = before.props["fits"]
+    assert left.props["fits"] == right.props["fits"] <= .6 * whole + .01 and alone.props["fits"] == surface.width_of(alone) > left.props["fits"]
