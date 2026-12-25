@@ -76,12 +76,12 @@ shadscale | Atriplex confertifolia | saltbush | #7b7d69 | .25-.7 | 1 | S.16 T.09
 sand sagebrush | Artemisia filifolia | rabbitbrush | #717a68 | .5-1.2 | 1 | A.07 S.05 T.03 | coplateau:.5 shortgrass:.8 chihuahua:.4 | e=600-2000
 Mormon tea | Ephedra viridis | broom | #70764f | .3-1.0 | 1 | S.04 R.03 T.03 A.01 | coplateau:.7 mojave:.7 arizona:.2 | slope=58
 narrowleaf yucca | Yucca angustissima | swords | #6b7258 | .2-.5 | .9 | S.010 A.012 T.008 G.004 | coplateau:.7 | e=900-2200
-claret cup cactus | Echinocereus triglochidiatus | barrel | #55684a | .15-.35 | 1.3 | R.03 S.025 T.012 | coplateau:.6 arizona:.6 mojave:.3 chihuahua:.4 | bloom=#cf2f22@4-6 e=700-2700 slope=62
+claret cup cactus | Echinocereus triglochidiatus | hedgehog | #6b7560 | .08-.25 | 1.3 | R.03 S.025 T.012 | coplateau:.6 arizona:.6 mojave:.3 chihuahua:.4 | bloom=#cf2f22@4-6 e=700-2700 slope=62
 plains prickly pear | Opuntia polyacantha | pricklypear | #69704f | .08-.22 | 1.4 | S.025 T.02 G.02 R.015 | coplateau shortgrass! sagebrush:.4 | bloom=#ddc032@5-7 e=300-2500
 prince's plume | Stanleya pinnata | goldenrod | #dfc23a/#75806a | .6-1.4 | 1 | S.03 T.05 | coplateau sagebrush:.4 mojave:.5 | m=5-7 size=.05
 desert primrose | Oenothera pallida | poppy | #dcdad2/#6d7a5c | .08-.18 | 1 | A.05 T.04 S.02 | coplateau mojave:.6 shortgrass:.3 | m=4-7 size=.06
 palmer penstemon | Penstemon palmeri | foxglove | #d8b4bf/#7a8672 | .6-1.4 | 1 | S.04 V.04 T.03 | coplateau:.8 mojave:.5 arizona:.4 | m=5-7 size=.03
-Eaton's firecracker | Penstemon eatonii | spike | #c8321f | .4-.9 | 1 | S.04 R.03 T.02 | coplateau:.6 mojave:.5 arizona:.5 sonoran:.3 | m=2-6 size=.018
+Eaton's firecracker | Penstemon eatonii | foxglove | #c8321f/#66743f | .4-.9 | 1 | S.04 R.03 T.02 | coplateau:.6 mojave:.5 arizona:.5 sonoran:.3 | m=2-6 size=.024
 creosote bush | Larrea tridentata | creosote | #4f5a2c | .8-2.2 | 1 | S.09 T.05 V.025 G.02 R.01 | mojave! sonoran! chihuahua! | bloom=#d6b42a@3-5 e=-90-1500
 Joshua tree | Yucca brevifolia | yucca | #5d6b4a | 2.0-7 | 1 | S.010 T.006 G.003 | mojave! | e=700-2000
 Mojave yucca | Yucca schidigera | yucca | #6a7550 | .9-2.6 | 1 | S.018 T.010 R.006 | mojave:.8 sonoran:.15 chaparral:.2 | e=100-1700
@@ -232,14 +232,14 @@ eastern yarrow | Achillea gracilis | umbel | #d8d8d0/#5d6c48 | .3-.6 | 1 | G.10 
 
 # ---- north: taiga, tundra
 bog Labrador tea | Rhododendron groenlandicum | heather | #4c5c34 | .3-.8 | .8 | F.45 S.5 G.04 | borealna! northwoods:.4 tundra:.1 | bloom=#dedede@6-7
-bog blueberry | Vaccinium uliginosum | dwarf | #55694a | .12-.4 | 1.1 | S.7 F.4 G.10 R.1 | borealna:.8 tundra:.7 fell! taiga:.5 iceland! siberia:.7 alpalp:.7 japalp:.6 altaialp:.4 scotalp:.3 aleutian:.5 | aut=#a83a20 bare
+bog blueberry | Vaccinium uliginosum | dwarf | #55694a | .12-.4 | 1.1 | S.7 F.4 G.04 R.1 | borealna:.8 tundra:.7 fell! taiga:.5 iceland! siberia:.7 alpalp:.7 japalp:.6 altaialp:.4 scotalp:.3 aleutian:.5 | aut=#a83a20 bare
 lingonberry | Vaccinium vitis-idaea | dwarf | #3f5a2a | .06-.18 | 1.3 | F1.1 S.7 R.2 G.05 | taiga! borealna fell:.7 siberia! alps:.4 alpalp:.4 tundra:.5 japalp:.5 altaialp:.5 heath:.12 scotalp:.4 korea:.05 | bloom=#ddc4c4@6-7
 bilberry | Vaccinium myrtillus | dwarf | #55752c | .15-.4 | 1.2 | F1.2 S.8 G.06 R.1 | taiga! alps! alpalp! heath! fell:.7 scotalp! europe:.6 celtic:.6 siberia:.3 caucasus:.3 caucalp:.4 england:.35 cantabria:.5 balkans:.4 | aut=#a8401e bare
 crowberry | Empetrum nigrum | heather | #3a4c26 | .08-.22 | 1.4 | S.8 F.4 G.14 R.2 | fell! iceland! tundra taiga:.5 borealna:.5 heath:.4 scotalp! aleutian! alpalp:.3 japalp! siberia:.3 altaialp:.3 | 
-dwarf birch | Betula nana | dwarf | #4c6230 | .3-.9 | .8 | S.6 G.10 F.12 | fell! tundra! iceland:.7 taiga:.35 | aut=#a8461c bare
+dwarf birch | Betula nana | dwarf | #4c6230 | .3-.9 | .8 | S.6 G.02 F.12 | fell! tundra! iceland:.7 taiga:.35 | aut=#a8461c bare
 resin birch | Betula glandulosa | dwarf | #4a6132 | .4-1.3 | .7 | S.5 G.08 F.12 | borealna! tundra:.5 | aut=#b0481c bare lon=-180..-20
 downy willow | Salix lapponum | shrub | #78846c | .5-1.4 | 1 | S.12 G.035 F.02 | fell! taiga:.3 scotalp:.1 | aut=#a89a50 bare
-woolly willow | Salix lanata | dwarf | #868f7a | .3-1 | .8 | S.22 G.05 V.03 | iceland! fell:.4 | aut=#b5a040 bare
+woolly willow | Salix lanata | dwarf | #868f7a | .3-1 | .8 | S.22 G.012 V.03 | iceland! fell:.4 | aut=#b5a040 bare
 tea-leaved willow | Salix phylicifolia | shrub | #5e7050 | .6-1.9 | 1 | S.09 G.02 V.012 F.02 | iceland fell:.6 taiga:.5 | aut=#c0a030 bare
 feltleaf willow | Salix alaxensis | wand | #7a8a68 | .4-1.8 | 1 | V.18 G.03 | borealna tundra:.5 aleutian:.5 | fed aut=#c4a434 lon=-180..-100
 diamond-leaf willow | Salix pulchra | dwarf | #52683a | .4-1.2 | .8 | S.30 G.10 | tundra! borealna:.3 aleutian | aut=#b88a2c bare
@@ -814,7 +814,7 @@ mulga scrub | Acacia aneura | shrub | #7c8162 | 1-3.4 | .8 | S.05 G.018 T.012 F.
 sandhill cane-grass | Zygochloa paradoxa | hummock | #8f9468 | .7-1.6 | 1 | A.09 | spinifex:.6 mulga! | lon=132..145
 silver cassia | Senna artemisioides | shrub | #80866a | .6-1.8 | .9 | S.08 G.02 T.02 R.02 | mulga! spinifex mallee:.6 chenopod:.3 mitchell:.1 | bloom=#deb528@1-5
 crimson turkey bush | Eremophila latrobei | shrub | #777f60 | .5-1.6 | .9 | S.09 T.02 G.02 R.02 | mulga! spinifex:.6 | bloom=#c04a5c@12-4
-honey grevillea | Grevillea eriostachya | broom | #7c8460 | .9-2.4 | .9 | A.03 S.03 | spinifex! | bloom=#d9b82a@1-6
+honey grevillea | Grevillea eriostachya | shrub | #7c8460 | .9-2.4 | .9 | A.03 S.03 | spinifex! | bloom=#d9b82a@1-6
 holly grevillea | Grevillea wickhamii | shrub | #788160 | .9-2.8 | .8 | S.03 R.02 G.004 | spinifex:.8 topend:.5 | bloom=#c84a34@11-4
 bladder saltbush | Atriplex vesicaria | saltbush | #8b9484 | .25-.7 | 1 | S.35 T.18 G.24 V.06 | chenopod! mulga:.3 mallee:.4 auwoodland:.05 | 
 pearl bluebush | Maireana sedifolia | saltbush | #929b8e | .4-1.1 | 1 | S.18 T.10 G.12 | chenopod! mallee:.5 mulga:.3 kwongan:.05 | 
@@ -980,7 +980,7 @@ colapiche | Neosparton aphyllum | broom | #7c8556 | .6-1.6 | .9 | S.06 T.02 A.02
 jarilla | Larrea divaricata | creosote | #57682f | .9-2.6 | 1 | S.12 T.04 R.02 G.02 V.02 | monte! | bloom=#dcb92c@4-6
 retamo | Bulnesia retama | broom | #78895a | 1-3 | .9 | S.03 T.01 V.01 | monte | bloom=#dcb630@4-6
 zampa saltbush | Atriplex lampa | saltbush | #86907c | .4-1.4 | 1 | S.09 T.05 G.02 | monte! patagonia:.4 | 
-Patagonian prickly tephrocactus | Maihueniopsis darwinii | barrel | #75805c | .08-.25 | 1.8 | S.03 T.03 V.03 G.012 | patagonia monte | bloom=#dfb736@5-7
+Patagonian prickly tephrocactus | Maihueniopsis darwinii | hedgehog | #75805c | .08-.25 | 1.8 | S.03 T.03 V.03 G.012 | patagonia monte | bloom=#dfb736@5-7
 neneo | Azorella prolifera | cushion | #6c7d45 | .3-.9 | 1.2 | S.20 G.10 T.05 R.05 | patagonia! andes:.6 | bloom=#ccc04a@5-7
 mata negra | Mulguraea tridens | shrub | #45502f | .4-1.3 | 1 | S.16 G.05 T.04 | patagonia! | bloom=#d8d2d8@5-6 lat=-53..-45
 quilembay | Chuquiraga avellanedae | cushion | #66754a | .3-.9 | 1.1 | S.12 G.04 T.05 | patagonia! monte:.2 | bloom=#dcae32@5-7 lat=-48..-40

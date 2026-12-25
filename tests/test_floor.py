@@ -284,3 +284,19 @@ def test_a_stony_beach_has_no_road_shoulder():
     chips[:], sand[28:] = True, False  # nor have they where somebody told of the beach
     assert not floor.ashore(chips, sand) and floor.ashore(chips, sand, np.kron(sand, np.ones((2, 2), bool)))
     assert not floor.ashore(chips, np.zeros((64, 64), bool)) and not floor.ashore(chips, None)
+
+
+def test_a_town_s_lawns_are_as_green_as_the_lawns_round_them():
+    g = Grid(256., 256)
+    k = np.full((512, 512), surface.PAVING, np.uint8)
+    k[100:200, 100:400] = k[300:400, 100:400] = surface.GRASS
+    c = np.full((512, 512, 3), (.12, .12, .12), np.float32)
+    c[100:200, 100:400], c[300:400, 100:400] = (.05, .07, .03), (.12, .10, .10)  # one lawn the picture has as it is, one it has mixed with the walls round it
+    w = lambda c: SimpleNamespace(grids=[g], data=dict(colours=[c], classes=[k], plants=dict(kind="temperate", straw=.1, low=np.full((256, 256), 254))))
+    plants.lawned(w(new := c.copy()))
+    assert np.allclose(new[150, 250], c[150, 250], atol=1e-4) and np.allclose(new[250, 250], c[250, 250])
+    assert new[350, 250, 1] > 1.2 * new[350, 250, 0] and new[350, 250, 1] > 1.8 * new[350, 250, 2]
+    bad = w(old := c.copy())
+    bad.data["plants"]["straw"] = .8  # in August in Madrid nothing is green
+    plants.lawned(bad)
+    assert np.allclose(old, c)
