@@ -1,0 +1,64 @@
+[
+ {
+  "name": "annecy",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   40.7
+  ],
+  "pictures": [
+   145.4,
+   168.4
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "bruges",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   24.9
+  ],
+  "pictures": [
+   117.5,
+   117.5
+  ],
+  "missing": 1,
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "view=2: this world has 1 views of its own"
+  ]
+ },
+ {
+  "name": "venice",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   29.9
+  ],
+  "pictures": [
+   90.7,
+   99.7
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "giethoorn",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   21
+  ],
+  "pictures": [
+   70.8,
+   79
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
