@@ -807,8 +807,8 @@ red and green kangaroo paw | Anigozanthos manglesii | lily | #a83a2a/#5e7a40 | .
 pink everlasting | Rhodanthe chlorocephala | everlasting | #d8a4ba | .15-.4 | 1 | G.9 T.9 S.4 A.2 | kwongan! mulga! mallee:.3 | m=1-4 size=.045 eye=#5a3a24
 blue leschenaultia | Leschenaultia biloba | clover | #3f7fd0 | .2-.5 | 1 | F.12 S.14 G.06 | kwongan! | m=2-5 size=.03
 cowslip orchid | Caladenia flava | lily | #dfc636 | .1-.25 | 1 | F.12 S.08 | kwongan | m=1-5 size=.04
-soft spinifex | Triodia pungens | hummock | #8f9660 | .25-.7 | 1.2 | S.30 A.22 T.24 G.24 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
-lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.30 A.25 T.24 G.24 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
+soft spinifex | Triodia pungens | hummock | #8f9660 | .25-.7 | 1.2 | S.42 A.32 T.34 G.34 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
+lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.42 A.36 T.34 G.34 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
 curly spinifex | Triodia bitextura | hummock | #7f8a55 | .3-.9 | 1 | R.16 S.14 G.03 | topend:.6 | slope=62
 mulga scrub | Acacia aneura | shrub | #7c8162 | 1-3.4 | .8 | S.05 G.018 T.012 F.08 | mulga! spinifex:.9 mitchell:.1 | bloom=#d9b83a@1-12
 sandhill cane-grass | Zygochloa paradoxa | hummock | #8f9468 | .7-1.6 | 1 | A.09 | spinifex:.6 mulga! | lon=132..145
