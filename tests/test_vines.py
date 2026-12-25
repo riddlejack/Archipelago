@@ -42,7 +42,7 @@ def test_they_stand_in_rows_on_the_level_ground_behind_each_wall():
 
 
 def test_none_in_winter_nor_where_nobody_grows_wine():
-    assert not len(vines.rows(hill(month=1))) and not len(vines.rows(hill("NO")))
+    assert vines.kind(hill(month=1))["form"] == "stock" and not len(vines.rows(hill("NO")))
 
 
 def test_a_cool_coast_has_none_unless_the_map_tells_of_a_vineyard():
@@ -76,7 +76,20 @@ def test_a_mapped_vineyard_stands_in_rows_without_any_wall():
     row = np.sort(A[:, 2])
     assert (np.diff(row) > 1.).sum() == 17
     w.when = datetime(2026, 1, 1)
-    assert not len(vines.rows(w))
+    assert len(vines.rows(w)) == len(A) and vines.kind(w)["form"] == "stock"  # they stand there all winter, bare
+
+
+def test_a_vineyard_and_its_own_fields_are_not_planted_twice():
+    from scipy.spatial import cKDTree
+    yard = lambda *b: SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(*b))
+    w = hill("FR", at=(44.89, -.16))
+    w.data["drywalls"], w.ground = [], [np.zeros_like(w.ground[0])]
+    w.data["mid"] = {"land_use": [yard(-60, -60, 60, 60)]}
+    once = len(vines.rows(w))
+    w.data["mid"] = {"land_use": [yard(-60, -60, 60, 60), yard(-60, -60, 0, 60), yard(0, -60, 60, 60)]}
+    A = vines.rows(w)
+    assert .85 * once < len(A) < 1.05 * once
+    assert np.percentile(cKDTree(A[:, 1:3]).query(A[:, 1:3], k=2)[0][:, 1], 1) > .8
 
 
 def test_the_garden_hands_them_on():
