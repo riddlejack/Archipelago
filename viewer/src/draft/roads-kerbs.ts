@@ -348,6 +348,18 @@ function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: num
   }
 }
 
+/** What the rain falls into: a grate in such a line of flat stones every ten to fifteen metres. */
+export function grates(p: number[], from: number, n: number, seed: number): number[] {
+  const out: number[] = [], long = p[(from + n - 1) * POINT + 6];
+  if (p[from * POINT + 4] > 0.45) return out; // (a walk beside it)
+  for (let s = 3 + seed * 6, i = 0; s < long - 2; s += 10 + ((seed * 7.3 + out.length * 0.618) % 1) * 5) {
+    while (i < n - 2 && p[(from + i + 1) * POINT + 6] < s) i++;
+    const o = (from + i) * POINT, t = (s - p[o + 6]) / (p[o + POINT + 6] - p[o + 6]), at = (k: number): number => p[o + k] + (p[o + POINT + k] - p[o + k]) * t, w = at(4) / 2;
+    out.push(+(at(0) + at(2) * w).toFixed(2), +(at(1) + at(3) * w).toFixed(2), +at(2).toFixed(3), +at(3).toFixed(3));
+  }
+  return out;
+}
+
 /** Between kerbs, a carriageway the map calls paved with stones. */
 /** `tarred`: how far a spot lies inside the tar of a street that crosses one's way there. A lane's setts end where they come to that. */
 export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number, cast = false): void {

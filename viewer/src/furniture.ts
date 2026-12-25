@@ -979,6 +979,13 @@ export class Furniture {
       this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: facing(-dz, dx) + (grate ? 0 : (hash(seed, 76) - 0.5) * 0.16), /* whoever cut round it cut along the street */ nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
       this.count.covers++;
     };
+    const d = this.doc.paving?.drains ?? [], h = (x: number, z: number): number => this.ground.height(x, z);
+    for (let i = 0; i < d.length; i += 4) {
+      const [x, z, ox, oz] = d.slice(i, i + 4), over = (h(x + ox * 0.4, z + oz * 0.4) - h(x - ox * 0.4, z - oz * 0.4)) / 0.8, on = (h(x - oz * 0.4, z + ox * 0.4) - h(x + oz * 0.4, z - ox * 0.4)) / 0.8;
+      if (this.built.solid(x, z) || Math.abs(over) > 0.2) continue;
+      this.covers.push({ x, y: h(x, z) + 0.022, z, yaw: facing(ox, oz), nx: -ox * over + oz * on, nz: -oz * over - ox * on, kind: Lid.sump, seed: hash(i, 77) });
+      this.count.covers++;
+    }
     // where mains cross there is a lid for each of them, and a small one over every valve
     for (const q of this.roads.nodes) {
       const near = q.arms.filter((a) => a.road.rank >= 1 && !a.road.deck), dense = this.built.density(q.x, q.z);
