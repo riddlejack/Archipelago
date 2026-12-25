@@ -16,6 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
+from .counts import counted
 from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
@@ -604,10 +605,10 @@ def things(w, raw) -> list[Thing]:
             q.props["company"] = len(host["saints"])
     out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
-    out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
+    out += [Thing("steps", shape, props | embank.before_a_church(w, shape)) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
     out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
-    out += [Thing("garden wall", shape, props) for shape, props in fences.things(w)]
+    out += [Thing("garden wall", shape, props | embank.before_a_church(w, shape)) for shape, props in fences.things(w)]
     out += [Thing("embankment", shape, props) for shape, props in embank.things(w)]
     out += [Thing("bridge", shape, props) for shape, props in spans.things(w)]
     eastern.fitted(w, out)
@@ -658,30 +659,6 @@ def _weathered(c: str, most: float = 1.2) -> str:
         return c
     y, k = .3 * r + .59 * g + .11 * b, (r - most * b) / (r - most * b + (most - 1) * (.3 * r + .59 * g + .11 * b))
     return "#" + "".join(f"{round(v + (y - v) * k):02x}" for v in (r, g, b))
-
-
-# What no map says and everybody counts who has seen the photograph: how many doors, a rose or a window, what the towers end in. (latitude, longitude, facts)
-#   middle   "rose", or "window" where a rose would be guessed, and `fill`, how much of its bay it takes; "roses" for one in every bay
-#   doors    arches side by side in every bay, open and bare; none: one carved portal each
-#   pierced  its spires are stone lace, whatever the map covers them with
-#   crowned  how high two towers go that the map leaves out over the front: a square storey of open columns, and a round one on it
-#   stone    its walls
-COUNTS = [
-    (47.2181, -1.5507, dict(middle="window", fill=.84, stone="#c9c4b8")),  # Nantes: white tuff of the Loire
-    (47.9017, 1.9103, dict(middle="roses", doors=(2, 1, 2), crowned=82.0, stone="#beb8aa")),  # Orleans
-    (50.8478, 4.3601, dict(middle="window", doors=(1, 2, 1))),  # Brussels
-    (49.2756, -0.7038, dict(middle="window")),  # Bayeux
-    (42.5994, -5.5667, dict(middle="rose")),  # Leon
-    (42.3407, -3.7043, dict(middle="rose")),  # Burgos
-    (49.0195, 12.0982, dict(pierced=True, stone="#a9a599")),  # Regensburg
-    (51.1660, 13.4710, dict(pierced=True)),  # Meissen
-    (48.2152, 16.3586, dict(pierced=True)),  # Vienna's Votive Church
-    (46.9472, 7.4511, dict(pierced=True)),  # Bern
-]
-
-
-def counted(lat: float, lon: float | None) -> dict:
-    return next((k for a, b, k in COUNTS if lon is not None and abs(lat - a) < .0012 and abs(lon - b) < .0018), {})
 
 
 OFFICES = re.compile(r"\b(city|town|county|shire|civic|municipal|council)\b.*\b(halls?|cent(er|re)|offices?|building)\b|librar|rathaus|stadhuis|gemeentehuis|mairie|h[oô]tel de ville|ayuntamiento|rådhus|r[aá]dhus", re.I)
@@ -783,6 +760,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "garden wall": fences.look(p, where, F),
          "steps": replace(F, walls=("#cfc6b4", "#c9bfac"), skin=fa.STUCCO, roof=("#d2c9b8", "#cbc1af")) if p.get("wide", 0) > 18 and where in ("italy", "iberia", "france", "greece", "levant", "latin") else  # before a great front, of its own pale stone
+         replace(F, walls=(p["stone"],), skin=fa.ASHLAR, trim=(p["stone"],), roof=(p["stone"],)) if p.get("stone") else
          replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
          replace(embank.stone(where, F), roof=("#a89f90", "#9d9587", "#b0a899") if where in ("italy", "france", "iberia", "levant") else ("#8f8c85", "#989590", "#858279")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
