@@ -28,6 +28,8 @@ from .masses import Mass, flat, gable, hip, shed
 from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
+BROAD = 640.0  # how far along a wall of bricks lies when its joints are as broad as they are (facade.ts)
+
 
 # ------------------------------------------------------------------------------------------------ reading an outline
 
@@ -220,7 +222,7 @@ def plan(j, look, rng) -> list[Mass]:
         r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
         if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
-        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 1.7}[look.dome]
+        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 2.3}[look.dome]
         rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75, "tiled": .62}[look.dome]
         base = ridge - (0.3 if look.dome != "low" else 0.15) * r
         if tower:
@@ -229,9 +231,11 @@ def plan(j, look, rng) -> list[Mass]:
         if look.dome == "onion" and poly.area > 260:
             e = min(0.32 * w, 0.3 * (n1 - n0))
             spot += [(cu + a * e, (v0 + v1) / 2 + b * e, r * 0.55) for a in (-1, 1) for b in (-1, 1)]
+        if look.dome == "tiled" and n1 - n0 > 1.7 * w:  # a monastery's church on the Greek mainland has two: one over the nave, and a smaller one over the hall before it
+            spot = [(cu - q * .2 * (n1 - n0), (v0 + v1) / 2, r), (cu + q * .27 * (n1 - n0), (v0 + v1) / 2, r * .8)]
         for cu, cv, rr in spot:
             k = rr / r
-            y = base - (0 if k == 1 else 0.6 * r)
+            y = base - (0 if k == 1 or look.dome == "tiled" else 0.6 * r)
             ring = shapely.Point(P(cu, cv)).buffer(rr, quad_segs=4)
             out.append(Mass(ring, y - r, y + hd * (k ** 0.5 if k < 1 else 1), [(0, 0, y + hd)], role="drum", cap={"cone": "cone", "onion": "onion"}.get(look.dome, "dome"), rise=rise * k))
     for m in out:
@@ -1518,8 +1522,8 @@ def cupola(j, M, A, m, look, front):
     if look.dome == "tiled" and m.cap == "dome":  # Greek: eight walls of brick with a tall window in each, a wavy hem of tiles, and a low tent of eight sides
         wall = o.ngon(c, r, 8, math.pi / 8)
         for i in range(8):
-            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS)
-        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS)
+            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS, u0=BROAD)
+        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS, slit=.42, u0=BROAD)
         rim = o.ngon(c, r * 1.16, 8, math.pi / 8)
         for i in range(8):
             a, b = rim[i], rim[(i + 1) % 8]
