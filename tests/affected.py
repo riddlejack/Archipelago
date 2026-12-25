@@ -32,7 +32,7 @@ def main(base: str) -> None:
     for t in picked(changed, {p.name: p.read_text() for p in sorted((ROOT / "tests").glob("test_*.py"))}):
         print("tests/" + t)
     for part in ("viewer", "site"):
-        if any(p.startswith(part + "/") for p in changed) or part == "viewer" and any(p in ("tests/shaders.mjs", "tests/make_world.py") for p in changed):
+        if any(p.startswith(part + "/") for p in changed) or part == "viewer" and any(p in ("tests/shaders.mjs", "tests/make_world.py", "tests/faults.mjs", "tests/faults-found.mjs", "tests/grave.mjs") for p in changed):
             print(part)
 
 
