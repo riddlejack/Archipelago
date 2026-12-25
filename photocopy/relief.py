@@ -283,7 +283,7 @@ def meet(w) -> None:
         w.ground[0] = combed(w.ground[0], w.grids[0].cell).astype(w.ground[0].dtype)
     was = w.ground[1]
     now = joined(was, w.grids[1], w.ground[0], w.grids[0], 40.0)
-    wet, level = (w.data.get("wet") or {}).get(1), next(iter((w.data.get("water_level") or [])[1:2]), None)
+    wet, level = ((k.get(1) if isinstance(k, dict) else k[1] if k is not None and len(k) > 1 else None) for k in map(w.data.get, ("wet", "water_level")))
     if wet is not None and level is not None:  # (no quay runs out into the water there)
         now = np.where(wet, np.minimum(now, np.maximum(was, level - .6)), now)
     w.ground[1] = now.astype(was.dtype)
