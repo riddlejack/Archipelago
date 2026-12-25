@@ -1602,8 +1602,10 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
+        if (room := _room(w, q)) < broad:
+            broad, rear = room, None
         deck, slim = None, small or len(far) > 1  # (a path's own ledge is as broad as the path, and no broader)
-        for back in (broad, 1.4, .9) if slim else (BACK[0],):  # (under a hillside a narrower one still finds level ground)
+        for back in (broad, 1.4, .9) if slim else (min(BACK[0], room),):  # (under a hillside a narrower one still finds level ground)
             if deck is None and (back <= broad or not slim):
                 deck = _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])), back)
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
@@ -1669,6 +1671,22 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
 
 
 HIGH = 1.8  # metres behind a wall's line where the ground has its full height for certain: nearer it is dug down to the wall's foot
+
+
+def _room(w, q: np.ndarray) -> float:
+    """How far back from a wall its flagstones may lie at most: a street that runs along the top keeps its gutter and its kerb. They lay out over
+    the yellow lines, beside Tower Bridge."""
+    if (tar := w.data.get("tar")) is None or tar.is_empty:
+        return math.inf
+    ln = shapely.LineString(q)
+    p = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.linspace(0, ln.length, max(4, int(ln.length)))))
+    t = np.gradient(p, axis=0)
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    tar = tar.intersection(shapely.box(*ln.buffer(5).bounds))
+    for back in np.arange(1.0, BACK[0] + 1.2, .3):
+        if shapely.contains_xy(tar, p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back).mean() > .1:
+            return max(float(back) - .5, HIGH)  # (nearer the ground is dug down, and there would be a ditch)
+    return math.inf
 
 
 def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.ndarray | None]:
@@ -1936,11 +1954,12 @@ def raise_wall(j, M, look, rng):
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     if j.tags.get("deck") is not None:
         P, along = j.tags["deck"]
+        back = BACK[len(BACK) - len(P):]
         for r in range(len(P) - 1):
             for i in range(len(along) - 1):
                 q = [P[r][i], P[r][i + 1], P[r + 1][i + 1], P[r + 1][i]]
                 v = run[0]
-                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], BACK[r + 1]), (v + along[i + 1], BACK[r + 1]), (v + along[i + 1], BACK[r]), (v + along[i], BACK[r])])
+                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], back[r + 1]), (v + along[i + 1], back[r + 1]), (v + along[i + 1], back[r]), (v + along[i], back[r])])
         return float(np.max(y1)) + rail, False, True
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad

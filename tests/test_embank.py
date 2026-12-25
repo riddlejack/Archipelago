@@ -1080,3 +1080,12 @@ def test_the_ground_does_not_come_up_through_the_flagstones_behind_a_wall():
             for b in np.linspace(0, 1, 5):
                 q = (Q[:, :-1] * (1 - b) + Q[:, 1:] * b).reshape(-1, 3)
                 assert (w.height(q[:, 0], q[:, 2]) - q[:, 1]).max() < 0
+
+
+def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
+    line = np.array([[0., 0.], [10., 0.], [20., 0.]])
+    room = lambda tar: max(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    one = lambda tar: min(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
+    street = shapely.box(-9, -9, 30, -2.4)
+    assert 1.7 <= one(street) < 2.4 and room(street) == np.inf  # it lies behind the one, and before the other
