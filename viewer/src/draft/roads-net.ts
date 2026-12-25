@@ -484,7 +484,7 @@ export interface Knot { x: number; z: number; arms: { q: Way; s: number; away: 1
 const SPOT = (x: number, z: number): string => `${Math.round(x * 4)},${Math.round(z * 4)}`;
 
 /** Pieces joined up into ways, the greater ones first. */
-export function waysOf(roads: Road[], look: RoadLook): Way[] {
+export function waysOf(roads: Road[], look: RoadLook, ph = false): Way[] {
   const key = (r: Road): string => `${r.name}|${r.cls}|${r.w}|${r.one}|${r.kerbed}|${r.country}|${r.up}|${[...r.said]}`, begins = new Map<string, Road[]>(), ends = new Set<string>();
   const first = (r: Road) => `${SPOT(r.p[0], r.p[1])}|${key(r)}`, last = (r: Road) => `${SPOT(r.p[r.p.length - 2], r.p[r.p.length - 1])}|${key(r)}`;
   for (const r of roads) { const k = first(r), l = begins.get(k); if (l) l.push(r); else begins.set(k, [r]); ends.add(last(r)); }
@@ -501,7 +501,8 @@ export function waysOf(roads: Road[], look: RoadLook): Way[] {
     const line = new Line(p), luck = luckOf(r.seed), town = r.kerbed || !r.country;
     out.push({
       line, x: r.x ?? [[-r.w / 2, r.w / 2, 'cars', r.one]], cls: r.cls, one: r.one, town, kerbed: r.kerbed, seed: +r.seed.toFixed(4), half: r.w / 2, name: r.name, roads: parts, stops: [], out: [0, 0], knots: [], deck: null,
-      concrete: town && luck(11) < look.concrete * (['motorway', 'trunk', 'primary'].includes(r.cls) ? 2 : 1), age: +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
+      // (the tables tell how much concrete lies in a country's roads at large; in its towns most of it has been given a coat of asphalt since)
+      concrete: town && luck(11) < look.concrete * (r.cls === 'motorway' ? 2 : ph ? 0.6 : 0.35), age: +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
     });
   }
   return out.sort((a, b) => rank(a.cls) - rank(b.cls) || b.half - a.half || b.line.length - a.line.length);
