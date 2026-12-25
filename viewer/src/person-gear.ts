@@ -196,7 +196,7 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
     return true;
   }
   // width, height, depth, squareness, and where its middle is
-  const [W, H, D, e, x, y, z] = kind === 'backpack' ? [0.145, 0.215, 0.072, 0.55, 0, 1.255, -0.205 - heavy * 0.02] : kind === 'hikepack' ? [0.155, 0.300, 0.100, 0.60, 0, 1.270, -0.235 - heavy * 0.02] : kind === 'tote' ? [0.055, 0.155, 0.165, 0.5, 0.232 + heavy * 0.05, 0.985, -0.085]
+  const [W, H, D, e, x, y, z] = kind === 'backpack' ? [0.148, 0.215, 0.070, 0.42, 0, 1.255, -0.205 - heavy * 0.02] : kind === 'hikepack' ? [0.155, 0.300, 0.100, 0.60, 0, 1.270, -0.235 - heavy * 0.02] : kind === 'tote' ? [0.055, 0.155, 0.165, 0.5, 0.232 + heavy * 0.05, 0.985, -0.085]
     : kind === 'crossbody' ? [0.045, 0.085, 0.115, 0.5, -0.232 - heavy * 0.05, 0.955, 0.035] : kind === 'handbag' ? [0.062, 0.105, 0.140, 0.45, 0, 0, 0] : [0.060, 0.170, 0.155, 0.28, 0, 0, 0];
   const paper = kind === 'shopping', v = paper ? [0.93, 0.93, 1, 0.96, 0.5, 0, -0.5, -0.95, -0.995, -1, -1][r] : pw(cos(w), 0.45), h = paper ? [0, 0.96, 0.985, 1, 1.01, 1.02, 1.01, 1, 0.97, 0.8, 0][r] : pw(sin(w), 0.35), top = kind === 'handbag' || kind === 'tote' ? 1 - 0.45 * smooth(-0.3, 1, v) : paper ? 1 - 0.12 * v : 1 - 0.12 * v;
   const sag = 1 + (paper ? 0 : 0.06) * noise(a * 1.5 + 9, v * 2, 9, 4) - 0.15 * (v > 0 ? v * v : 0) * (/pack/.test(kind) ? 1 : 0);
@@ -210,6 +210,11 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
     o.s = one(BONE.HAND_R);
   } else {
     o.p.x += x; o.p.y += y; o.p.z += z;
+    // a pack lies against the back all the way up, and is no barrel: fullest low down, thin at the top
+    if (/pack/.test(kind)) {
+      const back = -cos(Math.asin(clamp(o.p.x / 0.19, -1, 1))) * trunk('m', heavy, PI - Math.abs(Math.asin(clamp(o.p.x / 0.19, -1, 1))), o.p.y) - 0.016, out = pw(Math.max(0, -C), 0.42) * h;
+      o.p.z = back - (C > 0 ? 0 : out * 2 * D * (0.62 + 0.38 * smooth(0.95, -0.35, v)));
+    }
     o.s = /pack/.test(kind) ? one(BONE.CHEST) : { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: 0.5, wc: 0 };
   }
   return true;
