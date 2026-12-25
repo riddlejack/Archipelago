@@ -24,6 +24,7 @@ export class Rise {
   private last = 0;
   private slow = 0;
   private late = 0;
+  private stood = false;
   private held = false;
   private still = false;
   private ended = false;
@@ -44,6 +45,7 @@ export class Rise {
     if (this.ended || this.still) return;
     if (!this.sheet) { this.end(); return; }
     if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
+    if (p.houses && this.begun && !calm) this.sheet.grow = 0; // (late as they are, they rise all the same)
     this.sheet.add(p);
     if (!this.begun && this.lands.length) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 1500); } // (the houses come a moment after the ground)
     this.ask();
@@ -126,10 +128,12 @@ export class Rise {
     if (this.late > 5 && this.sheet.share > 0.3) { this.late = 0; this.sheet.share *= 0.6; this.fit(); }
     if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
     if (now - this.begun > 300) { this.up = Math.min(1, this.up + dt / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + dt / 3.2); }
+    if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); } // (the shadows stay from now on, so there is more to spare)
     const drifts = !this.held && !this.still && !calm && this.slow <= 6;
     if (this.up >= 1 && drifts) this.yaw += dt * 1.6;
     this.paint();
-    if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask(); else this.last = 0;
+    if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask();
+    else { this.last = 0; if (this.sheet.share < 1) { this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); this.paint(); } } // (at rest it is sharp)
   };
   private paint(): void {
     const w = innerWidth, h = innerHeight;
