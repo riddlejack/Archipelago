@@ -12,9 +12,9 @@ export class Frame {
   /** the picture; a press on it is as good as one on the button */
   readonly root: HTMLElement;
 
-  /** The example's own place is among the finished ones: it can be stepped into right away. */
-  offer(go: () => void): void {
-    this.whose.replaceChildren('Ansel Adams, 1942. ', el('button', { type: 'button', class: 'word', onclick: (e: Event) => { e.stopPropagation(); go(); } }, 'Step into this one'));
+  /** The example's own place is among the finished ones: it can be stepped into right away, or (`outside`) looked at from where the photo was taken. */
+  offer(go: () => void, outside = false): void {
+    this.whose.replaceChildren('Ansel Adams, 1942. ', el('button', { type: 'button', class: 'word', onclick: (e: Event) => { e.stopPropagation(); go(); } }, outside ? 'See this one in 3D' : 'Step into this one'));
   }
   constructor(pick: () => void) {
     this.root = el('div', { class: 'frame', onclick: pick }, this.under, this.sheet, this.whose);

@@ -173,7 +173,7 @@ void places.ready.then(() => {
   tabs.hang(hanging(places));
   // the print on the front page has its own place among the finished ones, exactly as its camera saw it
   const old = places.worlds.find((w) => w.shot);
-  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, whose: 'Ansel Adams, 1942' }));
+  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, outside: old.shot!.outside, whose: 'Ansel Adams, 1942' }), old.shot!.outside);
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.finished) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
@@ -343,6 +343,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    own: photo.outside ? () => pick.click() : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });

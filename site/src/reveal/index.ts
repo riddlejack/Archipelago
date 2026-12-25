@@ -41,6 +41,8 @@ export interface Ask {
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
   elsewhere?: () => void;
+  /** the place is only looked at from here, not walked in: the button asks for a photo of the visitor's own instead */
+  own?: () => void;
 }
 export interface Meeting {
   app: App;
@@ -305,9 +307,9 @@ export class Reveal {
     } else if (d === 'slide') {
       this.words();
       if (!this.ask.shot.pose) this.more.append(word('Line it up again', () => this.does('line')));
-      this.go.textContent = 'Step in';
-      this.go.onclick = () => void this.enter();
-      this.go.disabled = !this.app;
+      this.go.textContent = this.ask.own ? 'Put in your own photo' : 'Step in';
+      this.go.onclick = this.ask.own ?? (() => void this.enter());
+      this.go.disabled = !this.app && !this.ask.own;
     }
     this.lay();
     this.draw();
@@ -319,7 +321,7 @@ export class Reveal {
     if (this.doing !== 'slide') return;
     this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? (this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
