@@ -22,7 +22,10 @@ export class Slabs {
   /** where the level bars of railings lie */
   private readonly rails = new Map<number, number[]>();
 
-  constructor(parts: { geometry: THREE.BufferGeometry }[], private readonly bars: number[] = []) {
+  private readonly bars: number[];
+
+  constructor(parts: { geometry: THREE.BufferGeometry }[], bars: number[] = []) {
+    this.bars = bars;
     for (let k = 0; k < bars.length; k += 6) {
       const [ax, , az, bx, , bz] = bars.slice(k, k + 6);
       for (let i = Math.floor((Math.min(ax, bx) - SHOULDER) / CELL); i <= Math.floor((Math.max(ax, bx) + SHOULDER) / CELL); i++) for (let j = Math.floor((Math.min(az, bz) - SHOULDER) / CELL); j <= Math.floor((Math.max(az, bz) + SHOULDER) / CELL); j++) {
