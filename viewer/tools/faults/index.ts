@@ -539,6 +539,8 @@ class Checks {
       const y = h[j * n + i];
       let low = 1e9, high = -1e9;
       for (const [u, v] of [[k, 0], [-k, 0], [0, k], [0, -k], [k, k], [-k, -k], [k, -k], [-k, k]]) { const q = h[(j + v) * n + i + u]; low = Math.min(low, q); high = Math.max(high, q); }
+      // (and all the way round: a brook three steps wide between its walls slips between eight looks)
+      if (y > high + 2.2 || y < low - 2.2) for (let e = -k; e <= k; e++) for (const [u, v] of [[e, k], [e, -k], [k, e], [-k, e]]) { const q = h[(j + v) * n + i + u]; low = Math.min(low, q); high = Math.max(high, q); }
       const off = y > high ? y - high : y < low ? y - low : 0;
       if (Math.abs(off) > 2.2) { const q = `${Math.round(x / 6)},${Math.round(z / 6)}`; if (!sinks.has(q)) { sinks.add(q); this.add(off > 0 ? 'spike in the land' : 'pit in the land', x, y, z, Math.abs(off), `the ground stands ${r2(off)} m from all that is two metres round it`); } }
     }
