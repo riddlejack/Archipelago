@@ -1,6 +1,7 @@
 // Animals. The builder names the kinds that live here (photocopy/life.py); this finds each a place to be and hands the
 // graphics card one row of sixteen numbers apiece. Where they walk, graze, fly and bank after that is worked out in the
 // vertex shader from those numbers and a clock (life-skin.ts), so a frame costs the processor next to nothing.
+import { breath } from './breath';
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import type { WorldDoc } from './load';
@@ -278,7 +279,7 @@ export class Life {
   private readonly began = performance.now();
   private last = { t: -1e9, x: 1e9, y: 0, z: 0, fov: 0 };
 
-  static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water, sky: Sky): Life {
+  static async load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water, sky: Sky): Promise<Life> {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
     const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
@@ -286,6 +287,7 @@ export class Life {
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
     // the tallest first: it takes the near ground, where grass would hide a small one
     for (const s of [...d.species].sort((a, b) => (b.plan === 'beast' ? b.size : 0) - (a.plan === 'beast' ? a.size : 0))) {
+      await breath();
       if (s.plan === 'beast') {
         const row = bodies.beast.length, got = L.graze(site, s, row, r, list.beast, tall.beast);
         if (!got) continue;
@@ -311,6 +313,7 @@ export class Life {
     for (const plan of ['beast', 'bird'] as const) {
       const n = Math.min(list[plan].length / NUM, MOST[plan][1]);
       if (!n) continue;
+      await breath();
       const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
       const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });

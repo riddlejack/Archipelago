@@ -13,6 +13,8 @@ const D = Math.PI / 180;
 const EYE = 1.65;
 /** how deep one wades, metres */
 const WADE = 1;
+/** and how deep the water may get for whoever walks on from dry ground: over the shoes, metres */
+const PADDLE = 0.25;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const soft = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -86,6 +88,7 @@ export class Rig {
   private hopTo = -Infinity;
   private walkTo: THREE.Vector3 | null = null;
   /** Where a view or a photo put one that the map of heights has lower, as on the lip of a cliff: one stands there until one walks off. */
+  private stood: THREE.Vector3 | null = null;
   private perch: THREE.Vector3 | null = null;
   /** How high the ground is under feet that were at `by`; whoever knows of bridges says so here. */
   floor: (x: number, z: number, by: number) => number = (x, z) => this.land.height(x, z);
@@ -96,10 +99,16 @@ export class Rig {
   taken: (x: number, z: number, y: number) => boolean = () => false;
   /** How many metres farther one would go rather than stand here, with a post or a wall in one's face. */
   tight: (x: number, z: number) => number = () => 0;
+  /** How many metres farther one would go rather than come down here: nothing on a path, a little on a road or a lawn, as good as anything rather than in a wood or among bushes. */
+  rough: (x: number, z: number) => number = () => 0;
+  /** The ground one sees from above here, where one street lies over another the upper one. */
+  top: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
   /** How high the house or the tower is that stands here. One flies over it, not into it. */
   over: (x: number, z: number) => number = () => -Infinity;
   /** What stands in the way here is a hedge or a low wall, which one goes round, and no house. */
   low: (x: number, z: number) => boolean = () => false;
+  /** Ground that nobody laid for feet: steep, it is climbed down by nobody. */
+  wild: (x: number, z: number) => boolean = () => false;
   /** The finished part of the place, a square: feet come down only in it. */
   yard: { cx: number; cz: number; half: number } | null = null;
   /** the way round a hedge, while one is taking it; and how long one has stood before it */
@@ -265,10 +274,16 @@ export class Rig {
   }
 
   /** Out of the air to a spot on the ground, by itself the one ahead; or the nearest one to it that is dry and not inside a house. */
-  comeDown(at: THREE.Vector3 = this.ahead()): void {
+  comeDown(asked?: THREE.Vector3): void {
+    // (who only rose a little to see more goes back to where they stood: the ground ahead of a canyon's rim is at the foot of its wall)
+    const was = this.stood;
+    if (!asked && was && Math.hypot(was.x - this.pos.x, was.z - this.pos.z) < 60 && Math.abs(was.y - this.pos.y) < 40) return this.settle(new THREE.Vector3(was.x, was.y - EYE, was.z));
+    let at = asked ?? this.ahead();
     const q = this.yard;
     if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
-    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
+    at.y = this.top(at.x, at.z, at.y);
+    // (nobody pointed at a spot: then a path or a street close by, rather than the bushes beside it)
+    const y = this.floor(at.x, at.z, at.y), no = (!asked && this.rough(at.x, at.z) > 1) || this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
     const to = no ? this.ashore(at.x, at.z, at.y) : new THREE.Vector3(at.x, y, at.z);
     if (to) return this.settle(to);
     // nothing but water, or walls: low over it, and still flying
@@ -294,7 +309,7 @@ export class Rig {
     for (let r = from; r <= to && r < least; r += step) for (let i = 0, n = Math.max(1, Math.round((r * 4.5) / step)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by);
       let cost = r + 1.5 * Math.abs(y - by);
-      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.tight(u, v)) >= least) continue;
+      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.rough(u, v)) >= least || (cost += this.tight(u, v)) >= least) continue;
       const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
       if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5 || this.taken(u, v, y)) continue;
       least = cost;
@@ -567,10 +582,10 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, dry = this.depth(this.pos.x, this.pos.z, here) <= WADE;
+      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, deep = this.depth(this.pos.x, this.pos.z, this.perch ? -1e5 : here) > PADDLE ? WADE : PADDLE; // (who stands in it already, for a picture, may wade out)
       // a survey has the wall of a quay as a slope that one could walk down, also aslant, through the rail and under the paving: steep and close to water it is an edge
       const quay = (u: number, w: number, g: number): boolean => this.depth(u, w, -1e5) > 0 && Math.hypot(...[[0.5, 0], [0, 0.5]].map(([i, j]) => Math.max(0, g - this.foot(u + i, w + j, by), g - this.foot(u - i, w - j, by)) * 2)) > 0.85;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > 1.6 || (here - g > d * 0.15 && quay(u, w, g)) || (dry && this.depth(u, w, g) > WADE); });
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > (d > 0.5 && this.wild(u, w) ? 0.8 : 1.2) || (here - g > d * 0.15 && quay(u, w, g)) || this.depth(u, w, g) > deep; });
       // nobody walks off a cliff, a quay or a bridge, or in over their waist, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
@@ -592,11 +607,12 @@ export class Rig {
         if (along) v.set(along[0], 0, along[1]); else v.set(0, 0, 0);
       }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
-      if (here - next > 1.6 || (dry && this.depth(u, w, next) > WADE)) v.set(0, 0, 0);
+      if (here - next > 1.2 || this.depth(u, w, next) > deep) v.set(0, 0, 0);
       this.pos.x += v.x * dt;
       this.pos.z += v.z * dt;
       const g = this.foot(this.pos.x, this.pos.z, by) + EYE;
       this.pos.y += (g - this.pos.y) * (1 - Math.exp(-dt * (this.pos.y < g ? 20 : 5)));
+      (this.stood ??= new THREE.Vector3()).copy(this.pos);
     } else {
       this.pitch = clamp(this.pitch + dp, -88, 85);
       this.soar(dt, fwd, side, rise, fast);

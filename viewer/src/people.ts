@@ -297,7 +297,7 @@ export class People {
     for (let n = 0; n < MOST && this.rows[this.last % MOST]?.stays; n++) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
-    if (gone) { this.known.delete(gone.key); if (this.seeds.get(gone.seed) === gone) this.seeds.delete(gone.seed); }
+    if (gone) { this.robbed = true; this.known.delete(gone.key); if (this.seeds.get(gone.seed) === gone) this.seeds.delete(gone.seed); }
     this.known.set(key, (k = { who, seed: p.seed, ask, row, ...this.manner(who, ask), key, asked: asked(p), wet, opens: at }));
     this.seeds.set(p.seed, k);
     this.enter(k);
@@ -417,7 +417,7 @@ export class People {
       const t = ((time / IDLE_SECONDS + ((p.seed * 0.618) % 1) + 1) % 1) * IDLE_FRAMES, i0 = Math.floor(t) % IDLE_FRAMES, stand = T.idleRow(small, k.idle);
       at[0] = at[3] = stand + i0; at[1] = stand + ((i0 + 1) % IDLE_FRAMES); at[2] = t - Math.floor(t); at[4] = 0;
       if (move > 0) {
-        const pace = (p.pace ?? p.speed) / s, w = k.walk >= 0 ? k.walk : pace < 1.12 ? 1 : pace < 1.55 ? 2 : 3, c = p.phase / (cycleOf(w) * s), u = (c - Math.floor(c)) * FRAMES, j = Math.floor(u) % FRAMES, row = T.walkRow(small, w, k.arm);
+        const pace = (p.pace ?? p.speed) / s, w = k.walk >= 0 ? k.walk : pace < 1.12 ? 1 : pace < 1.55 ? 2 : 3, c = p.turn ?? p.phase / (cycleOf(w) * s), u = (c - Math.floor(c)) * FRAMES, j = Math.floor(u) % FRAMES, row = T.walkRow(small, w, k.arm);
         at[0] = row + j; at[1] = row + ((j + 1) % FRAMES); at[2] = u - Math.floor(u); at[4] = 1 - move;
       }
     }
@@ -534,20 +534,25 @@ export class People {
   private readonly close: number[] = [];
   /** They look about them, though nothing else of them stirs. */
   look(time: number): void { this.clock.value = time; }
-  /** `time`: how far they are with what they do; `now`: with looking about, which goes on when all else is at a stand. */
-  update(camera: THREE.PerspectiveCamera, time: number, now = time): void {
+  /** what was drawn of those who stand, when they and the eye were last seen to: how many there were, rows of each level, those near by, and how near one had to be for the best shapes */
+  private stood: { stand: number; rows: number[]; later: PersonAt[]; best: number; last: number } | null = null;
+  /** somebody had to give up their row of clothes since then */
+  private robbed = false;
+  /** `time`: how far they are with what they do; `now`: with looking about, which goes on when all else is at a stand. `stand`: so many at the head of the list are at a stand;
+   *  `only`: neither they nor the eye have moved since the last time, so that only the others need writing. */
+  update(camera: THREE.PerspectiveCamera, time: number, now = time, stand = 0, only = false): void {
     this.clock.value = now;
+    const held = only && !this.robbed && !this.rain.value && this.stood?.stand === stand ? this.stood : null;
     this.laid = null;
     this.changing(3);
     this.shapes.more();
     const e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360);
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    const [near, mid, far] = this.levels, next = this.second, { afar } = this, later: PersonAt[] = [];
-    near.n = next.n = mid.n = afar.n = far.n = 0;
-    for (const r of this.robes) r.n = 0;
-    this.clear.begin();
-    for (const s of this.shades) s.n = 0;
+    const [near, mid, far] = this.levels, next = this.second, { afar } = this, later: PersonAt[] = held ? held.later.slice() : [];
+    const every = [...this.levels, next, afar, ...this.robes, ...this.shades], first = held?.rows ?? every.map(() => 0);
+    every.forEach((L, i) => { L.n = first[i]; });
+    if (!held) { this.robbed = false; this.stood = null; this.clear.begin(); }
     // how much broader they are for the sun than for the eye: half a pixel of the map, and from 12 m on what makes up for a shadow lying so flat to the eye
     // that a leg's is a quarter of a pixel high and the body's stands apart from the shoes
     const day = (this.sky?.sunDir.value.y ?? 0) > 0, stout = this.shades.map((_, i) => !day ? 0 : Math.min(0.1, smooth(0.03, 0.06, this.maps?.texels[i % 3] ?? 0) * 0.6 * (this.maps?.texels[i % 3] ?? 0)));
@@ -562,10 +567,13 @@ export class People {
     const rank = (p: PersonAt, d: number): number => { const to = (Math.sin(p.yaw) * (e.x - p.x) + Math.cos(p.yaw) * (e.z - p.z)) / (d || 1); return d < 2.5 ? d : d * (to > 0.15 ? 0.6 : p.thick && !p.act?.startsWith('sit') ? 0.65 : 1.1); };
     const close = this.close;
     close.length = 0;
-    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(rank(p, d)); }
+    if (!held) for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(rank(p, d)); }
     close.sort((a, b) => a - b);
-    const whole = Math.min(CAP[0], close.findIndex((d) => d > LIGHT * zoom) >>> 0), best = Math.min(close[CAP[0]] ?? Infinity, LIGHT * zoom), last = close[whole + SECOND] ?? Infinity, land = Horizon.now;
-    for (const p of this.list) {
+    const whole = Math.min(CAP[0], close.findIndex((d) => d > LIGHT * zoom) >>> 0), best = held?.best ?? Math.min(close[CAP[0]] ?? Infinity, LIGHT * zoom), last = held?.last ?? close[whole + SECOND] ?? Infinity, land = Horizon.now, { list } = this;
+    for (let at = held ? stand : 0; at <= list.length; at++) {
+      if (at === stand && stand && !held) this.stood = { stand, rows: every.map((L) => L.n), later: later.slice(), best, last };
+      const p = list[at];
+      if (!p) break;
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
@@ -580,7 +588,7 @@ export class People {
         if (level >= 0 || d < SHADOW) { later.push(p); shade(p, true); }
       }
     }
-    this.clear.end();
+    if (!held) this.clear.end();
     // after the middle ones, for the dark under their shoes: the near, then those just out of view
     mid.cast = mid.n;
     const seenOnes = later.length;
@@ -591,7 +599,8 @@ export class People {
     for (const { geo, of, lean } of this.contacts) {
       const n = (geo.instanceCount = of.cast), to = lean.array as Float32Array, at = of.a;
       if (!n) continue;
-      for (let i = 0; i < n; i++) {
+      const from = first[every.indexOf(of)];
+      for (let i = from; i < n; i++) {
         const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], R = 0.4;
         let u = 0, v = 0;
         // far off it is too small to be seen lying askew; and who is up on something stands level
@@ -599,16 +608,24 @@ export class People {
         const lawn = turf ? turf(x, z) : 0;
         to[i * 3] = u; to[i * 3 + 1] = v; to[i * 3 + 2] = lawn && ground && Math.abs(ground(x, z) - y) < 0.1 ? lawn : 0;
       }
-      lean.clearUpdateRanges(); lean.addUpdateRange(0, n * 3); lean.needsUpdate = true;
+      renew(lean, from, n);
     }
     for (const s of this.shades) s.cast = s.n;
-    for (const L of [...this.levels, this.second, afar, ...this.robes, ...this.shades]) {
+    every.forEach((L, i) => {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
       L.mesh.visible = n > 0;
-      if (n) for (const q of L.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; }
-    }
+      for (const q of L.at) renew(q, first[i], n);
+    });
   }
+}
+
+/** Rows `from` to `to` have been written and go to the card. What was to go there before and has not gone yet still does. */
+function renew(q: THREE.BufferAttribute, from: number, to: number): void {
+  if (to <= from) return;
+  if (!from || q.updateRanges.length > 40) { q.clearUpdateRanges(); from = 0; }
+  q.addUpdateRange(from * q.itemSize, (to - from) * q.itemSize);
+  q.needsUpdate = true;
 }
 
 /** Metres a second someone walks at, from their seed: old people slower. */

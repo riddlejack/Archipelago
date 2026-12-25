@@ -2,7 +2,7 @@
 // on the tar. Where two of them meet at an angle the corner is rounded for cars to turn, by the very circle that touches both.
 import { Files, type Knot, type Way } from './roads-net';
 
-interface Piece { q: number; ax: number; az: number; ux: number; uz: number; l: number; /** whether the way ends here, at its start and at its end, and how far it is drawn out there */ a: number; b: number; s: number; /** the way the piece before runs, and the next */ px: number; pz: number; nx: number; nz: number }
+interface Piece { q: number; ax: number; az: number; ux: number; uz: number; l: number; /** whether the way ends here, at its start and at its end, and how far it is drawn out there */ a: number; b: number; s: number; /** the way the piece before runs, and the next */ px: number; pz: number; nx: number; nz: number; /** its middle, and how far from there it can matter at the least */ mx: number; mz: number; far: number }
 
 const REACH = 13;
 /** the radius of a street corner */
@@ -26,7 +26,8 @@ export class Field {
       const { x, z, s, n } = w.line, r = w.half + REACH;
       for (let i = 0; i + 1 < n; i++) {
         const l = s[i + 1] - s[i], ux = (x[i + 1] - x[i]) / l, uz = (z[i + 1] - z[i]) / l, c = Math.max(1, Math.ceil(l / 24));
-        const p: Piece = { q, ax: x[i], az: z[i], ux, uz, l, a: i ? -1 : drawn ? w.out[0] : 0, b: i + 2 < n ? -1 : drawn ? w.out[1] : 0, s: s[i], px: i ? x[i] - x[i - 1] : 0, pz: i ? z[i] - z[i - 1] : 0, nx: i + 2 < n ? x[i + 2] - x[i + 1] : 0, nz: i + 2 < n ? z[i + 2] - z[i + 1] : 0 };
+        const p: Piece = { q, ax: x[i], az: z[i], ux, uz, l, a: i ? -1 : drawn ? w.out[0] : 0, b: i + 2 < n ? -1 : drawn ? w.out[1] : 0, s: s[i], px: i ? x[i] - x[i - 1] : 0, pz: i ? z[i] - z[i - 1] : 0, nx: i + 2 < n ? x[i + 2] - x[i + 1] : 0, nz: i + 2 < n ? z[i + 2] - z[i + 1] : 0, mx: x[i] + (ux * l) / 2, mz: z[i] + (uz * l) / 2, far: 0 };
+        p.far = l / 2 + Math.max(0, p.a) + Math.max(0, p.b) + 1.4143 * w.half + 0.01;
         const seen = new Set<string>();
         for (let k = 0; k < c; k++) { // a long slanting piece is not filed under all of its box
           const x0 = p.ax + (ux * l * k) / c, z0 = p.az + (uz * l * k) / c, x1 = p.ax + (ux * l * (k + 1)) / c, z1 = p.az + (uz * l * (k + 1)) / c;
@@ -56,6 +57,9 @@ export class Field {
     for (let h = 0; h < list.length; h++) {
       const p = list[h];
       if (p.q >= but) continue;
+      // (whatever its edge is measured by, it is no nearer than this: neither the nearest nor one of two that make a corner)
+      const mx = x - p.mx, mz = z - p.mz, far = p.far + 1.4143 * (best > TURN ? best : TURN);
+      if (mx * mx + mz * mz > far * far) continue;
       const ox = x - p.ax, oz = z - p.az, s = ox * p.ux + oz * p.uz, half = ways[p.q].half;
       let v: number, ex = 0, ez = 0, flank = 1;
       const past = s < 0 ? -s : s - p.l, end = s < 0 ? p.a : p.b;

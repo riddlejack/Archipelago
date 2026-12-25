@@ -135,6 +135,7 @@ export class Atlas {
 
   fly(lat: number, lon: number, R: number, seconds?: number): Promise<void> {
     this.flight?.done();
+    this.spin = 0;
     const a = vec(this.lat, this.lon), b = vec(lat, lon), ang = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
     const lo = this.lon + ((((lon - this.lon + 540) % 360) + 360) % 360) - 180, z0 = Math.log(this.R), z1 = Math.log(R);
     // rise until both ends are in view, then come down

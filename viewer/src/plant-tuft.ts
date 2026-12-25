@@ -130,6 +130,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
       high.assign(mix(high, high.min(mix(float(0.24), float(0.52), smoothstep(4, 9, far)).mul(r.x.mul(0.5).add(0.75))), within.mul(smoothstep(16, 11, far)).mul(smoothstep(0.42, 0.62, A.x))));
     }
     const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
+    // (over level ground such rows run together. On a slope that faces whoever looks one sees down between them, and it was corduroy: there each is a tuft, and stands as it likes)
+    const square = ring.size > 16 ? smoothstep(0.10, 0.30, dot(to, up).div(dist)).toVar() : float(0);
+    wide.mulAssign(square.mul(-0.68).add(1));
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
@@ -149,7 +152,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
 
     // which way it stands, how it leans, and the wind
     const turn = r.y.mul(6.2832).add(card.mul(1.5708)), any = vec2(cos(turn), sin(turn)), sEye = normalize(vec2(to.z, to.x.negate()));
-    const flip = select(dot(any, sEye).lessThan(0), float(-1), float(1)), side2 = normalize(mix(any.mul(flip), sEye, ring.face)).toVar(), out2 = vec2(side2.y.negate(), side2.x).toVar(); // toward whoever looks
+    const flip = select(dot(any, sEye).lessThan(0), float(-1), float(1)), side2 = normalize(mix(any.mul(flip), sEye, oneMinus(square.mul(0.7)).mul(ring.face))).toVar(), out2 = vec2(side2.y.negate(), side2.x).toVar(); // toward whoever looks
     const gust = S.gust(root2).toVar(), blow = length(sky.wind).add(0.01), push = clamp(blow.div(11), 0.03, 1);
     const flutter = sin(time.mul(r.z.mul(3).add(3.5)).add(r.x.mul(6.28)).add(root2.x)).mul(0.03).mul(push.add(0.25));
     // looked down on, a picture lies back, or it would be seen edge on

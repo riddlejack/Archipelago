@@ -45,6 +45,7 @@ class Look:
     lantern: bool = True
     ribs: bool = False
     sheet: bool = False  # caps and domes in metal of the accent colour
+    tiled: bool = False  # but its towers' caps in the tiles of its roof
     buttress: bool = False
     lace: bool = False  # its great tower ends in a spire of stone, pierced like lace
     pins: bool = False
@@ -356,6 +357,11 @@ def know(w, raw) -> dict[int, dict]:
         for i, q in out.items():
             if q["what"] == "church" and len(stand.query(raw[i][1], predicate="dwithin", distance=30)):
                 q["belled"] = True
+    if cc == "IT":  # a church every hundred metres, and no two alike: only the greatest of a quarter gets a tower that nobody has told of
+        kin = [(raw[i][1], i) for i, q in out.items() if q["what"] == "church"]
+        for g, i in kin:
+            if any(o.area > g.area and o.distance(g) < 220 for o, k in kin if k != i):
+                out[i]["lesser"] = True
     return out
 
 
@@ -665,6 +671,16 @@ OFFICES = re.compile(r"\b(city|town|county|shire|civic|municipal|council)\b.*\b(
 PORCHED = re.compile(r"mus[eé]|theat|teatr|théât|op[eé]r|court|justi[czt]|parliament|parlament|librar|bibliot|universit|exchange|borse|bourse|bolsa|pantheon|madeleine|glypt|gall?er|academ", re.I)  # who built temple fronts in the old world: a town hall or a palace has its columns flat on the wall, if any (Nuremberg's became a Greek temple)
 
 
+def _untold(l: Look, lesser: bool) -> Look:
+    """An Italian church of which nobody says that it has a tower or a dome. Every one in Rome had got a shaft of fifty metres under a cap of blue-green copper, three in a row
+    behind the Colosseum: now the chief one of a quarter has a square tower half as high again as its roof, tiled like it, and the rest hang their bell in a gable."""
+    if lesser:
+        return replace(l, tower="" if l.tower else l.tower, dome="", tall=min(l.tall, .85))
+    if l.tower in ("beside", "back"):
+        l = replace(l, stem=min(l.stem, 1.2), slim=min(l.slim, .42) if l.cap == "pyramid" else l.slim)
+    return replace(l, tiled=l.cap == "pyramid", tall=min(l.tall, .85), dome="" if l.dome == "dome" and not l.grand else l.dome)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -678,6 +694,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
+        if cc == "IT" and where == "italy" and area < 4000:
+            l = _untold(l, bool(p.get("lesser")))
         if area > 1800 and where in GREAT and lat < 52.5 and (high := max((q for q, _ in p.get("parts") or [] if q.get("height")), key=lambda q: q["height"], default=None)) and high["height"] > 84 and high.get("roof_shape") in (None, "flat", "pyramidal", "cone"):
             # between the Alps and the North Sea nothing but a Gothic minster ever stood that high: Ulm, Freiburg, Regensburg, Antwerp, Vienna, Zagreb. Stone to the tip of the spire
             own = p.get("facade_material") in ("brick", "plaster")
