@@ -423,8 +423,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
-        old = j.tags.get("old")
-        kind = f.kind if rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or old and j.height < 45 or j.tags.get("range")) else "flat"
+        old = j.tags.get("old") or j.near and f.pitched >= .85 and j.where in fa.OLD_WORLD and 600 < j.poly.area < 6000 and j.height < 17  # (nor does a convent at the edge of an old center lie under gravel: Bergamo)
+        kind = f.kind if old and f.pitched >= .85 and j.poly.area > 600 and f.kind in ("gabled", "hipped") or rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or old and j.height < 45 or j.tags.get("range")) else "flat"
         if old and not j.tags.get("range") and kind in ("hipped", "gabled") and (j.poly.area > 900 or j.poly.area > 300 and any(shapely.Polygon(h).area > 20 for h in j.poly.interiors)):
             return roofs.ranges(j.poly, j.ground + j.height, f.pitch * (.9 + .2 * rng.random())), False
     if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):

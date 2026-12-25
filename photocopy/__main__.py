@@ -599,10 +599,16 @@ def _ask_others(w, a) -> None:
 
 
 def _meant(at: tuple[float, float]) -> tuple[float, float]:
-    from . import earth, shifted
+    from . import earth, overlook, shifted
     from .net import Unavailable
     try:
-        return at if earth.near(*at) else shifted.meant(*at)
+        if earth.near(*at):
+            return at
+        at = shifted.meant(*at)
+        if view := overlook.lot(*at):
+            print(f"  this is the car park of {view[0]}: the world stands at the lookout itself (say --here to have it where you said)")
+            at = view[1:]
+        return at
     except (Unavailable, OSError):
         return at
 
