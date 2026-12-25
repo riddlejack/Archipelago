@@ -3,12 +3,20 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
+import shapely
 
 from photocopy import garden, surface, vines
 from photocopy.raster import Grid
 
 
-def hill(cc="IT", month=6):
+@pytest.fixture(autouse=True)
+def country(monkeypatch):
+    """Four hundred people to the square kilometre, without asking anybody."""
+    monkeypatch.setattr(vines.crowd, "per_km2", lambda *a: np.full((4, 4), 400.))
+
+
+def hill(cc="IT", month=6, at=(44.1, 9.7)):
     g = Grid(64, 128)
     x, z = g.centres()
     step = 7.0
@@ -18,7 +26,7 @@ def hill(cc="IT", month=6):
         n = 60
         line = np.column_stack([np.full(n, -60 + i * step), np.linspace(-45, 45, n), -np.ones(n), np.zeros(n), np.full(n, (i - 1) * 1.8), np.full(n, i * 1.8), np.ones(n)])
         walls.append(line)
-    w = SimpleNamespace(place={"cc": cc}, frame=SimpleNamespace(lat=44.1, lon=9.7), when=datetime(2026, month, 1), origin_elevation=0., grids=[g], ground=[h.astype(np.float32)], notes=[],
+    w = SimpleNamespace(place={"cc": cc}, frame=SimpleNamespace(lat=at[0], lon=at[1]), when=datetime(2026, month, 1), origin_elevation=0., grids=[g], ground=[h.astype(np.float32)], notes=[],
                         data={"drywalls": walls, "near": {}, "mid": {}, "classes": [np.full((256, 256), surface.GRASS, np.uint8)], "canopy": [None], "scans": [None]})
     w.note = lambda *a: w.notes.append(a)
     return w
@@ -35,6 +43,40 @@ def test_they_stand_in_rows_on_the_level_ground_behind_each_wall():
 
 def test_none_in_winter_nor_where_nobody_grows_wine():
     assert not len(vines.rows(hill(month=1))) and not len(vines.rows(hill("NO")))
+
+
+def test_a_cool_coast_has_none_unless_the_map_tells_of_a_vineyard():
+    w = hill("FR", at=(49.71, .2))  # Étretat, where they stood in a row on the brink of the chalk
+    assert not len(vines.rows(w))
+    w.data["mid"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(-64, -64, 64, 64))]}
+    assert len(vines.rows(w)) > 500
+
+
+def test_one_wall_alone_holds_up_a_road_and_a_park_has_lawns_behind_its_walls():
+    w = hill()
+    w.data["drywalls"] = w.data["drywalls"][:1]
+    assert not len(vines.rows(w))
+    w = hill()
+    w.data["near"] = {"land_use": [SimpleNamespace(props={"subtype": "park", "class": "park"}, geom=shapely.box(-64, -64, 64, 0))]}
+    A = vines.rows(w)
+    assert len(A) > 200 and A[:, 2].min() >= 0
+
+
+def test_the_steps_of_a_city_are_gardens(monkeypatch):
+    monkeypatch.setattr(vines.crowd, "per_km2", lambda *a: np.full((4, 4), 9800.))
+    assert not len(vines.rows(hill()))
+
+
+def test_a_mapped_vineyard_stands_in_rows_without_any_wall():
+    w = hill("US", at=(38.4, -122.4))
+    w.data["drywalls"], w.ground = [], [np.zeros((128, 128), np.float32)]
+    w.data["near"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(-50, -20, 50, 20))]}
+    A = vines.rows(w)
+    assert len(A) > 800 and np.abs(A[:, 2]).max() < 19 and np.abs(A[:, 1]).max() < 49  # rows along its longer side
+    row = np.sort(A[:, 2])
+    assert (np.diff(row) > 1.).sum() == 17
+    w.when = datetime(2026, 1, 1)
+    assert not len(vines.rows(w))
 
 
 def test_the_garden_hands_them_on():
