@@ -89,6 +89,8 @@ const DRAWN = 2_200_000;
 const PIECES = new URLSearchParams(location.search).get('pieces') ?? (PHONE ? 'when' : 'auto');
 /** Whoever rides has the camera go at its own pace too, but for a card that is very slow. `?rides=whole`: the whole world in every frame for a rider, however long that takes. */
 const RIDES = new URLSearchParams(location.search).get('rides') !== 'whole';
+/** `?turns=own`, being tried: whoever turns has the camera at its own pace too, as each world has a margin, where `whole` draws the whole world in every frame of a turn. */
+const TURNS = new URLSearchParams(location.search).get('turns') === 'own';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -757,7 +759,7 @@ export class App {
     // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on
     // like that. And no edge comes in empty by more than a hundredth of the window (over)
     const held = dt > 0.2 ? 0.4 : 1;
-    if (off.turn > 0.25 * held || t.over(c) > 0.02 || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
+    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -766,11 +768,23 @@ export class App {
       r.worlds++; r.since = now; r.shown = false;
       return;
     }
+    // (whoever begins to turn: one world at once, with a margin for the way that is yet to come, and from then on they are drawn in pieces again)
+    let whole = false;
+    if (TURNS && t.over(c) > 0.02) {
+      const { every } = p;
+      p.drop();
+      p.every = 1;
+      try { this.shaders.moving(() => p.step(() => { this.foresee(Math.max(p.told.took, every), true); return this.frame(true); })); } finally { p.every = every; }
+      this.last = { clock: this.clock, dt: beat.dt };
+      r.worlds++; r.since = now; this.beats.world++;
+      whole = this.anew = this.odd = true;
+    }
     this.photo.shifted(this.camera);
     t.held = true;
     t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
     try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
+    if (whole) return;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
     if (p.on && this.early()) return;
     this.anew = true;
@@ -832,17 +846,17 @@ export class App {
     const p = this.pacer, own = this.pieces!, takes = Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
     const how = strain(g.v.length(), turning, takes, this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
-    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && turning * takes < 12 && now - this.fastAt > 250) this.fast = false;
+    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
   }
   /** A world that will take `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
    *  comes along (it is put into the world a few frames after this, and must not have gone on by itself meanwhile). `?foresee=off` */
-  private foresee(frames: number): void {
-    const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on ? Math.min(0.5, frames * g.beat) : 0;
+  private foresee(frames: number, now = false): void {
+    const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on && !now ? Math.min(0.5, frames * g.beat) : 0;
     this.street.ridden = r ? { ...r.at } : null;
     g.on.set(0, 0, 0);
-    if (!till || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
-    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (frames * 1.5 - 0.5) * g.beat));
+    if ((!till && !now) || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
+    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (now ? frames * 0.5 : frames * 1.5 - 0.5) * g.beat));
     if (by.length() > most) by.setLength(most);
     if (by.lengthSq() > 1e-6) {
       if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
@@ -851,7 +865,7 @@ export class App {
       if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
     }
     if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
-    // A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
+    // `now`: it is shown at once. A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
     // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
     if (this.q.get('margin') !== 'off') {
       const p = c.projectionMatrix.elements, swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), rim = (rate: number, k: number): number => (rate * swing > 0.002 || by.lengthSq() > 1e-4 ? 1 + Math.min(0.16, 0.015 + rate * swing * (k + 1 / k)) : 1);
