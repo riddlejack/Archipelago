@@ -141,7 +141,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs", "stones")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "people", "stones")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -305,6 +305,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "flag": ({"whose": flag, "tall": size(90)}, {"at": at3, "wide": size(30), "tilt": number(0, 89)}),
         "car": ({"at": at3}, {"turn": number(-360, 360), "times": times}),
         "bulbs": ({"line": path, "apart": number(.04, 20), "wide": number(.01, 1)}, {"colour": colour}),
+        "people": ({"line": path}, {"apart": number(1.4, 30)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
@@ -1055,7 +1056,7 @@ def _large(M: K.Kit, least: float) -> K.Kit:
 def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
-        if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`)
+        if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`, `people`)
             continue
         one, t = _part(p, plain), p.get("times")
         if least:
@@ -1765,6 +1766,31 @@ def bulbs(w) -> np.ndarray | None:
         except (ValueError, KeyError, TypeError):
             continue  # `stand` says what is wrong with it
     return np.concatenate(out)[:STRUNG].astype(np.float32) if out else None
+
+
+def rails(w) -> list:
+    """Where people stand on a floor that a thing brings, at the rail of a stage or a balcony (`people`): its name, how high the floor is, and the spots,
+    each with the way one looks from there, to the right of the line as it runs."""
+    out = []
+    for t in said(w):
+        try:
+            if not any(p["is"] == "people" for p in t["parts"]):
+                continue
+            (x, z), turn = _spot(w, t), float(t.get("turn", 0))
+            for p in check(t["parts"]):
+                if p["is"] != "people":
+                    continue
+                P, at = np.asarray(p["line"], float), []
+                for (a, _, b), (c, _, d) in zip(P[:-1], P[1:]):
+                    long = math.hypot(c - a, d - b)
+                    for k in range(n := max(int(long / float(p.get("apart", 2.3))), 1)):
+                        u, v = _turned(a + (c - a) * (k + .5) / n, b + (d - b) * (k + .5) / n, turn)
+                        fx, fz = _turned((b - d) / max(long, 1e-6), (c - a) / max(long, 1e-6), turn)
+                        at.append((x + float(u), z + float(v), math.atan2(float(fx), float(fz))))
+                out.append((str(t["thing"]), _base(w, x, z) + float(P[:, 1].mean()), at))
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+    return out
 
 
 def cars(w) -> list:
