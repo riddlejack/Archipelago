@@ -240,6 +240,7 @@ export class Reveal {
     document.body.dataset.reveal = d === 'spot' || (d === 'wait' && !this.sheet) ? 'plan' : this.app ? 'copy' : 'paper';
     const word = (text: string, f: () => void) => el('button', { type: 'button', class: 'word', onclick: f }, text), touch = matchMedia('(pointer: coarse)').matches;
     this.more.replaceChildren();
+    this.range.disabled = d !== 'slide';
     this.go.hidden = d === 'wait' || d === 'in';
     this.go.disabled = false;
     if (d === 'spot') {
@@ -588,7 +589,9 @@ export class Reveal {
     }
     Object.assign(this.range.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     this.tags[0].style.transform = `translate(${r.x}px, ${r.y + r.h}px) translateY(-100%)`;
-    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${r.y + r.h}px) translate(-100%, -100%)`;
+    // (and above the makers of the map, where those stand over the photo's corner)
+    const maps = document.querySelector('.maps')?.getBoundingClientRect(), low = maps?.width && maps.left < r.x + r.w && maps.top < r.y + r.h ? maps.top : r.y + r.h;
+    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${low}px) translate(-100%, -100%)`;
     this.sheet?.size(w, h);
     this.draw();
   }

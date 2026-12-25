@@ -139,7 +139,7 @@ function say(text: string): void { said.textContent = text; said.setAttribute('d
 /** Which of the page's three states it is in; what belongs to the others can't be reached by keyboard either. */
 function be(s: 'globe' | 'going' | 'there'): void {
   document.body.dataset.at = s;
-  front.inert = zoom.inert = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
+  front.inert = zoom.inert = earth.offstage = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
 }
 be('globe');
 /** The list of places hangs under the field, or stands on it where too little is left below. */
