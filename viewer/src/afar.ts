@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, asin, atan, cameraPosition, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, asin, atan, cameraPosition, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture, smoothNoise } from './noise';
@@ -441,8 +441,9 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
-  const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
+export function scrub(climate: string, brush: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+  // (told, not written into the shader, which would be another one in each place: lets.ts `counted`)
+  const [bush, soil, rock, grass, SQUARE, broad, cover] = [...(SCRUBBY[climate] ?? SCRUBBY.temperate), brush.square, brush.broad, brush.cover].map((v) => uniform(v) as N), bare = brush.bare, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)
@@ -453,7 +454,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: B
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye
-    const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(SQUARE * 0.3)).div(SQUARE).sub(0.5).toVar(), i0 = floor(q).toVar();
+    const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(SQUARE.mul(0.3))).div(SQUARE).sub(0.5).toVar(), i0 = floor(q).toVar();
     const down = dot(sight, n).negate().clamp(0.02, 1).toVar();
     // Looked at along the ground a bush would stand before squares farther behind it than are asked here, and lose its head: a flat dark
     // patch would be left. There they are drawn as a crowd only.
@@ -466,7 +467,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: B
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
       // (some stand together, large ones among small, and between such groups are a few small ones or none: evenly strewn they were a printed cloth)
       const group = sin(c.x.mul(0.93).add(sin(c.y.mul(0.53)).mul(2.1))).mul(sin(c.y.mul(0.79).add(sin(c.x.mul(0.41)).mul(1.9)))).mul(0.5).add(0.5).toVar();
-      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE.mul(0.62)).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick.mul(group.mul(1.7).add(0.12))).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {

@@ -29,15 +29,18 @@ world, to = Path(sys.argv[1]), Path(sys.argv[2])
 d = json.loads((world / "world.json").read_text())
 files, ring, paving = d.get("files", {}), d["rings"][0], d.get("paving") or {}
 read = lambda n: unpack((world / (files[n] if n in files and not (world / n).exists() else n)).read_bytes())
-h = ring["height"]
-a = np.frombuffer(read(h["file"]), "u1").reshape(2, h["n"], h["n"]).astype("u2")
-a = np.cumsum(a[0] * 256 + a[1], 1, dtype="u2") / 65535 * (h["max"] - h["min"]) + h["min"]
-a.astype("<f4").tofile(to / "h")
+def heights(sheet, name):
+    h = sheet["height"]
+    a = np.frombuffer(read(h["file"]), "u1").reshape(2, h["n"], h["n"]).astype("u2")
+    a = np.cumsum(a[0] * 256 + a[1], 1, dtype="u2") / 65535 * (h["max"] - h["min"]) + h["min"]
+    a.astype("<f4").tofile(to / name)
+    return {k: sheet[k] for k in ("cx", "cz", "half", "cell")} | {"n": h["n"]}
+sheets = [heights(s, f"h{i}") for i, s in enumerate(q for q in (d.get("close"), ring) if q and q.get("height"))]  # (near the middle the ground is told every 25 cm)
 def triangles(b, n):
     for t in ("<u4", "<u2"):
         if len(b) % (3 * np.dtype(t).itemsize) == 0 and (v := np.frombuffer(b, t)).max(initial=0) < n:
             return v.astype("<u4")
-out = {"ring": {k: ring[k] for k in ("cx", "cz", "half", "cell")} | {"n": h["n"]}, "runs": paving.get("runs"), "doc": paving.get("carriage")}
+out = {"sheets": sheets, "runs": paving.get("runs"), "doc": paving.get("carriage")}
 for k in ("carriage", "squares"):
     if q := paving.get(k):
         (to / k).write_bytes(read(q["at"]))
@@ -53,12 +56,12 @@ const here = (x, z) => !near || Math.hypot(x - near[0], z - near[1]) < near[2];
 
 function look(world) {
   execFileSync('python3', ['-c', READ, world, tmp, root], { stdio: ['ignore', 'inherit', 'inherit'] });
-  const { doc, ring, runs, squares } = JSON.parse(readFileSync(join(tmp, 'd'))), sheet = { ...ring, h: new Float32Array(buf('h')) }, wrong = [];
+  const { doc, sheets: told, runs, squares } = JSON.parse(readFileSync(join(tmp, 'd'))), sheets = told.map((s, i) => ({ ...s, h: new Float32Array(buf(`h${i}`)) })), ring = told.at(-1), wrong = [];
   const got = S.paved({
-    sheets: [sheet], sink: [0], ring, n: 2048, road: doc ? { points: buf('carriage'), index: buf('carriage_i'), doc } : null, kerbs: runs ? { points: buf('kerbs'), runs, mats: [] } : null,
+    sheets, sink: sheets.map((_, i) => i), ring, n: 2048, road: doc ? { points: buf('carriage'), index: buf('carriage_i'), doc } : null, kerbs: runs ? { points: buf('kerbs'), runs, mats: [] } : null,
     squares: squares ? { points: buf('squares'), index: buf('squares_i') } : null, paint: null,
   });
-  const ground = new S.Lie([sheet]), low = new S.Lie([{ ...sheet, h: got.sunk[0] }]);
+  const ground = new S.Lie(sheets), low = new S.Lie(sheets.map((s, i) => ({ ...s, h: got.sunk[i] })));
   for (const kind of ['road', 'stones', 'squares']) {
     let all = 0, bad = 0;
     const cells = new Map();
@@ -100,12 +103,13 @@ function look(world) {
     for (let i = first; i < first + count; i++) {
       const o = i * C, [x, z, nx, nz] = P.subarray(o, o + 4);
       if (P[o + 10] < 0.05 || !here(x, z)) continue;
-      const y = [0.06, 0.15, 0.3, 0.6].map((t) => bed.height(x - nx * t, z - nz * t)).find((v) => v !== null);
+      const ys = [0.06, 0.15, 0.3, 0.6].map((t) => bed.height(x - nx * t, z - nz * t)), y = ys.find((v) => v !== null);
       if (y == null) continue;
       const was = q.at(-1), step = was ? Math.hypot(x - was.x, z - was.z) : 0;
       s += step;
-      if (was && step < 1.5 && Math.abs(y - was.y) > 0.15 + 0.2 * step) jumps.push({ x, z, much: Math.abs(y - was.y) });
-      q.push({ s, x, z, y });
+      const much = was ? Math.min(Infinity, ...ys.flatMap((v, k) => (v === null || was.ys[k] === null ? [] : [Math.abs(v - was.ys[k])]))) : 0; // (as far in from the one as from the other)
+      if (was && step < 1.5 && much < 1e9 && much > 0.15 + 0.35 * step) jumps.push({ x, z, much });
+      q.push({ s, x, z, y, ys });
     }
     for (const a of q) {
       let n = 0, u = 0, v = 0, uu = 0, uv = 0;

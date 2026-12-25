@@ -291,7 +291,7 @@ primrose | Primula vulgaris | clover | #dfd99a | .06-.16 | 1 | F.3 G.08 S.1 | ce
 tormentil | Potentilla erecta | clover | #dcb71c | .06-.2 | 1 | G.35 S.25 | heath! celtic! england:.6 scotalp taiga:.5 alps:.4 atlheath:.8 cantabria:.5 | m=5-9 size=.012
 heath bedstraw | Galium saxatile | clover | #dcdcd6 | .05-.15 | 1 | G.3 S.15 | heath celtic:.6 scotalp england:.3 | m=6-8 size=.018
 bog asphodel | Narthecium ossifragum | spike | #dba51e | .12-.35 | 1 | G.16 S.08 | heath! celtic:.2 england:.15 atlheath:.3 | m=7-8 size=.016
-devil's-bit scabious | Succisa pratensis | thistle | #6f62ae | .3-.7 | 1 | G.09 S.05 | heath celtic! england europe:.4 atlheath:.6 | m=7-10 size=.022
+devil's-bit scabious | Succisa pratensis | scabious | #6f62ae | .3-.7 | 1 | G.09 S.05 | heath celtic! england europe:.4 atlheath:.6 | m=7-10 size=.022
 sea thrift | Armeria maritima | clover | #cf83ab/#4a5f36 | .08-.22 | 1 | R.4 G.4 S.1 A.05 | celtic! heath! atlheath! england iceland! cantabria:.6 | sea m=4-8 size=.024
 meadow buttercup | Ranunculus acris | disc | #dfb813 | .3-.7 | 1 | G.35 | england! europe! celtic! alps! taiga caucasus:.8 balkans:.6 iceland! fell:.6 atlheath cantabria pnw:.3 northwoods:.3 siberia:.4 | m=5-8 size=.022 eye=#c09010
 creeping buttercup | Ranunculus repens | disc | #dfb813 | .3-.7 | 1 | G.35 | nznorth:.3 | m=5-8 size=.022 eye=#c09010
@@ -486,7 +486,7 @@ nitre bush | Nitraria sibirica | saltbush | #76836a | .3-1 | 1.2 | T.03 A.03 S.0
 Siberian ephedra | Ephedra przewalskii | broom | #7a8450 | .3-1 | 1 | S.05 V.04 T.02 A.02 | gobi tibet:.3 | 
 purple steppe onion | Allium polyrhizum | clover | #b390b8 | .1-.25 | 1 | T.12 G.14 S.08 V.05 | gobi! mongolia:.5 | m=6-8 size=.022
 tiger iris | Iris tigridia | iris | #7a6abc | .08-.25 | 1 | G.12 S.05 | mongolia pontic:.1 | m=4-6 size=.045
-great burnet | Sanguisorba officinalis | thistle | #6d2430 | .5-1 | 1 | G.09 | mongolia! siberia:.6 japan:.5 korea europe:.2 altaialp:.4 hengduan:.2 | m=6-9 size=.018
+great burnet | Sanguisorba officinalis | scabious | #6d2430 | .5-1 | 1 | G.09 | mongolia! siberia:.6 japan:.5 korea europe:.2 altaialp:.4 hengduan:.2 | m=6-9 size=.018
 stellera | Stellera chamaejasme | umbel | #dcc8cc | .15-.35 | 1 | G.09 S.05 | mongolia:.6 tibetmeadow! tibet:.4 hengduan:.6 himalp:.3 chinanorth:.1 | m=5-7 size=.04
 
 # ---- Himalaya, Tibet, China
