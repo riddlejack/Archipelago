@@ -416,6 +416,7 @@ export class Street {
     if (camera) this.glance(camera);
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
+    if (up < 60) this.traffic.anchor = { x, z };
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
     // (and while one still looks down from the air the first view is kept clear, or whoever has walked into it by then stands before one's face on landing)
     this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;
