@@ -1,0 +1,664 @@
+[
+ {
+  "name": "trastevere",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Rome",
+    "neighborhood": "Trastevere",
+    "country": "Italy",
+    "cc": "IT",
+    "rc": "IT-62"
+   },
+   "views": [
+    [
+     "Along Via della Lungaretta",
+     133,
+     -71.51,
+     274.8,
+     3.556
+    ],
+    [
+     "Along Vicolo del Cinque",
+     -17.08,
+     -233.02,
+     43.5,
+     3.344
+    ],
+    [
+     "Along Via dell'Arco di San Calisto",
+     89.39,
+     -15.25,
+     93.1,
+     3.61
+    ],
+    [
+     "Along the road",
+     35.14,
+     -81.41,
+     95.2,
+     3.719
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json",
+   "404 http://127.0.0.1:49171/site/data/skies/33.json",
+   "404 http://127.0.0.1:49171/site/data/skies/32.json"
+  ],
+  "opened": 66.1,
+  "there": 89.8,
+  "stops": [
+   {
+    "at": 458,
+    "ms": 309,
+    "card": []
+   },
+   {
+    "at": 2107,
+    "ms": 1122,
+    "card": []
+   },
+   {
+    "at": 3500,
+    "ms": 685,
+    "card": []
+   },
+   {
+    "at": 4185,
+    "ms": 371,
+    "card": []
+   },
+   {
+    "at": 5010,
+    "ms": 625,
+    "card": []
+   },
+   {
+    "at": 5867,
+    "ms": 300,
+    "card": []
+   },
+   {
+    "at": 6195,
+    "ms": 466,
+    "card": []
+   },
+   {
+    "at": 6792,
+    "ms": 1512,
+    "card": []
+   },
+   {
+    "at": 8305,
+    "ms": 1003,
+    "card": [
+     "createRenderPipeline 1 70",
+     "getMappedRange 2 35",
+     "createTexture 4 21"
+    ]
+   },
+   {
+    "at": 9308,
+    "ms": 772,
+    "card": []
+   },
+   {
+    "at": 12037,
+    "ms": 598,
+    "card": [
+     "submit 31 23"
+    ]
+   },
+   {
+    "at": 12634,
+    "ms": 10300,
+    "card": [
+     "writeTexture 92 4542",
+     "submit 175 160",
+     "createBindGroup 550 92",
+     "createTexture 49 57",
+     "copyExternalImageToTexture 1 26"
+    ]
+   },
+   {
+    "at": 22935,
+    "ms": 1729,
+    "card": [
+     "submit 76 89"
+    ]
+   },
+   {
+    "at": 24664,
+    "ms": 827,
+    "card": [
+     "submit 19 158"
+    ]
+   },
+   {
+    "at": 32929,
+    "ms": 1208,
+    "card": []
+   },
+   {
+    "at": 36817,
+    "ms": 1810,
+    "card": []
+   },
+   {
+    "at": 42813,
+    "ms": 3452,
+    "card": [
+     "writeTexture 24 458"
+    ]
+   },
+   {
+    "at": 46414,
+    "ms": 307,
+    "card": []
+   },
+   {
+    "at": 46757,
+    "ms": 374,
+    "card": []
+   },
+   {
+    "at": 47764,
+    "ms": 3510,
+    "card": [
+     "writeTexture 20 445",
+     "createRenderPipelineAsync 14 46",
+     "createBuffer 193 20",
+     "createShaderModule 38 16"
+    ]
+   },
+   {
+    "at": 51274,
+    "ms": 5098,
+    "card": [
+     "writeTexture 75 3439",
+     "submit 334 32",
+     "createBuffer 738 10"
+    ]
+   },
+   {
+    "at": 56372,
+    "ms": 4709,
+    "card": [
+     "writeTexture 13 142",
+     "copyExternalImageToTexture 1 83",
+     "submit 190 46"
+    ]
+   },
+   {
+    "at": 61081,
+    "ms": 728,
+    "card": [
+     "writeTexture 4 165",
+     "submit 182 14"
+    ]
+   },
+   {
+    "at": 61809,
+    "ms": 312,
+    "card": [
+     "copyExternalImageToTexture 2 222",
+     "submit 9 22",
+     "writeTexture 3 14"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":4041,\"sat\":4943,\"called\":6168,\"map\":6807,\"close\":7963,\"heights\":8037,\"places\":8900,\"rise\":8901,\"water\":12693,\"roads\":30016,\"near\":31399,\"ground\":31399,\"trees\":34249,\"houses\":35802,\"views\":36559,\"afield\":42060,\"pictures\":42061,\"yards\":42062,\"all\":42245}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "marrakech",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Marrakesh",
+    "neighborhood": "Medina",
+    "country": "Morocco",
+    "cc": "MA",
+    "rc": "MA-07"
+   },
+   "views": [
+    [
+     "Along Placette Arrahba",
+     14.66,
+     111.97,
+     105.3,
+     3.73
+    ],
+    [
+     "Along Rue Azbezd",
+     186.89,
+     -22.73,
+     296.8,
+     2.929
+    ],
+    [
+     "Along the road",
+     0.6,
+     44.63,
+     11.4,
+     2.86
+    ],
+    [
+     "Along Souk la Kchabbia",
+     -46.92,
+     -46,
+     158.5,
+     3.271
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json",
+   "404 http://127.0.0.1:49171/site/data/skies/29.json",
+   "404 https://s3.dualstack.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/6-30-26.pmtiles"
+  ],
+  "opened": 43.1,
+  "there": 52.3,
+  "stops": [
+   {
+    "at": 583,
+    "ms": 665,
+    "card": []
+   },
+   {
+    "at": 2874,
+    "ms": 355,
+    "card": []
+   },
+   {
+    "at": 3509,
+    "ms": 844,
+    "card": [
+     "writeBuffer 1 11"
+    ]
+   },
+   {
+    "at": 4354,
+    "ms": 981,
+    "card": []
+   },
+   {
+    "at": 5334,
+    "ms": 273,
+    "card": []
+   },
+   {
+    "at": 5897,
+    "ms": 1388,
+    "card": []
+   },
+   {
+    "at": 7662,
+    "ms": 260,
+    "card": []
+   },
+   {
+    "at": 8626,
+    "ms": 2008,
+    "card": [
+     "writeTexture 90 459",
+     "createShaderModule 21 12"
+    ]
+   },
+   {
+    "at": 10634,
+    "ms": 774,
+    "card": [
+     "submit 59 12"
+    ]
+   },
+   {
+    "at": 11407,
+    "ms": 493,
+    "card": [
+     "submit 38 15"
+    ]
+   },
+   {
+    "at": 13914,
+    "ms": 648,
+    "card": [
+     "submit 52 66",
+     "writeTexture 11 36"
+    ]
+   },
+   {
+    "at": 20940,
+    "ms": 944,
+    "card": []
+   },
+   {
+    "at": 25986,
+    "ms": 4460,
+    "card": [
+     "writeTexture 25 1884",
+     "createShaderModule 6 23",
+     "createBuffer 134 12"
+    ]
+   },
+   {
+    "at": 31487,
+    "ms": 416,
+    "card": []
+   },
+   {
+    "at": 31903,
+    "ms": 329,
+    "card": []
+   },
+   {
+    "at": 32247,
+    "ms": 636,
+    "card": []
+   },
+   {
+    "at": 32924,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 33353,
+    "ms": 3542,
+    "card": [
+     "writeTexture 65 1185",
+     "submit 371 321",
+     "getMappedRange 621 92",
+     "createShaderModule 36 33",
+     "createBindGroup 716 13"
+    ]
+   },
+   {
+    "at": 36895,
+    "ms": 1584,
+    "card": [
+     "writeTexture 26 246",
+     "submit 285 31"
+    ]
+   },
+   {
+    "at": 39278,
+    "ms": 362,
+    "card": [
+     "copyExternalImageToTexture 2 69",
+     "writeTexture 4 44"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1764,\"kit\":2740,\"map\":4678,\"sat\":5470,\"close\":6381,\"heights\":6714,\"places\":7072,\"rise\":7073,\"water\":8603,\"roads\":17893,\"near\":19037,\"ground\":19037,\"trees\":20930,\"houses\":24393,\"views\":25126,\"afield\":26972,\"pictures\":30113,\"yards\":30114,\"all\":30132}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: The dimension (TextureViewDimension::e3D) of the texture view is not compatible with the dimension (TextureDimension::e2D) of [Texture (unlabeled 1x1 px, TextureFormat::RGBA8Unorm)].\n - While validating [TextureViewDescriptor] against [Texture (unlabeled 1x1 px, TextureFormat::RGBA8Unorm)].\n - While calling [Texture (unlabeled 1x1 px, TextureFormat::RGBA8Unorm)].CreateView([TextureViewDescriptor]).\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"",
+   "[Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"]).\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"",
+   "[Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"]).\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"",
+   "[Invalid TextureView] is invalid due to a previous error.\n - While validating entries[5] against { binding: 5, visibility: ShaderStage::Fragment, texture: {sampleType: TextureSampleType::Float, viewDimension: TextureViewDimension::e3D, multisampled: 0} }.\n - While validating [BindGroupDescriptor \"\"bindGroup_object\"\"] against [BindGroupLayout (unlabeled)]\n - While calling [Device].CreateBindGroup([BindGroupDescriptor \"\"bindGroup_object\"\"]).\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid BindGroup \"bindGroup_object\"] is invalid due to a previous error.\n - While encoding [RenderPassEncoder (unlabeled)].SetBindGroup(1, [Invalid BindGroup \"bindGroup_object\"], 0, ...).\n - While finishing [CommandEncoder \"renderContext_0\"].\n",
+   "THREE.WebGPURenderer: Uncaptured WebGPU GPUValidationError: [Invalid CommandBuffer from CommandEncoder \"renderContext_0\"] is invalid due to a previous error.\n - While calling [Queue].Submit([[Invalid CommandBuffer from CommandEncoder \"renderContext_0\"]])\n"
+  ]
+ },
+ {
+  "name": "buenosaires",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Buenos Aires",
+    "neighborhood": "Palermo Soho",
+    "country": "Argentina",
+    "cc": "AR",
+    "rc": "AR-C"
+   },
+   "views": [
+    [
+     "Along El Salvador",
+     57.64,
+     -5.73,
+     120.7,
+     3.523
+    ],
+    [
+     "Along Jorge Luis Borges",
+     158.38,
+     -65.39,
+     231,
+     3.516
+    ],
+    [
+     "Along Thames",
+     -67.44,
+     -15.94,
+     41.5,
+     3.544
+    ],
+    [
+     "Along Honduras",
+     40.79,
+     116.69,
+     309.9,
+     3.697
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json",
+   "404 http://127.0.0.1:49171/site/data/skies/21.json",
+   "404 https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/6-21-38.pmtiles",
+   "404 http://127.0.0.1:49171/site/data/skies/20.json"
+  ],
+  "opened": 42.1,
+  "there": 58.1,
+  "stops": [
+   {
+    "at": 1738,
+    "ms": 385,
+    "card": []
+   },
+   {
+    "at": 3245,
+    "ms": 444,
+    "card": []
+   },
+   {
+    "at": 4557,
+    "ms": 359,
+    "card": []
+   },
+   {
+    "at": 5150,
+    "ms": 290,
+    "card": []
+   },
+   {
+    "at": 5554,
+    "ms": 291,
+    "card": []
+   },
+   {
+    "at": 5845,
+    "ms": 407,
+    "card": [
+     "writeTexture 66 18"
+    ]
+   },
+   {
+    "at": 8157,
+    "ms": 2603,
+    "card": [
+     "writeTexture 98 183",
+     "createShaderModule 21 67",
+     "submit 128 16"
+    ]
+   },
+   {
+    "at": 10759,
+    "ms": 396,
+    "card": []
+   },
+   {
+    "at": 13434,
+    "ms": 795,
+    "card": [
+     "writeTexture 18 512",
+     "submit 60 14"
+    ]
+   },
+   {
+    "at": 14228,
+    "ms": 354,
+    "card": [
+     "submit 38 28",
+     "createPipelineLayout 3 16"
+    ]
+   },
+   {
+    "at": 21034,
+    "ms": 1023,
+    "card": []
+   },
+   {
+    "at": 23585,
+    "ms": 1458,
+    "card": []
+   },
+   {
+    "at": 27331,
+    "ms": 3472,
+    "card": [
+     "writeTexture 25 2129",
+     "createBuffer 134 48",
+     "createShaderModule 6 10"
+    ]
+   },
+   {
+    "at": 31972,
+    "ms": 308,
+    "card": []
+   },
+   {
+    "at": 32392,
+    "ms": 535,
+    "card": []
+   },
+   {
+    "at": 33008,
+    "ms": 888,
+    "card": []
+   },
+   {
+    "at": 34513,
+    "ms": 4406,
+    "card": [
+     "writeTexture 69 916",
+     "createBuffer 663 101",
+     "submit 377 60",
+     "createBindGroup 787 23",
+     "createShaderModule 36 13"
+    ]
+   },
+   {
+    "at": 38920,
+    "ms": 881,
+    "card": [
+     "writeTexture 13 147"
+    ]
+   },
+   {
+    "at": 39800,
+    "ms": 983,
+    "card": [
+     "writeTexture 14 157",
+     "submit 189 93",
+     "copyExternalImageToTexture 1 41",
+     "createBuffer 146 37",
+     "createBindGroup 192 19"
+    ]
+   },
+   {
+    "at": 42115,
+    "ms": 3149,
+    "card": [
+     "writeTexture 4 52",
+     "copyExternalImageToTexture 2 36",
+     "submit 113 34",
+     "createBindGroup 225 22"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":4014,\"close\":4319,\"sat\":4617,\"called\":5081,\"map\":5525,\"heights\":6512,\"places\":6924,\"rise\":7299,\"water\":9938,\"roads\":19033,\"near\":20004,\"ground\":20004,\"trees\":21790,\"houses\":22986,\"views\":24229,\"afield\":31382,\"pictures\":31382,\"yards\":31383,\"all\":31407}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
