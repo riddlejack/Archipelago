@@ -324,3 +324,9 @@ def test_a_castle_in_the_south_has_low_roofs_of_clay():
     f = lambda where: fa.choose({"castle": True}, 12, 600, where, np.random.default_rng(0), .5)
     assert f("iberia").pitch < .45 and f("iberia").roof_skin == fa.TILE and not f("iberia").dormers
     assert f("france").pitch > 1 and f("france").roof_skin == fa.SLATE
+
+
+def test_a_stage_that_carries_the_next_has_no_roof():
+    body, hall = shapely.box(0, 0, 11, 11), shapely.box(11, 0, 40, 11)
+    parts = [({"height": 26.0}, body), ({"height": 31.0, "min_height": 26.0}, body.buffer(.5)), ({"height": 50.0, "min_height": 31.0, "roof_shape": "hipped"}, body.buffer(-.8)), ({"height": 9.0}, hall)]
+    assert [q.get("roof_shape") for q, _ in buildings._carried(parts)] == ["flat", "flat", "hipped", None]

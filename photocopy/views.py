@@ -435,6 +435,18 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
+def _paved(w, x: float, z: float, yaw: float) -> float:
+    """How much of the ground before one's feet is a road or a car park, 0 to 1."""
+    k = (w.data.get("classes") or [None])[0]
+    if k is None:
+        return 0.0
+    a, d = (q.ravel() for q in np.meshgrid(np.radians(yaw + np.array([-22, -8, 8, 22])), np.arange(3, 34, 3.0)))
+    X, Z, g = x + d * np.sin(a), z - d * np.cos(a), w.grids[0]
+    on = g.contains(X, Z, g.cell)
+    r, c = (np.clip((q * (k.shape[0] / g.n)).astype(int), 0, k.shape[0] - 1) for q in g.rc(X, Z))
+    return float((np.isin(k[r, c], frame.PAVED) & on).mean())
+
+
 def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
     """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in; and a great one that a map has marked also from
     any of the spots already `stood` on, since nobody gets to the foot of Niagara, and all look from the rim."""
@@ -465,7 +477,7 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 6, yaw + 6, STEP, far=6000)
                 P = lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None]
                 seen = float(np.mean(f.sees(P, 2.0)))
-                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
+                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1) - .7 * _paved(w, x, z, yaw)
                 if seen > .55 and (best is None or v > best[0]):
                     best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
         for x, z, f in stood if grand else ():
