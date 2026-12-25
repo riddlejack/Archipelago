@@ -1117,7 +1117,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const young0 = oneMinus(step(0.1, rec(12).x)).toVar();
       // a house on a slope stands on a foot of rough stone, up to its lowest floor; only what has walls of stone all the way down goes without
       const foot1 = footAt.sub(p.y).add(texture(noiseTexture(), vec2(u.div(3.1).add(seed), 0.37)).r.mul(young0.mul(-0.10).add(0.10))).toVar();
-      If(foot1.greaterThan(0).and(f8.x.sub(f8.z).greaterThan(0.6)).and(f3b.lessThan(0.5).or(f3b.greaterThan(2.5))), () => {
+      If(foot1.greaterThan(0).and(f8.x.sub(f8.z).greaterThan(1.3)).and(f3b.lessThan(0.5).or(f3b.greaterThan(2.5))), () => {
         const in2 = smoothstep(0, 0.03, foot1).mul(max(laid.oneMinus(), step(abs(f0.w.sub(18)), 0.5))).toVar(), q2 = sampleLayer(L, skinAt.div(2.6), int(24));
         const age2 = texture(noiseTexture(), vec2(u.div(6.7).add(seed), p.y.div(5.1))).r, tint2 = vec3(q2.tint).toVar(), way2 = n.add(T.mul(q2.relief.x.mul(near))).sub(vec3(0, 1, 0).mul(q2.relief.y.mul(near))).toVar(), open2 = float(1).toVar(), lit2 = float(1).toVar();
         const held2 = lent?.footing ? lent.at(lent.footing) : -1;
