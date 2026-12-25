@@ -255,7 +255,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   const S = plot.shore, sunk = (v: { x: number; z: number; y: number }): boolean => { const o = Math.floor(v.z + 512) * 1024 + Math.floor(v.x + 512); return !!S?.wet[o] && v.y - 1.62 < S.level[o]; }, dry = views.filter((v) => !sunk(v));
   // (a street that has won before a judge is stood in at the very spot: a tree more or less in the day's satellite picture, and one stood twenty meters on or in another street)
   const pins = pinned(plot.frame).flatMap((p) => {
-    const off = (v: (typeof views)[0]) => { const d = Math.abs(((v.yaw - p.yaw + 540) % 360) - 180); return Math.hypot(v.x - p.x, v.z - p.z) + (d > 90 ? 12 : 0) + (Math.min(d, 180 - d) > 30 ? 60 : 0); }, near = views.filter((v) => off(v) < 120).sort((a, b) => off(a) - off(b))[0]; // (it lends its name: the street's)
+    const off = (v: (typeof views)[0]) => { const d = Math.abs(((v.yaw - p.yaw + 540) % 360) - 180); return Math.hypot(v.x - p.x, v.z - p.z) + (d > 90 ? 12 : 0) + (Math.min(d, 180 - d) > 30 ? 60 : 0); }, near = views.filter((v) => off(v) < 120).sort((a, b) => off(a) - off(b))[0] ?? (p.name ? views[0] : undefined); // (it lends its name: the street's)
     if (!near) return [];
     const v = { ...near, ...p, y: +(plot.ground(p.x, p.z) + 1.62).toFixed(2) }, q = stand(v, true);
     // (houses on the map move by a step or two from one release to the next: then one stands as near as there is room)

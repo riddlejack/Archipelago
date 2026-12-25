@@ -452,7 +452,7 @@ const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j 
 export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number }
 /** Squares that are known by what they are laid with, and of which the map says only that it is stone: a spot on each, the kind, its colour. */
 const RENOWNED: [lat: number, lon: number, kind: number, tint: number[]][] = [
-  [43.31828, 11.33190, BLOCKS, [0.27, 0.155, 0.105]], // the shell of Siena's Campo: bricks on edge
+  [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105]], // the shell of Siena's Campo: bricks on edge
 ];
 /** The open places the map has an outline for, the nearest first. */
 export function squares(plot: Plot, h: Habit, half: number): Square[] {
