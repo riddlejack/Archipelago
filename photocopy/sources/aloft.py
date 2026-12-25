@@ -73,7 +73,7 @@ def _cut(cc: str, frame: Frame, grid: Grid) -> np.ndarray:
 def _squares(frame: Frame, grid: Grid) -> list[str]:
     """Those of Switzerland, the newest of each."""
     x, z = (np.array([-1, 1]) * grid.half + c for c in (grid.cx, grid.cz))
-    la, lo = frame.latlon(*(q.ravel() for q in np.meshgrid(x, z)))
+    la, lo = (q.ravel() for q in frame.latlon(*np.meshgrid(x, z)))
     url, params, found = SWISS, dict(bbox=f"{lo.min():.5f},{la.min():.5f},{lo.max():.5f},{la.max():.5f}", limit="100"), {}
     while url:
         got = json.loads(net.get(url, params=params))

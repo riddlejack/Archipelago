@@ -138,7 +138,7 @@ def _listed(prefix: str) -> list[str]:
 def _swiss(frame: Frame, grid: Grid, what: str) -> list[str]:
     """Squares of a kilometre; of one flown twice the newer first."""
     x, z = (np.array([-1, 1]) * grid.half + c for c in (grid.cx, grid.cz))
-    la, lo = frame.latlon(*(q.ravel() for q in np.meshgrid(x, z)))
+    la, lo = (q.ravel() for q in frame.latlon(*np.meshgrid(x, z)))
     params = dict(bbox=f"{lo.min():.5f},{la.min():.5f},{lo.max():.5f},{la.max():.5f}", limit="100")
     url, found = SWISS.format(what="swissalti3d" if what == "ground" else "swisssurface3d-raster"), []
     while url:

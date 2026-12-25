@@ -270,7 +270,7 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- the roof
   let peak = top;
-  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); }
+  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && k.family === 'cape cod house') dormers(M, h, roof, top); }
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
   else {
@@ -688,6 +688,31 @@ function gablets(M: Mesh, h: House, roof: Slopes, top: number): void {
         M.flat4([[E1[0], y0 - thick, E1[1]], [P[0], top + up - thick, P[1]], [Q[0], top + up - thick, Q[1]], [K[0], top - thick, K[1]]], 0, -1, 0, TRIM);
       }
       if (up > 1.3) { const c = at(mid, 0.04); M.box(c[0], c[1], e.dx, e.dz, 0.26, 0.03, top + up * 0.34, top + up * 0.34 + 0.55, TRIM); const l = at(mid - 0.2, 0.08), r = at(mid + 0.2, 0.08); M.upright(l[0], l[1], r[0], r[1], top + up * 0.34 + 0.06, top + up * 0.34 + 0.49, top + up * 0.34 + 0.49, LOUVRE); }
+    }
+  });
+}
+/** The windows of the rooms under a steep roof, each in a little house of its own that stands a step back from the eaves: two on a cape, one or three on a few. */
+function dormers(M: Mesh, h: House, roof: Slopes, top: number): void {
+  if (h.eave > 5.6 || h.hung || roof.steep < 0.7 || roll(h.seed, 91) > 0.86) return;
+  h.edges.forEach((e, i) => {
+    if (e.face !== FRONT || roof.peak.has(i) || e.L < 6.4 || e.beside > top - 1) return;
+    const inX = e.dz, inZ = -e.dx, n = e.L > 11.5 && roll(h.seed, 92) < 0.25 ? 3 : e.L < 7.6 || roll(h.seed, 92) > 0.88 ? 1 : 2, half = 0.72, set = 0.75, tall = 1.22, s = 0.9, up = s * half, out = 0.14, wide = half + 0.14;
+    const y0 = top + roof.steep * set, y1 = y0 + tall, ridge = y1 + up, deep = (y: number): number => (y - top) / roof.steep;
+    for (let c = 0; c < n; c++) {
+      const mid = e.L * (n === 1 ? 0.5 : 0.5 + (c - (n - 1) / 2) * (n === 2 ? 0.46 : 0.31)), at = (u: number, o: number): Pt => [e.x + e.dx * (mid + u) + inX * o, e.z + e.dz * (mid + u) + inZ * o];
+      if (roof.back(i, mid) < deep(ridge) + 0.15 || roof.back(i, mid - wide) < deep(y1) || roof.back(i, mid + wide) < deep(y1)) continue;
+      const a = at(-half, set), b = at(half, set), m = at(0, set), A = at(-half, deep(y1)), B = at(half, deep(y1));
+      M.upright(a[0], a[1], b[0], b[1], y0 - 0.1, y1, y1, WALL, M.row(2 * half, { ground: y0 - 0.12, first: y0 - 0.12, storey: tall + 0.1, floors: 1 }, 1, FRONT, -1, 0, 0, 0, a[0], a[1], e.dx, e.dz));
+      M.upright(a[0], a[1], m[0], m[1], y1, y1, ridge, BLANK); M.upright(m[0], m[1], b[0], b[1], y1, ridge, y1, BLANK);
+      M.upright(A[0], A[1], a[0], a[1], y1, y1 + 0.01, y1 + 0.01, BLANK, 0, 0, y0 - 0.1); M.upright(b[0], b[1], B[0], B[1], y0 - 0.1, y1 + 0.01, y1 + 0.01, BLANK, 0, 0, y1);
+      // its own small roof: from the edges, a hand over the sides, up to a ridge that runs back into the big one
+      const low = ridge - s * wide, R = at(0, deep(ridge)), P = at(0, set - out);
+      for (const t of [-1, 1]) {
+        const E1 = at(t * wide, set - out), E = at(t * wide, deep(low)), a_ = -t * s * e.dx, b_ = -t * s * e.dz, c_ = ridge + 0.03 - a_ * P[0] - b_ * P[1];
+        M.slope([...E, ...E1, ...P, ...R], a_, b_, c_);
+        const [p, q, yp, yq] = t < 0 ? [E1, P, low, ridge] : [P, E1, ridge, low];
+        M.upright(p[0], p[1], q[0], q[1], yp - 0.1, yp + 0.04, yq + 0.04, TRIM, 0, 80, yq - 0.1);
+      }
     }
   });
 }

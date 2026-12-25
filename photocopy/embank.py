@@ -1346,6 +1346,9 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
 
 
+SHORED = .7  # metres behind a wall's line up to where the ground may be filled again beside a street
+
+
 def again(w) -> None:
     """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
     there. It is taken away again, but where a way goes through, and only before walls that still stand: many a wall the survey seemed to see held nothing
@@ -1378,7 +1381,27 @@ def again(w) -> None:
     low = np.minimum(*(g.sample(G, *(k["p"] - k["up"] * q).T) for q in (2.7, 3.6)))
     stands &= low < k["foot"] + .5 * np.maximum(k["top"] - k["foot"], .3)
     G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
-    w.ground[0] = G
+    w.ground[0] = _shored_up(w, g, k, G, stands)
+
+
+def _shored_up(w, g, k: dict, G: np.ndarray, stands: np.ndarray) -> np.ndarray:
+    """The ground right behind a wall is dug down to its foot, and between points a metre apart it comes up again as a ramp two and a half metres broad. Where a street's kerb stands on that
+    ramp the ground is filled up as high as the street lies, as near to the wall as its stones still hide the ramp: the cars parked by the river in Paris leaned over."""
+    from scipy.spatial import cKDTree
+    if (tar := w.data.get("tar")) is None or tar.is_empty:
+        return G
+    v, band = _signed(k["lines"], g, 2.8)
+    band &= (v > SHORED) & (surface.rasterize([(tar.buffer(1.5), 1)], g) > 0)
+    if not band.any():
+        return G
+    x, z = (c[band] for c in np.broadcast_arrays(*g.centres()))
+    i = cKDTree(k["p"]).query(np.column_stack([x, z]))[1]
+    up = k["up"][i] * (3.6 - v[band])[:, None]
+    lies = g.sample(G, x + up[:, 0], z + up[:, 1])
+    ok = stands[i] & (np.abs(lies - k["top"][i]) < .6)
+    G = G.copy()
+    G[band] = np.where(ok, np.maximum(G[band], np.minimum(lies, k["top"][i] + .05)), G[band])
+    return G
 
 
 def sunk(w, x, z) -> np.ndarray:
@@ -1606,7 +1629,17 @@ def village(w) -> bool:
     return w.data["village"]
 
 
-def _grounded(w, q: np.ndarray, y0: np.ndarray, most: float = 2.5) -> np.ndarray | None:
+def _holds(w, q: np.ndarray, tops: np.ndarray, now: np.ndarray, back: float = 4.0) -> bool:
+    """Whether there is ground behind a wall yet that would come down without it: more than half as high as the wall, along most of it."""
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+    s = np.linspace(0, run[-1], max(5, int(run[-1] / 1.5)))
+    p = np.column_stack([np.interp(s, run, v) for v in q.T])
+    t = np.gradient(p, axis=0)
+    p = p + np.column_stack([t[:, 1], -t[:, 0]]) / np.maximum(np.hypot(*t.T), 1e-6)[:, None] * back
+    return bool(np.mean(w.height(*p.T) > (np.interp(s, run, tops) + np.interp(s, run, now)) / 2) > .6)
+
+
+def _grounded(w, q: np.ndarray, y0: np.ndarray, tops: np.ndarray | None = None, most: float = 2.5) -> np.ndarray | None:
     """The feet of a wall let down to the ground as it is now, or None where the brink it was to hold has gone: cliffs are cut to their rock after the walls are found,
     and along Ronda's gorge pieces of wall were left in the air before the face."""
     from . import ornament as o
@@ -1614,7 +1647,9 @@ def _grounded(w, q: np.ndarray, y0: np.ndarray, most: float = 2.5) -> np.ndarray
     now = np.asarray(w.height(*(q + o.mitre(q) * .3).T), float)
     gap = y0 - .9 - now  # (raise_wall lets it nine tenths of a metre into the ground)
     if np.median(gap) > most or np.mean(gap > most) > .4:
-        return None
+        # (but where the street still lies behind it, only the ground at its foot went: the river's bed before a stair in Paris. Then it goes down to that)
+        if tops is None or np.max(tops - now) > 14 or np.median(gap) > 6 or not _holds(w, q, np.asarray(tops, float), now):
+            return None
     return np.where(gap > -.3, now + .6, y0)
 
 
@@ -1632,6 +1667,40 @@ def _unspurred(q: np.ndarray, *more: np.ndarray, short: float = 1.5) -> tuple:
     return q, *more
 
 
+def _spot(v) -> tuple:
+    return tuple(np.round(np.asarray(v, float), 2))
+
+
+def _walks(w, walls: list, small: bool, comes: dict, goes: dict) -> list:
+    """Of each piece of wall its flagstones (`_deck`), how broad they are where it has none, and how high those lie at the back (`_rear`)."""
+    out, wide = [], []
+    for q, y1, _, _, _, *far in walls:
+        broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
+        if (room := _room(w, q)) < broad:
+            broad, rear = room, None
+        deck, slim, back = None, small or len(far) > 1, 0  # (a path's own ledge is as broad as the path, and no broader)
+        for back in (broad, 1.4, .9) if slim else (min(BACK[0], room),):  # (under a hillside a narrower one still finds level ground)
+            if back <= broad or not slim:
+                deck = _deck(w, q, y1, comes.get(_spot(q[0])), goes.get(_spot(q[-1])), back)
+                if deck is not None:
+                    break
+        out.append((deck, broad, rear))
+        wide.append(back if deck is not None and len(far) < 2 else None)
+    # where two pieces meet the broader one grows as narrow as the other
+    starts, stops = {}, {}
+    for v, b in zip(walls, wide):
+        for at, i in ((starts, 0), (stops, -1)):
+            if b is not None:
+                at[_spot(v[0][i])] = min(b, at.get(_spot(v[0][i]), b))
+    for k, ((q, y1, *_), b) in enumerate(zip(walls, wide)):
+        if b is not None:
+            ends = tuple(None if e is None or e >= b else e for e in (stops.get(_spot(q[0])), starts.get(_spot(q[-1]))))
+            if ends != (None, None):
+                out[k] = _deck(w, q, y1, comes.get(_spot(q[0])), goes.get(_spot(q[-1])), b, ends), *out[k][1:]
+    _joined([v[0] for v in out], [v[0] for v in walls])
+    return out
+
+
 def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
@@ -1644,24 +1713,17 @@ def things(w):
     from . import facades, harbour
     canals = harbour._in_canals(facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation), w.frame.lat, w.frame.lon)
     small = village(w)
-    spot = lambda v: tuple(np.round(np.asarray(v, float), 2))
+    spot = _spot
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
-    for q, y1, y0, under, way, *far in w.data["embanked"]:
-        q, y1, y0 = _unspurred(q, y1, y0)
-        if np.hypot(*np.diff(q, axis=0).T).sum() < .05:
-            continue  # (there and back again: Chicago's river wall had such a spur, and nothing is left of it)
-        if not under and (y0 := _grounded(w, q, y0)) is None:
-            continue
+    walls = [(*_unspurred(q, y1, y0), under, way, *far) for q, y1, y0, under, way, *far in w.data["embanked"]]
+    walls = [(q, y1, y0 if under else _grounded(w, q, y0, y1), under, way, *far) for q, y1, y0, under, way, *far in walls
+             if np.hypot(*np.diff(q, axis=0).T).sum() > .05]  # (not there and back again: Chicago's river wall had such a spur, and nothing is left of it)
+    walls = [v for v in walls if v[2] is not None]
+    decks = _walks(w, walls, small, comes, goes)
+    for (q, y1, y0, under, way, *far), (deck, broad, rear) in zip(walls, decks):
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
-        broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
-        if (room := _room(w, q)) < broad:
-            broad, rear = room, None
-        deck, slim = None, small or len(far) > 1  # (a path's own ledge is as broad as the path, and no broader)
-        for back in (broad, 1.4, .9) if slim else (min(BACK[0], room),):  # (under a hillside a narrower one still finds level ground)
-            if deck is None and (back <= broad or not slim):
-                deck = _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])), back)
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
@@ -1759,35 +1821,78 @@ def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.nda
 
 BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
-AROUND = ((0, 0), (.5, 0), (-.5, 0), (0, .5), (0, -.5))
+
+TAPER = 3.0  # metres before a joint over which the broader of two walks grows as narrow as the other
 
 
-def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: float = BACK[0]):
+def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: float = BACK[0], ends=(None, None)):
     """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one. In a village it is
     as narrow as the ground behind the wall is level (`broad`); as one flat slab from bend to bend, it had the ground come up through it (Hallstatt).
-    `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them."""
+    `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them.
+    `ends`: how broad it is at either joint, where the next piece is narrower."""
     from . import ornament as o
     ln = np.asarray(q, float)
     whole = [*([] if before is None else [before]), *ln, *([] if after is None else [after])]
     m = np.asarray(o.mitre(whole), float)[before is not None:][:len(ln)]
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
-    if run[-1] < .05:
-        return None
-    s = np.unique(np.r_[run, np.linspace(0, run[-1], max(2, int(run[-1] / 1.5) + 1))])
+    L = run[-1]
+    if L < .05:
+        return None  # (two corners on one spot: a piece of Chicago's river wall)
+    s = np.unique(np.r_[run, np.linspace(0, L, max(2, int(L / 1.5) + 1)), [v for v, e in ((TAPER, ends[0]), (L - TAPER, ends[1])) if e is not None and 0 < v < L]])
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)
-    rows, level = [], None
-    broad = max(broad, .8)
-    for t in np.interp(BACK, (BACK[-1], BACK[0]), (BACK[-1], broad)):
-        x, z = (c - n * t).T
-        g = np.max([w.height(x + a, z + b) for a, b in AROUND], 0)  # (between the points it is asked at the ground goes on rising)
-        if level is None and np.quantile(g - top, .9) > 1.1:
-            return None
-        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
-        level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
-        down = np.clip((t - .7) / (broad - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
-        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if len(rows) else g - .12, z]))
-    return np.stack(rows), s
+    broad = np.full(len(s), max(broad, .8))
+    for e, far in zip(ends, (s, L - s)):
+        if e is not None:
+            broad = np.minimum(broad, np.interp(far, (0, TAPER), (max(e, .8), broad.max())))
+    T = BACK[-1] + (np.array(BACK)[:, None] - BACK[-1]) / (BACK[0] - BACK[-1]) * (broad - BACK[-1])  # (row by row)
+    X, Z = c[:, 0] - n[:, 0] * T, c[:, 1] - n[:, 1] * T
+    ground = w.height(X, Z)
+    if ends == (None, None) and np.quantile(ground[0] - top, .9) > 1.1:
+        return None
+    level = np.maximum(_land(w, c, n, s, broad), top - 2) + .07  # (where there is nothing behind the wall it is no slide down to the bottom)
+    down = np.clip((T - .7) / (broad - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
+    Y = np.maximum(ground + .07, (top + .012) * (1 - down) + level * down)
+    # between those points the ground goes on rising: each slab is lifted by as much as it comes up through it, and no more, or the walk's rear edge stood on a step over the paving
+    f = np.linspace(0, 1, 5)
+    a, b = f[:, None, None, None], f[None, :, None, None]
+    lerp = lambda V: (V[:-1, :-1] * (1 - b) + V[:-1, 1:] * b) * (1 - a) + (V[1:, :-1] * (1 - b) + V[1:, 1:] * b) * a
+    up = np.maximum(w.height(lerp(X), lerp(Z)) + .04 - lerp(Y), 0).max((0, 1))
+    lift = np.zeros_like(Y)
+    for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        lift[i:len(Y) - 1 + i, j:len(s) - 1 + j] = np.maximum(lift[i:len(Y) - 1 + i, j:len(s) - 1 + j], up)
+    Y += lift
+    Y[0] = Y[1] - .19
+    return np.stack([X, Y, Z], -1), s
+
+
+def _land(w, c: np.ndarray, n: np.ndarray, s: np.ndarray, broad: np.ndarray, reach: float = 3.0) -> np.ndarray:
+    """How high the land lies behind a wall, `broad` metres back. By the wall it is dug away down to the wall's foot (`again`), in places a pace farther than that: such pits of a few metres
+    are none of the land's, and the walk must not go down into them."""
+    d = np.arange(s[0] - reach, s[-1] + reach + .25, .5)
+    at = lambda v: np.interp(d, s, v)
+    out = d - np.clip(d, s[0], s[-1])  # (beyond its ends the line runs on straight)
+    way = np.where(out[:, None] < 0, c[1] - c[0], c[-1] - c[-2])
+    way = way / np.maximum(np.hypot(*way.T), 1e-6)[:, None] * out[:, None]
+    x, z = at(c[:, 0]) + way[:, 0], at(c[:, 1]) + way[:, 1]
+    near, far = (w.height(x - at(n[:, 0]) * (at(broad) + b), z - at(n[:, 1]) * (at(broad) + b)) for b in (0, .5))
+    g = np.where(far - near > .6, far, near)
+    k = 2 * int(reach / .5) + 1
+    return np.interp(s, d, ndimage.minimum_filter1d(ndimage.maximum_filter1d(g, k), k))
+
+
+def _joined(decks: list, lines: list) -> None:
+    """Two walks that meet at a corner of their wall are as high as each other there: the ground lifts each for itself, and a dark crack ran across the way (Hallstatt)."""
+    ends = {}
+    for k, q in enumerate(lines):
+        if decks[k] is not None:
+            for i in (0, -1):
+                ends.setdefault((_spot(q[i]), i), k)
+    for (at, i), k in ends.items():
+        if i == -1 and (n := ends.get((at, 0))) is not None:
+            a, b = decks[k][0][:, -1], decks[n][0][:, 0]
+            one = np.hypot(*(a - b)[:, [0, 2]].T) < .3
+            a[one, 1] = b[one, 1] = np.maximum(a[one, 1], b[one, 1])
 
 
 def _great(M, ln, run, y1, y0) -> tuple[float, float] | None:
@@ -2010,12 +2115,11 @@ def raise_wall(j, M, look, rng):
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     if j.tags.get("deck") is not None:
         P, along = j.tags["deck"]
-        back = BACK[len(BACK) - len(P):]
+        off = shapely.distance(shapely.LineString(ln), shapely.points(P[..., 0], P[..., 2]))  # (slabs of one size, however broad the walk is)
         for r in range(len(P) - 1):
             for i in range(len(along) - 1):
-                q = [P[r][i], P[r][i + 1], P[r + 1][i + 1], P[r + 1][i]]
-                v = run[0]
-                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], back[r + 1]), (v + along[i + 1], back[r + 1]), (v + along[i + 1], back[r]), (v + along[i], back[r])])
+                q = [P[r + 1][i], P[r + 1][i + 1], P[r][i + 1], P[r][i]]
+                M.face([tuple(map(float, p)) for p in q], (0.0, 1.0, 0.0), FLAGS, [(run[0] + along[i + b], float(off[r + a, i + b])) for a, b in ((1, 0), (1, 1), (0, 1), (0, 0))])
         return float(np.max(y1)) + rail, False, True
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad
