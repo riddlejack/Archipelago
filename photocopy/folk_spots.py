@@ -19,7 +19,7 @@ import shapely.ops
 from . import nd as ndimage
 
 from . import folk_tables as T
-from . import crush, gatherings, geysers, surface, things
+from . import crush, garden, gatherings, geysers, surface, things
 from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -83,6 +83,7 @@ class Ground:
             if b["ashore"]:
                 (x_, _, z_), way_, half = b["at"], np.array(b["way"]), b.get("long", 5.0) / 2
                 walls.append((shapely.LineString([(x_ - way_[0] * half, z_ - way_[1] * half), (x_ + way_[0] * half, z_ + way_[1] * half)]).buffer(1.15), 1))
+        walls += [(q, 1) for q in garden.planted(w)]  # nor in a flower bed or a hedge
         self.bar = surface.rasterize(walls, g) > 0 if walls else np.zeros((n, n), bool)
         # what can be walked to from a street or a path; where there is neither, whatever joins on to the middle
         free = ~self.built & (~self.wet | self.ice) & (self.slope < .85)
