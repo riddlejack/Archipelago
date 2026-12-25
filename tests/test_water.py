@@ -575,4 +575,4 @@ def test_nameless_water_between_two_pieces_of_a_river_is_the_river():
     river = lambda a, b: dict(poly=shapely.box(a, 0, b, 60), kind="river")
     reach, dock, lake = (dict(poly=shapely.box(*b), kind=k) for b, k in (((100, 0, 160, 60), "water"), ((20, 60, 50, 160), "water"), ((400, 0, 460, 60), "lake")))
     out = water._of_the_river([river(0, 100), river(160, 400), reach, dock, lake])
-    assert [q["kind"] for q in out] == ["river", "river", "river", "water", "lake"]
+    assert [bool(q.get("reach")) for q in out] == [False, False, True, False, False] and out[2]["kind"] == "water"

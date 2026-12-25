@@ -342,8 +342,9 @@ def _bodies(w):
 
 
 def _of_the_river(out: list) -> list:
-    """The bodies, with those that the map calls only water made part of the river they lie in: a reach below a fall, drawn by itself between two pieces of the river, was a
-    still pond with another color and an edge straight across the stream. A dock or a pond by the bank meets the river with less of its outline."""
+    """The bodies, with a mark (`reach`) on those that the map calls only water and that lie in a river: a pool below a fall, drawn by itself between two pieces of the river, was
+    a still pond of another color with an edge straight across the stream. It keeps a level of its own, for the river's falls right through the drop on a coarse survey. A dock
+    or a pond by the bank meets the river with less of its outline."""
     rivers = [q["poly"] for q in out if q["kind"] in RUNS and q["poly"].area > 400]
     if not rivers:
         return out
@@ -353,7 +354,7 @@ def _of_the_river(out: list) -> list:
             continue
         by = tree.query(q["poly"], predicate="dwithin", distance=1.5)
         if len(by) and q["poly"].boundary.intersection(shapely.union_all([rivers[i].buffer(1.5) for i in by])).length > .3 * q["poly"].length:
-            q["kind"] = "river"
+            q["reach"] = True
     return out
 
 
@@ -766,7 +767,7 @@ def fill(w) -> None:
         for q in out:
             q["poly"] = ships.moored(w, q["poly"], town)
         ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
-    w.data["basins"], w.data["walled"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
+    w.data["basins"], w.data["masoned"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
@@ -1080,7 +1081,7 @@ def fill(w) -> None:
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
-        if r == 0 and (laid := [*(w.data.get("pools") or []), *w.data["walled"]]):  # a pool that somebody told, or masons laid, has walls, not a shore: its floor lies as deep right by them
+        if r == 0 and (laid := [*(w.data.get("pools") or []), *w.data["masoned"]]):  # a pool that somebody told, or masons laid, has walls, not a shore: its floor lies as deep right by them
             deep = np.where(both & (surface.rasterize([(q, 1) for q in laid], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
         if r < 2:
             deep = geysers.funnel(w, g, both, deep)
@@ -1095,8 +1096,8 @@ def fill(w) -> None:
             if f["ring"] == 0 and f["high"] > 5:
                 flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
                 lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
-        if r == 0 and w.data["walled"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
-            edge = surface.rasterize([(q.buffer(max(.7, g.cell)), 1) for q in w.data["walled"]], g, all_touched=True) > 0
+        if r == 0 and w.data["masoned"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
+            edge = surface.rasterize([(q.buffer(max(.7, g.cell)), 1) for q in w.data["masoned"]], g, all_touched=True) > 0
             G = np.where(edge & ~both & (abs(G - L) < 1), L + .12, G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
@@ -2046,7 +2047,7 @@ def pack(w, out) -> dict | None:
     for i, q in enumerate(bodies):
         if "level" not in q:
             continue  # smaller than a cell
-        groups.setdefault(("runs" if q["runs"] else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
+        groups.setdefault(("runs" if q["runs"] or q.get("reach") else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
     whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there
