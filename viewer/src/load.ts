@@ -4,12 +4,14 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import type { StreetsDoc } from './outskirt-sums';
 import { ask, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
   height: { file: string; min: number; max: number; n: number };
   colour: string; classes: { file: string; n: number }; sky: string | null;
+  /** a town's streets past the near ring */ streets?: StreetsDoc;
 }
 export interface Pose {
   position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number;
