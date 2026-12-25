@@ -578,7 +578,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // too far off for tufts it has their colour all the same
     // (and where nothing lies on the ground for want of textures too, or the near square stands in the land like a lawn with ruled edges)
     if (sward) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.max(smoothstep(0.004, 0.05, dot(ray, n).negate()).mul(smoothstep(6, 14, dist)).mul(ABOVE) /* (a mown lawn has no tufts beyond a few steps, however flat one looks along it) */).mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(sward.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // Short grass is a fleece: the look goes down through its tips a few steps at a time and stops at the first blade that stands in its way, so tips are light, the gaps between them dark, and all of it stands up.
