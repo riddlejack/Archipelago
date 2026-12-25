@@ -529,6 +529,35 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
     _dry(w, back)
 
 
+def trued(w) -> None:
+    """Once every floor is laid. What `sharp` and `moved` put on the ground beside a wall counts from where the ground lay then: a floor that has raised it since stood there twice as high, as a row of
+    gray cones behind the railing of the quay (under Trump Tower, on the Chicago River). And where somebody has told of a quay in a town's river, the bank that the survey had before it is gone."""
+    from . import things
+    g, G, q = w.grids[0], w.ground[0], w.data.get("close")
+    if q is not None and q.get("edge") is not None and q.get("beside") is not None:
+        on = q["edge"] > .02
+        x, z = (np.broadcast_to(a, on.shape)[on] for a in q["grid"].centres())
+        q["edge"][on] = np.clip(q["beside"][on] - g.sample(G, x, z), 0, q["edge"][on])
+    lines, wet = [q for q in w.data.get("cut") or [] if not q.is_empty], (w.data.get("wet") or {}).get(0)
+    if not lines or wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return
+    floor = surface.rasterize([(q, 1) for q in lines], g) > 0
+    if not floor.any():
+        return
+    by, (i, j) = ndimage.distance_transform_edt(~floor, return_indices=True)
+    told = surface.rasterize([(q, 1) for q in [*lines, *(w.data.get("told_level") or [])] if not q.is_empty], g) > 0
+    roofs = surface.rasterize([(q.geom, 1) for q in w.data["near"].get("building", [])], g) > 0
+    shore = (~wet | (G > level - DEEP)) & ~told & ~roofs & ~things.walks(w) & ~_trodden(w, g) & (by * g.cell < SHORE) & (ndimage.distance_transform_edt(~wet) * g.cell < SHORE)
+    shore &= (G[i, j] > level + .5) & (G < G[i, j] + 1)
+    lab, _ = ndimage.label(shore | wet)
+    shore &= np.isin(lab, np.unique(lab[wet]))
+    G[shore] = np.minimum(G, level - DEEP)[shore]
+
+
+DEEP = 1.6  # metres of water before such a quay
+SHORE = 9.0  # metres: how broad a strip of bank before such a quay, in the middle of a town, is taken for what lay there before it
+
+
 def _built(w) -> bool:
     """Whether a river goes through the middle of a town, held at one level: all of its banks are built there."""
     if not w.data.get("held"):
@@ -1202,7 +1231,7 @@ def sharp(w) -> None:
     want = np.where(sags, back, np.where(inside, level, now))
     edge, quiet = np.zeros((f.n, f.n), np.float32), np.zeros((f.n, f.n), bool)
     edge[band], quiet[band] = want - now, inside
-    q["edge"], q["quiet"] = edge, quiet
+    q["edge"], q["quiet"], q["beside"] = edge, quiet, g.sample(G, *np.broadcast_arrays(*f.centres())) + edge
 
 
 def eased(w, was: np.ndarray, anew: bool = False) -> None:
@@ -1258,6 +1287,9 @@ def moved(w, runs: list, reach: float = 2.2) -> None:
         edge[near] = want - g.sample(w.ground[0], x, z)
         quiet[near] |= out
         q["edge"], q["quiet"] = edge, quiet
+        if q.get("beside") is None:
+            q["beside"] = g.sample(w.ground[0], *np.broadcast_arrays(*q["grid"].centres())) + edge
+        q["beside"][near] = want
 
 
 def standing(w) -> list[np.ndarray]:

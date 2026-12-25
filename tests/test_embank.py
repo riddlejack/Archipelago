@@ -915,3 +915,41 @@ def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
     assert embank.dressed(w, k)[2 * i, 2 * j] == surface.ROCK
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
     assert (embank.dressed(w, k)[::2, ::2][away] == surface.ROCK).all()
+
+
+def test_before_a_quay_that_somebody_told_of_the_old_bank_is_gone(monkeypatch):
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    w = quay(12.0)  # (a natural slope from twenty-four to thirty-six metres)
+    g = w.grids[0]
+    x, z = (np.broadcast_to(a, (g.n, g.n)) for a in g.centres())
+    tilt = lambda z: 30 + .3 * z
+    quay_ = shapely.Polygon([(tilt(-12), -12), (tilt(12), 12), (70, 12), (70, -12)])
+    w.data.update(held=True, cut=[quay_], told_level=[quay_])
+    was = w.ground[0].copy()
+    w.ground[0][on := shapely.contains_xy(quay_, x, z)] = 0
+    w.data["near"]["building"] = []
+    embank.trued(w)
+    G, off = w.ground[0], (x - tilt(z)) / np.hypot(1, .3)
+    row = abs(z) < 6
+    assert (was[row & (off < -.8) & (off > -8)] > -5).any() and G[row & (off < -.8) & (off > -8)].max() < -5
+    assert (G[on] == 0).all() and (G[abs(z) > 30] == was[abs(z) > 30]).all()
+
+
+def test_a_floor_laid_beside_a_wall_later_lies_there_once():
+    """The finer ground by a wall counted from where the ground lay before, and stood behind the railing as high again."""
+    w = quay(2.0)
+    f = Grid(64, 512)
+    w.data["close"] = {"grid": f}
+    embank.lay(w)
+    embank.sharp(w)
+    q, g = w.data["close"], w.grids[0]
+    x, z = (np.broadcast_to(a, (f.n, f.n)) for a in f.centres())
+    total = lambda: g.sample(w.ground[0], x, z) + q["edge"]
+    was, at = total(), (abs(z) < 40) & (x > 30.6) & (x < 34)
+    assert np.abs(was[at]).max() < .3
+    X = g.centres()[0]
+    w.ground[0][:, (X[0] > 28) & (X[0] < 40)] = 0  # a floor, up to the wall and into it
+    assert total()[at].max() > 1.5
+    embank.trued(w)
+    assert np.abs(total()[at]).max() < .3

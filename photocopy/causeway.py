@@ -54,17 +54,29 @@ def _bank(h: np.ndarray) -> int | None:
     return None
 
 
-def _with_walks(w, walks: list, way: np.ndarray, n: np.ndarray, top: np.ndarray, i: int, half: float, reach: list) -> list:
+def _with_walks(w, walks: list, way: np.ndarray, n: np.ndarray, top: np.ndarray, i: int, half: float, reach: list, roads: list = ()) -> list:
     """How far to either side of each point of the road its bank reaches, with the pavements that run beside it: they part from it before a great bridge, and one that began on the bank
-    ended up over the street below, as slabs that hung down to it (St Katharine's Way)."""
-    out = [np.full(len(way), float(r)) for r in reach]
+    ended up over the street below, as slabs that hung down to it (St Katharine's Way). Of `roads` (line and width) the one half that goes round the other side of an island and comes
+    back belongs to it as well."""
+    out, edge = [np.full(len(way), float(r)) for r in reach], [np.full(len(way), half) for _ in reach]
+    line = shapely.LineString(way)
+    for ln, wide in roads:
+        if ln.length < 8 or ln.length > 90 or max(shapely.distance(shapely.points([ln.coords[0][:2], ln.coords[-1][:2]]), line)) > 1.5 or ln.difference(line.buffer(1.5)).length < 5:
+            continue
+        q = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.arange(0, ln.length, 1.0)))
+        k = np.hypot(*(q[:, None] - way[None]).transpose(2, 0, 1)).argmin(1)
+        off = ((q - way[k]) * n[k]).sum(1)
+        side = int(np.median(off) > 0)
+        np.maximum.at(edge[side], k, np.abs(off) + wide / 2)
+        edge[side] = ndimage.maximum_filter1d(edge[side], 5)
+    out = [np.maximum(o, e + 1.5 * (e > half)) for o, e in zip(out, edge)]
     for ln in walks:
         if ln.distance(shapely.Point(way[i])) > half + WALK + 4:
             continue
         q = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.arange(0, ln.length, 1.0)))
         k = np.hypot(*(q[:, None] - way[None]).transpose(2, 0, 1)).argmin(1)
         off = ((q - way[k]) * n[k]).sum(1)
-        beside = (np.abs(off) < half + WALK) & (np.abs(off) > .6 * half) & (np.hypot(*(q - way[k]).T) < np.abs(off) + 1)
+        beside = (np.abs(off) < np.where(off > 0, edge[1][k], edge[0][k]) + WALK) & (np.abs(off) > .6 * half) & (np.hypot(*(q - way[k]).T) < np.abs(off) + 1)
         for side in (0, 1):
             m = beside & ((off > 0) == bool(side))
             bank = m & (k >= i + 2) & (k < i + 20)
@@ -112,7 +124,7 @@ def fill(w) -> None:
                 level = np.median(np.abs(w.height(a[..., 0].ravel(), a[..., 1].ravel()).reshape(a.shape[:2]) - top[i + 3:i + 14, None]), 0) < .9
                 reach.append(max(float(d[np.argmin(level)] if not level.all() else d[-1]) - .5, half + .5))
             part = slice(0, i + 4)
-            low, high = _with_walks(w, [f.geom for f in segs if f.props.get("class") not in surface.CARRIAGE], way, n, top, i, half, reach)
+            low, high = _with_walks(w, [f.geom for f in segs if f.props.get("class") not in surface.CARRIAGE], way, n, top, i, half, reach, [(f.geom, surface.width_of(f)) for f in roads])
             strip = shapely.Polygon(np.vstack([way[part] - n[part] * low[part, None], (way[part] + n[part] * high[part, None])[::-1]])).buffer(0)
             others = [f.geom.buffer(surface.width_of(f) / 2 + 1.5, cap_style="flat") for f in roads if f.geom.distance(shapely.LineString(way[part])) > half + 1 and f.geom.intersects(strip)]
             under = [f for f in roads if f.geom.crosses(shapely.LineString(way[2:i])) and abs(_turn(f.geom, way[2:i])) > .5]
