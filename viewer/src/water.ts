@@ -921,6 +921,8 @@ out.assign(vec3(e.at, 1));
       bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(1), mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)), silt));
       // so a pale boulder does not shine up out of deep water
       if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8).mul(silt)));
+      // and in a lake, where no current scours them, the stones by the shore are coated too: none lies there like a lamp
+      if (K.still) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.115, 0.108, 0.078))), smoothstep(0.04, 0.3, deep).mul(silt)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(35, 110, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       if (!yon) If(near.greaterThan(0).and(deep.lessThan(7)), () => {
