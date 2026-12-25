@@ -8,6 +8,7 @@ import { houses } from './houses';
 import { settle, type Told } from './places';
 import { overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
+import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { lidded, waterAfar, type Held } from './water';
 
@@ -73,6 +74,8 @@ export const JOBS = {
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses */
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask),
+  /** the streets' tar (roads-tar.ts) */
+  tar: tarOf,
   /** the ground past the near square, with its pictures, and the far rings' water */
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
