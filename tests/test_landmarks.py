@@ -413,8 +413,6 @@ def test_lvivs_churches_are_baroque_and_kyivs_wear_onions():
     assert look(49.84, 24.03).cap == "baroque" != look(50.45, 30.52).cap
 
 
-<<<<<<< HEAD
-=======
 def test_a_town_hall_that_only_its_name_gives_away():
     from types import SimpleNamespace
 
@@ -443,7 +441,6 @@ def test_a_small_palace_in_the_river_is_a_stronghold():
     assert landmarks.in_the_stream(w, raw) == 1 and raw[0][0]["castle"] and "castle" not in raw[1][0]
 
 
->>>>>>> a83e64332bf95a5bd3fb87a46e2ac1d8b7294214
 def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
     from photocopy import masses as ms, landmarks
     at = lambda a, h, s=None: ({"height": h, **({"roof_shape": s} if s else {})}, shapely.Point(0, 0).buffer((a / math.pi) ** .5))
@@ -458,22 +455,3 @@ def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
     assert landmarks._on_a_drum({"parts": havana}, 10000)
     steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
     assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)
-<<<<<<< HEAD
-
-
-def test_a_town_hall_that_only_its_name_gives_away():
-    from types import SimpleNamespace
-
-    from photocopy import landmarks
-    at = lambda x, s: shapely.box(x, 0, x + s, s)
-    raw = lambda: [({"name": "Stadhuis Brugge", "subtype": "entertainment"}, at(0, 36), True), ({"class": "church", "name": "Basiliek"}, at(60, 25), True), ({"name": "Stadhuisbrouwerij"}, at(200, 20), True),
-                   ({"name": "Stadhuis", "class": "office"}, at(300, 40), True)]
-    r = raw()
-    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), r) == 1
-    hall = r[0][0]
-    assert hall["class"] == "townhall" and hall["castle"] and hall["facade_material"] == "stone" and 15 < hall["height"] < 20 and r[2][0] == raw()[2][0]
-    r = raw()
-    landmarks.town_halls(SimpleNamespace(place={"cc": "FR"}), r)
-    assert r[0][0]["class"] == "townhall" and "castle" not in r[0][0]
-=======
->>>>>>> a83e64332bf95a5bd3fb87a46e2ac1d8b7294214
