@@ -121,8 +121,9 @@ async function make(page, pipes) {
 const soft = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'];
 const vulkan = ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
 let real, page, found = null;
-for (const args of [[...soft, ...vulkan], soft, [...soft, ...vulkan.slice(0, 2), '--use-angle=swiftshader', '--enable-unsafe-swiftshader']]) {
-  real = await pw.chromium.launch({ executablePath, args });
+// (CARD='--switch --switch' and CHANNEL=chrome or msedge: the card of the computer it runs on, as tools/windows does)
+for (const args of process.env.CARD !== undefined ? [process.env.CARD.split(' ').filter(Boolean)] : [[...soft, ...vulkan], soft, [...soft, ...vulkan.slice(0, 2), '--use-angle=swiftshader', '--enable-unsafe-swiftshader']]) {
+  real = await pw.chromium.launch({ executablePath, channel: process.env.CHANNEL, args });
   page = await real.newPage();
   page.setDefaultTimeout(600000);
   await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<title>shaders</title>' }));

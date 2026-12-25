@@ -188,3 +188,14 @@ def test_a_valley_under_half_a_picture_of_sky_is_looked_down_at():
     share = lambda v: frame.Look(w, (0, 1.65, 0), 0).seen(0, v["pitch"]).sky
     assert v["pitch"] < V["pitch"] - 4 and share(v) < .36 < share(V)
     assert frame.less_sky(_world(), V) == V  # on a plain there is only the ground at one's feet to see
+
+
+def test_under_great_towers_one_looks_up_at_them():
+    peaks = [dict(name=n, x=1500 * np.sin(np.radians(a)), z=-1500 * np.cos(np.radians(a)), y=1500 * np.tan(np.radians(up))) for n, a, up in (("South", -4, 33), ("Middle", 8, 36), ("North", 24, 39), ("Low", -35, 14))]
+    w = _world()
+    w.data["peaks"] = peaks
+    v = frame.to_the_tops(w, V)
+    lens = v["lens"]
+    assert 9 < (v["yaw"] - V["yaw"]) % 360 < 11 and v["pitch"] + lens / 2 > 41 and lens > 48  # all three, with a little sky over the highest
+    w.data["peaks"] = peaks[3:]
+    assert frame.to_the_tops(w, V) == V

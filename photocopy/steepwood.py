@@ -4,7 +4,7 @@ of land cover knows it for a wood and the satellite sees it green. There the tre
 from __future__ import annotations
 
 import numpy as np
-from . import nd as ndimage
+from . import exposed, nd as ndimage
 
 WET = (.36, .46)  # share of wet days from which on, and at which wholly
 CLING = 3.2  # as steep as trees stand where they were met, by a laser or in a picture (Milford Sound: on half of what lies at 50 degrees, on nine tenths of what lies at 68)
@@ -60,6 +60,11 @@ def fill(w) -> None:
         rough = ndimage.gaussian_filter(rng.standard_normal(slope.shape), max(22 / g.cell, .7))
         edge = SHEER - .22 + .16 * rough / max(float(rough.std()), 1e-6)  # (slips and slabs break it, the more the steeper)
         new = ~flown & wood & grown & (tall < 2.5) & (slope > STEEP) & (slope < edge)
+        if new.any():  # over an open sea the wind keeps them off, but where a wood stands on the level behind (Moher's cliffs grew oaks; the Olympic coast has its spruces)
+            r_, c_ = np.nonzero(new)
+            open_ = exposed.coast(w, g.cx - g.half + (c_ + .5) * g.cell, g.cz - g.half + (r_ + .5) * g.cell) > .5
+            behind = ndimage.gaussian_filter((wood & (tall > 4) & (slope < STEEP)).astype(np.float32), max(150 / g.cell, 1))[r_, c_] > .06
+            new[r_, c_] = ~open_ | behind
         new = ndimage.binary_opening(new, iterations=1) if g.cell < 6 else new
         out[r] = new | (wood & grown & (tall > 2.5) & (slope > STEEP) & (slope < CLING))
         if close_ is not None:

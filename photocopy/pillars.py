@@ -73,3 +73,35 @@ def stand(h: np.ndarray, x: np.ndarray, z: np.ndarray, land: tuple, cell: float,
     if keep is not None and keep.any():
         much = much * np.clip((ndimage.distance_transform_edt(~keep) * cell - 8) / 30, 0, 1)
     return (h + (tall - h) * much).astype(np.float32)
+
+
+CROWNED = 1600.0  # metres from the middle, as far as every tree on a head is set by itself
+PER_HA = 330.0  # of them
+
+
+def crowned(w, trees: list[np.ndarray], rng) -> np.ndarray | None:
+    """Trees for the heads of the pillars beyond the nearest square, where one tree stands for a whole grove and a head thirty metres wide was left bald. A head is level, keeps what rain falls on it,
+    and wears a wood whatever stands on its walls. `trees`: rows of x, z, height, crown, kind and room; the new ones are of the kinds and sizes that grow on the heads near by."""
+    if not w.data.get("pillars") or not trees:
+        return None
+    s, near = w.data["sheet"], w.grids[0]
+    g, h = s["grid"], s["ground"]
+    k = int(60 / g.cell) | 1
+    high = ndimage.maximum_filter(h, k)
+    steep = np.hypot(*np.gradient(h, g.cell))
+    head = (h > high - 7) & (high - ndimage.minimum_filter(h, k) > 60) & (steep < 1.1)
+    x, z = (np.broadcast_to(q, h.shape) for q in g.centres())
+    T = np.vstack(trees)
+    own = near.contains(T[:, 0], T[:, 1]) & (T[:, 2] > 3)
+    of = T[own & (g.sample(head.astype(np.float32), T[:, 0], T[:, 1], 0) > .5)]
+    of = of if len(of) > 30 else T[own]
+    head = head & (np.hypot(x, z) < CROWNED) & ~near.contains(x, z)
+    j, i = np.nonzero(head)
+    if not len(of) or not len(j):
+        return None
+    take = rng.random(len(j)) < PER_HA * g.cell**2 / 1e4
+    j, i = j[take], i[take]
+    out = of[rng.integers(0, len(of), len(j))].copy()
+    out[:, 0], out[:, 1] = x[j, i] + (rng.random(len(j)) - .5) * g.cell, z[j, i] + (rng.random(len(j)) - .5) * g.cell
+    out[:, 2:4] *= rng.uniform(.8, 1.15, (len(j), 1))
+    return out

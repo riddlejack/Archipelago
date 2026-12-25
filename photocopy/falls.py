@@ -450,6 +450,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         if part:  # but not where it goes on in the next piece
             spread = np.where(spread < 0, 0 if part["joined"][0] else spread, 0 if part["joined"][1] else spread)
         out = spread[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
+        if not part:
+            out += _edges(c, wet, out.shape[1], wide, drop, np.random.default_rng(int(wide * 10 + drop)))
         V[..., 0] += n[0] * out
         V[..., 2] += n[1] * out
     V[:, -1, 1] = np.minimum(V[:, -1, 1], ndimage.median_filter(V[:, -1, 1], 9, mode="nearest")) - min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
@@ -469,6 +471,21 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()), rows=rows)
+
+
+def _edges(c: np.ndarray, wet: np.ndarray, rows: int, wide: float, drop: float, r: np.random.Generator) -> np.ndarray:
+    """How far each strip stands out or in at each height, in metres: the columns at a fall's two sides come loose of it, lean out, thin and close up again, each side in its own way.
+    Without that a fall is a ruled band from its brink to its pool."""
+    side = np.clip((c - c[wet].mean()) / max(np.ptp(c[wet]) / 2, .1), -1.2, 1.2)
+    t = np.linspace(0, 1, rows)
+    out = np.zeros((len(c), rows))
+    for way in (1, -1):
+        long = np.clip(18 / max(drop, 1), .16, .6)  # a bend for every twenty metres or so
+        k = np.arange(-1, int(1 / long) + 4)
+        bend = np.interp(t, k * long + r.uniform(-.5, 0) * long, r.uniform(-1, 1, len(k)))
+        bend = ndimage.gaussian_filter1d(bend, max(long * rows / 3, .5), mode="nearest")
+        out += np.clip((side * way - .35) / .65, 0, 1.3)[:, None] ** 1.5 * (bend * min(.05 * wide, .025 * drop) * np.clip(2.5 * t, 0, 1))[None]
+    return out
 
 
 def _one_brink(V: np.ndarray, wet: np.ndarray, way: np.ndarray, c: np.ndarray, drop: float) -> None:
@@ -794,6 +811,13 @@ def scoured(w, r: int, k: np.ndarray, done: bool = False) -> np.ndarray:
     soft = (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK)
     for f in falls:  # (even bare rock has its mats of green, and the bed of a river has none)
         far = .5 * f["wide"] + min(.28 * f["high"], 20) * f.get("flow", 1)
+        if f.get("great"):  # (under Niagara it rains all year, and an island of blocks in the middle of that was a lawn)
+            wide = .5 * f["wide"] + 1.6 * f["high"]
+            i, j = (np.flatnonzero(abs(q - f["foot"][a]) < wide) for q, a in ((z, 2), (x, 0)))
+            if len(i) and len(j):
+                box = np.s_[i[0]:i[-1] + 1, j[0]:j[-1] + 1]
+                q = k[box]
+                q[(np.hypot(x[j] - f["foot"][0], z[i, None] - f["foot"][2]) < wide) & np.isin(q, soft) & (high[box] < f["foot"][1] + .2 * f["high"])] = surface.BED
         i, j = np.flatnonzero(abs(z - f["foot"][2]) < far), np.flatnonzero(abs(x - f["foot"][0]) < far)
         if len(i) and len(j):
             q = k[i[0]:i[-1] + 1, j[0]:j[-1] + 1]

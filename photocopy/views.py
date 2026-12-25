@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, fountains, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, spine, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -197,6 +197,24 @@ def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     return out
 
 
+def _ice(w, f, seen: np.ndarray) -> np.ndarray:
+    """Snow that lies on far mountains over land that has none, best in the middle of the picture: Lake Louise ends under its glacier, and the first look went to the gray wall beside it."""
+    kinds, (x, _, z) = w.data.get("classes") or [], f.eye
+    a, white = np.radians(f.az)[:, None], np.zeros(f.elev.shape)
+    X, Z = x + np.sin(a) * f.d, z - np.cos(a) * f.d
+    for r in range(len(kinds) - 1, 0, -1):
+        g, step = w.grids[r], kinds[r].shape[0] // w.grids[r].n
+        inside = g.contains(X.ravel(), Z.ravel(), g.cell).reshape(X.shape)
+        white[inside] = g.sample((kinds[r][::step, ::step] == surface.SNOW).astype(np.float32), X[inside], Z[inside]) > .5
+    share = seen * np.maximum(f.elev - np.maximum(f.best, -40), 0)  # degrees of the picture that each stretch takes up
+    if (white * share * (f.d < 700)).sum() > .15 * (share * (f.d < 700)).sum():
+        return np.zeros(len(f.az))  # winter
+    up = (white * share * (f.d > 900) * (f.elev > 1)).sum(1)
+    n = int(round(WIDE / STEP)) | 1
+    k = np.interp(np.arange(n), [0, n // 2, n - 1], [0, 2, 0]) / n
+    return np.clip(np.convolve(np.concatenate([up[-(n // 2):], up, up[:n // 2]]), k, "valid") / 2.5, 0, 1)
+
+
 def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float | None = None):
     """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays. `floor`: what one stands on, if not the ground."""
     eye = np.array([x, (float(w.height(x, z)[0]) if floor is None else floor) + EYE, z])
@@ -236,6 +254,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
     value += .6 * _horn(f, wall)
     value += 2.2 * _trough(f, wall) * np.clip((reach - 700) / 900, 0, 1)
+    value += 1.3 * _ice(w, f, seen)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
@@ -700,13 +719,16 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
                 size = wide, float(np.median(tall))
         if best:
             v, *spot = best
-            if framed is not None and high < .5 * b.length and b.kind not in ("suspension", "stayed", "towers", "cantilever", "through", "arch", "canopy") and not b.more.get("tower"):  # a long low one fills three quarters of the breadth, and lies a little under the middle with its reflection: not a thread under a sheet of sky
+            if framed is not None and high < .5 * b.length and b.kind not in ("suspension", "stayed", "towers", "cantilever", "through", "arch", "canopy") and not b.more.get("tower") and not b.more.get("iron"):  # a long low one fills three quarters of the breadth, and lies a little under the middle with its reflection: not a thread under a sheet of sky
                 lens = 2 * math.degrees(math.atan(math.tan(math.radians(min(size[0] / .75, 90) / 2)) / frame.ASPECT))
                 lens = float(np.clip(lens, 24, 48))
                 framed[spot[0], spot[1]] = round(lens, 1), round(size[1] + .1 * lens, 1)
             plain = 1.0 if b.kind == "beam" and (b.length < 300 or "water" not in b.more) or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road, a motorway on stilts: nobody comes for those
-            asked = 2.0 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
-            by = .8 * float(np.clip((np.hypot(*b.at(s).T).min() - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
+            near = float(np.hypot(*b.at(s).T).min())
+            asked = 2.0 if b.name and near < 12 and b.kind != "beam" else 0  # that very bridge was asked for
+            if b.name and b.kind != "beam" and bridges.SIGHTS.search(b.name.lower()):  # and by one that the world comes to see, that is what one sees
+                asked = max(asked, 3.2 * float(np.clip(1 - (near - 12) / 230, 0, 1)))
+            by = .8 * float(np.clip((near - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
             out.append((1.9 + v - plain - by + asked + .7 * min(math.log10(max(b.length, 1.5 * high) / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
@@ -824,6 +846,9 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
         for r in (2, 1, 0):
             if masks.get(r) is not None and (on := w.grids[r].contains(X, Z, w.grids[r].cell)).any():
                 wet[on] = w.grids[r].sample(masks[r].astype(np.float32), X[on], Z[on]) > .5
+        if wet.any() and exposed.coast(w, x, z)[0] > .5 and (salt := (w.data.get("water_sea") or [None] * 3)[1]) is not None:  # the ocean under Moher's cliffs is no river, though a headland stands beyond it
+            on = w.grids[1].contains(X, Z, w.grids[1].cell)
+            wet[on] &= w.grids[1].sample(salt.astype(np.float32), X[on], Z[on]) < .5
         i, j = i[wet], j[wet]
         if len(i) < 25:
             continue
@@ -1496,9 +1521,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     framed = {}  # (the lens and the pitch for a long low bridge)
-    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)) + spine.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
     framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
-    hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
+    hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + islet.views(w, lambda x, z: _open(w, x, z, by=1.5), framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
     gorges = _gorges(w, stood, reach, houses, framed)
     for v, x, z, yaw, up, _, name, *down in gorges + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
@@ -1544,6 +1569,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
             one = frame.past_the_post(w, frame.over_the_fence(w, _to_rail(w, one)), posts, lambda X, Z: _open(w, X, Z, 1.0))
             if not fall and not held:
                 one = frame.less_sky(w, frame.over_the_brink(w, one, w.look is None))
+                if name.startswith("Towards ") and w.look is None:
+                    one = frame.to_the_tops(w, one)
             if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())
