@@ -1623,6 +1623,10 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
         from . import stairs
         climbs = stairs.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
         up = climbs if up is None else np.maximum(up, climbs)
+    if w.data.get("ghats"):
+        from . import ghats
+        climbs = ghats.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
+        up = climbs if up is None else np.maximum(up, climbs)
     if up is None:
         return None
     r, c = np.nonzero(up > -1e3)

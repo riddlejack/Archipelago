@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import math
 import numpy as np
 import shapely
 
@@ -438,3 +439,19 @@ def test_a_small_palace_in_the_river_is_a_stronghold():
     w = SimpleNamespace(place={"cc": "FR"}, grids=[g], data={"wet": {0: np.abs(Z) < 20}})
     raw = [({"name": "Palais de l'Isle"}, shapely.box(-15, -8, 15, 8), True), ({"name": "Palais de Justice"}, shapely.box(-15, 30, 15, 50), True)]
     assert landmarks.in_the_stream(w, raw) == 1 and raw[0][0]["castle"] and "castle" not in raw[1][0]
+
+
+def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
+    from photocopy import masses as ms, landmarks
+    at = lambda a, h, s=None: ({"height": h, **({"roof_shape": s} if s else {})}, shapely.Point(0, 0).buffer((a / math.pi) ** .5))
+    hall = ({"height": 30}, shapely.box(-80, -30, 80, 30))
+    havana = [hall, at(568, 70), at(.4, 92), at(872, 65), at(40, 90, "dome"), at(80, 85), at(491, 75, "dome"), at(207, 80, "dome"), at(970, 60)]
+    got = ms.ringed(havana)
+    dome = max((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert 78 < dome[0]["height"] < 85 and 30 < dome[0]["min_height"] < 60 and len(got) < 7
+    lamp = min((t for t in got if t[0].get("roof_shape") == "dome"), key=lambda t: t[1].area)
+    assert lamp[0]["height"] == 90 and 75 < lamp[0]["min_height"] < dome[0]["height"]
+    assert any(q["height"] == dome[0]["min_height"] for q, _ in got)  # and its drum stands on something
+    assert landmarks._on_a_drum({"parts": havana}, 10000)
+    steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
+    assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)

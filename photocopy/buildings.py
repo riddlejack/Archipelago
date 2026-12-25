@@ -2344,6 +2344,16 @@ def raise_all(w, log) -> None:
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}
 
 
+def _trading(usual: float, near: int | None) -> float:
+    """How likely a house no map names a shop in has one: `usual` is its kind's own share, `near` how many shops the map has within sixty metres (None where it
+    knows too few to go by). A house built with a shop at its foot (tube houses, shophouses), in a street full of trade, has one nearly always."""
+    if near is None:
+        return usual
+    if usual >= .5:
+        usual += (1 - usual) * .9 * min(1.0, max(0.0, (near - 4) / 8))
+    return usual * min(1.0, .12 + near / 6)
+
+
 def _shops(w, jobs, close) -> list[dict]:
     """Give each named place on the map a stretch of the nearest street front. Returns the shops; jobs learn their rows."""
     w.data.pop("shopfronts", None)  # told again each time the houses are raised
@@ -2392,7 +2402,7 @@ def _shops(w, jobs, close) -> list[dict]:
         if i in taken or not f.shops or fronts[i].length <= 3:
             continue
         mid = fronts[i].interpolate(.5, normalized=True)
-        if rng.random() < f.shops * (1 if spots is None else min(1, .12 + len(spots.query_ball_point((mid.x, mid.y), 60)) / 6)):
+        if rng.random() < _trading(f.shops, None if spots is None else len(spots.query_ball_point((mid.x, mid.y), 60))):
             taken[i] = [(fronts[i].length / 2, None, int(rng.choice([7, 7, 3, 4, 6, 0, 1])), None)]
     for i, have in taken.items():
         job, k = own[i]
