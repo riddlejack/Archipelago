@@ -671,6 +671,17 @@ def dress(j, M, A, look, rng):
         j = copy.copy(j)
         j.ground = level
     ground = j.ground
+    if look.portico and near and not j.tags.get("parts"):  # the map draws the portico with the church, as one outline: that end is columns and no wall with a door (St Martin-in-the-Fields)
+        fx = front / max(float(np.hypot(*front)), 1e-9)
+        reach = lambda q: np.asarray(q.poly.exterior.coords)[:, :2] @ fx
+        body = max((q for q in A if q.role in ("nave", "body")), key=lambda q: q.poly.area, default=None)
+        for m in [q for q in A if q.role == "porch"]:
+            t, u = reach(m), np.asarray(m.poly.exterior.coords)[:, :2] @ np.array([-fx[1], fx[0]])
+            v = np.asarray(body.poly.exterior.coords)[:, :2] @ np.array([-fx[1], fx[0]]) if body is not None else u
+            if body is not None and 2.5 < np.ptp(t) < 11 and np.ptp(u) > 9 and np.ptp(u) > .55 * np.ptp(v) and t.max() > max(reach(q).max() for q in A if q is not m) + 2 and m.poly.area > .8 * np.ptp(t) * np.ptp(u):
+                A = [q for q in A if q is not m]
+                M.__dict__["porch"] = float(t.max() - reach(body).max())
+                break
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]
@@ -912,8 +923,9 @@ def facade(j, M, A, m, s, look, rng, towers):
     g, H, G = max(s.low, j.ground), s.eave - max(s.low, j.ground), s.peak - s.eave
     mid = o.at(a, d, L / 2, 0.4)
     held = any(t.poly.buffer(0.3).intersects(shapely.Point(mid)) for t in towers)  # the tower stands in the middle and has the door
-    if look.portico and L > 8 and not held:
-        classical.portico(M, j, a, d, L, g, H * 0.94, look, deep=2.6)
+    deep = M.__dict__.get("porch", 0)
+    if look.portico and L > 8 and (not held or deep > 2.4):
+        classical.portico(M, j, a, d, L, g, H * 0.94, look, deep=max(deep - 1, 2.6))
     if look.order and H > 6:
         n = 4 if L < 14 else 6
         for i in range(n):

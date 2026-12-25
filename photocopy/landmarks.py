@@ -738,6 +738,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") in ("rose", "roses"))
             if known.get("stone"):
                 f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
+            if known.get("classical"):  # two square towers over a wall of columns
+                l = replace(l, arch=2, order=True, tower="twin", cap="flat", slim=4.4, crown=False, columns="doric", buttress=False, pins=False, rose=False, lace=False, strips=False, portico=True, quoins=False, pitch=min(l.pitch, .45))
             if known.get("vaulted"):  # domes and roofs of the stone of the walls
                 f = replace(f, roof=f.walls, accent=f.walls, roof_skin=fa.ASHLAR)
                 l = l if known["vaulted"] == "domes" else replace(l, arch=2, buttress=False, pins=False, grand=False, portico=False, statues=False, order=False, strips=False)
@@ -865,6 +867,21 @@ LATER = (36.529, 42.881, 37.984, 37.177, 37.765, 36.720, 41.653, 40.416)  # wher
 GREAT = {"germany", "low", "east_europe", "alps", "france", "balkans"}
 
 
+# What stood in the City before the fire of 1666 and stands yet; everything else there Wren and his pupils built anew, of white stone with round-headed windows
+SPARED = re.compile(r"bartholomew|helen|olave|temple|ethelburga|\bgiles|undershaft|katharine cree|catherine cree|sepulchre|by.the.tower|etheldreda|vincula|cathedral|dutch|alban|alphage|dunstan.in.the.west|botolph.without|city temple", re.I)
+GEORGIAN = re.compile(r"martin.in.the.fields|\bjames.{0,12}piccadilly|mary.le.strand|clement danes|george.{0,14}(hanover|bloomsbury|in.the.east)|spitalfields|paul.{0,14}covent garden|anne.{0,8}limehouse|alfege|john.{0,8}(smith square|waterloo)|giles.in.the.fields|marylebone parish|all souls", re.I)
+
+
+COVENT = lambda lat, lon: 51.5110 < lat < 51.5120 and -.1248 < lon < -.1228  # Inigo Jones's barn in Covent Garden: a deep portico and no tower
+
+
+def georgian(name: str, lat: float, lon: float | None) -> bool:
+    """Is it one of London's churches by Wren, Hawksmoor, Gibbs and theirs? They had all been given pointed windows and battlements."""
+    if lon is None or not (51.46 < lat < 51.56 and -.22 < lon < .02):
+        return False
+    return 51.5088 < lat < 51.5185 and -.1125 < lon < -.0730 and not SPARED.search(name) or bool(GEORGIAN.search(name)) or COVENT(lat, lon)
+
+
 def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     """Region by region: walls, roofs, where the tower stands and what it wears."""
     u = float(r.random())
@@ -900,6 +917,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     if where == "france":
         f = replace(F, walls=("#d6c9ad", "#cbbd9f", "#c2b08c"), trim=("#ddd1b8", "#d2c4a6"), roof=("#5b5f66", "#4b4e54") if lat > 46 else ("#a4603f", "#b0704c"), roof_skin=fa.SLATE if lat > 46 else fa.TILE)
         return Look("church", cap="flat" if big and u < .5 else "broach" if lat > 46 else "pyramid", slim=2.6 if lat > 46 else .8, stem=1.2, tower="twin" if big else pick("front", "beside", "back"), pitch=1.25 if lat > 46 else .55, arch=3 if big or u > .5 else 2, buttress=True, pins=big, aisles=big, rose=big or u > .7, bells=2, crown=False, cock=True, tall=1.15 if big else 1.0, hood=True), f
+    if where == "britain" and georgian(name, lat, lon):
+        f = replace(F, walls=("#c9c4b6", "#cfcabd", "#c1bbac"), skin=fa.ASHLAR, trim=("#d9d5c9",), roof=("#6f767a", "#62686c"), roof_skin=fa.SEAM, accent=("#7d8488",), cornice=(.35, .5), eaves=.3)
+        return Look("church", cap="steeple", slim=4.0, stem=1.0, tower=None if COVENT(lat, lon) else "front", pitch=.5, arch=2, order=True, columns="doric" if COVENT(lat, lon) else "corinthian", portico=COVENT(lat, lon) or bool(re.search(r"martin.in|george|covent garden|john.{0,8}waterloo|marylebone", name, re.I)), clock=u < .6, high=.5, glass=.3, tall=.95, bells=1, quoins=True, cote=False), f
     if where in ("britain", "australia") or cc in ("NZ", "IE"):
         f = replace(F, walls=("#a89a80", "#b5a78c", "#9c917c", "#8f8878", "#c2b08c") if where == "britain" else ("#c9a877", "#a4624b", "#b9ab90"), trim=("#cbbfa6", "#d8cdb6"), roof=("#4b4e54", "#55585c", "#5c4a42"), roof_skin=fa.SLATE)
         return Look("church", cap="flat" if u < .62 else "broach", crown=True, pins=u < .4, slim=2.9, stem=.95, tower="front" if area > 200 else "", side=True, pitch=1.15, arch=3, buttress=True, clock=u < .6, aisles=True, tall=.9, bells=2, hood=False, old=where == "britain"), f
