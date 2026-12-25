@@ -332,11 +332,15 @@ export class Laid {
       // a street is a hand's breadth higher in its middle, and comes down to what it opens into: a pavement alone falls to one side
       const from = P[first * POINT + 6], till = P[(first + count - 1) * POINT + 6];
       const bow = (s: number, off: number, wide: number): number => Math.min(0.05, 0.012 * Math.max(0, Math.min(off, wide - off))) * Math.min(1, Math.max(0, Math.min(s - from, till - s)) / 3);
+      // (as many courses in every row of a street, and a ramp's line in all of them once there is one: rows cut differently part between their points wherever the ground bends, and grass stood in the slit)
+      let widest = 0, let_ = 0;
+      for (let o = first * POINT; o < (first + count) * POINT; o += POINT) { widest = Math.max(widest, P[o + 4]); if (P[o + 10] - P[o + 5] > 0.01) let_ = 1; }
+      const more = Math.max(1, Math.ceil(widest / (flat ? 0.9 : 1.8))) + let_;
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT;
         if (flat && Math.abs(ground.height(P[o] + P[o + 2] * P[o + 4] / 2, P[o + 1] + P[o + 3] * P[o + 4] / 2) - ground.height(P[q] + P[q + 2] * P[q + 4] / 2, P[q + 1] + P[q + 3] * P[q + 4] / 2)) > 1.2 * Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]) + 0.1) continue; // (nor does one hang down a cliff)
-        const t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
-        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, grass = !flat && P[o + 7] === LAWN && P[q + 7] === LAWN, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), turfed = edged && Math.max(P[o + 4], P[q + 4]) <= BARE && P[o + 7] < 0.5 && P[q + 7] < 0.5, row = 8 + more + (edged ? 5 : 1) + (turfed ? 2 : 0);
+        const t = tiles.at(P[o], P[o + 1]), base = t.n;
+        const grass = !flat && P[o + 7] === LAWN && P[q + 7] === LAWN, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), turfed = edged && Math.max(P[o + 4], P[q + 4]) <= BARE && P[o + 7] < 0.5 && P[q + 7] < 0.5, row = 8 + more + (edged ? 5 : 1) + (turfed ? 2 : 0);
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
         // where the slabs turn to follow the kerb the mason cuts them along one line, and every joint ends there
