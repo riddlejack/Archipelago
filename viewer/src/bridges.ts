@@ -20,7 +20,9 @@ import { soiled } from './soiled';
 import { boulders, crusted, faced, hewn, oldBrick, onFace } from './oldstone';
 import { tileSheet, tiled } from './tiles';
 import { LINE, STRIPS, writing } from './writing';
-import { indoors, lampLight } from './lamplight';
+import { flood, floodlit } from './floodlight';
+import type { Lit } from './floodlight';
+import { indoors, lampLight, overStreet } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
 import { Shine, away } from './shine';
@@ -89,6 +91,8 @@ export interface BridgesDoc {
   mesh?: { vertices: number; position: string; normal: string; stuff: string; colour: string; size: string; water: string; arc?: string; index: string; spans: string; fronts?: number[][] };
   /** 12 numbers a member (kit.py), and the groups they are drawn in */
   members?: { count: number; file: string; groups: string };
+  /** monuments that are lit up after dark */
+  lit?: Lit[];
   /** fences the map has (fences.py), as members too */
   fences?: { count: number; file: string; groups: string };
   /** the face of its stones, out of the library: rock-faced ones, then dressed ones */
@@ -101,8 +105,9 @@ const h1 = (n: N): N => fract(sin(n.mul(127.1)).mul(43758.5453));
 const h2 = (a: N, b: N): N => fract(sin(a.mul(127.1).add(b.mul(311.7))).mul(43758.5453));
 /** The light in an office after dark: on some floors nearly everybody is still in, on others the cleaners. */
 const lateIn = (floor_: N, room: N, tower: N): N => {
-  const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.7).add(0.1), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
-  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.22).add(0.12))).mul(indoors);
+  // (a firm has two or three floors, and goes home together: with every floor half lit alike a tower was one tan sheet from across the street)
+  const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.35).add(h2(floor(floor_.div(2.6)).mul(5.3), tower.add(11)).mul(0.65)).pow(2.4).mul(1.05).add(0.03), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
+  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.30).add(0.22))).mul(indoors);
 };
 /** Share of a pixel of width w that lies within h of zero. */
 const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(w), 0, 1);
@@ -142,6 +147,7 @@ export class Bridges {
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky): Promise<Bridges> {
     const out = new Bridges(), B = doc.bridges;
+    floodlit(B?.lit ?? []);
     if (!B) return out;
     if (B.mesh) await out.solid(src, B, layers, sky);
     if (B.members) await out.frame(src, B.members, layers);
@@ -754,7 +760,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     }).ElseIf(stuff.equal(SLATE), () => {
       const row = floor(v.div(0.19)), x = u.div(0.27).add(mod(row, 2).mul(0.5)), id = h2(floor(x), row), s1 = smoothstep(0.2, 0.03, px), low = fract(v.div(0.19));
       col.mulAssign(id.sub(0.5).mul(0.5).mul(s1).add(1)).mulAssign(oneMinus(max(line(off(x.sub(0.5), 1).mul(0.27), 0.004, px), smoothstep(0.16, 0.0, low)).mul(s1).mul(0.5)));
-      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.45, 0.85, run.mul(0.5).add(blot.mul(0.5))).mul(0.45))); // moss where the wet runs
+      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.52, 0.86, run.mul(0.35).add(blot.mul(0.25)).add(texture(noiseTexture(), vec2(u, v).div(31)).g.mul(0.4))).mul(0.45))); // moss where the wet runs, on some stretches and not on others (one spot every three metres made the Louvre's domes dotted)
       tilt.assign(vec2(id.sub(0.5).mul(0.1), id.mul(0.1)).mul(s1));
       rough.assign(0.68);
     }).ElseIf(stuff.equal(PANE), () => { // leaded glass: small panes that each lean their own way
@@ -1020,7 +1026,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     });
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao); pS.assign(sunny);
-    pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), float(9)))));
+    pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), max(overStreet(p, n), 9) /* (the street's lamps had shone on the ninetieth floor as on the second) */))).add(col.mul(flood(p, n, pN)).mul(ao).mul(oneMinus(max(flag(stuff, GLAZING), step(FRONTS - 0.5, stuff))))));
     // a painted tower stands among its own sunlit steel and over a sunlit deck, and what they throw on its shaded side is as red as they are: without it, shade had only the blue of the sky
     // (what looks straight away from the sun looks at what is lit; and what looks down sees the deck and the water in the sun, as a ceiling over a sunlit walk does)
     const steel = step(PLATE - 0.5, stuff).mul(step(stuff, PLATE + 0.5)).toVar(), painted = max(steel, flag(stuff, PLASTER)), away1 = oneMinus(dot(n, sky.sunDir).clamp(-1, 1)).mul(0.5).toVar(), open1 = oneMinus(sky.cover.mul(0.8)).toVar(), down1 = max(n.y.negate(), 0).toVar();
@@ -1243,7 +1249,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
     }
     if (shape !== 1) If(alpha.lessThan(0.999), () => { Discard(dice(5).greaterThanEqual(alpha)); });
     pN.assign(N0); pR.assign(rough); pA.assign(ao);
-    pE.assign(col.mul(lampLight(p.add(n.mul(0.6)), float(9))));
+    pE.assign(col.mul(lampLight(p.add(n.mul(0.6)), float(9)).add(flood(p, N0, N0).mul(ao))));
     return vec4(max(col, vec3(0)), shape === 1 ? alpha : 1);
   })();
   mat.normalNode = transformNormalToView(pN);

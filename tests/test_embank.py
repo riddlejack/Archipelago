@@ -562,6 +562,7 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
     assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
+    assert embank._deck(Flat, np.array([[3.0, 3], [3, 3]]), np.full(2, 2.2)) is None  # two corners on one spot
 
 
 def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet():
@@ -1124,3 +1125,11 @@ def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
     assert np.array_equal(line, q[[0, 2, 3]]) and np.array_equal(top, [2.5, 2.7, 2.8])
     square = np.array([[0., 0.], [8., 0.], [8., 1.], [16., 1.]])
     assert embank._unspurred(square)[0].shape == (4, 2)
+
+
+def test_a_wall_that_only_goes_there_and_back_is_none():
+    spur = np.array([[3.0, 3], [4, 3], [3, 3]])
+    assert embank._unspurred(spur, np.ones(3))[0].shape == (2, 2)
+    from types import SimpleNamespace as NS
+    none = NS(data={"embanked": [(spur, np.full(3, 2.0), np.zeros(3), True, None)], "near": {}, "village": False}, place={}, frame=NS(lat=41.9, lon=-87.6), origin_elevation=180.0)
+    assert not list(embank.things(none))

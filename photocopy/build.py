@@ -233,6 +233,23 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     wide = Grid(mid / 2, 2048, *seen(lambda fr, g: relief.stage(dem.terrarium(fr, Grid(mid, 256)), g, mid, look, named), w.grids[0]) or relief.stage(None, w.grids[0], mid, look))
     far_off = seen(lambda fr, g: relief.ahead(mid, look, dem.terrarium(fr, Grid(far, 256)), far), None) or relief.ahead(mid, look)  # and where the peaks are
 
+    america = dem.in_us(lat, lon) and cc not in ("CA", "MX", "CU", "BS", "RU")  # (a box round the States holds Quebec and Tijuana too)
+    # What takes long to come and hangs on nothing but the spot is sent for now, all at once, and picked up where it is needed: what each call gives, or the trouble it met.
+    sent = ThreadPoolExecutor(8)
+    early = lambda f, *a: sent.submit(f, *a).result
+    this_year = min(when.year, datetime.now().year)
+    near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
+    far_types = ["building", "building_part", "water", "land_use", "segment"]
+    reach = max(near + math.hypot(cx, cz), near)
+    asked = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
+    mapped = early(lambda: net.many(lambda j: overture.query(j[1], fr, j[2], overture.index()), asked, 6))
+    coloured = early(lambda: net.many(lambda g: imagery.reflectance(fr, g, when.month, this_year), [*w.grids[:3], far_off], 4))
+    measured, that_year = early(heights.maps, fr, w.grids), early(archive.year, lat, lon, when)
+    recorded = early(lambda: net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3))
+    # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
+    from_above = [(Grid(near, 2048, cx, cz), 20), (Grid(wide.half, 3072, wide.cx, wide.cz), 60), (Grid(mid, 3072), 40)]
+    pictured = early(lambda: net.many(lambda a: _picture_of(fr, *a, cc), from_above, 3)) if america or cc == "NZ" or cc in aloft.NAME else None
+
     jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
@@ -291,7 +308,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    america = dem.in_us(lat, lon) and cc not in ("CA", "MX", "CU", "BS", "RU")  # (a box round the States holds Quebec and Tijuana too)
     if use_lidar and america and "own" not in dems[0].used:
         try:
             flown = lidar.surveys(fr)
@@ -340,6 +356,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for r, (g, s) in enumerate(zip(w.grids, scans)):
             # follow the scan where it measured, and settle its datum against the DEM
             off = np.median((s.ground - G[r])[s.measured]) if s.measured.any() else 0
+            if r == 0:
+                relief.unflown(s, G[0], dems[0].native, g.cell)
             m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4) if r else np.ones_like(G[r])
             G[r] = (G[r] + off if r == 0 else G[r]) * (1 - m) + s.ground * m
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")
@@ -396,14 +414,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # --- the map
     try:
-        idx = overture.index()
-        near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
-        far_types = ["building", "building_part", "water", "land_use", "segment"]
-        reach = max(near + math.hypot(cx, cz), near)
-        jobs = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
-        got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
-        w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
-        w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        got = mapped()
+        w.data["near"] = {j[1]: g for j, g in zip(asked, got) if j[0] == "near"}
+        w.data["mid"] = {j[1]: g for j, g in zip(asked, got) if j[0] == "mid"}
         from . import skyline
         w.data["giants"] = skyline.giants(w)
         for scope in ("near", "mid"):
@@ -412,7 +425,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             sheets.afloat(scans, w.grids, [f.geom for f in w.data["mid"]["water"] if f.geom.geom_type.endswith("Polygon")], [f.geom for f in w.data["mid"]["segment"] if surface.raised(f)])
             sheets.wooded(flat, scans, w.grids, [f.geom for f in w.data["mid"]["building"]])
         w.credits["overture"] = overture.CREDIT
-        w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, idx, ("peak", "volcano")))
+        w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, overture.index(), ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
@@ -420,7 +433,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     if w.data["near"]:
         windowrock.find(w, log)
         try:
-            if sky := heights.maps(fr, w.grids):
+            if sky := measured():
                 near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
                 made = infill.fill(sky, w.data["near"], w.data["mid"])
                 n, k = heights.lift(sky, near_, mid_)
@@ -432,7 +445,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- colour from above
     sats = []
     try:
-        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), [*w.grids[:3], far_off], 4)
+        res = coloured()
         w.data["ahead"]["sat"] = None if res[3] is None else res[3][0]
         sats = [None if q is None else q[0] for q in res[:3]]
         w.data["scenes"] = [[] if q is None else q[1] for q in res[:3]]
@@ -456,13 +469,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
     aerial = round_ = None
-    if america or cc == "NZ" or cc in aloft.NAME:
+    if pictured:
         kind, by, fine, far_ = ("naip", "NAIP aerial imagery", "0.6 m", "1.3 m") if america else ("air", aloft.NAME.get(cc, "New Zealand aerial imagery"), "0.5 m", "2.7 m")
         credit = imagery.CREDIT["naip"] if america else aloft.CREDIT.get(cc, zealand.CREDIT)
         try:
-            q = w.data["sheet"]["grid"]
-            # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
-            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a, cc), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
+            aerial, slopes, round_ = pictured()
             if slopes is not None:
                 w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
                 w.credits[kind] = credit
@@ -476,19 +487,20 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # it tells the water's own colour from the sun's glitter on it
     w.data["infrared"] = [None, None]
     if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
-        seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
+        seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, this_year)
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
     _bare_white(w)
 
     _skies(w, when, chosen)
     try:
-        w.data["year"] = archive.year(lat, lon, when)
+        w.data["year"] = that_year()
         w.credits["year"] = archive.CREDIT
         w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "hour by hour; how deep snow lies and where, and how soon it is cleared away, is worked out from what fell")
     except net.Unavailable:
         w.data["year"] = None
         w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
+    sent.shutdown(wait=False)
     w.data["any_hour"] = chosen
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
@@ -498,7 +510,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
     try:
-        got = net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3)
+        got = recorded()
         w.data["records"] = dict(zip(("birds", "mammals", "plants"), got))
         w.credits["gbif"] = gbif.CREDIT
         log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
@@ -1439,6 +1451,8 @@ def _sheds(rise: np.ndarray, known: np.ndarray, cell: float) -> np.ndarray:
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
+    from . import skyline
+    great = skyline.shell(w)
     for r, g in enumerate(w.grids[:2]):
         s = w.data["scans"][r]
         if s is not None:
@@ -1462,6 +1476,8 @@ def _tops(w: World):
             if s is None and r == 0 and (high := _parted(w)):  # a cathedral that is raised whole from its parts leaves only its floor among the houses
                 on = surface.rasterize(high, g, np.float32)
                 w.top[r] = np.where(on > 0, np.maximum(w.top[r], on + w.ground[r]), w.top[r]).astype(np.float32)
+        if great is not None:  # (a flight may have missed it: over the Mall none is let)
+            w.top[r] = np.fmax(w.top[r], solid.roofs(*great, g)).astype(np.float32)
         from . import things
         if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
             w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
@@ -1944,6 +1960,7 @@ def build(w: World, log=None) -> World:
     kerbline.parted(w)
     drywall.settled(w)
     embank.returned(w)
+    marvels.dig(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

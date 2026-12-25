@@ -78,7 +78,7 @@ const outer = (lat: number, lon: number, to: number): Promise<Shape[]> => {
 /** `had`: the houses put up in full, by their ids; `lands`: the ground past the near square. The rest as `afield` in afield.ts has it. */
 export interface AfieldAsk { lat: number; lon: number; lands: Plot['lands']; had: string[]; facts: Float32Array; stride: number; spans: Float32Array; tall: { x: number; z: number; r: number }[]; from: number; to: number }
 
-let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
+let standing: { made: ReturnType<typeof houses>; go: () => void; level: () => void; plot: Plot } | null = null;
 
 /** `mid`: the middle square's map and what the satellite saw of it; `held`: its water and the near square's. */
 export interface AfarAsk { plot: Sent; month: number; mid: Parcel; sat: Seen | null; held: Held; houses: Roofs }
@@ -88,10 +88,17 @@ export const JOBS = {
   picture,
   /** The houses in two goes: which of them stands where, while the streets are still being laid ... */
   stand: async (p: Sent): Promise<void> => {
-    let go!: () => void;
-    const plot = whole(p), made = houses(plot, new Promise<void>((f) => { go = f; }));
+    let go!: () => void, level!: () => void;
+    const plot = whole(p), made = houses(plot, new Promise<void>((f) => { go = f; }), new Promise<void>((f) => { level = f; }));
     made.catch(() => undefined);
-    standing = { made, go, plot };
+    standing = { made, go, level, plot };
+  },
+  /** (the ground has been leveled for the streets; what they do to it after that is little) */
+  leveled: async ({ h }: { h: Float32Array }): Promise<void> => {
+    if (!standing) return;
+    if (standing.plot.lands[0].h !== h) standing.plot.lands[0].h.set(h);
+    standing.level();
+    await new Promise((f) => setTimeout(f, 0));
   },
   /** ... and then the houses themselves, on the near square's ground as those have left it, with the garages that a car can come to: asked of whoever did the first (maker.ts) */
   raise: async ({ h, yards }: { h: Float32Array; yards: Plot['yards'] }): ReturnType<typeof houses> => {
@@ -100,7 +107,7 @@ export const JOBS = {
     standing = null;
     s.plot.yards = yards;
     if (s.plot.lands[0].h !== h) s.plot.lands[0].h.set(h);
-    s.go();
+    s.level(); s.go();
     return s.made;
   },
   heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number, close?: Close) => void): Promise<Heights> => heights(new Frame(lat, lon), step),

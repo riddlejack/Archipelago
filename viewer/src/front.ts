@@ -68,5 +68,7 @@ export function front(at: { table: THREE.Texture; stuff: N; p: N; n: N; T: N; B:
   // after dark four rooms in ten are lit, whole runs of a floor together, and the lobby always
   const run = h2(floor(bayNo.div(4)).mul(0.913), floorNo.mul(0.531).add(at.foot.mul(0.013))), lit = max(step(0.72, run).mul(step(0.25, id)), step(0.86, id2)).toVar();
   const warm = mix(vec3(1, 0.80, 0.55), vec3(0.86, 0.93, 1), step(0.55, h1(run.mul(37)))).toVar();
-  set.glow.assign(warm.mul(max(mix(float(0.30), lit.mul(id.mul(0.7).add(0.45)), each), lobby)).mul(indoors).mul(g).mul(oneMinus(bar)).mul(up.mul(0.5).add(0.45)).mul(0.55));
+  // (from farther off the sheets run together, and the floors that are lit still stand out: with one mean for all, a tower was a tan sheet at night)
+  const floors = smoothstep(storey0.mul(1.1), storey0.mul(0.4), max(w.mul(0.5), wy)).toVar(), afar = mix(float(0.24), step(0.72, run).mul(0.62).add(0.07), floors);
+  set.glow.assign(warm.mul(max(mix(afar, lit.mul(id.mul(0.7).add(0.45)), each), lobby)).mul(indoors).mul(g).mul(oneMinus(bar)).mul(up.mul(0.5).add(0.45)).mul(0.55));
 }
