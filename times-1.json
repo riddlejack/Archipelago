@@ -1,0 +1,9842 @@
+[
+ {
+  "name": "Nolita",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 2360,
+   "longest": 5582,
+   "late": 178,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/18.json",
+   "404 http://127.0.0.1:49177/site/data/skies/19.json"
+  ],
+  "opened": 121.6,
+  "there": 131.8,
+  "late": [
+   [
+    3736,
+    100,
+    "going"
+   ],
+   [
+    3835,
+    100,
+    "going"
+   ],
+   [
+    3954,
+    67,
+    "going"
+   ],
+   [
+    4431,
+    62,
+    "going"
+   ],
+   [
+    4575,
+    145,
+    "going"
+   ],
+   [
+    4827,
+    148,
+    "going"
+   ],
+   [
+    5036,
+    209,
+    "going"
+   ],
+   [
+    5435,
+    399,
+    "going"
+   ],
+   [
+    6185,
+    750,
+    "going"
+   ],
+   [
+    6585,
+    400,
+    "going"
+   ],
+   [
+    6670,
+    68,
+    "going"
+   ],
+   [
+    6918,
+    233,
+    "going"
+   ],
+   [
+    7102,
+    184,
+    "going"
+   ],
+   [
+    7352,
+    150,
+    "going"
+   ],
+   [
+    7469,
+    100,
+    "going"
+   ],
+   [
+    7652,
+    66,
+    "going"
+   ],
+   [
+    7752,
+    100,
+    "going"
+   ],
+   [
+    7858,
+    41,
+    "going"
+   ],
+   [
+    8685,
+    617,
+    "going"
+   ],
+   [
+    8735,
+    50,
+    "going"
+   ],
+   [
+    8785,
+    50,
+    "going"
+   ],
+   [
+    8835,
+    50,
+    "going"
+   ],
+   [
+    8921,
+    52,
+    "going"
+   ],
+   [
+    9586,
+    551,
+    "going"
+   ],
+   [
+    9852,
+    266,
+    "going"
+   ],
+   [
+    10085,
+    233,
+    "going"
+   ],
+   [
+    10152,
+    66,
+    "going"
+   ],
+   [
+    10201,
+    49,
+    "going"
+   ],
+   [
+    11652,
+    815,
+    "going"
+   ],
+   [
+    11735,
+    83,
+    "going"
+   ],
+   [
+    11801,
+    66,
+    "going"
+   ],
+   [
+    11919,
+    117,
+    "going"
+   ],
+   [
+    11985,
+    67,
+    "going"
+   ],
+   [
+    12188,
+    202,
+    "going"
+   ],
+   [
+    12302,
+    114,
+    "going"
+   ],
+   [
+    12419,
+    83,
+    "going"
+   ],
+   [
+    12551,
+    132,
+    "going"
+   ],
+   [
+    13002,
+    451,
+    "going"
+   ],
+   [
+    13119,
+    117,
+    "going"
+   ],
+   [
+    13285,
+    167,
+    "going"
+   ],
+   [
+    13369,
+    83,
+    "going"
+   ],
+   [
+    13485,
+    116,
+    "going"
+   ],
+   [
+    13568,
+    83,
+    "going"
+   ],
+   [
+    13802,
+    134,
+    "going"
+   ],
+   [
+    14519,
+    717,
+    "going"
+   ],
+   [
+    14685,
+    166,
+    "going"
+   ],
+   [
+    14819,
+    133,
+    "going"
+   ],
+   [
+    14885,
+    67,
+    "going"
+   ],
+   [
+    14985,
+    100,
+    "going"
+   ],
+   [
+    15152,
+    167,
+    "going"
+   ],
+   [
+    15251,
+    99,
+    "going"
+   ],
+   [
+    15368,
+    117,
+    "going"
+   ],
+   [
+    15485,
+    117,
+    "going"
+   ],
+   [
+    15584,
+    100,
+    "going"
+   ],
+   [
+    15635,
+    51,
+    "going"
+   ],
+   [
+    15735,
+    100,
+    "going"
+   ],
+   [
+    15868,
+    132,
+    "going"
+   ],
+   [
+    15969,
+    101,
+    "going"
+   ],
+   [
+    16102,
+    133,
+    "going"
+   ],
+   [
+    16152,
+    51,
+    "going"
+   ],
+   [
+    16319,
+    166,
+    "going"
+   ],
+   [
+    16518,
+    65,
+    "going"
+   ],
+   [
+    16718,
+    82,
+    "going"
+   ],
+   [
+    16802,
+    50,
+    "going"
+   ],
+   [
+    16885,
+    50,
+    "going"
+   ],
+   [
+    16935,
+    50,
+    "going"
+   ],
+   [
+    17085,
+    84,
+    "going"
+   ],
+   [
+    17269,
+    83,
+    "going"
+   ],
+   [
+    17342,
+    73,
+    "going"
+   ],
+   [
+    17419,
+    77,
+    "going"
+   ],
+   [
+    17621,
+    85,
+    "going"
+   ],
+   [
+    17769,
+    83,
+    "going"
+   ],
+   [
+    17985,
+    133,
+    "going"
+   ],
+   [
+    18302,
+    150,
+    "going"
+   ],
+   [
+    18402,
+    50,
+    "going"
+   ],
+   [
+    18801,
+    399,
+    "going"
+   ],
+   [
+    18969,
+    168,
+    "going"
+   ],
+   [
+    19085,
+    116,
+    "going"
+   ],
+   [
+    19968,
+    883,
+    "going"
+   ],
+   [
+    20102,
+    134,
+    "going"
+   ],
+   [
+    20392,
+    291,
+    "going"
+   ],
+   [
+    20452,
+    60,
+    "going"
+   ],
+   [
+    20585,
+    133,
+    "going"
+   ],
+   [
+    21051,
+    466,
+    "going"
+   ],
+   [
+    21338,
+    252,
+    "paper"
+   ],
+   [
+    21469,
+    131,
+    "paper"
+   ],
+   [
+    23266,
+    1797,
+    "paper"
+   ],
+   [
+    23386,
+    120,
+    "paper"
+   ],
+   [
+    23722,
+    336,
+    "paper"
+   ],
+   [
+    23868,
+    146,
+    "paper"
+   ],
+   [
+    24089,
+    153,
+    "paper"
+   ],
+   [
+    24371,
+    282,
+    "paper"
+   ],
+   [
+    24552,
+    181,
+    "paper"
+   ],
+   [
+    24952,
+    349,
+    "paper"
+   ],
+   [
+    25052,
+    50,
+    "paper"
+   ],
+   [
+    25244,
+    175,
+    "paper"
+   ],
+   [
+    25469,
+    100,
+    "paper"
+   ],
+   [
+    25518,
+    49,
+    "paper"
+   ],
+   [
+    25653,
+    118,
+    "paper"
+   ],
+   [
+    25703,
+    50,
+    "paper"
+   ],
+   [
+    25952,
+    249,
+    "paper"
+   ],
+   [
+    26286,
+    334,
+    "paper"
+   ],
+   [
+    26836,
+    550,
+    "paper"
+   ],
+   [
+    26935,
+    99,
+    "paper"
+   ],
+   [
+    27069,
+    133,
+    "paper"
+   ],
+   [
+    27152,
+    83,
+    "paper"
+   ],
+   [
+    27218,
+    48,
+    "paper"
+   ],
+   [
+    27335,
+    66,
+    "paper"
+   ],
+   [
+    27388,
+    53,
+    "paper"
+   ],
+   [
+    27435,
+    48,
+    "paper"
+   ],
+   [
+    27602,
+    117,
+    "paper"
+   ],
+   [
+    27809,
+    207,
+    "paper"
+   ],
+   [
+    28386,
+    550,
+    "paper"
+   ],
+   [
+    28518,
+    116,
+    "paper"
+   ],
+   [
+    28605,
+    69,
+    "paper"
+   ],
+   [
+    28735,
+    84,
+    "paper"
+   ],
+   [
+    28903,
+    168,
+    "paper"
+   ],
+   [
+    29068,
+    83,
+    "paper"
+   ],
+   [
+    29151,
+    83,
+    "paper"
+   ],
+   [
+    29252,
+    84,
+    "paper"
+   ],
+   [
+    29358,
+    74,
+    "paper"
+   ],
+   [
+    29435,
+    77,
+    "paper"
+   ],
+   [
+    30703,
+    1267,
+    "paper"
+   ],
+   [
+    30852,
+    149,
+    "paper"
+   ],
+   [
+    33003,
+    2151,
+    "paper"
+   ],
+   [
+    33352,
+    349,
+    "paper"
+   ],
+   [
+    34919,
+    1567,
+    "paper"
+   ],
+   [
+    35974,
+    1055,
+    "paper"
+   ],
+   [
+    36135,
+    161,
+    "paper"
+   ],
+   [
+    38236,
+    2101,
+    "paper"
+   ],
+   [
+    38435,
+    199,
+    "paper"
+   ],
+   [
+    38657,
+    222,
+    "paper"
+   ],
+   [
+    38989,
+    332,
+    "paper"
+   ],
+   [
+    41019,
+    2030,
+    "paper"
+   ],
+   [
+    41235,
+    217,
+    "paper"
+   ],
+   [
+    41919,
+    683,
+    "paper"
+   ],
+   [
+    42821,
+    903,
+    "paper"
+   ],
+   [
+    44035,
+    1214,
+    "paper"
+   ],
+   [
+    47353,
+    3317,
+    "paper"
+   ],
+   [
+    47768,
+    384,
+    "paper"
+   ],
+   [
+    47852,
+    84,
+    "paper"
+   ],
+   [
+    48902,
+    1050,
+    "paper"
+   ],
+   [
+    48952,
+    50,
+    "paper"
+   ],
+   [
+    51053,
+    2101,
+    "paper"
+   ],
+   [
+    51135,
+    67,
+    "paper"
+   ],
+   [
+    51935,
+    767,
+    "paper"
+   ],
+   [
+    52068,
+    66,
+    "paper"
+   ],
+   [
+    52819,
+    751,
+    "paper"
+   ],
+   [
+    52872,
+    53,
+    "paper"
+   ],
+   [
+    53551,
+    679,
+    "paper"
+   ],
+   [
+    54435,
+    867,
+    "paper"
+   ],
+   [
+    55651,
+    1216,
+    "paper"
+   ],
+   [
+    56135,
+    484,
+    "paper"
+   ],
+   [
+    56619,
+    483,
+    "paper"
+   ],
+   [
+    56952,
+    301,
+    "paper"
+   ],
+   [
+    57035,
+    65,
+    "paper"
+   ],
+   [
+    57201,
+    166,
+    "paper"
+   ],
+   [
+    57303,
+    68,
+    "paper"
+   ],
+   [
+    58818,
+    1482,
+    "paper"
+   ],
+   [
+    60423,
+    1588,
+    "paper"
+   ],
+   [
+    61539,
+    1085,
+    "paper"
+   ],
+   [
+    61652,
+    113,
+    "paper"
+   ],
+   [
+    62055,
+    386,
+    "paper"
+   ],
+   [
+    63053,
+    981,
+    "paper"
+   ],
+   [
+    63303,
+    217,
+    "paper"
+   ],
+   [
+    64642,
+    1303,
+    "paper"
+   ],
+   [
+    64735,
+    94,
+    "paper"
+   ],
+   [
+    64939,
+    204,
+    "paper"
+   ],
+   [
+    65269,
+    300,
+    "paper"
+   ],
+   [
+    65369,
+    80,
+    "paper"
+   ],
+   [
+    65518,
+    116,
+    "paper"
+   ],
+   [
+    66787,
+    1269,
+    "paper"
+   ],
+   [
+    66985,
+    198,
+    "paper"
+   ],
+   [
+    67269,
+    285,
+    "paper"
+   ],
+   [
+    67419,
+    113,
+    "paper"
+   ],
+   [
+    67852,
+    433,
+    "paper"
+   ],
+   [
+    67904,
+    52,
+    "paper"
+   ],
+   [
+    68334,
+    431,
+    "paper"
+   ],
+   [
+    68402,
+    51,
+    "paper"
+   ],
+   [
+    68670,
+    268,
+    "paper"
+   ],
+   [
+    68735,
+    51,
+    "paper"
+   ],
+   [
+    68869,
+    116,
+    "paper"
+   ],
+   [
+    68919,
+    50,
+    "paper"
+   ],
+   [
+    69069,
+    133,
+    "paper"
+   ],
+   [
+    69285,
+    201,
+    "paper"
+   ],
+   [
+    70002,
+    716,
+    "paper"
+   ],
+   [
+    70319,
+    317,
+    "paper"
+   ],
+   [
+    70470,
+    127,
+    "paper"
+   ],
+   [
+    70537,
+    66,
+    "paper"
+   ],
+   [
+    70652,
+    115,
+    "paper"
+   ],
+   [
+    71052,
+    351,
+    "paper"
+   ],
+   [
+    71288,
+    236,
+    "paper"
+   ],
+   [
+    72923,
+    1635,
+    "paper"
+   ],
+   [
+    73286,
+    363,
+    "paper"
+   ],
+   [
+    73536,
+    250,
+    "paper"
+   ],
+   [
+    73651,
+    66,
+    "paper"
+   ],
+   [
+    73902,
+    231,
+    "paper"
+   ],
+   [
+    74062,
+    44,
+    "paper"
+   ],
+   [
+    75452,
+    61,
+    "paper"
+   ],
+   [
+    75871,
+    50,
+    "paper"
+   ],
+   [
+    79614,
+    45,
+    "paper"
+   ],
+   [
+    80185,
+    116,
+    "paper"
+   ],
+   [
+    80234,
+    49,
+    "paper"
+   ],
+   [
+    80334,
+    100,
+    "paper"
+   ],
+   [
+    82169,
+    1296,
+    "paper"
+   ],
+   [
+    82285,
+    100,
+    "paper"
+   ],
+   [
+    82818,
+    532,
+    "paper"
+   ],
+   [
+    89119,
+    4181,
+    "paper"
+   ],
+   [
+    89302,
+    183,
+    "paper"
+   ],
+   [
+    89402,
+    100,
+    "paper"
+   ],
+   [
+    89668,
+    160,
+    "paper"
+   ],
+   [
+    89801,
+    100,
+    "paper"
+   ],
+   [
+    92738,
+    84,
+    "paper"
+   ],
+   [
+    97035,
+    3783,
+    "paper still"
+   ],
+   [
+    98502,
+    1467,
+    "paper still"
+   ],
+   [
+    98735,
+    214,
+    "paper still"
+   ],
+   [
+    99137,
+    401,
+    "paper still"
+   ],
+   [
+    99285,
+    100,
+    "paper still"
+   ],
+   [
+    108936,
+    8181,
+    "paper still"
+   ],
+   [
+    109019,
+    83,
+    "paper still"
+   ],
+   [
+    110874,
+    1855,
+    "paper still"
+   ],
+   [
+    111169,
+    295,
+    "paper still"
+   ],
+   [
+    111538,
+    368,
+    "paper still"
+   ],
+   [
+    111619,
+    81,
+    "paper still"
+   ],
+   [
+    111752,
+    133,
+    "paper still"
+   ],
+   [
+    111835,
+    83,
+    "paper still"
+   ],
+   [
+    111920,
+    85,
+    "paper still"
+   ],
+   [
+    112085,
+    146,
+    "paper still"
+   ],
+   [
+    112185,
+    83,
+    "paper still"
+   ],
+   [
+    113533,
+    61,
+    "paper still"
+   ],
+   [
+    114059,
+    157,
+    "paper still"
+   ],
+   [
+    117085,
+    50,
+    "paper still"
+   ],
+   [
+    117219,
+    50,
+    "paper still"
+   ],
+   [
+    120704,
+    102,
+    "paper still"
+   ],
+   [
+    120785,
+    82,
+    "paper still"
+   ],
+   [
+    121319,
+    515,
+    "paper still"
+   ],
+   [
+    121421,
+    85,
+    "paper still"
+   ],
+   [
+    121535,
+    115,
+    "paper still"
+   ],
+   [
+    121606,
+    70,
+    "paper still"
+   ],
+   [
+    121720,
+    114,
+    "there"
+   ],
+   [
+    122119,
+    399,
+    "there"
+   ],
+   [
+    122618,
+    499,
+    "there"
+   ],
+   [
+    122835,
+    217,
+    "there"
+   ],
+   [
+    123337,
+    501,
+    "there"
+   ],
+   [
+    123719,
+    382,
+    "there"
+   ],
+   [
+    124019,
+    300,
+    "there"
+   ],
+   [
+    124419,
+    400,
+    "there"
+   ],
+   [
+    124555,
+    136,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 341,
+    "ms": 401,
+    "card": []
+   },
+   {
+    "at": 742,
+    "ms": 476,
+    "card": []
+   },
+   {
+    "at": 1881,
+    "ms": 437,
+    "card": []
+   },
+   {
+    "at": 3739,
+    "ms": 686,
+    "card": []
+   },
+   {
+    "at": 4715,
+    "ms": 1171,
+    "card": []
+   },
+   {
+    "at": 6520,
+    "ms": 935,
+    "card": []
+   },
+   {
+    "at": 7678,
+    "ms": 298,
+    "card": []
+   },
+   {
+    "at": 8252,
+    "ms": 734,
+    "card": []
+   },
+   {
+    "at": 9412,
+    "ms": 820,
+    "card": []
+   },
+   {
+    "at": 10232,
+    "ms": 354,
+    "card": []
+   },
+   {
+    "at": 10586,
+    "ms": 298,
+    "card": []
+   },
+   {
+    "at": 11277,
+    "ms": 325,
+    "card": []
+   },
+   {
+    "at": 14051,
+    "ms": 746,
+    "card": [
+     "createBuffer 4 26"
+    ]
+   },
+   {
+    "at": 14797,
+    "ms": 445,
+    "card": []
+   },
+   {
+    "at": 15763,
+    "ms": 421,
+    "card": []
+   },
+   {
+    "at": 16753,
+    "ms": 428,
+    "card": []
+   },
+   {
+    "at": 18447,
+    "ms": 409,
+    "card": []
+   },
+   {
+    "at": 19613,
+    "ms": 461,
+    "card": []
+   },
+   {
+    "at": 21347,
+    "ms": 671,
+    "card": []
+   },
+   {
+    "at": 23170,
+    "ms": 352,
+    "card": []
+   },
+   {
+    "at": 25052,
+    "ms": 1521,
+    "card": [
+     "writeTexture 2 128",
+     "writeBuffer 28 40",
+     "submit 31 17"
+    ]
+   },
+   {
+    "at": 26573,
+    "ms": 2792,
+    "card": [
+     "submit 27 11"
+    ]
+   },
+   {
+    "at": 29365,
+    "ms": 2496,
+    "card": []
+   },
+   {
+    "at": 31861,
+    "ms": 4852,
+    "card": [
+     "writeTexture 52 906",
+     "createTexture 19 187",
+     "submit 62 13"
+    ]
+   },
+   {
+    "at": 36713,
+    "ms": 1444,
+    "card": [
+     "writeTexture 26 798"
+    ]
+   },
+   {
+    "at": 38158,
+    "ms": 4765,
+    "card": [
+     "writeTexture 22 765",
+     "submit 64 151",
+     "createBuffer 228 28",
+     "createBindGroup 246 15"
+    ]
+   },
+   {
+    "at": 42923,
+    "ms": 633,
+    "card": []
+   },
+   {
+    "at": 43556,
+    "ms": 1601,
+    "card": []
+   },
+   {
+    "at": 45157,
+    "ms": 405,
+    "card": [
+     "submit 19 23"
+    ]
+   },
+   {
+    "at": 47688,
+    "ms": 876,
+    "card": []
+   },
+   {
+    "at": 48565,
+    "ms": 1551,
+    "card": [
+     "submit 38 20"
+    ]
+   },
+   {
+    "at": 50115,
+    "ms": 1238,
+    "card": [
+     "writeTexture 13 928",
+     "createBuffer 131 20"
+    ]
+   },
+   {
+    "at": 51353,
+    "ms": 976,
+    "card": [
+     "writeTexture 13 705",
+     "submit 34 17"
+    ]
+   },
+   {
+    "at": 52665,
+    "ms": 263,
+    "card": []
+   },
+   {
+    "at": 53004,
+    "ms": 1518,
+    "card": []
+   },
+   {
+    "at": 56144,
+    "ms": 519,
+    "card": [
+     "copyExternalImageToTexture 1 207",
+     "createShaderModule 2 35"
+    ]
+   },
+   {
+    "at": 57006,
+    "ms": 326,
+    "card": []
+   },
+   {
+    "at": 58750,
+    "ms": 260,
+    "card": []
+   },
+   {
+    "at": 59010,
+    "ms": 1622,
+    "card": []
+   },
+   {
+    "at": 61194,
+    "ms": 1431,
+    "card": [
+     "submit 19 19"
+    ]
+   },
+   {
+    "at": 62625,
+    "ms": 348,
+    "card": [
+     "submit 13 13"
+    ]
+   },
+   {
+    "at": 62973,
+    "ms": 586,
+    "card": []
+   },
+   {
+    "at": 63559,
+    "ms": 496,
+    "card": [
+     "createShaderModule 2 37"
+    ]
+   },
+   {
+    "at": 64640,
+    "ms": 267,
+    "card": [
+     "createBuffer 14 35",
+     "copyExternalImageToTexture 1 32"
+    ]
+   },
+   {
+    "at": 64907,
+    "ms": 784,
+    "card": []
+   },
+   {
+    "at": 65691,
+    "ms": 315,
+    "card": [
+     "submit 13 36"
+    ]
+   },
+   {
+    "at": 66381,
+    "ms": 329,
+    "card": [
+     "createRenderPipelineAsync 1 207"
+    ]
+   },
+   {
+    "at": 66955,
+    "ms": 1684,
+    "card": [
+     "createShaderModule 2 27"
+    ]
+   },
+   {
+    "at": 68639,
+    "ms": 608,
+    "card": []
+   },
+   {
+    "at": 76548,
+    "ms": 1351,
+    "card": []
+   },
+   {
+    "at": 77899,
+    "ms": 640,
+    "card": []
+   },
+   {
+    "at": 80616,
+    "ms": 4481,
+    "card": []
+   },
+   {
+    "at": 88928,
+    "ms": 3147,
+    "card": [
+     "writeTexture 25 2324",
+     "createShaderModule 6 18",
+     "submit 82 14"
+    ]
+   },
+   {
+    "at": 92412,
+    "ms": 254,
+    "card": []
+   },
+   {
+    "at": 92666,
+    "ms": 575,
+    "card": [
+     "writeTexture 1 38",
+     "createBuffer 9 26"
+    ]
+   },
+   {
+    "at": 94251,
+    "ms": 346,
+    "card": []
+   },
+   {
+    "at": 96438,
+    "ms": 8287,
+    "card": [
+     "writeTexture 73 6389",
+     "copyExternalImageToTexture 2 55",
+     "submit 304 21"
+    ]
+   },
+   {
+    "at": 104725,
+    "ms": 2153,
+    "card": [
+     "writeTexture 2 225",
+     "copyExternalImageToTexture 1 91"
+    ]
+   },
+   {
+    "at": 106878,
+    "ms": 442,
+    "card": [
+     "createTexture 4 136",
+     "copyExternalImageToTexture 1 65",
+     "writeTexture 2 63",
+     "submit 6 20"
+    ]
+   },
+   {
+    "at": 107320,
+    "ms": 299,
+    "card": [
+     "writeTexture 3 135",
+     "copyExternalImageToTexture 1 50",
+     "submit 3 20"
+    ]
+   },
+   {
+    "at": 117413,
+    "ms": 410,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":5109,\"called\":10128,\"map\":10853,\"close\":12771,\"sat\":13019,\"heights\":14269,\"places\":16027,\"rise\":16029,\"water\":26911,\"roads\":70631,\"near\":72656,\"ground\":72656,\"houses\":78934,\"trees\":86915,\"views\":89413,\"afield\":90030,\"pictures\":90030,\"yards\":90030,\"all\":90057}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Nolita",
+  "what": "visit",
+  "engine": "webkit",
+  "paper": {
+   "frames": 50,
+   "longest": 227,
+   "late": 25,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/18.json",
+   "404 http://127.0.0.1:49177/site/data/skies/19.json"
+  ],
+  "opened": 70.6,
+  "there": 133.6,
+  "late": [
+   [
+    2135,
+    200,
+    "going"
+   ],
+   [
+    4311,
+    2176,
+    "going"
+   ],
+   [
+    4397,
+    86,
+    "going"
+   ],
+   [
+    4491,
+    56,
+    "going"
+   ],
+   [
+    4579,
+    88,
+    "going"
+   ],
+   [
+    4996,
+    262,
+    "going"
+   ],
+   [
+    5329,
+    333,
+    "going"
+   ],
+   [
+    5466,
+    99,
+    "going"
+   ],
+   [
+    5731,
+    265,
+    "going"
+   ],
+   [
+    6017,
+    286,
+    "going"
+   ],
+   [
+    6709,
+    692,
+    "going"
+   ],
+   [
+    7218,
+    509,
+    "going"
+   ],
+   [
+    7598,
+    380,
+    "going"
+   ],
+   [
+    8459,
+    861,
+    "going"
+   ],
+   [
+    8767,
+    308,
+    "going"
+   ],
+   [
+    8931,
+    164,
+    "going"
+   ],
+   [
+    9068,
+    137,
+    "going"
+   ],
+   [
+    9494,
+    426,
+    "going"
+   ],
+   [
+    9570,
+    76,
+    "going"
+   ],
+   [
+    9612,
+    42,
+    "going"
+   ],
+   [
+    9712,
+    100,
+    "going"
+   ],
+   [
+    9766,
+    54,
+    "going"
+   ],
+   [
+    9822,
+    56,
+    "going"
+   ],
+   [
+    9919,
+    97,
+    "going"
+   ],
+   [
+    10236,
+    317,
+    "going"
+   ],
+   [
+    10280,
+    44,
+    "going"
+   ],
+   [
+    10391,
+    89,
+    "going"
+   ],
+   [
+    10816,
+    425,
+    "going"
+   ],
+   [
+    10974,
+    112,
+    "going"
+   ],
+   [
+    11070,
+    96,
+    "going"
+   ],
+   [
+    11168,
+    58,
+    "going"
+   ],
+   [
+    11374,
+    151,
+    "going"
+   ],
+   [
+    11460,
+    86,
+    "going"
+   ],
+   [
+    11574,
+    64,
+    "going"
+   ],
+   [
+    11697,
+    89,
+    "going"
+   ],
+   [
+    11911,
+    214,
+    "going"
+   ],
+   [
+    12009,
+    47,
+    "going"
+   ],
+   [
+    12237,
+    207,
+    "going"
+   ],
+   [
+    12361,
+    94,
+    "going"
+   ],
+   [
+    12707,
+    346,
+    "going"
+   ],
+   [
+    12983,
+    276,
+    "going"
+   ],
+   [
+    13090,
+    107,
+    "going"
+   ],
+   [
+    13190,
+    100,
+    "going"
+   ],
+   [
+    13354,
+    164,
+    "going"
+   ],
+   [
+    13794,
+    440,
+    "going"
+   ],
+   [
+    13952,
+    158,
+    "paper"
+   ],
+   [
+    14256,
+    304,
+    "paper"
+   ],
+   [
+    15337,
+    1081,
+    "paper"
+   ],
+   [
+    15573,
+    236,
+    "paper"
+   ],
+   [
+    15680,
+    107,
+    "paper"
+   ],
+   [
+    15747,
+    67,
+    "paper"
+   ],
+   [
+    16130,
+    383,
+    "paper"
+   ],
+   [
+    16230,
+    78,
+    "paper"
+   ],
+   [
+    16618,
+    388,
+    "paper"
+   ],
+   [
+    16767,
+    65,
+    "paper"
+   ],
+   [
+    17470,
+    703,
+    "paper"
+   ],
+   [
+    20577,
+    3107,
+    "paper"
+   ],
+   [
+    20782,
+    205,
+    "paper"
+   ],
+   [
+    20846,
+    64,
+    "paper"
+   ],
+   [
+    20896,
+    50,
+    "paper"
+   ],
+   [
+    21018,
+    122,
+    "paper"
+   ],
+   [
+    21211,
+    193,
+    "paper"
+   ],
+   [
+    21262,
+    51,
+    "paper"
+   ],
+   [
+    21539,
+    244,
+    "paper"
+   ],
+   [
+    21584,
+    45,
+    "paper"
+   ],
+   [
+    21629,
+    45,
+    "paper"
+   ],
+   [
+    21828,
+    199,
+    "paper"
+   ],
+   [
+    21940,
+    81,
+    "paper"
+   ],
+   [
+    22004,
+    64,
+    "paper"
+   ],
+   [
+    22072,
+    68,
+    "paper"
+   ],
+   [
+    22168,
+    59,
+    "paper"
+   ],
+   [
+    22233,
+    46,
+    "paper"
+   ],
+   [
+    22359,
+    61,
+    "paper"
+   ],
+   [
+    22463,
+    67,
+    "paper"
+   ],
+   [
+    22582,
+    119,
+    "paper"
+   ],
+   [
+    22779,
+    196,
+    "paper"
+   ],
+   [
+    23050,
+    269,
+    "paper"
+   ],
+   [
+    23368,
+    318,
+    "paper"
+   ],
+   [
+    23950,
+    582,
+    "paper"
+   ],
+   [
+    24384,
+    434,
+    "paper"
+   ],
+   [
+    24747,
+    363,
+    "paper"
+   ],
+   [
+    24833,
+    82,
+    "paper"
+   ],
+   [
+    25172,
+    339,
+    "paper"
+   ],
+   [
+    25285,
+    113,
+    "paper"
+   ],
+   [
+    25411,
+    66,
+    "paper"
+   ],
+   [
+    25762,
+    180,
+    "paper"
+   ],
+   [
+    25992,
+    230,
+    "paper"
+   ],
+   [
+    26068,
+    54,
+    "paper"
+   ],
+   [
+    26185,
+    60,
+    "paper"
+   ],
+   [
+    26320,
+    135,
+    "paper"
+   ],
+   [
+    26479,
+    159,
+    "paper"
+   ],
+   [
+    26738,
+    259,
+    "paper"
+   ],
+   [
+    26929,
+    191,
+    "paper"
+   ],
+   [
+    26995,
+    52,
+    "paper"
+   ],
+   [
+    27132,
+    129,
+    "paper"
+   ],
+   [
+    27270,
+    138,
+    "paper"
+   ],
+   [
+    27325,
+    46,
+    "paper"
+   ],
+   [
+    27426,
+    45,
+    "paper"
+   ],
+   [
+    27472,
+    46,
+    "paper"
+   ],
+   [
+    27603,
+    127,
+    "paper"
+   ],
+   [
+    27859,
+    147,
+    "paper"
+   ],
+   [
+    28015,
+    153,
+    "paper"
+   ],
+   [
+    28453,
+    438,
+    "paper"
+   ],
+   [
+    28721,
+    268,
+    "paper"
+   ],
+   [
+    29427,
+    706,
+    "paper"
+   ],
+   [
+    29552,
+    125,
+    "paper"
+   ],
+   [
+    29671,
+    119,
+    "paper"
+   ],
+   [
+    29795,
+    124,
+    "paper"
+   ],
+   [
+    29955,
+    160,
+    "paper"
+   ],
+   [
+    30162,
+    207,
+    "paper"
+   ],
+   [
+    30482,
+    317,
+    "paper"
+   ],
+   [
+    30639,
+    157,
+    "paper"
+   ],
+   [
+    30968,
+    329,
+    "paper"
+   ],
+   [
+    31120,
+    119,
+    "paper"
+   ],
+   [
+    31362,
+    242,
+    "paper"
+   ],
+   [
+    31482,
+    118,
+    "paper"
+   ],
+   [
+    31627,
+    145,
+    "paper"
+   ],
+   [
+    31736,
+    109,
+    "paper"
+   ],
+   [
+    31856,
+    120,
+    "paper"
+   ],
+   [
+    32231,
+    375,
+    "paper"
+   ],
+   [
+    32353,
+    122,
+    "paper"
+   ],
+   [
+    32468,
+    115,
+    "paper"
+   ],
+   [
+    32657,
+    189,
+    "paper"
+   ],
+   [
+    32954,
+    297,
+    "paper"
+   ],
+   [
+    33202,
+    248,
+    "paper"
+   ],
+   [
+    33299,
+    97,
+    "paper"
+   ],
+   [
+    33585,
+    277,
+    "paper"
+   ],
+   [
+    34124,
+    529,
+    "paper"
+   ],
+   [
+    34246,
+    122,
+    "paper"
+   ],
+   [
+    34843,
+    595,
+    "paper"
+   ],
+   [
+    35610,
+    767,
+    "paper"
+   ],
+   [
+    35673,
+    63,
+    "paper"
+   ],
+   [
+    35760,
+    87,
+    "paper"
+   ],
+   [
+    35874,
+    61,
+    "paper"
+   ],
+   [
+    36120,
+    221,
+    "paper"
+   ],
+   [
+    36655,
+    535,
+    "paper still"
+   ],
+   [
+    36883,
+    228,
+    "paper still"
+   ],
+   [
+    37079,
+    84,
+    "paper still"
+   ],
+   [
+    37159,
+    61,
+    "paper still"
+   ],
+   [
+    37237,
+    74,
+    "paper still"
+   ],
+   [
+    37426,
+    130,
+    "paper still"
+   ],
+   [
+    37470,
+    44,
+    "paper still"
+   ],
+   [
+    37671,
+    42,
+    "paper still"
+   ],
+   [
+    38026,
+    67,
+    "paper still"
+   ],
+   [
+    38780,
+    45,
+    "paper still"
+   ],
+   [
+    39165,
+    134,
+    "paper still"
+   ],
+   [
+    39282,
+    113,
+    "paper still"
+   ],
+   [
+    39677,
+    394,
+    "paper still"
+   ],
+   [
+    40640,
+    963,
+    "paper still"
+   ],
+   [
+    41264,
+    624,
+    "paper still"
+   ],
+   [
+    41386,
+    122,
+    "paper still"
+   ],
+   [
+    41668,
+    101,
+    "paper still"
+   ],
+   [
+    41732,
+    64,
+    "paper still"
+   ],
+   [
+    43165,
+    1409,
+    "paper still"
+   ],
+   [
+    43428,
+    263,
+    "paper still"
+   ],
+   [
+    43601,
+    173,
+    "paper still"
+   ],
+   [
+    43642,
+    41,
+    "paper still"
+   ],
+   [
+    44665,
+    1013,
+    "paper still"
+   ],
+   [
+    45212,
+    547,
+    "paper still"
+   ],
+   [
+    45859,
+    647,
+    "paper still"
+   ],
+   [
+    51305,
+    5446,
+    "paper still"
+   ],
+   [
+    53997,
+    2692,
+    "paper still"
+   ],
+   [
+    54148,
+    117,
+    "paper still"
+   ],
+   [
+    54384,
+    213,
+    "paper still"
+   ],
+   [
+    54510,
+    120,
+    "paper still"
+   ],
+   [
+    54752,
+    223,
+    "paper still"
+   ],
+   [
+    54819,
+    67,
+    "paper still"
+   ],
+   [
+    55257,
+    226,
+    "paper still"
+   ],
+   [
+    64818,
+    9561,
+    "paper still"
+   ],
+   [
+    71364,
+    6546,
+    "paper still"
+   ],
+   [
+    76161,
+    4797,
+    "paper still"
+   ],
+   [
+    85703,
+    9542,
+    "paper still"
+   ],
+   [
+    92184,
+    6481,
+    "paper still"
+   ],
+   [
+    95227,
+    3043,
+    "paper still"
+   ],
+   [
+    101178,
+    5951,
+    "paper still"
+   ],
+   [
+    102864,
+    1686,
+    "paper still"
+   ],
+   [
+    104971,
+    2107,
+    "paper still"
+   ],
+   [
+    106639,
+    1668,
+    "paper still"
+   ],
+   [
+    108065,
+    1426,
+    "paper still"
+   ],
+   [
+    109369,
+    1304,
+    "paper still"
+   ],
+   [
+    110311,
+    942,
+    "paper still"
+   ],
+   [
+    111829,
+    1518,
+    "paper still"
+   ],
+   [
+    112892,
+    1063,
+    "paper still"
+   ],
+   [
+    113561,
+    669,
+    "paper still"
+   ],
+   [
+    116424,
+    2863,
+    "paper still"
+   ],
+   [
+    117385,
+    961,
+    "paper still"
+   ],
+   [
+    120512,
+    3111,
+    "paper still"
+   ],
+   [
+    120649,
+    137,
+    "paper still"
+   ],
+   [
+    122650,
+    2001,
+    "paper still"
+   ],
+   [
+    122726,
+    44,
+    "paper still"
+   ],
+   [
+    123579,
+    853,
+    "paper still"
+   ],
+   [
+    124210,
+    97,
+    "paper still"
+   ],
+   [
+    124895,
+    198,
+    "paper still"
+   ],
+   [
+    125048,
+    48,
+    "paper still"
+   ],
+   [
+    125446,
+    398,
+    "paper still"
+   ],
+   [
+    125494,
+    47,
+    "paper still"
+   ],
+   [
+    125552,
+    58,
+    "paper still"
+   ],
+   [
+    125841,
+    112,
+    "paper still"
+   ],
+   [
+    126065,
+    224,
+    "paper still"
+   ],
+   [
+    126141,
+    76,
+    "paper still"
+   ],
+   [
+    126184,
+    43,
+    "paper still"
+   ],
+   [
+    126250,
+    66,
+    "paper still"
+   ],
+   [
+    126384,
+    48,
+    "paper still"
+   ],
+   [
+    126625,
+    241,
+    "paper still"
+   ],
+   [
+    127164,
+    414,
+    "there"
+   ],
+   [
+    127752,
+    588,
+    "there"
+   ],
+   [
+    128265,
+    513,
+    "there"
+   ],
+   [
+    128579,
+    314,
+    "there"
+   ],
+   [
+    129342,
+    763,
+    "there"
+   ],
+   [
+    130191,
+    849,
+    "there"
+   ],
+   [
+    130566,
+    375,
+    "there"
+   ],
+   [
+    131144,
+    578,
+    "there"
+   ],
+   [
+    131426,
+    282,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 508,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 1653,
+    "ms": 574,
+    "card": []
+   },
+   {
+    "at": 2227,
+    "ms": 945,
+    "card": []
+   },
+   {
+    "at": 3193,
+    "ms": 1439,
+    "card": []
+   },
+   {
+    "at": 12219,
+    "ms": 771,
+    "card": []
+   },
+   {
+    "at": 24227,
+    "ms": 293,
+    "card": []
+   },
+   {
+    "at": 34881,
+    "ms": 316,
+    "card": []
+   },
+   {
+    "at": 35441,
+    "ms": 361,
+    "card": []
+   },
+   {
+    "at": 37304,
+    "ms": 1440,
+    "card": []
+   },
+   {
+    "at": 39194,
+    "ms": 998,
+    "card": [
+     "writeTexture 26 461"
+    ]
+   },
+   {
+    "at": 40201,
+    "ms": 588,
+    "card": []
+   },
+   {
+    "at": 40789,
+    "ms": 8727,
+    "card": []
+   },
+   {
+    "at": 50047,
+    "ms": 290,
+    "card": []
+   },
+   {
+    "at": 50559,
+    "ms": 16310,
+    "card": [
+     "writeTexture 61 243",
+     "copyExternalImageToTexture 1 17",
+     "writeBuffer 622 13"
+    ]
+   },
+   {
+    "at": 66869,
+    "ms": 4810,
+    "card": [
+     "writeTexture 11 128"
+    ]
+   },
+   {
+    "at": 71679,
+    "ms": 19065,
+    "card": [
+     "writeTexture 74 574",
+     "writeBuffer 754 20",
+     "createBindGroup 802 18"
+    ]
+   },
+   {
+    "at": 90744,
+    "ms": 7637,
+    "card": [
+     "writeTexture 27 288"
+    ]
+   },
+   {
+    "at": 98381,
+    "ms": 3774,
+    "card": [
+     "copyExternalImageToTexture 1 82",
+     "writeTexture 2 24"
+    ]
+   },
+   {
+    "at": 102155,
+    "ms": 2732,
+    "card": [
+     "writeTexture 3 66",
+     "copyExternalImageToTexture 2 33"
+    ]
+   },
+   {
+    "at": 104887,
+    "ms": 2460,
+    "card": [
+     "copyExternalImageToTexture 2 254",
+     "writeTexture 4 45"
+    ]
+   },
+   {
+    "at": 107347,
+    "ms": 1732,
+    "card": [
+     "writeTexture 2 41"
+    ]
+   },
+   {
+    "at": 109079,
+    "ms": 3826,
+    "card": []
+   },
+   {
+    "at": 112905,
+    "ms": 3113,
+    "card": []
+   },
+   {
+    "at": 116167,
+    "ms": 2002,
+    "card": []
+   },
+   {
+    "at": 118244,
+    "ms": 854,
+    "card": []
+   },
+   {
+    "at": 120516,
+    "ms": 448,
+    "card": []
+   },
+   {
+    "at": 121258,
+    "ms": 315,
+    "card": []
+   },
+   {
+    "at": 122268,
+    "ms": 870,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":2378,\"map\":4815,\"kit\":6965,\"close\":7185,\"heights\":7334,\"places\":7531,\"rise\":7533,\"water\":10241,\"sat\":10252,\"roads\":20489,\"near\":22788,\"ground\":22823,\"houses\":24690,\"trees\":27423,\"views\":30059,\"afield\":31016,\"pictures\":31016,\"yards\":31016,\"all\":31032}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Nolita",
+  "query": "&paper=page",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 48,
+   "longest": 1220,
+   "late": 21,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/18.json",
+   "404 http://127.0.0.1:49177/site/data/skies/19.json"
+  ],
+  "opened": 61.8,
+  "there": 73.7,
+  "late": [
+   [
+    903,
+    87,
+    "going"
+   ],
+   [
+    998,
+    95,
+    "going"
+   ],
+   [
+    1148,
+    150,
+    "going"
+   ],
+   [
+    1881,
+    215,
+    "going"
+   ],
+   [
+    1965,
+    61,
+    "going"
+   ],
+   [
+    2067,
+    83,
+    "going"
+   ],
+   [
+    2150,
+    67,
+    "going"
+   ],
+   [
+    2515,
+    65,
+    "going"
+   ],
+   [
+    2617,
+    102,
+    "going"
+   ],
+   [
+    2831,
+    182,
+    "going"
+   ],
+   [
+    2898,
+    50,
+    "going"
+   ],
+   [
+    3183,
+    251,
+    "going"
+   ],
+   [
+    3283,
+    67,
+    "going"
+   ],
+   [
+    3400,
+    117,
+    "going"
+   ],
+   [
+    3450,
+    50,
+    "going"
+   ],
+   [
+    3533,
+    83,
+    "going"
+   ],
+   [
+    4950,
+    518,
+    "going"
+   ],
+   [
+    5067,
+    117,
+    "going"
+   ],
+   [
+    5150,
+    83,
+    "going"
+   ],
+   [
+    5200,
+    50,
+    "going"
+   ],
+   [
+    5265,
+    65,
+    "going"
+   ],
+   [
+    5316,
+    51,
+    "going"
+   ],
+   [
+    5365,
+    49,
+    "going"
+   ],
+   [
+    5417,
+    52,
+    "going"
+   ],
+   [
+    5700,
+    283,
+    "going"
+   ],
+   [
+    5783,
+    83,
+    "going"
+   ],
+   [
+    5898,
+    116,
+    "going"
+   ],
+   [
+    5950,
+    51,
+    "going"
+   ],
+   [
+    6033,
+    83,
+    "going"
+   ],
+   [
+    6131,
+    83,
+    "going"
+   ],
+   [
+    6200,
+    69,
+    "going"
+   ],
+   [
+    6265,
+    65,
+    "going"
+   ],
+   [
+    6317,
+    52,
+    "going"
+   ],
+   [
+    6367,
+    50,
+    "going"
+   ],
+   [
+    6465,
+    50,
+    "going"
+   ],
+   [
+    6633,
+    50,
+    "going"
+   ],
+   [
+    6767,
+    68,
+    "going"
+   ],
+   [
+    6866,
+    50,
+    "going"
+   ],
+   [
+    6948,
+    82,
+    "going"
+   ],
+   [
+    7015,
+    67,
+    "going"
+   ],
+   [
+    7733,
+    718,
+    "going"
+   ],
+   [
+    7850,
+    117,
+    "going"
+   ],
+   [
+    7933,
+    83,
+    "going"
+   ],
+   [
+    8133,
+    102,
+    "paper"
+   ],
+   [
+    8351,
+    168,
+    "paper"
+   ],
+   [
+    8417,
+    50,
+    "paper"
+   ],
+   [
+    8517,
+    79,
+    "paper"
+   ],
+   [
+    8583,
+    52,
+    "paper"
+   ],
+   [
+    8683,
+    83,
+    "paper"
+   ],
+   [
+    8750,
+    67,
+    "paper"
+   ],
+   [
+    8833,
+    50,
+    "paper"
+   ],
+   [
+    9000,
+    135,
+    "paper"
+   ],
+   [
+    9200,
+    83,
+    "paper"
+   ],
+   [
+    9317,
+    50,
+    "paper"
+   ],
+   [
+    9467,
+    50,
+    "paper"
+   ],
+   [
+    9549,
+    49,
+    "paper"
+   ],
+   [
+    9633,
+    85,
+    "paper"
+   ],
+   [
+    10954,
+    1220,
+    "paper"
+   ],
+   [
+    11667,
+    713,
+    "paper"
+   ],
+   [
+    11800,
+    133,
+    "paper"
+   ],
+   [
+    12065,
+    265,
+    "paper"
+   ],
+   [
+    12181,
+    117,
+    "paper"
+   ],
+   [
+    12450,
+    269,
+    "paper"
+   ],
+   [
+    12567,
+    117,
+    "paper"
+   ],
+   [
+    13633,
+    1067,
+    "paper"
+   ],
+   [
+    13750,
+    117,
+    "paper"
+   ],
+   [
+    14116,
+    366,
+    "paper"
+   ],
+   [
+    14617,
+    501,
+    "paper"
+   ],
+   [
+    14815,
+    198,
+    "paper"
+   ],
+   [
+    15000,
+    185,
+    "paper"
+   ],
+   [
+    15083,
+    83,
+    "paper"
+   ],
+   [
+    15183,
+    100,
+    "paper"
+   ],
+   [
+    15315,
+    116,
+    "paper"
+   ],
+   [
+    15367,
+    52,
+    "paper"
+   ],
+   [
+    16017,
+    650,
+    "paper"
+   ],
+   [
+    16167,
+    150,
+    "paper"
+   ],
+   [
+    16437,
+    271,
+    "paper"
+   ],
+   [
+    16483,
+    46,
+    "paper"
+   ],
+   [
+    17500,
+    1017,
+    "paper"
+   ],
+   [
+    17615,
+    115,
+    "paper"
+   ],
+   [
+    17732,
+    117,
+    "paper"
+   ],
+   [
+    17917,
+    185,
+    "paper"
+   ],
+   [
+    17983,
+    66,
+    "paper"
+   ],
+   [
+    18083,
+    100,
+    "paper"
+   ],
+   [
+    18183,
+    100,
+    "paper"
+   ],
+   [
+    18299,
+    116,
+    "paper"
+   ],
+   [
+    18350,
+    51,
+    "paper"
+   ],
+   [
+    18532,
+    183,
+    "paper"
+   ],
+   [
+    18599,
+    49,
+    "paper"
+   ],
+   [
+    18683,
+    84,
+    "paper"
+   ],
+   [
+    19083,
+    400,
+    "paper"
+   ],
+   [
+    19133,
+    50,
+    "paper"
+   ],
+   [
+    19433,
+    300,
+    "paper"
+   ],
+   [
+    19500,
+    67,
+    "paper"
+   ],
+   [
+    20583,
+    1083,
+    "paper"
+   ],
+   [
+    20665,
+    82,
+    "paper"
+   ],
+   [
+    21134,
+    469,
+    "paper"
+   ],
+   [
+    21669,
+    503,
+    "paper"
+   ],
+   [
+    21933,
+    265,
+    "paper"
+   ],
+   [
+    22167,
+    233,
+    "paper"
+   ],
+   [
+    22450,
+    162,
+    "paper"
+   ],
+   [
+    22667,
+    184,
+    "paper"
+   ],
+   [
+    22915,
+    232,
+    "paper"
+   ],
+   [
+    23033,
+    100,
+    "paper"
+   ],
+   [
+    23150,
+    83,
+    "paper"
+   ],
+   [
+    23233,
+    67,
+    "paper"
+   ],
+   [
+    23500,
+    117,
+    "paper"
+   ],
+   [
+    23683,
+    114,
+    "paper"
+   ],
+   [
+    23833,
+    67,
+    "paper"
+   ],
+   [
+    23948,
+    48,
+    "paper"
+   ],
+   [
+    24067,
+    118,
+    "paper"
+   ],
+   [
+    24149,
+    50,
+    "paper"
+   ],
+   [
+    24283,
+    66,
+    "paper"
+   ],
+   [
+    24550,
+    83,
+    "paper"
+   ],
+   [
+    24833,
+    114,
+    "paper"
+   ],
+   [
+    24986,
+    136,
+    "paper"
+   ],
+   [
+    25100,
+    114,
+    "paper"
+   ],
+   [
+    31250,
+    182,
+    "paper"
+   ],
+   [
+    31398,
+    133,
+    "paper"
+   ],
+   [
+    31449,
+    51,
+    "paper"
+   ],
+   [
+    31867,
+    418,
+    "paper"
+   ],
+   [
+    31917,
+    50,
+    "paper"
+   ],
+   [
+    38425,
+    4791,
+    "paper"
+   ],
+   [
+    39432,
+    1008,
+    "paper"
+   ],
+   [
+    39567,
+    135,
+    "paper"
+   ],
+   [
+    39736,
+    169,
+    "paper"
+   ],
+   [
+    39783,
+    47,
+    "paper"
+   ],
+   [
+    41324,
+    457,
+    "paper"
+   ],
+   [
+    41400,
+    49,
+    "paper"
+   ],
+   [
+    41463,
+    47,
+    "paper"
+   ],
+   [
+    41619,
+    152,
+    "paper"
+   ],
+   [
+    45386,
+    3120,
+    "paper"
+   ],
+   [
+    45450,
+    64,
+    "paper"
+   ],
+   [
+    46826,
+    72,
+    "paper"
+   ],
+   [
+    46904,
+    78,
+    "paper"
+   ],
+   [
+    46950,
+    46,
+    "paper"
+   ],
+   [
+    47100,
+    50,
+    "paper still"
+   ],
+   [
+    47768,
+    668,
+    "paper still"
+   ],
+   [
+    47948,
+    180,
+    "paper still"
+   ],
+   [
+    48300,
+    353,
+    "paper still"
+   ],
+   [
+    48717,
+    317,
+    "paper still"
+   ],
+   [
+    49000,
+    264,
+    "paper still"
+   ],
+   [
+    49234,
+    234,
+    "paper still"
+   ],
+   [
+    50015,
+    734,
+    "paper still"
+   ],
+   [
+    50267,
+    252,
+    "paper still"
+   ],
+   [
+    50599,
+    145,
+    "paper still"
+   ],
+   [
+    50751,
+    103,
+    "paper still"
+   ],
+   [
+    56533,
+    5514,
+    "paper still"
+   ],
+   [
+    56649,
+    80,
+    "paper still"
+   ],
+   [
+    56702,
+    54,
+    "paper still"
+   ],
+   [
+    56750,
+    48,
+    "paper still"
+   ],
+   [
+    59051,
+    118,
+    "paper still"
+   ],
+   [
+    62258,
+    74,
+    "paper still"
+   ],
+   [
+    62616,
+    52,
+    "paper still"
+   ],
+   [
+    62783,
+    68,
+    "paper still"
+   ],
+   [
+    66092,
+    59,
+    "paper still"
+   ],
+   [
+    66165,
+    65,
+    "paper still"
+   ],
+   [
+    66233,
+    50,
+    "paper still"
+   ],
+   [
+    66717,
+    115,
+    "paper still"
+   ],
+   [
+    66804,
+    54,
+    "paper still"
+   ],
+   [
+    67100,
+    150,
+    "paper still"
+   ],
+   [
+    67151,
+    51,
+    "paper still"
+   ],
+   [
+    67399,
+    248,
+    "paper still"
+   ],
+   [
+    67567,
+    168,
+    "paper still"
+   ],
+   [
+    67683,
+    99,
+    "paper still"
+   ],
+   [
+    67747,
+    64,
+    "paper still"
+   ],
+   [
+    67984,
+    216,
+    "paper still"
+   ],
+   [
+    68083,
+    100,
+    "paper still"
+   ],
+   [
+    68183,
+    100,
+    "there"
+   ],
+   [
+    68500,
+    317,
+    "there"
+   ],
+   [
+    68633,
+    133,
+    "there"
+   ],
+   [
+    68683,
+    50,
+    "there"
+   ],
+   [
+    68884,
+    201,
+    "there"
+   ],
+   [
+    68981,
+    97,
+    "there"
+   ],
+   [
+    69067,
+    86,
+    "there"
+   ],
+   [
+    69117,
+    50,
+    "there"
+   ],
+   [
+    69166,
+    49,
+    "there"
+   ],
+   [
+    69233,
+    67,
+    "there"
+   ],
+   [
+    69350,
+    117,
+    "there"
+   ],
+   [
+    69432,
+    82,
+    "there"
+   ],
+   [
+    69683,
+    230,
+    "there"
+   ],
+   [
+    69883,
+    200,
+    "there"
+   ],
+   [
+    70283,
+    400,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 723,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 1984,
+    "ms": 300,
+    "card": []
+   },
+   {
+    "at": 2284,
+    "ms": 328,
+    "card": []
+   },
+   {
+    "at": 3480,
+    "ms": 563,
+    "card": []
+   },
+   {
+    "at": 4449,
+    "ms": 342,
+    "card": []
+   },
+   {
+    "at": 5941,
+    "ms": 873,
+    "card": [
+     "writeTexture 66 12"
+    ]
+   },
+   {
+    "at": 8808,
+    "ms": 1949,
+    "card": [
+     "submit 45 23"
+    ]
+   },
+   {
+    "at": 10756,
+    "ms": 770,
+    "card": [
+     "submit 26 10"
+    ]
+   },
+   {
+    "at": 11526,
+    "ms": 1216,
+    "card": [
+     "writeTexture 52 351",
+     "submit 49 17"
+    ]
+   },
+   {
+    "at": 12742,
+    "ms": 1160,
+    "card": [
+     "writeTexture 26 295"
+    ]
+   },
+   {
+    "at": 13901,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 14274,
+    "ms": 828,
+    "card": []
+   },
+   {
+    "at": 15102,
+    "ms": 461,
+    "card": []
+   },
+   {
+    "at": 15563,
+    "ms": 1487,
+    "card": []
+   },
+   {
+    "at": 17157,
+    "ms": 266,
+    "card": [
+     "submit 19 14"
+    ]
+   },
+   {
+    "at": 17768,
+    "ms": 750,
+    "card": [
+     "writeTexture 11 153"
+    ]
+   },
+   {
+    "at": 18517,
+    "ms": 1226,
+    "card": [
+     "writeTexture 11 725",
+     "createBuffer 111 32",
+     "submit 32 14"
+    ]
+   },
+   {
+    "at": 19743,
+    "ms": 1015,
+    "card": [
+     "writeTexture 26 537",
+     "submit 68 28",
+     "createBuffer 262 15",
+     "createRenderPipelineAsync 1 11"
+    ]
+   },
+   {
+    "at": 20758,
+    "ms": 485,
+    "card": []
+   },
+   {
+    "at": 21372,
+    "ms": 373,
+    "card": []
+   },
+   {
+    "at": 21745,
+    "ms": 255,
+    "card": []
+   },
+   {
+    "at": 23917,
+    "ms": 280,
+    "card": []
+   },
+   {
+    "at": 30351,
+    "ms": 602,
+    "card": []
+   },
+   {
+    "at": 32701,
+    "ms": 6064,
+    "card": []
+   },
+   {
+    "at": 39924,
+    "ms": 485,
+    "card": []
+   },
+   {
+    "at": 41332,
+    "ms": 3141,
+    "card": [
+     "writeTexture 25 2175"
+    ]
+   },
+   {
+    "at": 46133,
+    "ms": 900,
+    "card": []
+   },
+   {
+    "at": 47034,
+    "ms": 402,
+    "card": []
+   },
+   {
+    "at": 47464,
+    "ms": 623,
+    "card": []
+   },
+   {
+    "at": 48381,
+    "ms": 999,
+    "card": []
+   },
+   {
+    "at": 50082,
+    "ms": 5584,
+    "card": [
+     "writeTexture 71 3938",
+     "copyExternalImageToTexture 2 130",
+     "submit 304 19",
+     "createBindGroup 987 11"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1785,\"kit\":3005,\"sat\":4997,\"map\":5143,\"close\":5443,\"heights\":7149,\"places\":7455,\"rise\":7456,\"water\":9950,\"roads\":26979,\"near\":28764,\"ground\":28764,\"houses\":32119,\"trees\":39444,\"views\":43726,\"afield\":44434,\"pictures\":45478,\"yards\":45478,\"all\":45585}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Nolita",
+  "query": "&paper=page",
+  "what": "visit",
+  "engine": "webkit",
+  "paper": {
+   "frames": 56,
+   "longest": 711,
+   "late": 25,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/18.json",
+   "404 http://127.0.0.1:49177/site/data/skies/19.json"
+  ],
+  "opened": 58.4,
+  "there": 92,
+  "late": [
+   [
+    1387,
+    144,
+    "going"
+   ],
+   [
+    3893,
+    2506,
+    "going"
+   ],
+   [
+    4173,
+    280,
+    "going"
+   ],
+   [
+    4305,
+    132,
+    "going"
+   ],
+   [
+    4750,
+    445,
+    "going"
+   ],
+   [
+    4932,
+    182,
+    "going"
+   ],
+   [
+    5344,
+    412,
+    "going"
+   ],
+   [
+    5916,
+    572,
+    "going"
+   ],
+   [
+    7244,
+    1328,
+    "going"
+   ],
+   [
+    8030,
+    786,
+    "going"
+   ],
+   [
+    8221,
+    191,
+    "going"
+   ],
+   [
+    8380,
+    159,
+    "going"
+   ],
+   [
+    8454,
+    74,
+    "going"
+   ],
+   [
+    8519,
+    65,
+    "going"
+   ],
+   [
+    8712,
+    193,
+    "going"
+   ],
+   [
+    9082,
+    370,
+    "going"
+   ],
+   [
+    9884,
+    802,
+    "going"
+   ],
+   [
+    11632,
+    1748,
+    "paper"
+   ],
+   [
+    11979,
+    347,
+    "paper"
+   ],
+   [
+    12212,
+    233,
+    "paper"
+   ],
+   [
+    12446,
+    234,
+    "paper"
+   ],
+   [
+    12581,
+    135,
+    "paper"
+   ],
+   [
+    12634,
+    53,
+    "paper"
+   ],
+   [
+    12691,
+    57,
+    "paper"
+   ],
+   [
+    12820,
+    129,
+    "paper"
+   ],
+   [
+    12867,
+    47,
+    "paper"
+   ],
+   [
+    12942,
+    75,
+    "paper"
+   ],
+   [
+    13014,
+    44,
+    "paper"
+   ],
+   [
+    13218,
+    49,
+    "paper"
+   ],
+   [
+    13387,
+    92,
+    "paper"
+   ],
+   [
+    13515,
+    76,
+    "paper"
+   ],
+   [
+    13628,
+    60,
+    "paper"
+   ],
+   [
+    13775,
+    86,
+    "paper"
+   ],
+   [
+    13889,
+    78,
+    "paper"
+   ],
+   [
+    14005,
+    51,
+    "paper"
+   ],
+   [
+    14120,
+    48,
+    "paper"
+   ],
+   [
+    14260,
+    107,
+    "paper"
+   ],
+   [
+    14680,
+    420,
+    "paper"
+   ],
+   [
+    15186,
+    506,
+    "paper"
+   ],
+   [
+    15418,
+    232,
+    "paper"
+   ],
+   [
+    15854,
+    436,
+    "paper"
+   ],
+   [
+    16056,
+    202,
+    "paper"
+   ],
+   [
+    16767,
+    711,
+    "paper"
+   ],
+   [
+    18850,
+    2083,
+    "paper"
+   ],
+   [
+    18943,
+    93,
+    "paper"
+   ],
+   [
+    19134,
+    153,
+    "paper"
+   ],
+   [
+    19538,
+    370,
+    "paper"
+   ],
+   [
+    20081,
+    543,
+    "paper"
+   ],
+   [
+    20316,
+    235,
+    "paper"
+   ],
+   [
+    20380,
+    64,
+    "paper"
+   ],
+   [
+    20468,
+    50,
+    "paper"
+   ],
+   [
+    20614,
+    122,
+    "paper"
+   ],
+   [
+    20825,
+    91,
+    "paper"
+   ],
+   [
+    20995,
+    170,
+    "paper"
+   ],
+   [
+    21078,
+    83,
+    "paper"
+   ],
+   [
+    21182,
+    51,
+    "paper"
+   ],
+   [
+    21387,
+    59,
+    "paper"
+   ],
+   [
+    21539,
+    44,
+    "paper"
+   ],
+   [
+    21773,
+    94,
+    "paper"
+   ],
+   [
+    22174,
+    195,
+    "paper"
+   ],
+   [
+    22281,
+    107,
+    "paper"
+   ],
+   [
+    22479,
+    102,
+    "paper"
+   ],
+   [
+    22580,
+    87,
+    "paper"
+   ],
+   [
+    22847,
+    214,
+    "paper"
+   ],
+   [
+    23091,
+    197,
+    "paper"
+   ],
+   [
+    23135,
+    44,
+    "paper"
+   ],
+   [
+    23602,
+    425,
+    "paper"
+   ],
+   [
+    24760,
+    1158,
+    "paper"
+   ],
+   [
+    25074,
+    314,
+    "paper"
+   ],
+   [
+    26515,
+    1441,
+    "paper"
+   ],
+   [
+    26830,
+    315,
+    "paper"
+   ],
+   [
+    27740,
+    768,
+    "paper"
+   ],
+   [
+    27897,
+    157,
+    "paper"
+   ],
+   [
+    28084,
+    187,
+    "paper"
+   ],
+   [
+    28389,
+    305,
+    "paper"
+   ],
+   [
+    29197,
+    808,
+    "paper"
+   ],
+   [
+    29881,
+    684,
+    "paper"
+   ],
+   [
+    30003,
+    122,
+    "paper"
+   ],
+   [
+    30298,
+    48,
+    "paper"
+   ],
+   [
+    30351,
+    43,
+    "paper"
+   ],
+   [
+    30513,
+    70,
+    "paper"
+   ],
+   [
+    30693,
+    139,
+    "paper"
+   ],
+   [
+    30771,
+    41,
+    "paper"
+   ],
+   [
+    30887,
+    43,
+    "paper"
+   ],
+   [
+    30981,
+    67,
+    "paper"
+   ],
+   [
+    31065,
+    44,
+    "paper"
+   ],
+   [
+    31157,
+    61,
+    "paper"
+   ],
+   [
+    31306,
+    149,
+    "paper"
+   ],
+   [
+    31409,
+    98,
+    "paper"
+   ],
+   [
+    31629,
+    220,
+    "paper"
+   ],
+   [
+    32226,
+    597,
+    "paper"
+   ],
+   [
+    32333,
+    107,
+    "paper"
+   ],
+   [
+    32457,
+    124,
+    "paper"
+   ],
+   [
+    32697,
+    240,
+    "paper"
+   ],
+   [
+    33140,
+    443,
+    "paper"
+   ],
+   [
+    33445,
+    305,
+    "paper"
+   ],
+   [
+    35202,
+    1757,
+    "paper"
+   ],
+   [
+    35727,
+    525,
+    "paper"
+   ],
+   [
+    35853,
+    126,
+    "paper"
+   ],
+   [
+    36015,
+    162,
+    "paper"
+   ],
+   [
+    36091,
+    59,
+    "paper"
+   ],
+   [
+    36454,
+    363,
+    "paper"
+   ],
+   [
+    37003,
+    548,
+    "paper"
+   ],
+   [
+    37201,
+    198,
+    "paper"
+   ],
+   [
+    37278,
+    77,
+    "paper"
+   ],
+   [
+    37353,
+    75,
+    "paper"
+   ],
+   [
+    37431,
+    78,
+    "paper"
+   ],
+   [
+    37522,
+    91,
+    "paper"
+   ],
+   [
+    37717,
+    190,
+    "paper"
+   ],
+   [
+    37759,
+    42,
+    "paper"
+   ],
+   [
+    37836,
+    47,
+    "paper"
+   ],
+   [
+    38025,
+    47,
+    "paper"
+   ],
+   [
+    38349,
+    239,
+    "paper"
+   ],
+   [
+    38484,
+    111,
+    "paper"
+   ],
+   [
+    38781,
+    297,
+    "paper still"
+   ],
+   [
+    39157,
+    376,
+    "paper still"
+   ],
+   [
+    39206,
+    49,
+    "paper still"
+   ],
+   [
+    39301,
+    95,
+    "paper still"
+   ],
+   [
+    39495,
+    48,
+    "paper still"
+   ],
+   [
+    39923,
+    425,
+    "paper still"
+   ],
+   [
+    39964,
+    41,
+    "paper still"
+   ],
+   [
+    41540,
+    1096,
+    "paper still"
+   ],
+   [
+    41786,
+    246,
+    "paper still"
+   ],
+   [
+    41847,
+    61,
+    "paper still"
+   ],
+   [
+    41944,
+    97,
+    "paper still"
+   ],
+   [
+    42005,
+    61,
+    "paper still"
+   ],
+   [
+    42952,
+    936,
+    "paper still"
+   ],
+   [
+    44638,
+    1686,
+    "paper still"
+   ],
+   [
+    44680,
+    42,
+    "paper still"
+   ],
+   [
+    45036,
+    356,
+    "paper still"
+   ],
+   [
+    45555,
+    519,
+    "paper still"
+   ],
+   [
+    45607,
+    52,
+    "paper still"
+   ],
+   [
+    46968,
+    1361,
+    "paper still"
+   ],
+   [
+    47337,
+    369,
+    "paper still"
+   ],
+   [
+    47461,
+    78,
+    "paper still"
+   ],
+   [
+    47777,
+    316,
+    "paper still"
+   ],
+   [
+    48228,
+    215,
+    "paper still"
+   ],
+   [
+    51717,
+    3489,
+    "paper still"
+   ],
+   [
+    54304,
+    2587,
+    "paper still"
+   ],
+   [
+    58324,
+    4020,
+    "paper still"
+   ],
+   [
+    62749,
+    4425,
+    "paper still"
+   ],
+   [
+    67328,
+    4579,
+    "paper still"
+   ],
+   [
+    68652,
+    1324,
+    "paper still"
+   ],
+   [
+    71046,
+    2394,
+    "paper still"
+   ],
+   [
+    72375,
+    1329,
+    "paper still"
+   ],
+   [
+    72990,
+    615,
+    "paper still"
+   ],
+   [
+    73832,
+    842,
+    "paper still"
+   ],
+   [
+    74831,
+    999,
+    "paper still"
+   ],
+   [
+    75516,
+    685,
+    "paper still"
+   ],
+   [
+    75975,
+    459,
+    "paper still"
+   ],
+   [
+    76268,
+    293,
+    "paper still"
+   ],
+   [
+    76682,
+    414,
+    "paper still"
+   ],
+   [
+    80451,
+    3754,
+    "paper still"
+   ],
+   [
+    80609,
+    88,
+    "paper still"
+   ],
+   [
+    82743,
+    2103,
+    "paper still"
+   ],
+   [
+    82932,
+    133,
+    "paper still"
+   ],
+   [
+    84212,
+    49,
+    "paper still"
+   ],
+   [
+    84877,
+    148,
+    "paper still"
+   ],
+   [
+    85006,
+    41,
+    "paper still"
+   ],
+   [
+    85110,
+    104,
+    "paper still"
+   ],
+   [
+    85874,
+    764,
+    "paper still"
+   ],
+   [
+    85937,
+    56,
+    "paper still"
+   ],
+   [
+    86101,
+    164,
+    "paper still"
+   ],
+   [
+    86610,
+    411,
+    "paper still"
+   ],
+   [
+    87306,
+    696,
+    "paper still"
+   ],
+   [
+    87389,
+    83,
+    "paper still"
+   ],
+   [
+    87550,
+    44,
+    "paper still"
+   ],
+   [
+    88018,
+    402,
+    "there"
+   ],
+   [
+    88197,
+    179,
+    "there"
+   ],
+   [
+    88502,
+    305,
+    "there"
+   ],
+   [
+    89030,
+    528,
+    "there"
+   ],
+   [
+    89471,
+    441,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 228,
+    "ms": 299,
+    "card": []
+   },
+   {
+    "at": 527,
+    "ms": 1230,
+    "card": []
+   },
+   {
+    "at": 1757,
+    "ms": 3569,
+    "card": []
+   },
+   {
+    "at": 5592,
+    "ms": 539,
+    "card": []
+   },
+   {
+    "at": 6214,
+    "ms": 858,
+    "card": []
+   },
+   {
+    "at": 12045,
+    "ms": 265,
+    "card": []
+   },
+   {
+    "at": 14017,
+    "ms": 258,
+    "card": []
+   },
+   {
+    "at": 15794,
+    "ms": 639,
+    "card": []
+   },
+   {
+    "at": 25445,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 34827,
+    "ms": 341,
+    "card": []
+   },
+   {
+    "at": 36684,
+    "ms": 1038,
+    "card": []
+   },
+   {
+    "at": 38276,
+    "ms": 927,
+    "card": [
+     "writeTexture 26 390",
+     "writeBuffer 168 12"
+    ]
+   },
+   {
+    "at": 39203,
+    "ms": 1726,
+    "card": []
+   },
+   {
+    "at": 40929,
+    "ms": 928,
+    "card": []
+   },
+   {
+    "at": 41857,
+    "ms": 1731,
+    "card": []
+   },
+   {
+    "at": 43709,
+    "ms": 367,
+    "card": []
+   },
+   {
+    "at": 44267,
+    "ms": 6238,
+    "card": [
+     "writeTexture 61 227",
+     "copyExternalImageToTexture 1 17",
+     "writeBuffer 621 13"
+    ]
+   },
+   {
+    "at": 50505,
+    "ms": 14392,
+    "card": [
+     "writeTexture 79 1122",
+     "writeBuffer 811 27",
+     "createBindGroup 874 16",
+     "createBuffer 791 11"
+    ]
+   },
+   {
+    "at": 64897,
+    "ms": 3726,
+    "card": [
+     "writeTexture 29 203"
+    ]
+   },
+   {
+    "at": 68623,
+    "ms": 1456,
+    "card": [
+     "copyExternalImageToTexture 3 137",
+     "writeTexture 3 16"
+    ]
+   },
+   {
+    "at": 70079,
+    "ms": 1685,
+    "card": [
+     "copyExternalImageToTexture 1 97",
+     "writeTexture 2 48"
+    ]
+   },
+   {
+    "at": 71764,
+    "ms": 751,
+    "card": [
+     "writeTexture 3 38",
+     "copyExternalImageToTexture 1 18"
+    ]
+   },
+   {
+    "at": 72515,
+    "ms": 416,
+    "card": []
+   },
+   {
+    "at": 72931,
+    "ms": 3768,
+    "card": []
+   },
+   {
+    "at": 76873,
+    "ms": 2120,
+    "card": []
+   },
+   {
+    "at": 81354,
+    "ms": 768,
+    "card": []
+   },
+   {
+    "at": 82460,
+    "ms": 1092,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":3096,\"called\":3566,\"map\":4360,\"close\":5921,\"sat\":6320,\"heights\":6477,\"places\":6767,\"rise\":6769,\"water\":9024,\"roads\":23686,\"near\":27216,\"ground\":27257,\"houses\":28458,\"trees\":31081,\"views\":32846,\"afield\":33472,\"pictures\":34277,\"yards\":34277,\"all\":34301}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Rennes",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 2235,
+   "longest": 1765,
+   "late": 136,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/30.json",
+   "404 http://127.0.0.1:49177/site/data/skies/31.json"
+  ],
+  "opened": 89.3,
+  "there": 102.3,
+  "late": [
+   [
+    1477,
+    200,
+    "going"
+   ],
+   [
+    1545,
+    69,
+    "going"
+   ],
+   [
+    1595,
+    50,
+    "going"
+   ],
+   [
+    1727,
+    132,
+    "going"
+   ],
+   [
+    1777,
+    50,
+    "going"
+   ],
+   [
+    1927,
+    82,
+    "going"
+   ],
+   [
+    2460,
+    49,
+    "going"
+   ],
+   [
+    2743,
+    217,
+    "going"
+   ],
+   [
+    2859,
+    99,
+    "going"
+   ],
+   [
+    3010,
+    67,
+    "going"
+   ],
+   [
+    3410,
+    82,
+    "going"
+   ],
+   [
+    3544,
+    133,
+    "going"
+   ],
+   [
+    3629,
+    85,
+    "going"
+   ],
+   [
+    3926,
+    66,
+    "going"
+   ],
+   [
+    4527,
+    167,
+    "going"
+   ],
+   [
+    4877,
+    283,
+    "going"
+   ],
+   [
+    5510,
+    300,
+    "going"
+   ],
+   [
+    5576,
+    66,
+    "going"
+   ],
+   [
+    5643,
+    50,
+    "going"
+   ],
+   [
+    5777,
+    52,
+    "going"
+   ],
+   [
+    5841,
+    65,
+    "going"
+   ],
+   [
+    6075,
+    233,
+    "going"
+   ],
+   [
+    6610,
+    535,
+    "going"
+   ],
+   [
+    6810,
+    200,
+    "going"
+   ],
+   [
+    6944,
+    133,
+    "going"
+   ],
+   [
+    7110,
+    167,
+    "going"
+   ],
+   [
+    7309,
+    199,
+    "going"
+   ],
+   [
+    7360,
+    51,
+    "going"
+   ],
+   [
+    7442,
+    82,
+    "going"
+   ],
+   [
+    7543,
+    102,
+    "going"
+   ],
+   [
+    7659,
+    115,
+    "going"
+   ],
+   [
+    7725,
+    66,
+    "going"
+   ],
+   [
+    7845,
+    120,
+    "going"
+   ],
+   [
+    7942,
+    65,
+    "going"
+   ],
+   [
+    7993,
+    50,
+    "going"
+   ],
+   [
+    8043,
+    51,
+    "going"
+   ],
+   [
+    8093,
+    50,
+    "going"
+   ],
+   [
+    8737,
+    644,
+    "going"
+   ],
+   [
+    8858,
+    82,
+    "going"
+   ],
+   [
+    8942,
+    84,
+    "going"
+   ],
+   [
+    9391,
+    348,
+    "going"
+   ],
+   [
+    9993,
+    602,
+    "going"
+   ],
+   [
+    10092,
+    99,
+    "going"
+   ],
+   [
+    10144,
+    52,
+    "going"
+   ],
+   [
+    10242,
+    98,
+    "going"
+   ],
+   [
+    10359,
+    118,
+    "going"
+   ],
+   [
+    10477,
+    85,
+    "going"
+   ],
+   [
+    10642,
+    49,
+    "going"
+   ],
+   [
+    10691,
+    50,
+    "going"
+   ],
+   [
+    10943,
+    67,
+    "going"
+   ],
+   [
+    11210,
+    67,
+    "going"
+   ],
+   [
+    11659,
+    333,
+    "going"
+   ],
+   [
+    13010,
+    1351,
+    "paper"
+   ],
+   [
+    13146,
+    135,
+    "paper"
+   ],
+   [
+    14010,
+    865,
+    "paper"
+   ],
+   [
+    14949,
+    939,
+    "paper"
+   ],
+   [
+    15159,
+    209,
+    "paper"
+   ],
+   [
+    15548,
+    389,
+    "paper"
+   ],
+   [
+    18343,
+    2796,
+    "paper"
+   ],
+   [
+    18546,
+    203,
+    "paper"
+   ],
+   [
+    18681,
+    134,
+    "paper"
+   ],
+   [
+    18794,
+    113,
+    "paper"
+   ],
+   [
+    20628,
+    1835,
+    "paper"
+   ],
+   [
+    20845,
+    217,
+    "paper"
+   ],
+   [
+    20977,
+    132,
+    "paper"
+   ],
+   [
+    21094,
+    117,
+    "paper"
+   ],
+   [
+    21209,
+    115,
+    "paper"
+   ],
+   [
+    21294,
+    85,
+    "paper"
+   ],
+   [
+    21509,
+    216,
+    "paper"
+   ],
+   [
+    21676,
+    167,
+    "paper"
+   ],
+   [
+    21859,
+    183,
+    "paper"
+   ],
+   [
+    21977,
+    118,
+    "paper"
+   ],
+   [
+    23910,
+    1916,
+    "paper"
+   ],
+   [
+    24042,
+    132,
+    "paper"
+   ],
+   [
+    24209,
+    168,
+    "paper"
+   ],
+   [
+    25066,
+    856,
+    "paper"
+   ],
+   [
+    25195,
+    129,
+    "paper"
+   ],
+   [
+    26193,
+    999,
+    "paper"
+   ],
+   [
+    26327,
+    133,
+    "paper"
+   ],
+   [
+    26477,
+    150,
+    "paper"
+   ],
+   [
+    26610,
+    133,
+    "paper"
+   ],
+   [
+    28342,
+    1732,
+    "paper"
+   ],
+   [
+    30143,
+    1782,
+    "paper"
+   ],
+   [
+    30244,
+    83,
+    "paper"
+   ],
+   [
+    30426,
+    183,
+    "paper"
+   ],
+   [
+    30477,
+    51,
+    "paper"
+   ],
+   [
+    31793,
+    1315,
+    "paper"
+   ],
+   [
+    31859,
+    66,
+    "paper"
+   ],
+   [
+    31942,
+    83,
+    "paper"
+   ],
+   [
+    32742,
+    800,
+    "paper"
+   ],
+   [
+    33010,
+    234,
+    "paper"
+   ],
+   [
+    34008,
+    981,
+    "paper"
+   ],
+   [
+    35344,
+    1336,
+    "paper"
+   ],
+   [
+    35644,
+    300,
+    "paper"
+   ],
+   [
+    35893,
+    250,
+    "paper"
+   ],
+   [
+    36694,
+    801,
+    "paper"
+   ],
+   [
+    36777,
+    83,
+    "paper"
+   ],
+   [
+    36959,
+    183,
+    "paper"
+   ],
+   [
+    37110,
+    151,
+    "paper"
+   ],
+   [
+    37177,
+    67,
+    "paper"
+   ],
+   [
+    38243,
+    1067,
+    "paper"
+   ],
+   [
+    38877,
+    633,
+    "paper"
+   ],
+   [
+    39559,
+    634,
+    "paper"
+   ],
+   [
+    39627,
+    68,
+    "paper"
+   ],
+   [
+    39809,
+    183,
+    "paper"
+   ],
+   [
+    40093,
+    283,
+    "paper"
+   ],
+   [
+    40426,
+    313,
+    "paper"
+   ],
+   [
+    40641,
+    183,
+    "paper"
+   ],
+   [
+    40725,
+    84,
+    "paper"
+   ],
+   [
+    40859,
+    134,
+    "paper"
+   ],
+   [
+    40927,
+    68,
+    "paper"
+   ],
+   [
+    41676,
+    749,
+    "paper"
+   ],
+   [
+    42043,
+    350,
+    "paper"
+   ],
+   [
+    42394,
+    351,
+    "paper"
+   ],
+   [
+    43194,
+    801,
+    "paper"
+   ],
+   [
+    43292,
+    98,
+    "paper"
+   ],
+   [
+    43427,
+    135,
+    "paper"
+   ],
+   [
+    43743,
+    284,
+    "paper"
+   ],
+   [
+    43810,
+    67,
+    "paper"
+   ],
+   [
+    44047,
+    220,
+    "paper"
+   ],
+   [
+    44127,
+    50,
+    "paper"
+   ],
+   [
+    44758,
+    617,
+    "paper"
+   ],
+   [
+    44859,
+    101,
+    "paper"
+   ],
+   [
+    44993,
+    135,
+    "paper"
+   ],
+   [
+    45508,
+    481,
+    "paper"
+   ],
+   [
+    45642,
+    115,
+    "paper"
+   ],
+   [
+    45758,
+    98,
+    "paper"
+   ],
+   [
+    45844,
+    69,
+    "paper"
+   ],
+   [
+    46010,
+    167,
+    "paper"
+   ],
+   [
+    46192,
+    181,
+    "paper"
+   ],
+   [
+    46310,
+    85,
+    "paper"
+   ],
+   [
+    46377,
+    50,
+    "paper"
+   ],
+   [
+    46525,
+    98,
+    "paper"
+   ],
+   [
+    46593,
+    69,
+    "paper"
+   ],
+   [
+    46741,
+    117,
+    "paper"
+   ],
+   [
+    46828,
+    86,
+    "paper"
+   ],
+   [
+    46925,
+    98,
+    "paper"
+   ],
+   [
+    46992,
+    67,
+    "paper"
+   ],
+   [
+    47210,
+    200,
+    "paper"
+   ],
+   [
+    47394,
+    151,
+    "paper"
+   ],
+   [
+    47460,
+    51,
+    "paper"
+   ],
+   [
+    47664,
+    137,
+    "paper"
+   ],
+   [
+    48027,
+    127,
+    "paper"
+   ],
+   [
+    48076,
+    49,
+    "paper"
+   ],
+   [
+    48195,
+    70,
+    "paper"
+   ],
+   [
+    48293,
+    68,
+    "paper"
+   ],
+   [
+    48560,
+    50,
+    "paper"
+   ],
+   [
+    52092,
+    49,
+    "paper"
+   ],
+   [
+    52440,
+    49,
+    "paper"
+   ],
+   [
+    53643,
+    1203,
+    "paper"
+   ],
+   [
+    53758,
+    80,
+    "paper"
+   ],
+   [
+    53892,
+    133,
+    "paper"
+   ],
+   [
+    54375,
+    484,
+    "paper"
+   ],
+   [
+    55494,
+    1118,
+    "paper"
+   ],
+   [
+    55660,
+    167,
+    "paper"
+   ],
+   [
+    58510,
+    160,
+    "paper"
+   ],
+   [
+    65489,
+    6110,
+    "paper"
+   ],
+   [
+    65610,
+    121,
+    "paper"
+   ],
+   [
+    65676,
+    49,
+    "paper"
+   ],
+   [
+    65743,
+    67,
+    "paper"
+   ],
+   [
+    66020,
+    211,
+    "paper"
+   ],
+   [
+    66225,
+    206,
+    "paper"
+   ],
+   [
+    66993,
+    749,
+    "paper"
+   ],
+   [
+    67044,
+    51,
+    "paper"
+   ],
+   [
+    67245,
+    112,
+    "paper"
+   ],
+   [
+    67293,
+    49,
+    "paper"
+   ],
+   [
+    67675,
+    46,
+    "paper"
+   ],
+   [
+    73860,
+    4250,
+    "paper"
+   ],
+   [
+    74127,
+    250,
+    "paper"
+   ],
+   [
+    75044,
+    136,
+    "paper still"
+   ],
+   [
+    75127,
+    83,
+    "paper still"
+   ],
+   [
+    75559,
+    433,
+    "paper still"
+   ],
+   [
+    75710,
+    151,
+    "paper still"
+   ],
+   [
+    75961,
+    251,
+    "paper still"
+   ],
+   [
+    76293,
+    235,
+    "paper still"
+   ],
+   [
+    76377,
+    84,
+    "paper still"
+   ],
+   [
+    76694,
+    317,
+    "paper still"
+   ],
+   [
+    76951,
+    257,
+    "paper still"
+   ],
+   [
+    76994,
+    42,
+    "paper still"
+   ],
+   [
+    77210,
+    167,
+    "paper still"
+   ],
+   [
+    77754,
+    544,
+    "paper still"
+   ],
+   [
+    78027,
+    230,
+    "paper still"
+   ],
+   [
+    78327,
+    301,
+    "paper still"
+   ],
+   [
+    83293,
+    4767,
+    "paper still"
+   ],
+   [
+    83478,
+    148,
+    "paper still"
+   ],
+   [
+    83544,
+    66,
+    "paper still"
+   ],
+   [
+    83593,
+    50,
+    "paper still"
+   ],
+   [
+    84705,
+    46,
+    "paper still"
+   ],
+   [
+    84847,
+    45,
+    "paper still"
+   ],
+   [
+    84993,
+    66,
+    "paper still"
+   ],
+   [
+    86681,
+    71,
+    "paper still"
+   ],
+   [
+    89220,
+    46,
+    "paper still"
+   ],
+   [
+    89843,
+    50,
+    "paper still"
+   ],
+   [
+    90045,
+    51,
+    "paper still"
+   ],
+   [
+    90903,
+    43,
+    "paper still"
+   ],
+   [
+    91662,
+    61,
+    "paper still"
+   ],
+   [
+    91730,
+    50,
+    "paper still"
+   ],
+   [
+    91841,
+    46,
+    "paper still"
+   ],
+   [
+    92893,
+    100,
+    "paper still"
+   ],
+   [
+    93527,
+    66,
+    "paper still"
+   ],
+   [
+    95111,
+    134,
+    "paper still"
+   ],
+   [
+    95194,
+    83,
+    "paper still"
+   ],
+   [
+    95310,
+    117,
+    "paper still"
+   ],
+   [
+    95358,
+    48,
+    "paper still"
+   ],
+   [
+    95475,
+    83,
+    "paper still"
+   ],
+   [
+    95544,
+    69,
+    "paper still"
+   ],
+   [
+    95595,
+    51,
+    "paper still"
+   ],
+   [
+    95660,
+    65,
+    "paper still"
+   ],
+   [
+    95794,
+    119,
+    "paper still"
+   ],
+   [
+    95877,
+    67,
+    "paper still"
+   ],
+   [
+    96077,
+    100,
+    "paper still"
+   ],
+   [
+    96194,
+    116,
+    "there"
+   ],
+   [
+    96410,
+    217,
+    "there"
+   ],
+   [
+    97127,
+    717,
+    "there"
+   ],
+   [
+    97192,
+    65,
+    "there"
+   ],
+   [
+    97409,
+    217,
+    "there"
+   ],
+   [
+    97528,
+    119,
+    "there"
+   ],
+   [
+    97595,
+    67,
+    "there"
+   ],
+   [
+    97777,
+    181,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 3048,
+    "ms": 319,
+    "card": []
+   },
+   {
+    "at": 3676,
+    "ms": 386,
+    "card": []
+   },
+   {
+    "at": 4262,
+    "ms": 380,
+    "card": []
+   },
+   {
+    "at": 4642,
+    "ms": 740,
+    "card": []
+   },
+   {
+    "at": 5381,
+    "ms": 432,
+    "card": []
+   },
+   {
+    "at": 5961,
+    "ms": 271,
+    "card": []
+   },
+   {
+    "at": 6536,
+    "ms": 706,
+    "card": []
+   },
+   {
+    "at": 7475,
+    "ms": 1008,
+    "card": [
+     "writeTexture 66 10"
+    ]
+   },
+   {
+    "at": 9743,
+    "ms": 403,
+    "card": [
+     "submit 31 13",
+     "createBindGroup 68 10"
+    ]
+   },
+   {
+    "at": 10147,
+    "ms": 1482,
+    "card": []
+   },
+   {
+    "at": 11629,
+    "ms": 1829,
+    "card": []
+   },
+   {
+    "at": 13458,
+    "ms": 5662,
+    "card": [
+     "writeTexture 76 2752",
+     "createBindGroup 494 105",
+     "submit 96 98",
+     "createBuffer 477 61",
+     "getMappedRange 475 46"
+    ]
+   },
+   {
+    "at": 19120,
+    "ms": 534,
+    "card": []
+   },
+   {
+    "at": 19655,
+    "ms": 611,
+    "card": [
+     "submit 38 19"
+    ]
+   },
+   {
+    "at": 20481,
+    "ms": 3128,
+    "card": []
+   },
+   {
+    "at": 23608,
+    "ms": 1504,
+    "card": [
+     "submit 19 23"
+    ]
+   },
+   {
+    "at": 25112,
+    "ms": 911,
+    "card": [
+     "writeTexture 20 450",
+     "createShaderModule 2 20"
+    ]
+   },
+   {
+    "at": 26832,
+    "ms": 344,
+    "card": []
+   },
+   {
+    "at": 28676,
+    "ms": 293,
+    "card": []
+   },
+   {
+    "at": 28969,
+    "ms": 630,
+    "card": []
+   },
+   {
+    "at": 30275,
+    "ms": 961,
+    "card": [
+     "submit 19 25"
+    ]
+   },
+   {
+    "at": 31236,
+    "ms": 285,
+    "card": []
+   },
+   {
+    "at": 31521,
+    "ms": 2578,
+    "card": [
+     "writeTexture 28 2074",
+     "submit 70 121",
+     "createBuffer 282 31",
+     "createBindGroup 304 16"
+    ]
+   },
+   {
+    "at": 34099,
+    "ms": 906,
+    "card": []
+   },
+   {
+    "at": 35005,
+    "ms": 451,
+    "card": []
+   },
+   {
+    "at": 35456,
+    "ms": 1273,
+    "card": [
+     "submit 38 54"
+    ]
+   },
+   {
+    "at": 37359,
+    "ms": 699,
+    "card": []
+   },
+   {
+    "at": 38058,
+    "ms": 271,
+    "card": [
+     "createShaderModule 2 45",
+     "copyExternalImageToTexture 1 18"
+    ]
+   },
+   {
+    "at": 38576,
+    "ms": 303,
+    "card": [
+     "submit 13 30"
+    ]
+   },
+   {
+    "at": 38879,
+    "ms": 338,
+    "card": []
+   },
+   {
+    "at": 39217,
+    "ms": 952,
+    "card": [
+     "submit 38 28"
+    ]
+   },
+   {
+    "at": 40168,
+    "ms": 674,
+    "card": []
+   },
+   {
+    "at": 40842,
+    "ms": 1088,
+    "card": []
+   },
+   {
+    "at": 42307,
+    "ms": 305,
+    "card": [
+     "submit 32 14"
+    ]
+   },
+   {
+    "at": 42612,
+    "ms": 725,
+    "card": [
+     "submit 19 15"
+    ]
+   },
+   {
+    "at": 43337,
+    "ms": 663,
+    "card": []
+   },
+   {
+    "at": 44348,
+    "ms": 338,
+    "card": []
+   },
+   {
+    "at": 50880,
+    "ms": 1306,
+    "card": []
+   },
+   {
+    "at": 52185,
+    "ms": 1799,
+    "card": []
+   },
+   {
+    "at": 57836,
+    "ms": 6190,
+    "card": []
+   },
+   {
+    "at": 64732,
+    "ms": 744,
+    "card": []
+   },
+   {
+    "at": 68060,
+    "ms": 4057,
+    "card": [
+     "writeTexture 24 2851",
+     "createBuffer 125 66",
+     "createShaderModule 6 51",
+     "submit 65 14"
+    ]
+   },
+   {
+    "at": 73624,
+    "ms": 837,
+    "card": []
+   },
+   {
+    "at": 74525,
+    "ms": 339,
+    "card": []
+   },
+   {
+    "at": 74864,
+    "ms": 617,
+    "card": [
+     "createBuffer 4 66",
+     "writeTexture 2 45"
+    ]
+   },
+   {
+    "at": 75548,
+    "ms": 702,
+    "card": []
+   },
+   {
+    "at": 77003,
+    "ms": 4852,
+    "card": [
+     "writeTexture 72 3077",
+     "copyExternalImageToTexture 2 50",
+     "submit 296 38",
+     "createRenderPipeline 12 11",
+     "createBindGroup 1021 10"
+    ]
+   },
+   {
+    "at": 94659,
+    "ms": 321,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":3103,\"called\":4437,\"map\":6722,\"close\":7644,\"heights\":7977,\"places\":8667,\"rise\":8678,\"water\":11782,\"sat\":12195,\"roads\":45780,\"near\":49581,\"ground\":49591,\"houses\":56921,\"trees\":63711,\"views\":72025,\"afield\":72402,\"pictures\":72717,\"yards\":72717,\"all\":72737}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Rennes",
+  "what": "visit",
+  "engine": "webkit",
+  "paper": {
+   "frames": 89,
+   "longest": 233,
+   "late": 38,
+   "aside": true
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/30.json",
+   "404 http://127.0.0.1:49177/site/data/skies/31.json"
+  ],
+  "opened": 59,
+  "there": 104.9,
+  "late": [
+   [
+    1745,
+    165,
+    "going"
+   ],
+   [
+    3963,
+    2218,
+    "going"
+   ],
+   [
+    4036,
+    73,
+    "going"
+   ],
+   [
+    4174,
+    138,
+    "going"
+   ],
+   [
+    4513,
+    339,
+    "going"
+   ],
+   [
+    4587,
+    74,
+    "going"
+   ],
+   [
+    4777,
+    190,
+    "going"
+   ],
+   [
+    4849,
+    48,
+    "going"
+   ],
+   [
+    5014,
+    165,
+    "going"
+   ],
+   [
+    5179,
+    165,
+    "going"
+   ],
+   [
+    5468,
+    289,
+    "going"
+   ],
+   [
+    6434,
+    966,
+    "going"
+   ],
+   [
+    7294,
+    860,
+    "going"
+   ],
+   [
+    7751,
+    457,
+    "going"
+   ],
+   [
+    8006,
+    255,
+    "going"
+   ],
+   [
+    8297,
+    291,
+    "going"
+   ],
+   [
+    8622,
+    325,
+    "going"
+   ],
+   [
+    8921,
+    299,
+    "going"
+   ],
+   [
+    9123,
+    202,
+    "going"
+   ],
+   [
+    9253,
+    130,
+    "going"
+   ],
+   [
+    9672,
+    419,
+    "going"
+   ],
+   [
+    9832,
+    160,
+    "paper"
+   ],
+   [
+    9896,
+    64,
+    "paper"
+   ],
+   [
+    10272,
+    376,
+    "paper"
+   ],
+   [
+    10347,
+    75,
+    "paper"
+   ],
+   [
+    10430,
+    83,
+    "paper"
+   ],
+   [
+    10490,
+    60,
+    "paper"
+   ],
+   [
+    10533,
+    43,
+    "paper"
+   ],
+   [
+    10659,
+    126,
+    "paper"
+   ],
+   [
+    10745,
+    48,
+    "paper"
+   ],
+   [
+    10858,
+    43,
+    "paper"
+   ],
+   [
+    11071,
+    213,
+    "paper"
+   ],
+   [
+    11139,
+    68,
+    "paper"
+   ],
+   [
+    11198,
+    59,
+    "paper"
+   ],
+   [
+    11299,
+    101,
+    "paper"
+   ],
+   [
+    11370,
+    71,
+    "paper"
+   ],
+   [
+    11519,
+    87,
+    "paper"
+   ],
+   [
+    11631,
+    47,
+    "paper"
+   ],
+   [
+    11753,
+    81,
+    "paper"
+   ],
+   [
+    11831,
+    43,
+    "paper"
+   ],
+   [
+    11912,
+    81,
+    "paper"
+   ],
+   [
+    11961,
+    49,
+    "paper"
+   ],
+   [
+    12096,
+    96,
+    "paper"
+   ],
+   [
+    12196,
+    54,
+    "paper"
+   ],
+   [
+    12273,
+    77,
+    "paper"
+   ],
+   [
+    12326,
+    53,
+    "paper"
+   ],
+   [
+    12512,
+    133,
+    "paper"
+   ],
+   [
+    12561,
+    49,
+    "paper"
+   ],
+   [
+    12653,
+    65,
+    "paper"
+   ],
+   [
+    12724,
+    71,
+    "paper"
+   ],
+   [
+    12806,
+    50,
+    "paper"
+   ],
+   [
+    12905,
+    58,
+    "paper"
+   ],
+   [
+    13152,
+    211,
+    "paper"
+   ],
+   [
+    14058,
+    906,
+    "paper"
+   ],
+   [
+    14875,
+    817,
+    "paper"
+   ],
+   [
+    15437,
+    562,
+    "paper"
+   ],
+   [
+    15640,
+    203,
+    "paper"
+   ],
+   [
+    15718,
+    78,
+    "paper"
+   ],
+   [
+    15834,
+    101,
+    "paper"
+   ],
+   [
+    16277,
+    409,
+    "paper"
+   ],
+   [
+    16332,
+    55,
+    "paper"
+   ],
+   [
+    16495,
+    97,
+    "paper"
+   ],
+   [
+    16683,
+    152,
+    "paper"
+   ],
+   [
+    18967,
+    2284,
+    "paper"
+   ],
+   [
+    19095,
+    46,
+    "paper"
+   ],
+   [
+    19418,
+    317,
+    "paper"
+   ],
+   [
+    19615,
+    197,
+    "paper"
+   ],
+   [
+    19734,
+    118,
+    "paper"
+   ],
+   [
+    19870,
+    136,
+    "paper"
+   ],
+   [
+    19988,
+    89,
+    "paper"
+   ],
+   [
+    20133,
+    110,
+    "paper"
+   ],
+   [
+    20324,
+    77,
+    "paper"
+   ],
+   [
+    20639,
+    140,
+    "paper"
+   ],
+   [
+    20781,
+    142,
+    "paper"
+   ],
+   [
+    20877,
+    60,
+    "paper"
+   ],
+   [
+    21097,
+    121,
+    "paper"
+   ],
+   [
+    21143,
+    46,
+    "paper"
+   ],
+   [
+    21293,
+    144,
+    "paper"
+   ],
+   [
+    21646,
+    343,
+    "paper"
+   ],
+   [
+    21892,
+    246,
+    "paper"
+   ],
+   [
+    22059,
+    167,
+    "paper"
+   ],
+   [
+    22324,
+    254,
+    "paper"
+   ],
+   [
+    22599,
+    275,
+    "paper"
+   ],
+   [
+    22654,
+    55,
+    "paper"
+   ],
+   [
+    22762,
+    108,
+    "paper"
+   ],
+   [
+    23000,
+    238,
+    "paper"
+   ],
+   [
+    23214,
+    190,
+    "paper"
+   ],
+   [
+    23381,
+    167,
+    "paper"
+   ],
+   [
+    23482,
+    101,
+    "paper"
+   ],
+   [
+    23621,
+    126,
+    "paper"
+   ],
+   [
+    24043,
+    422,
+    "paper"
+   ],
+   [
+    24246,
+    201,
+    "paper"
+   ],
+   [
+    24321,
+    75,
+    "paper"
+   ],
+   [
+    24514,
+    193,
+    "paper"
+   ],
+   [
+    24568,
+    54,
+    "paper"
+   ],
+   [
+    24682,
+    66,
+    "paper"
+   ],
+   [
+    24894,
+    179,
+    "paper"
+   ],
+   [
+    25100,
+    206,
+    "paper"
+   ],
+   [
+    25346,
+    243,
+    "paper"
+   ],
+   [
+    25541,
+    195,
+    "paper"
+   ],
+   [
+    25666,
+    124,
+    "paper"
+   ],
+   [
+    26066,
+    400,
+    "paper"
+   ],
+   [
+    26577,
+    511,
+    "paper"
+   ],
+   [
+    26799,
+    149,
+    "paper"
+   ],
+   [
+    26882,
+    83,
+    "paper"
+   ],
+   [
+    26929,
+    47,
+    "paper"
+   ],
+   [
+    27009,
+    80,
+    "paper"
+   ],
+   [
+    27067,
+    58,
+    "paper"
+   ],
+   [
+    27141,
+    57,
+    "paper"
+   ],
+   [
+    27549,
+    408,
+    "paper"
+   ],
+   [
+    27869,
+    320,
+    "paper"
+   ],
+   [
+    28018,
+    149,
+    "paper"
+   ],
+   [
+    28284,
+    266,
+    "paper"
+   ],
+   [
+    28374,
+    90,
+    "paper"
+   ],
+   [
+    28504,
+    125,
+    "paper"
+   ],
+   [
+    28666,
+    162,
+    "paper"
+   ],
+   [
+    28713,
+    47,
+    "paper"
+   ],
+   [
+    28917,
+    204,
+    "paper"
+   ],
+   [
+    28988,
+    71,
+    "paper"
+   ],
+   [
+    29201,
+    135,
+    "paper"
+   ],
+   [
+    29379,
+    178,
+    "paper"
+   ],
+   [
+    29425,
+    46,
+    "paper"
+   ],
+   [
+    29512,
+    87,
+    "paper"
+   ],
+   [
+    29848,
+    289,
+    "paper"
+   ],
+   [
+    30109,
+    46,
+    "paper"
+   ],
+   [
+    30721,
+    587,
+    "paper"
+   ],
+   [
+    30891,
+    170,
+    "paper"
+   ],
+   [
+    31098,
+    207,
+    "paper"
+   ],
+   [
+    31467,
+    369,
+    "paper"
+   ],
+   [
+    31714,
+    247,
+    "paper"
+   ],
+   [
+    31840,
+    126,
+    "paper"
+   ],
+   [
+    32338,
+    497,
+    "paper"
+   ],
+   [
+    32824,
+    486,
+    "paper"
+   ],
+   [
+    32899,
+    75,
+    "paper"
+   ],
+   [
+    32973,
+    74,
+    "paper"
+   ],
+   [
+    33095,
+    88,
+    "paper"
+   ],
+   [
+    33188,
+    50,
+    "paper"
+   ],
+   [
+    33308,
+    90,
+    "paper"
+   ],
+   [
+    33363,
+    55,
+    "paper"
+   ],
+   [
+    33508,
+    61,
+    "paper"
+   ],
+   [
+    33734,
+    226,
+    "paper"
+   ],
+   [
+    34445,
+    710,
+    "paper"
+   ],
+   [
+    35230,
+    785,
+    "paper"
+   ],
+   [
+    35367,
+    82,
+    "paper"
+   ],
+   [
+    35512,
+    57,
+    "paper"
+   ],
+   [
+    35613,
+    60,
+    "paper"
+   ],
+   [
+    35975,
+    233,
+    "paper"
+   ],
+   [
+    36298,
+    323,
+    "paper"
+   ],
+   [
+    36606,
+    308,
+    "paper"
+   ],
+   [
+    36841,
+    235,
+    "paper"
+   ],
+   [
+    36937,
+    96,
+    "paper"
+   ],
+   [
+    37079,
+    76,
+    "paper"
+   ],
+   [
+    37183,
+    93,
+    "paper"
+   ],
+   [
+    37320,
+    71,
+    "paper"
+   ],
+   [
+    37397,
+    71,
+    "paper"
+   ],
+   [
+    37485,
+    43,
+    "paper"
+   ],
+   [
+    37753,
+    249,
+    "paper still"
+   ],
+   [
+    38188,
+    435,
+    "paper still"
+   ],
+   [
+    38874,
+    57,
+    "paper still"
+   ],
+   [
+    39182,
+    308,
+    "paper still"
+   ],
+   [
+    39242,
+    60,
+    "paper still"
+   ],
+   [
+    39297,
+    55,
+    "paper still"
+   ],
+   [
+    39467,
+    90,
+    "paper still"
+   ],
+   [
+    39629,
+    162,
+    "paper still"
+   ],
+   [
+    39995,
+    361,
+    "paper still"
+   ],
+   [
+    40162,
+    70,
+    "paper still"
+   ],
+   [
+    40582,
+    46,
+    "paper still"
+   ],
+   [
+    42220,
+    1584,
+    "paper still"
+   ],
+   [
+    42430,
+    210,
+    "paper still"
+   ],
+   [
+    42474,
+    44,
+    "paper still"
+   ],
+   [
+    42542,
+    68,
+    "paper still"
+   ],
+   [
+    42683,
+    106,
+    "paper still"
+   ],
+   [
+    43070,
+    387,
+    "paper still"
+   ],
+   [
+    44293,
+    1223,
+    "paper still"
+   ],
+   [
+    44797,
+    504,
+    "paper still"
+   ],
+   [
+    48324,
+    3493,
+    "paper still"
+   ],
+   [
+    48654,
+    330,
+    "paper still"
+   ],
+   [
+    48767,
+    113,
+    "paper still"
+   ],
+   [
+    48927,
+    160,
+    "paper still"
+   ],
+   [
+    49173,
+    246,
+    "paper still"
+   ],
+   [
+    49642,
+    210,
+    "paper still"
+   ],
+   [
+    55007,
+    5365,
+    "paper still"
+   ],
+   [
+    56990,
+    1983,
+    "paper still"
+   ],
+   [
+    62135,
+    5145,
+    "paper still"
+   ],
+   [
+    67097,
+    4962,
+    "paper still"
+   ],
+   [
+    71847,
+    4750,
+    "paper still"
+   ],
+   [
+    73087,
+    1240,
+    "paper still"
+   ],
+   [
+    77428,
+    4341,
+    "paper still"
+   ],
+   [
+    80157,
+    2729,
+    "paper still"
+   ],
+   [
+    80675,
+    518,
+    "paper still"
+   ],
+   [
+    82010,
+    1335,
+    "paper still"
+   ],
+   [
+    83715,
+    1705,
+    "paper still"
+   ],
+   [
+    85835,
+    2120,
+    "paper still"
+   ],
+   [
+    87521,
+    1686,
+    "paper still"
+   ],
+   [
+    88079,
+    558,
+    "paper still"
+   ],
+   [
+    88418,
+    339,
+    "paper still"
+   ],
+   [
+    88540,
+    122,
+    "paper still"
+   ],
+   [
+    90643,
+    2087,
+    "paper still"
+   ],
+   [
+    90796,
+    153,
+    "paper still"
+   ],
+   [
+    92288,
+    1492,
+    "paper still"
+   ],
+   [
+    96261,
+    3941,
+    "paper still"
+   ],
+   [
+    98369,
+    2108,
+    "paper still"
+   ],
+   [
+    98489,
+    120,
+    "paper still"
+   ],
+   [
+    99397,
+    908,
+    "paper still"
+   ],
+   [
+    100139,
+    742,
+    "paper still"
+   ],
+   [
+    100500,
+    361,
+    "there"
+   ],
+   [
+    101031,
+    531,
+    "there"
+   ],
+   [
+    101345,
+    314,
+    "there"
+   ],
+   [
+    101399,
+    54,
+    "there"
+   ],
+   [
+    101582,
+    183,
+    "there"
+   ],
+   [
+    101798,
+    216,
+    "there"
+   ],
+   [
+    101936,
+    138,
+    "there"
+   ],
+   [
+    102413,
+    477,
+    "there"
+   ],
+   [
+    102855,
+    442,
+    "there"
+   ],
+   [
+    103278,
+    423,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 107,
+    "ms": 332,
+    "card": []
+   },
+   {
+    "at": 661,
+    "ms": 3123,
+    "card": []
+   },
+   {
+    "at": 10121,
+    "ms": 611,
+    "card": []
+   },
+   {
+    "at": 21662,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 34790,
+    "ms": 306,
+    "card": []
+   },
+   {
+    "at": 35569,
+    "ms": 281,
+    "card": [
+     "writeTexture 66 11",
+     "createRenderPipeline 1 10"
+    ]
+   },
+   {
+    "at": 36503,
+    "ms": 1824,
+    "card": []
+   },
+   {
+    "at": 38574,
+    "ms": 363,
+    "card": []
+   },
+   {
+    "at": 38968,
+    "ms": 1182,
+    "card": [
+     "writeTexture 25 474"
+    ]
+   },
+   {
+    "at": 40150,
+    "ms": 536,
+    "card": []
+   },
+   {
+    "at": 40686,
+    "ms": 3933,
+    "card": []
+   },
+   {
+    "at": 44619,
+    "ms": 408,
+    "card": []
+   },
+   {
+    "at": 45292,
+    "ms": 7540,
+    "card": [
+     "writeTexture 61 167",
+     "writeBuffer 622 19",
+     "copyExternalImageToTexture 1 18"
+    ]
+   },
+   {
+    "at": 52832,
+    "ms": 14866,
+    "card": [
+     "writeTexture 80 936",
+     "writeBuffer 831 31"
+    ]
+   },
+   {
+    "at": 67698,
+    "ms": 5583,
+    "card": [
+     "writeTexture 18 162"
+    ]
+   },
+   {
+    "at": 73281,
+    "ms": 3247,
+    "card": [
+     "writeTexture 14 136",
+     "copyExternalImageToTexture 1 116"
+    ]
+   },
+   {
+    "at": 76528,
+    "ms": 3040,
+    "card": [
+     "writeTexture 5 49",
+     "copyExternalImageToTexture 2 25"
+    ]
+   },
+   {
+    "at": 79568,
+    "ms": 3806,
+    "card": [
+     "copyExternalImageToTexture 2 139",
+     "writeTexture 4 31"
+    ]
+   },
+   {
+    "at": 83374,
+    "ms": 897,
+    "card": [
+     "writeTexture 1 29"
+    ]
+   },
+   {
+    "at": 84395,
+    "ms": 2253,
+    "card": []
+   },
+   {
+    "at": 86648,
+    "ms": 1494,
+    "card": []
+   },
+   {
+    "at": 88158,
+    "ms": 2972,
+    "card": []
+   },
+   {
+    "at": 91222,
+    "ms": 890,
+    "card": [
+     "writeTexture 8 16"
+    ]
+   },
+   {
+    "at": 92112,
+    "ms": 2113,
+    "card": []
+   },
+   {
+    "at": 94225,
+    "ms": 1568,
+    "card": []
+   },
+   {
+    "at": 95793,
+    "ms": 561,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2410,\"called\":3174,\"sat\":3315,\"close\":4145,\"heights\":4407,\"map\":8578,\"places\":9323,\"rise\":9340,\"water\":11631,\"roads\":22621,\"near\":25524,\"ground\":25770,\"houses\":27575,\"trees\":31419,\"views\":32726,\"afield\":32931,\"pictures\":32932,\"yards\":32932,\"all\":32954}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Rennes",
+  "query": "&paper=page",
+  "what": "visit",
+  "engine": "chrome",
+  "paper": {
+   "frames": 54,
+   "longest": 835,
+   "late": 17,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/30.json",
+   "404 http://127.0.0.1:49177/site/data/skies/31.json"
+  ],
+  "opened": 50.8,
+  "there": 59,
+  "late": [
+   [
+    1070,
+    116,
+    "going"
+   ],
+   [
+    1185,
+    115,
+    "going"
+   ],
+   [
+    1352,
+    166,
+    "going"
+   ],
+   [
+    1437,
+    50,
+    "going"
+   ],
+   [
+    2142,
+    206,
+    "going"
+   ],
+   [
+    2370,
+    228,
+    "going"
+   ],
+   [
+    2570,
+    133,
+    "going"
+   ],
+   [
+    2787,
+    48,
+    "going"
+   ],
+   [
+    2837,
+    50,
+    "going"
+   ],
+   [
+    2921,
+    51,
+    "going"
+   ],
+   [
+    3173,
+    95,
+    "going"
+   ],
+   [
+    3270,
+    97,
+    "going"
+   ],
+   [
+    3370,
+    50,
+    "going"
+   ],
+   [
+    3504,
+    133,
+    "going"
+   ],
+   [
+    3653,
+    150,
+    "going"
+   ],
+   [
+    4038,
+    367,
+    "going"
+   ],
+   [
+    4120,
+    83,
+    "going"
+   ],
+   [
+    4202,
+    48,
+    "going"
+   ],
+   [
+    4287,
+    68,
+    "going"
+   ],
+   [
+    4654,
+    333,
+    "going"
+   ],
+   [
+    4785,
+    115,
+    "going"
+   ],
+   [
+    4870,
+    85,
+    "going"
+   ],
+   [
+    5003,
+    133,
+    "going"
+   ],
+   [
+    6770,
+    301,
+    "going"
+   ],
+   [
+    6870,
+    100,
+    "going"
+   ],
+   [
+    7018,
+    148,
+    "going"
+   ],
+   [
+    7136,
+    68,
+    "going"
+   ],
+   [
+    7302,
+    113,
+    "going"
+   ],
+   [
+    7553,
+    251,
+    "going"
+   ],
+   [
+    7637,
+    84,
+    "going"
+   ],
+   [
+    7752,
+    82,
+    "going"
+   ],
+   [
+    7854,
+    69,
+    "going"
+   ],
+   [
+    7937,
+    83,
+    "going"
+   ],
+   [
+    8037,
+    100,
+    "going"
+   ],
+   [
+    8087,
+    50,
+    "going"
+   ],
+   [
+    8135,
+    48,
+    "going"
+   ],
+   [
+    8237,
+    67,
+    "going"
+   ],
+   [
+    8287,
+    50,
+    "going"
+   ],
+   [
+    8352,
+    65,
+    "going"
+   ],
+   [
+    8487,
+    135,
+    "going"
+   ],
+   [
+    8587,
+    49,
+    "going"
+   ],
+   [
+    8752,
+    165,
+    "going"
+   ],
+   [
+    9353,
+    601,
+    "going"
+   ],
+   [
+    9454,
+    100,
+    "going"
+   ],
+   [
+    9537,
+    50,
+    "going"
+   ],
+   [
+    9637,
+    85,
+    "paper"
+   ],
+   [
+    9720,
+    83,
+    "paper"
+   ],
+   [
+    9820,
+    100,
+    "paper"
+   ],
+   [
+    9987,
+    119,
+    "paper"
+   ],
+   [
+    10269,
+    101,
+    "paper"
+   ],
+   [
+    10420,
+    50,
+    "paper"
+   ],
+   [
+    10554,
+    52,
+    "paper"
+   ],
+   [
+    10670,
+    51,
+    "paper"
+   ],
+   [
+    10853,
+    52,
+    "paper"
+   ],
+   [
+    10968,
+    48,
+    "paper"
+   ],
+   [
+    11252,
+    232,
+    "paper"
+   ],
+   [
+    12088,
+    835,
+    "paper"
+   ],
+   [
+    12270,
+    183,
+    "paper"
+   ],
+   [
+    12670,
+    400,
+    "paper"
+   ],
+   [
+    12802,
+    132,
+    "paper"
+   ],
+   [
+    13187,
+    385,
+    "paper"
+   ],
+   [
+    13720,
+    533,
+    "paper"
+   ],
+   [
+    14120,
+    400,
+    "paper"
+   ],
+   [
+    14324,
+    204,
+    "paper"
+   ],
+   [
+    14536,
+    212,
+    "paper"
+   ],
+   [
+    14670,
+    135,
+    "paper"
+   ],
+   [
+    14770,
+    100,
+    "paper"
+   ],
+   [
+    15437,
+    650,
+    "paper"
+   ],
+   [
+    15520,
+    83,
+    "paper"
+   ],
+   [
+    15652,
+    132,
+    "paper"
+   ],
+   [
+    16037,
+    385,
+    "paper"
+   ],
+   [
+    16353,
+    317,
+    "paper"
+   ],
+   [
+    16519,
+    132,
+    "paper"
+   ],
+   [
+    16638,
+    118,
+    "paper"
+   ],
+   [
+    16802,
+    164,
+    "paper"
+   ],
+   [
+    16870,
+    69,
+    "paper"
+   ],
+   [
+    17487,
+    617,
+    "paper"
+   ],
+   [
+    17570,
+    83,
+    "paper"
+   ],
+   [
+    17738,
+    168,
+    "paper"
+   ],
+   [
+    17820,
+    50,
+    "paper"
+   ],
+   [
+    17904,
+    67,
+    "paper"
+   ],
+   [
+    17970,
+    66,
+    "paper"
+   ],
+   [
+    18220,
+    250,
+    "paper"
+   ],
+   [
+    18353,
+    118,
+    "paper"
+   ],
+   [
+    18503,
+    150,
+    "paper"
+   ],
+   [
+    18803,
+    301,
+    "paper"
+   ],
+   [
+    19155,
+    321,
+    "paper"
+   ],
+   [
+    19203,
+    47,
+    "paper"
+   ],
+   [
+    19970,
+    767,
+    "paper"
+   ],
+   [
+    20137,
+    167,
+    "paper"
+   ],
+   [
+    20253,
+    117,
+    "paper"
+   ],
+   [
+    20303,
+    50,
+    "paper"
+   ],
+   [
+    20487,
+    184,
+    "paper"
+   ],
+   [
+    20570,
+    67,
+    "paper"
+   ],
+   [
+    20820,
+    216,
+    "paper"
+   ],
+   [
+    20871,
+    51,
+    "paper"
+   ],
+   [
+    20987,
+    116,
+    "paper"
+   ],
+   [
+    21052,
+    65,
+    "paper"
+   ],
+   [
+    21220,
+    168,
+    "paper"
+   ],
+   [
+    21337,
+    101,
+    "paper"
+   ],
+   [
+    21437,
+    100,
+    "paper"
+   ],
+   [
+    21537,
+    100,
+    "paper"
+   ],
+   [
+    21603,
+    66,
+    "paper"
+   ],
+   [
+    21709,
+    40,
+    "paper"
+   ],
+   [
+    21939,
+    198,
+    "paper"
+   ],
+   [
+    22054,
+    100,
+    "paper"
+   ],
+   [
+    22220,
+    150,
+    "paper"
+   ],
+   [
+    22318,
+    82,
+    "paper"
+   ],
+   [
+    22453,
+    98,
+    "paper"
+   ],
+   [
+    22553,
+    84,
+    "paper"
+   ],
+   [
+    22620,
+    50,
+    "paper"
+   ],
+   [
+    22803,
+    100,
+    "paper"
+   ],
+   [
+    22887,
+    50,
+    "paper"
+   ],
+   [
+    22970,
+    67,
+    "paper"
+   ],
+   [
+    23269,
+    81,
+    "paper"
+   ],
+   [
+    23503,
+    83,
+    "paper"
+   ],
+   [
+    23770,
+    100,
+    "paper"
+   ],
+   [
+    27164,
+    193,
+    "paper"
+   ],
+   [
+    27537,
+    300,
+    "paper"
+   ],
+   [
+    28320,
+    50,
+    "paper"
+   ],
+   [
+    31006,
+    2466,
+    "paper"
+   ],
+   [
+    32018,
+    45,
+    "paper"
+   ],
+   [
+    32346,
+    40,
+    "paper"
+   ],
+   [
+    35987,
+    3117,
+    "paper"
+   ],
+   [
+    36103,
+    116,
+    "paper"
+   ],
+   [
+    38854,
+    217,
+    "paper still"
+   ],
+   [
+    38904,
+    50,
+    "paper still"
+   ],
+   [
+    39120,
+    217,
+    "paper still"
+   ],
+   [
+    39404,
+    184,
+    "paper still"
+   ],
+   [
+    39452,
+    48,
+    "paper still"
+   ],
+   [
+    39702,
+    250,
+    "paper still"
+   ],
+   [
+    39887,
+    186,
+    "paper still"
+   ],
+   [
+    40520,
+    549,
+    "paper still"
+   ],
+   [
+    44587,
+    3635,
+    "paper still"
+   ],
+   [
+    44637,
+    50,
+    "paper still"
+   ],
+   [
+    44687,
+    51,
+    "paper still"
+   ],
+   [
+    44754,
+    66,
+    "paper still"
+   ],
+   [
+    44821,
+    67,
+    "paper still"
+   ],
+   [
+    44904,
+    50,
+    "paper still"
+   ],
+   [
+    48619,
+    466,
+    "paper still"
+   ],
+   [
+    48752,
+    98,
+    "paper still"
+   ],
+   [
+    48837,
+    69,
+    "paper still"
+   ],
+   [
+    50938,
+    67,
+    "paper still"
+   ],
+   [
+    51638,
+    51,
+    "paper still"
+   ],
+   [
+    51804,
+    117,
+    "paper still"
+   ],
+   [
+    52237,
+    52,
+    "paper still"
+   ],
+   [
+    52385,
+    67,
+    "paper still"
+   ],
+   [
+    52637,
+    50,
+    "there"
+   ],
+   [
+    52837,
+    200,
+    "there"
+   ],
+   [
+    53020,
+    183,
+    "there"
+   ],
+   [
+    53225,
+    169,
+    "there"
+   ],
+   [
+    54171,
+    879,
+    "there"
+   ],
+   [
+    54385,
+    214,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 829,
+    "ms": 475,
+    "card": []
+   },
+   {
+    "at": 2319,
+    "ms": 270,
+    "card": []
+   },
+   {
+    "at": 2589,
+    "ms": 466,
+    "card": []
+   },
+   {
+    "at": 3215,
+    "ms": 501,
+    "card": []
+   },
+   {
+    "at": 5371,
+    "ms": 427,
+    "card": []
+   },
+   {
+    "at": 6167,
+    "ms": 392,
+    "card": []
+   },
+   {
+    "at": 7510,
+    "ms": 858,
+    "card": []
+   },
+   {
+    "at": 9884,
+    "ms": 286,
+    "card": []
+   },
+   {
+    "at": 10170,
+    "ms": 1021,
+    "card": []
+   },
+   {
+    "at": 11191,
+    "ms": 921,
+    "card": [
+     "submit 26 40"
+    ]
+   },
+   {
+    "at": 12113,
+    "ms": 1350,
+    "card": [
+     "writeTexture 76 345",
+     "submit 96 38"
+    ]
+   },
+   {
+    "at": 13704,
+    "ms": 862,
+    "card": []
+   },
+   {
+    "at": 14566,
+    "ms": 738,
+    "card": []
+   },
+   {
+    "at": 15304,
+    "ms": 481,
+    "card": [
+     "createShaderModule 2 17"
+    ]
+   },
+   {
+    "at": 15785,
+    "ms": 879,
+    "card": [
+     "writeTexture 20 325",
+     "submit 62 10"
+    ]
+   },
+   {
+    "at": 16807,
+    "ms": 349,
+    "card": []
+   },
+   {
+    "at": 17155,
+    "ms": 284,
+    "card": []
+   },
+   {
+    "at": 17439,
+    "ms": 636,
+    "card": [
+     "writeTexture 14 182",
+     "submit 54 38"
+    ]
+   },
+   {
+    "at": 18075,
+    "ms": 986,
+    "card": [
+     "writeTexture 14 495",
+     "submit 35 10"
+    ]
+   },
+   {
+    "at": 19061,
+    "ms": 254,
+    "card": [
+     "submit 26 12"
+    ]
+   },
+   {
+    "at": 19515,
+    "ms": 407,
+    "card": []
+   },
+   {
+    "at": 20149,
+    "ms": 313,
+    "card": [
+     "submit 21 30",
+     "copyExternalImageToTexture 1 22"
+    ]
+   },
+   {
+    "at": 26125,
+    "ms": 326,
+    "card": []
+   },
+   {
+    "at": 27451,
+    "ms": 2492,
+    "card": []
+   },
+   {
+    "at": 31779,
+    "ms": 3235,
+    "card": [
+     "writeTexture 24 2279",
+     "createBindGroup 152 13"
+    ]
+   },
+   {
+    "at": 37530,
+    "ms": 288,
+    "card": []
+   },
+   {
+    "at": 37818,
+    "ms": 277,
+    "card": []
+   },
+   {
+    "at": 38327,
+    "ms": 487,
+    "card": [
+     "createBuffer 4 38",
+     "writeTexture 3 34"
+    ]
+   },
+   {
+    "at": 38877,
+    "ms": 499,
+    "card": []
+   },
+   {
+    "at": 39860,
+    "ms": 3694,
+    "card": [
+     "writeTexture 72 2605",
+     "copyExternalImageToTexture 2 50"
+    ]
+   },
+   {
+    "at": 47050,
+    "ms": 500,
+    "card": []
+   },
+   {
+    "at": 51547,
+    "ms": 293,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":3425,\"kit\":4750,\"close\":6298,\"map\":6732,\"heights\":7521,\"places\":8166,\"rise\":8167,\"water\":10670,\"sat\":10683,\"roads\":23424,\"near\":24811,\"ground\":24817,\"houses\":26792,\"trees\":30145,\"views\":32982,\"afield\":35770,\"pictures\":36799,\"yards\":36799,\"all\":36859}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Rennes",
+  "query": "&paper=page",
+  "what": "visit",
+  "engine": "webkit",
+  "paper": {
+   "frames": 9,
+   "longest": 998,
+   "late": 7,
+   "aside": false
+  },
+  "missed": [
+   "404 http://127.0.0.1:49177/site/data/sources.json",
+   "404 http://127.0.0.1:49177/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49177/site/worlds/index.json",
+   "404 http://127.0.0.1:49177/site/earth/index.json",
+   "404 http://127.0.0.1:49177/site/earth/makers.json",
+   "404 http://127.0.0.1:49177/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49177/site/data/places/top.json",
+   "404 http://127.0.0.1:49177/site/shaders.gzb",
+   "404 http://127.0.0.1:49177/site/data/tall/index.json",
+   "404 http://127.0.0.1:49177/site/data/skies/30.json",
+   "404 http://127.0.0.1:49177/site/data/skies/31.json"
+  ],
+  "opened": 50.3,
+  "there": 80.1,
+  "late": [
+   [
+    1913,
+    198,
+    "going"
+   ],
+   [
+    4146,
+    2233,
+    "going"
+   ],
+   [
+    4219,
+    73,
+    "going"
+   ],
+   [
+    4336,
+    117,
+    "going"
+   ],
+   [
+    4419,
+    83,
+    "going"
+   ],
+   [
+    5026,
+    268,
+    "going"
+   ],
+   [
+    5290,
+    264,
+    "going"
+   ],
+   [
+    5478,
+    181,
+    "going"
+   ],
+   [
+    5985,
+    507,
+    "going"
+   ],
+   [
+    6148,
+    163,
+    "going"
+   ],
+   [
+    6639,
+    491,
+    "going"
+   ],
+   [
+    7652,
+    1013,
+    "going"
+   ],
+   [
+    8559,
+    907,
+    "going"
+   ],
+   [
+    8843,
+    284,
+    "going"
+   ],
+   [
+    10010,
+    1167,
+    "going"
+   ],
+   [
+    11040,
+    1030,
+    "going"
+   ],
+   [
+    11905,
+    865,
+    "going"
+   ],
+   [
+    12156,
+    251,
+    "paper"
+   ],
+   [
+    12354,
+    198,
+    "paper"
+   ],
+   [
+    12486,
+    132,
+    "paper"
+   ],
+   [
+    13484,
+    998,
+    "paper"
+   ],
+   [
+    13917,
+    433,
+    "paper"
+   ],
+   [
+    14183,
+    266,
+    "paper"
+   ],
+   [
+    14556,
+    373,
+    "paper"
+   ],
+   [
+    14797,
+    241,
+    "paper"
+   ],
+   [
+    14919,
+    122,
+    "paper"
+   ],
+   [
+    15163,
+    244,
+    "paper"
+   ],
+   [
+    15469,
+    306,
+    "paper"
+   ],
+   [
+    16339,
+    870,
+    "paper"
+   ],
+   [
+    16598,
+    259,
+    "paper"
+   ],
+   [
+    16770,
+    172,
+    "paper"
+   ],
+   [
+    16900,
+    99,
+    "paper"
+   ],
+   [
+    16965,
+    65,
+    "paper"
+   ],
+   [
+    18118,
+    1153,
+    "paper"
+   ],
+   [
+    18196,
+    45,
+    "paper"
+   ],
+   [
+    18260,
+    64,
+    "paper"
+   ],
+   [
+    19112,
+    852,
+    "paper"
+   ],
+   [
+    19155,
+    43,
+    "paper"
+   ],
+   [
+    19300,
+    108,
+    "paper"
+   ],
+   [
+    19354,
+    54,
+    "paper"
+   ],
+   [
+    19410,
+    56,
+    "paper"
+   ],
+   [
+    19463,
+    53,
+    "paper"
+   ],
+   [
+    19525,
+    62,
+    "paper"
+   ],
+   [
+    20184,
+    659,
+    "paper"
+   ],
+   [
+    20426,
+    231,
+    "paper"
+   ],
+   [
+    20551,
+    125,
+    "paper"
+   ],
+   [
+    20672,
+    121,
+    "paper"
+   ],
+   [
+    20959,
+    287,
+    "paper"
+   ],
+   [
+    21068,
+    109,
+    "paper"
+   ],
+   [
+    21245,
+    94,
+    "paper"
+   ],
+   [
+    21458,
+    136,
+    "paper"
+   ],
+   [
+    21965,
+    505,
+    "paper"
+   ],
+   [
+    22125,
+    160,
+    "paper"
+   ],
+   [
+    22235,
+    110,
+    "paper"
+   ],
+   [
+    22459,
+    56,
+    "paper"
+   ],
+   [
+    22527,
+    58,
+    "paper"
+   ],
+   [
+    22585,
+    51,
+    "paper"
+   ],
+   [
+    22726,
+    101,
+    "paper"
+   ],
+   [
+    23146,
+    420,
+    "paper"
+   ],
+   [
+    23328,
+    182,
+    "paper"
+   ],
+   [
+    23954,
+    626,
+    "paper"
+   ],
+   [
+    24082,
+    128,
+    "paper"
+   ],
+   [
+    24224,
+    142,
+    "paper"
+   ],
+   [
+    24411,
+    187,
+    "paper"
+   ],
+   [
+    24703,
+    188,
+    "paper"
+   ],
+   [
+    24944,
+    192,
+    "paper"
+   ],
+   [
+    25365,
+    421,
+    "paper"
+   ],
+   [
+    25729,
+    364,
+    "paper"
+   ],
+   [
+    25988,
+    259,
+    "paper"
+   ],
+   [
+    26348,
+    360,
+    "paper"
+   ],
+   [
+    26475,
+    127,
+    "paper"
+   ],
+   [
+    26982,
+    507,
+    "paper"
+   ],
+   [
+    27129,
+    147,
+    "paper"
+   ],
+   [
+    27558,
+    429,
+    "paper"
+   ],
+   [
+    27891,
+    333,
+    "paper"
+   ],
+   [
+    29196,
+    1305,
+    "paper"
+   ],
+   [
+    30259,
+    1063,
+    "paper"
+   ],
+   [
+    30744,
+    485,
+    "paper"
+   ],
+   [
+    30979,
+    162,
+    "paper"
+   ],
+   [
+    31121,
+    142,
+    "paper"
+   ],
+   [
+    31374,
+    226,
+    "paper"
+   ],
+   [
+    31497,
+    123,
+    "paper"
+   ],
+   [
+    32063,
+    563,
+    "paper"
+   ],
+   [
+    32177,
+    107,
+    "paper"
+   ],
+   [
+    32315,
+    128,
+    "paper"
+   ],
+   [
+    32459,
+    144,
+    "paper"
+   ],
+   [
+    32784,
+    229,
+    "paper still"
+   ],
+   [
+    32881,
+    97,
+    "paper still"
+   ],
+   [
+    32956,
+    72,
+    "paper still"
+   ],
+   [
+    33025,
+    69,
+    "paper still"
+   ],
+   [
+    33081,
+    43,
+    "paper still"
+   ],
+   [
+    33262,
+    57,
+    "paper still"
+   ],
+   [
+    33327,
+    55,
+    "paper still"
+   ],
+   [
+    33392,
+    65,
+    "paper still"
+   ],
+   [
+    33665,
+    46,
+    "paper still"
+   ],
+   [
+    33774,
+    76,
+    "paper still"
+   ],
+   [
+    34231,
+    57,
+    "paper still"
+   ],
+   [
+    34311,
+    78,
+    "paper still"
+   ],
+   [
+    34402,
+    54,
+    "paper still"
+   ],
+   [
+    34824,
+    259,
+    "paper still"
+   ],
+   [
+    34984,
+    160,
+    "paper still"
+   ],
+   [
+    35084,
+    52,
+    "paper still"
+   ],
+   [
+    35133,
+    49,
+    "paper still"
+   ],
+   [
+    35308,
+    175,
+    "paper still"
+   ],
+   [
+    35377,
+    69,
+    "paper still"
+   ],
+   [
+    35564,
+    47,
+    "paper still"
+   ],
+   [
+    36427,
+    724,
+    "paper still"
+   ],
+   [
+    38607,
+    2180,
+    "paper still"
+   ],
+   [
+    40219,
+    1612,
+    "paper still"
+   ],
+   [
+    40310,
+    91,
+    "paper still"
+   ],
+   [
+    40597,
+    287,
+    "paper still"
+   ],
+   [
+    41111,
+    514,
+    "paper still"
+   ],
+   [
+    41909,
+    798,
+    "paper still"
+   ],
+   [
+    42034,
+    125,
+    "paper still"
+   ],
+   [
+    42228,
+    167,
+    "paper still"
+   ],
+   [
+    42440,
+    212,
+    "paper still"
+   ],
+   [
+    42803,
+    153,
+    "paper still"
+   ],
+   [
+    44782,
+    1979,
+    "paper still"
+   ],
+   [
+    46919,
+    2137,
+    "paper still"
+   ],
+   [
+    49448,
+    2529,
+    "paper still"
+   ],
+   [
+    51845,
+    2397,
+    "paper still"
+   ],
+   [
+    52928,
+    1083,
+    "paper still"
+   ],
+   [
+    53234,
+    306,
+    "paper still"
+   ],
+   [
+    54977,
+    1743,
+    "paper still"
+   ],
+   [
+    55827,
+    850,
+    "paper still"
+   ],
+   [
+    56627,
+    800,
+    "paper still"
+   ],
+   [
+    57077,
+    450,
+    "paper still"
+   ],
+   [
+    57676,
+    599,
+    "paper still"
+   ],
+   [
+    57983,
+    307,
+    "paper still"
+   ],
+   [
+    59015,
+    1032,
+    "paper still"
+   ],
+   [
+    59618,
+    603,
+    "paper still"
+   ],
+   [
+    60228,
+    610,
+    "paper still"
+   ],
+   [
+    66071,
+    5843,
+    "paper still"
+   ],
+   [
+    66609,
+    538,
+    "paper still"
+   ],
+   [
+    69739,
+    3118,
+    "paper still"
+   ],
+   [
+    71787,
+    2048,
+    "paper still"
+   ],
+   [
+    71966,
+    131,
+    "paper still"
+   ],
+   [
+    72455,
+    390,
+    "paper still"
+   ],
+   [
+    73096,
+    46,
+    "paper still"
+   ],
+   [
+    73894,
+    529,
+    "paper still"
+   ],
+   [
+    74460,
+    426,
+    "paper still"
+   ],
+   [
+    74820,
+    360,
+    "paper still"
+   ],
+   [
+    74885,
+    65,
+    "paper still"
+   ],
+   [
+    75350,
+    465,
+    "paper still"
+   ],
+   [
+    75494,
+    144,
+    "paper still"
+   ],
+   [
+    75688,
+    194,
+    "paper still"
+   ],
+   [
+    75984,
+    296,
+    "paper still"
+   ],
+   [
+    76832,
+    345,
+    "there"
+   ],
+   [
+    76943,
+    111,
+    "there"
+   ],
+   [
+    77496,
+    553,
+    "there"
+   ],
+   [
+    78008,
+    512,
+    "there"
+   ],
+   [
+    78745,
+    737,
+    "there"
+   ]
+  ],
+  "stops": [
+   {
+    "at": 672,
+    "ms": 293,
+    "card": []
+   },
+   {
+    "at": 965,
+    "ms": 640,
+    "card": []
+   },
+   {
+    "at": 1605,
+    "ms": 4066,
+    "card": []
+   },
+   {
+    "at": 5671,
+    "ms": 1039,
+    "card": []
+   },
+   {
+    "at": 7052,
+    "ms": 324,
+    "card": []
+   },
+   {
+    "at": 28235,
+    "ms": 275,
+    "card": []
+   },
+   {
+    "at": 31401,
+    "ms": 743,
+    "card": []
+   },
+   {
+    "at": 33156,
+    "ms": 1244,
+    "card": [
+     "writeTexture 25 730"
+    ]
+   },
+   {
+    "at": 34400,
+    "ms": 1587,
+    "card": []
+   },
+   {
+    "at": 35987,
+    "ms": 796,
+    "card": []
+   },
+   {
+    "at": 36783,
+    "ms": 924,
+    "card": []
+   },
+   {
+    "at": 38326,
+    "ms": 3827,
+    "card": [
+     "writeTexture 61 134",
+     "copyExternalImageToTexture 1 18",
+     "writeBuffer 613 11"
+    ]
+   },
+   {
+    "at": 42196,
+    "ms": 2924,
+    "card": [
+     "writeTexture 10 39"
+    ]
+   },
+   {
+    "at": 45120,
+    "ms": 3465,
+    "card": [
+     "writeTexture 11 123",
+     "writeBuffer 120 21"
+    ]
+   },
+   {
+    "at": 48585,
+    "ms": 2045,
+    "card": [
+     "writeTexture 17 109"
+    ]
+   },
+   {
+    "at": 50630,
+    "ms": 1665,
+    "card": [
+     "writeTexture 14 149",
+     "copyExternalImageToTexture 1 102"
+    ]
+   },
+   {
+    "at": 52295,
+    "ms": 1361,
+    "card": [
+     "copyExternalImageToTexture 3 84",
+     "writeTexture 6 60"
+    ]
+   },
+   {
+    "at": 53656,
+    "ms": 2244,
+    "card": [
+     "writeTexture 4 35",
+     "copyExternalImageToTexture 1 17"
+    ]
+   },
+   {
+    "at": 55900,
+    "ms": 6378,
+    "card": [
+     "writeTexture 60 2804",
+     "createBindGroup 641 19"
+    ]
+   },
+   {
+    "at": 62278,
+    "ms": 5176,
+    "card": []
+   },
+   {
+    "at": 67724,
+    "ms": 404,
+    "card": []
+   },
+   {
+    "at": 69035,
+    "ms": 532,
+    "card": []
+   },
+   {
+    "at": 69702,
+    "ms": 789,
+    "card": []
+   },
+   {
+    "at": 70491,
+    "ms": 532,
+    "card": []
+   },
+   {
+    "at": 71032,
+    "ms": 328,
+    "card": []
+   },
+   {
+    "at": 71360,
+    "ms": 295,
+    "card": []
+   },
+   {
+    "at": 72142,
+    "ms": 259,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":3278,\"called\":3775,\"map\":3836,\"close\":5346,\"heights\":5479,\"places\":5728,\"rise\":5731,\"water\":7843,\"sat\":7862,\"roads\":17712,\"near\":19915,\"ground\":19937,\"houses\":21714,\"trees\":24996,\"views\":26945,\"afield\":27498,\"pictures\":27498,\"yards\":27498,\"all\":27503}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
