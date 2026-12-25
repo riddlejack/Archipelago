@@ -325,6 +325,8 @@ def hued(c: np.ndarray, k: np.ndarray, g: Grid, beyond: list[tuple[np.ndarray, G
 def _met(w, r: int, g: Grid, land: np.ndarray) -> np.ndarray:
     """A finer sheet made to meet the square inside its ring, as `meet` has it for the ring itself. The sheet is the survey, and the square has had its hills under houses taken away, its
     quays walled and its roads cut: up to three metres of step stood along its edge, with a dark ditch before it (Reine from the air, Dumbo)."""
+    if w.ground[r - 1] is None:
+        return land
     now = joined(land, g, w.ground[r - 1], w.grids[r - 1], 40.0 if r == 1 else 100.0)
     wet, level = ((k.get(r) if isinstance(k, dict) else k[r] if k is not None and len(k) > r else None) for k in map(w.data.get, ("wet", "water_level")))
     if wet is None or level is None or not (new := now != land).any():
