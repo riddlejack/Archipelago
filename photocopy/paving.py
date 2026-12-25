@@ -1202,16 +1202,19 @@ MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that c
 
 def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
     """Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: each lying level across itself, they met
-    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the broadest street within MOUTH, and how far off its edge is."""
-    broadest, off = np.zeros((g.n, g.n), np.float32), np.full((g.n, g.n), MOUTH, np.float32)
+    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the two broadest streets within MOUTH, and how far off their edges are."""
+    # (the broadest first, and in a second layer the broadest of the rest: an alley minds them both, or the ground makes a step where the first one's reach ends)
+    broadest, off = np.zeros((2, g.n, g.n), np.float32), np.full((2, g.n, g.n), MOUTH, np.float32)
     by = {}
     for q, half in streets:
         if half > 2:
             by.setdefault(round(half * 2) / 2, []).append((q.buffer(half, cap_style="flat"), 1))
-    for half in sorted(by):
+    for half in sorted(by, reverse=True):
         d = ndimage.distance_transform_edt(surface.rasterize(by[half], g) == 0) * g.cell
-        on = d < MOUTH
-        broadest[on], off[on] = half, d[on]
+        first = (d < MOUTH) & (broadest[0] == 0)
+        then = (d < MOUTH) & ~first & (broadest[1] == 0)
+        for k, on in enumerate((first, then)):
+            broadest[k][on], off[k][on] = half, d[on]
     return broadest, off
 
 
@@ -1274,19 +1277,29 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     near = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(broad[a:a + 400].max() + soft), 1) for a in range(0, len(at), 400)], g) > 0
     x, z = x[near], z[near]
     tree = spatial.cKDTree(at)
-    d, i = tree.query(np.column_stack([x, z]), k=6)
+    d, i = tree.query(np.column_stack([x, z]), k=6, workers=-1)
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     if mouths:
-        halves, (wide, off) = np.concatenate(halves), (q[near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
-        here = np.flatnonzero((halves[i] < wide[:, None] - .8).any(1))
+        halves, (wide, off) = np.concatenate(halves), (q[:, near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
+        here = np.flatnonzero((halves[i] < wide[0][:, None] - .8).any(1))
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
-            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
-            k = np.where(halves[i] < wide[c, None] - .8, np.clip((off[c, None] - WALKED) / (MOUTH - WALKED), 0, 1) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
-            target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
+            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(60, len(at)), workers=-1)
+            say = np.ones(i.shape)
+            for q in (0, 1):
+                f = np.clip((off[q][c, None] - WALKED) / (MOUTH - WALKED), 0, 1)
+                say *= np.where(halves[i] < wide[q][c, None] - .8, f * f * (3 - 2 * f), 1)
+            reached = np.clip((broad[i] + soft - d) / soft, 0, 1)
+            k = np.maximum(reached, 1e-6) / np.maximum(d, .3) ** 3
+            # (what gives way is reckoned by itself and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
+            leads, gives = k * (say > .999), k * say * (say <= .999)
+            high, low = ((up[i] * v).sum(1) / np.maximum(v.sum(1), 1e-12) for v in (leads, gives))
+            told = np.where((leads * (reached > 0)).any(1), np.where(gives > 0, say * (reached > 0), 0).max(1), 1)
+            told = np.where((gives > 0).any(1), told, 0)
+            target[c], t[c] = high + (low - high) * told, reached.max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
@@ -1301,7 +1314,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     if but:
         foot &= surface.rasterize([(q, 1) for q in but], g) == 0
     x, z = (q[foot] for q in g.centres())
-    d, i = tree.query(np.column_stack([x, z]), k=6)
+    d, i = tree.query(np.column_stack([x, z]), k=6, workers=-1)
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
     level, far = (up[i] * k).sum(1) / k.sum(1), np.clip((broad[i[:, 0]] + (beside + 2 if beside else 7.5) - d[:, 0]) / 2, 0, 1)
@@ -1585,14 +1598,16 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
     if not grit.any():
         return k, left, []
     firm = [q for q in [*w.data["paved"], *(q[0] for q in w.data.get("manners") or [])] if not q.is_empty]
-    tree = shapely.STRtree(firm)
+    rims = [shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5))) for g in left]
+    whose, beside = np.repeat(np.arange(len(left)), [len(r) for r in rims]), np.zeros(sum(map(len, rims)), bool)
+    if len(whose):  # (the pavements are asked which points lie by them, not each point which pavement: a tenth of the time)
+        beside[shapely.STRtree(np.concatenate(rims)).query(firm, predicate="dwithin", distance=.6)[1]] = True
     on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
     reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
-    for g in left:
-        rim = shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5)))
+    for i, (g, rim) in enumerate(zip(left, rims)):
         x, z = shapely.get_coordinates(rim).T
         loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
-        hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
+        hard = beside[whose == i].mean()
         if 2 * g.area / g.length < 5 and loose > .25 and hard > .25 and g.area < 400:
             k = np.where(on([g], all_touched=True) & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype)
         else:

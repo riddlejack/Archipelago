@@ -174,3 +174,18 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   }
   return { bays, paint, taken: (x, z) => { const o = cell(x, z); return o < 0 || used[o] > 0 || tarred[o] > 0 || free[o] > 0; } };
 }
+
+/** Whether a car in a bay stands clear of walls, fences and hedges: the map's fence round a car park is often a step off its outline. `lines`: where they run. */
+export function clear(lines: number[][][]): (bay: NonNullable<WorldDoc['bays']>[number]) => boolean {
+  const near = new Filed<[number, number, number, number]>(8);
+  for (const p of lines) for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; near.put([a, b, c, d], Math.min(a, c) - 3, Math.min(b, d) - 3, Math.max(a, c) + 3, Math.max(b, d) + 3); }
+  const cuts = (a: number, b: number, half: number): [number, number] => { const d = b - a; if (Math.abs(d) < 1e-6) return Math.abs(a) < half ? [0, 1] : [2, -1]; const s = (-half - a) / d, t = (half - a) / d; return s < t ? [s, t] : [t, s]; };
+  return ([x, z, yaw]) => {
+    const u = Math.sin(yaw), v = Math.cos(yaw);
+    return !near.at(x, z).some(([a, b, c, d]) => {
+      // (the line in the car's own frame, along it and across it)
+      const [s0, s1] = cuts((a - x) * u + (b - z) * v, (c - x) * u + (d - z) * v, 2.6), [t0, t1] = cuts((a - x) * v - (b - z) * u, (c - x) * v - (d - z) * u, 1.15);
+      return Math.max(0, s0, t0) < Math.min(1, s1, t1);
+    });
+  };
+}
