@@ -484,8 +484,9 @@ def setbacks(j: Job, eave: float, rng) -> list[Block]:
 
 
 def terraces(j: Job, rng) -> list[Block]:
-    """A flat-roofed building on a slope goes down it in steps. In the Cyclades one outline is often a whole heap of houses:
-    there it is cut across as well, into cubes of one and two floors."""
+    """A flat-roofed building on a slope goes down it in steps: a house floor by floor, a block of flats by half its height at a time, for a roof
+    let down at every floor makes a pyramid of it (Valparaíso). In the Cyclades one outline is often a whole heap of houses: there it is cut
+    across as well, into cubes of one and two floors."""
     cubes = j.family.name == "cycladic"
     R = j.relief if j.relief is not None else np.array([[*j.poly.centroid.coords[0], j.ground]])
     slope = np.linalg.lstsq(np.column_stack([R[:, :2] - R[:, :2].mean(0), np.ones(len(R))]), R[:, 2], rcond=None)[0][:2] if len(R) > 3 else np.zeros(2)
@@ -497,8 +498,9 @@ def terraces(j: Job, rng) -> list[Block]:
     P = np.asarray(j.poly.exterior.coords)[:, :2]
     a, b = P @ (c, s), P @ (-s, c)
     drop = abs(slope[0] * c + slope[1] * s)
-    deep = float(np.clip(2.8 / max(drop, .01), 5.0, 11.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
-    if (not cubes and drop * (a.max() - a.min()) < 2.6) or j.poly.area > 6000:
+    step = 2.8 if j.height < 10 else .5 * j.height
+    deep = float(np.clip(step / max(drop, .01), 5.0, 11.0 if j.height < 10 else 40.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
+    if (not cubes and drop * (a.max() - a.min()) < .93 * step) or j.poly.area > 6000:
         return []
     na = max(1, round((a.max() - a.min()) / deep))
     nb = max(1, round((b.max() - b.min()) / 6.2)) if cubes else 1

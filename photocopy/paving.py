@@ -339,7 +339,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 continue
             s = _bent(ring)
             n = len(s)
-            at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+            at = _spots(ring, s)
             t = np.roll(at, -1, 0) - np.roll(at, 1, 0)
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
@@ -476,12 +476,19 @@ def _eased(area):
     return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
+def _spots(ring, s: np.ndarray) -> np.ndarray:
+    """The points `s` metres along a line, in one walk along it. (Shapely starts from the first corner for every one of them: a minute for an old town's kerbs.)"""
+    c = shapely.get_coordinates(ring)
+    far = np.r_[0, np.hypot(*np.diff(c, axis=0).T).cumsum()]
+    return np.stack([np.interp(s, far, c[:, 0]), np.interp(s, far, c[:, 1])], 1)
+
+
 def _bent(ring) -> np.ndarray:
     """How far along a ring its points are: a step apart where it runs straight, three or six to a step round a corner, that no kerb is seen
     to be made of pieces."""
     n = max(8, round(ring.length / STEP)) * 6
     s = np.arange(n) * ring.length / n
-    at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+    at = _spots(ring, s)
     way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
     turn = np.abs(np.roll(way, -4) - np.roll(way, 4))
     turn = np.minimum(turn, np.abs(2 * np.pi - turn))
@@ -1146,7 +1153,7 @@ def _climbs(y: np.ndarray) -> np.ndarray:
     return np.repeat([q for q, _ in kept], [n for _, n in kept])
 
 
-MOUTH = 6  # metres beside a broad street where a narrow one that comes into it still leans as that climbs
+MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that comes into it still leans as that climbs, and what of that is its pavement
 
 
 def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
@@ -1234,7 +1241,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
             d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
-            k = np.where(halves[i] < wide[c, None] - .8, (off[c, None] / MOUTH) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
+            k = np.where(halves[i] < wide[c, None] - .8, np.clip((off[c, None] - WALKED) / (MOUTH - WALKED), 0, 1) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
             target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
@@ -1532,7 +1539,7 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
     on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
     reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
     for g in left:
-        rim = shapely.line_interpolate_point(g.exterior, np.arange(0, g.exterior.length, .5))
+        rim = shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5)))
         x, z = shapely.get_coordinates(rim).T
         loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
         hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
