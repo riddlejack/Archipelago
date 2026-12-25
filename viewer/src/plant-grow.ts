@@ -409,7 +409,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'broad' || form === 'great') return ways(2, (s) => broad(s, leaf), 0.6);
   if (form === 'stems') return ways(2, (s) => stems(s, leaf), 0.4);
   if (form === 'herb') return [0, 1, 2, 0].map((k, i) => () => herb(seed + i * 7, leaf, at([0.35, 0.5, 0.7, 0.9][i]), k));
-  if (form === 'sapling') return [0.1, 0.4, 0.7, 0.95].map((t, i) => () => sapling(seed + i * 7, leaf, at(t), (i * 0.618 + 0.3) % 1 < (box?.[0] ?? 0.5))); // (`box` holds how many of the trees here have leaves with points)
+  if (form === 'sapling') return [0.1, 0.4, 0.7, 0.95].map((t, i) => () => sapling(seed + i * 7, leaf, at(t), latin === 'Fagus' ? i === 3 : i !== 2)); // (most like the trees they come up under: with points, or plain)
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'duff') return ways(3, (s) => litter(s, true), 0.7);
   if (form === 'chips') return ways(3, (s) => chipped(s), 0.45);
