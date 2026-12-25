@@ -5,7 +5,7 @@
   "within": 420,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [51.506191, -0.121125], "bearing": 181, "tilt": 6.5, "lens": 36, "clear": 40, "when": "2026-05-20T18:45"},
+  "view": {"at": [51.506131, -0.121012], "bearing": 184, "tilt": 7, "lens": 37.5, "clear": 40, "when": "2026-05-20T18:45"},
   "world": true,
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the wheel's middle and plane, heights of hub, rim and capsules, plan of legs, platform, ramps and pontoon"}
@@ -13,7 +13,6 @@
   "touches": [
     {"house": "51.503098,-0.119581", "gone": true, "whole": true, "why": "the map draws legs, platform and towers of the London Eye as one house in parts; they are told here instead"},
     {"house": "51.503255,-0.118595", "gone": true, "why": "the block that holds the wheel's ropes, told with the wheel"},
-    {"house": "51.504500,-0.122559", "gone": true, "why": "the Tattershall Castle is a ship, no house"},
     {"thing": "London Eye, pier", "at": "51.503323,-0.119392", "turn": 97.3, "why": "ramps and pontoon lie as on the map; trusses, the white sail between leaning masts and the brown piles are read off two photos from the Golden Jubilee Bridge, their sizes guessed", "parts": [
       {"is": "girder", "of": "metal", "colour": "#e6e9e9", "corners": [[-36.0, 0.15, 6.6], [-36.0, -0.3, 67.0], [-36.0, 2.8, 67.0], [-36.0, 3.25, 6.6]], "fields": [17, 1], "rim": 0.24, "web": 0.16, "brace": "z"},
       {"is": "girder", "of": "metal", "colour": "#e6e9e9", "corners": [[-32.6, 0.15, 6.6], [-32.6, -0.3, 67.0], [-32.6, 2.8, 67.0], [-32.6, 3.25, 6.6]], "fields": [17, 1], "rim": 0.24, "web": 0.16, "brace": "z"},

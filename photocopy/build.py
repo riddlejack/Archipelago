@@ -1850,6 +1850,7 @@ def build(w: World, log=None) -> World:
     cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
+    wheels.find(w)  # (`aboard` puts every house of the map back with the ships, and the wheels among them)
     B.raise_all(w, log)
     if gone := bridges.buried(w):
         log(f"footbridges that lay in the ground, taken away: {len(gone)}")

@@ -313,6 +313,22 @@ def told(p: dict, shape) -> tuple[dict, float]:
     return {"is": "wheel", "of": "metal", "colour": "#e6e9e9", "radius": round(R, 2), "capsules": int(n), "tall": round(tall, 2), "legs": legs}, (way + 90) % 180
 
 
+def _with_it(near: dict, wheel) -> set:
+    """What else of the map belongs to a wheel: legs, axle and boarding stage that somebody drew as nameless houses beside it, in slices that hang in the air (the London Eye)."""
+    reach, about, out = wheel.length / 4, wheel.minimum_rotated_rectangle.centroid, set()
+    parts: dict = {}
+    for q in near.get("building_part") or []:
+        parts.setdefault(q.props.get("building_id"), []).append(q.props)
+    for f in near.get("building") or []:
+        own = parts.get(f.props.get("id")) or []
+        if f.name or len(own) < 6 or f.geom.distance(about) > .3 * reach:
+            continue
+        aloft = [p for p in own if (p.get("min_height") or 0) > 6]
+        if len(aloft) > .4 * len(own) and max(p.get("height") or 0 for p in own) > .6 * reach:
+            out.add(f.props.get("id"))
+    return out
+
+
 def find(w) -> list[str]:
     """Every wheel among the map's buildings, taken out of them and stood up as a thing (things.py); one that somebody has told is left to him."""
     said = [t for t in w.data.get("touches") or [] if "thing" in t]
@@ -324,7 +340,7 @@ def find(w) -> list[str]:
                 spots.append((shapely.Point(*(float(v) for v in w.frame.xz(*(float(v) for v in t["at"].split(","))))), whole))
         except (KeyError, TypeError, ValueError):
             continue
-    names, gone, seen = [], set(), []
+    names, gone, seen = [], set(w.data.get("wheeled") or ()), []  # what an earlier look took out stays out: the houses may have been put back since, without their parts
     for scope in ("near", "mid"):
         for f in [q for k in ("building", "infrastructure") for q in (w.data.get(scope) or {}).get(k) or []]:
             if f.props.get("id") in gone or not is_one(f.props, f.geom):
@@ -334,6 +350,7 @@ def find(w) -> list[str]:
             if mine and not any(mine):  # told by hand, part by part, and it says itself what it stands in the place of
                 continue
             gone.add(f.props.get("id"))
+            gone |= _with_it((w.data.get(scope) or {}), f.geom)
             if mine or any(q.distance(c) < 25 for q in seen):
                 continue
             seen.append(c)
@@ -342,6 +359,7 @@ def find(w) -> list[str]:
             names.append(f.name or "a wheel")
             w.data.setdefault("touches", []).append({"thing": f"{names[-1][:50]}, wheel", "at": f"{float(la):.6f},{float(lo):.6f}", "turn": round(turn, 1), "parts": [part], "why": "the map draws a wheel here"})
     if gone:
+        w.data["wheeled"] = sorted(map(str, gone))
         for scope in ("near", "mid"):
             d = w.data.get(scope) or {}
             for k, key in (("building", "id"), ("building_part", "building_id")):

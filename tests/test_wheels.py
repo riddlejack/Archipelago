@@ -70,6 +70,19 @@ def test_one_told_by_hand_is_not_doubled():
     assert not wheels.find(w) and len(w.data["touches"]) == 1 and not w.data["near"]["building"]
 
 
+def test_its_legs_go_with_it():
+    """Legs and stage that the map draws as nameless houses in slices are the wheel's; the shop beside them stays."""
+    near_by = shapely.box(-6, 5, 6, 30)
+    w = world(("London Eye", strip(0, 0, 134, 8, 7), {"height": 136.5, "roof_shape": "round"}), ("", near_by, {"has_parts": True}), ("Tickets", near_by, {"has_parts": True}), ("", near_by, {"has_parts": True}))
+    near = w.data["near"]
+    near["building_part"] = [Feature(near_by, {"building_id": i, "min_height": 5. * k, "height": 5. * k + 5}) for i, n in (("1", 12), ("2", 12), ("3", 3)) for k in range(n)]
+    before = list(near["building"])
+    wheels.find(w)
+    near["building"] = before  # as when the ships are put back
+    wheels.find(w)
+    assert len(w.data["touches"]) == 1 and {f.props["id"] for f in near["building"]} == {"2", "3"} and {p.props["building_id"] for p in near["building_part"]} == {"2", "3"}
+
+
 def test_nonsense_is_refused():
     with pytest.raises((earth.No, ValueError)):
         things.check([{**EYE, "capsules": 900}])
