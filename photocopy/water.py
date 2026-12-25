@@ -949,7 +949,7 @@ def fill(w) -> None:
             G = _dammed(g, G, wet, runs, lev, air)
         if r < 2 and scan is None and not town and (wet & ~runs).any():
             G = _eased(g, G, wet, runs, lev)
-        if r < 2 and scan is None and wet.any() and float(np.median(w.data["native"][r])) > 8:
+        if r < 2 and scan is None and wet.any() and w.data.get("native") is not None and float(np.median(w.data["native"][r])) > 8:
             G = _banked(w, g, G, wet, lev, r)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
             now, more, G = was
