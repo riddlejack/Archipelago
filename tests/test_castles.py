@@ -318,3 +318,29 @@ def test_a_dome_drawn_in_slices_is_a_dome_and_its_drum_carries_it():
     up = V[(np.hypot(V[:, 0], V[:, 2]) < 4) & (V[:, 1] > 19), 1]
     assert not (np.diff(np.unique(np.round(np.sort(up), 1))) > 9).any()  # no drum is left out under it
     assert V[K == 8, 1].min() > 30  # and no roof of its own between the two
+
+
+def test_a_castle_in_the_south_has_low_roofs_of_clay():
+    f = lambda where: fa.choose({"castle": True}, 12, 600, where, np.random.default_rng(0), .5)
+    assert f("iberia").pitch < .45 and f("iberia").roof_skin == fa.TILE and not f("iberia").dormers
+    assert f("france").pitch > 1 and f("france").roof_skin == fa.SLATE
+
+
+def test_a_stage_that_carries_the_next_has_no_roof():
+    body, hall = shapely.box(0, 0, 11, 11), shapely.box(11, 0, 40, 11)
+    parts = [({"height": 26.0}, body), ({"height": 31.0, "min_height": 26.0}, body.buffer(.5)), ({"height": 50.0, "min_height": 31.0, "roof_shape": "hipped"}, body.buffer(-.8)), ({"height": 9.0}, hall)]
+    assert [q.get("roof_shape") for q, _ in buildings._carried(parts)] == ["flat", "flat", "hipped", None]
+
+
+def test_a_castle_drawn_in_parts_without_heights_still_has_towers():
+    """Segovia's Alcázar: the map tells every turret and its roof, and how high none of them is."""
+    dot = lambda x, z, r: shapely.Point(x, z).buffer(r)
+    keep, hall = shapely.box(0, 0, 14, 20), shapely.box(14, 0, 50, 20)
+    parts = [({"roof_shape": "flat"}, keep), ({"roof_shape": "gabled"}, hall), ({"roof_shape": "onion"}, dot(50, 0, 3)), ({"roof_shape": "onion"}, dot(50, 20, 1.3))]
+    parts += [({"roof_shape": "flat"}, dot(x, z, 1.3)) for x, z in [(0, 0), (14, 0), (0, 20), (14, 20), (0, 10)]]
+    out = castles._silhouette({"height": 16.0, "parts": parts})
+    high = [q.get("height") for q, _ in out]
+    assert high[0] >= 28 and high[1] is None and out[2][0]["roof_shape"] == "cone" and 22 < high[2] < 34 and out[3][0]["min_height"] > 5
+    assert all(q["height"] > high[0] and q["min_height"] > 16 for q, _ in out[4:])
+    told = [({**parts[0][0], "height": 30.0}, keep), *parts[1:]]
+    assert castles._silhouette({"height": 16.0, "parts": told}) is told

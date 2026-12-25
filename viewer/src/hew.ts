@@ -140,6 +140,8 @@ export function carver(doc: HewDoc, blocks: Blocks, ends: boolean): (x: number, 
   const find = (q: number[][], k: number, s: number) => { let a = 0, b = q.length - 1; while (a < b) { const m = (a + b) >> 1; if (q[m][k] < s) a = m + 1; else b = m; } return a; };
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);
+  // a rock that parts nowhere has neither beds nor blocks: it swells and hollows, and that is all
+  if (doc.whole) return (x, y, z, under, sheer, cell) => [(0.35 * wave(x / 3.1, y / 4.3, z / 3.1) * clamp(2.2 - cell) + 0.35) * (0.35 + 0.65 * sheer), 0];
   return (x, y, z, under, sheer, cell, n) => {
     const sway = 0.9 * wave(x / 37, y / 60, z / 37) + 0.12 * wave(x / 4 + 9, y / 9, z / 4), [who, edge] = bay(x + 1.5 * wave(x / 9, y / 14, z / 9), z + 1.5 * wave(x / 9 + 5, y / 14, z / 9), 7.5, 31);
     // (each bay breaks off at a height of its own)

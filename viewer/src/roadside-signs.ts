@@ -172,6 +172,11 @@ export class Signs {
     // all of New York City, since November 2014
     const { doc } = this.f, { rc, county } = doc.place as { rc?: string; county?: string };
     if (town && rc === 'US-NY' && /^(New York|Kings|Queens|Bronx|Richmond) County/.test(county ?? '') && Date.parse(doc.time.utc) > Date.UTC(2014, 10, 7)) return 'speed:25';
+    // what stands there by the map, which knows it as it is these years
+    if (r.limit >= 20 && Date.parse(doc.time.utc) > Date.UTC(2012, 0)) {
+      const n = mph ? Math.round(r.limit / 8.045) * 5 : Math.round(r.limit / 10) * 10;
+      return (cc === 'GB' || cc === 'IM') && n >= 60 ? 'national' : `speed:${n}`;
+    }
     // Britain knows only the round tens, 30 wherever there are lamps and 20 among houses; past the last ones a plain white ring with a bar
     if (cc === 'GB' || cc === 'IM') return town ? `speed:${r.rank >= 3 ? 30 : 20}` : 'national';
     if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
@@ -318,9 +323,10 @@ export class Signs {
     for (const e of two) {
       if (this.luck(n.id, a.road.id, e + 24) > 0.65) continue;
       for (const back of [1, 2, 3.2]) {
-        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14);
+        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), up = 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14, up + h / 2 + 0.15);
         if (!at) continue;
-        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), low = f.ground.height(at.x, at.z) + 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const low = f.ground.height(at.x, at.z) + up;
         // (never on a shop's sign: over the shop then, if that is still a height to read it from)
         const over = f.built.boards?.(at.x, at.z) ?? -Infinity, y = over > low - 0.9 && over < low + 3 ? Math.max(low, over + 0.16 + h / 2) : low;
         this.plates.words(t, { x: at.x + Math.sin(at.yaw) * 0.03, y, z: at.z + Math.cos(at.yaw) * 0.03, yaw: at.yaw, seed: this.luck(n.id, a.road.id, 28) }, w, h, cap, ground, ink, f.side.cc === 'FR' && colour === 'blue' ? Edge.green : Edge.line);

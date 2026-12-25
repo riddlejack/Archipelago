@@ -242,3 +242,15 @@ export function evened(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, l
   for (let c = 0; c < m * m; c++) if (mine[c]) cells.push(c);
   for (let turn = 0; turn < 60; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
 }
+
+/** Slabs that no kerb reaches, and the drives (`rings`) that climb a bank of lawn: laid over every bump of the survey they stood in lumps. They and two metres round them lie even now. */
+export function eased(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, land: Land, rings: ArrayLike<number>[]): void {
+  const { h, n: m, half, cell } = land, f = n / m, mine = new Uint8Array(m * m), cells: number[] = [], was = Float32Array.from(h), at = (x: number, z: number): number => { const a = Math.floor((x + half) / cell), b = Math.floor((z + half) / cell); return a < 2 || b < 2 || a >= m - 2 || b >= m - 2 ? -1 : b * m + a; };
+  for (const r of rings) fill([r], half, m, (j, a, b) => { for (let v = Math.max(2, j - 2); v <= Math.min(m - 3, j + 2); v++) for (let u = Math.max(2, a - 2); u <= Math.min(m - 3, b + 2); u++) mine[v * m + u] = 1; });
+  for (let c = 0; c < m * m; c++) { const q = Math.floor((Math.floor(c / m) + 0.5) * f) * n + Math.floor(((c % m) + 0.5) * f); if (solid[q]) mine[c] = 0; else if (of[q] === PAVING) mine[c] = 1; }
+  // (the street, its kerb and its pavement stay as they are)
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = -6; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) mine[c] = 0; }
+  for (let c = 2 * m; c < m * m - 2 * m; c++) if (mine[c] && c % m > 1 && c % m < m - 2) cells.push(c);
+  for (let turn = 0; turn < 24; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
+  for (const c of cells) h[c] = Math.min(was[c] + 0.45, Math.max(was[c] - 0.45, h[c])); // (what is higher than that is a step, and stays one)
+}

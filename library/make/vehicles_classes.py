@@ -48,6 +48,7 @@ CLASSES = {
     "boxy":         (4.33, 1.79, 1.65, 2.59, .72, 1.49, .32),   # compact off-roader, 1991
     "pickup_old":   (5.45, 1.99, 1.78, 3.34, .74, 1.65, .37),   # full-size American pickup, 1987
     "van_old":      (5.10, 1.99, 2.06, 3.17, .70, 1.65, .33),
+    "danfo":        (4.57, 1.85, 1.94, 2.46, .65, 1.60, .33),   # van with its engine behind, of the eighties
     "lada":         (4.08, 1.62, 1.44, 2.42, .59, 1.38, .21),
 }
 #: how far a design may stand from its class

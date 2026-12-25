@@ -238,7 +238,7 @@ def statue(j, M, look, rng):
         return y + h, False, False
     who = of_whom(p)
     if who in "dlr":  # beasts, and those who ride them, lie along their plinths
-        H = float(np.clip(high or dict(d=1.9, l=3.4, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
+        H = float(np.clip(high or dict(d=1.6, l=2.2, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
         beast(M, c, f, j.ground, H, who, j.base - 0.4)
         return j.ground + H, False, False
     H = float(np.clip(high or 3.4 + 1.2 * rng.random(), 1.2, 30))
@@ -425,6 +425,10 @@ def castle_tower(j, M, look, rng):
     if hat := _hat(j):
         keep(j, M, j.poly, j.base - 0.4, hat[0], look, "cone", hat[1])
         return hat[1] + .6, False, False
+    if j.where in ("germany", "alps", "east_europe") and H > 9 and j.tags.get("roof_shape") != "flat":  # north of the Alps such a tower has kept its steep roof of tiles, a town's all the more
+        rise = min(side * (.95 + .5 * (j.seed % 97) / 97), .42 * H)
+        keep(j, M, j.poly, j.base - 0.4, j.ground + H - rise, look, "cone", j.ground + H)
+        return j.ground + H, False, False
     keep(j, M, j.poly, j.base - 0.4, j.ground + H, look)
     return j.ground + H + 1.2, False, True
 
@@ -1410,6 +1414,8 @@ def canopy(j, M, look, rng):
     return top, j.laser is not None, True
 
 def water_tower(j, M, look, rng):
+    if not ms.rounded(j.poly) and j.poly.geom_type == "Polygon" and 25 < j.poly.area < 260 and j.where not in ("us_east", "us_west", "mountain", "nyc", "sf", "australia"):  # a square one stood at the river before there were pumps (Prague's four)
+        return castle_tower(j, M, look, rng)
     c, r0 = middle(j)
     g = j.ground
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(r0 * 6, 16, 38)))

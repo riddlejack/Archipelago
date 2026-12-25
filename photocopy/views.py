@@ -8,10 +8,11 @@ import re
 import numpy as np
 import shapely
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
+ASKED = 8.6  # the look at the very thing whose place was given, before every other
 WIDE = 66.0  # what one look takes in
 EYE = 1.65
 COMPASS = "north north-east east south-east south south-west west north-west".split()
@@ -124,8 +125,43 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
     big = np.minimum(houses[q, 3] / 80, 3) / np.maximum(d[q] / 250, 1)  # one near counts for more than one far
     big *= 1 + np.clip((houses[q, 1] - f.eye[1]) / d[q] * 6 + .4, 0, 1)  # a village that climbs before one shows its fronts, one below only its roofs
+    under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
+    big *= np.clip((under + 38) / 12, 0, 1)  # nor does a level look show what lies at the foot of the cliff one stands on (Geiranger)
     within = _between(to[None], f.az[:, None]) < WIDE * .42
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
+
+
+DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
+
+
+def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Something near, the town in the middle and hills far off: houses at 50 to 450 m in the look, with a ridge miles behind them and water between, 0 to 1. Portree over its harbor, with the Cuillin beyond, had come fourth, behind the town as a thin line across the bay."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 50) & (d < 450)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    off = (to[None] - f.az[:, None] + 180) % 360 - 180
+    within = np.abs(off) < WIDE * .45
+    near = np.minimum((130 / d[q]) ** 1.5, 1)
+    many = within @ near
+    aside = np.abs((off * within) @ near) / np.maximum(many, 1)  # (the town belongs in the middle, not at the edge of the picture)
+    town = (1 - np.exp(-np.maximum(many - 5, 0) / 10)) * np.clip(1.15 - aside / (WIDE * .3), .2, 1)
+    ridge = (f.skyline > .4) & (f.d[f.elev.argmax(1)] > 3000)
+    far = np.array([ridge[_between(f.az, a) < WIDE / 2].mean() for a in f.az])
+    return town * (.55 * np.clip(far / .5, 0, 1) + .45 * np.clip(3 * wet, 0, 1))
+
+
+def _down(f, houses: np.ndarray, yaw: float) -> float:
+    """How far under the level the houses in sight that way lie, by the middle one of them, in degrees."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    to = np.degrees(np.arctan2(houses[:, 0] - f.eye[0], f.eye[2] - houses[:, 2]))
+    q = (d > 70) & (d < 1500) & (_between(to, yaw) < 30)
+    q[q] = f.sees(houses[q, :3], 0.25)
+    under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
+    under = under[under > -38]
+    return float(np.median(under)) if len(under) > 12 else 90.0
 
 
 def _ruined(w) -> np.ndarray:
@@ -172,7 +208,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     far = np.where(seen, f.d, 0).max(1)
     first = f.d[np.minimum((e > np.maximum(2, sky[:, None] - .5)).argmax(1), len(f.d) - 1)]
     wall = (sky > 9) & (first < 45)  # a house, a hedge or a bank in one's face
-    wet = np.zeros(len(e))
+    wet, reach = np.zeros(len(e)), np.zeros(len(e))
     for r in (2, 1, 0):
         m = w.data.get("wet", {}).get(r)
         if m is None:
@@ -183,7 +219,8 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
         inside = g.contains(X.ravel(), Z.ravel(), g.cell).reshape(X.shape) & seen
         lap = np.zeros(X.shape)
         lap[inside] = g.sample(m.astype(np.float32), X[inside], Z[inside]) > .5
-        wet = np.maximum(wet, np.clip((lap * np.maximum(e - f.best, 0)).sum(1) / 5, 0, 1))
+        wet = np.maximum(wet, np.clip((lap * np.maximum(e - f.best, 0) * np.clip((e + 38) / 12, 0, 1)).sum(1) / 5, 0, 1))
+        reach = np.maximum(reach, (lap * f.d).max(1))
     n = int(round(WIDE / STEP)) | 1
     k = np.ones(n) / n
     wrap = lambda v: np.convolve(np.concatenate([v[-(n // 2):], v, v[:n // 2]]), k, "valid")
@@ -197,6 +234,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
     value += .6 * _horn(f, wall)
+    value += 2.2 * _trough(f, wall) * np.clip((reach - 700) / 900, 0, 1)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
@@ -342,6 +380,15 @@ STREETS = {"residential", "living_street", "pedestrian", "unclassified", "tertia
 GATES = re.compile(r"turm$|\btoren$|(?<!mo)tor$|\b(gate|gatehouse|clock tower|town gate|porta|porte|puerta|torre|tour|brama|baszta|poort|kap[iı]s[iı]|kulesi|v[eě]ž|br[aá]na|kapu|poarta|turnul|torn|v[aä]rav|башня|ворота|кула)\b", re.I)
 
 
+def _trough(f, wall: np.ndarray) -> np.ndarray:
+    """A look down a fjord or a long lake: high walls to the left and to the right, far off and not the bank next to one, and the sky coming down between them (Geiranger)."""
+    far = np.where(f.d[f.elev.argmax(1)] > 500, np.clip(f.skyline, 0, 35), 0)
+    at = lambda lo, hi: np.stack([np.roll(far, -int(round(q / STEP))) for q in np.arange(lo, hi + .1, STEP)])
+    left, right, mid = np.sort(at(-34, -10), 0)[-4:].mean(0), np.sort(at(10, 34), 0)[-4:].mean(0), np.median(at(-5, 5), 0)
+    deep = np.clip((np.minimum(left, right) - mid - 4) / 10, 0, 1)
+    return np.where(wall, 0, deep)
+
+
 def _gates(w) -> np.ndarray:
     """The slender old towers a town's streets run up to: (x, z, metres high). A town gate, a clock tower, what is left of a wall."""
     out = {}
@@ -410,6 +457,18 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
+def _paved(w, x: float, z: float, yaw: float) -> float:
+    """How much of the ground before one's feet is a road or a car park, 0 to 1."""
+    k = (w.data.get("classes") or [None])[0]
+    if k is None:
+        return 0.0
+    a, d = (q.ravel() for q in np.meshgrid(np.radians(yaw + np.array([-22, -8, 8, 22])), np.arange(3, 34, 3.0)))
+    X, Z, g = x + d * np.sin(a), z - d * np.cos(a), w.grids[0]
+    on = g.contains(X, Z, g.cell)
+    r, c = (np.clip((q * (k.shape[0] / g.n)).astype(int), 0, k.shape[0] - 1) for q in g.rc(X, Z))
+    return float((np.isin(k[r, c], frame.PAVED) & on).mean())
+
+
 def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
     """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in; and a great one that a map has marked also from
     any of the spots already `stood` on, since nobody gets to the foot of Niagara, and all look from the rim."""
@@ -440,7 +499,7 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 6, yaw + 6, STEP, far=6000)
                 P = lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None]
                 seen = float(np.mean(f.sees(P, 2.0)))
-                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
+                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1) - .7 * _paved(w, x, z, yaw)
                 if seen > .55 and (best is None or v > best[0]):
                     best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
         for x, z, f in stood if grand else ():
@@ -454,7 +513,7 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 best = v, x, z, math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360, math.degrees(math.atan2(foot[1] + .5 * high - f.eye[1], d)), f
         if best:
             v, *spot = best
-            out.append(((3.3 if grand else 2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+            out.append(((3.6 if grand else 3.1 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
     for long in {q["great"] for q in w.data.get("falls") or [] if q.get("great")}:
         out += _great_fall(w, [q for q in w.data["falls"] if q.get("great") == long], long, reach, wet)
     return out
@@ -496,6 +555,20 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
     if best is None:
         return []
     v, *spot = best
+    if "classes" in w.data:  # a few degrees to that side where less of the near bank stands in the corner, as long as the brink stays in sight
+        x, z, yaw, up, f = spot
+        at, look = np.degrees(np.arctan2(lips[:, 0] - x, z - lips[:, 2])), frame.Look(w, f.eye, yaw)
+
+        def worth(turn):
+            p = look.seen(yaw + turn, max(up - 3, -22))
+            hither = np.hypot(p.P[:, 0] - x, p.P[:, 2] - z) < .7 * math.hypot(foot[0] - x, foot[2] - z)
+            for r in (1, 0):  # (the river itself is no bank)
+                if r in wet:
+                    on = w.grids[r].contains(p.P[:, 0], p.P[:, 2], w.grids[r].cell)
+                    hither[on] &= w.grids[r].sample(wet[r].astype(np.float32), p.P[on, 0], p.P[on, 2]) < .5
+            return 1.6 * float(np.mean(f.sees(lips, 3.0) & (np.abs((at - yaw - turn + 180) % 360 - 180) < 38))) - 2 * max(p.floor - .04, 0) - 3 * p.near - 2 * float(p.share[hither].sum()) - .004 * abs(turn)
+        yaw += max((0, -3, 3, -6, 6, -9, 9), key=worth)
+        spot = [x, z, yaw % 360, up, f]
     return [(4.2 + min(long / 200, 1.2) + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
 
 
@@ -662,6 +735,16 @@ def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
     return float(out.mean())
 
 
+def skyline(w, v: dict) -> float:
+    """The highest tower, in degrees, of a city of towers that stands across the water before one; 0 where there is none."""
+    T = np.array([(f.geom.centroid.x, f.geom.centroid.y, h) for k in ("near", "mid") for f in w.data.get(k, {}).get("building", []) if (h := f.props.get("height") or 0) > 90]).reshape(-1, 3)
+    d, a = np.hypot(T[:, 0] - v["x"], T[:, 1] - v["z"]), math.radians(v["yaw"])
+    m = (_between(np.degrees(np.arctan2(T[:, 0] - v["x"], v["z"] - T[:, 1])), v["yaw"]) < 33) & (d > 400)
+    if m.sum() < 25 or _wet(w, v["x"], v["z"], np.array([math.sin(a), -math.cos(a)]), 400) < .8:
+        return 0.0
+    return float(np.degrees(np.arctan2(T[m, 2], d[m])).max())
+
+
 def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((0, 4))) -> list[tuple]:
     """Down into a gorge from its brink: a river far under one's feet with walls beyond it. Every other look is laid along the horizon, and from the rim of the
     Horseshoe Bend that shows a plain, for the river lies 300 m down in front of one's toes."""
@@ -711,7 +794,10 @@ def _above(w, g) -> float:
 
 
 def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
-    """Which way a church turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    """Which way a church or a mosque turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    if f.props.get("class") == "mosque":  # its people face Mecca, so its court and its great door lie the other way (the Blue Mosque had been seen from the car park below its back)
+        a = math.radians(mosques.qibla(w.frame.lat, w.frame.lon))
+        return np.array([-math.sin(a), math.cos(a)])
     if f.props.get("class") not in ("church", "cathedral", "basilica", "abbey", "minster", "monastery"):
         return np.zeros(2)
     tall = [(p.geom.centroid, p.geom.area) for p in w.data["near"].get("building_part", []) if (p.props.get("height") or 0) > .8 * h and f.geom.contains(p.geom.representative_point())]
@@ -791,7 +877,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         front = _front(w, f, c, h, long)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
-            if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
+            if d < half + (.42 if asked else .7) * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
@@ -814,20 +900,31 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
             v -= .3 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
+            v -= .6 * float(np.clip((d - 2.2 * h - half) / (2 * h), 0, 1)) if asked else 0  # whoever came for it stands before it, and not three streets off (Chartres)
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
                 v += .6
             ends = float(turn.min()), float(turn.max())
             yaw = math.degrees(math.atan2(to[0], -to[1])) + (min(sum(ends) / 2, 14) if ends[1] > 36 and sum(ends) > 0 else max(sum(ends) / 2, -14) if ends[0] < -36 and sum(ends) < 0 else 0)  # (no tower cut off at the edge of the picture)
             some.append((v, x, z, yaw % 360, (up + max(down, -12)) / 2, q))
-            size[x, z] = up - down, wide
+            size[x, z] = up - down, wide, edge
         if some:
+            # whoever gives the square before a great church means the church, and not the tower three streets on (Milan)
+            near_ = .9 * math.exp(-(f.geom.distance(Point(0, 0)) / 130) ** 2) if grand and not asked and f.geom.area > 1500 else 0
+            if near_ and f.geom.area > 4000 and f.props.get("subtype") == "religious":  # and whoever gives a spot in an old town with one of the great cathedrals, the cathedral (York, Strasbourg)
+                near_ += 1.6 * math.exp(-(f.geom.distance(Point(0, 0)) / 260) ** 2)
             v, *spot = _pick(w, some)
-            if tops is not None:
-                tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
-                tops[spot[0], spot[1]] = np.array([tip[0], foot + h, tip[1]]), *size[spot[0], spot[1]]
-            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name))
-    return sorted(out, key=lambda r: -r[0])[:3]
+            tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
+            *large, edge = size[spot[0], spot[1]]
+            top = np.array([tip[0], foot + h, tip[1]])
+            if (gable := .54 * h / max(math.dist(edge, spot[:2]), 1)) > h / max(math.dist(tip, spot[:2]), 1) and f.geom.area > 1500:  # the front stands so near that its gable is what goes out of the picture, and not the spire far behind it (Milan)
+                top = np.array([edge[0], foot + .54 * h, edge[1]])
+            top = top, *large
+            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + near_ + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name, top))
+    out = sorted(out, key=lambda r: -r[0])[:3]
+    for r in out if tops is not None else ():  # (one may stand at one spot before two of them: the best is what is looked at from there. Prague's town hall lost its tower to a house behind it)
+        tops.setdefault((r[1], r[2]), r[-1])
+    return [r[:-1] for r in out]
 
 
 def _thing(w, reach: float) -> list[tuple]:
@@ -1033,6 +1130,30 @@ def _on_deck(w, x: float, z: float) -> float | None:
     return None
 
 
+def _off_rail(w, one: dict) -> dict:
+    """A railing at one's elbow that cuts off a lower corner of the picture: one turns a few degrees away from it (Hallstatt). One that runs right across is a place to lean on, and stays."""
+    kit = w.data.get("fences")
+    if not kit or "members" not in kit:
+        return one
+    M = np.asarray(kit["members"], float)
+    a, b = M[:, :3], M[:, 4:7]
+    t = np.linspace(0, 1, 25)[None, :, None]
+    near = np.linalg.norm((a + b) / 2 - (one["x"], one["y"], one["z"]), axis=1) < 4 + np.linalg.norm(b - a, axis=1) / 2
+    if not near.any():
+        return one
+    q = (a[near][:, None] * (1 - t) + b[near][:, None] * t).reshape(-1, 3) - (one["x"], one["y"], one["z"])
+    q = q[np.linalg.norm(q, axis=1) < 3.5]
+    tall = math.radians(one.get("lens") or 55) / 2
+    broad = math.degrees(math.atan(math.tan(tall) * 16 / 9))
+    side = (np.degrees(np.arctan2(q[:, 0], -q[:, 2])) - one["yaw"] + 180) % 360 - 180
+    up = np.degrees(np.arctan2(q[:, 1], np.hypot(q[:, 0], q[:, 2])))
+    side = side[(np.abs(side) < broad + 1) & (np.abs(up - one["pitch"]) < math.degrees(tall) + 1)]
+    if not len(side) or side.min() < 0 < side.max():
+        return one
+    turn = broad + 1 - np.abs(side).min()
+    return dict(one, yaw=round((one["yaw"] - np.sign(side[0]) * turn) % 360, 1)) if turn < 11 else one
+
+
 def _to_rail(w, one: dict) -> dict:
     """On a bridge one leans on the rail to look out: from the middle of the deck it lies across half the picture."""
     p, a = shapely.Point(one["x"], one["z"]), math.radians(one["yaw"])
@@ -1062,9 +1183,16 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         return []
     if m.get("bay"):  # the boat lies where the islands stand best about it: many behind one another, one or two of them tall
         best = max(((*_isles(f), x, z) for x, z, f in stood if float(w.height(x, z)[0]) + w.origin_elevation < .5), default=(0, m["bearing"], 0.0, 0.0))
-        return [(7.0, *best[2:], best[1], 6.0, None, "Among the islands")]
-    (tx, tz, top), best = m["top"], None
+        return [(ASKED, *best[2:], best[1], 6.0, None, "Among the islands")]
+    (tx, tz, top), some = m["top"], []
     top -= w.origin_elevation
+    known = [q.geom.centroid for q in w.data["near"].get("infrastructure", []) if q.name and q.props.get("class") == "viewpoint"] if m.get("walls") else []
+    known = [(c.x, c.y) for c in known if math.hypot(c.x, c.y) < reach - 12 and w.grids[0].contains(c.x, c.y, 60)]
+    for x, z in known:  # a lookout with a name is where the whole world takes this picture; the map's dot may lie on the slope below its railing (San Nicolas, across from the Alhambra)
+        a, r = np.meshgrid(np.radians(np.arange(0, 360, 45)), (0, 4, 8, 12))
+        P = np.unique(np.round(np.column_stack([x + (np.sin(a) * r).ravel(), z + (np.cos(a) * r).ravel()]), 2), axis=0)
+        P = P[_open(w, *P.T, by=1)]
+        stood = [*stood, *((X, Z, sight.fan(w, np.array([X, float(w.height(X, Z)[0]) + EYE, Z]), 0, 360 - STEP, STEP, far=60000)) for X, Z in P.tolist())]
     for x, z, f in stood:
         d, r = math.hypot(tx - x, tz - z), math.hypot(x, z)
         to = math.degrees(math.atan2(tx - x, z - tz)) % 360
@@ -1072,14 +1200,21 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         over = float(np.clip((up - f.best[int(_between(f.az, to).argmin()), :np.searchsorted(f.d, .5 * d)].max(initial=-90)) / max(up, 1), 0, 1))  # how much of it nothing hides
         v = over - .4 * r / reach
         if m.get("walls"):  # people walk to where a stronghold shows best, and a railing before one costs a little
-            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2)
-        if r < reach and (best is None or v > best[0]) and not (v > -9 and _under(w, f.eye, to, up)):
+            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2) + .35 * any(math.hypot(x - a, z - b) < 13 for a, b in known)
+        if r < reach:
+            some.append((v, x, z, to, up, f))
+    best = None
+    for v, x, z, to, up, f in sorted(some, key=lambda q: -q[0])[:24]:
+        if best is not None and v <= best[0]:
+            break
+        v -= .3 * min(frame.Look(w, f.eye, to).seen(to, max(up - 6, 0), 40.0).cost, 2)  # (beside the tower of Rothenburg's own wall half the picture was that tower)
+        if (best is None or v > best[0]) and not _under(w, f.eye, to, up):
             best = v, x, z, to, float(np.clip(up + 3, 0, 40)), None, m["name"]  # (the look is laid 3 degrees under this)
     if best and (w.data.get("springs") or {}).get("pools"):  # a basin of hot springs is looked down into
         v, x, z, to, up, *rest = best
         to, up = _aim(w, x, float(w.height(x, z)[0]) + EYE, z, to, up - 3, None)
         best = v, x, z, to, up + 3, *rest
-    return [(7.0 if best[0] > .2 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
+    return [(ASKED if best[0] > .1 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
 
 
 def _name(w, yaw, water, f, held: float = 0) -> str:
@@ -1169,7 +1304,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike: where people have chosen a view for this very place, that one goes before all we find."""
     here, by = told(w)
     out = here[:2]
-    for v in [*_found(w, reach, many), *by]:
+    for v in [*(_off_rail(w, v) for v in _found(w, reach, many)), *by]:
         if len(out) == many:
             break
         if all(math.hypot(v["x"] - o["x"], v["z"] - o["z"]) > 25 or _between(v["yaw"], o["yaw"]) > 60 for o in out) and all(v["name"] != o["name"] for o in out):
@@ -1203,7 +1338,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
-        v = v + 1.1 * np.sqrt(_village(f, houses) * np.clip(wet, 0, 1))  # a village over the water: Oia, Positano, Manarola
+        over = _village(f, houses) * np.clip(wet, 0, 1)
+        v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
+        v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)
@@ -1234,7 +1371,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.6:
+        if out and v < max((min(o["score"], 7.0) for o in out if o["name"] != home), default=v) - 1.6:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
@@ -1250,6 +1387,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         y, pitch = (decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, float(np.clip(level - 3, -22 if fall and len(f) > 1 else -15, 40) if fall else np.clip(level * .35 - 1, -7, 9))
         if not road and not fall and w.look is None:
             yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
+            if name.startswith("Over ") and (low := _down(f, houses, yaw)) < 0:  # the town lies in the picture, and not under its lower edge
+                pitch = max(min(pitch, low + 16), -14.0)
             if name == getattr(castle, "name", None):  # what people come for stands in the middle half, on its own feet
                 off = (k[1] - yaw + 180) % 360 - 180
                 yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
@@ -1270,6 +1409,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())
                 one = dict(one, pitch=round(min(one["pitch"], up - .2 * one.get("lens", 48)), 1))
+        if not road and not fall and (high := skyline(w, one)):  # the towers fill the picture, and not the water before them
+            lens = float(np.clip(high / .55, 26, 48))
+            one = dict(one, lens=round(lens, 1), pitch=round(.24 * lens, 1))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))

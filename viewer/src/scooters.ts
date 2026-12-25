@@ -124,7 +124,7 @@ export class Rows {
     if (!much) return;
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
     for (const r of this.roads.roads) {
-      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'pedestrian', 'service'].includes(r.c) || r.line.len < 14) continue;
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'pedestrian', 'service'].includes(r.c) || r.line.len < 14 || r.deck) continue;
       const [s0, s1] = span(r);
       for (const side of [0, 1] as const) {
         const walk = r.walls - r.w / 2, sign = side ? 1 : -1;
@@ -153,12 +153,12 @@ export class Rows {
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, bustle = (this.roads.doc.folk?.crush ?? []).filter((c) => c.bare);
     const elsewhere = (x: number, z: number, r: Road): boolean => { const o = this.roads.beside(x, z, 9); return !!o && o.road !== r && o.d < o.road.w / 2 + 0.5; };
     for (const r of this.roads.roads) {
-      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14) continue;
-      const [s0, s1] = span(r), lane = r.lanes[0].length + r.lanes[1].length;
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14 || r.deck) continue;
+      const [s0, s1] = span(r);
       for (const side of [0, 1] as const) {
         if (r.bays[side]) continue;
-        // what is left beside the traffic, to the kerb; or else the outer edge of a broad pavement
-        const strip = r.w / 2 - (lane > 1 ? r.w / 4 : 0) - 1.15, sign = side ? 1 : -1;
+        // what is left beside the outermost cars, to the kerb; or else the outer edge of a broad pavement
+        const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
         const [way, off, gap, on] = strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
           const id = r.id * 131 + side * 57 + run, many = (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
@@ -174,11 +174,40 @@ export class Rows {
               out = room > 4.8 ? r.w / 2 + 1.05 : wall - (across ? 2 : 1.25); turn = across ? Math.PI / 2 : 0.08; s += across ? 0.76 : 2.05;
             }
             const x = p.x - p.dz * out * sign, z = p.z + p.dx * out * sign, tar = this.ground.classAt(x, z) === ASPHALT;
+            if (on && elsewhere(x - p.dz * 2.4 * sign, z + p.dx * 2.4 * sign, r)) continue; // (the middle of a divided road is nobody's kerb)
             if (this.built.solid(x, z) || (tar && !on && gap > 0) || !free(x, z, r, on || (tar && !gap && !elsewhere(x, z, r))) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4)) continue;
             if (hash(id * 17 + j, 413) < 0.12) continue; // somebody has just left
             this.one(put, x, z, Math.atan2(p.dx, p.dz) - sign * turn);
           }
           s += 3 + hash(id, 414) * 16;
+        }
+      }
+    }
+  }
+
+  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors. */
+  courts(put: Put, free: (x: number, z: number, road: Road) => boolean, span: (r: Road) => [number, number]): void {
+    if (this.share < 0.18) return;
+    const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const r of this.roads.roads) {
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary'].includes(r.c) || r.line.len < 14 || r.deck) continue;
+      const [s0, s1] = span(r);
+      for (const side of [0, 1] as const) {
+        const sign = side ? 1 : -1;
+        for (let s = s0 + hash(r.id * 2 + side, 430) * 5, run = 0; s < s1; run++) {
+          const id = r.id * 137 + side * 59 + run, many = 4 + Math.floor(hash(id, 431) * 10), busy = this.built.density(along(r.line, s, p).x, p.z);
+          if (hash(id, 432) < Math.min(0.8, this.share * 1.7) * Math.min(1, busy / 0.2)) for (let j = 0; j < many && s < s1; j++, s += 0.76) {
+            along(r.line, s, p);
+            const at = (o: number): [number, number] => [p.x - p.dz * o * sign, p.z + p.dx * o * sign];
+            let wall = r.w / 2 + 5;
+            if (this.built.solid(...at(wall - 2.5)) || this.built.solid(...at(wall))) { s += 1.5; continue; }
+            while (wall < r.w / 2 + 14 && !this.built.solid(...at(wall))) wall += 0.4;
+            if (wall >= r.w / 2 + 14) { s += 1.5; continue; }
+            const [x, z] = at(wall - 2.7);
+            if (hash(id * 19 + j, 433) < 0.14 || !free(x, z, r)) continue;
+            this.one(put, x, z, Math.atan2(p.dx, p.dz) - (sign * Math.PI) / 2);
+          }
+          s += 2.5 + hash(id, 434) * 9;
         }
       }
     }

@@ -6,11 +6,11 @@ import { drawNames } from './vehicle-names';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
 export interface PlateStyle { /** what the firms of that town have before their numbers, on the sides of vans */ dial?: string[]; front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean; /** what is given out now, in place of the older ones that many still wear, and the share of cars that have it */ later?: { style: PlateStyle; share: number } }
-interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
+interface Face { w: number; h: number; ground: string; ink: string; /** see STATES */ art?: string; /** the ink of the name over the number */ name?: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
 export const SHEET = { w: 1024, h: 2048, pairs: 14, foot: 896, /** and from here down what stands on the sides of vans */ names: 1024 };
-const HUE: Record<string, string> = { white: '#e9ebea', yellow: '#f0bd14', gold: '#f2b62a', black: '#15171a', blue: '#1b3f94', red: '#a51e22', green: '#1c5a36', darkred: '#6d1418', orange: '#d8641c', turquoise: '#3fb7b0', lightblue: '#79b5dd', silver: '#c7cbce' };
+const HUE: Record<string, string> = { white: '#e9ebea', yellow: '#f0bd14', gold: '#f2b62a', black: '#15171a', blue: '#1b3f94', red: '#a51e22', green: '#1c5a36', navy: '#1d2f63', darkred: '#6d1418', orange: '#d8641c', turquoise: '#3fb7b0', lightblue: '#79b5dd', silver: '#c7cbce' };
 const hue = (n: string): string => HUE[n] ?? (/^#/.test(n) ? n : '#e9ebea');
 const TEXT: Record<string, string> = {
   GB: '@@## @@@', FR: '@@-###-@@', IT: '@@ ###@@', ES: '#### @@@', NL: '@@-###-@', PT: '@@ ## @@', DE: '@ @@ ####', IE: '##·@·####', PL: '@@ #####', SE: '@@@ ##@', NO: '@@ #####', DK: '@@ ## ###', CH: '@@·######', AT: '@ #####@', BE: '#·@@@·###', JP: '##-##', CN: '@·#@###', HK: '@@ ####',
@@ -22,7 +22,62 @@ const TEXT: Record<string, string> = {
 };
 /** where plates have the blue field of the European Union at their left edge, or one like it: a table made for a country that has none may still say so */
 const BLUE = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GB NO IS UA MD AL MK RS BA ME XK TR IL GE AM PS'.split(' '));
-const STATE: Record<string, [text: string, head: string, foot?: string]> = { 'US-CA': ['#@@@###', 'California'], 'US-NY': ['@@@·####', 'NEW YORK', 'EXCELSIOR'], 'US-NJ': ['@##·@@@', 'New Jersey', 'Garden State'], 'US-TX': ['@@@·####', 'TEXAS'], 'US-FL': ['@@@·@##', 'FLORIDA', 'SUNSHINE STATE'], 'US-IL': ['@@·#####', 'Illinois'], 'US-MA': ['#@@@·##', 'Massachusetts'], 'US-WA': ['@@@####', 'WASHINGTON'] };
+/** What each state of the union hangs on its cars today: number, what stands over and under it, ground, ink; the picture behind it (fade: a colour that thins out downward;
+ *  sky: one above a line of peaks; hills: one under them; band, foot: a bar along its top or its bottom); since when it asks for none in front (-: it does); and the ink of the name. */
+const STATES = `
+AL|##@@###|Alabama||#e3edf3|navy|hills #7fa48a|0
+AK|@@@ ###|ALASKA|The Last Frontier|gold|navy||2022
+AZ|@@@ #@#|ARIZONA|GRAND CANYON STATE|#f1e2c6|#1f4a34|fade #7dbcb9; hills #8d76a3|0
+AR|@@@ ##@|ARKANSAS|The Natural State|white|black||0
+CA|#@@@###|California|dmv.ca.gov|white|navy||-|#b3262b
+CO|@@@-@##||COLORADO|white|#1b4a30|sky #2f6e48|-
+CT|@@·#####|Connecticut|Constitution State|white|navy|fade #8fb6dc|-
+DE|######|DELAWARE|THE FIRST STATE|#1c3266|gold||0
+DC|@@-####|WASHINGTON, D.C.|TAXATION WITHOUT REPRESENTATION|white|#1b3f94||-|#a51e22
+FL|@@@ @##|MYFLORIDA.COM|SUNSHINE STATE|white|#1f6a3c||0
+GA|@@@####|GEORGIA||white|black|foot #e3b27c|0
+HI|@@@ ###|HAWAII|ALOHA STATE|white|black|fade #efb9c4|-
+ID|#@ ####@|Scenic Idaho|Famous Potatoes|white|#1b2230|fade #cf4b3f; hills #8aa6c4|-
+IL|@@·#####|Illinois|Land of Lincoln|white|navy|foot #9cc3e2|-
+IN|###@@|INDIANA||#e7eef0|navy|hills #a9c09a|0
+IA|@@@ ###|IOWA||white|black|fade #a9c8e4; foot #6f8fae|-
+KS|####@@@|KANSAS|to the stars|#cfe0ee|#1b2230|foot #d9b85a|0
+KY|@#@###|Kentucky||white|navy|fade #a7c6e4|0
+LA|### @@@|Louisiana|Sportsman’s Paradise|white|#1b3f94||0
+ME|####@@|Maine|Vacationland|white|navy||-
+MD|#@@####|Maryland||white|black|foot #c99b2a|-
+MA|#@@@ ##|Massachusetts|The Spirit of America|white|#b3262b||-|#1b3f94
+MI|@@@ ####|Pure Michigan|michigan.org|white|#1b3f94|band #2c62a8|0|white
+MN|@@@-###|Minnesota|10,000 lakes|white|black|fade #9cc8e6; hills #7aa36c|-
+MS|@@@ ###|Mississippi||white|navy||0
+MO|@@# @#@|MISSOURI||white|navy|fade #86a8d6; foot #d98a86|-
+MT|#-@@####|MONTANA||#24508f|white||-
+NE|#-@####|NEBRASKA||white|navy|foot #b9d0df|-
+NV|###·#@#|NEVADA|HOME MEANS NEVADA|#d5e6ee|#1b2f5e|fade #86b7dc; hills #b9a08c|-
+NH|### ####|NEW HAMPSHIRE|LIVE FREE OR DIE|white|#1c5a36|hills #a9c7ad|-
+NJ|@##·@@@|New Jersey|Garden State|#f6eecb|black|fade #f0d65e|-
+NM|###-@@@|NEW MEXICO|Land of Enchantment|#f0c02a|#a51e22||0
+NY|@@@·####|NEW YORK|EMPIRE STATE|gold|navy||-
+NC|@@@-####|NORTH CAROLINA|First in Flight|white|#1b3f94|foot #cfdcc8|0
+ND|### @@@|NORTH DAKOTA|Peace Garden State|#e9e3cf|#1b2230|fade #8dbbe0; hills #cbb37e|-
+OH|@@@ ####|OHIO|BIRTHPLACE OF AVIATION|#f7e8d8|navy|fade #a9cbe6; hills #b8c79a|2020
+OK|@@@-###|OKLAHOMA||white|navy|foot #a8cbe2|0
+OR|### @@@|Oregon||#f0ece6|navy|fade #a9c3df; hills #a18cba|-
+PA|@@@####|Pennsylvania|visitPA.com|white|#1b3f94|band #1b3f94; foot #f0bd14|0|white
+RI|#@@ ###|Rhode Island|Ocean State|#dcebf4|navy|foot #7fb0d6|-
+SC|@@@ ###|SOUTH CAROLINA|While I Breathe, I Hope|white|black|fade #b9d0e4|0
+SD|#@# ###|SOUTH DAKOTA|GREAT FACES. GREAT PLACES.|white|navy|fade #a9c8e4; hills #c3b7a6|-
+TN|@@@ ####|Tennessee|The Volunteer State|#1d2f5a|white||0
+TX|@@@·####|TEXAS|The Lone Star State|white|black||-
+UT|@## #@@|UTAH|LIFE ELEVATED|white|navy|fade #8fb9de|2025
+VT|@@@ ###|Vermont|Green Mountain State|#1c6040|white||-
+VA|@@@-####|Virginia||white|#1b3f94||-
+WA|@@@####|WASHINGTON|EVERGREEN STATE|white|navy|hills #b5d0e4|-
+WV|#@# ####|West Virginia|Wild, Wonderful|white|#1b3f94|band #1c3266; foot #f0bd14|0|white
+WI|@@@-####|WISCONSIN|America’s Dairyland|white|black|fade #b7d3ea; hills #a5bf8c|-
+WY|##-####|WYOMING||#2a3f6b|white||-`;
+interface State { text: string; head?: string; foot?: string; ground: string; ink: string; art?: string; bare: number; name?: string }
+const STATE: Record<string, State> = Object.fromEntries(STATES.trim().split('\n').map((l) => { const [k, text, head, foot, ground, ink, art, bare, name] = l.split('|'); return [`US-${k}`, { text, head: head || undefined, foot: foot || undefined, ground, ink, art: art || undefined, bare: bare === '-' ? Infinity : +bare, name }]; }));
 
 export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999): PlateStyle {
   const us = ['US', 'CA', 'MX', 'PR'].includes(cc), st = rc ? STATE[rc] : undefined, small: Record<string, [number, number]> = { us: [0.305, 0.152], long: [0.52, 0.11], square: [0.33, 0.165] };
@@ -35,10 +90,14 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };
   if (rc === 'US-NY' && year > 1985 && year < 2001) return { front: { ...rear }, rear, text: '@#@ ###', head: 'NEW YORK', statue: true };
   if (rc === 'US-NY' && year >= 2020 && year < 9999) { // white since June 2020, and nobody had to change
-    const f = { ...rear, ground: HUE.white, ink: '#14296b' }, old = { front: { ...rear }, rear, text: STATE[rc][0], head: 'NEW YORK', foot: 'EMPIRE STATE' };
+    const f = { ...rear, ground: HUE.white, ink: '#14296b' }, old = { front: { ...rear }, rear, text: '@@@·####', head: 'NEW YORK', foot: 'EMPIRE STATE' };
     return { ...old, later: { style: { front: f, rear: f, text: old.text, head: 'NEW YORK', foot: 'EXCELSIOR' }, share: Math.min(0.9, 0.1 + (year - 2020) * 0.08) } };
   }
-  return { front: face(look?.front), rear, text: st?.[0] ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: st?.[1] ?? (us ? place : cc === 'JP' ? '### @' : undefined), foot: st?.[2] };
+  if (st) { // (what a state gave out before 2000 is told only by its number)
+    const f = year < 2000 ? rear : { ...rear, ground: hue(st.ground), ink: hue(st.ink), art: st.art, name: st.name && hue(st.name) };
+    return { front: year >= st.bare ? null : { ...f }, rear: f, text: st.text, head: st.head, foot: year < 2000 ? undefined : st.foot };
+  }
+  return { front: face(look?.front), rear, text: TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: us ? place : cc === 'JP' ? '### @' : undefined };
 }
 
 /** Where a plate may be cut in two, from left to right across it: at the gap in its number that lies nearest the middle. Any left half goes
@@ -95,12 +154,30 @@ export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataText
   return t;
 }
 
-const font = (s: PlateStyle, f: Face): string => `bold ${f.h / f.w > 0.4 && s.head ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+const font = (s: PlateStyle, f: Face): string => `bold ${f.h / f.w > 0.4 && (s.head || s.foot) ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+
+/** The picture behind a number, as much of it as one sees from the next car. */
+function scene(g: OffscreenCanvasRenderingContext2D, x: number, y: number, art: string): void {
+  const peaks = [30, 38, 22, 34, 14, 30, 24, 40, 20, 36, 28, 42, 32], line = (to: number, k: number, at: number): void => {
+    g.beginPath(); g.moveTo(x, y + to);
+    peaks.forEach((h, i) => g.lineTo(x + (i * 256) / (peaks.length - 1), y + at + h * k));
+    g.lineTo(x + 256, y + to); g.fill();
+  };
+  for (const [how, c] of art.split('; ').map((q) => q.split(' '))) {
+    g.fillStyle = c;
+    if (how === 'band') g.fillRect(x, y, 256, 34);
+    else if (how === 'foot') g.fillRect(x, y + 102, 256, 26);
+    else if (how === 'sky') line(0, 0.9, 0);
+    else if (how === 'hills') line(128, 0.55, 82);
+    else { const f = g.createLinearGradient(0, y, 0, y + 84); f.addColorStop(0, c); f.addColorStop(1, `${c}00`); g.fillStyle = f; g.fillRect(x, y, 256, 84); }
+  }
+}
 
 function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: PlateStyle, f: Face, n: number): void {
   const r = mulberry(100 + n), letters = 'ABCDEHJKLMNPRSTUVXYZ', fill = (t: string) => t.replace(/[#@]/g, (c) => (c === '#' ? String(Math.floor(r() * 10)) : letters[Math.floor(r() * letters.length)]));
   g.fillStyle = f.ground;
   g.fillRect(x, y, 256, 128);
+  if (f.art) scene(g, x, y, f.art);
   g.strokeStyle = f.ink;
   g.globalAlpha = 0.35;
   g.lineWidth = 3;
@@ -115,8 +192,8 @@ function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: Pla
     if (where === 'right' || where === 'both') g.fillRect(x + 231, y, (right = 25), 128);
   }
   g.fillStyle = f.ink;
-  const tall = f.h / f.w > 0.4 && s.head, k = f.w / f.h / 2; // the cell is twice as wide as high, which plates are not
-  if (tall) { g.font = '600 19px sans-serif'; g.fillText(fill(s.head!), x + 128, y + 20 + top, 190); }
+  const tall = f.h / f.w > 0.4 && !!(s.head || s.foot), k = f.w / f.h / 2; // the cell is twice as wide as high, which plates are not
+  if (tall && s.head) { g.fillStyle = f.name ?? f.ink; g.font = '600 19px sans-serif'; g.fillText(fill(s.head), x + 128, y + 20 + top, 190); g.fillStyle = f.ink; }
   if (tall && s.foot) { g.font = '600 13px sans-serif'; g.fillText(s.foot, x + 128, y + 114, 170); }
   g.save();
   g.translate(x + 128 + (left - right) / 2, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));

@@ -364,7 +364,9 @@ export class Rig {
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
       const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, dry = this.depth(this.pos.x, this.pos.z, here) <= WADE;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); const g = this.foot(this.pos.x + x * k, this.pos.z + z * k, by); return here - g > 1.6 || (dry && this.depth(this.pos.x + x * k, this.pos.z + z * k, g) > WADE); });
+      // a survey has the wall of a quay as a slope that one could walk down, also aslant, through the rail and under the paving: steep and close to water it is an edge
+      const quay = (u: number, w: number, g: number): boolean => this.depth(u, w, -1e5) > 0 && Math.hypot(...[[0.5, 0], [0, 0.5]].map(([i, j]) => Math.max(0, g - this.foot(u + i, w + j, by), g - this.foot(u - i, w - j, by)) * 2)) > 0.85;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > 1.6 || (here - g > d * 0.15 && quay(u, w, g)) || (dry && this.depth(u, w, g) > WADE); });
       // nobody walks off a cliff, a quay or a bridge, or in over their waist, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;

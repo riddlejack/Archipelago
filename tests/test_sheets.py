@@ -97,6 +97,8 @@ def test_england_is_asked_where_scotland_has_nothing(monkeypatch):
     monkeypatch.setitem(sheets.SQUARES, "GB", lambda *a: [])
     monkeypatch.setattr(sheets, "_served", lambda key, frame, g, what: asked.append((key, what)))
     assert sheets.scan(Frame(51.5055, -.0754), [NEAR], "GB") is None and set(asked) == {("EN", "ground"), ("EN", "top")}
+    asked.clear()
+    assert sheets.scan(Frame(57.412, -6.19), [NEAR], "GB") is None and not asked  # England has no sheets of Skye
 
 
 def test_nothing_stands_on_a_river_but_its_bridge():

@@ -8,7 +8,7 @@ import numpy as np
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
-from photocopy import crags
+from photocopy import cliffs, crags
 from photocopy.raster import Grid
 from photocopy.sources import mapterhorn
 
@@ -50,6 +50,20 @@ def test_a_brink_drawn_as_a_line_parts_top_and_foot():
     assert row[128 - 5] > 36 and row[128 + 6] < 4
 
 
+def test_the_floor_of_a_gorge_that_somebody_told_is_not_filled_by_the_rock_on_the_map():
+    """Petra's way through the cliff: the map has one bare rock over all of it, and the floor of the cleft stands in the place file."""
+    g, _, seen = _tower()
+    way = LineString([(-110, 0), (110, 0)]).buffer(6)
+    still = crags.told(SimpleNamespace(data=dict(told_land=[way])), g)
+    seen = np.where(still, 1.9, seen).astype(np.float32)
+    drawn = _drawn(g, (Point(0, 0).buffer(70), "bare_rock"))
+    filled, _ = crags.stand(seen, 30.0, *drawn, g.cell)
+    h, new = crags.stand(seen, 30.0, *drawn, g.cell, still)
+    assert np.abs(filled - seen)[still].max() > 5  # what happened without
+    assert np.array_equal(h[still], seen[still]) and new.any() and not (new & still).any()
+    assert crags.told(SimpleNamespace(data={}), g) is None
+
+
 def test_a_line_where_the_survey_sees_no_drop_changes_nothing():
     g = Grid(256, 256)
     x, z = g.centres()
@@ -77,3 +91,39 @@ def test_a_tile_drawn_larger_goes_on_into_its_neighbours(monkeypatch):
     b, zb = mapterhorn._tile(14, 404, 400)
     row = np.concatenate([a[100], b[100]])
     assert za == zb == 12 and np.allclose(np.diff(row), .25, atol=1e-4)
+
+
+def test_a_smooth_mountain_was_not_measured_by_laser():
+    rng = np.random.default_rng(2)
+    n, cell = 512, 4.0
+    x = np.abs(np.arange(n) - n / 2) * cell
+
+    def bumps(high, wide):
+        q = ndimage.gaussian_filter(rng.standard_normal((n, n)), wide / cell)
+        return high * q / q.std()
+    ridge = (900 - .9 * x)[None].repeat(n, 0) + bumps(9, 30) + bumps(30, 90)
+    rough = ridge + bumps(1.5, 4) + bumps(2, 8)
+    one = np.ones((n, n), np.float32)
+    assert (mapterhorn.honest(rough, one, cell) == 1).all()
+    assert (mapterhorn.honest(ridge, one, cell) == 30).mean() > .8
+    assert (mapterhorn.honest(np.zeros((n, n)), one, cell) == 1).all()
+
+
+def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
+    rock = cliffs.Rock(5, .1)
+    at = np.random.default_rng(1).uniform(-60, 60, (4000, 3))
+    plain = rock.strip().astype(float)
+    rock.washed = rock.whole = True
+    # its beds hardly show, and nothing is eaten out below them
+    assert rock.strip()[:, :3].std() < .5 * plain[:, :3].std()
+    assert rock.eaten(*at.T, np.full(4000, 20.), np.ones(4000), np.full(4000, 80.)).max() < .15
+    # a curtain is dark from high up to far down, and a few metres wide: along the wall it comes and goes, down the wall it stays
+    x, y = np.meshgrid(np.arange(0, 200, .5), np.arange(0, 80, .5))
+    n = np.tile([0., 0., 1.], (x.size, 1))
+    c = cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)[:, 1].reshape(x.shape)
+    dark = c < .10
+    assert .05 < dark.mean() < .5
+    assert np.abs(np.diff(c, axis=1)).mean() > 4 * np.abs(np.diff(c, axis=0)).mean()
+    # ground that one can walk on has none
+    n[:] = 0, 1, 0
+    assert np.ptp(cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)) < 1e-6

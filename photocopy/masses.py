@@ -155,15 +155,30 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             h = (q["num_floors"] * 3.4 if q.get("num_floors") else None)
         if h is None:
             h = total if poly.area > 0.3 * j.poly.area else min(total * 1.35, total + side * 2)
+            told = [(t["height"], b.area, b.intersection(poly).area) for t, b in parts if t is not q and t.get("height") and b.distance(poly) < 1] if side > 12 else []
+            if len(told) > 2:  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window)
+                on = [g for g, _, both in told if both > .3 * poly.area]
+                rows = sorted((g, a) for g, a, _ in told)
+                half = sum(a for _, a in rows) / 2
+                h = .8 * min(on) if on else next(g for i, (g, _) in enumerate(rows) if sum(a for _, a in rows[:i + 1]) >= half)
         if h - lo < 0.6 and poly.area < 12:
             continue  # a column's plinth; the column brings its own
         if poly.area < 0.5 and h > 8:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
-        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
+        c = poly.centroid
+        under = max((t["height"] for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and b.area > 8 * poly.area and b.distance(c) < 1), default=None) if poly.area < 16 and lo < 1 else None
+        if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
+            out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
+            continue
+        if under is not None:  # a dormer or a turret likewise begins at the roof: as a column in the wall only its capital looked out, like a row of bowls
+            lo = max(under - 6, 0)
+        elif poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
             out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
             continue
         shape, rise = q.get("roof_shape"), q.get("roof_height")
+        if shape == "onion" and j.tags.get("cc") in ("FR", "ES"):  # a word for the pointed hat of a castle's tower there: nobody builds onions (nor in Burgos)
+            shape = "cone"
         r = math.sqrt(poly.area / math.pi)
         ang, L, W = roofs.principal(poly)
         if rise is None:
@@ -177,8 +192,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             ang = math.radians(q["roof_direction"])  # it falls that way, so the ridge runs across
         elif q.get("roof_orientation") == "across":
             ang += math.pi / 2
-        if shape in ("dome", "onion", "cone", "round") and compact(poly) > 0.7 and shape != "round":
-            m = Mass(poly, foot, eave, [(0, 0, eave)], role="drum", cap=shape, rise=rise, **k)
+        if shape in ("dome", "onion", "cone") and compact(poly) > 0.7 and under is None:
+            m = Mass(poly, foot, eave, [(0, 0, eave)], role="tower" if lo < 1 and side < 15 and h - lo > 2.2 * side else "drum", cap=shape, rise=rise, **k)  # (what stands on the ground and is slim is a tower, and no drum under a dome)
         elif shape in ("pyramidal", "cone", "dome") and compact(poly) > 0.5:
             m = hip(poly, foot, eave, 0, rise, apex=True, **k)
             m.rise = rise
@@ -203,6 +218,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             if lo - max(below) < 10:
                 m.role, m.foot = "lantern", ground + max(below)
                 lit.append(m)
+        if q.get("stage"):
+            m.role = "tower"
         # what part it plays: slim and higher than what is round it, a tower; round on top of others, a drum
         if m.role == "body":
             slim = (h - lo) / max(side, 0.5)

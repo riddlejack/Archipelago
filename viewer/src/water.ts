@@ -701,7 +701,7 @@ out.assign(vec3(e.at, 1));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
+          for (const [size, turn, a] of [[6.1, 0.4, 1.05], [2.3, 2.2, 0.85], [0.83, 4.1, 0.5]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
         }
         slope.addAssign(rings);
         rough.addAssign(ringed);
@@ -740,12 +740,12 @@ out.assign(vec3(e.at, 1));
           if (this.feet.some((f) => f.great)) If(rapid.greaterThan(0.04).and(V.y.lessThan(0.09)), () => {
             const at = this.feet.find((f) => f.great)!.way, flat = dist.mul(length(V.xz)), side = dot(P.xz, vec2(-at[1], at[0])).toVar(), up = log2(flat.max(1)).mul(0.693).mul(dist.mul(V.y).div(1.5).clamp(4, 14)).toVar();
             const look = (size: number, k: number, o: number) => texture(noiseTexture(), vec2(side.div(size).add(o), up.mul(k).add(this.clock.mul(0.006)))).r.sub(0.5);
-            const crest = smoothstep(0.02, 0.2, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
+            const crest = smoothstep(-0.05, 0.08, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
             white.assign(mix(white, crest.mul(0.95), smoothstep(0.09, 0.04, V.y).mul(smoothstep(0.04, 0.22, rapid)).mul(0.92)));
           });
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(max(pound, webs).greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
-            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
+            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.5).add(at(1.9).mul(0.54)); };
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
@@ -903,24 +903,27 @@ out.assign(vec3(e.at, 1));
       If(F.greaterThan(0.028).and(about.greaterThan(0.002)).and(white.lessThan(0.95)), () => {
         // A smooth face mirrors one thing. A rough one has slopes too small to see that tip the mirror toward the eye and away, so a pixel holds all
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
-        const loose = sigma.greaterThan(0.02), rays = select(loose, int(3), int(1)).toVar(), steps = select(loose, int(14), int(26)).toVar();
+        const loose = sigma.greaterThan(0.005), rays = select(loose, int(3), int(1)).toVar(), steps = select(sigma.greaterThan(0.02), int(14), select(loose, int(18), int(26))).toVar();
         const j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar(), got = vec4(0).toVar(), from = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar();
         // (each pixel's own throw, and the next each frame: dither that repeats lies as a woven grid on far water)
-        const seed = dot(screenCoordinate.xy.floor(), vec2(12.9898, 78.233)).mod(6.2831853).toVar(), dice = fract(vec2(sin(seed), sin(seed.add(2.1))).mul(43758.5453).add(this.phase.mul(vec2(1, 0.755)))).toVar();
+        const seed = dot(screenCoordinate.xy.floor(), vec2(12.9898, 78.233)).mod(6.2831853).toVar(), dice = fract(vec2(sin(seed), sin(seed.add(2.1))).mul(43758.5453).add(this.phase.mul(vec2(1, 2)))).toVar();
         const Nv = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), up = dot(V, Nv).max(0.004).toVar(), t1 = normalize(V.sub(Nv.mul(dot(V, Nv)))).toVar(), t2 = cross(Nv, t1).toVar();
         const vh = normalize(vec2(sqrt(oneMinus(up.mul(up))).mul(sigma), up)).toVar(); // the eye's own direction, along the water and up, with the slopes stretched to one
+        const share = select(loose, vec2(V.y.mul(1.5).add(0.1).min(1), 1), vec2(0)).mul(sigma).toVar(); // a ray's share of what is mirrored, across and up and down
         const where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(j.mul(1.9).add(0.5))).toVar(); // a river leaves the mirror's level little by little, and no line lies across it there
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
-          const q = fract(dice.x.add(float(k).mul(0.618))).toVar(), u = float(k).add(dice.y).div(float(rays)).mul(Math.PI * 2).toVar(), r = sqrt(q.mul(0.96)).toVar();
+          // The disc of slopes is cut in as many slices as there are rays, each as large as the next, one above the other: what a face tips the mirror to is
+          // mostly higher or lower, a lit wall or the sky over it, and rays thrown by luck gave a streak made of dots.
+          const q = float(k).add(dice.x).div(float(rays)).toVar(), off = pow(oneMinus(abs(q.mul(2).sub(1))).max(1e-5), 2 / 3).toVar(), slice = oneMinus(off.mul(off.mul(off.mul(0.0553).add(0.0541)).add(0.89))).max(0).mul(select(q.greaterThan(0.5), 1, -1)).toVar();
           // Of all the small faces only those turned to the eye are seen, and the flatter one looks the more they lean to it: far off, water does not
           // show the bank and the trees that stand low over it but the sky well above them. (Heitz's way to draw among the faces that show.)
-          const a1 = r.mul(cos(u)).toVar(), half = vh.y.add(1).mul(0.5), a2 = mix(sqrt(oneMinus(a1.mul(a1))), r.mul(sin(u)), half).toVar(), a3 = sqrt(max(oneMinus(a1.mul(a1)).sub(a2.mul(a2)), 0)).toVar();
+          const a1 = sqrt(oneMinus(slice.mul(slice)).max(0)).mul(fract(dice.y.add(float(k).mul(0.618))).mul(2).sub(1)).mul(0.98).toVar(), half = vh.y.add(1).mul(0.5), a2 = mix(sqrt(oneMinus(a1.mul(a1))), slice.mul(0.98), half).toVar(), a3 = sqrt(max(oneMinus(a1.mul(a1)).sub(a2.mul(a2)), 0)).toVar();
           const lx = a3.mul(vh.x).sub(a2.mul(vh.y)).mul(sigma), lz = a3.mul(vh.y).add(a2.mul(vh.x)).max(0.02);
           const Rk = reflect(V.negate(), normalize(t1.mul(lx).add(t2.mul(a1.mul(sigma))).add(Nv.mul(lz)))).toVar();
           Rk.y.assign(sqrt(Rk.y.mul(Rk.y).add(ease.mul(ease))));
           Rk.assign(normalize(Rk));
           const g = vec4(0).toVar();
-          If(level, () => { g.assign(this.glass.find(P, Rk, where)); });
+          If(level, () => { g.assign(this.glass.find(P, Rk, where, share)); });
           If(g.w.greaterThan(2.5), () => { got.addAssign(vec4(g.rgb, 1)); }).ElseIf(g.w.lessThan(1), () => {
             // beside the mirror's picture, or on water at some other level: march along what is on screen
             const h = this.march(from, cameraViewMatrix.mul(vec4(Rk, 0)).xyz, steps, q).toVar();

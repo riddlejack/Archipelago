@@ -64,7 +64,7 @@ UK = Habit(((SLABS, 3), (TAR, 1)), ((.245, .228, .198), (.195, .192, .184), (.21
 SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45, ramps=.7, mat=WHITE_MAT)
 CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25, mat=WHITE_MAT)
 EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1, ramps=.7, mat=GREY_MAT)
-SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.29, .265, .215)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
+SOUTH_ASIA = Habit(((BLOCKS, 3), (SMALL, 2)), ((.30, .28, .25), RED, (.29, .265, .215)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
 GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16, ramps=.7, mat=YELLOW_MAT)
 AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16, ramps=.25)
 SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15, ramps=.5, mat=YELLOW_MAT)
@@ -74,13 +74,16 @@ CHINA = Habit(((BLOCKS, 2), (SMALL, 2)), ((.32, .31, .29), (.31, .22, .18)), (.4
 HABITS: dict[str, Habit] = {
     **dict.fromkeys("US CA PR".split(), US), **dict.fromkeys("GB IE IM JE GG".split(), UK), **dict.fromkeys("AU NZ".split(), replace(US, middle=WHITE, double=False, zebra=.6, tint=(PALE,))),
     **dict.fromkeys("IT VA SM".split(), replace(SOUTH, sett=(.108, .105, .102))), **dict.fromkeys("MT GR CY HR AL ME FR MC GE AM AZ TR".split(), SOUTH), "FR": replace(SOUTH, walk=((TAR, 3), (STONE, 1)), kerb=(.31, .30, .28)), "MC": replace(SOUTH, walk=((TAR, 1),)), "ES": replace(SOUTH, walk=((SMALL, 4), (STONE, 1)), tint=((.33, .32, .30), WARM), wide=1.0), "AD": SOUTH,
-    "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8), "BR": replace(LATIN, walk=((SETTS, 1), (CONCRETE, 2)), tint=((.40, .39, .37), (.31, .30, .28))),
-    **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST), **dict.fromkeys("SE NO FI IS".split(), replace(EAST, walk=((SMALL, 4), (TAR, 2), (BLOCKS, 1)))),
+    "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8), "BR": replace(LATIN, walk=((SETTS, 4), (SMALL, 2), (CONCRETE, 1)), tint=((.36, .35, .33), (.28, .27, .25), (.25, .235, .215))),
+    **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), "PL": replace(CENTRE, walk=((SLABS, 2), (SMALL, 2), (SETTS, 1))), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST), **dict.fromkeys("SE NO FI IS".split(), replace(EAST, walk=((SMALL, 4), (TAR, 2), (BLOCKS, 1)))),
     "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS),
     **dict.fromkeys("IN PK BD LK NP BT MV AF".split(), SOUTH_ASIA), "MV": replace(SOUTH_ASIA, walk=((BLOCKS, 1),), tint=((.34, .33, .31), (.33, .22, .17)), painted=.5, wide=.6, foot=((BLOCKS, 1),), shared=1.0),
     **dict.fromkeys("SA AE QA KW BH OM YE IQ IR JO SY LB EG LY TN DZ MA PS IL".split(), GULF), "IL": replace(GULF, painted=.3, kerb2=(.10, .20, .45)),
-    **dict.fromkeys("TH VN LA KH MM MY SG ID PH BN TL TW".split(), SE_ASIA), "TH": replace(SE_ASIA, kerb2=(.45, .05, .04), painted=.45), "SG": replace(SE_ASIA, painted=0, walk=((CONCRETE, 1),)), "TW": replace(SE_ASIA, painted=.2, kerb2=(.45, .05, .04), middle=YELLOW, corners=True),
-    **dict.fromkeys("MX GT BZ HN SV NI CR PA CU DO HT JM CO VE EC PE BO CL AR UY PY GY SR TT BB BS LC GD VC DM AG KN AW CW".split(), LATIN), **dict.fromkeys("JP KR".split(), JAPAN), "KR": replace(JAPAN, middle=YELLOW, walk=((BLOCKS, 9), (TAR, 1))),
+    **dict.fromkeys("TH VN LA KH MM MY SG ID PH BN TL TW".split(), SE_ASIA), "TH": replace(SE_ASIA, kerb2=(.45, .05, .04), painted=.45), "SG": replace(SE_ASIA, painted=0, walk=((CONCRETE, 1),)), "ID": replace(SE_ASIA, walk=((BLOCKS, 4), (SMALL, 1))), "VN": replace(SE_ASIA, walk=((SMALL, 4), (BLOCKS, 1)), tint=((.27, .25, .23), (.25, .15, .12), (.25, .24, .20))), "PH": replace(SE_ASIA, walk=((CONCRETE, 2), (BLOCKS, 1)), tint=((.25, .24, .225), (.22, .21, .195))), "MY": replace(SE_ASIA, walk=((BLOCKS, 2), (SMALL, 2))), "TW": replace(SE_ASIA, painted=.2, kerb2=(.45, .05, .04), middle=YELLOW, corners=True),
+    **dict.fromkeys("MX GT BZ HN SV NI CR PA CU DO HT JM CO VE EC PE BO CL AR UY PY GY SR TT BB BS LC GD VC DM AG KN AW CW".split(), LATIN),
+    # (grooved cement tiles of twenty centimetres along the River Plate, squares of forty in Chile, bricks and squares in the Andes: the poured bays are Mexico's and the Caribbean's)
+    **dict.fromkeys("AR UY PY".split(), replace(LATIN, walk=((SMALL, 5), (CONCRETE, 1)), tint=((.285, .27, .235), (.25, .235, .21), (.27, .22, .185)), kerb=(.30, .29, .27))), "CL": replace(LATIN, walk=((SMALL, 4), (CONCRETE, 1)), tint=((.30, .29, .27), (.29, .25, .215))),
+    "CO": replace(LATIN, walk=((BLOCKS, 3), (SMALL, 2)), tint=((.235, .13, .095), (.27, .255, .235))), "EC": replace(LATIN, walk=((SMALL, 3), (BLOCKS, 2), (CONCRETE, 1))), **dict.fromkeys("JP KR".split(), JAPAN), "KR": replace(JAPAN, middle=YELLOW, walk=((BLOCKS, 9), (TAR, 1))),
     **dict.fromkeys("CN HK MO".split(), CHINA), "HK": replace(UK, walk=((SMALL, 1),), tint=((.32, .28, .26), GREY), edge=.7), "KP": CHINA,
     **dict.fromkeys("ZA NA BW".split(), replace(AFRICA, painted=.1)),
 }
@@ -99,10 +102,17 @@ PART = {"US-NY": replace(US, tint=((.262, .256, .245), (.214, .211, .207), (.286
 
 # the middles of towns that keep to a stone of their own: latitude, longitude, kilometres round it
 YORK = replace(UK, walk=((STONE, 6), (SLABS, 1)), tint=((.222, .207, .177), (.186, .176, .156), (.24, .224, .193)), kerb=(.27, .265, .26), foot=((STONE, 4), (SETTS, 1)))
+OLD_AMERICA = replace(US, walk=((BLOCKS, 3), (CONCRETE, 1)), tint=((.155, .094, .077), (.14, .092, .08), (.17, .107, .086)), kerb=(.236, .233, .227))  # brick laid flat, and worn
+BLUESTONE = replace(PART["US-NY"], walk=((STONE, 1), (CONCRETE, 1)), tint=((.172, .18, .186), (.20, .202, .203), (.238, .234, .226)))
 MIDDLE = (
     (51.5115, -.1330, 2.6, YORK), (51.5140, -.0880, 1.5, YORK), (51.4960, -.1650, 2.2, YORK),  # London: sawn York stone in three widths, laid in courses across the pavement, the kerb of granite
     (51.3830, -2.3610, 1.0, replace(YORK, tint=((.215, .195, .165), (.185, .172, .152), (.235, .212, .176)))),  # Bath: Pennant stone
     (55.9530, -3.1960, 1.6, replace(YORK, tint=((.215, .208, .19), (.18, .176, .165), (.24, .225, .195)))),  # Edinburgh: Caithness flags and Hailes stone
+    # brick underfoot: Philadelphia, Boston, Cambridge, Georgetown, Capitol Hill, Alexandria, Charleston, Fells Point, Portland's Old Port, Annapolis, Savannah, Santa Fe
+    *((la, lo, km, OLD_AMERICA) for la, lo, km in ((39.944, -75.153, 1.7), (42.3555, -71.07, 1.1), (42.3735, -71.1175, .7), (38.9075, -77.064, 1.0), (38.886, -76.996, 1.3), (38.8048, -77.043, .9), (32.7785, -79.932, 1.1), (39.283, -76.594, .7), (43.657, -70.254, .6), (38.978, -76.491, .6), (32.076, -81.092, 1.0), (35.687, -105.938, .6))),
+    (40.696, -73.995, .7, BLUESTONE), (40.677, -73.985, 1.8, BLUESTONE),  # Brooklyn Heights, Cobble Hill to Park Slope: flags of bluestone among the concrete
+    (50.0614, 19.938, 1.0, replace(CENTRE, walk=((STONE, 3), (SETTS, 1)), tint=((.25, .247, .24), (.225, .222, .215)))),  # Kraków
+    (-22.975, -43.195, 8, replace(HABITS["BR"], walk=((SETTS, 6), (CONCRETE, 1)))),  # Rio by the sea
     (51.7530, -1.2550, 1.2, YORK), (52.2050, .1180, 1.0, YORK), (53.9590, -1.0810, 1.0, YORK), (53.3440, -6.2620, 1.2, YORK),  # Oxford, Cambridge, York, Dublin
 )
 
@@ -124,7 +134,7 @@ def habit(w) -> Habit:
 
 # what each is made of out of the library (library/make/paving.py), and where that is something of the country's own
 SKIN = {CONCRETE: "pave-concrete", SLABS: "pave-slabs", SMALL: "pave-small", SETTS: "pave-setts", TAR: "pave-asphalt-fine", BLOCKS: "pave-brick", STONE: "pave-flagstone", HERRING: "pave-klinker"}
-OWN = {**{c: {SETTS: "pave-calcada"} for c in ("PT", "BR", "MO")}, **{c: {SETTS: "pave-setts-fan"} for c in ("DE", "AT", "CZ", "CH", "IT", "VA")}, "ES": {SMALL: "pave-panot"}, "NL": {BLOCKS: "pave-klinker"}, **{c: {BLOCKS: "pave-brick", HERRING: "pave-brick-herringbone"} for c in ("US", "CA", "GB", "IE", "BE", "DE", "DK", "FR", "AU", "NZ")}}
+OWN = {**{c: {SETTS: "pave-calcada"} for c in ("PT", "BR", "MO")}, **{c: {SETTS: "pave-setts-fan"} for c in ("DE", "AT", "CZ", "CH", "IT", "VA")}, **dict.fromkeys(("ES", "AR", "UY", "PY"), {SMALL: "pave-panot"}), "CO": {BLOCKS: "pave-brick"}, "NL": {BLOCKS: "pave-klinker"}, **{c: {BLOCKS: "pave-brick", HERRING: "pave-brick-herringbone"} for c in ("US", "CA", "GB", "IE", "BE", "DE", "DK", "FR", "AU", "NZ")}}
 
 
 MAPPED = {**LAID, "brick": BLOCKS, "herringbone": HERRING, **dict.fromkeys(("marble", "granite", "tiles"), STONE), **dict.fromkeys(("concrete", "concrete:plates"), CONCRETE), "pebblestone": SETTS, "cobblestone:flattened": SETTS}
@@ -400,8 +410,10 @@ def _eased(area):
             at = np.stack([np.where(some[:, None], c - by * np.minimum(.27, .8 / a)[:, None], c), c + to * np.minimum(.27, .8 / b)[:, None]], 1)
             c = at.reshape(-1, 2)[np.stack([np.ones(len(c), bool), some], 1).ravel()]
         return c
-    out = shapely.multipolygons([shapely.Polygon(ring(q.exterior), [ring(h) for h in q.interiors]) for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and not q.is_empty])
-    return shapely.make_valid(out.simplify(.002)) if len(out.geoms) else area
+    parts = [shapely.Polygon(ring(q.exterior), [ring(h) for h in q.interiors]) for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and not q.is_empty]
+    if not parts:  # (a gorge, a wild shore: no road at all, and shapely makes nothing of nothing)
+        return area
+    return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
 def _bent(ring) -> np.ndarray:

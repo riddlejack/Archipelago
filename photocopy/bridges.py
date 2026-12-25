@@ -1205,6 +1205,23 @@ TIDES = {"GB": 5.0, "IE": 3.6, "FR": 5.0, "BE": 4.2, "NL": 2.6, "DE": 3.0, "PT":
 STILL = {"IT", "GR", "HR", "ME", "AL", "TR", "BG", "RO", "MT", "CY", "IL", "LB", "TN", "SE", "FI", "EE", "LV", "LT", "PL", "GE", "HU", "CZ", "AT", "CH"}
 
 
+def buried(w) -> list:
+    """Takes away the small footbridges that nobody could walk any more. A mapped one lands on a walk by the water, and the quay or the terrace told or
+    laid there after it is higher: the bridge lies in the ground, or climbs through the wall as one slanted edge. (A gangway down to a float is as steep, and has water under it.)
+    Those that went."""
+    B = w.data.get("bridges") or []
+
+    def lost(b) -> bool:
+        if b.road is not None or b.rail or b.name or b.length > 60 or b.more or any(q[2] == "steps" for q in b.lines):
+            return False
+        return (np.ptp(b.y) > .3 * b.length and b.tags.get("wet", 1) < .1) or np.mean(w.height(b.c[:, 0], b.c[:, 1]) > b.y + .3) > .5
+
+    gone = [b for b in B if lost(b)]
+    if gone:
+        w.data["bridges"] = [b for b in B if not any(b is q for q in gone)]
+    return gone
+
+
 def tide(w) -> float:
     """How far the water at the foot of a pier goes up and down, metres: spring tides near the sea, else what a river's level leaves on its walls."""
     cc = (w.place.get("cc") or "").upper()

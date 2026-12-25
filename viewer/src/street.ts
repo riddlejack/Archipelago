@@ -17,7 +17,7 @@ import { Riders, type Placed } from './riders';
 import { fullness, parked, parking, type Pick } from './parking';
 import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
-import { PLAIN, TWO, drawn, kindOf } from './vehicles';
+import { PLAIN, TWO, drawn, kindOf, sized } from './vehicles';
 import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
@@ -63,6 +63,7 @@ const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
+  sized(doc.place.cc ?? '');
   const can = (k: string): boolean => FOUR.has(k) || TWO.has(k), town = drawn(doc.traffic?.bodies ?? PLAIN.bodies, can), open = drawn(doc.traffic?.bodies_open ?? PLAIN.bodies_open, can);
   return (seed, fit, out) => { const kind = kindOf(out ? open : town, seed, fit) ?? 'sedan'; return { kind, colour: colourOf(doc, kind as CarKind, seed) }; };
 }
@@ -283,7 +284,7 @@ export class Street {
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();
-    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z) && plan.top(x, z) - terrain.height(x, z) > 6.4, (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
@@ -415,6 +416,7 @@ export class Street {
     if (camera) this.glance(camera);
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
+    if (up < 60) this.traffic.anchor = { x, z };
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
     // (and while one still looks down from the air the first view is kept clear, or whoever has walked into it by then stands before one's face on landing)
     this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;

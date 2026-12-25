@@ -29,7 +29,7 @@ from .surface import FIELD, FOREST, GRASS, GRAVEL, ROCK, SAND, SCRUB, SOIL
 GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, "V": GRAVEL, "C": FIELD, "M": 16}  # 16: plants.MOWN
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
-            rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
+            rosette=.8, swords=.8, flax=.7, treefern=.9, rush=.4, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
 FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 
@@ -161,7 +161,7 @@ def _plants(text: str) -> tuple[Plant, ...]:
         known = {}
         for word in more.split():
             k, _, v = word.partition("=")
-            if k in ("m", "e", "t", "lat", "lon", "wet"):
+            if k in ("m", "e", "t", "lat", "lon", "wet", "salt"):
                 known[k] = _span(v)
             elif k == "bloom":
                 c, _, m = v.partition("@")
@@ -380,7 +380,7 @@ def likely(p: Place, elev: float, season: int, there: dict, water: dict | None =
             continue
         if "lon" in k and k["lon"][0] > k["lon"][1] and not within(p.lon, k["lon"]):
             continue
-        if ("wet" in k and not water.get("fresh")) or (k.get("fed") and not water.get("runs")) or (k.get("sea") and (not water.get("sea") or elev > 200)) or (k.get("tide") and not water.get("tide")):
+        if ("wet" in k and not water.get("fresh")) or (k.get("fed") and not water.get("runs")) or ((k.get("sea") or "salt" in k) and (not water.get("sea") or elev > 200)) or (k.get("tide") and not water.get("tide")):
             continue
         fit = (_fit(elev, k["e"], 150) if "e" in k else 1) * (_fit(elev - line, k["t"], 150) if "t" in k else 1)
         most = max(q.per.values())
@@ -425,10 +425,10 @@ def choose(p: Place, elev: float, season: int, there: dict, water: dict | None =
     somebody met rises, its cousins a little; and where there are many records, a species nobody met falls."""
     pool = likely(p, elev, season, there, water, seen)
     brush = [t for t in pool if not t[2].flowers]
-    dry, wet = [t for t in brush if not t[2].known.get("fed") and "wet" not in t[2].known], [t for t in brush if "wet" in t[2].known]
+    dry, wet = [t for t in brush if not {"fed", "wet", "salt"} & set(t[2].known)], [t for t in brush if "wet" in t[2].known]
     wet = [q for w, _, q in wet[:1] if w > .35]
     got = _pick(dry, bushes - len(wet), there, 3) + wet
-    return got + [q for _, _, q in brush if q.known.get("fed")][:1], _pick([t for t in pool if t[2].flowers], flowers, there, 2)
+    return got + [q for _, _, q in brush if q.known.get("fed")][:1] + [q for _, _, q in brush if "salt" in q.known][:1], _pick([t for t in pool if t[2].flowers], flowers, there, 2)
 
 
 def footprint(q: Plant) -> float:
@@ -443,7 +443,7 @@ def densities(got: list[Plant], z: dict) -> dict[Plant, dict[int, float]]:
     total = sum(z.values())
     for c in GROUND.values():
         want = sum(w * floras()[f].cover.get(c, 1) for f, w in z.items()) / total if total else 0
-        here = [q for q in got if c in q.per and not {"fed", "wet", "tide"} & set(q.known)]
+        here = [q for q in got if c in q.per and not {"fed", "wet", "tide", "salt"} & set(q.known)]
         full = sum(out[q][c] * footprint(q) for q in here) * .7  # the viewer sows them in drifts, so that about so many come up
         if not full:
             continue

@@ -304,3 +304,23 @@ def test_the_street_comes_to_the_deck_without_a_step():
     x = np.array([-30.5, -33, -60])
     y = w.height(x, np.zeros(3))
     assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
+
+
+def test_no_wires_hang_in_the_middle_of_a_european_town():
+    houses = [shapely.box(x, z, x + 14, z + 12) for x in range(-90, 80, 15) for z in (-20, 8)]
+    for cc, some, buried in (("PL", houses, True), ("PL", houses[:2], False), ("US", houses, False)):
+        w = valley([road([(-100, 0), (100, 0)])])
+        w.place = {"cc": cc}
+        w.data["near"]["building"] = [Feature(g, {}) for g in some]
+        assert all(("u" in s) == buried for s in bundle._streets(w)), (cc, len(some))
+
+
+def test_a_footbridge_that_a_new_quay_buried_is_taken_away():
+    def one(y, wet=0.):
+        s = np.linspace(0, 9.4, 6)
+        return SimpleNamespace(c=np.column_stack([s, s * 0]), y=np.asarray(y, float) * np.ones(6), length=9.4, road=None, rail=False, name=None, more={}, lines=[(0, 2, "footway", 0, 9)], tags={"wet": wet})
+
+    through, gangway, sunk, good = one(np.linspace(-3.8, .1, 6)), one(np.linspace(-3.8, .1, 6), .8), one(-1.5), one(.5)
+    w = SimpleNamespace(data={"bridges": [through, gangway, sunk, good]}, height=lambda x, z: np.full(len(x), -.5))
+    gangway.y += 5
+    assert bridges.buried(w) == [through, sunk] and w.data["bridges"] == [gangway, good]
