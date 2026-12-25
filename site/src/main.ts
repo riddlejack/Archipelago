@@ -50,8 +50,8 @@ const finder = new Finder({
   pick: (p, when) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where, undefined, when),
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
-  is: (p) => p.kind !== 'point' && !!places.world(p),
-  done: (text) => {
+  tag: (p) => (p.kind !== 'point' && places.world(p) ? places.done(p) ? 'Finished' : 'Not finished yet' : ''),
+  built: (text) => {
     const t = norm(text);
     return t.length < 2 ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
@@ -73,11 +73,11 @@ const others = el('span', { class: 'others', hidden: true }, ' ', word('Cities o
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to make a rough copy of it.`),
-    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, and you can walk around in it.'),
+    el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, to walk around in. It stays with you unless you choose to send it in.'),
     finished,
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say daily' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
-    el('p', { class: 'say' }, 'Anyone can make a copy better, for everyone. ', el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'), others)),
+    el('p', { class: 'say' }, 'Anyone can make a copy better, for everyone. ', el('button', { type: 'button', class: 'word how', onclick: () => about(null) }, 'How it works'), others)),
   pick, tabs);
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), kind = el('p', { class: 'kind' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
@@ -120,14 +120,14 @@ void makers.ready.then(() => { others.hidden = !makers.all.length; dispatchEvent
 void places.ready.then(() => {
   tabs.hang(hanging(places));
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
-  for (const w of places.worlds) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
+  for (const w of places.finished) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
   setTimeout(() => earth.scan(), 900);
-  const n = places.worlds.length;
+  const n = places.finished.length;
   if (n) {
     made.hidden = finished.hidden = false;
     made.textContent = n > 1 ? `${n} places are finished` : 'One place is finished';
-    finished.append(made, n > 1 ? ': the strips below, and the spots of color on the globe.' : ': the strip below, and the spot of color on the globe.');
+    finished.append(made, n > 1 ? ', the spots of color on the globe. Some hang below.' : ', the spot of color on the globe.');
     dispatchEvent(new Event('resize'));
   }
 });
@@ -139,7 +139,7 @@ async function roll(): Promise<void> {
   const towns = (await finder.search.famous().catch(() => [])).filter((p) => /city|town|capital|village/.test(p.kind)), groups: { name: string; at: { lat: number; lon: number }; town: boolean; all: Improved[] }[] = [];
   const link = (p: { name: string; at: [number, number] }) => el('a', { class: 'word', href: `?at=${at5(p.at[0])},${at5(p.at[1])}&name=${encodeURIComponent(plain(p.name))}`, onclick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); dialog.close(); go({ name: plain(p.name), lat: p.at[0], lon: p.at[1] }); } }, plain(p.name));
   const run = (l: { name: string; at: [number, number] }[]) => l.flatMap((p, i) => [...(i ? [', '] : []), link(p)]);
-  const begun = places.improved.filter((p) => !places.world({ lat: p.at[0], lon: p.at[1] }));
+  const begun = places.improved.filter((p) => !places.done({ lat: p.at[0], lon: p.at[1] }));
   for (const p of [...begun].sort((x, y) => y.touches - x.touches)) {
     const at = { lat: p.at[0], lon: p.at[1] }, near = towns.map((t) => ({ t, d: metres(t, at) })).filter((q) => q.d < 25e3).sort((x, y) => x.d - y.d)[0]?.t;
     const g = groups.find((q) => (near ? q.town && q.name === near.name : !q.town) && metres(q.at, at) < 25e3);
@@ -151,8 +151,8 @@ async function roll(): Promise<void> {
   groups.sort((x, y) => y.all.length - x.all.length || y.all[0].touches - x.all[0].touches);
   if (alone.length) groups.push({ name: 'Elsewhere', at: alone[0].at, town: true, all: alone.flatMap((g) => g.all) });
   const dialog = el('dialog', { class: 'about roll', 'aria-label': 'Finished places' }, el('button', { type: 'button', class: 'shut', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('shut')), el('h2', {}, 'Finished'),
-    el('p', {}, ...run([...places.worlds].sort((a, b) => a.name.localeCompare(b.name))), '.'),
-    ...(begun.length ? [el('h2', {}, 'Begun'), el('p', {}, `People have started on ${begun.length === 1 ? 'one more place' : `${begun.length} more`}. ${begun.length === 1 ? 'It still opens' : 'These still open'} as a rough copy.`)] : []),
+    el('p', {}, ...run(places.finished.sort((a, b) => a.name.localeCompare(b.name))), '.'),
+    ...(begun.length ? [el('h2', {}, 'Begun'), el('p', {}, `People have started on ${begun.length === 1 ? 'one more place' : `${begun.length} more`}. Most of these still open as a rough copy.`)] : []),
     el('dl', {}, ...groups.flatMap((g) => [el('dt', {}, g.town ? g.name : `Around ${g.name}`), el('dd', {}, ...run(g.all))])));
   dialog.addEventListener('close', () => { dialog.remove(); made.focus(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
@@ -287,7 +287,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.world = places.world(spot);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
-    kind.textContent = me.world ? 'Finished' : 'A rough copy, made on the spot';
+    kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
     if (!me.world) stage.early();
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
@@ -504,7 +504,7 @@ function title(): void {
   document.title = `${name.textContent} · Photocopy`;
   // a draft that has corrections near it has them laid on only once it is rebuilt: who made them is said of finished worlds
   const day = app && stage.shown ? weather(app, stage.shown.contentDocument) : '';
-  status.replaceChildren(...(n.world ? [el('b', {}, 'Finished'), by.length ? `, made by ${by.join(', ')}` : ''] : day ? [el('b', {}, 'Rough copy')] : [el('b', {}, 'Rough copy'), el('span', { class: 'wide' }, ', made just now in your browser')]), day);
+  status.replaceChildren(...(n.world ? [el('b', {}, n.world.begun ? 'Not finished yet' : 'Finished'), by.length ? `, made by ${by.join(', ')}` : ''] : day ? [el('b', {}, 'Rough copy')] : [el('b', {}, 'Rough copy'), el('span', { class: 'wide' }, ', made just now in your browser')]), day);
   if (n.world && n.work) {
     const id = n.work.id;
     void pairs(id, n.world.pairs ?? 0).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });

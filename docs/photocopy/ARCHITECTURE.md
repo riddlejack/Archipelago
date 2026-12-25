@@ -148,6 +148,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `flats.py` | the open stones beside a river as an old photo has them, pale or grown over, burnt into the near ground |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
 | `overlook.py` | where a mountain is seen from, for whoever gives its own top as the place, and the shore from which a great bridge is, for whoever gives its middle |
+| `oldman.py` | where a pillar of rock that stands free (the Old Man of Storr) is seen whole from; `summits.py` holds the list of them |
 | `shifted.py` | pins copied from a map of China, which lie 500 m off by law, put back to where they belong |
 | `daylight.py` | the hour of the day when the sun stands on what the first view shows, where nobody asked for an hour |
 | `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in; on a great bridge, looking along it |
