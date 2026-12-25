@@ -32,6 +32,8 @@ export class PaperModel {
   private heavy = 0;
   private held = false;
   private still = false;
+  /** how many times faster than by itself it folds up */
+  private quick = 1;
   private ended = false;
   private readonly pace: Pace = { frames: 0, longest: 0, late: 0 };
 
@@ -123,7 +125,7 @@ export class PaperModel {
     if (gap > 34 && gap < 400) this.late++;
     if (this.late > 5 && this.sheet.share > 0.3) { this.late = 0; this.sheet.share *= 0.6; this.fit(); }
     if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
-    if (performance.now() - this.begun > 300) { const quick = this.still ? 3 : 1; this.up = Math.min(1, this.up + (dt * quick) / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + (dt * quick) / 3.2); }
+    if (performance.now() - this.begun > 300) { const { quick } = this; this.up = Math.min(1, this.up + (dt * quick) / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + (dt * quick) / 3.2); }
     if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.fit(); } // (the shadows stay from now on, so there is more to spare)
     // Once it stands it turns by itself, but only where that costs the copy nothing: in a worker it went on evenly for two thousand pictures on GitHub's Mac, with three cores and a
     // weak card, and the copy took 102 s instead of 59 (2026-12-25)
@@ -144,6 +146,7 @@ export class PaperModel {
     if (!this.begun) return this.say({ pose: null });
     const { up } = this;
     this.still = true;
+    this.quick = Math.max(3, Math.max((1 - up) * 2.6, (1 - this.sheet.grow) * 3.2) / 0.7); // (nobody waits for paper)
     this.up = 1;
     const c = this.camera;
     this.up = up;
