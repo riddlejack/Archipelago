@@ -5,7 +5,7 @@ import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
 import { known, said as written } from './day';
-import { calm, el, icon, wait } from './dom';
+import { calm, el, icon } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
 import { draft, forget, from, ready, Rest, type Step } from './draft';
 import { Earth } from './earth';
@@ -372,7 +372,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
-    }, 150);
+    }, 500); // (each change of the page waits for a card that is busy with the place)
     const a = await next.app;
     clearInterval(watch);
     if (gone()) return;
@@ -396,7 +396,6 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await a.whole();
     along_(1);
     await fall;
-    await wait(calm ? 0 : 260);
     if (gone()) return;
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
@@ -500,7 +499,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 2300, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
