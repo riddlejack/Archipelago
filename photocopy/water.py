@@ -1506,7 +1506,7 @@ def _kept_green(w, g, both: np.ndarray, r: int) -> np.ndarray:
     """The ground beside a small river that runs through a village: a green mown down to the water, with no bar of stones on it. A satellite's pixel is as
     broad as such a river and can't tell (Bourton-on-the-Water had a beach of white boulders for its village green)."""
     from . import embank
-    roofs = surface.rasterize([(f.geom, 1) for f in w.data["near" if r == 0 else "mid"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+    roofs = surface.rasterize([(f.geom, 1) for f in (w.data.get("near" if r == 0 else "mid") or {}).get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
     if not roofs.any() or not both.any():
         return np.zeros_like(both)
     half = ndimage.distance_transform_edt(both) * g.cell
