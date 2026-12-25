@@ -1324,6 +1324,7 @@ def stumps(w) -> None:
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True
         level[lump] = lev[lump]
+        flooded(w, lump)
 
 
 def _dammed(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray, air: np.ndarray | bool) -> np.ndarray:
