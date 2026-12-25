@@ -214,9 +214,12 @@ export class Earth extends Atlas {
     this.lat = p.lat; this.lon = p.lon; this.R = this.scale(metres);
     this.dirty = true;
   }
+  /** Whether it can be reached by keyboard: not while something lies over it. */
+  set offstage(on: boolean) { this.cv.inert = on; }
   /** Let go of the plan of a place that is being gone to, for as long as somebody moves it under what is drawn over its middle; `view` is where they are. */
   pin(on: boolean): void {
     this.pinned = on;
+    this.cv.inert = !on;
     this.bound = !on;
     this.pointer = null;
     this.mark = on ? null : { lat: this.lat, lon: this.lon, since: 0 };

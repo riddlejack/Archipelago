@@ -723,8 +723,8 @@ def _unit(a: np.ndarray) -> np.ndarray:
     return a / max(float(a.std()), 1e-6)
 
 
-# how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+# how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds. (Ash that came down hot welded into one mass, tens of metres of it, and parts along upright joints: in courses it was masonry)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.05, conglomerate=.35, chalk=.3)
 
 # rubble that set hard as it lay, tens of metres of it at a time without a bed: it parts nowhere, so its walls are smooth and round from the crest to the foot (Meteora, Montserrat, Kata Tjuta)
 WASHED = ("conglomerate",)
