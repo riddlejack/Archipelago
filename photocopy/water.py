@@ -242,6 +242,40 @@ def _held(w, r: int, runs: np.ndarray) -> tuple[np.ndarray, float]:
     return out & (np.abs(low) < most * own), level
 
 
+def _held_unseen(w, r: int, runs: np.ndarray) -> tuple[np.ndarray, float]:
+    """The same in a town whose survey says nowhere where the laser met water. What it has there is guessed from quays, boats and bridges and lies too high (the Leie in Ghent
+    stood over a metre above itself), so its lowest cells tell: a river between locks has them at one height, square after square; one that falls has them lower in each."""
+    scan, g, native = w.data["scans"][r], w.grids[r], w.data.get("native")
+    none = np.zeros_like(runs), 0.0
+    if scan is None or native is None or float(np.median(native[r])) > 2 or (runs & (scan.water > .5)).any():
+        return none
+    x, z = np.broadcast_arrays(*g.centres())
+    size = 250.0 if g.cell < 4 else 500.0
+    n = int(math.ceil(2 * g.half / size))
+    at = np.clip(((z - g.cz + g.half) / size).astype(int), 0, n - 1) * n + np.clip(((x - g.cx + g.half) / size).astype(int), 0, n - 1)
+    mid = runs & scan.measured & (ndimage.distance_transform_edt(runs) * g.cell > (2.5 if g.cell < 4 else 4))
+    low, many = np.full(n * n, np.nan), np.bincount(at[mid], minlength=n * n)
+    h = scan.ground - w.origin_elevation
+    for i in np.flatnonzero(many >= (60 if g.cell < 4 else 12)):
+        low[i] = np.percentile(h[mid & (at == i)], 10)
+    j, i = np.divmod(np.arange(n * n), n)
+    far = np.hypot((i + .5) * size - g.half, (j + .5) * size - g.half)
+    near = np.isfinite(low) & (far < 1600)
+    if near.sum() < 3:
+        return none
+    weight = many * np.exp(-far / 800)
+    agree = np.array([weight[near & (np.abs(low - y) < .2)].sum() for y in low[near]])
+    level = low[near][agree > .6 * agree.max()].min()  # of two that many squares agree on, the lower: a guess errs upward
+    same = near & (np.abs(low - level) < .2)
+    if same.sum() < 3 or weight[same].sum() < .35 * weight[near].sum():
+        return none
+    level = float(np.average(low[same], weights=weight[same]))
+    fits = np.isfinite(low) & (low > level - .3) & (low < level + 1.5)  # (lower it is past the lock, and a good deal higher before it)
+    whole = ndimage.binary_propagation(same.reshape(n, n), np.ones((3, 3)), mask=fits.reshape(n, n))
+    j, i = ndimage.distance_transform_edt(~np.isfinite(low).reshape(n, n), return_distances=False, return_indices=True)
+    return runs & whole[j, i].ravel()[at], level
+
+
 def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
     """The one level of water that hardly runs, or None if it falls: a river between a town's quays, a canal, a lowland reach. What a survey
     makes of it wavers by more than it falls, for boats, decks and wet noise."""
@@ -801,6 +835,72 @@ def _one_level(w, out: list) -> None:
                 break
 
 
+def _one_water(w, out: list, reach: float = 40.0, most: float = 2.0) -> int:
+    """The canals of a town are one water, cut up on the map by its bridges, and stand at one height from lock to lock. A laser gets nothing back from most of it,
+    and what the survey has there is guessed from boats, trees and the houses on either side: Bruges had its canals a metre too high, at the doorsills, and its quays as ramps
+    up to them. So the level is asked of those that it did see, broad ones that lie flat, and the others take that of the nearest by water. Amsterdam's survey, in cells of five metres,
+    had every canal at another height, a metre apart: what is guessed lies too high, so the lowest of a good many are right.
+    Gives back how many were told theirs."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    native = w.data.get("native")
+    if native is None or float(np.median(native[0])) > 6:
+        return 0
+    still = [q for q in out if q["kind"] in ("canal", "water", "lake") and q.get("cls") != "pond" and "far" not in q and not q.get("hot") and not _basin(q) and not q.get("stone") and q["poly"].area > 400]
+    if not any(q["kind"] == "canal" for q in still):
+        return 0
+    fine = float(np.median(native[0])) <= 2
+    seen, lows, sure = [None] * len(still), [None] * len(still), [False] * len(still)
+    for g, H in zip(w.grids[:2], w.ground):
+        lab = surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(still)], g, np.int32)
+        for i, box in enumerate(ndimage.find_objects(lab, max_label=len(still))):
+            if box is None or lows[i] is not None:
+                continue
+            m = np.pad(lab[box] == i + 1, 1)
+            mid = (ndimage.distance_transform_edt(m) * g.cell > 2.5)[1:-1, 1:-1]
+            if mid.sum() < (150 if g.cell < 2 else 12):
+                continue
+            low, quarter, half = np.percentile((H + _curve(g))[box][mid], [5, 25, 50])
+            lows[i] = low
+            if half - low < .4 and g.cell < 2:
+                seen[i], sure[i] = float(quarter), half - low < .15 and fine
+            elif still[i].get("level") is not None:
+                seen[i] = still[i]["level"]
+    shapes = [q["poly"] for q in still]
+    a, b = shapely.STRtree(shapes).query(shapes, predicate="dwithin", distance=reach)
+    beside = [[int(j) for j in b[a == i] if j != i] for i in range(len(still))]
+    told, areas = 0, np.array([p.area for p in shapes])
+
+    _, net = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (len(still), len(still))))
+    joined = np.isin(net, net[[q["kind"] == "canal" for q in still]])  # a lake or a dock that no canal comes to has a level of its own
+
+    def ask(i, all_=False):  # what the nearest ones by water say that the survey did see, or all of them: their level, and how much water that is
+        ring, been = beside[i], {i, *beside[i]}
+        near = [j for j in ring if seen[j] is not None]
+        while ring and (all_ or not near):
+            ring = [j for j in dict.fromkeys(j for k in ring for j in beside[k]) if j not in been and shapes[j].distance(shapes[i]) < 1500]
+            been.update(ring)
+            near += [j for j in ring if seen[j] is not None]
+        if not near or not joined[i]:
+            return None, 0.0
+        near.sort(key=lambda j: seen[j])
+        size = np.cumsum(areas[near])
+        return seen[near[np.searchsorted(size, size[-1] * (.2 if all_ else .5))]], float(size[-1])
+
+    # along a narrow one the guess from its banks can lie flat as well, but it lies too high
+    guessed = [i for i in range(len(still)) if seen[i] is not None and not sure[i] and still[i].get("level") is None and (by := ask(i, True))[1] > 3 * areas[i] and .3 < seen[i] - by[0] < most]
+    for i in guessed:
+        seen[i] = None
+    for i, q in enumerate(still):
+        level = seen[i] if sure[i] or fine and seen[i] is not None else ask(i, not fine)[0]
+        if lows[i] is not None and q.get("level") is None and level is not None and -.5 < lows[i] - level < most:  # (what lies much higher is above a lock)
+            q["to_be"] = level, q["kind"] == "canal" or seen[i] is None
+    for q in still:
+        if (be := q.pop("to_be", None)) is not None:
+            (q["level"], q["dug"]), q["one"], told = be, True, told + 1
+    return told
+
+
 def _no_sump(out: list, reach: float = 40.0, step: float = .7) -> list:
     """Still water that lies lower than all the still water round it, a bridge's breadth away, would have been filled by it: a survey that got nothing
     back from the water guesses, and between high houses it guesses a trench (Amsterdam's Singel lay three metres under the canals it runs into, and one looked down
@@ -870,6 +970,8 @@ def fill(w) -> None:
                 if len(h) > 400 and np.ptp(np.percentile(h, [20, 80])) < .5:
                     q["level"] = float(np.median(h))
     _one_level(w, out)
+    if town:
+        _one_water(w, out)
 
     # lakes past the mapped middle: what the satellite calls water and the terrain calls flat
     if cover is not None:
@@ -926,6 +1028,8 @@ def fill(w) -> None:
             lab, G = _dark(scan, lab, G, g.cell, _under(w, g))
             river = [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]
             still, stands = _held(w, r, np.isin(mapped, river))
+            if town and held is None and not still.any():
+                still, stands = _held_unseen(w, r, np.isin(mapped, river))
             if held is not None:  # the middle ring sees far more of it
                 still, stands = np.isin(mapped, river) & (held[0].sample(held[1].astype(np.float32), *g.centres()) > 0) | still, held[2]
             elif still.any():
@@ -1036,6 +1140,8 @@ def fill(w) -> None:
                 dry &= ~still | np.isin(piece, ashore) & (not town)
             if small := [i + 1 for i, q in enumerate(out) if q.get("stone") and q["poly"].area < 1500]:  # nor is there an island in a pool that masons laid: its walls blurred the survey
                 dry &= ~np.isin(lab, small)
+            if dug := [i + 1 for i, q in enumerate(out) if q.get("dug")]:  # nor in a canal, where the survey had only a guess from its banks
+                dry &= ~np.isin(lab, dug)
             if town and not w.data.get("tidal"):
                 dry &= ~_boats(lab > 0, (w.data.get("covers") or [None] * 3)[r], g.cell)
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
