@@ -130,7 +130,7 @@ def lay(w, before: np.ndarray) -> None:
         return
     E, U, T, F, R, H = (np.concatenate([q[k] for q in new]) for k in ("edge", "up", "top", "foot", "reach", "half"))
     x, z = g.centres()
-    d, i = cKDTree(E).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=9)
+    d, i = cKDTree(E).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=9, workers=-1)
     c = np.flatnonzero(np.isfinite(d))
     i, e = i[c], np.column_stack([x.ravel()[c], z.ravel()[c]])
     e = e - E[i]
@@ -143,7 +143,7 @@ def lay(w, before: np.ndarray) -> None:
     y[c] = to
     if bare:
         P, A, T_, H_ = (np.concatenate(q) for q in zip(*((p, t, y_, np.full(len(p), half)) for p, t, y_, half in bare)))
-        far, m = cKDTree(P).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=3)
+        far, m = cKDTree(P).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=3, workers=-1)
         k = np.flatnonzero(np.isfinite(far))
         m, q = m[k], np.column_stack([x.ravel()[k], z.ravel()[k]]) - P[m[k]]
         on = (np.abs(q[:, 0] * A[m, 1] - q[:, 1] * A[m, 0]) < H_[m]) & (np.abs((q * A[m]).sum(1)) < .8)

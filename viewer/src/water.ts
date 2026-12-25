@@ -580,12 +580,15 @@ export class Water {
     return texture(this.mirror.texture, vec2(fract(u.add(1)), clamp(v, 0.01, 0.99)).flipY()).level(rough.mul(5)).rgb.mul(oneMinus(land.a)).add(land.rgb);
   }
 
-  /** The sky as a face mirrors it whose slopes spread by sigma: seen low, that smears it far more up and down than across. */
-  private skyOff(d: N, sigma: N): N {
-    const u = fract(atan(d.z, d.x).div(Math.PI * 2).add(1)).toVar(), e = asin(clamp(d.y, 0, 1)).toVar(), by = sigma.mul(1.4).toVar(), soft = log2(by.mul(MW / Math.PI / 4).add(1)).toVar();
+  /** The sky as a face mirrors it whose slopes spread by sigma: seen low, that smears it far more up and down than across. But across too: the slopes
+   *  that lean sideways turn the ray by twice the sine of how steeply one looks, and longer waves, each leaning its own way, shake the rest. Without
+   *  that the side of a cloud lay on the sea as an upright line, gray to its left and blue to its right. */
+  private skyOff(d: N, sigma: N, least = 0): N {
+    const u = fract(atan(d.z, d.x).div(Math.PI * 2).add(1)).toVar(), e = asin(clamp(d.y, 0, 1)).toVar(), by = sigma.mul(1.4).toVar();
+    const across = smoothstep(0.02, 0.09, sigma).mul(max(sigma.mul(clamp(d.y, 0, 0.6).mul(1.4).add(0.5)), least)).toVar(), soft = log2(max(by.mul(MW / Math.PI / 4), across.mul(MW / Math.PI / 1.6)).add(1)).toVar();
     const land = texture(this.far.texture, vec2(u, clamp(sqrt(e.div(Math.PI / 2)), 0.008, 0.99))).level(clamp(sigma.mul(2.4), 0, 0.8).mul(4)).toVar();
-    const tap = (up: number) => texture(this.mirror.texture, vec2(u, clamp(sqrt(abs(e.add(by.mul(up))).div(Math.PI / 2)), 0.01, 0.99)).flipY()).level(soft).rgb;
-    return tap(-0.8).mul(0.28).add(tap(0).mul(0.42)).add(tap(1).mul(0.3)).mul(oneMinus(land.a)).add(land.rgb);
+    const tap = (up: number, aside: number) => texture(this.mirror.texture, vec2(fract(u.add(across.mul(aside / Math.PI / 2)).add(1)), clamp(sqrt(abs(e.add(by.mul(up))).div(Math.PI / 2)), 0.01, 0.99)).flipY()).level(soft).rgb;
+    return tap(-0.8, 1.1).mul(0.28).add(tap(0, -0.2).mul(0.42)).add(tap(1, -0.9).mul(0.3)).mul(oneMinus(land.a)).add(land.rgb);
   }
 
   /** Is there far land about as high as d looks, or a little under? */
@@ -906,6 +909,9 @@ out.assign(vec3(e.at, 1));
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const deepens = K.runs.mul(smoothstep(0.35, 0.1, K.takes.y)); // a clear river runs dark blue-green where it is deep: the satellite sees its bed too, and gives it too pale
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.mul(mix(float(1), float(2.0), deepens)).add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
+      // Nobody has sounded these lakes: how deep a bed lies far out is a guess, and in the clearest of them (Crater Lake) a pale one at fifteen metres turned the water green
+      // up to the line where the ground under it is no longer drawn, and blue beyond. Past the shallows a lake shows its own colour and no floor.
+      if (K.still) T.mulAssign(oneMinus(smoothstep(5, 14, deep)));
       // (what is drawn behind has the air on it already, and has it again with the water: it is taken off here)
       const air = sky.between(), clean = (c: N): N => c.sub(air.gained).div(max(air.left, 0.02));
       const dry = clean(this.frame.sample(screenUV).rgb).toVar(), bed = max(yon ? dry : clean(this.frame.sample(bent).rgb), 0).toVar();
@@ -952,7 +958,7 @@ out.assign(vec3(e.at, 1));
       // what would look down meets another wave, which looks up again
       R.y.assign(sqrt(R.y.mul(R.y).add(ease.mul(ease))));
       R.assign(normalize(R));
-      const seen = this.skyOff(R, sigma).toVar(), hit = vec3(0).toVar();
+      const seen = this.skyOff(R, sigma, K.sea ? 0.06 : 0).toVar(), hit = vec3(0).toVar();
       // look along the frame only where there is a shore to find and enough of it would show: on open water one look into the mirror tells,
       // as low as its faces send one, whether hills, towers or ships stand there at all
       const about = (K.sea ? smoothstep(157, 120, shore).add(this.landAt(R)) : float(1)).toVar();

@@ -1,13 +1,135 @@
 [
  {
-  "name": "ghent-seen",
-  "lat": 51.0539,
-  "lon": 3.7235
+  "name": "front-times-square",
+  "lat": 40.7577,
+  "lon": -73.9857,
+  "more": [
+   "--title=Times Square",
+   "--when=2026-06-04T20:42",
+   "--bearing=21",
+   "--stand=40.757624,-73.985839"
+  ]
  },
  {
-  "name": "reine-seen",
+  "name": "front-dumbo",
+  "lat": 40.7029,
+  "lon": -73.9896,
+  "more": [
+   "--title=Dumbo",
+   "--when=2025-06-12T15:50",
+   "--bearing=0",
+   "--stand=40.703067,-73.989595"
+  ]
+ },
+ {
+  "name": "front-lombard-street",
+  "lat": 37.8021,
+  "lon": -122.4187,
+  "more": [
+   "--title=Lombard Street",
+   "--when=2026-07-14T10:00",
+   "--bearing=268",
+   "--stand=37.802145,-122.418121"
+  ]
+ },
+ {
+  "name": "front-chicago-river",
+  "lat": 41.8885,
+  "lon": -87.6249,
+  "more": [
+   "--title=Chicago River at Michigan Avenue",
+   "--when=2025-09-10T14:30",
+   "--bearing=24",
+   "--stand=41.888203,-87.625869"
+  ]
+ },
+ {
+  "name": "front-sample-gates",
+  "lat": 39.16654,
+  "lon": -86.52657,
+  "more": [
+   "--title=Sample Gates",
+   "--when=2025-10-24T16:30",
+   "--bearing=90",
+   "--stand=39.16654,-86.526846"
+  ]
+ },
+ {
+  "name": "front-tower-bridge",
+  "lat": 51.5044,
+  "lon": -0.0785,
+  "more": [
+   "--title=Tower Bridge",
+   "--when=2025-06-08T07:30",
+   "--bearing=253.6",
+   "--stand=51.50591,-0.07313"
+  ]
+ },
+ {
+  "name": "front-taj-mahal",
+  "lat": 27.17345,
+  "lon": 78.042193,
+  "more": [
+   "--title=Taj Mahal",
+   "--when=2026-02-18T09:00",
+   "--bearing=0",
+   "--stand=27.173374,78.042193"
+  ]
+ },
+ {
+  "name": "front-colosseum",
+  "lat": 41.890206,
+  "lon": 12.492318,
+  "more": [
+   "--title=Colosseum",
+   "--when=2026-05-02T17:00",
+   "--bearing=141.5",
+   "--stand=41.891262,12.491085"
+  ]
+ },
+ {
+  "name": "front-grand-canyon",
+  "lat": 36.0591,
+  "lon": -112.1093,
+  "more": [
+   "--title=Grand Canyon",
+   "--when=2025-06-17T18:00",
+   "--bearing=28",
+   "--stand=36.06179,-112.10746"
+  ]
+ },
+ {
+  "name": "front-reine",
   "lat": 67.9324,
-  "lon": 13.0887
+  "lon": 13.088,
+  "more": [
+   "--title=Reine, Lofoten",
+   "--when=2025-06-12T17:00",
+   "--bearing=321",
+   "--stand=67.933252,13.086212"
+  ]
+ },
+ {
+  "name": "front-skogafoss",
+  "lat": 63.529,
+  "lon": -19.512,
+  "more": [
+   "--title=Skógafoss",
+   "--when=2025-09-06T15:30",
+   "--bearing=30",
+   "--stand=63.530935,-19.512967"
+  ]
+ },
+ {
+  "name": "front-eiffel-tower",
+  "lat": 48.858264,
+  "lon": 2.294498,
+  "more": [
+   "--title=Eiffel Tower",
+   "--when=2026-05-20T17:00",
+   "--bearing=314",
+   "--stand=48.85513,2.2995"
+  ]
  },
  {
   "name": "notre-dame-seen",
@@ -15,288 +137,13 @@
   "lon": 2.3499
  },
  {
-  "name": "central-park-seen",
-  "lat": 40.7741,
-  "lon": -73.9709
+  "name": "ghent-seen",
+  "lat": 51.0539,
+  "lon": 3.7235
  },
  {
   "name": "chicago-seen",
   "lat": 41.8885,
   "lon": -87.6233
- },
- {
-  "name": "half-dome-seen",
-  "lat": 37.7306,
-  "lon": -119.5733
- },
- {
-  "name": "castlepoint-seen",
-  "lat": -40.9006,
-  "lon": 176.2313
- },
- {
-  "name": "beacon-hill-seen",
-  "lat": 42.3588,
-  "lon": -71.0707
- },
- {
-  "name": "snake-river-bend",
-  "lat": 43.8,
-  "lon": -110.5606
- },
- {
-  "name": "warsaw",
-  "lat": 52.2323,
-  "lon": 21.0139
- },
- {
-  "name": "table-mountain",
-  "lat": -33.9036,
-  "lon": 18.4197
- },
- {
-  "name": "chuxiong",
-  "lat": 25.0361,
-  "lon": 101.5537
- },
- {
-  "name": "york-minster",
-  "lat": 53.962,
-  "lon": -1.0819
- },
- {
-  "name": "barquisimeto",
-  "lat": 10.0666,
-  "lon": -69.3598
- },
- {
-  "name": "painted-ladies",
-  "lat": 37.7762,
-  "lon": -122.4328
- },
- {
-  "name": "greely",
-  "lat": 45.2602,
-  "lon": -75.5626
- },
- {
-  "name": "ferry-building",
-  "lat": 37.795444,
-  "lon": -122.393603
- },
- {
-  "name": "westonaria",
-  "lat": -26.3186,
-  "lon": 27.6483
- },
- {
-  "name": "serengeti",
-  "lat": -2.3,
-  "lon": 34.8
- },
- {
-  "name": "metzger",
-  "lat": 45.446,
-  "lon": -122.7605
- },
- {
-  "name": "sf-city-hall",
-  "lat": 37.779273,
-  "lon": -122.419236
- },
- {
-  "name": "ramenki",
-  "lat": 55.7003,
-  "lon": 37.5
- },
- {
-  "name": "palace-fine-arts",
-  "lat": 37.802918,
-  "lon": -122.448403
- },
- {
-  "name": "sun-city-center",
-  "lat": 27.7174,
-  "lon": -82.3538
- },
- {
-  "name": "seceda",
-  "lat": 46.6,
-  "lon": 11.724
- },
- {
-  "name": "montorganize",
-  "lat": 19.4053,
-  "lon": -71.7856
- },
- {
-  "name": "piazza-navona",
-  "lat": 41.8992,
-  "lon": 12.4731
- },
- {
-  "name": "fortaleza",
-  "lat": -3.7307,
-  "lon": -38.5394
- },
- {
-  "name": "sf-mission",
-  "lat": 37.7564,
-  "lon": -122.42795
- },
- {
-  "name": "dollard-des-ormeaux",
-  "lat": 45.4934,
-  "lon": -73.8212
- },
- {
-  "name": "statue-of-liberty",
-  "lat": 40.6892,
-  "lon": -74.0445
- },
- {
-  "name": "wauwatosa",
-  "lat": 43.0502,
-  "lon": -88.007
- },
- {
-  "name": "soho",
-  "lat": 40.7233,
-  "lon": -73.9987
- },
- {
-  "name": "arrentela",
-  "lat": 38.6227,
-  "lon": -9.1039
- },
- {
-  "name": "tower-of-london",
-  "lat": 51.5081,
-  "lon": -0.0759
- },
- {
-  "name": "krasnoyarsk",
-  "lat": 56.0276,
-  "lon": 92.892
- },
- {
-  "name": "draft-krakow",
-  "lat": 50.0617,
-  "lon": 19.9373
- },
- {
-  "name": "vrsovice",
-  "lat": 50.0712,
-  "lon": 14.4595
- },
- {
-  "name": "ronda",
-  "lat": 36.7407,
-  "lon": -5.166
- },
- {
-  "name": "san-francisco",
-  "lat": -31.4218,
-  "lon": -62.0862
- },
- {
-  "name": "formentor",
-  "lat": 39.96,
-  "lon": 3.21
- },
- {
-  "name": "caserta",
-  "lat": 41.0676,
-  "lon": 14.3274
- },
- {
-  "name": "coit-tower",
-  "lat": 37.802374,
-  "lon": -122.405836
- },
- {
-  "name": "barrachina",
-  "lat": 40.8961,
-  "lon": -1.1376
- },
- {
-  "name": "snow-day",
-  "lat": 40.758,
-  "lon": -73.9855
- },
- {
-  "name": "merrimac",
-  "lat": -28.049,
-  "lon": 153.372
- },
- {
-  "name": "sagrada-familia",
-  "lat": 41.4036,
-  "lon": 2.1744
- },
- {
-  "name": "cixi",
-  "lat": 30.1557,
-  "lon": 121.26
- },
- {
-  "name": "dead-horse-point",
-  "lat": 38.47,
-  "lon": -109.74
- },
- {
-  "name": "pegau-country",
-  "lat": 51.1468,
-  "lon": 12.1576
- },
- {
-  "name": "jeepney",
-  "lat": 14.598,
-  "lon": 120.983
- },
- {
-  "name": "lozivskyi-country",
-  "lat": 48.0224,
-  "lon": 37.6024
- },
- {
-  "name": "dragon-gate",
-  "lat": 37.790717,
-  "lon": -122.405602
- },
- {
-  "name": "sector-2-country",
-  "lat": 44.5211,
-  "lon": 26.1257
- },
- {
-  "name": "tbilisi",
-  "lat": 41.691,
-  "lon": 44.806
- },
- {
-  "name": "bad-voslau-country",
-  "lat": 47.9756,
-  "lon": 16.1414
- },
- {
-  "name": "muling-country",
-  "lat": 44.9373,
-  "lon": 130.4771
- },
- {
-  "name": "phumi-veal-tonsay-country",
-  "lat": 11.6349,
-  "lon": 104.5893
- },
- {
-  "name": "san-lorenzo-country",
-  "lat": 12.3981,
-  "lon": -85.593
- },
- {
-  "name": "trincomalee-country",
-  "lat": 8.5065,
-  "lon": 81.2412
  }
 ]

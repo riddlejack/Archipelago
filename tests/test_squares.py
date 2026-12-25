@@ -3,6 +3,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import paving, squares, surface
@@ -189,3 +190,16 @@ def test_where_two_pavings_meet_lies_one_row_of_edge_stones():
     manners = {}
     assert not squares.hands([(great, 3), (small, 3)], manners, lambda g, laid: (g, float(g.area), (0, 0), laid, (.1, .1, .1)), [])
     assert manners[0][1:] == manners[1][1:]  # the same stone: its courses run on through both
+
+
+def test_no_teeth_where_an_outline_was_traced_from_cells():
+    from rasterio import Affine
+    from rasterio.features import shapes
+    y, x = np.mgrid[0:240, 0:240] / 2
+    trace = lambda m: next(shapely.geometry.shape(q) for q, _ in shapes(m.astype(np.uint8), mask=m, transform=Affine(.5, 0, 0, 0, .5, 0)))
+    for cell in (1, 3):  # half a metre, and a metre and a half
+        round_ = trace(np.kron((np.hypot(x - 60, y - 60) < 40)[::cell, ::cell], np.ones((cell, cell), bool)))
+        got = squares._unstepped(round_)
+        assert round_.length > 1.2 * 2 * np.pi * 40 and got.length < 1.03 * 2 * np.pi * 40 and got.area == pytest.approx(round_.area, rel=.02)
+    box = trace((abs(x - 60) < 20) & (abs(y - 60) < 3))
+    assert squares._unstepped(box).equals(box)  # a house's own corners stay
