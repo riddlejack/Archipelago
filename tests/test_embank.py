@@ -656,3 +656,17 @@ def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
     assert embank._pieces(k, np.zeros(n, bool)) == []
     good[3:28] = True
     assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]
+
+
+@pytest.mark.parametrize("among_houses", [True, False])
+def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, monkeypatch):
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    x, z = g.centres()
+    town = np.ones((g.n, g.n), bool) if among_houses else (x < -100) & (z < -100)
+    monkeypatch.setattr(embank, "_town", lambda w, g: (town, np.zeros((g.n, g.n), bool)))
+    embank.lay(w)
+    made = (w.data.get("made_ground") or {}).get(0)
+    way = (abs(x - 26) < 1) & (abs(z) < 50)
+    assert (made is not None and made[way].mean() > .9) == among_houses
