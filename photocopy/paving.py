@@ -1041,7 +1041,15 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
     shapes = [f.geom.buffer(1) for f in near.get("land_use", []) + near.get("land", []) + near.get("infrastructure", []) if (f.props.get("class") or f.props.get("subtype")) in squares.OPEN and
               f.geom.geom_type in ("Polygon", "MultiPolygon") and (f.props.get("surface") or "") not in ("grass", "dirt", "sand", "gravel", "unpaved", "ground")]
     g, y = w.grids[0], w.ground[0]
-    if not shapes or (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape != y.shape or not on.any():
+    if shapes and (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape == y.shape:
+        _true(w, on, on, far, step)
+
+
+def _true(w, on: np.ndarray, mine: np.ndarray, far: float = 4.0, step: float = .45) -> None:
+    """The paved ground `on` laid as `_squares` says, wherever it is `mine`: the rest of it is only what that has to meet."""
+    g, y = w.grids[0], w.ground[0]
+    all_ = mine is on
+    if not (on & mine).any():
         return
     n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
     slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
@@ -1062,7 +1070,10 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
     off = apron.lies(y, calm > .5, s, step)[0] - y
     count = np.where(held, calm, 1.0)  # it ends at its wall, and does not fade out towards it
     soft = ndimage.gaussian_filter(calm * count, .8 / g.cell) / np.maximum(ndimage.gaussian_filter(count, .8 / g.cell), 1e-3)
-    trust = (soft * calm * np.clip((step - np.abs(off)) / .15, 0, 1)).astype(np.float32)
+    trust = soft * calm * np.clip((step - np.abs(off)) / .15, 0, 1)
+    if not all_:
+        trust = trust * ndimage.gaussian_filter(ndimage.binary_dilation(mine, iterations=round(1 / g.cell)).astype(np.float32), .8 / g.cell)
+    trust = trust.astype(np.float32)
     w.ground[0] = (y + off * trust).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
@@ -1547,6 +1558,13 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     k, left = _loose(w, k, grid, left)
     k, left, hems = _to_the_edge(w, k, grid, left)
+    if left:  # paviors laid these too
+        g = w.grids[0]
+        on = [surface.rasterize([(q, 1) for q in some if not q.is_empty], g) > 0 for some in (left, [*w.data["paved"], *left])]
+        if (told := w.data.get("floored")) is not None:  # (under a floor of a place's own the ground is out of sight)
+            on = [q & ~told for q in on]
+        if on[0].shape == w.ground[0].shape:
+            _true(w, on[1], on[0])
     _, tint, h = _stone(w)
     laid = [q for q in h.foot if q[0] == SETTS and embank.village(w)] or [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]

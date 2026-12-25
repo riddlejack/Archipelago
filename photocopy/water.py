@@ -425,7 +425,7 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
         return out
     scope = {k: w.data["near"].get(k, []) + (w.data["mid"].get(k, []) if g.cell >= 4 else []) for k in ("building", "infrastructure", "segment")}
     made = [(f.geom, 1) for f in scope.get("building", [])] + [(f.geom.buffer(3), 1) for f in scope.get("infrastructure", []) if f.props.get("class") in ("bridge_support", "bridge", "pier", "breakwater")]
-    made += [(f.geom.buffer(5), 1) for f in scope.get("segment", []) if any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))]
+    made += [(f.geom.buffer(5), 1) for f in scope.get("segment", []) if any("is_bridge" in (r.get("values") or []) for r in f.props.get("road_flags") or [])]
     if not made:
         return out
     built, i = surface.rasterize(made, g) > 0, np.arange(k + 1)

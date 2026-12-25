@@ -66,9 +66,9 @@ def chassis(k, x, y, z0, z1, axle, r, tank=True):
 def box_truck():
     """A van's cab with a box behind it."""
     z0, z1 = -4.32, .78
-    return car("box_truck", 2015, zf=2.93, zr=.70, axle=(1.98, -2.35), r=.38, tw=.235, half=1.0, sill=.36, bonnet=(1.08, 1.22, 1.29), cowl=(2.30, 1.31), screen=(1.42, 2.12), peak=(1.05, 2.24), glass=((.78, 2.22), (.72, 1.4)), box2=True, back=.74, belt=((1.85, 1.23), (.75, 1.25)),
+    return car("box_truck", 2015, zf=2.93, zr=.70, axle=(1.98, -2.35), r=.38, tw=.235, half=1.0, sill=.36, bonnet=(1.13, 1.245, 1.30), cowl=(2.30, 1.31), screen=(1.66, 2.10), peak=(1.15, 2.24), glass=((.78, 2.22), (.72, 1.4)), box2=True, back=.74, belt=((1.85, 1.23), (.75, 1.25)),
                rear_line=((.90, 1.2), (.90, 2.2)), dlo_top=2.04, face=(face_van, .92, dict(bare=False)), tail=None, pillars=(.84, None), doors=2, tuck=(.06, .06), shelf=.03, trim=None, hip=.86, plan=(.14, .20, 6), rplan=(.01, .02, 6), rump=[(.38, .78), (.46, .71), (.6, .70), (1.3, .705), (2.0, .72), (2.3, .76)], modern=False,
-               rear=lambda b, hw: (None, []), creases=[], mirror=(1.72, 1.52, (.20, .38, .12), "plastic", .14), wheels=("w_truck",), roof=[(2.6, 1.1), (2.38, 1.27), (1.90, 1.70), (1.42, 2.12), (1.22, 2.21), (.95, 2.25), (.5, 2.24)], lamp_u=.60, dash=(1.74, 1.28, .80), wheel=(.42, 1.26, 1.72), driver=(.42, .90, 1.16),
+               rear=lambda b, hw: (None, []), creases=[], mirror=(1.72, 1.52, (.20, .38, .12), "plastic", .14), wheels=("w_truck",), roof=[(2.6, 1.02), (2.38, 1.24), (2.00, 1.72), (1.66, 2.10), (1.44, 2.21), (1.10, 2.25), (.5, 2.24)], lamp_u=.60, dash=(1.74, 1.28, .80), wheel=(.42, 1.26, 1.72), driver=(.42, .90, 1.16),
                seats=[(1.16, .90, .50, .62, .42)], plates=(.62, .74), extras=lambda k, b: cargo(k, 1.12, .98, 3.28, z0, z1) + chassis(k, 1.12, .80, z0, .9, -2.35, .38), zr_all=z0, tail_at=(.80, .77, z0 + .05), high=3.28, grid=.013)
 
 
@@ -200,7 +200,9 @@ def truck():
         near = k.lod == NEAR
         out = cargo(k, 1.27, 1.12, 3.72, z0, z1, door="leaf", ribs=1.05) + chassis(k, 1.27, .86, z0, 2.0, ra, .48)
         out += [(box(.22, .52, .11, .035 if near else 0, at=(1.47, 2.16, zf - .16)), "plastic", False, FAR), (box(.18, .46, .004, 0, at=(1.47, 2.16, zf - .217)), "mirror", False, NEAR), (tube([(1.18, 2.44, zf - .34), (1.47, 2.46, zf - .16)], .02, 6), "plastic", False, MID), (tube([(1.18, 1.86, zf - .30), (1.47, 1.88, zf - .16)], .02, 6), "plastic", False, MID)]
-        out += [(M.batch_hull([box(2.2, .02, 1.3, 0, at=(0, H - .04, 2.55)), box(2.1, .05, .12, 0, at=(0, H + .52, 2.06))]), "paint", True, MID)]
+        # the wind's way over the box: a moulded shell, round at its edges
+        seg = 8 if near else 3
+        out += [(M.batch_hull([box(w, .16, .16, .078, at=(0, y, z), seg=seg) for w, y, z in ((1.90, H - .06, 3.14), (2.02, H + .13, 2.86), (2.10, H + .33, 2.52), (2.14, H + .50, 2.16), (2.14, H + .52, 1.96), (2.20, H - .06, 1.96), (2.16, H - .06, 2.7))]), "paint", True, MID)]
         for y in (.62, .95):
             out.append((box(.10, .035, .52, .008 if near else 0, at=(half - .03, y, 2.96)), "plastic", False, MID))
         for u in (.12, .55):
@@ -209,7 +211,7 @@ def truck():
     lamp = dict(at="nose", p=[(.76, .70), (.76, .90), (1.10, .94), (1.36, .94), (1.36, .74), (1.05, .70)], r=.03, bits=[("projector", .89, .80, .06), ("projector", 1.07, .81, .055)], lines=[("drl", [(.79, .73), (1.05, .73), (1.30, .77)], .018)], panes=[("amber", [(1.19, .79), (1.33, .80), (1.33, .91), (1.19, .91)], .02)])
     d = coach("truck", 2014, zf=zf, zr=zr, axle=(2.45, ra), r=.48, tw=.29, half=half, H=H, sill=.52, belt=1.58, head=2.48, lean=.26, k_side=.10, plan=(.10, .13, 5), nose_y=.8, grid=.014, wheels=["w_truck"], cabin=(zf - .08, zr + .10, 1.05), liner=2.1, band=[(dlo, .07)],
               panes=[([(3.37, 1.70), (3.26, 2.38), (2.36, 2.38), (2.36, 1.70)], .05)], screens=[("front", [(-1.10, 1.62), (1.10, 1.62), (1.05, 2.46), (-1.05, 2.46)], .10, "glass", .04)],
-              patches=[("nose", rect(-.3, .3, 1.55, 1.0), 0, "plastic", 0), ("side", rect(3.9, .3, 1.8, .62), 0, "plastic", 0), ("side", poly([(3.0, .52), (3.0, .98), (2.5, 1.02), (1.8, 1.02), (1.8, .4), (3.0, .4)]), 0, "plastic", 0)],
+              patches=[("nose", rect(-.3, .3, 1.55, 1.0), 0, "plastic", 0), ("side", rect(3.9, .3, 1.8, .62), 0, "plastic", 0), ("side", rect(3.9, .3, 2.95, 1.0), 0, "plastic", 0), ("side", poly([(3.0, .52), (3.0, .98), (2.5, 1.02), (1.8, 1.02), (1.8, .4), (3.0, .4)]), 0, "plastic", 0)],
               grilles=[dict(p=[(-.3, 1.06), (.78, 1.06), (.86, 1.20), (.82, 1.44), (-.3, 1.46)], r=.03, n=5, t=.03, mat="gloss", deep=.05), dict(p=[(-.3, .62), (.62, .62), (.62, .84), (-.3, .84)], n=3, t=.02, mat="plastic", deep=.05)],
               lamps=[lamp], gaps=[("side", poly([(3.48, 1.06), (3.36, 2.50), (2.22, 2.50), (2.22, 1.06)], .05)), ("nose", [(-.1, 1.02), (1.5, 1.02)], .01), ("nose", [(-.1, 1.50), (1.5, 1.50)], .01)], handles=[(2.42, 1.44, "plastic")], extras=extras,
               seats=[(2.62, 1.42, .52, .62, .62)], dash=(2.94, 1.60, 1.02), wheel=(.62, 1.70, 3.0), driver=(.62, 1.42, 2.62), modern=False, plates=(.56, .74), zr_all=z0, tail_at=(.95, .83, z0 + .05), creases=[])

@@ -110,10 +110,23 @@ def patches(k: Build, d):
         k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
 
 
+def brow(b, x, s=1):
+    """Where the front (1) or the tail (-1) turns over into the bonnet or the lid, x from the middle: higher than that nothing can be cut into it that stands upright."""
+    y = np.arange(.40, 1.8, .01)
+    z = np.array([_deep(b, x, v, s) for v in y])
+    over = np.flatnonzero(z[:-1] - z[1:] > .012)  # it leans back by more than it rises
+    over = over[y[over] > .55]
+    return float(y[over[0]]) if len(over) else 9.
+
+
 def grille(k: Build, d):
     for g in d.grilles[:1 if k.lod == FAR else None]:
         W = k.nose if g.get("at", "nose") == "nose" else k.back
         c = shape(g["p"], g.get("r", .02))
+        x0, y0, x1, y1 = c.bounds()
+        lid = [(x, brow(k.b, x, W.s) - .004 - g.get("fw", .012)) for x in np.linspace(0, x1 + .02, 7)]
+        if min(v for _, v in lid) < y1:  # it would run up over the bonnet's edge
+            c = c ^ poly([(x0 - 1, y0 - .1), (x1 + .1, y0 - .1), (x1 + .1, lid[-1][1]), *lid[::-1], (x0 - 1, lid[0][1])])
         if g.get("frame"):
             fw = g.get("fw", .012)
             k.rim(W(grow(c, fw) - grow(c, -.002)), g["frame"], .005, .02)
@@ -299,6 +312,8 @@ def cabin(k: Build, d):
             k.add(box(W * .96, back, .13, r, (0, back / 2, 0), seg).rotate((-lean, 0, 0)).translate((X, y - .04, z - .10)), "seat", not x)
             top, zz = y - .04 + (back + .10) * np.cos(np.radians(lean)), z - .10 - (back + .10) * np.sin(np.radians(lean))
             for hx in ((X,) if x else (-.36, .36)):
+                if d.year < (1970 if x else 1992) or float(k.b(np.float32(abs(hx)), np.float32(top + .10), np.float32(zz - .06))) > -.03:  # none in those years, or it would come through the back window
+                    continue
                 k.add(box(.25, .17, .09, .04 if near else 0, (hx, top, zz), seg), "seat", not x)
     if d.dash:
         z, y, w = d.dash  # rear edge of its top, height, half width
