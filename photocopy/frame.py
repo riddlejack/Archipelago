@@ -383,13 +383,14 @@ def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
         d = math.hypot(p["x"] - v["x"], p["z"] - v["z"])
         up, to = math.degrees(math.atan2(p["y"] - v["y"], max(d, 1))), math.degrees(math.atan2(p["x"] - v["x"], v["z"] - p["z"])) % 360
         off = (to - v["yaw"] + 180) % 360 - 180
-        if abs(off) < 45 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
+        if abs(off) < 30 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
             tops.append((up, off))
     if not tops or max(u for u, _ in tops) + room <= v["pitch"] + lens / 2:
         return v
     high = max(u for u, _ in tops)
     offs = [o for u, o in tops if u > .72 * high]  # (what is much lower beside them is not what one looks up at)
     mid = (min(offs) + max(offs)) / 2 if max(offs) - min(offs) < 50 else max(tops)[1]
+    mid = float(np.clip(mid, -14, 14))  # (Lake Louise lies under its glacier, and looking up at the wall beside it turned one's back to both)
     lens = float(np.clip((high + room + 6) / .95, lens, 66))  # down to some of what lies at one's feet, if a lens can
     return dict(v, yaw=round((v["yaw"] + mid) % 360, 1), pitch=round(high + room - lens / 2, 1), lens=round(lens, 1))
 
