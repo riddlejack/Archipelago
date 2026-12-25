@@ -1966,10 +1966,20 @@ def _no_hem(w, tiles: list) -> list:
     up = {k: np.zeros(under[k].shape, bool) for k in (0, "near") if under.get(k) is not None and true[k] is not None and under[k].shape == true[k].shape}
     if "near" not in up or 0 not in up:
         return tiles
+    # (right at the brink the ground would look out through the wall, and stays down: there the skin stays too, or one saw through a torn edge into the hollow behind the rail of Mather Point)
+    free = {k: ndimage.maximum_filter(np.hypot(*np.gradient(true[k], (g0 if k == 0 else q).cell)), 3) < 1.6 for k in up}
+    free = {k: ndimage.minimum_filter(m, 2, origin=-1) for k, m in free.items()}  # and so do the next cells, from which the ground hangs
     out = []
     for at, N, C, A, Q in tiles:
         level = (A[:, 1] < .06) & (N[:, 1] > .72)
         off = level[Q].all(1)
+        if off.any():
+            x, z = ((at[Q[off], k] @ share).ravel() for k in (0, 2))
+            near, clear = g0.contains(x, z, 2), np.zeros(len(x), bool)
+            for k, g, m in ((0, g0, near), ("near", q, ~near)):
+                i, j = (np.clip(np.floor(v).astype(int), 0, g.n - 1) for v in g.rc(x[m], z[m]))
+                clear[m] = free[k][i, j]
+            off[off] = clear.reshape(-1, len(t) ** 2).all(1)
         if not off.any():
             out.append((at, N, C, A, Q))
             continue
@@ -1984,8 +1994,6 @@ def _no_hem(w, tiles: list) -> list:
         use, inv = np.unique(Q[~off], return_inverse=True)
         out.append((at[use], N[use], C[use], A[use], inv.reshape(-1, 4)))
     for k, m in up.items():
-        gy, gx = np.gradient(true[k], (g0 if k == 0 else q).cell)
-        m &= ndimage.maximum_filter(np.hypot(gx, gy), 3) < 1.6  # (right at the brink it would look out through the wall)
         under[k] = np.where(m, np.maximum(under[k], true[k] - .05), under[k]).astype(np.float32)
     return out
 
