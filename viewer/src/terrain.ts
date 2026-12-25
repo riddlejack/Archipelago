@@ -25,7 +25,6 @@ import { ASKED, EDGE, FINE, SIDEWALK, TIMES } from './outskirt-sums';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
-import { Raised } from './raised';
 import type { Sheet } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -776,7 +775,6 @@ export class Terrain {
       const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true), src.bin(r.classes.file)]);
       return { r, land, colour, cls: new Uint8Array(cls) };
     }));
-    Raised.note('rings');
     const sheets = await Promise.all(reliefs.filter((q) => q.doc.height).map(async (q) => ({ q, land: (await lands.sheets[doc.reliefs!.indexOf(q.doc)])! })));
     const S = doc.cliffs?.stone, stone = S ? { doc: S, seen: await loadStone(src, S) } : null;
     t.seen.push(...parts.map((p) => ({ was: p.colour.image as ImageBitmap, shows: p.colour, classes: p.cls.slice(), n: p.r.classes.n })));
@@ -785,7 +783,6 @@ export class Terrain {
     const px = g.getImageData(0, 0, 32, 32).data, lin = [0, 0, 0];
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
-    Raised.note('mean');
     const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
       t.group.add(m.mesh, m.glass);
       for (const c of m.cast) t.group.add(c);

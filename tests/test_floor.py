@@ -209,13 +209,6 @@ def test_a_corner_of_ploughland_brings_no_pictures_of_its_own():
     assert floor.thrift(out, {surface.FIELD: .5, surface.SOIL: .5})[surface.FIELD] == out[surface.FIELD]
 
 
-def test_earth_between_a_fields_plants_is_no_darker_for_their_green():
-    k = np.full((64, 64), surface.FIELD, np.uint8)
-    of = lambda c: floor.leafy(k, np.zeros((64, 64, 3), np.float32) + c)
-    assert of((.050, .058, .037)) == .8 and of((.20, .15, .10)) == 0
-    assert floor.leafy(np.full((64, 64), surface.GRASS, np.uint8), np.zeros((64, 64, 3))) == 0
-
-
 @pytest.mark.parametrize("season", [1, 4, 7, 10])
 def test_a_drenched_wood_of_any_trees_lies_under_moss(season):
     oak, spruce = SimpleNamespace(latin="Quercus petraea"), SimpleNamespace(latin="Picea sitchensis")

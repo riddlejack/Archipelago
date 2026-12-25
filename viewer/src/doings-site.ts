@@ -1,5 +1,6 @@
 // Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
 // somebody stood there and took a picture.
+import { basins } from './fountains';
 import { ASPHALT, COBBLE, Cells, PAVING, hash, type At, type Path, type Roads, along } from './roads';
 import { STEP_ON, type Decks } from './decks';
 import type { Plan } from './buildings-plan';
@@ -75,8 +76,10 @@ export class Site {
   readonly seen: (x: number, z: number, r?: number) => boolean;
   readonly benches: Seat[];
 
+  private readonly pools: ReturnType<typeof basins>;
   constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0, private readonly decks: Decks | null = null) {
     this.wetMap = water?.near0 ?? null;
+    this.pools = basins(doc);
     for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
     const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
@@ -100,7 +103,8 @@ export class Site {
     return d !== null && (d - g < STEP_ON || this.wet(x, z)) ? d : g + this.kerb(x, z);
   }
   /** Somewhere to put a foot without getting it wet. */
-  footing(x: number, z: number): boolean { return !this.wet(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
+  /** Dry stone or a deck under it, and no fountain's basin (a whole crowd had stood in the Trevi). */
+  footing(x: number, z: number): boolean { return !this.wet(x, z) && !this.pools.in(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
   /** How deep the water is, 0 on land. */
   depth(x: number, z: number): number {
     if (!this.wetMap?.wet(x, z)) return 0;

@@ -13,8 +13,7 @@ import { pack, placed, scatter, share, thin, type Ring, type Shared } from './pl
 type N = any;
 
 /** `file`: n by n squares over the near ring, the leaves' colour there (sRGB) and how much of the ground they hide */
-export interface FallenDoc { file: string; n: number; /** the share of it that lies in the month the world was made for */ much?: number;
-  /** the shares of them that have points, like a maple's, and bays, like an oak's; the rest are plain */ lobed?: readonly [number, number] }
+export interface FallenDoc { file: string; n: number; /** the share of it that lies in the month the world was made for */ much?: number }
 
 export const FALLEN: Ring = { size: 2, per: 360, rows: [], band: [-2, -1, 4.5, 7], face: 0 };
 /** a few steps off none can be seen to curl, and each is one flat piece */
@@ -84,7 +83,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     const lobes = abs(cos(a.mul(2.5))).pow(1.25), maple = lobes.mul(0.76).add(0.52).add(abs(fract(a.mul(5.6)).sub(0.5)).mul(0.13).mul(lobes)).mul(cos(a.mul(0.5)).mul(0.62).add(0.38)).mul(0.92);
     const oval = (w: N) => oneMinus(p.y.mul(p.y)).max(0).sqrt().mul(w).sub(abs(p.x));
     const oak = oval(sin(p.y.mul(13)).mul(0.13).add(0.52).add(p.y.mul(0.14))), plain = oval(float(0.56).sub(p.y.mul(0.12)).add(sin(p.y.mul(60)).mul(0.012)));
-    const stalk = float(0.035).sub(abs(p.x)).sub(step(-0.5, p.y)), inside = max(select(kind.lessThan(S.lobed.x), maple.sub(far), select(kind.lessThan(S.lobed.x.add(S.lobed.y)), oak, plain)), stalk).toVar();
+    const stalk = float(0.035).sub(abs(p.x)).sub(step(-0.5, p.y)), inside = max(select(kind.lessThan(0.45), maple.sub(far), select(kind.lessThan(0.7), oak, plain)), stalk).toVar();
     inside.subAssign(smoothstep(0.56, 0.70, texture(noiseTexture(), p.mul(0.16).add(vAt.zw.mul(3.7))).g).mul(0.30).mul(step(0.45, fract(vAt.w.mul(9.1))))); // torn, one in two
     // the midrib and what leaves it
     const rib = smoothstep(0.045, 0.012, abs(p.x)), side = smoothstep(0.75, 1, cos(p.y.sub(abs(p.x).mul(0.8)).mul(26))).mul(0.5), blot = texture(noiseTexture(), p.mul(0.21).add(vAt.zw)).r;

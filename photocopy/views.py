@@ -835,8 +835,7 @@ def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
 
 def skyline(w, v: dict) -> float:
     """The highest tower, in degrees, of a city of towers that stands across the water before one; 0 where there is none."""
-    T = np.array([(f.geom.centroid.x, f.geom.centroid.y, h) for k in ("near", "mid") for f in w.data.get(k, {}).get("building", [])
-                  if (h := f.props.get("height") or 3.4 * (f.props.get("num_floors") or 0)) > 90]).reshape(-1, 3)  # (across from the Bund the map counts the floors of two towers in five, and gives no height)
+    T = np.array([(f.geom.centroid.x, f.geom.centroid.y, h) for k in ("near", "mid") for f in w.data.get(k, {}).get("building", []) if (h := f.props.get("height") or 0) > 90]).reshape(-1, 3)
     d, a = np.hypot(T[:, 0] - v["x"], T[:, 1] - v["z"]), math.radians(v["yaw"])
     m = (_between(np.degrees(np.arctan2(T[:, 0] - v["x"], v["z"] - T[:, 1])), v["yaw"]) < 33) & (d > 400)
     if m.sum() < 25 or _wet(w, v["x"], v["z"], np.array([math.sin(a), -math.cos(a)]), 400) < .8:
