@@ -18,6 +18,7 @@ import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
+import { worded } from './laid';
 import { roads } from './roads';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
@@ -340,7 +341,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const beyond = towers(o.data, frame, REACH).catch(() => []);
   const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []);
   const surveys = Promise.all([
-    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
+    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v))), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)),
   ]);
   const looking = rows.then(({ month }) => o.lend('colours', { lat, lon, month }).catch(() => null)).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
