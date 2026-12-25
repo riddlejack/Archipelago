@@ -13,6 +13,8 @@ export interface Quality {
 export interface Tunable {
   quality(q?: Partial<Quality>): Quality;
   onQuality?: (state: Quality, why: 'you' | 'busy') => void;
+  /** a second: what the camera moves at, and whole new pictures of the place */
+  readonly pace?: { screen: number; world: number };
 }
 
 const KEPT = 'photocopy:quality';
@@ -71,7 +73,7 @@ export function qualitySheet(app: Tunable, close: () => void): HTMLElement {
     if (!root.isConnected && now - since > 500) { app.onQuality = told; return; }
     n++;
     if (now - since > 1000) {
-      const fps = Math.round((n * 1000) / (now - since));
+      const fps = Math.round(app.pace?.world ?? (n * 1000) / (now - since)); // (the slower of the two is the honest one)
       pace.textContent = `${fps} pictures a second right now.${busy ? ' Your computer is busy, so some of this was turned down by itself.' : ''}`;
       n = 0; since = now;
     }
