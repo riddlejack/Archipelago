@@ -247,6 +247,33 @@ const offLine = (s: Line, x: number, z: number): number => { const dx = s.bx - s
 const rim = (o: number[], x: number, z: number): number => { let d = Infinity; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) d = Math.min(d, offLine({ ax: o[j], az: o[j + 1], bx: o[i], bz: o[i + 1], half: 0 }, x, z)); return d; };
 const inside = (o: number[], x: number, z: number): boolean => { let is = false; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (o[i + 1] > z !== o[j + 1] > z && x < ((o[j] - o[i]) * (z - o[i + 1])) / (o[j + 1] - o[i + 1]) + o[i]) is = !is; return is; };
 
+/** Houses round a yard that the map draws as one ring (Cusco has whole blocks of them): one beside the other along its street and its back, and wings between. */
+function wings(l: Lot): Lot[] | null {
+  if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 260 || l.area > 7000 || l.told > 15 || l.floors > 4 || !/^(house|flats|shop|)$/.test(l.use) || l.s.props['@name']) return null;
+  const o = l.rings[0], yard = l.rings.slice(1).reduce((a, b) => (Math.abs(turn(b)) > Math.abs(turn(a)) ? b : a));
+  if (Math.abs(turn(yard)) / 2 < 30) return null;
+  let L = 0, ux = 1, uz = 0;
+  for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, d = Math.hypot(o[j] - o[i], o[j + 1] - o[i + 1]); if (d > L) { L = d; ux = (o[j] - o[i]) / d; uz = (o[j + 1] - o[i + 1]) / d; } }
+  const span = (p: number[]): [number, number, number, number] => { const q: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity]; for (let i = 0; i < p.length; i += 2) { const a = p[i] * ux + p[i + 1] * uz, b = p[i + 1] * ux - p[i] * uz; q[0] = Math.min(q[0], a); q[1] = Math.max(q[1], a); q[2] = Math.min(q[2], b); q[3] = Math.max(q[3], b); } return q; };
+  const [a0, a1, b0, b1] = span(o), h = span(yard), ha0 = Math.max(h[0], a0 + 4.5), ha1 = Math.min(h[1], a1 - 4.5), hb0 = Math.max(h[2], b0 + 4.5), hb1 = Math.min(h[3], b1 - 4.5);
+  if (a1 - a0 < 20 || ha1 - ha0 < 3 || hb1 - hb0 < 3) return null;
+  const got: Lot[] = [], put = (p0: number, p1: number, q0: number, q1: number, along: boolean): void => {
+    const W = along ? p1 - p0 : q1 - q0, m = Math.max(1, Math.round(W / (9 + 4 * dice(l.group, 'wing', got.length))));
+    for (let k = 0; k < m; k++) {
+      const at = (i: number): number => (i <= 0 ? -1 : i >= m ? W + 1 : (W * (i + 0.4 * (dice(l.group, 'wing', got.length - k, i) - 0.5))) / m), edge = (v: number, lo: number, hi: number, open0: boolean, open1: boolean): number => (v < 0 ? (open0 ? lo - 1 : lo) : v > hi - lo ? (open1 ? hi + 1 : hi) : lo + v);
+      const [c0, c1] = along ? [edge(at(k), p0, p1, true, true), edge(at(k + 1), p0, p1, true, true)] : [p0, p1], [d0, d1] = along ? [q0, q1] : [edge(at(k), q0, q1, false, false), edge(at(k + 1), q0, q1, false, false)];
+      const one = slab(o, ux, uz, c0, c1), two = one.length < 6 ? one : slab(one, -uz, ux, d0, d1), r = two.length < 6 ? two : plain(two, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+      if (area < 14) continue;
+      let x = 0, z = 0, around = 0;
+      for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
+      const n = got.length;
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', n) * 4294967296) | 0, told: l.told * (0.9 + 0.22 * dice(l.group, 'high', n)), rise: 0, group: `${l.group}/w${n}` });
+    }
+  };
+  put(a0, a1, b0 - 1, hb0, true); put(a0, a1, hb1, b1 + 1, true); put(a0 - 1, ha0, hb0, hb1, false); put(ha1, a1 + 1, hb0, hb1, false);
+  return got.length > 2 ? got : null;
+}
+
 /** A street of shops was built house by house, and where the map draws a length of it as one outline there still stand several side by side, each with
  *  its own front, windows and roof. */
 function plots(all: Lot[], plot: Plot): Lot[] {
@@ -262,7 +289,8 @@ function plots(all: Lot[], plot: Plot): Lot[] {
     return is;
   };
   for (const l of all) {
-    const o = l.rings[0];
+    const o = l.rings[0], round_ = (plot.old || lively) && l.rings.length > 1 ? wings(l) : null;
+    if (round_) { out.push(...round_); continue; }
     if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
