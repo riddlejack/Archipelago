@@ -19,6 +19,8 @@ export interface Outer { id: number; x: Float64Array; z: Float64Array; s: Float6
 const SQUARE = 128, REACH = 170, GONE = 330;
 /** cars: how far off they stand, and how far one walks before they are chosen again */
 const CARS = 230, STEP = 50, MOST = 900;
+/** metres from one street lamp to the next */
+const LAMPS = 34;
 /** a car parked along the kerb, metres of the street's width; and what must stay free to drive on, on a back street and on others by one way or both */
 const BAY = 2.1, FREE = [3, 3.4, 6.2];
 const WHITE = 0, YELLOW = 1, NOT_OWN = -1e4;
@@ -179,6 +181,21 @@ export class OuterStreets {
     if (!d || !doc.roads || !terrain.rings[1]?.streets) return null;
     const [runs, corners, uses] = await Promise.all([src.bin(d.runs), src.bin(d.corners), d.uses ? src.bin(d.uses) : null]);
     return new OuterStreets(doc, terrain, outerLines(d, new Uint16Array(runs), new Int16Array(corners), uses && new Uint8Array(uses), r.cx, r.cz));
+  }
+
+  /** Where street lamps stand out there: feet, x, y and z of each. Not on a back lane, on alternate sides, on both of a broad street. */
+  lamps(): Float32Array {
+    const out: number[] = [], p: Spot = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const o of new Set([...this.squares.values()].flat())) {
+      const L = o.s[o.s.length - 1], n = Math.max(1, Math.round(L / LAMPS));
+      if (L < 12) continue;
+      for (let i = 0; i < n; i++) for (const e of o.wide > 15 ? [1, -1] : [i % 2 ? 1 : -1]) {
+        spot(o, ((i + 0.5 + (e < 0 && o.wide > 15 ? 0.25 : 0)) / n) * L, p);
+        const x = p.x - p.dz * e * (o.wide / 2 + 0.55), z = p.z + p.dx * e * (o.wide / 2 + 0.55);
+        if (!this.own(x, z) && this.edge(x, z) > 0.2) out.push(x, this.terrain.height(x, z), z);
+      }
+    }
+    return new Float32Array(out);
   }
 
   private key(x: number, z: number): string { return `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`; }

@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floor, folk, geo, geysers, lanes, library, life, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -440,6 +440,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if m:
         W.bytes += facing.dress(w, doc, W.out)
         doc["buildings"] = _houses(W, m)
+        if rest := farhouses.told(w, W):
+            doc["far_houses"] = rest
     growing(w, W, doc)
     doc["floor"] = floor.lay(w)
     W.bytes += floor.lend(doc["floor"], doc, W.out)

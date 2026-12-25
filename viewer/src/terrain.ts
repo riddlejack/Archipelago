@@ -44,7 +44,11 @@ export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 1.0, 7.0, 6.0, 3.2, 3.0,
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
-type Square = Pick<Ring, 'half' | 'cx' | 'cz' | 'cell'>;
+type Square = Pick<Ring, 'half' | 'cx' | 'cz' | 'cell'> & { /** how many metres before its edge the ring round it takes over, if not only its last squares */ ends?: number };
+/** In a town the near ring's own tar, slabs and kerbs end so many metres before its edge (paving.py, `Plan.box`). From there the ring round it shows, whose streets
+ *  have clean lines (Streets): between the two lay a strip of bare squares, darker than either, with teeth where both grounds were drawn in one place. */
+const LAID = 6;
+const upto = (o: Square): number => o.half - (o.ends ?? o.cell * 1.5);
 
 /** A town's streets past the near ring (outskirt-sums.ts). They lie behind the ring's classes in one texture, whose rows are longer then: another texture would be one too many.
  *  Nothing waits for them: until they are laid there are none. */
@@ -52,13 +56,15 @@ export class Streets {
   readonly both: THREE.DataTexture;
   private readonly n: number;
   private laid = false;
+  /** when it is laid, or never will be */
+  readonly there: Promise<void>;
   get here(): boolean { return this.laid; }
   constructor(private readonly ring: Ring, classes: Uint8Array, readonly tar: readonly number[], sheet: Promise<Uint8Array>) {
     const cn = ring.classes.n, all = new Uint8Array(cn * cn * (1 + TIMES * TIMES)).fill(255);
     this.n = cn * TIMES;
     all.set(classes.subarray(0, cn * cn));
     this.both = new THREE.DataTexture(all, this.n, this.n + cn / TIMES, THREE.RedFormat, THREE.UnsignedByteType);
-    sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
+    this.there = sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
   }
   static lay(src: Source, ring: Ring, classes: Uint8Array, tar: readonly number[]): Streets | null {
     const s = ring.streets;
@@ -237,7 +243,7 @@ class RingMesh {
     const visit = (x: number, z: number, s: number, level: number): void => {
       if (full) return;
       for (const o of inner) {
-        const m = o.half - o.cell * 3;
+        const m = upto(o) - o.cell * 1.5;
         if (x > o.cx - m && z > o.cz - m && x + s < o.cx + m && z + s < o.cz + m) return;
       }
       if (view || maps) {
@@ -322,14 +328,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   // the colour is worked out first and leaves the rest for the lighting to pick up
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pM = property('float', 'gM'), pC = property('vec3', 'gC');
   // (not where a finer ring lies in it: the same is asked in the colour, which has the place at hand)
-  solid(mat, g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).greaterThanEqual(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.and(b) : b), null));
+  const { cx, cz, ends } = g.ring as Square, over: N = ends ? max(abs(positionWorld.x.sub(cx)), abs(positionWorld.z.sub(cz))).greaterThan(upto(g.ring) + 0.1) : null;
+  solid(mat, g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).greaterThanEqual(upto(o))).concat(over ? [over.not()] : []).reduce<N>((a, b) => (a ? a.and(b) : b), null));
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
     for (const o of g.inner) {
-      const m = o.half - o.cell * 1.5;
-      If(max(abs(p.x.sub(o.cx)), abs(p.z.sub(o.cz))).lessThan(m), () => { Discard(); });
+      If(max(abs(p.x.sub(o.cx)), abs(p.z.sub(o.cz))).lessThan(upto(o)), () => { Discard(); });
     }
+    if (ends) If(max(abs(p.x.sub(cx)), abs(p.z.sub(cz))).greaterThan(upto(g.ring) + 0.1), () => { Discard(); });
     const lies = g.skin === g.ring ? uv : own(p.xz).toVar(), nt = texture(normal, lies).toVar();
     const nx = nt.x.mul(2).sub(1), nz = nt.y.mul(2).sub(1);
     const flat = normalize(vec3(nx, max(oneMinus(nx.mul(nx)).sub(nz.mul(nz)), 0.02).sqrt(), nz)).toVar();
@@ -697,7 +704,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.metalnessNode = float(0);
   mat.setupLightingModel = () => new GroundLight(pM) as never;
   if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
-  const within = g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).lessThan(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.or(b) : b), null);
+  const within = g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).lessThan(upto(o))).concat(over ? [over] : []).reduce<N>((a, b) => (a ? a.or(b) : b), null);
   reuse(mat, { colour: pC, facing: pN, rough: pR, open: pS, light: pM }, within);
 }
 
@@ -777,6 +784,7 @@ export class Terrain {
       t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_));
     }
     const inside: Square[] = fine ? [fine] : [], outer = parts[1] ? Streets.lay(src, parts[1].r, parts[1].cls, doc.roads?.tar ?? [0.125, 0.122, 0.118]) : null;
+    if (outer) parts[0].r = Object.assign({}, parts[0].r, { ends: LAID });
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
