@@ -68,6 +68,38 @@ def _bedless(y: np.ndarray, d: np.ndarray, low: float, n: int) -> np.ndarray:
     return ndimage.gaussian_filter1d(out, 4 / BIN)
 
 
+def _one_wall(h: np.ndarray, y: np.ndarray, cell: float, low: float, hard: np.ndarray, least: float = 55.0) -> np.ndarray | None:
+    """Metres to add, place by place, so that every great wall about stands where the greatest of the pile does (`y`: heights in it). Round Monument Valley the same sandstone stands up in the
+    mesas two hundred metres higher than in the buttes beside them."""
+    tall = walls(hard)
+    if tall.max() < least:
+        return None
+    on = np.flatnonzero(tall == tall.max())
+    foot, top = low + on[0] * BIN, low + (on[-1] + 1) * BIN
+    k = max(1, round(24 / cell))
+    small = tuple(v // k + 1 for v in h.shape)
+    add, there = np.zeros(small, np.float32), np.zeros(small, np.float32)
+    lab, _ = ndimage.label(ndimage.binary_closing(np.hypot(*np.gradient(h, cell)) > 1), np.ones((3, 3)))
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        if max(q.stop - q.start for q in box) * cell < least:
+            continue
+        me = lab[box] == i
+        a, b = np.quantile(y[box][me], (.05, .97))
+        if me.sum() * cell * cell < 6000 or b - a < max(least, .6 * (top - foot)):
+            continue
+        same = min(b, top) - max(a, foot) >= .6 * min(b - a, top - foot)
+        r, c = np.nonzero(me)
+        at = (r + box[0].start) // k, (c + box[1].start) // k
+        np.add.at(there, at, 1)
+        np.add.at(add, at, 0 if same else foot - a)
+    if not add.any():
+        return None
+    q = [sum(w * ndimage.gaussian_filter(v, m / (k * cell)) for w, m in ((1, 300), (.1, 1200), (.01, 4000))) for v in (add, there)]
+    out = q[0] / np.maximum(q[1], 1e-9)
+    j, i = np.meshgrid(*(np.arange(v) / k for v in h.shape), indexing="ij", sparse=True)
+    return ndimage.map_coordinates(out, np.broadcast_arrays(j, i), order=1, mode="nearest").astype(np.float32)
+
+
 def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int = 3) -> dict | None:
     """`dip`: metres to add to a height for each metre east and south; `warp`: more to add, on a coarse grid over the same ground;
     `low`: the height of the pile's foot; `hard`: how much steeper than its surroundings each step of it stands; `told`: how sure all this is."""
@@ -111,6 +143,14 @@ def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int =
         y_ = y + lay()
     told = _told(y_.flat[at], d.flat[at], 4)
     pile, c = _pile(y_[on], d[on], low, n)
+    # where the beds step down by more than any of those turns could find, one and the same wall stood twice in the pile, and neither time as tall as it is
+    more = _one_wall(h, y_, cell, low, np.where(c > 40, pile[:, 0], 0))
+    if more is not None:
+        y2 = y_ + more
+        low2, n2 = float(y2[on].min()) - 60, int((y2[on].max() - y2[on].min() + 120) / BIN) + 1
+        if (told2 := _told(y2.flat[at], d.flat[at], 4)) > .99 * told:
+            y_, told, low, n = y2, told2, low2, n2
+            pile, c = _pile(y_[on], d[on], low, n)
     old = _bedless(y_.flat[at], d.flat[at], low, n)
     return dict(dip=(a, b), lay=(y_ - y).astype(np.float32), low=low, hard=(np.where(c > 40, pile[:, 0], 0) * (1 - old)).astype(np.float32), much=c, old=old, told=told, on=on, y=y_)
 

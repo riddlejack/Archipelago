@@ -411,4 +411,16 @@ export function season(lat: number, elevation: number, day: number, lon = 0): { 
   const peak = japan ? 326 - 3.6 * (a - 35) : 314 - 1.7 * (a - 35) + mild, leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
   return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6), fresh: d > 200 ? 0 : 1 - ramp(d, leafing + 12, leafing + 45) };
 }
+/** How many days this year's autumn is ahead of the usual one, by how far it had come in a photo of the world's own day; two weeks at most, and none where nothing is told. */
+export function ahead(doc: { anchor: { lat: number; lon: number }; time: { utc: string }; trees?: { turned?: [number, number] } }): number {
+  const { lat, lon } = doc.anchor, turned = doc.trees?.turned;
+  if (!turned) return 0;
+  const t = new Date(doc.time.utc), day = (t.getUTCMonth() + t.getUTCDate() / 31) * 30.42;
+  let best = 0, off = Infinity;
+  for (let d = -14; d <= 14; d++) { // of days that look alike the one nearest the usual
+    const miss = Math.abs(season(lat, turned[1], day + d, lon).autumn - turned[0]) + Math.abs(d) * 0.001;
+    if (miss < off) { off = miss; best = d; }
+  }
+  return best;
+}
 const parents: { p: V3; d: V3; limb: number; k: number; run: number }[] = [];

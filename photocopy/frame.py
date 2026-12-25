@@ -31,21 +31,26 @@ class Seen:
     P: np.ndarray
     share: np.ndarray  # of each point
     dull: float = 0.0  # how much of its breadth one plain house takes that is not what one came for
+    lake: float = 0.0  # open water
 
     @property
     def cost(self) -> float:
         """How much there is against it, 0 for a good picture."""
-        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0)
+        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0) + 1.5 * max(self.lake - .32, 0)
 
 
 def _hulls(w) -> list[dict]:
-    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger."""
+    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger. And the houseboats."""
     out = []
     for b in w.data.get("boats") or []:
         if b["ashore"]:
             (x, y, z), way = b["at"], np.array(b["way"]) * b["long"] / 2
             for v in (way, np.array([-way[1], way[0]]) * .36):
                 out.append(dict(line=np.array([[x, z] - v, [x, z] + v]), foot=(y, y), top=(y + 1.15, y + 1.15)))
+    for s in w.data.get("sheer") or []:  # and those that people live in (from a quay in Amsterdam one looked through a cabin's windows)
+        if s["is_"] in ("barge", "pontoon"):
+            q = np.asarray(s["g"].convex_hull.exterior.coords)[:, :2]
+            out.append(dict(line=q, foot=[s["at"]] * len(q), top=[s["at"] + 3.2] * len(q)))
     return out
 
 
@@ -70,6 +75,10 @@ class Look:
                 k = K[r].shape[0] / w.grids[r].n
                 self.bare[on] = np.isin(K[r][np.clip((row * k).astype(int), 0, K[r].shape[0] - 1), np.clip((col * k).astype(int), 0, K[r].shape[1] - 1)], FLOORS)
 
+        self.wet = np.zeros(len(x), bool)
+        for r in (1, 0):
+            if (wet := (w.data.get("wet") or {}).get(r)) is not None and (on := w.grids[r].contains(x, z, w.grids[r].cell)).any():
+                self.wet[on] = w.grids[r].sample(wet.astype(np.float32), x[on], z[on]) > .5
         self._walls(w)
         T = w.data.get("trees")  # (in the wood itself the heights know a crown only as one cell over its trunk)
         self.wood = np.zeros((0, 4))
@@ -104,6 +113,7 @@ class Look:
         self.P = np.vstack([self.P, np.column_stack([f.eye[0] + way[k, 0] * d, f.eye[1] + top[k], f.eye[2] + way[k, 1] * d])])
         self.lo, self.hi = np.concatenate([self.lo, np.degrees(np.arctan2(foot[k], d))]), np.concatenate([self.hi, self.over[k]])
         self.stands, self.bare = np.concatenate([self.stands, np.ones(len(k), bool)]), np.concatenate([self.bare, np.zeros(len(k), bool)])
+        self.wet = np.concatenate([self.wet, np.zeros(len(k), bool)])
 
     def sees(self, P: np.ndarray, slack: float) -> np.ndarray:
         """Is each point clear of the heights and of the walls close by?"""
@@ -127,7 +137,7 @@ class Look:
             near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))
         floor = float(s[~self.stands & self.bare & (self.d < 60)].sum()) + foot
         far = float(s[(self.d >= 60) | (self.d >= 26) & self.stands].sum())
-        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s, self._dull(yaw, inside, pitch, lens))
+        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s, self._dull(yaw, inside, pitch, lens), float(s[self.wet & ~self.stands].sum()))
 
     def _dull(self, yaw: float, inside: np.ndarray, pitch: float, lens: float) -> float:
         """The broadest house at 26 to 120 m that fills a third of the height and more and stands to one side: before Cologne's cathedral a gray office block took a third of the picture."""
@@ -170,14 +180,21 @@ def _main(look: Look, yaw: float, pitch: float) -> tuple[np.ndarray, np.ndarray,
     return P, k / k.sum(), float(look.hi[m].max())
 
 
-def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
-    """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on."""
+def hemmed(f, yaw: float) -> float:
+    """How much of a wide picture is a house within a few steps of the eye, 0 to 1: a third of York Minster's was the upstairs windows of the shop next to one."""
+    m = np.abs((f.az - yaw + 180) % 360 - 180) < 46
+    up = f.elev[np.ix_(m, (f.d > 1.5) & (f.d < 13))]
+    return float(np.clip(((up.max(1) > 20).mean() - .08) / .22, 0, 1)) if up.size else 0.0
+
+
+def better(w, v: dict, stand=None, walk: bool = True, beside: float = 0.0) -> tuple[dict, float]:
+    """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on; `beside`: what a house right next to the eye costs."""
     y0 = float(w.height(v["x"], v["z"])[0])
     up = v["y"] - y0
     first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
     P, k, _ = _main(first, v["yaw"], v["pitch"])
     peak = lambda horn, lens: 4 * max(.25 - horn / lens, 0) if horn > 3 else 0.0  # a peak known by its shape takes a quarter of the picture's height
-    was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS)
+    was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS) + (beside * hemmed(first.f, v["yaw"]) if beside else 0)
     best, left = (was, v), was
     if not len(P) or was < .08:
         return v, was
@@ -200,13 +217,13 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
         if kept < .8:
             continue
         top = float(np.degrees(np.arctan2(P[there, 1] - eye[1], np.hypot(*(P[there][:, [0, 2]] - (x, z)).T))).max()) if there.any() else 0
-        horn = look.horn(yaw)
+        horn, tight = look.horn(yaw), beside * hemmed(look.f, yaw) if beside else 0.0
         for lens in LONG:
             most = max(v["pitch"], min(v["pitch"] + 9, 14))
             for pitch in np.arange(v["pitch"], most + .1, 2.5):
                 if lens < LENS and top - pitch > .42 * lens:  # its top stays in
                     continue
-                cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
+                cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + tight + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
                 if cost < best[0]:
                     left = look.seen(yaw, pitch, lens).cost
                     best = cost, dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2), yaw=round(yaw, 1), pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))
@@ -258,6 +275,27 @@ def forward(w, v: dict, most: float = 22.0) -> dict:
     if len(P) and float((k * look.sees(P, .4)).sum()) < .8 or look.seen(v["yaw"], v["pitch"], lens).cost > first.seen(v["yaw"], v["pitch"], lens).cost + .1:
         return v
     return dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2))
+
+
+def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
+    """Up to a fence one can see over. From two steps behind it its wires and posts lie across all there is to see (Bryce Canyon); whoever leans on it has them under the picture."""
+    a, at = math.radians(v["yaw"]), np.array([v["x"], v["z"]])
+    way = np.array([math.sin(a), -math.cos(a)])
+    low = [q["line"] for q in fences.plan(w) if q["sort"] not in fences.WALLS and float(np.median(q["top"] - q["foot"])) < 1.4 and np.hypot(*(q["line"] - at).T).min() < 60]
+    y0 = float(w.height(*at)[0])
+    if not low or not abs(v["y"] - y0) < 3:
+        return v
+    all_ = shapely.MultiLineString([q for q in low if len(q) > 1])
+    if not shapely.LineString([at, at + way * most]).intersects(all_):
+        return v
+    s = np.arange(0, most, .1)
+    P = at + s[:, None] * way
+    near = shapely.distance(all_, shapely.points(P)) < .45
+    y = w.height(P[:, 0], P[:, 1])
+    n = int(near.argmax())
+    if not near.any() or n == 0 or np.abs(np.diff(y[:n + 1])).max() > .12 or abs(y[n] - y0) > 1.2:  # (a step or a ditch before it)
+        return v
+    return dict(v, x=round(float(P[n, 0]), 2), z=round(float(P[n, 1]), 2), y=round(v["y"] + float(y[n]) - y0, 2))
 
 
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:

@@ -8,6 +8,7 @@ it can do so without asking anybody (viewer/src/weather.ts)."""
 
 from __future__ import annotations
 
+import hashlib
 import math
 import struct
 from datetime import datetime, timedelta, timezone
@@ -27,9 +28,10 @@ ROWS = {"temperature_2m": (1, .2), "dew_point_2m": (1, .25), "precipitation": (2
 BEFORE = 9 * 24  # hours that a day's snow is reckoned from, in the viewer
 
 
-def _file(url: str) -> dict | None:
-    """What a file says of itself at its end."""
-    tail = net.piece(url, -144, 144)
+def _file(url: str, running: bool = False) -> dict | None:
+    """What a file says of itself at its end. One that is `running` is written anew day after day, and its blocks move: what was
+    kept of it yesterday does not fit today's layout."""
+    tail = net.piece(url, -144, 144, state=None if running else "")
     if tail is None:
         return None
     t = len(tail) - 24
@@ -45,7 +47,8 @@ def _file(url: str) -> dict | None:
     p = o + 40 + 16 * kids
     dims, cut = struct.unpack_from(f"<{n}Q", tail, p), struct.unpack_from(f"<{n}Q", tail, p + 8 * n)
     blocks = math.prod(-(-d // c) for d, c in zip(dims, cut)) + 1
-    return dict(url=url, scale=scale, dims=dims, cut=cut, index=index, blocks=blocks, step=wide // -(-blocks // 64))
+    return dict(url=url, scale=scale, dims=dims, cut=cut, index=index, blocks=blocks, step=wide // -(-blocks // 64),
+                state=hashlib.sha256(tail).hexdigest()[:12] if running else "")
 
 
 def _row(f: dict, y: int, x: int, a: int, z: int) -> np.ndarray:
@@ -54,9 +57,9 @@ def _row(f: dict, y: int, x: int, a: int, z: int) -> np.ndarray:
     across, along, k0, k1 = -(-nx // cx), -(-nt // ct), a // ct, -(-z // ct)
     first, many = (y * across + x // cx) * along + k0, k1 - k0
     g, h = first // 64, (first + many) // 64
-    raw = net.piece(f["url"], f["index"] + g * f["step"], (h - g + 1) * f["step"])
+    raw = net.piece(f["url"], f["index"] + g * f["step"], (h - g + 1) * f["step"], state=f["state"])
     at = np.concatenate([_undo(raw[(i - g) * f["step"]:(i - g + 1) * f["step"]], min(64, f["blocks"] - i * 64), False) for i in range(g, h + 1)])[first - g * 64:first - g * 64 + many + 1]
-    data, wide = net.piece(f["url"], int(at[0]), int(at[-1] - at[0])), min(cx, nx - x // cx * cx)
+    data, wide = net.piece(f["url"], int(at[0]), int(at[-1] - at[0]), state=f["state"]), min(cx, nx - x // cx * cx)
     out = np.empty(0)
     for k in range(many):
         long = min(ct, nt - (k0 + k) * ct)
@@ -78,11 +81,13 @@ def series(model: tuple[str, int], name: str, lat: float, lon: float, start: dat
         jobs.append((h, z, (old, late) if year < 2022 else (late, old)))
         h = z
 
+    now = datetime.now(timezone.utc).timestamp()
+
     def one(job) -> np.ndarray:
         a, z, ways = job
         out = np.full(z - a, np.nan)
-        for file, zero, _ in ways:
-            f = _file(f"{HOST}/{id_}/{name}/{file}.om")
+        for file, zero, until in ways:
+            f = _file(f"{HOST}/{id_}/{name}/{file}.om", running=until * 3600 > now - 60 * 86400)
             if f is not None:
                 k = min(z - zero, f["dims"][2])
                 if k > a - zero:

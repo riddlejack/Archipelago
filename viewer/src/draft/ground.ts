@@ -353,8 +353,8 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? (cell < 4 ? 0.35 : 0.75) : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
       // (and even those hold some of what is built round them: take that share out again, and give back the light it took)
       if (LEAFY.has(v) && built > 0.08 && street) {
-        const share = Math.min(0.28, built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
-        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.33 : 0.5));
+        const share = Math.min(0.19, 0.75 * built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
+        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.4 : 0.58));
       }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);

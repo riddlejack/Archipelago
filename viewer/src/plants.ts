@@ -26,7 +26,7 @@ import { molten, usualRock } from './rocks';
 import type { Sky } from './sky';
 import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
-import { season } from './tree-grow';
+import { season, ahead } from './tree-grow';
 import type { Water } from './water';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -159,6 +159,7 @@ export class Plants {
   private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private byHand: readonly (readonly number[])[] = [];
   private shown: readonly (readonly [number, number, number, number, number?])[] = [];
+  private rushes: readonly (readonly [number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
@@ -175,6 +176,7 @@ export class Plants {
   private terrain!: Terrain;
   private latitude = 0;
   private longitude = 0;
+  private early = 0; // days this autumn is ahead of the usual one
   private elevation = 0;
   private corners!: THREE.DataTexture;
   private close!: Bunch;
@@ -216,7 +218,7 @@ export class Plants {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
-    p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.longitude = doc.anchor.lon; p.elevation = doc.anchor.elevation;
+    p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.longitude = doc.anchor.lon; p.early = ahead(doc); p.elevation = doc.anchor.elevation;
     if (!d) return p;
     const held = [...new Set([...[...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])), ...(d.garden?.kinds ?? []).flatMap((k) => [k.face?.file ?? [], k.brush?.file ?? []].flat())])];
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
@@ -231,6 +233,7 @@ export class Plants {
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
     p.shown = d.shown ?? [];
+    p.rushes = d.reeds ?? [];
     p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
     p.shared = shared(p.ground, sky, d, usualRock(doc), molten(doc));
@@ -274,7 +277,7 @@ export class Plants {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
       if (d.edge.sedge) this.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      if (d.edge.reed || d.reeds) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       this.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
     if (this.ground.sheltered && this.ground.wooded) this.kind('driftwood', 13, [1, 1, 1], null, { per: { [SOIL]: 0.02, [GRASS]: 0.012, 5: 0.02, 6: 0.012, [GRAVEL]: 0.03, [SCRUB]: 0.012 }, h: [0.6, 3.6], salt: [0.25, 1.9], reach: 200, slope: 24 }); // (the woods along a fjord end up at its high tide line)
@@ -309,7 +312,7 @@ export class Plants {
     const at = (((month - 1) % 12) + 12) % 12, m = Math.floor(at), now = y.now, before = this.worn ?? { month: now, by: { wild: 0, lawn: 0, autumn: 0, bare: 0 }, lies: y.fallen[now] };
     // a month's number is for its middle
     const on = (v: number[], x: number) => { const a = (((x - 0.5) % 12) + 12) % 12, i = Math.floor(a); return v[i] + (v[(i + 1) % 12] - v[i]) * (a - i); };
-    const woods = [now + 0.5, at].map((x) => season(this.latitude, this.elevation, x * 30.44, this.longitude));
+    const woods = [now + 0.5, at].map((x) => season(this.latitude, this.elevation, x * 30.44 + this.early, this.longitude));
     const by: Turn = m === now ? { wild: 0, lawn: 0, autumn: 0, bare: 0 } : { wild: on(y.wild, at) - y.wild[now], lawn: on(y.lawn, at) - y.lawn[now], autumn: (woods[1].autumn - woods[0].autumn) * y.leafy, bare: (woods[1].bare - woods[0].bare) * y.leafy };
     const lies = m === now ? y.fallen[now] : on(y.fallen, at), autumn = (at + (this.latitude < 0 ? 6 : 0)) % 12;
     this.shared.lying.value = lies;
@@ -474,10 +477,10 @@ export class Plants {
         if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : false) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
-        const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? (0.45 + 1.2 * t) * (0.25 + 1.05 * Math.min(1, Math.max(0, (drifts(x / 34, z / 34, 977) - 0.28) / 0.3))) : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere, but for the bare pans that all its kinds leave open)
+        const held = K.bush && !K.dry && !K.wet && !K.fed && !K.salt ? this.holds(k, x, z, c) : 1;
+        const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? (0.45 + 1.2 * t) * (0.25 + 1.05 * Math.min(1, Math.max(0, (drifts(x / 34, z / 34, 977) - 0.28) / 0.3))) : 0.10 + 1.5 * (K.form === 'bracken' ? Math.max(t, Math.min(1, Math.max(0, (held - 0.75) / 0.6))) : t); // (bracken spreads by its roots, and is closed wherever it holds the ground; brush of dry country keeps its distance from its like, and is everywhere, but for the bare pans that all its kinds leave open)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
-        const held = K.bush && !K.dry && !K.wet && !K.fed && !K.salt ? this.holds(k, x, z, c) : 1;
         // what stands close with its like keeps off the stones a flood turns over, and gets sparser and lower over the last paces before them
         const open = K.closed ? (c === GRAVEL ? 1 : [1.3, 2.8, 4.5].reduce((t, l) => t + AROUND8.reduce((n, [u, v]) => n + (stones(g.classAt(x + u * l, z + v * l)) ? 1 : 0), 0) / 12, 0)) : 0;
         if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
@@ -541,6 +544,10 @@ export class Plants {
       if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r(), lush);
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
+    }
+    const reed = this.rushes.length ? this.kinds.findIndex((K) => K.form === 'reed') : -1;
+    if (reed >= 0) for (const [x, z, h] of this.rushes) {
+      if (Math.floor((x - this.ground.x0) / PLOT) === i && Math.floor((z - this.ground.z0) / PLOT) === j) put(reed, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
     }
     for (const [k, x, z, h] of this.byHand) {
       if (Math.floor((x - this.ground.x0) / PLOT) === i && Math.floor((z - this.ground.z0) / PLOT) === j) put(k, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);

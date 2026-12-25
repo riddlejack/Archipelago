@@ -27,7 +27,7 @@ import { finished } from './slim';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, stand, type Species } from './tree-grow';
+import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, ahead, stand, type Species } from './tree-grow';
 import { Horizon } from './horizon';
 import { aside } from './aside';
 import { keepsOwnShade } from './temporal';
@@ -206,7 +206,7 @@ export class Trees {
 
   /** Leaves by the time of year here, 1 to 13; what it answers is the same whenever the trees look the same. */
   private month(doc: WorldDoc, month: number): string {
-    const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42;
+    const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42 + ahead(doc);
     const open = this.packs.map((p) => flowers(p.doc, 1 + m, doc.anchor.lat));
     this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
     const s = season(doc.anchor.lat, doc.anchor.elevation, day, doc.anchor.lon);

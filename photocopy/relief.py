@@ -46,9 +46,28 @@ def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: floa
     return Grid(half, 2048, float(round(x0 / step) * step), float(round(z0 / step) * step))
 
 
-def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None) -> tuple[float, float]:
+def _seen(h: np.ndarray, cell: float, eye: float = 2.0) -> np.ndarray:
+    """What of the ground is seen from its middle, or from the best place within a hundred metres of it: 1 where it is, 0 where something nearer stands before it."""
+    n = h.shape[0]
+    mid = (n - 1) / 2
+    yx = np.arange(n) - mid
+    r, a = np.hypot(yx[None], yx[:, None]), np.arctan2(yx[:, None], yx[None])
+    at = max(1, round(100 / cell))
+    lo, hi = n // 2 - at, n // 2 + at
+    top = float(h[lo:hi, lo:hi].max()) + eye
+    far, ways = np.arange(1, n * .75), np.linspace(-np.pi, np.pi, 6 * n, endpoint=False)
+    line = ndimage.map_coordinates(h, [mid + np.outer(np.sin(ways), far), mid + np.outer(np.cos(ways), far)], order=1, mode="nearest")
+    up = (line - top) / (far * cell)
+    before = np.maximum.accumulate(np.pad(up, ((0, 0), (2, 0)), constant_values=-9)[:, :-2], axis=1)
+    clear = ndimage.maximum_filter((up > before - .004).astype(np.float32), (5, 3), mode=("wrap", "nearest"))
+    return ndimage.map_coordinates(clear, [(a + np.pi) / (2 * np.pi) * len(ways), r - 1], order=0, mode="nearest")
+
+
+def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None, named=()) -> tuple[float, float]:
     """Where the finer sheet that cliffs are cut from should lie, half as wide as the middle ring and always with the near ring on it: ahead of the lens,
-    and shifted to take in the great walls there. `h` is a quick look at the ground of the middle ring."""
+    and shifted to take in the great walls there. `h` is a quick look at the ground of the middle ring.
+    What stands in view counts for more than what is behind it, and what somebody gave a name to (`named`, places of summits) for more than a wall without one: from the road into Monument
+    Valley a mesa behind one's back has more wall than the three buttes everybody comes for."""
     step = mid / 512
     lean = 0 if look is None else mid * .34
     a = np.radians(look or 0)
@@ -66,7 +85,11 @@ def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None) -> t
     if look is not None:
         off = np.abs((np.degrees(np.arctan2(x, -z)) - look + 180) % 360 - 180)
         wall *= .1 + .9 * np.clip((60 - off) / 25, 0, 1)
-    wall /= 1 + (d / mid) ** 2
+    wall *= (.25 + .75 * _seen(h, cell)) / (1 + (d / mid) ** 2)
+    whole, stands = wall.sum(), []
+    for a, b in named:  # (each for as much as its own walls, but none for more than a twentieth of all: a long mesa has a name as well)
+        own = float(wall[np.hypot(x - a, z - b) < 350].sum())
+        stands.append((a, b, 3 * min(own, .05 * whole)))
     sums = np.pad(wall.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     k, most, best = n // 2, mid / 2 - near.half, None  # the sheet is half the ring, in cells of h
     for j in range(0, n - k + 1, 2):
@@ -75,10 +98,29 @@ def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None) -> t
             if abs(cx - near.cx) > most or abs(cz - near.cz) > most:
                 continue
             got = sums[j + k, i + k] - sums[j, i + k] - sums[j + k, i] + sums[j, i]
-            score = got - (.12 * wall.sum() + 20) * np.hypot(cx - x0, cz - z0) / mid  # not for a trifle
+            got += sum(v for a, b, v in stands if max(abs(a - cx), abs(b - cz)) < mid / 2 - 250)
+            score = got - (.12 * whole + 20) * np.hypot(cx - x0, cz - z0) / mid  # not for a trifle
             if best is None or score > best[0]:
                 best = score, cx, cz
     return snap(best[1], best[2])
+
+
+def joined(h: np.ndarray, g: Grid, inner: np.ndarray, q: Grid) -> np.ndarray:
+    """The ground `h` of one square made to meet that of a finer one that lies in it, `inner`, all along its edge. Two surveys, or one that was mended twice, differ by a few metres of height
+    or place, which no one sees on a meadow; but where the edge crosses El Capitan the sky stood between the two."""
+    x, z = g.centres()
+    far = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) - q.half
+    reach = max(100.0, 4 * g.cell)
+    at = (far > -3 * g.cell) & (far < reach)
+    if not at.any():
+        return h
+    edge = q.half - q.cell / 2
+    a, b = np.clip(x[at], q.cx - edge, q.cx + edge), np.clip(z[at], q.cz - edge, q.cz + edge)
+    off = q.sample(inner, a, b) - g.sample(h, a, b)
+    t = np.clip(1 - far[at] / reach, 0, 1)
+    h = h.copy()
+    h[at] += (off * t * t * (3 - 2 * t)).astype(h.dtype)
+    return h
 
 
 def seat(g: Grid, dem, sat, e0: float) -> dict:
