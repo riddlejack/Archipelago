@@ -5,7 +5,7 @@ import type { CrushDoc } from '../crush';
 import { proven } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
-import { EACH, afield, crossings } from './afield';
+import { crossings, EACH } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
@@ -80,7 +80,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14, false, REACH),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
-    outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true, AFIELD).catch(() => []),
+    outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
     segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
     base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
@@ -524,6 +524,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
+  // (the blocks past the near mile look like the houses in it, and stand on ground that is as it will be)
+  const yonder = raising.then(async ({ files: f, doc: { buildings: B } }) => {
+    const facts = f['b_facts.gzb'] as Float32Array | undefined;
+    if (!facts || !B || !outer) return null;
+    const tall = skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 }));
+    return o.lend('afield', { lat, lon, lands: H.lands.slice(1, 3), had: (map.building ?? []).map((b) => b.id), facts, stride: B.stride, spans: f['b_spans.gzb'] as Float32Array, tall, from: REACH, to: AFIELD });
+  });
+  yonder.catch(() => null);
   const drawing = [...near.asides, ...rest.asides].map(({ name, ask }) => ({ name, got: ask.sum === 'colour' && ask.ring === 0 ? kerbs.then(() => o.lend('picture', { ...ask, beds: rest.beds })) : o.lend('picture', ask) }));
   for (const { got } of drawing) got.catch(() => null);
   step({ part: 'ground', done: 1, say: groundOf(kit) });
@@ -533,7 +541,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const built = await raising;
   Object.assign(files, built.files); mark('houses');
   step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
-  const facts = built.files['b_facts.gzb'] as Float32Array | undefined, B = built.doc.buildings, blocks = facts && B ? afield(plot, await outer, facts, B.stride, built.files['b_spans.gzb'] as Float32Array, skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 })), REACH, AFIELD) : null;
+  const blocks = await yonder, B = built.doc.buildings;
   const spans = crossings(plot, 512, REACH), yon = blocks || spans.length || walls.length ? Float32Array.from([...(blocks ?? []), ...spans, ...walls]) : null;
   if (yon) files['afield.gzb'] = yon;
   mark('afield');
