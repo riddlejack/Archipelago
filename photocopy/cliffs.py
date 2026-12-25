@@ -14,6 +14,7 @@ from datetime import datetime
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 from . import nd as ndimage
 
 from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, stairs, steepwood, stones, strata, summits, surface, upright, weathered, windowrock
@@ -1145,6 +1146,8 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = np.clip(facades.linear(told.value), .04, .62)
         return w.data["rock_seen"]
     broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
+    if (near := _near_green(w)) is not None:  # (what is broad may lie miles off: the walls one stands before have the greater say)
+        w.data["rock_grown"] = .3 * w.data.get("rock_grown", near) + .7 * near
     for q in (r, 1 - r):
         if broad[q] is not None:
             w.data["rock_seen"] = broad[q]
@@ -1265,6 +1268,36 @@ def _shaded(w, pale: float, hid: float) -> tuple[float, float]:
     times = float(np.exp(sum(a * np.log(b) for a, b in own) / sure)) / max(pale, 1e-3)
     much = .8 * float(np.interp(times, [1.8, 3.5], [0, 1])) * (1 - hid) * (float(np.interp(wet.value, [.28, .5], [1, .5])) if wet else 1)
     return max(times, 1.) ** much, much
+
+
+def _near_green(w) -> float | None:
+    """How much of the walls within some hundred metres is green, 0 to 1, as the satellite itself saw them, for its colour on our map has had the green taken out of the rock; None where there are too few.
+    Skogafoss' own wall was too narrow to be asked, and its moss went by gray slopes 2 km away."""
+    green, area = [], []
+    for r in (0, 1):
+        g, face, sat = w.grids[r], w.data["cliff"][r], w.data["sats"][r]
+        if face is None or sat is None:
+            continue
+        x, z = g.centres()
+        k = max(1, sat.shape[0] // g.n)
+        v = sat[::k, ::k]
+        cls = w.data["classes"][r]
+        cls = cls[:: max(1, cls.shape[0] // g.n), :: max(1, cls.shape[0] // g.n)]
+        if v.shape[:2] != face.shape or cls.shape != face.shape:
+            continue
+        on = face & (np.hypot(x, z) < 600) & (v[..., 0] > .01) & ~np.isin(cls, (surface.SNOW, surface.BED, surface.SAND))
+        if (cov := w.data["covers"][r]) is not None:  # (trees that stand on its ledges are no moss)
+            m = max(1, cov.shape[0] // g.n)
+            on &= cov[::m, ::m] != 10 if cov[::m, ::m].shape == face.shape else True
+        if r == 1:
+            on &= ~w.grids[0].contains(*np.broadcast_arrays(x, z), 2)
+        q = v[..., 1][on] / v[..., 0][on]
+        green.append(_midsummer(w, r, on, q))
+        area.append(np.full(len(q), g.cell**2))
+    if not green or (area := np.concatenate(area)).sum() < 2500:
+        return None
+    o = np.argsort(green := np.concatenate(green))
+    return float(np.interp(green[o][np.searchsorted(np.cumsum(area[o]), area.sum() / 2)], [1.05, 1.15, 1.3, 1.45, 1.8], [0, .1, .4, .7, 1]))
 
 
 def _mountain(w, r: int) -> np.ndarray | None:
@@ -2257,6 +2290,7 @@ def skin(w, log=None) -> None:
             c = c.copy()
             c[m] = tint * own * .85
             w.data["colours"][0] = c
+        _turfed(w)
 
     def one(q):
         (r, x0, z0, side, *_), v = q
@@ -2466,6 +2500,60 @@ def under_brink(w, x, y, z) -> np.ndarray:
     return np.maximum(top - y, 0)
 
 
+def _turfed(w) -> None:
+    """In wet country turf grows up to the very edge of a wall. The survey's steps left a gray hem there some metres wide, all round a wall as a line drawn about it."""
+    if stones.grown(w) < .08:
+        return
+    g, c, cls = w.grids[0], w.data["colours"][0], w.data["classes"][0]
+    k = c.shape[0] // g.n
+    fine = lambda a: np.kron(a, np.ones((k, k), bool))
+    lies = fine((w.data["cliff_steep"][0] < .3) & (np.hypot(*np.gradient(w.ground[0], g.cell)) < 1.4) & ~w.data["cliff"][0])
+    turf = (cls == surface.GRASS) & (c[..., 1] > c[..., 0] * 1.05)
+    hem = (cls == surface.ROCK) & lies & fine(ndimage.maximum_filter(w.data["cliff_steep"][0], int(5 / g.cell) * 2 + 1) > .3) & (ndimage.distance_transform_edt(~turf) * g.cell / k < 5)
+    if not hem.any():
+        return
+    r, q = ndimage.distance_transform_edt(~turf, return_distances=False, return_indices=True)
+    c, cls = c.copy(), cls.copy()
+    c[hem], cls[hem] = c[r[hem], q[hem]], surface.GRASS
+    for i in range(3):
+        c[..., i][hem] = ndimage.gaussian_filter(c[..., i], 1.5 * k / g.cell)[hem]
+    w.data["colours"][0], w.data["classes"][0] = c, cls
+
+
+def _from_the_hill(w):
+    """Where a green wall ends, the hill's own turf comes down over it from the brink, up from the foot and in from the sides, in tongues 5 to 30 m long. Moss of one colour up to its outline, beside turf of
+    another, looked cut out and laid on the valley (Skogafoss, Kirkjufell). Gives, for points of the skin, how far they wear the hill's colour, and that colour; None where walls are bare or no turf is by."""
+    if (much := stones.grown(w)) < .08:
+        return None
+    pts, cols = [], []
+    for r in (1, 0):
+        g, c, cls, h = w.grids[r], w.data["colours"][r], w.data["classes"][r], w.ground[r]
+        k = c.shape[0] // g.n
+        c, cls = c[::k, ::k], cls[::k, ::k]
+        steep = w.data["cliff_steep"][0] if r == 0 else under_sheet(w, w.data["cliff_steep"][WIDE])
+        turf = np.isin(cls, (surface.GRASS, surface.SCRUB)) & (c[..., 1] > c[..., 0] * 1.05) & (steep < .2) & (np.hypot(*np.gradient(h, g.cell)) < 1.6)
+        full = ndimage.gaussian_filter(turf.astype(np.float32), 3 / g.cell)
+        by = turf & (ndimage.maximum_filter(steep, 2 * int(np.ceil(6 / g.cell)) + 1) > .3)
+        x, z = (np.broadcast_to(v, h.shape) for v in g.centres())
+        if r == 1:
+            by &= ~w.grids[0].contains(x, z, 2)
+        pts.append(np.column_stack([x[by], h[by], z[by]]))
+        cols.append(np.column_stack([(ndimage.gaussian_filter(c[..., k] * turf, 3 / g.cell) / np.maximum(full, 1e-3))[by] for k in range(3)]))
+    pts, cols = np.vstack(pts), np.vstack(cols)
+    if len(pts) < 50:
+        return None
+    tree, n = cKDTree(pts), w.data["rock"].n
+
+    def seen(at):
+        d, i = tree.query(at, k=4, distance_upper_bound=34, workers=-1)
+        x, y, z = at.T
+        near = 1 / np.where(np.isfinite(d), d + .5, np.inf)
+        colour = (cols[np.minimum(i, len(cols) - 1)] * near[..., None]).sum(1) / np.maximum(near.sum(1), 1e-6)[:, None]
+        reach = np.interp(much, [.08, .5], [.3, 1]) * (5 + 28 * np.clip(.4 + .95 * n[0](x / 13, y / 41, z / 13) + .5 * n[1](x / 3.7, y / 13, z / 3.7), 0, 1))
+        return np.clip((reach + 2 - np.where(np.isfinite(d[:, 0]), d[:, 0], 99)) / (.4 * reach), 0, 1), colour
+    return seen
+
+
 def paint(w, out) -> str | None:
     """The colours of every point, with what the photos know of this rock in them."""
     from . import dress
@@ -2474,6 +2562,7 @@ def paint(w, out) -> str | None:
         return None
     told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {}), w.data.get("witness")), w.data["rock"], []
     mat = _wears(w)
+    hill = None if mat else _from_the_hill(w)
     for at, N, C, A, Q in w.data["cliffs"]:
         o = _order(len(at), Q)
         if told is not None:
@@ -2488,6 +2577,9 @@ def paint(w, out) -> str | None:
         if mat:
             m = matted(w, at, N)[:, None]
             C = C * (1 - m) + SCRUB * m
+        if hill:
+            m, own = hill(np.asarray(at))
+            C = C * (1 - m[:, None]) + own * m[:, None]
         col.append(np.column_stack([srgb8(C[o]), np.rint(A[o, 0] * 255).astype(np.uint8)]))
     w.data["matted"] = mat
     return out.bin("c_col", np.vstack(col).T)
