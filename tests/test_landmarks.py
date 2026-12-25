@@ -60,3 +60,23 @@ def test_the_tower_over_an_old_towns_gate_has_a_steep_roof():
     P = np.asarray(build_one(Job(q, 0., 0., 27., 0, None, None, fa.settle(f, 7), 7, True, {"name": "Markusturm", "height": 27.0, "what": "castle tower", "look": kin}, where="germany"))[0], float)
     top = P[P[:, 1] > 26]
     assert len(top) and np.abs(top[:, [0, 2]]).max() < 1 and P[:, 1].max() < 28.5
+
+
+def test_a_minster_drawn_in_storeys_gets_its_spire():
+    """A pointed church's tower told as outlines standing on each other: windows in each storey, and pierced stone at the top, not a hat of slates."""
+    import shapely
+    from photocopy import buildings as B, churches, landmarks as lm
+    box = lambda x, h: shapely.box(x - h, -h, x + h, h)
+    parts = [({"height": 34.0, "roof_shape": "gabled", "roof_height": 12.0}, shapely.box(0, -14, 80, 14)), ({"height": 40.0}, box(-8, 8.5)), ({"height": 64.0, "min_height": 40.0}, box(-8, 7)),
+             ({"height": 120.0, "min_height": 64.0, "roof_shape": "pyramidal", "roof_height": 42.0}, shapely.Point(-8, 0).buffer(5.5, 4))]
+    p = {"id": "x", "name": "Münster", "class": "cathedral", "parts": parts}
+    whole = shapely.union_all([g for _, g in parts])
+    look, fam = lm.look("church", p, "germany", 2600, 3, "DE", 48.0)
+    assert look.lace and look.arch == 3
+    j = B.Job(poly=whole, base=0.0, ground=0.0, height=20.0, min_height=0.0, floors=None, shape=None, family=fam, seed=3, near=True, tags=p | {"look": look, "cc": "DE"})
+    M = B.Mesh()
+    top, *_ = churches.raise_church(j, M, look, np.random.default_rng(3))
+    y = np.array(M.P)[:, 1]
+    assert abs(top - 120) < 1 and y.max() < 126
+    for lo, hi in ((10, 38), (42, 62), (66, 76), (80, 118)):
+        assert ((y > lo) & (y < hi)).sum() > 200, f"nothing between {lo} and {hi} m"

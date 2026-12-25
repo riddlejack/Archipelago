@@ -45,6 +45,7 @@ class Look:
     ribs: bool = False
     sheet: bool = False  # caps and domes in metal of the accent colour
     buttress: bool = False
+    lace: bool = False  # its great tower ends in a spire of stone, pierced like lace
     pins: bool = False
     strips: bool = False  # flat piers between windows
     arcade: bool = False
@@ -593,6 +594,11 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat)
+        if area > 1800 and where in GREAT and lat < 52.5 and (high := max((q for q, _ in p.get("parts") or [] if q.get("height")), key=lambda q: q["height"], default=None)) and high["height"] > 84 and high.get("roof_shape") in (None, "flat", "pyramidal", "cone"):
+            # between the Alps and the North Sea nothing but a Gothic minster ever stood that high: Ulm, Freiburg, Regensburg, Antwerp, Vienna, Zagreb. Stone to the tip of the spire
+            own = p.get("facade_material") in ("brick", "plaster")
+            f = f if own or f.skin == fa.ASHLAR else replace(f, walls=("#b5a78c", "#bcae93", "#aa9d84"), skin=fa.ASHLAR, trim=("#c6baa0", "#c0b399"))
+            l = replace(l, arch=3, buttress=True, pins=True, strips=False, order=False, lace=not own, tower="front", cap="broach", pitch=max(l.pitch, 1.2), aisles=True, rose=True)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f
@@ -702,6 +708,12 @@ def glazed(look_: Look, f: fa.Family, p: dict, area: float, cc: str, lat: float,
     return replace(f, roof=("#4b4e54",), roof_skin=fa.SLATE + box[4])
 
 
+LATER = (36.529, 42.881, 37.984, 37.177, 37.765, 36.720, 41.653, 40.416)  # where Spain's cathedrals of the Renaissance and after stand, by latitude: Cádiz, Santiago, Murcia, Granada, Jaén, Málaga, Valladolid and Zaragoza, Madrid
+
+
+GREAT = {"germany", "low", "east_europe", "alps", "france", "balkans"}
+
+
 def _church(name, p, where, area, r, pick, F, cc, lat):
     """Region by region: walls, roofs, where the tower stands and what it wears."""
     u = float(r.random())
@@ -762,6 +774,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
             return Look("church", cap="dome", slim=1.05, stem=1.5, tower="twin", side=True, open=True, pitch=.5, order=True, hood=True, tiers=True, dome="dome", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=big, grand=area > 4000), f
         order = late or u >= .62 or u < .4 and not brick
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=order, corbels=not order, rose=not late and u >= .5, dome=over or ("dome" if late and area > 650 and v < .6 else ""), sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
+    if cc == "ES" and area > 2500 and (p.get("class") == "cathedral" or re.search(r"catedral|\bseu\b|\bseo\b", name, re.I)) and not any(abs(lat - y) < .01 for y in LATER):  # nearly all of Spain's were built between 1220 and 1550: buttresses, spikes, roofs one can walk on
+        f = replace(F, walls=("#c9b793", "#c4b08a", "#cdbd9c"), skin=fa.ASHLAR, trim=("#d3c4a2", "#cdbd9b"), roof=("#a08c6c", "#a8623f"), roof_skin=fa.TILE, accent=("#8d979b",), cornice=(.25, .35), eaves=.1)
+        return Look("church", cap="stages" if lat < 38 else "broach" if lat > 41.9 and lat < 43 else "flat", slim=2.4, stem=1.2, tower="twin", pitch=.4, arch=3, buttress=True, pins=True, crown=False, bells=2, open=True, sheet=False, glass=.26, high=.5, tall=1.1, aisles=True, rose=True, clock=False), f
     if where in ("iberia", "latin") or where == "us_west" and u < .45 and not PLAIN.search(name):
         twin = big or where == "latin" and area > 520
         f = replace(F, walls=("#e9dcc0", "#e2c99a", "#efe9dc", "#d9b98a", "#e6cfae") if where != "iberia" or u < .5 else ("#cdb48a", "#c9b28e", "#c2a27e"), skin=fa.STUCCO if where != "iberia" or u < .5 else fa.ASHLAR, trim=("#efe6d2", "#dccba8"), roof=("#a8623f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c79a4a", "#4f7f8f", "#e0d2b0", "#8d979b"), cornice=(.35, .5), eaves=.35)

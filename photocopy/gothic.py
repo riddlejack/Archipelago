@@ -12,6 +12,7 @@ south side), y up from the ground.
 from __future__ import annotations
 
 import math
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -1212,41 +1213,46 @@ def tower(M, S, t: Tower, y0, fine):
                 _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .50, t.v + (p[1] - t.v) * .50, t.top + tall_ * .30, t.top + tall_ * .30 + .3 * math.hypot(a, b), .4, .3)
     if spire:
         r = min(a, b) * (.80 if lace else .94)
-        drum = t.drum or min((t.tip - t.top) * .22, 16)
-        ring = [(t.u + r * math.cos(k), t.v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
-        for p, q in zip(ring, ring[1:] + ring[:1]):
-            W = Wall(M, S, p, q)
-            g = shapely.box(0, t.top, W.L, t.top + drum)
-            L = lancet(W.L / 2, W.L * (.54 if lace else .56), t.top + 1, t.top + drum - 1.2)
-            W.plate(g.difference(L), 0, -.8, BLANK)
-            if fine and (W.L > 6 or lace):  # tracery with nothing but air behind it
-                W.plate(tracery(W.L / 2, W.L * (.54 if lace else .56), t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
-                Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
-            else:
-                W.flat(L, -1.2, SHEET)
-            gablet(W, W.L / 2, W.L * .5, t.top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
-        up = t.top + drum
-        apex = (*S.w(t.u, t.v), 0)
-        for p, q in zip(ring, ring[1:] + ring[:1]):  # eight sides of stone, holes like leaves cut in them, and leaves up every edge
-            A, B = np.array(S.w(*p)), np.array(S.w(*q))
-            T = np.array([apex[0], S.y + t.tip, apex[1]])
-            a3, b3 = np.array([A[0], S.y + up, A[1]]), np.array([B[0], S.y + up, B[1]])
-            m = (a3 + b3) / 2
-            X, Yv = (b3 - a3) / np.linalg.norm(b3 - a3), (T - m) / np.linalg.norm(T - m)
-            Z = np.cross(Yv, X)
-            Z = Z if Z @ (m - np.array([apex[0], m[1], apex[1]])) > 0 else -Z
-            wide, long = float(np.linalg.norm(b3 - a3)), float(np.linalg.norm(T - m))
-            P = lambda x, y, z: tuple((m + X * x + Yv * y + Z * z).tolist())
-            g = shapely.Polygon([(-wide / 2, 0), (wide / 2, 0), (0, long)])
-            if S.style.get("name") == "Cologne" and fine:
-                g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
-            with wearing(M, **({"BLANK": (K.STONE, S.style.get("scales", "#6d6a63"), 0)} if royal and not lace else {})):  # the plain one is laid in scales that have gone dark
-                pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
-            for f in np.linspace(.04, .93, 16 if fine and (lace or not royal) else 0):
-                c = a3 + (T - a3) * f
-                w = np.array([c[0] - apex[0], c[2] - apex[1]])
-                leaf(M, (c[0], c[2]), c[1], max(.4, r * .2 * (1 - f * .6)), w / max(np.hypot(*w), 1e-6))
-        flower(M, S.w(t.u, t.v), S.y + t.tip - 1.5, 4.0)
+        openwork(M, S, t.u, t.v, r, t.top, t.drum or min((t.tip - t.top) * .22, 16), t.tip, fine, leaves=lace or not royal, tracing=lace, broad=.54 if lace else .56,
+                 holes=S.style.get("name") == "Cologne", scales=S.style.get("scales", "#6d6a63") if royal and not lace else None)
+
+
+def openwork(M, S, u, v, r, top, drum, tip, fine, leaves=True, tracing=False, broad=.56, holes=False, scales=None) -> None:
+    """Eight sides of tall open arches, a gable over each, and on them a spire of stone with holes cut in it like leaves."""
+    ring = [(u + r * math.cos(k), v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
+    for p, q in zip(ring, ring[1:] + ring[:1]):
+        W = Wall(M, S, p, q)
+        g = shapely.box(0, top, W.L, top + drum)
+        L = lancet(W.L / 2, W.L * broad, top + 1, top + drum - 1.2)
+        W.plate(g.difference(L), 0, -.8, BLANK)
+        if fine and (W.L > 6 or tracing):  # tracery with nothing but air behind it
+            W.plate(tracery(W.L / 2, W.L * broad, top + 1, top + drum - 1.2, 2), -.3, -.7, TRIM)
+            Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
+        else:
+            W.flat(L, -1.2, SHEET)
+        gablet(W, W.L / 2, W.L * .5, top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
+    up = top + drum
+    apex = (*S.w(u, v), 0)
+    for p, q in zip(ring, ring[1:] + ring[:1]):  # eight sides of stone, holes like leaves cut in them, and leaves up every edge
+        A, B = np.array(S.w(*p)), np.array(S.w(*q))
+        T = np.array([apex[0], S.y + tip, apex[1]])
+        a3, b3 = np.array([A[0], S.y + up, A[1]]), np.array([B[0], S.y + up, B[1]])
+        m = (a3 + b3) / 2
+        X, Yv = (b3 - a3) / np.linalg.norm(b3 - a3), (T - m) / np.linalg.norm(T - m)
+        Z = np.cross(Yv, X)
+        Z = Z if Z @ (m - np.array([apex[0], m[1], apex[1]])) > 0 else -Z
+        wide, long = float(np.linalg.norm(b3 - a3)), float(np.linalg.norm(T - m))
+        P = lambda x, y, z: tuple((m + X * x + Yv * y + Z * z).tolist())
+        g = shapely.Polygon([(-wide / 2, 0), (wide / 2, 0), (0, long)])
+        if holes and fine:
+            g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
+        with wearing(M, BLANK=(K.STONE, scales, 0)) if scales else nullcontext():  # the plain one is laid in scales that have gone dark
+            pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
+        for f in np.linspace(.04, .93, 16 if fine and leaves else 0):
+            c = a3 + (T - a3) * f
+            w = np.array([c[0] - apex[0], c[2] - apex[1]])
+            leaf(M, (c[0], c[2]), c[1], max(.4, r * .2 * (1 - f * .6)), w / max(np.hypot(*w), 1e-6))
+    flower(M, S.w(u, v), S.y + tip - 1.5, 4.0)
 
 
 def front(M, S: Scheme, fine: bool) -> None:
