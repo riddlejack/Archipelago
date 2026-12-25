@@ -277,7 +277,7 @@ export class Furniture {
       if (k === 'signal' || k === 'docks') return;
       if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
-      this.small = k === 'bin' ? 9 : k === 'bollard' || k === 'hydrant' ? 5 : 0;
+      this.small = k === 'bin' ? 9 : k === 'racks' || k === 'bench' ? 7.5 : k === 'bollard' || k === 'hydrant' ? 5 : 0;
       const free = this.open(at.x, at.z, b?.road ?? null), q = free ? at : k === 'bollard' && kerbside ? null : this.aside(at.x, at.z, 3); // (one of a row does not step out of it)
       this.small = 0;
       if (!q) return;
