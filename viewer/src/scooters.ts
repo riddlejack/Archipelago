@@ -47,13 +47,21 @@ export class Rows {
     this.share *= roads.doc.traffic?.ridden ?? 1;
   }
 
+  /** How far before the first view a spot lies, in the middle of its picture; 0 where one does not see it well. */
+  private ahead(x: number, z: number): number {
+    const v = this.roads.doc.views?.[0];
+    if (!v) return 0;
+    const a = (v.yaw * Math.PI) / 180, dx = x - v.x, dz = z - v.z, f = dx * Math.sin(a) - dz * Math.cos(a);
+    return f > 11 && f < 42 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 4 + 0.4 * f ? f : 0;
+  }
+
   /** Which of the places for a car are full of these instead. They keep together, a few places in a row. */
   taken(slots: Slot[]): Set<number> {
     const out = new Set<number>();
     slots.forEach((s, i) => { const run = this.few ? i : Math.floor(i / 3), town = this.built.density(s.x, s.z), k = this.few ? Math.max(0, Math.min(1, (town - 0.12) / 0.15)) : Math.max(0.15, Math.min(1, town / 0.25)); if (hash(run, 401) < this.share * 0.8 * k) out.add(i); });
     // (where half of what is ridden has two wheels no street is seen without a row of them: one stands in the first view)
-    const v = this.roads.doc.views?.[0], ahead = (s: Slot): number => { const a = (v!.yaw * Math.PI) / 180, dx = s.x - v!.x, dz = s.z - v!.z, f = dx * Math.sin(a) - dz * Math.cos(a); return f > 11 && f < 42 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 4 + 0.4 * f ? f : 0; };
-    if (v && this.share > 0.3 && !slots.some((s, i) => out.has(i) && ahead(s))) {
+    const ahead = (s: Slot): number => this.ahead(s.x, s.z);
+    if (this.roads.doc.views?.length && this.share > 0.3 && !slots.some((s, i) => out.has(i) && ahead(s))) {
       let best = 99, at = -1;
       slots.forEach((s, i) => { const f = ahead(s); if (f && Math.abs(f - 18) < best) { best = Math.abs(f - 18); at = i; } });
       if (at >= 0) for (const i of [at, at + 1]) if (i < slots.length && Math.hypot(slots[i].x - slots[at].x, slots[i].z - slots[at].z) < 9) out.add(i);
@@ -138,6 +146,34 @@ export class Rows {
           }
           s += 3 + hash(id, 414) * 16;
         }
+      }
+    }
+  }
+
+  /** An old town's lanes, where nobody drives and everybody comes home on two wheels all the same: one to three together, along the wall between two doors (Trastevere, the medina of Marrakech). */
+  lanes(put: Put, free: (x: number, z: number) => boolean): void {
+    if (this.few || this.share <= 0) return;
+    for (const [id0, r] of this.roads.doc.streets.entries()) {
+      if (r.c !== 'pedestrian' || r.b) continue;
+      let next = hash(id0, 440) * 8, gone = 0;
+      for (let i = 0; i + 5 < r.p.length; i += 3) {
+        const [ax, , az, bx, , bz] = r.p.slice(i, i + 6), long = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / long, dz = (bz - az) / long;
+        for (; next < gone + long; ) {
+          const id = id0 * 139 + Math.round(next * 4), s = next - gone, x0 = ax + dx * s, z0 = az + dz * s;
+          let run = 0;
+          for (const sign of [-1, 1]) if (hash(id, sign + 441) < (this.ahead(x0, z0) ? 0.5 + this.share : this.share * 1.2) * Math.min(1, this.built.density(x0, z0) / 0.2)) for (let j = 0, many = 1 + Math.floor(hash(id, sign + 443) * 3); j < many && s + j * 2 < long; j++) {
+            const at = (o: number): [number, number] => [x0 + dx * j * 2 - dz * o * sign, z0 + dz * j * 2 + dx * o * sign];
+            let wall = 0.6;
+            while (wall < 12 && !this.built.solid(...at(wall))) wall += 0.2;
+            // (whoever walks by still has two metres)
+            const [x, z] = at(wall - 0.62);
+            if (wall >= 12 || wall < 1.5 || this.built.solid(x, z) || !stony(this.ground.classAt(x, z)) || !free(x, z) || hash(id * 23 + j, 445) < 0.1) continue;
+            this.one(put, x, z, Math.atan2(dx, dz) + (hash(id, 444) < 0.5 ? Math.PI : 0) - sign * 0.06);
+            run = Math.max(run, j * 2);
+          }
+          next += run + 6 + hash(id, 446) * 12;
+        }
+        gone += long;
       }
     }
   }
