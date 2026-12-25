@@ -203,6 +203,8 @@ export class Earth extends Atlas {
   /** pixels a metre */
   get px(): number { return this.R / EARTH; }
   get view(): View { return { lat: this.lat, lon: this.lon, px: this.px, w: this.w, h: this.h, sx: this.shift[0], sy: this.shift[1] }; }
+  /** Nobody has a hand on it. */
+  get quiet(): boolean { return !this.busy && performance.now() - this.held > 500; }
   /** Something of it moves just now. */
   private get busy(): boolean { return !!this.flight || this.grip || !!this.pull.left || Math.abs(this.spin) > 1e-4 || performance.now() - this.stirred < 220; }
 
