@@ -1908,6 +1908,7 @@ def build(w: World, log=None) -> World:
     cliffs.skin(w, log)
     cliffs.crumbs(w)
     coast.tideline(w)
+    paving.out_of_water(w)  # (quays and banks have dug the river's floor since the streets were laid)
     aboard()
     wheels.find(w)  # (`aboard` puts every house of the map back with the ships, and the wheels among them)
     B.raise_all(w, log)
