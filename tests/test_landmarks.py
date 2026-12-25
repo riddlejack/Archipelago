@@ -1,5 +1,7 @@
 """Landmarks known by their shape where the map has no word for them."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 
@@ -192,3 +194,26 @@ def test_a_brick_church_does_not_take_its_color_from_copper_aisles():
     p = {"name": "St.-Marien-Kirche", "parts": [({"height": 40.0, "facade_material": "brick"}, body), ({"height": 30.0, "min_height": 20.0, "facade_material": "metal", "facade_color": "#33CC99"}, aisle)]}
     q = _apart(N(data={"scans": [None]}), [(p, shapely.union_all([body, aisle]), True)], {0: {"what": "church"}})[0][0]
     assert q["facade_material"] == "brick" and not q.get("facade_color")
+
+
+def test_a_church_on_a_slope_has_its_door_where_one_walks_in():
+    """Cusco's cathedral stood on ground four metres below its floor: the doors hung over a blank wall."""
+    whole = shapely.box(-15, -30, 15, 30)
+    look, fam = landmarks.look("church", {}, "latin", whole.area, 3, "PE", -13.5)
+    from photocopy import masses as ms
+    from photocopy import buildings as B, churches
+    lows = []
+    for fall in (0.0, 4.0):
+        j = SimpleNamespace(poly=whole, family=fam, base=-fall, ground=0.0, height=16.0, laser=None, tags={"faces": (0.0, 1.0)}, near=True, edges=None)
+        P, d, L = ms.outline_edges(j)
+        at = lambda p: -fall * (p[1] + 30) / 60 * 1.0
+        j.edges = np.array([[0, -1e9, at(p), at(p + e * l), 9] for p, e, l in zip(P, d, L)])
+        M = B.Mesh()
+        churches.raise_church(j, M, look, np.random.default_rng(3))
+        lows.append(churches._level(j, (P, d, L), np.array([0.0, 1.0])))
+    assert lows[0] == 0.0 and -4.1 < lows[1] < -3.5
+
+
+def test_no_temple_front_on_an_old_town_hall():
+    of = lambda p, where: landmarks.look("palace", p, where, 1600.0, 3, "DE", 49.4)[0].portico
+    assert not of({"class": "townhall", "name": "Neues Rathaus"}, "germany") and of({"class": "museum", "name": "Altes Museum"}, "germany") and of({"class": "townhall"}, "usa")
