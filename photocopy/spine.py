@@ -13,6 +13,7 @@ from . import sight
 STEP = 48.0  # metres to either side, over which it is asked how the land falls
 SHEER, GENTLE = 38.0, 24.0  # metres it falls there on the steep side at least, and on the other at most
 FACE = .24  # square radians of it that fill such a picture well
+CLOSE = 70.0  # metres, nearer than which nothing may tower before the eye
 AHEAD = (60.0, 800.0)  # metres, between which the edge is to be seen running on
 WALL = 115.0  # and when it falls by more than this it is a great wall (El Capitan), which one looks up at
 LENS = 46.0
@@ -122,6 +123,9 @@ def views(w, reach: float, free) -> list[tuple]:
             u = np.array([np.sin(np.radians(to[m][seen])).mean(), np.cos(np.radians(to[m][seen])).mean()])
             mid = math.degrees(math.atan2(*u)) % 360
             wide = np.abs((f.az - mid + 180) % 360 - 180) < 22
+            close = f.elev[wide][:, f.d < CLOSE].max(1)
+            if close.max() > 13 or close.mean() > 7:  # with one's nose against a rock
+                continue
             crown = float(np.clip(np.percentile(f.skyline[wide], 90), 0, 14))
             some.append((1.6 * much + crown / 9 + 1.6 * min(_shown(F, f, mid, g.cell) / FACE, 1) - .35 * math.hypot(px, pz) / reach, px, pz, mid, crown))
     if not some:
