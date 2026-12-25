@@ -313,7 +313,7 @@ export class App {
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
       await breath();
-      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
+      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'), (x, z) => this.street.plan?.top(x, z) ?? -Infinity);
       add(this.trimmings);
       this.up.done('trimmings');
       await breath();
