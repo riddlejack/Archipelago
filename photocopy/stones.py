@@ -7,6 +7,7 @@ whether the slope lies in beds choose among what the map allows."""
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 from . import nd as ndimage
@@ -32,9 +33,13 @@ def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
     def told(q):
         r, g, b = (max(float(v), 1e-3) for v in q)
         return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b) * hue, math.log(g / r) * 1.5 * hue])  # light, which soil and wet change most, then hue
+    # what is as dark as this is seen in the shade, or through trees and wet: that makes any stone dark and gray, and none pale (the sandstone of the Blue Mountains was slate)
+    told_by = .2 + .8 * float(np.interp(np.dot([.21, .72, .07], colour), [.06, .14], [0, 1]))
     at, out = told(colour), {}
     for k in library.surfaces(PACK)["kinds"]:
         off = at - told(k["colour"])
+        if off[0] < 0:
+            off *= told_by
         out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(BEDS[k["id"]] - bedded))) + .02
     return out
 
@@ -101,7 +106,7 @@ NATURES = {
     "sandstone": dict(bed=.5, turns=.35, apart=3., gapes=.4, worn=.6, dips=5),
     "slate": dict(bed=.12, turns=.4, apart=4., gapes=.3, worn=.1, dips=50),
     "turbidite": dict(bed=.22, turns=.9, apart=1.5, gapes=.5, worn=.2, dips=22),
-    "tuff": dict(bed=1.5, turns=.2, apart=3., gapes=.3, worn=.9, dips=5),
+    "tuff": dict(bed=4., turns=.2, apart=1.4, gapes=.3, worn=.9, dips=5),
     "chalk": dict(bed=.6, turns=.25, apart=1.1, gapes=.35, worn=.6, dips=4),
     "conglomerate": dict(bed=1.6, turns=.3, apart=2.5, gapes=.3, worn=.9, dips=8),
     "basalt": dict(bed=3.2, turns=.3, apart=.35, gapes=.5, worn=.35, dips=3),
@@ -110,11 +115,15 @@ NATURES = {
 }
 
 
-def nature(kind: str, lie=None, dip=None, wet: float = .4, seed: int = 0) -> dict:
+FOLDED = re.compile(r"schist|phyllit|slate|gneiss|metamorph|metased|turbidit|flysch|orogen", re.I)
+
+
+def nature(kind: str, lie=None, dip=None, wet: float = .4, seed: int = 0, folded: bool = True) -> dict:
     """The inside of the rock of a place (`NATURES`), with `pole`, the way the tops of its beds look: as somebody has seen it (`lie`), as the land's own ledges lie, where it is stepped (`dip`, the metres
-    they fall by for one to the east and one to the south), or else leaning as such rock mostly does, whichever way. `wet`, the share of days with rain: water opens the joints of what it dissolves."""
+    they fall by for one to the east and one to the south), or else leaning as such rock mostly does, whichever way: mud that was only
+    pressed to shale lies as it was laid, and where it was `folded` on its way to slate its leaves stand on edge. `wet`, the share of days with rain: water opens the joints of what it dissolves."""
     n = dict(NATURES[kind])
-    dips = math.radians(n.pop("dips"))
+    dips = math.radians(n.pop("dips") if folded else min(n.pop("dips"), 6))
     if lie:
         pole = lie
     elif dip and math.hypot(*dip) > .02:
@@ -192,8 +201,8 @@ def lend(w, doc: dict, out) -> int:
     lent, size = library.lend_surfaces(PACK, [kind], out)
     doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
     doc["cliffs"]["kind"] = kind
-    wet = w.fact("climate.wet")
-    doc["cliffs"]["nature"] = nature(kind, doc["cliffs"].get("lie"), doc["cliffs"].get("dip") if doc["cliffs"].get("bedded", 0) > .5 else None, wet.value if wet else .4, int(abs(w.frame.lat * 97 + w.frame.lon * 61)))
+    wet, told = w.fact("climate.wet"), w.fact("rock")
+    doc["cliffs"]["nature"] = nature(kind, doc["cliffs"].get("lie"), doc["cliffs"].get("dip") if doc["cliffs"].get("bedded", 0) > .5 else None, wet.value if wet else .4, int(abs(w.frame.lat * 97 + w.frame.lon * 61)), told is None or not told.detail or bool(FOLDED.search(told.detail)))
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]

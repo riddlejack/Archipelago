@@ -1441,7 +1441,15 @@ def _highest(w, f, yaw: float, name: str) -> tuple[str, float]:
     up, off, its = max(seen)
     if f"Towards {its}" == name or up < 3 + max((q[0] for q in seen if f"Towards {q[2]}" == name), default=1e9):
         return name, yaw
-    return f"Towards {its}", (yaw + off - float(np.clip(off, -7, 7))) % 360
+    to = (yaw + off - float(np.clip(off, -7, 7))) % 360
+    # never away from the open: from Zion's Canyon Overlook that was a turn from the canyon to the slope beside one, for a tower behind its brow
+    return (f"Towards {its}", to) if _afar(f, to) > .6 * _afar(f, yaw) else (name, yaw)
+
+
+def _afar(f, yaw: float) -> float:
+    """How many degrees of the picture, from the feet to the skyline, show land more than a kilometre off, in the middle half of a look."""
+    e, d = f.elev[near := _between(f.az, yaw) < WIDE / 4], np.broadcast_to(f.d, f.elev.shape)[near]
+    return float((np.maximum(e - np.maximum(f.best[near], -14), 0) * (d > 1000)).sum(1).mean())
 
 
 def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
@@ -1544,7 +1552,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
-            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1)
+            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))

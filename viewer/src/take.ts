@@ -7,6 +7,7 @@
 //
 // Runs under ?hold&take, with photocopy/take.py as the server.
 import * as THREE from 'three/webgpu';
+import { apart } from './joint';
 import * as TSL from 'three/tsl';
 import type { App } from './app';
 import { aim } from './photo';
@@ -116,7 +117,7 @@ export class Taker {
         if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending && !mat.userData.adds) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
           const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.userData.tufts ? 'tuft' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
-          if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);
+          if (!basic) for (const one of apart(g) ?? [g]) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, one);
         }
         for (const c of o.children) walk(c);
       };
