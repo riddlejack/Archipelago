@@ -230,7 +230,7 @@ function twofold(all: Lot[], plot: Plot): void {
   if (plot.living === 'city' || plot.old || !/^(US|CA)$/.test(plot.kit.cc)) return;
   for (const l of all) {
     if (l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
-    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (l.told < 4.6 && l.area < 170 ? 0.5 : 1) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
+    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (l.told < 4.9 && l.area < 190 ? 0.3 : 1) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
     // (a tract was built from a few plans: neighbours are mostly alike)
     const tract = dice('tract', Math.floor(l.x / 130), Math.floor(l.z / 130)), own = dice(l.group, 'two');
     if ((dice(l.group, 'plan') < 0.6 ? tract : own) < share) l.told = 7.1 + 0.7 * dice(l.group, 'top');

@@ -248,3 +248,17 @@ def test_red_rock_that_lay_in_shade_gets_its_hue_back():
     cliffs._out_of_shade(S(data=dict(tint=np.array([.35, .19, .09]), colours=[c], classes=[k])))
     assert c[0, 0, 0] / c[0, 0, 2] > 3 and .1 < c[0, 0, 0] < .3
     assert np.allclose(c[1, 0], (.30, .29, .28)) and np.allclose(c[0, 3], (.07, .075, .072)) and np.allclose(c[2, 0], (.35, .19, .09))
+
+
+def test_the_walls_one_stands_before_say_how_green_they_are():
+    from photocopy import cliffs, surface
+    from photocopy.raster import Grid
+    grids = [Grid(64, 128), Grid(1024, 256)]
+    def near(green, share=1., trees=False):
+        x, z = grids[0].centres()
+        face = [np.broadcast_to(np.abs(x) < 20 * share, (128, 128)), np.zeros((256, 256), bool)]
+        w = SimpleNamespace(frame=SimpleNamespace(lat=63.5, lon=-19.5), when=datetime(2025, 7, 15), grids=grids, fact=lambda q: None, data=dict(cliff=face, sats=[np.tile(np.array([.06, .06 * green, .04]), (g.n, g.n, 1)) for g in grids],
+                            classes=[np.full((g.n, g.n), surface.ROCK) for g in grids], covers=[np.full((g.n, g.n), 10 if trees else 60) for g in grids]))
+        return cliffs._near_green(w)
+    assert near(1.) == 0 and near(1.13) < .1 and .6 < near(1.45) < .8  # Creux du Van, the Quiraing, Seljalandsfoss
+    assert near(1.45, share=.3) is None and near(1.45, trees=True) is None  # too little of it, or a wood on its ledges

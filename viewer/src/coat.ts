@@ -24,8 +24,9 @@ export interface Coat { on: N; colour: N; grad: N; open: N; /** how far bare roc
 
 /** The coat at `p` on a face that looks towards `n` once all its relief is in it, `face` being the wall as a whole, where the stone lies as `open` as this,
  *  and `moved` where its relief has put it (grain.ts).
+ *  `hill`: how far the turf of the land beside it has come over the wall there, and its colour (`_from_the_hill` in photocopy/cliffs.py).
  *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels, and `near` how much of its true relief the wall has there. */
-export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N, near: N | null = null, lies_: N | null = null): Coat {
+export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N, near: N | null = null, lies_: N | null = null, hill: { on: N; colour: N } | null = null): Coat {
   // where it grows is read along the wall and up it, or from above: one of the three, never a place between them. Hundreds of metres lie between their numbers,
   // and what turned a little ran through all of them, in rings
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), along = smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)));
@@ -53,7 +54,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (granite is another wall: it stands sheer from top to bottom, and rain keeps it bare in streaks as long as the wall is high. Green holds on where it leans back, on the few ledges and
   // down the gullies. In round patches with bare ones between them, all of one size, a peak wore stickers)
   const sheer = wide * (d.sheer ?? 0), run = (m: number, s: number): N => { const k = vec2(1, 0.16), q = uv.add(vec2(at(83, 0.21).r.sub(0.5).mul(16), 0)).mul(k).div(m).add(s); return texture(noiseTexture(), q).grad(gx.mul(k).div(m), gy.mul(k).div(m)); };
-  const s = (lies_ ? lies_.sub(0.5).mul(0.95).add(0.5).add(stands.sub(face.y).mul(0.35)).add(mid.g.sub(0.5).mul(0.6)).add(low.b.sub(0.5).mul(0.8)).add(seam) : sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).toVar();
+  const s = (lies_ ? lies_.sub(0.5).mul(0.95).add(0.5).add(stands.sub(face.y).mul(0.35)).add(mid.g.sub(0.5).mul(0.6)).add(low.b.sub(0.5).mul(0.8)).add(seam) : sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).add(hill ? hill.on.mul(1.1) : 0).toVar();
   // (moss hangs on under an edge, and dry grass doesn't)
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), [hung, clear] = d.painted ? [-0.14, 0.04] : [-0.42, -0.24], holds = smoothstep(hung, clear, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
@@ -71,7 +72,8 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (dry grass stands in pale tussocks between low dark scrub, in patches of a metre to five)
   const which = lies_ ? smoothstep(0.43, 0.57, mid.b.mul(0.3).add(low.g.mul(0.42)).add(tuft.mul(0.28))) : dry;
   const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(0.25 * wide).add(smoothstep(0.60, 0.67, low.b.mul(0.7).add(mid.b.mul(0.3))).mul(0.6 * (1 - wide))).toVar();
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), which).mul(vec3(1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 - 0.2 * wide * (1 - (d.sheer ?? 0)))).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  const moss = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), which).mul(vec3(1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 - 0.2 * wide * (1 - (d.sheer ?? 0))));
+  const colour = (hill ? mix(moss, hill.colour, smoothstep(0.25, 0.75, hill.on.add(low.r.sub(0.5).mul(0.7)).add(fine.g.sub(0.5).mul(0.3)))) : moss).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   const cushion = d.painted ? 0 : wide * (1 - sheer), sunk = float(1).toVar(), domed = vec3(0).toVar();
   If(on.greaterThan(0.01), () => {
     // Where it is thickest it stands in cushions a foot to a pace wide, each a dome that sags over the next and leaves a black hollow under its lip. (As a skin, however well coloured, it was felt drawn over the rock.)
