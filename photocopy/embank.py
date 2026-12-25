@@ -109,6 +109,16 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
+LANE = 14.0  # metres: how broad a stream between houses may be that has walls like a canal
+
+
+def _lanes(w) -> list:
+    """The mill streams and small rivers. Where houses stand along one it has no more of a shore than a canal, whatever the map calls it: Colmar's Lauch was drawn from wall to wall,
+    and half of it was left for a beach of cobbles."""
+    return [f.geom for f in w.data["near"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("subtype") in ("stream", "river")
+            and 2 * f.geom.area < LANE * f.geom.length and f.geom.area > 60]
+
+
 def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.ndarray]:
     """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
     `by`: where a park has a walk along the water, and so an edge of stone."""
@@ -116,7 +126,7 @@ def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.nd
     # many a canal is drawn as plain water, with the canal itself a line down its middle
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
     shapes = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and (
-        f.props.get("subtype") in sorts or f.props.get("subtype") == "water" and f.geom.intersection(runs).length > max(8, .5 * math.sqrt(f.geom.area)))]
+        f.props.get("subtype") in sorts or f.props.get("subtype") == "water" and f.geom.intersection(runs).length > max(8, .5 * math.sqrt(f.geom.area)))] + _lanes(w)
     # a lake's shore shelves, but not where somebody built out into it: a pier, or a promenade along the front
     lakes = [f.geom for f in water if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4] if wet is not None else []
     built = [(f.geom.buffer(1), 1) for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") in ("pedestrian", "plaza", "pier", "quay") and f.geom.area > 0]
@@ -162,7 +172,12 @@ def _fronted(w, g, roofs: np.ndarray, r: int = 0, wet: np.ndarray | None = None)
     return ~broad | edge & (built(roofs, wet, g.cell) > .27) | (surface.rasterize(laid, g) > 0 if laid else np.zeros_like(broad))
 
 
-def _dug(w, g) -> np.ndarray | None:
+def _among(town: np.ndarray, g) -> np.ndarray:
+    """Where a third and more of the ground some way round is town."""
+    return ndimage.uniform_filter(town.astype(np.float32), 2 * int(14 / g.cell) + 1) > .3
+
+
+def _dug(w, g, town: np.ndarray) -> np.ndarray | None:
     """Where a canal's edge runs through dense town. However low its streets lie over the water it has walls from end to end: Amsterdam's stand a metre high, which was less than a step
     had to be to count, and every other stretch of the Keizersgracht was a grassy bank with a bed of pebbles."""
     water = w.data["near"].get("water", [])
@@ -170,9 +185,11 @@ def _dug(w, g) -> np.ndarray | None:
     own = shapely.union_all(lines) if lines else None
     shapes = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and (
         f.props.get("subtype") == "canal" or own is not None and f.props.get("subtype") in ("water", "human_made", "river") and f.geom.intersection(own).length > max(8, .5 * math.sqrt(f.geom.area)))]
+    small = _lanes(w)
+    lane = (surface.rasterize([(q, 1) for q in small], g) > 0) & _among(town, g) if small else np.zeros((g.n, g.n), bool)
     if not shapes:
-        return None
-    return surface.rasterize([(q, 1) for q in shapes], g) > 0
+        return lane if lane.any() else None
+    return (surface.rasterize([(q, 1) for q in shapes], g) > 0) | lane
 
 
 def _brim(w, g, dug: np.ndarray, town: np.ndarray) -> None:
@@ -180,7 +197,7 @@ def _brim(w, g, dug: np.ndarray, town: np.ndarray) -> None:
     of the Prinsengracht's breadth a third was beach, and its walls stood dry behind it.)"""
     wet = w.data["wet"][0]
     far, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
-    more = dug & ~wet & (far * g.cell < 9) & (ndimage.uniform_filter(town.astype(np.float32), 2 * int(14 / g.cell) + 1) > .3)
+    more = dug & ~wet & (far * g.cell < 9) & _among(town, g)
     for q in ("decked", "docked"):
         if w.data.get(q) is not None:
             more &= ~ndimage.binary_dilation(w.data[q], iterations=max(1, round(2 / g.cell)))
@@ -760,7 +777,7 @@ def lay(w) -> None:
     if not town.any():
         return
     level = _flood(w, g)
-    canal = _dug(w, g) if level is not None else None
+    canal = _dug(w, g, town) if level is not None else None
     if canal is not None:
         _brim(w, g, canal, town)
         level = _flood(w, g)

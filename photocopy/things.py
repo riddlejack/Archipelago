@@ -803,7 +803,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
     """Where in a bed each plant stands, how high and how broad it is, and which of its `n` colours it has: set out a little closer than they grow wide, as gardeners do it, the colours mixed."""
     bed, rng = shapely.Polygon(line), np.random.default_rng(int(abs(line[0][0] * 131 + line[1][1] * 977) * 100) % 2**31)
     x0, z0, x1, z1 = bed.bounds
-    step = wide * .94
+    step = wide * .82  # (by October no soil is left to be seen between them)
     P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .32, z1, step * .87)) for x in np.arange(x0 + step * .32, x1, step)]).reshape(-1, 2)
     P = P + rng.normal(0, .06 * wide, P.shape)
     inner = bed.buffer(-.3 * wide)
