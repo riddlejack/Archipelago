@@ -1879,6 +1879,7 @@ def build(w: World, log=None) -> World:
     lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
     surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)
+    embank.aground(w)
     causeway.fill(w)
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)

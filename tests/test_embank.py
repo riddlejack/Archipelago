@@ -887,3 +887,11 @@ def test_a_floor_laid_beside_a_wall_later_lies_there_once():
     assert total()[at].max() > 1.5
     embank.trued(w)
     assert np.abs(total()[at]).max() < .3
+
+
+def test_a_gangway_that_the_map_lays_along_a_told_quay_is_no_bridge():
+    b = lambda line, road=None: SimpleNamespace(c=np.asarray(line, float), road=road, length=shapely.LineString(line).length)
+    along, off, road = b([(0, -1), (10, 1)]), b([(5, 0), (5, -14)]), b([(0, 5), (20, 5)], (-3, 3))
+    w = SimpleNamespace(data={"told_level": [shapely.box(-5, 0, 40, 12)], "bridges": [along, off, road]})
+    embank.aground(w)
+    assert w.data["bridges"] == [off, road]

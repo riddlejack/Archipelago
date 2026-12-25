@@ -516,6 +516,15 @@ def trued(w) -> None:
     G[shore] = np.minimum(G, level - DEEP)[shore]
 
 
+def aground(w) -> None:
+    """A gangway of the map that lies along the edge of a quay that somebody told of is a step or two off, and lay half in the quay, its glass rail hanging before the wall: no bridge."""
+    told = [q for q in w.data.get("told_level") or [] if not q.is_empty]
+    if told and w.data.get("bridges"):
+        quay = shapely.union_all(told).buffer(1.5)
+        lies = lambda b: not b.road and b.length < 30 and (ln := shapely.LineString(b.c)).intersection(quay).length > .6 * ln.length
+        w.data["bridges"] = [b for b in w.data["bridges"] if not lies(b)]
+
+
 DEEP = 1.6  # metres of water before such a quay
 SHORE = 9.0  # metres: how broad a strip of bank before such a quay, in the middle of a town, is taken for what lay there before it
 
