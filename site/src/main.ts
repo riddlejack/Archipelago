@@ -548,32 +548,42 @@ function dress(f: HTMLIFrameElement): void {
 body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
 header,.was{display:none}[data-k="link"],[data-k="receipt"],[data-k="shutter"]{display:none!important}
 .dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
-.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
+.dock{padding:0;gap:0;align-items:stretch}.dock>*+*{border-left:1px solid #c9c9c5}.day{padding:12px 14px 10px}
 .day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
-.pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
-.tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
-.spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
-.hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 112px)}
-.ways{padding:0;gap:0;background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}.ways button{height:44px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
+.pass{border-radius:0;opacity:1;align-self:center}.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
+.open{height:50px;padding:0 13px 0 17px;border-radius:0;font-weight:650;font-size:15px}.open[aria-expanded="true"]{background:#131313;color:#f4f4f2}
+.list{background:#f4f4f2;color:#131313;border:0;border-radius:0;padding:0;font-size:15px}.list>button{border-radius:0;min-height:44px;padding:4px 17px 4px 14px}.list>button+button{border-top:1px solid #dededa}.list>[aria-pressed]::after{font-size:14px;color:#585856}.list>[aria-pressed="true"]::after{color:inherit;font-weight:650}.list>button:hover::after{color:inherit}
+.help dt{font-weight:650}.help dd{color:#131313}
+.hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 62px)}
+.ways{gap:0}.ways button{height:50px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
 .stick,.lift button{border:0;border-radius:0;background:#f4f4f2b8}.stick i{border-radius:0;background:#131313}.lift button{background:#f4f4f2;color:#131313}
-.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
+.tools{right:14px}.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
 .story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
-.sky{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0;padding:16px 18px 18px;width:310px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
-.sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}.when{font-weight:650;font-size:14px;color:#131313;opacity:1}
+.sky{border:0;border-top:1px solid #dededa;border-bottom:1px solid #dededa;padding:12px 14px 14px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
+.sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}
 .surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
-@media(hover:hover){.ways button:hover,.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
-@media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}}
+@media(hover:hover){.ways button:hover,.list>button:hover,.open:hover,.pass:hover{background:#131313;color:#f4f4f2}}
+@media(max-width:860px){.dash{top:76px}.dock{bottom:8px;max-width:calc(100vw - 16px)}}
 @media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}}
 .name,.name.of-spot{color:#131313;background:#f4f4f2;padding:1px 7px 3px;text-shadow:none;font-size:13px;font-weight:650}.name::after{border-color:#f4f4f2}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
-[data-side] .dock,[data-side] .ways,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
-@media(max-width:1200px){[data-side] .tools{display:none}}
-@media(max-width:1000px){[data-side] .dock,[data-side] .ways,[data-side] .stick,[data-side] .lift,[data-side] .hint{visibility:hidden}}`;
+[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}
+@media(max-width:1000px){[data-side] .dock,[data-side] .stick,[data-side] .lift,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
   const sky = d.querySelector('.sky');
   if (sky) new MutationObserver(() => { if (document.body.dataset.at === 'there') title(); }).observe(sky, { childList: true, characterData: true, subtree: true });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
 }
+
+/** Whoever has just pressed something in the strip above is still in the place: the keys that walk and fly go down to it. */
+addEventListener('keydown', (e) => {
+  const f = stage.shown, t = e.target as HTMLElement, w = f?.contentWindow as (Window & typeof globalThis) | null | undefined;
+  if (document.body.dataset.at !== 'there' || !f || !w || better.open || e.metaKey || e.ctrlKey || e.altKey || t.closest('input,textarea,select,dialog')) return;
+  if (/^(Tab|Enter|Escape)$/.test(e.key) || (e.code === 'Space' && t.closest('button,a'))) return;
+  e.preventDefault();
+  f.focus();
+  w.document.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true }));
+});
 
 function title(): void {
   const n = now;

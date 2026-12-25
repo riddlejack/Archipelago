@@ -1407,6 +1407,21 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
     return f"Across the water, {way}" if water > .25 else f"Looking {way}"
 
 
+def _highest(w, f, yaw: float, name: str) -> tuple[str, float]:
+    """A look toward a mountain is turned to the one that stands highest over it, when that is at the picture's side: from Glacier Point one had looked at Moraine Dome, with Half Dome half cut off."""
+    (x, y, z), seen = f.eye, []
+    for p in w.data.get("peaks") or []:
+        d, off = math.hypot(p["x"] - x, p["z"] - z), (math.degrees(math.atan2(p["x"] - x, z - p["z"])) - yaw + 180) % 360 - 180
+        if p.get("name") and 1500 < d < 40000 and abs(off) < 32 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
+            seen.append((math.degrees(math.atan2(p["y"] - y, d)), off, p["name"]))
+    if not seen:
+        return name, yaw
+    up, off, its = max(seen)
+    if f"Towards {its}" == name or up < 3 + max((q[0] for q in seen if f"Towards {q[2]}" == name), default=1e9):
+        return name, yaw
+    return f"Towards {its}", (yaw + off - float(np.clip(off, -7, 7))) % 360
+
+
 def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
     """How far one looks up from a spot where nobody has said: a little, or as far as takes in the top of a great building that stands before one."""
     up = 0.0
@@ -1545,7 +1560,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < max((min(o["score"], 7.0) for o in out if o["name"] != home), default=v) - 1.6:
+        if out and v < max((min(o["score"], 7.0) - 1.8 * (math.hypot(o["x"], o["z"]) < 15) for o in out if o["name"] != home), default=v) - 1.6:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
@@ -1555,6 +1570,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         name = f"Along {f or 'the street'}" if road else f[0] if fall else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
         if castle and not road and not fall and (k := castle(x, z, f))[0] > .3 and _between(yaw, k[1]) < 30 and castle.name not in names:
             name = castle.name
+        if name.startswith("Towards ") and not road and not fall and w.look is None:
+            name, yaw = _highest(w, f, yaw, name)
         if name in names:
             continue
         names.add(name)
