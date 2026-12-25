@@ -421,33 +421,35 @@ const STANDS: Record<string, readonly [number, number, readonly [number, number,
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
-export interface Brush { bare?: boolean; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+export interface Brush { bare?: boolean; /** the share of the bushes grass has elsewhere that this place's grass has: next to none where it is grazed or cut */ grazed?: number; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
 export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
   const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
-  let all = 0, wide = 0, much = 0;
+  let all = 0, wide = 0, much = 0, meadow = 0, rough = 0;
   for (const b of bushes) {
     if (b.h[1] < 0.45 || b.wet) continue;
     const r = 0.225 * (b.h[0] + b.h[1]) * (b.wide ?? 1), per = Math.max(b.per[10] ?? 0, b.per[0] ?? 0), w = per * r * r;
+    meadow += (b.per[1] ?? 0) * r * r; rough += (b.per[10] ?? 0) * r * r;
     all += w; wide += w * r; much += w * 1.9; b.leaf.forEach((v, i) => { sum[i] += w * v; });
   }
+  const grazed = rough > 0 ? Math.min(1, (8 * meadow) / rough) : 1;
   if (all < 1e-3) return { square, broad, colour, cover };
   // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
   const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
-  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
+  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover, grazed };
   const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
-  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
+  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full, grazed };
 }
 
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+export function scrub(climate: string, { square: SQUARE, broad, cover, bare, grazed = 1 }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
-  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass).mul(grazed < 1 ? mix(float(Math.max(grazed, 0.4)), float(grazed), smoothstep(0.86, 0.95, n.y)) : 1)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
   const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
