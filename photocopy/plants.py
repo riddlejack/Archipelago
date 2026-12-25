@@ -524,7 +524,10 @@ def above_the_shrubs(w, low: np.ndarray, over: float = 200.0) -> int:
     """No bush worth measuring stands this far over the last trees (metres) in the mountains of wooded country: what a laser or a map of heights has there is a boulder,
     a post, a hiker or a mistake, and Seceda's grazed ridge had a hedge of alpenrose from it. Low heath grows there as it likes. In dry and treeless country
     (the tola of the puna) bushes stand at any height, and only turf is kept free. Says how many went."""
-    here = flora.at(w.frame.lat, w.frame.lon)
+    where = getattr(w, "frame", None)
+    if not hasattr(where, "lat"):
+        return 0
+    here = flora.at(where.lat, where.lon)
     if (line := flora.last_trees(here)) <= 0:
         return 0
     k = w.data["classes"][0]
