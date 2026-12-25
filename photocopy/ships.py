@@ -40,6 +40,19 @@ def afloat(p: dict, poly) -> bool:
     return long > 24 and long > 3.4 * wide and poly.area < .92 * long * wide  # a street's end house of that name fills its box
 
 
+def hull(p: dict, poly) -> bool:
+    """Has it the outline of a ship, whatever its name says? Only for what has water about it (the Tattershall Castle on the Thames had become a house)."""
+    if poly.geom_type != "Polygon" or not 150 < poly.area < 9000 or p.get("class") in ("houseboat", "pier", "bridge_structure") or p.get("subtype") in ("religious", "residential"):
+        return False
+    along, long, wide = _sides(poly)
+    if not 3.8 * wide < long < 340 or not .6 < poly.area / (long * wide) < .9 or poly.area < .9 * poly.convex_hull.area:
+        return False
+    at = np.asarray(poly.exterior.segmentize(1).coords) @ along  # at one end at least it runs to a point
+    t = (at - at.min()) / (at.max() - at.min())
+    across = np.asarray(poly.exterior.segmentize(1).coords) @ np.array([-along[1], along[0]])
+    return min(np.ptp(across[t < .04]), np.ptp(across[t > .96])) < .5 * wide
+
+
 def moored(w, poly, town: bool):
     """The outline of some water without the holes that the ships lying in it have on the map: each came out as an island with walls of its own (the Thames). A ship is told by a building of
     such a name, and in a town by the shape of a hull with no island, street or tree of the map upon it."""

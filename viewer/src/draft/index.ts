@@ -4,13 +4,16 @@
 //   const files = await draft(41.8986, 12.4769, { data: './data/', onStep: console.log });
 //   // file name -> address, 'world.json' among them: what load.ts takes as `packed`, and stage.ts as an answer to `draft`
 import Maker from './maker?worker';
-import type { Coming } from '../load';
+import type { Coming, Warm } from '../load';
 import type { Made, Step } from './make';
 import type { Ask, Ready, Word } from './maker';
 import type { Paper } from './paper';
 import { lent } from './shelf';
 
 export type { Step };
+/** Files of drafts that lie in this page's memory, by address (load.ts reads them). */
+const warm: Warm = (globalThis as { photocopyWarm?: Warm }).photocopyWarm ??= new Map();
+let kept = 0;
 export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views, a second or more before the draft: files that make a world with `more` to come (load.ts). They are among those of the draft later on. */ onStands?: (files: Record<string, string>) => void; /** a paper model of it, piece by piece, some seconds after the start (paper.ts) */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 
 /** A maker that has started and asked what every draft asks first, before anybody has chosen a place. */
@@ -33,8 +36,12 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
   const shared = (text: string, lib: string, whole: string[] | null): Record<string, string> => { const full = whole && new Set(whole); return Object.fromEntries([...text.matchAll(/"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"/g)].map(([, n]) => [n, lent(data, n, lib, full)])); };
   const out: Record<string, string> = {}, put = (n: string, b: BlobPart, type = '') => { out[n] = URL.createObjectURL(new Blob([b], { type })); };
   const take = ({ files, doc, lib, whole }: Omit<Made, 'took'>): void => {
-    // (`#raw`: not gzipped, as load.ts would have it otherwise)
-    for (const [n, b] of Object.entries(files)) { put(n, b as BlobPart, b instanceof Blob ? b.type : ''); if (n.endsWith('.gzb')) out[n] += '#raw'; }
+    // (`#raw`: not gzipped, as load.ts would have it otherwise. A page that puts the draft up itself, in its frames, keeps the memory as it is: a hundred megabytes
+    // that need not go into the browser's store and back)
+    for (const [n, b] of Object.entries(files)) {
+      if (o.onStands && n.endsWith('.gzb') && ArrayBuffer.isView(b)) warm.set(out[n] = `warm:${++kept}#raw`, b);
+      else { put(n, b as BlobPart, b instanceof Blob ? b.type : ''); if (n.endsWith('.gzb')) out[n] += '#raw'; }
+    }
     const text = JSON.stringify(doc);
     for (const [n, at] of Object.entries(shared(text, lib, whole))) out[n] ??= at;
     put('world.json', text, 'application/json');
@@ -55,4 +62,4 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
 }
 
 /** Let go of a draft's memory once no page looks at it. */
-export function forget(files: Record<string, string>): void { for (const a of Object.values(files)) if (a.startsWith('blob:')) URL.revokeObjectURL(a.replace(/#raw$/, '')); }
+export function forget(files: Record<string, string>): void { for (const a of Object.values(files)) if (a.startsWith('warm:')) warm.delete(a); else if (a.startsWith('blob:')) URL.revokeObjectURL(a.replace(/#raw$/, '')); }

@@ -68,6 +68,7 @@ class Arena:
         self.brick = (K.BRICK, _mix(_mix(core, "#8d7060", .35), _mix(core, _tint(colour, .62), .55), .5), .06)  # and the duller brick of the masons who propped it two centuries ago
         self.ochre = (K.BRICK, _mix(core, _tint(colour, .92), .58), .06)  # what was put up again, in brick rubbed smooth and washed over
         self.rough = (K.RUBBLE, _mix(core, "#8c8578", .62), .22)  # and the poured vaults under the seats
+        self.poured = (K.CONCRETE, _mix(core, "#8c8578", .66), 0)  # the vaults over its corridors, from below
         self.n = n = int(p["bays"])
         (a, b), (c, d) = (np.array(p[k], float) / 2 for k in ("size", "arena"))
         self.a, self.b, self.c, self.d = a, b, c, d
@@ -323,25 +324,34 @@ class Arena:
         self.quad([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (c[0], (y0 + y1) / 2, c[1]))
 
     def slope(self, k: int, s0: float, s1: float, y0: float, y1: float, thick: float, rough: float) -> None:
-        """A poured vault that has lost its marble: a slope from s0 in to s1, slumped and worn, its broken edge thick."""
-        across, deep = 3, 5
-        bump = lambda i, j: rough * (self.wild[(k + (i == across)) % self.n, (i % across * 3 + j * 5) % 12] - .5) * (1 if 0 < j < deep else .5)
-        G = [[(1 - i / across) * self.q(k, s0 + (s1 - s0) * j / deep) + i / across * self.q(k + 1, s0 + (s1 - s0) * j / deep) for i in range(across + 1)] for j in range(deep + 1)]
-        H = [[y0 + (y1 - y0) * j / deep + bump(i, j) - (rough * .9 if j == deep else 0) for i in range(across + 1)] for j in range(deep + 1)]
-        P = lambda j, i, t=0.0: (float(G[j][i][0]), H[j][i] - t, float(G[j][i][1]))
-        Q = np.array([[P(j, i) for i in range(across + 1)] for j in range(deep + 1)])
-        N = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1))
-        N /= np.linalg.norm(N, axis=2, keepdims=True)
-        N *= np.sign(N[..., 1:2])
-        turn = np.cross(Q[1, 0] - Q[0, 0], Q[1, 1] - Q[0, 0])[1] < 0
-        o.sheet(self.M, Q[:, ::-1] if turn else Q, N[:, ::-1] if turn else N, BLANK)
-        c = np.mean([P(0, 0, thick), P(deep, across, thick)], 0)
-        self.quad([P(0, 0, thick), P(0, across, thick), P(deep, across, thick), P(deep, 0, thick)], tuple(c + [0, 9, 0]))
+        """A poured vault that has lost its marble: from s0 in to s1 it falls in the worn steps the seats lay on, whole pieces of them broken out, its edge thick and ragged."""
+        lot = np.random.default_rng(900 + k * 7 + int(s0))
+        across, deep = 4, max(int(round((s1 - s0) / 1.25)), 4)
+        at = lambda i, j: (1 - i / across) * self.q(k, s0 + (s1 - s0) * j / deep) + i / across * self.q(k + 1, s0 + (s1 - s0) * j / deep)
+        H = np.zeros((deep, across))
+        sunk = np.convolve(lot.random(across + 2), np.ones(3) / 3, "valid")
+        for j in range(deep):  # a step a row; along it lengths of two or three cells are gone, a hand deep to knee deep
+            lost, i = 0.0, 0
+            while i < across:
+                run = int(lot.integers(1, 4))
+                lost = 0.0 if lot.random() < .5 else lot.uniform(.10, .42) * (1 + rough)
+                H[j, i:i + run] = -lost
+                i += run
+            H[j] += y0 + (y1 - y0) * (j + .5) / deep + lot.uniform(-.06, .06, across) - .35 * rough * sunk
+        ragged = lot.integers(0, 3, across) if rough > .6 else lot.integers(0, 2, across)
         for i in range(across):
-            self.quad([P(deep, i, thick), P(deep, i + 1, thick), P(deep, i + 1), P(deep, i)], tuple(c))
-        for i in (0, across):
-            for j in range(deep):
-                self.quad([P(j, i, thick), P(j + 1, i, thick), P(j + 1, i), P(j, i)], tuple(c))
+            last = deep - int(ragged[i])
+            for j in range(last):
+                a, b, c, d = at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)
+                h, m = H[j, i], (a + c) / 2
+                tip = lot.uniform(-.07, .07, 4)
+                self.quad([(v[0], h + t, v[1]) for v, t in zip((a, b, c, d), tip)], (m[0], h - 9, m[1]))
+                for (p, t0), (q, t1), low in (((d, tip[3]), (c, tip[2]), H[j + 1, i] if j + 1 < last else y0 + (y1 - y0) * (j + 1) / deep - thick), ((b, tip[1]), (c, tip[2]), H[j, i + 1] if i + 1 < across and j < deep - ragged[i + 1] else h - thick), ((a, tip[0]), (d, tip[3]), H[j, i - 1] if i and j < deep - ragged[i - 1] else h - thick)):
+                    if h - low > .09:
+                        self.quad([(p[0], low - .15, p[1]), (q[0], low - .15, q[1]), (q[0], h + t1, q[1]), (p[0], h + t0, p[1])], (m[0], h - .3, m[1]))
+        P = [(*(v := self.q(j, e))[:1], h - thick, v[1]) for j, e, h in ((k, s0, y0), (k + 1, s0, y0), (k + 1, s1, y1), (k, s1, y1))]
+        c = np.mean(P, 0)
+        self.quad(P, tuple(c + [0, 9, 0]))
 
     def floor(self, k: int, s0: float, s1: float, y: float, thick: float = .5, top=None) -> None:
         """A bay of a floor, a vault or a slope from s0 to s1; `top` the height at its inner edge if it falls."""
@@ -354,6 +364,58 @@ class Arena:
         self.quad(dn, tuple(mid + [0, 9, 0]))
         for i, j in ((0, 1), (2, 3), (1, 2), (3, 0)):
             self.quad([dn[i], dn[j], up[j], up[i]], tuple(mid - [0, thick / 2, 0]))
+
+    def vault(self, k: int, s0: float, s1: float, crown: float, rise: float, top: float | None = None, ends=()) -> None:
+        """A bay of a corridor's poured vault, curved from wall to wall: `crown` is its height, `rise` how far it comes down to either side.
+        `top` lays a floor on it; `ends` are the piers' lines (0, 1) where it breaks off and its thickness is seen."""
+        many, across = 8, 1
+        turn = np.linspace(math.pi, 0, many + 1)
+        s = (s0 + s1) / 2 + (s1 - s0) / 2 * np.cos(turn)
+        y = crown - rise + rise * np.sin(turn)
+        Q, N, U = np.zeros((many + 1, across + 1, 3)), np.zeros((many + 1, across + 1, 3)), np.zeros((many + 1, across + 1, 2))
+        way, far = np.r_[0, np.cumsum(np.hypot(np.diff(s), np.diff(y)))], self.long * (1 - (s0 + s1) / 2 / self.deep * .45)
+        for i in range(across + 1):
+            a, b = (self.q(k, e) * (1 - i / across) + self.q(k + 1, e) * i / across for e in (s0, s1))
+            d = (b - a) / math.hypot(*(b - a))
+            for j in range(many + 1):
+                at = a + (b - a) * (s[j] - s0) / (s1 - s0)
+                Q[j, i] = at[0], y[j], at[1]
+                lean = np.array([-math.cos(turn[j]) * rise, -math.sin(turn[j]) * (s1 - s0) / 2])
+                lean /= math.hypot(*lean)
+                N[j, i] = d[0] * lean[0], lean[1], d[1] * lean[0]
+                U[j, i] = 5 + (k + i / across) * far, way[j]
+        mid = many // 2
+        over = np.cross(Q[mid + 1, 0] - Q[mid, 0], Q[mid + 1, 1] - Q[mid, 0])[1] > 0
+        Q_, N_, U_ = (v[:, ::-1] if over else v for v in (Q, N, U))
+        since = len(self.M.P)
+        o.sheet(self.M, Q_, N_, BLANK, U_)
+        self.M.F[since:] = (-5e4 - U_[..., 1]).ravel().tolist()  # it is told how far round its curve each spot lies (bridges.ts), or its stone would be drawn out along the haunches
+        lid = crown + .3 if top is None else top
+        for e in ends:
+            c = self.q(k + (1 - e) * .9 + e * .1, (s0 + s1) / 2)
+            for j in range(many):
+                (x0, h0, z0), (x1, h1, z1) = Q[j, across * e], Q[j + 1, across * e]
+                self.quad([(x0, h0, z0), (x1, h1, z1), (x1, lid, z1), (x0, lid, z0)], (c[0], crown, c[1]))
+        if top is not None:
+            p = [self.q(k, s0), self.q(k + 1, s0), self.q(k + 1, s1), self.q(k, s1)]
+            self.quad([(v[0], top, v[1]) for v in p], (p[0][0], top - 9, p[0][1]))
+
+    def corridor(self, k: int, s0: float, s1: float, y0: float, y1: float, wide: float, back=None, ends=()) -> None:
+        """What runs between two rings of piers: too broad for one vault, it has a row of piers down its middle, of `back`, and a vault to each side. `y1` is the floor over it.
+        Without `back` one vault does for it: up there it is only seen from the street."""
+        rough, m, t = {BLANK: self.poured, TRIM: self.poured}, (s0 + s1) / 2, .65
+        one = back is None or s1 - s0 <= 7
+        half = (s1 - s0) / 2 - (0 if one else t)
+        rise, crown = min(half * .5, (y1 - y0) * .26), y1 - .55
+        self.M.wear = rough
+        if one:
+            self.vault(k, s0 - .05, s1 + .05, crown, min(half * .85, (y1 - y0) * .26), y1, ends)
+            return
+        self.vault(k, s0 - .05, m - t + .05, crown, rise, y1, ends)
+        self.vault(k, m + t - .05, s1 + .05, crown, rise, y1, ends)
+        self.quad([(*(v := self.q(j, e))[:1], y1, v[1]) for j, e in ((k, m - t), (k + 1, m - t), (k + 1, m + t), (k, m + t))], (*self.q(k, m)[:1], y1 - 9, self.q(k, m)[1]))
+        self.M.wear = back
+        self.arched(k, m - t, m + t, y0, y1 - .1, wide, y0, crown - rise - y0 - .15, 6, ring=None)
 
     # ---------------------------------------------------------------------------------------- its rings
     def build(self) -> None:
@@ -404,12 +466,9 @@ class Arena:
                 self.under(since, y1 - h * .205)
                 if first or last:
                     self.end(k if first else k + 1, 0, thick, y0, y1, bool(first))
-                if i == 1:  # the corridors' floor behind it
-                    self.wear(self.rough)
-                    self.floor(k, thick, r1, y0 + .1, .9)
-                if i == len(S) - 1 and i > 1:
-                    self.wear(self.rough)
-                    self.floor(k, thick, r1 if i == 2 else min(thick + 5.6, r1), y0 + .1, .9)
+                if i == 1 or i == len(S) - 1 and i > 1:  # the corridors behind it, and the floor over them
+                    self.corridor(k, thick, r1 if i <= 2 else min(thick + 5.6, r1), float(foot[i - 1]), y0 + .1, arch[0] * .9, {BLANK: self.stone, TRIM: self.stone} if i == 1 else None,
+                                  ends=[e for e, on in ((0, first), (1, last)) if on])
                 if i == 0 and p.get("gates") and k not in (0, n // 2):
                     a, b = self.q(k, thick * .7), self.q(k + 1, thick * .7)
                     d = (b - a) / math.hypot(*(b - a))
@@ -892,10 +951,10 @@ class Arena:
                 M.wear = {BLANK: self.rough, TRIM: self.rough}
                 if has:
                     self.slope(k, r1 + t1, r2 + .3, h1 + 1.5, h2 + .4, .9, .55)
-                self.floor(k, r1 + t1, r2 + 4.4, y1 - .5 + .02 * (k % 3), .8)  # the walk between the upper and the lower seats
+                self.corridor(k, r1 + t1, r2 + 3.5, 0, y1 - .5, aw * .84, brick)  # the walk between the upper and the lower seats, on vaults
                 M.wear = brick
-                self.arched(k, r2 - .9, r2, y1 - .5, h2, aw * .86, y1 - .45, (h2 - y1) * .5 + 1.55 if h2 - y1 > 3 else max(h2 - y1 - .2, .9), 8, ring=None) if has and h2 - y1 > 2.6 else None
-                self.arched(k, r2 + 3.5, r2 + 4.4, 0, y1 + .5, aw * .72, 0, y1 * .52, 8, ring=None)
+                self.arched(k, r2 - .9, r2, y1 - .5, h2, aw * .86, y1 - .45, (h2 - y1) * .5 + 1.55 if h2 - y1 > 3 else max(h2 - y1 - .2, .9), 6, ring=None) if has and h2 - y1 > 2.6 else None
+                self.arched(k, r2 + 3.5, r2 + 4.4, 0, y1 + .5, aw * .72, 0, y1 * .52, 6, ring=None)
                 # the lower ones, and their front towards the sand
                 if (soft[(k + n // 3) % n] > ruin * .62) if vaults is None else has:
                     M.wear = {BLANK: self.rough, TRIM: self.rough}
@@ -983,13 +1042,14 @@ class Arena:
         p, q = self.q(k, a), self.q(k, b)
         d = (q - p) / max(math.hypot(*(q - p)), 1e-6)
         t = np.array([-d[1], d[0]]) * wide / 2
-        m = 4
+        long = math.hypot(*(q - p))
+        m, lot = max(int(round(long / 1.5)), 3), np.random.default_rng(1500 + k * 13 + int(a * 10))
         for i in range(m):
             u, v = p + (q - p) * i / m, p + (q - p) * (i + 1) / m
-            h0, h1 = ya + (yb - ya) * i / m, ya + (yb - ya) * (i + 1) / m
-            low = float(worn[i % len(worn)]) * 1.9 * (1 if i else .3)
-            h0, h1 = max(h0 - low, y0 + .3), max(h1 - low * 1.1, y0 + .3)
-            self.block([tuple(u - t), tuple(v - t), tuple(v + t), tuple(u + t)], y0, max(h0, h1), [h0, h1, h1, h0])
+            low = float(np.interp(i / m * (len(worn) - 1), range(len(worn)), worn)) * 1.9 * (1 if i > m * .2 else .3) + (lot.uniform(.1, .4) if lot.random() < .6 else 0)
+            h0, h1 = (max(ya + (yb - ya) * (i + e) / m - low, y0 + .3) for e in (.25, .75))  # each length nearly level: it wears down in steps, course by course
+            tilt = lot.uniform(-.08, .08)
+            self.block([tuple(u - t), tuple(v - t), tuple(v + t), tuple(u + t)], y0, max(h0, h1), [h0 + tilt, h1 + tilt, h1 - tilt, h0 - tilt])
 
     def cellars(self, deep: float) -> None:
         """Walls under the sand, laid bare: three curved ones round its edge, three straight ones to each side of a passage down the middle."""
@@ -999,6 +1059,14 @@ class Arena:
             v = np.convolve(rng.random(m + 8), np.ones(5) / 5, "same")[4:-3]
             v = np.clip((v - .3) / .4, 0, 1) ** 2
             return -(least + most * v)
+        def worn(plan, h0, h1):  # a length of wall in pieces of a metre, each broken off at its own course, the one or the other of its faces lower
+            a, b, c, d = (np.array(v, float) for v in plan)
+            many = max(int(round(math.hypot(*(b - a)) / 1.5)), 1)
+            for i in range(many):
+                u, v, e = i / many, (i + 1) / many, h0 + (h1 - h0) * (i + .5) / many
+                e = min(e + (rng.uniform(-.42, -.08) if rng.random() < .55 else rng.uniform(-.05, .16)), -.1)
+                l, m = rng.uniform(-.10, .06, 2)
+                self.block([tuple(a + (b - a) * u), tuple(a + (b - a) * v), tuple(d + (c - d) * v), tuple(d + (c - d) * u)], -deep, 0, [e + l, e + l * .4, e + m, e + m * .4])
         for ring, w in ((.93, 1.0), (.85, .9)):
             m = 60
             g, h = np.linspace(0, o.TAU, m + 1), broken(m)
@@ -1007,7 +1075,7 @@ class Arena:
                 if i % 15 == 7:
                     continue
                 f = [(self.at + np.array([(self.c * ring - e) * math.cos(t), (self.d * ring - e) * math.sin(t)])) for t, e in ((g[i], 0), (g[i + 1], 0), (g[i + 1], w), (g[i], w))]
-                self.block([tuple(v) for v in f], -deep, 0, [h[i], h[i + 1], h[i + 1], h[i]])
+                worn(f, h[i], h[i + 1])
         for z, w in ((1.9, .9), (4.7, .95), (7.4, .95), (10.4, 1.0), (13.2, 1.0)):
             if z + 1 > self.d * .8:
                 break
@@ -1017,7 +1085,7 @@ class Arena:
                 h, gap = broken(many), rng.integers(3, 7)
                 for i in range(many):
                     x0, x1 = -half + 2 * half * i / many, -half + 2 * half * (i + 1) / many - (1.1 if i % gap == 2 else 0)
-                    self.block([tuple(self.at + v) for v in ((x0, e * z), (x1, e * z), (x1, e * (z + w)), (x0, e * (z + w)))], -deep, 0, [h[i], h[i + 1], h[i + 1], h[i]])
+                    worn([self.at + np.array(v) for v in ((x0, e * z), (x1, e * z), (x1, e * (z + w)), (x0, e * (z + w)))], h[i], h[i + 1])
 
 
 def _rgb(c: str) -> np.ndarray:

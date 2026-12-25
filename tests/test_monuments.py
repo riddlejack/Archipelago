@@ -182,7 +182,9 @@ def test_a_small_niche_is_carved_with_rows_of_blind_arches():
 def test_an_amphitheatre_tells_how_far_below_a_ledge_its_walls_lie_and_props_its_broken_end_in_steps():
     k, P, _, _ = made({**OVAL, "storeys": [9.5, 9.5, 9.5], "attic": 9, "front": [180, 180], "ends": ["steps", "cut"], "ruin": .8})
     F = np.asarray(k.F)
-    assert (F < -1.5e4).all() and (F > -2.5e4).all()  # every corner, or half a face would be told and half not
+    vault = F < -4.9e4  # (which tells how far round its curve it lies)
+    assert (F < -1.5e4).all() and (F[~vault] > -2.5e4).all()  # every corner, or half a face would be told and half not
+    assert vault.any() and P[vault, 1].min() > 4 and {s for s, v in zip(k.S, vault) if v} == {things.K.CONCRETE}  # its corridors are vaulted, and one walks upright under them
     wall = np.hypot(P[:, 0] / 66.5, P[:, 2] / 50.5) > .985
     ends = [P[wall & (abs(P[:, 1] - y) < 1.2), 2][P[wall & (abs(P[:, 1] - y) < 1.2), 0] < 0].max() for y in (2, 11.5, 21)]
     assert ends[0] > ends[1] > ends[2]  # each storey goes on further than the one it carries
