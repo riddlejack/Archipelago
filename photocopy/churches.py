@@ -691,8 +691,11 @@ def facade(j, M, A, m, s, look, rng, towers):
     w = float(np.clip(0.17 * L, 1.2, 4.2))
     h = min(w * 2.0, H * 0.52)
     o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=look.hood and h < H * 0.5, y_ground=j.base)
+    under = [any(t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
     if L > 17 and H > 9:
-        for u in (0.19, 0.81):
+        for u, taken in zip((0.19, 0.81), under):
+            if taken:
+                continue
             o.door(M, a, d, L * u, w * 0.62, g + 0.3, h * 0.72, look.arch, steps=1, y_ground=j.base)
             o.opening(M, a, d, L * u, w * 0.45, g + H * 0.5, g + H * 0.78, look.arch)
     y = g + 0.3 + h + w * (0.55 if look.hood else 0.3)
@@ -707,7 +710,9 @@ def facade(j, M, A, m, s, look, rng, towers):
         else:
             o.opening(M, a, d, L / 2, min(L * 0.12, 1.8), y + room * 0.12, y + room * 0.12 + min(room * 0.62, 4.2), look.arch, frame=0.2)
             if L > 7 and not look.order and H > 5:
-                for u in (0.22, 0.78):
+                for u, taken in zip((0.22, 0.78), under):
+                    if taken:
+                        continue
                     o.opening(M, a, d, L * u, min(L * 0.08, 1.1), g + H * 0.42, g + H * 0.42 + min(H * 0.36, 3.2), look.arch, frame=0.15)
     if G > 3.2 and not look.rose:
         o.wheel(M, a, d, L / 2, s.eave + G * 0.62, min(G * 0.10, 0.8), 0)

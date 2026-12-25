@@ -1241,13 +1241,14 @@ def sections(w, plan: Plan) -> None:
 
 
 def _inlaid(w, found: list) -> list[tuple]:
-    """A way of other stone across a square, as somebody has told it: it is cut out of the square, and laid as told."""
+    """A way of other stone across a square, or a lawn on it, as somebody has told it: it is cut out of the square, and laid as told."""
     parts = lambda g: [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1]
     for q in w.data.get("grounds") or []:
         kind = TAR if q["laid"] == "asphalt" else MAPPED.get(q["laid"])
-        if kind is None or not (on := [g for g, _ in found if g.intersects(q["geom"])]):
+        bare = kind is None and q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")  # a lawn on a square: no stone lies under it
+        if kind is None and not bare or not (on := [g for g, _ in found if g.intersects(q["geom"])]):
             continue
-        found = [(p, k) for g, k in found for p in (parts(g.difference(q["geom"])) if g.intersects(q["geom"]) else [g])] + [(p, kind) for p in parts(shapely.union_all(on).intersection(q["geom"]))]
+        found = [(p, k) for g, k in found for p in (parts(g.difference(q["geom"])) if g.intersects(q["geom"]) else [g])] + ([] if bare else [(p, kind) for p in parts(shapely.union_all(on).intersection(q["geom"]))])
     return found
 
 

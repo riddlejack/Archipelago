@@ -869,7 +869,11 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         if accuracy > 2:
             if horizon(seen, cam, world) > 0.4:
                 cam = _clear(world, seen, cam, accuracy, log)
-            cam = _shuffle(world, seen, cam, lines, accuracy, eye, log)
+            near_by = _shuffle(world, seen, cam, lines, accuracy, eye, log)
+            if near_by is not cam and horizon(seen, near_by, world) < horizon(seen, cam, world) - 0.15:  # behind a tree or a wall that the photo does not show, whatever else lines up from there
+                log("  but the ridge the photo shows is hidden from there; back to the spot")
+                near_by = cam
+            cam = near_by
         eye0 = np.array([cam.x, cam.y, cam.z])
         passes = [(reach, 3, {k: v * (0.5 if reach < 16 else 1) for k, v in (angle | foc | move).items()}) for reach in (16, 8, 4.5)]
     else:

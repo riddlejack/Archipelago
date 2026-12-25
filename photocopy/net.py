@@ -115,23 +115,33 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
     raise Unavailable(f"{url}: {last}")
 
 
-def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
-    """`length` bytes of a large file from `start` (or the last ones of it: -length), cached. None when the file is not there."""
-    p = cache_path(f"{url}#{start}+{length}")
-    if p.is_file():
+def piece(url: str, start: int, length: int, tries: int = 4, state: str | None = "") -> bytes | None:
+    """`length` bytes of a large file from `start` (or the last ones of it: -length), cached. None when the file is not there.
+    `state`: for a file that is still being written, what it was like when its layout was read; None asks anew."""
+    p = cache_path(f"{url}#{start}+{length}" + (f"@{state}" if state else ""))
+    if state is not None and p.is_file():
         return p.read_bytes()
     last: Exception | None = None
     for attempt in range(tries):
         host = _answers(url)
         try:
-            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}" if start >= 0 else f"bytes={start}"}, timeout=max(20, length / 2e5))
-            _silent.pop(host, None)
+            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}" if start >= 0 else f"bytes={start}"}, timeout=(10, 20), stream=True)
             if r.status_code in (403, 404):
                 return None
             if r.status_code != 206:
                 raise requests.HTTPError(f"{r.status_code} from {url}")
-            _keep(p, r.content)
-            return r.content
+            raw, late = bytearray(), time.monotonic() + 30 * (attempt + 1) + abs(length) / 2e5
+            for part in r.iter_content(1 << 16):
+                raw += part
+                if time.monotonic() > late:  # it only drips: another line is quicker than the wait
+                    r.close()
+                    raise requests.ConnectionError(f"{url} timed out, too slow")
+            if (said := r.headers.get("Content-Length", "")).isdigit() and len(raw) < int(said) and "Content-Encoding" not in r.headers:
+                raise requests.ConnectionError(f"{url} was cut short")
+            _silent.pop(host, None)
+            if state is not None:
+                _keep(p, bytes(raw))
+            return bytes(raw)
         except requests.exceptions.ProxyError as e:
             if attempt == tries - 1 or re.search(r"\b40[37]\b|orbidden", str(e)):
                 raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
