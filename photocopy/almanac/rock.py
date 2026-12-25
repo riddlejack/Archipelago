@@ -31,8 +31,10 @@ READS = {
 BEDS = dict(sandstone=.8, slate=.95, turbidite=.95, conglomerate=.5, limestone=.8, karst=.55, chalk=.7, tuff=.45, basalt=.35, granite=.05, gneiss=.4)
 # words of a geological map, first match first
 WORDS = (("chalk", r"\bchalk"), ("turbidite", r"flysch|turbidite|macigno"), ("slate", r"slate|shale|schist|phyllite|mudstone|argillite|siltstone|greywacke|graywacke"), ("karst", r"dolomit|dolostone|marble|reef|massive limestone"), ("limestone", r"limestone|marl|calcaren|carbonate|coquina"),
-         ("conglomerate", r"conglomerat|breccia|molasse|fanglomerat"), ("sandstone", r"sandstone|arenite|quartzite|arkose"), ("tuff", r"tuff|ignimbrit|pumice|pyroclast|rhyolit|dacit|volcaniclastic"), ("basalt", r"basalt|gabbro|dolerite|diabase|andesit|lava|mafic|scoria|volcanic"),
+         ("conglomerate", r"conglomerat|breccia|molasse|fanglomerat"), ("sandstone", r"sandstone|arenite|quartzite|arkose"), ("tuff", r"tuff|ignimbrit|pumice|pyroclast|rhyolit|dacit|volcaniclastic"), ("basalt", r"basalt|gabbro|dolerite|diabase|andesit|lava|mafic|scoria|volcanic(?!last)"),
          ("granite", r"granit|granodior|tonalit|monzon|diorit|syenit|plutonic|felsic|pegmatit"), ("gneiss", r"gneiss|migmatit|granulit|amphibolit|metamorphic|charnockit"))
+# words for a whole family of rocks: a map that says no more than these has drawn the country, not the hill that stands in it (Spitzkoppe is granite in the world's map, and "sedimentary and volcaniclastic" in a finer one)
+BROAD = re.compile(r"volcaniclastic|volcanic|metamorphic|plutonic|felsic|mafic|carbonate|pyroclast\w*")
 
 
 @functools.lru_cache(1)
@@ -114,8 +116,9 @@ def at(lat: float, lon: float, wet: float = 1) -> dict:
         pass
     for q in fine:
         if words := read_words(f"{q['lith']} {q['name']} {q['about']}"):
-            kinds = {k: .85 * words.get(k, 0) + .15 * kinds.get(k, 0) for k in {*words, *kinds}}
-            sure = .85 * max(words.values()) + .1
+            much = .85 if read_words(BROAD.sub("", f"{q['lith']} {q['name']} {q['about']}".lower())) else .4
+            kinds = {k: much * words.get(k, 0) + (1 - much) * kinds.get(k, 0) for k in {*words, *kinds}}
+            sure = much * max(words.values()) + .1
             if _channel(lat, lon) and re.search(r"cretaceous", f"{q['age']} {q['name']}", re.I) and kinds.get("limestone", 0) + kinds.get("karst", 0) > .3:  # and what that sea of the late Cretaceous laid down there is chalk, whatever a map of Europe calls it
                 kinds = dict(chalk=.9, limestone=.1)
                 sure = .9

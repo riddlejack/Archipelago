@@ -27,7 +27,7 @@ export interface HewDoc {
 export const REST = ['nk', 'paint', 'way', 'who', 'big', 'gk'];
 const WIDE = 4; // metres
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
-const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
+const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.05, conglomerate: 0.35, chalk: 0.3 };
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
