@@ -22,7 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, causeway, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, registan, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
-from . import breadth, kerbline, strewn
+from . import breadth, kerbline, strewn, teletowers
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1807,6 +1807,7 @@ def build(w: World, log=None) -> World:
     breadth.lay(w, log)
     roads.ease(w)
     tract.plan(w, log)
+    teletowers.find(w)  # (before `aboard` remembers the houses of the map: it puts them all back)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
