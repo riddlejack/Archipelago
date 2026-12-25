@@ -84,7 +84,7 @@ def test_open_country_has_no_walls():
     assert not w.data["embanked"] and np.array_equal(before, w.ground[0])
 
 
-def river_miles_off(houses, shelving=False, inside=None):
+def river_miles_off(houses, shelving=False, inside=None, own=()):
     w = quay(3.0)
     if inside is not None:
         w.ground[0] = np.where(w.data["wet"][0], w.ground[0], inside).astype(np.float32)
@@ -95,7 +95,7 @@ def river_miles_off(houses, shelving=False, inside=None):
     w.ground.append(np.where(wet, np.interp(abs(x), [44, 60], [-8, -4.8]) if shelving else -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
     w.data["wet"][1] = wet
     w.data["water_level"].append(np.full(wet.shape, -5., np.float32))
-    w.data["embanked"] = []
+    w.data["embanked"] = [*own]
     w.data["mid"] = {"building": [Feature(shapely.box(s * a, b, s * (a + 30), b + 34) if s > 0 else shapely.box(-a - 30, b, -a, b + 34), {"class": "apartments"})
                                   for s in (-1, 1) for a in (80, 130, 180, 230) for b in houses]}
     embank.afar(w)
@@ -137,6 +137,23 @@ def test_they_are_as_high_at_the_near_squares_edge_as_the_streets_inside_it():
     assert np.allclose(tops(was, half + 300), tops(now, half + 300))
     low = river_miles_off(houses, inside=-5.5)[0]  # a quay down by the water, with the street's own wall behind it
     assert np.allclose(tops(was, half), tops(low, half))
+
+
+def test_where_the_near_square_has_its_own_wall_out_to_its_edge_the_two_meet():
+    """The outer one lay farther out over the Seine, ran on inside the square and ended in the water as a stump."""
+    from shapely import LineString, Point
+    n = quay(3.0).grids[0]
+    own = [(np.array([[s * 41., n.half - 30], [s * 41., n.half - 2]]), np.full(2, -3.), np.full(2, -6.), True, False) for s in (-1, 1)]
+    w, _ = river_miles_off(range(-2000, 2000, 50), own=own)
+    outer = [LineString(q[0]) for q in w.data["embanked"] if len(q) > 5]
+    ends = [Point(s * 41., n.half - 2) for s in (-1, 1)]
+    for p in ends:
+        q, top = min(((q[0], q[1]) for q in w.data["embanked"] if len(q) > 5), key=lambda t: LineString(t[0]).distance(p))
+        k = np.hypot(*(q - np.array(p.coords[0])).T).argmin()
+        assert np.allclose(q[k], p.coords[0]) and top[k] == -3
+    inside = shapely.box(-n.half, 0, n.half, n.half - 3)
+    assert not any(q.intersects(inside) for q in outer)
+    assert any(q.intersects(shapely.box(-n.half, -n.half, n.half, 0)) for q in outer)  # at the other edge it has none, and they run on in
 
 
 def test_no_bank_of_earth_lies_before_them():
@@ -1046,6 +1063,23 @@ def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_besid
     w = SimpleNamespace(data={"wet": {0: sea | pond | more}, "water_sea": [sea.copy()], "water_wet": [pond.copy()]})
     water.owned(w)
     assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
+
+
+def test_the_ground_does_not_come_up_through_the_flagstones_behind_a_wall():
+    """A street climbs beside Hallstatt's lake: one flat slab from bend to bend had gray plates of ground standing in it."""
+    g = Grid(32, 64)
+    x, z = g.centres()
+    G = (.1 * z + .25 * np.sin(z / 3) + .3 * np.clip(x - 2.5, 0, 9) + .12 * np.cos(x * 2)).astype(np.float32)  # it climbs, unevenly, with the hillside behind it
+    w = SimpleNamespace(height=lambda a, b: g.sample(G, np.asarray(a), np.asarray(b)))
+    line = np.array([[0., 14.], [0., 0.], [0., -14.]])[::-1]
+    for broad in (2.8, 1.4):
+        P, _ = embank._deck(w, line, g.sample(G, line[:, 0], line[:, 1]) + .1, broad=broad)
+        assert P[..., 0].max() > .9 * broad  # (the land lies to its right)
+        for a in np.linspace(0, 1, 5):
+            Q = P[1:-1] * (1 - a) + P[2:] * a  # (its last edge at the back dips in)
+            for b in np.linspace(0, 1, 5):
+                q = (Q[:, :-1] * (1 - b) + Q[:, 1:] * b).reshape(-1, 3)
+                assert (w.height(q[:, 0], q[:, 2]) - q[:, 1]).max() < 0
 
 
 def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
