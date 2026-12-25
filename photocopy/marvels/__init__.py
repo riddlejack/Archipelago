@@ -88,6 +88,8 @@ def gone(w, poly) -> bool:
 
 def holds(w, spot) -> bool:
     """Does one of them stand there? What the map's own dots tell of it, its statues and lions, it has already."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return False
     grounds = w.data.get("marvels")
     if grounds is None:
         grounds = w.data["marvels"] = []
