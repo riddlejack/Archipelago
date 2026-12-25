@@ -27,6 +27,7 @@ from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
 from .sources import heights
+from .sources.overture import Feature
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # 15 to 18 are a bridge's deck (bridges.py), 19 the dark of an opening (ornament.HOLE); from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
@@ -1401,6 +1402,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far:
         if p["id"] not in seen:
             seen.add(p["id"])
+            if p.get("names") and not p.get("name"):  # (Lucerne's nine towers on the hill had been nobody's, and flat on top)
+                p = p | {"name": Feature(poly, p).name}
             jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
