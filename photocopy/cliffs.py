@@ -1796,6 +1796,24 @@ def _leave(w, face: dict, land: Grid) -> None:
     steep[WIDE] = np.where(out, 0, steep[WIDE]).astype(np.float32)
 
 
+COARSE = 4.0  # metres of a skin's step from which its corners lie further in than the ground was drawn back
+
+
+def _behind(g: Grid, shown: np.ndarray, steep: np.ndarray, jobs: list, v) -> np.ndarray:
+    """The ground drawn back further behind a skin that goes in great steps: that cuts the corners off a pillar, and the ground stood out at its head as smooth green slips."""
+    out = shown.copy()
+    for (r, x0, z0, side, *_), step in zip(jobs, v):
+        if r != WIDE or step <= COARSE:
+            continue
+        i, j, k = (int(round(a / g.cell)) for a in (x0 - g.cx + g.half, z0 - g.cz + g.half, side))
+        m = int(np.ceil(.6 * step / g.cell))
+        a, b = max(i - m, 0), max(j - m, 0)
+        low = ndimage.minimum_filter(shown[b:j + k + m, a:i + k + m], 2 * m + 1)[j - b:j - b + k, i - a:i - a + k]
+        here = np.s_[j:j + k, i:i + k]
+        out[here] = np.where(ndimage.binary_dilation(steep[b:j + k + m, a:i + k + m], iterations=m)[j - b:j - b + k, i - a:i - a + k], np.minimum(out[here], low - .5), out[here])
+    return out
+
+
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
     w.data["cliffs"], w.data["under"], w._brink, w._green = [], {}, None, None
@@ -1850,7 +1868,8 @@ def skin(w, log=None) -> None:
     if land := (w.data.get("lands") or {}).get("near"):
         behind = ndimage.binary_dilation(w.data["cliff_steep"][WIDE] > .4, iterations=2)
         shown = w.data["under"]["near"] = np.where(behind, np.minimum(land["ground"], ndimage.minimum_filter(land["ground"], 5) - .5), land["ground"]).astype(np.float32)
-    bare = ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
+    uncovered = lambda: ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
+    bare = uncovered()
     looks = {}
     fine = relief._near(w, w.data["sheet"]) if w.data.get("column") else None
     for r in SHEETS:
@@ -1883,6 +1902,10 @@ def skin(w, log=None) -> None:
     if not jobs:
         return
     v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
+    if land and any(job[0] == WIDE and step > COARSE for job, step in zip(jobs, v)):
+        q = w.data["sheet"]
+        shown = w.data["under"]["near"] = _behind(q["grid"], shown, ndimage.binary_dilation(w.data["cliff_steep"][WIDE] > .4, iterations=2), jobs, v)
+        bare = uncovered()
     tint = _tint(w, 0 if face[0].any() else 1, b)
     w.data["tint"] = tint
     looks[WIDE]["bare"] = bare.astype(np.float32)

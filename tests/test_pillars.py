@@ -1,5 +1,6 @@
 """Forests of stone pillars out of a survey that knows only their mean height."""
 import numpy as np
+from scipy import ndimage
 
 from photocopy import pillars
 from photocopy.raster import Grid
@@ -40,3 +41,18 @@ def test_two_grids_agree_and_nothing_built_is_undermined():
     keep = np.hypot(x, z) < 12
     was = g.sample(h, x, z).astype(np.float32)
     assert np.abs(pillars.stand(was, x, z, land, a.cell, keep) - was)[keep].max() < .5
+
+
+def test_behind_a_coarse_skin_the_ground_goes_further_back():
+    """A skin of eight metres' steps cuts a pillar's corners off, and the ground stood out there as smooth green slips."""
+    from photocopy import cliffs
+    g = Grid(128, 128)
+    x, z = g.centres()
+    h = np.where((np.abs(x % 128 - 64) < 15) & (np.abs(z) < 15), 100., 0.).astype(np.float32)
+    steep = ndimage.maximum_filter(h, 3) != ndimage.minimum_filter(h, 3)
+    jobs = [(cliffs.WIDE, -128., -64., 128.), (cliffs.WIDE, 0., -64., 128.)]
+    low = cliffs._behind(g, h, steep, jobs, [8., 2.5])
+    fine, rim = x > 0, (np.abs(np.abs(x + 64) - 11) < 1.1) & (np.abs(z) < 8)
+    assert (low[fine] == h[fine]).all()
+    assert rim.any() and (low[rim] < 5).all()
+    assert (low[(np.abs(x + 64) < 5) & (np.abs(z) < 5)] == 100).all()
