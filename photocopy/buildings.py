@@ -68,7 +68,8 @@ def tag_colour(v: str | None) -> np.ndarray | None:
         # a colour somebody typed is purer and brighter than paint that has stood in the weather
         grey = float(c @ (.21, .72, .07))
         pure = (c.max() - c.min()) / max(c.max(), 1e-3)
-        return np.clip(grey + (c - grey) * (1 - .55 * pure ** 1.5), .012, .80) * (1 - .25 * pure)
+        c = np.maximum(grey + (c - grey) * (1 - .55 * pure ** 1.5), .012)
+        return c * min(1.0, .80 / float(c.max())) * (1 - .25 * pure)  # (all three together: with the red alone held down, every cream and bisque wall turned green)
     except ValueError:
         return None
 
@@ -1252,9 +1253,9 @@ def weathered(clay, rng):
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
-    if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") not in ("wood", "plaster"):
-        # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this
-        wall[1] = min(wall[1], wall[2] + .6 * (wall[0] - wall[2]))
+    if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") != "wood":
+        # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this, and no limewash either ("beige" on a chart has as much green as red)
+        wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
