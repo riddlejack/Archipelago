@@ -109,14 +109,28 @@ function part(t: Records, most: number, kinds: Species[], on: Floor[] = []): Rec
 /** What the ground is, square by square, the finest sheet first: where a tree that is not in the survey may stand. */
 export interface Floor { classes: Uint8Array; n: number; half: number; cx: number; cz: number }
 const SHUT = new Set([3, 4, 7, 11, 12, 13, 14, 15]); // tar, paving, gravel, beds of rivers, cobbles, pitches, roofs, planks (plant-ground.ts)
-const ROOF = 14, ROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos(k * 0.7854), Math.sin(k * 0.7854)]);
+const ROOF = 14;
+/** The squares round a spot in which no house may stand, as steps across and down a sheet, for how fine it is. In eight directions alone a shed slipped through between two of them. */
+const rounds = new Map<number, Int16Array>();
+function round(fine: number): Int16Array {
+  let r = rounds.get(fine);
+  if (r) return r;
+  const seen = new Set<string>(), l: number[] = [];
+  for (const [far, of] of [[1.1, 8], [2.2, 12], [3.2, 16]]) {
+    const e = far * fine;
+    if (e >= 0.5) for (let k = 0; k < of; k++) { const u = Math.round(Math.cos((k / of) * 6.2832) * e), v = Math.round(Math.sin((k / of) * 6.2832) * e), key = `${u} ${v}`; if (!seen.has(key)) { seen.add(key); l.push(u, v); } }
+  }
+  rounds.set(fine, (r = Int16Array.from(l)));
+  return r;
+}
 function open(on: Floor[], x: number, z: number): boolean {
   for (const { classes, n, half, cx, cz } of on) {
     const u = Math.floor(((x - cx + half) / (2 * half)) * n), v = Math.floor(((z - cz + half) / (2 * half)) * n);
     if (u < 0 || v < 0 || u >= n || v >= n) continue;
     if (SHUT.has(classes[v * n + u])) return false;
     // (nor right against a house, all round: a draft marks only what lies a step inside the walls)
-    for (const far of [1.1, 2.2, 3.2]) { const e = (far * n) / (2 * half); if (e >= 0.5 && ROUND.some(([a, b]) => classes[Math.min(n - 1, Math.max(0, v + Math.round(b * e))) * n + Math.min(n - 1, Math.max(0, u + Math.round(a * e)))] === ROOF)) return false; }
+    const r = round(n / (2 * half));
+    for (let k = 0; k < r.length; k += 2) if (classes[Math.min(n - 1, Math.max(0, v + r[k + 1])) * n + Math.min(n - 1, Math.max(0, u + r[k]))] === ROOF) return false;
     return true;
   }
   return true;
