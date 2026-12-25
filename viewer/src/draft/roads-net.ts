@@ -205,6 +205,24 @@ export class Files<T> {
     const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
     for (let j = Math.floor((z - r) / s); j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = this.m.get(this.key(i, j)); if (l) for (let k = 0; k < l.length; k++) see(l[k]); }
   }
+  /** the same from the nearest square outwards; `see` says how far off the nearest thing is by now, and squares farther than that are passed over */
+  closing(x: number, z: number, r: number, see: (v: T) => number): void {
+    const s = this.size, i = Math.floor(x / s), j = Math.floor(z / s), n = Math.ceil(r / s);
+    let best = r;
+    for (let k = 0; k <= n; k++) { // (ring by ring; the k-th is k - 1 squares off and more)
+      if ((k - 1) * s > best) return;
+      for (let b = j - k; b <= j + k; b++) {
+        const dz = Math.max(0, b * s - z, z - (b + 1) * s);
+        if (dz > best) continue;
+        for (let a = i - k; a <= i + k; a += k && b > j - k && b < j + k ? 2 * k : 1) {
+          const dx = Math.max(0, a * s - x, x - (a + 1) * s);
+          if (dx * dx + dz * dz > best * best) continue;
+          const l = this.m.get(this.key(a, b));
+          if (l) for (let h = 0; h < l.length; h++) best = see(l[h]);
+        }
+      }
+    }
+  }
   /** whatever is filed within r; some of it twice */
   near(x: number, z: number, r: number): readonly T[] {
     const s = this.size, i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
@@ -262,9 +280,10 @@ export class Houses {
   /** how far it is to the nearest wall, up to `most` */
   wall(x: number, z: number, most: number): number {
     let best = most;
-    this.sides.each(x, z, most, (q) => {
+    this.sides.closing(x, z, most, (q) => {
       const ax = q[0], az = q[1], dx = q[2] - ax, dz = q[3] - az, f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       best = Math.min(best, Math.hypot(ax + dx * f - x, az + dz * f - z));
+      return best;
     });
     return best;
   }
