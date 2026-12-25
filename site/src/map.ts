@@ -1,6 +1,7 @@
 // A map of anywhere, drawn on the globe as one comes closer: land, water, streets, houses, straight out of the open map's own tiles.
 // There is no map service behind it. The same drawing is what a place looks like before it has been copied into 3D.
 import MapWorker from './map-worker?worker';
+import { DATA } from './places';
 import type { MapAnswer, MapAsk, MapTile, Name, Theme } from './map-worker';
 
 const D = Math.PI / 180, EARTH = 6371000;
@@ -29,6 +30,7 @@ export class Streets {
   private readonly now = () => performance.now();
 
   constructor(private readonly changed: () => void) {
+    this.worker.postMessage({ settle: DATA });
     this.worker.onmessage = (e: MessageEvent<MapAnswer>) => {
       const key = this.asked.get(e.data.id);
       this.asked.delete(e.data.id);

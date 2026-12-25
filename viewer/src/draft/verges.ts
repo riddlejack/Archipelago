@@ -8,6 +8,8 @@ import { dice, type Plot } from './plot';
 
 /** how many of the streets with a broad pavement have them */
 const SHARE: Record<string, number> = { US: 0.9, CA: 0.9, AU: 0.85, NZ: 0.85, SG: 0.95, MY: 0.7, TH: 0.6, PH: 0.75, ID: 0.6, VN: 0.35, KR: 0.7, TW: 0.5, JP: 0.7, CN: 0.8, BR: 0.75, AR: 0.6, UY: 0.6, CL: 0.75, CO: 0.8, MX: 0.7, PE: 0.6, EC: 0.7, CR: 0.7, ZA: 0.8, KE: 0.6, RW: 0.9, UG: 0.5, TZ: 0.4, GH: 0.4, NG: 0.35, AE: 0.8, SA: 0.6, QA: 0.8, IL: 0.7, TR: 0.55, GR: 0.4, NL: 0.45, BE: 0.4, DE: 0.45, DK: 0.35, SE: 0.5, NO: 0.5, FI: 0.6, PL: 0.6, CZ: 0.4, HU: 0.5, RO: 0.6, BG: 0.6, RS: 0.5, LT: 0.6, LV: 0.5, EE: 0.5, UA: 0.6, AT: 0.35, CH: 0.35, GB: 0.4, IE: 0.45, FR: 0.3, ES: 0.35, PT: 0.35, IT: 0.25 };
+/** and those where the beds lie in the pavement itself, between people's feet and the traffic: elsewhere trees, racks and lamps stand on the slabs, and a bed is a rare thing that the map would know of */
+const GARDENED = /^(SG|AE|QA|CN|RW)$/;
 /** a big old city's are short and lie round its trees */
 const SHORT = /^(FR|GB|IT|ES|PT|AR|UY)$/;
 const BAND = 0.45, LEAST = 4.7, SOIL = 0, GRASS = 1;
@@ -15,7 +17,7 @@ const BAND = 0.45, LEAST = 4.7, SOIL = 0, GRASS = 1;
 /** Cuts the beds out of the pavements: the kerb goes on, and the walk behind them becomes a run of its own. `keep`: whether something crosses the pavement there.
  *  `at` afterwards tells how far it is through a bed from its kerb, for whoever wants to stand there; 0 where there is none. */
 export function verges(k: Kerbs, field: Field, plot: Plot, keep: (x: number, z: number, u: number, v: number) => boolean, kerbs: number): Borders & { /** how many runs the first `kerbs` of them became */ first: number; at: (x: number, z: number) => [number, number] | null } {
-  const out: Borders = { rings: [], kinds: [], rows: [] }, share = plot.old ? 0 : SHARE[plot.kit.cc] ?? 0.4, grid = new Map<number, [number, number]>(), key = (x: number, z: number): number => Math.floor(x) * 8192 + Math.floor(z);
+  const out: Borders = { rings: [], kinds: [], rows: [] }, share = plot.old || !GARDENED.test(plot.kit.cc) ? 0 : SHARE[plot.kit.cc] ?? 0.4, grid = new Map<number, [number, number]>(), key = (x: number, z: number): number => Math.floor(x) * 8192 + Math.floor(z);
   const at = (x: number, z: number): [number, number] | null => grid.get(key(x, z)) ?? null;
   if (!share) return { ...out, at, first: kerbs };
   const by: Record<string, ReturnType<typeof sown>> = {}, P = k.p, p: number[] = [], runs: number[][] = [], [ex, ez] = plot.frame.corner;

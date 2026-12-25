@@ -105,6 +105,7 @@ body:not([data-at="going"]) .going, body[data-crossing] .going { opacity: 0; vis
 .receipt b { font-weight: 450; color: var(--dim); }
 .state { border-top: 1px solid var(--hair); margin-top: 0; padding-top: 10px; font-weight: 650; }
 .receipt:empty + .state { margin-top: 14px; }
+.state .open { display: grid; justify-items: start; gap: 6px; margin-top: 8px; pointer-events: auto; }
 .acts:empty { display: none; }
 .acts { margin-top: 10px; display: flex; gap: 20px; pointer-events: auto; }
 .maps { pointer-events: none; position: absolute; right: 0; bottom: 0; font-size: 13px; line-height: 1.3; padding: 4px 9px 5px; background: var(--paper); opacity: 0; }
@@ -124,6 +125,7 @@ body:not([data-at="there"]) .bar, body[data-bare] .bar { opacity: 0; visibility:
 .here h2 { font-weight: 800; font-size: 21px; line-height: 1.12; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .here p { font-size: 14px; line-height: 1.35; color: var(--dim); }
 .here .word { margin-left: 6px; color: var(--ink); }
+.here .also .word { margin-left: 0; }
 .bar nav { display: flex; align-items: stretch; height: 50px; }
 .tool { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
 .tool + .tool { border-left: 1px solid var(--hair); }
@@ -183,8 +185,10 @@ dialog::backdrop { background: #131313a6; }
 .about ul li { margin-bottom: 7px; color: var(--dim); }
 .about a { color: var(--ink); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .roll dl { margin-top: 22px; border-top: 1px solid var(--ink); }
+.roll dt .word { font-weight: inherit; }
 .roll dt { font-weight: 650; font-size: 18px; margin-top: 14px; }
-.roll dd { margin: 4px 0 14px; line-height: 1.6; }
+.roll dd { margin: 4px 0 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.roll dd + dd { margin-top: -8px; }
 .roll dd .word { text-decoration-color: #a9a9a5; }
 @media (hover: hover) { .roll dd .word:hover { text-decoration-color: currentColor; } }
 .compare { width: min(1180px, calc(100vw - 32px)); max-width: none; padding: 24px 26px; }

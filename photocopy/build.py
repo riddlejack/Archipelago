@@ -248,6 +248,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
+        w.data["towers_of_rock"] = [(q.x, q.z, q.reach, q.top) for q in horns if q.tower]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
         log(f"summits put back: {len(horns)}, {', '.join(named[:3])}")
@@ -510,7 +511,7 @@ def _skies(w: World, when: datetime, chosen: bool):
     try:
         w.data["weather"], w.credits["weather"] = weather.at(*at, when)
         w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+               f"a fair day the place really had: {when.day} {when:%B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(*at, when)
     except net.Unavailable as e:
         w.data["weather"] = None

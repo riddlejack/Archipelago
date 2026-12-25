@@ -1,19 +1,14 @@
 # Does Photocopy work on Windows? Chrome and Edge translate every shader anew there, for Windows' own graphics (D3D12), which neither Macs nor Linux try.
 # And somebody with a Windows computer fetches the repository, installs it, runs the tests and makes a place.
-# Runs when what it uses changes on a branch, and by hand. It holds no secret and sends nothing anywhere.
+# Runs by hand. It holds no secret and sends nothing anywhere.
 name: Windows
 
 on:
   workflow_dispatch:
-  push:
-    paths: [.github/workflows/windows.yml, tools/windows/**, photocopy/look.py]
+    # (by hand only: on every push of every branch it held all of the twenty machines the account has)
 
 permissions:
   contents: read
-
-concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   worlds:
@@ -59,7 +54,7 @@ jobs:
           ls -la try
       - name: The tests
         if: ${{ !cancelled() }}
-        run: python -X utf8 -m pytest -q -n 4 --maxfail=60 2>&1 | tail -70
+        run: python -X utf8 -m pytest -q -n 4 --maxfail=200 2>&1 | tail -70
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-stranger, path: drawn, retention-days: 3, if-no-files-found: ignore }

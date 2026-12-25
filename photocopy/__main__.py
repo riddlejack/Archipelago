@@ -404,7 +404,7 @@ def _solve(w, path: Path, a):
     if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
         from . import lanes
         doc["roads"] = asdict(lanes.look(w))
-    if _clear(w, ident, up, a.old, pixels, abs((then - w.when).days) < 25):
+    if _clear(w, ident, up, a.old, pixels, abs((then - w.when).days) < 25, None if named is None else named[0]):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -490,13 +490,13 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today: bool = False) -> bool:
+def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today: bool = False, named=None) -> bool:
     """Take away what grows only by guesswork where this photo sees past it. True if that changes the world. `today`: it was taken at the world's own time of the year."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
     if up is None:
         return had is not None
-    from . import library, needles, stipple, unfold
+    from . import library, needles, stipple, treetops, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     if old:
@@ -535,9 +535,14 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today:
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
+    if not old and named is not None and len(T) and up.get("above") is not None and (w.data.get("scans") or [None])[0] is None:  # (a laser knows it to the hand's breadth)
+        by = treetops.grown(up, np.where(lost[:, None], 0, T), named)
+        if by is not None and (much := by[np.abs(by - 1) > .1]).size:
+            gone[ident]["tops"] = by
+            print(f"  {much.size:,} trees made {np.median(much):.1f} times as tall, by the line the wood draws against the sky")
     if image is not None and len(T):  # needles or leaves, as the photo has them
         q, more = gone[ident], gone[ident].get("stood")
-        now = T.copy()
+        now = treetops.lay(w, T).copy()
         if "share" in q:
             now[:, 4] *= unfold.slim(q["share"], T[:, 3], T[:, 4])
             now[:, 3] *= q["share"]
@@ -594,10 +599,16 @@ def _ask_others(w, a) -> None:
 
 
 def _meant(at: tuple[float, float]) -> tuple[float, float]:
-    from . import earth, shifted
+    from . import earth, overlook, shifted
     from .net import Unavailable
     try:
-        return at if earth.near(*at) else shifted.meant(*at)
+        if earth.near(*at):
+            return at
+        at = shifted.meant(*at)
+        if view := overlook.lot(*at):
+            print(f"  this is the car park of {view[0]}: the world stands at the lookout itself (say --here to have it where you said)")
+            at = view[1:]
+        return at
     except (Unavailable, OSError):
         return at
 
@@ -636,15 +647,15 @@ def make(a):
         from . import earth
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
-            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
+            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t.day} {t:%B %Y, %H:%M}")
     if t is None and s and (t := _winter(Path(a.photo), at[0])):
-        print(f"  the photo has lost its date, and snow lies in it: {t:%-d %B %Y} (say --when if you know it)")
+        print(f"  the photo has lost its date, and snow lies in it: {t.day} {t:%B %Y} (say --when if you know it)")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather
         if day := weather.fair(*at, when):
             when, chosen = day, True
-            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+            print(f"  no hour was asked for: a fair day it really had, {when.day} {when:%B %Y}")
     stand = getattr(a, "stand", None)
     kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []], *([list(stand)] if stand else [])]
     if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:

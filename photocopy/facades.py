@@ -209,7 +209,7 @@ FAMILIES = {f.name: f for f in (
       proud=.6, slab=.36, pier=.24, every=(1, 1, 2), stain=.8, tank=.1, roof="#8d8a84 #77746e"),
     F("deco tower", "#a68a6b #97795c #7f5e49 #b39d80 #8d7c6b #a99c88", skin=BRICK, trim="#b8ab95 #a59880", sash="#3a3f3c #51463c #23282b", infill="#5c483b #6a5a4a #7d705e", fh=3.35, gh=5.0, bay=2.15, ww=1.2, wh=1.85, sill=.75, panes=(1, 2), surround=NONE, reveal=.16, base=.7,
       cornice=(.14, .9), rhythm=(EVEN, PAIRS), proud=.24, pier=.36, every=(2, 2, 3, 1), steps=.85, ac=.12, tank=.8, stain=.3, roof="#6a6864 #55534f"),
-    F("prewar tower", "#a58467 #8f6750 #b09a7c #7d5443 #a0907a #b8a68c", skin=BRICK, trim="#c2b69f #b0a48c", sash="#3a3f3c #51463c #cfcabc", fh=3.05, gh=4.6, bay=2.6, ww=1.3, wh=1.65, sill=.8, panes=(2, 2), surround=LINTEL, band=0, base=.9, cornice=(.5, .9), brackets=True,
+    F("prewar tower", "#a58467 #8f6750 #b09a7c #7d5443 #a0907a #b8a68c", skin=BRICK, trim="#c2b69f #b0a48c", sash="#3a3f3c #51463c #cfcabc", fh=3.05, gh=4.6, bay=2.6, ww=1.5, wh=1.85, sill=.7, panes=(2, 2), surround=LINTEL, band=0, base=.9, cornice=(.5, .9), brackets=True,
       rhythm=(PAIRS, TURNS, EVEN), steps=.6, ac=.22, tank=.85, stain=.25, roof="#6a6864 #8d8a84 #55534f"),
     F("glass flats", "#a3a29b #b5b1a6 #8f9290 #c2beb3 #777b7b", skin=CONCRETE, trim="#b5b2aa #a3a097 #8f8f8b", sash="#23272a #3e4244 #8d9194", infill="#5b6467 #77807f #8f8a80", fh=3.0, gh=5.0, bay=2.9, ww=2.75, wh=2.45, sill=.08, panes=(3, 1), surround=NONE, reveal=.05, cornice=(0, 0),
       rhythm=(RIBBON,), proud=.28, slab=.27, loggia=(2, 3, 4), loggias=.8, rail=(OUTSIDE, PANE), stain=.1, roof="#a8a59e #8d8a84"),

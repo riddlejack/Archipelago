@@ -12,6 +12,8 @@ from . import sight
 
 STEP = 48.0  # metres to either side, over which it is asked how the land falls
 SHEER, GENTLE = 38.0, 24.0  # metres it falls there on the steep side at least, and on the other at most
+FACE = .24  # square radians of it that fill such a picture well
+CLOSE = 70.0  # metres, nearer than which nothing may tower before the eye
 AHEAD = (60.0, 800.0)  # metres, between which the edge is to be seen running on
 WALL = 115.0  # and when it falls by more than this it is a great wall (El Capitan), which one looks up at
 LENS = 46.0
@@ -66,6 +68,19 @@ def _moved(h: np.ndarray, dr: float, dc: float) -> np.ndarray:
     return h[np.ix_(r, c)]
 
 
+def _shown(F: np.ndarray, f, mid: float, cell: float) -> float:
+    """How much of a picture toward `mid` is steep ground that falls away: the angle it fills, in square radians, of the half or so that a lens of 46 degrees has."""
+    v = F[:, :3] - f.eye
+    d = np.hypot(v[:, 0], v[:, 2])
+    to = np.degrees(np.arctan2(v[:, 0], -v[:, 2])) % 360
+    m = (d > 25) & (np.abs((to - mid + 180) % 360 - 180) < 32)
+    v, d, to = v[m], d[m], to[m]
+    up = np.degrees(np.arctan2(v[:, 1], d))
+    seen = (up + .4 >= f.best[np.rint(to / 3).astype(int) % len(f.az), np.clip(np.searchsorted(f.d, d - 12), 0, len(f.d) - 1)]) & (np.abs(up) < 24)
+    turned = -(F[m, 3:] * v).sum(1) / np.linalg.norm(v, axis=1)  # (its area for each square metre of the map is in the length of (-gx, 1, -gz))
+    return float((np.maximum(turned, 0) * cell**2 / (v * v).sum(1))[seen].sum())
+
+
 def views(w, reach: float, free) -> list[tuple]:
     """The spot on it, as `views.find` takes them: how good, x, z, yaw, how high to look, nothing, its name; and the lens."""
     top = min(((math.hypot(p["x"], p["z"]), p["name"]) for p in w.data.get("peaks") or [] if p.get("name")), default=(1e9, ""))
@@ -80,6 +95,10 @@ def views(w, reach: float, free) -> list[tuple]:
     if len(X) < 40 or not len(here):
         return []
     here = here[np.argsort(np.hypot(X[here], Z[here]))][:: max(1, len(here) // 60)]
+    # the face under the edge, as the eye sees it: a saddle on the edge shows the meadow and hides the drop
+    gy, gx = np.gradient(h, g.cell)
+    face = (np.hypot(gx, gy) > .75) & (np.hypot(x, z) < AHEAD[1] + 2 * reach)
+    F = np.column_stack([x[face], h[face], z[face], -gx[face], np.ones(int(face.sum())), -gy[face]])
     some = []
     for i in here:
         px, pz = float(X[i]), float(Z[i])
@@ -104,9 +123,12 @@ def views(w, reach: float, free) -> list[tuple]:
             u = np.array([np.sin(np.radians(to[m][seen])).mean(), np.cos(np.radians(to[m][seen])).mean()])
             mid = math.degrees(math.atan2(*u)) % 360
             wide = np.abs((f.az - mid + 180) % 360 - 180) < 22
+            close = f.elev[wide][:, f.d < CLOSE].max(1)
+            if close.max() > 13 or close.mean() > 7:  # with one's nose against a rock
+                continue
             crown = float(np.clip(np.percentile(f.skyline[wide], 90), 0, 14))
-            some.append((1.6 * much + crown / 9 - .35 * math.hypot(px, pz) / reach, px, pz, mid, crown))
+            some.append((1.6 * much + crown / 9 + 1.6 * min(_shown(F, f, mid, g.cell) / FACE, 1) - .35 * math.hypot(px, pz) / reach, px, pz, mid, crown))
     if not some:
         return []
     v, px, pz, yaw, crown = max(some)
-    return [(6.2 + min(v, 2.2), px, pz, yaw, crown - .2 * LENS, None, top[1], LENS)] if v > .7 else []
+    return [(6.2 + min(v - .6, 2.2), px, pz, yaw, crown - .2 * LENS, None, top[1], LENS)] if v > .7 else []

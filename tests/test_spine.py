@@ -35,3 +35,19 @@ def test_one_looks_along_it_to_the_peaks_at_its_end():
     assert len(got) == 1 and got[0][6] == "Seceda" and abs(got[0][3] - 90) < 12 and got[0][7] == spine.LENS
     w.data["peaks"] = w.data["peaks"][1:]
     assert spine.views(w, 380, lambda a, b: np.ones(len(a), bool)) == []
+
+
+def test_the_drop_counts_where_one_sees_it():
+    """On a straight edge one looks along the face; where the edge bends out, one looks at it, and that is the picture everybody takes of Pen y Fan."""
+    x = np.arange(100., 400, 8)
+    y = np.arange(-100., 0, 8)
+    X, Y = (q.ravel() for q in np.meshgrid(x, y))
+    fan = SimpleNamespace(eye=np.array([0., 0., 0.]), az=np.arange(0, 360, 3.), d=np.arange(10., 600, 10))
+    fan.best = np.full((120, len(fan.d)), -90.)
+    # one face looks back at the eye, the other away from it
+    toward = np.column_stack([X, Y, np.zeros(len(X)), np.full(len(X), -1.), np.ones(len(X)), np.zeros(len(X))])
+    away = toward * [1, 1, 1, -1, 1, 1]
+    assert spine._shown(toward, fan, 90., 8.) > .05
+    assert spine._shown(away, fan, 90., 8.) < .3 * spine._shown(toward, fan, 90., 8.)
+    fan.best[:] = 80.  # a hill before it
+    assert spine._shown(toward, fan, 90., 8.) == 0
