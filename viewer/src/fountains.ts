@@ -6,6 +6,7 @@ import {
   Discard, Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, fract, length, lights, max, mix, normalize, oneMinus,
   positionGeometry, positionWorld, pow, property, reflect, renderGroup, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { type Rope, ropeLook, ropeMesh, ropes, splash } from './fountain-rope';
 import { type Light, lampLight } from './lamplight';
 import type { WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -30,16 +31,18 @@ export class Fountains {
 
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     if (!doc.fountains?.length) return;
-    const drops = this.drops(), veil = this.veil(), pool = this.pool();
-    for (const f of doc.fountains) {
+    const drops = this.drops(), veil = this.veil(), pool = this.pool(), sheaf = doc.fountains.map((f) => ropes(f.jets));
+    const rope = sheaf.some((q) => q.ropes.length) ? ropeLook(this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), this.time, this.sky.sunDir, (P) => this.white(P)) : null;
+    doc.fountains.forEach((f, i) => {
       const g = new THREE.Group();
       this.pools(f, g, pool);
       if (f.veils.length) this.veils(f, g, veil);
-      if (f.jets.length) this.jets(f, g, drops);
+      if (f.jets.length) this.jets(f, g, drops, sheaf[i]);
+      if (rope && sheaf[i].ropes.length) g.add(ropeMesh(sheaf[i].ropes, rope));
       for (const m of g.children) m.receiveShadow = true;
       this.group.add(g);
       this.each.push({ at: new THREE.Vector3(...f.at), r: f.r, group: g });
-    }
+    });
   }
 
   update(camera: THREE.Camera, time: number): void {
@@ -47,10 +50,12 @@ export class Fountains {
     for (const f of this.each) f.group.visible = f.at.distanceTo(camera.position) < SEEN + f.r * 20;
   }
 
-  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material): void {
+  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material, sheaf: { ropes: Rope[]; bound: Map<number, Rope> }): void {
     const from: number[] = [], go: number[] = [], how: number[] = [];
-    f.jets.forEach(([x, y, z, vx, vy, vz, wide, land], j) => {
-      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7))));
+    // (of a sheaf that is drawn as one rope only a few fine drops are left, which fly beside it)
+    [...f.jets, ...sheaf.ropes.flatMap(splash)].forEach(([x, y, z, ax, ay, az, whole, land], j) => {
+      const tied = sheaf.bound.get(j), wide = tied ? whole * 0.22 : whole, [vx, vy, vz] = tied ? [ax, ay, az].map((v, c) => v + (tied.go[c] - v) * 0.6) : [ax, ay, az];
+      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7)) * (tied ? 0.35 : 1)));
       for (let k = 0; k < n; k++) { from.push(x, y, z, life); go.push(vx, vy, vz, wide); how.push((k + 0.5) / n, ((j * 0.618 + k * 0.7549) % 1), j); }
     });
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);

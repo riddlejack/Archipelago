@@ -989,3 +989,15 @@ def test_the_ways_round_tower_bridges_towers_lie_on_their_piers():
     M = kit.Kit(kit.skins(FAMILIES["church"]))
     greats.MAKE[round_.more["build"]](M, round_, "britain", np.random.default_rng(1))
     assert not M.T and not M.members, "and nothing carries it but the pier"
+
+
+def test_from_far_off_a_work_keeps_its_walls_and_loses_its_beads():
+    M = kit.Kit()
+    M.face([(0, 0, 0), (9, 0, 0), (9, 9, 0), (0, 9, 0)], (0, 0, 1), BLANK)
+    M.face([(0, 0, 1), (.2, 0, 1), (.2, .2, 1), (0, .2, 1)], (0, 0, 1), BLANK)
+    M.face([(20, 0, 0), (29, 0, 0), (29, 9, 0), (20, 9, 0)], (0, 0, 1), BLANK)
+    M.bar((0, 0, 0), (8, 0, 0), .3)
+    M.bar((0, 0, 0), (.4, 0, 0), .3)
+    kit.lighter(M, 1)
+    assert len(M.P) == len(M.S) == len(M.C) == 8 and len(M.members) == 1
+    assert sorted(np.asarray(M.P)[np.asarray(M.T)][:, :, 0].max(1).tolist()) == [9, 9, 29, 29]

@@ -232,6 +232,14 @@ def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
     assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}
 
 
+
+def test_the_great_arch_stands_over_the_water_and_not_over_the_longer_way_up_to_it():
+    """Sydney had its Harbour Bridge twice: the map has 540 metres of it over the harbour and 570 over the streets before it."""
+    names = {"primary": "Sydney Harbour Bridge"}
+    B = laid(valley([road([(-125, 60), (-38, 60)], "motorway", road_flags=BRIDGE, names=names), road([(-30, 60), (30, 60)], "motorway", road_flags=BRIDGE, names=names)], cc="AU"))
+    assert sorted((round(b.length), b.kind == "through") for b in B) == [(60, True), (87, False)]
+
+
 def test_great_towers_stand_where_the_laser_saw_them():
     from photocopy.geo import Frame
     for name, ((a, b), (c, d)) in bridges.STAND.items():
@@ -396,3 +404,21 @@ def test_the_road_on_the_lower_of_two_decks_stays_on_it():
         assert np.allclose(bridges.street_height(w, p), 1)
     w.data["bridges"].reverse()
     assert np.allclose(bridges.street_height(w, [(-88, 0), (-60, 0), (0, 0), (60, 0), (88, 0)]), 50), "who comes from the hill crosses on the upper one"
+
+
+def test_the_bridges_far_up_the_river_stand_too():
+    """London from the air had a river without Lambeth, Vauxhall, Chelsea or Grosvenor Bridge: past the near streets the map is asked for lines only."""
+    far = [Grid(200, 400), Grid(2000, 400)]
+    river = Feature(shapely.box(-100, -2000, 100, 2000), {})
+    track = lambda z, level=1, **k: Feature(shapely.LineString([(-900, z), (900, z)]), {"subtype": "rail", "class": "standard_gauge", "level_rules": [dict(value=level, between=[.4, .6])], "id": f"t{z}", **k})
+    street = lambda a, b, **k: road([(a, 900), (b, 900)], "primary", names={"primary": "Lambeth Bridge"}, id=f"s{a}", **k)
+    lines = [street(-120, -5, road_flags=BRIDGE), street(-5, 5), street(5, 120, road_flags=BRIDGE),  # in three pieces, and the map forgot that the middle one is on the bridge
+             road([(-120, 908), (120, 908)], "footway", road_flags=BRIDGE, id="d"),  # its own pavement
+             road([(-120, 1200), (0, 1200)], "footway", road_flags=BRIDGE, id="e"),  # a landing stage
+             track(-1000), track(-1400, -1)]  # over the river, and under it
+    w = SimpleNamespace(grids=far, data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
+    got = bridges._afar(w)
+    assert sorted(round(f.geom.centroid.y) for f in got) == [-1000, 900]
+    assert all(200 < f.geom.length < 260 for f in got)
+    w.data["near"]["segment"] = lines
+    assert not bridges._afar(w)  # they are built as every other

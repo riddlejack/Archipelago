@@ -234,14 +234,18 @@ def hedged(w) -> list:
 def _beds(w) -> list:
     """The map's beds, and those that `paving` walled in between the bends of a street, where the map has none."""
     beds, walled = _mapped(w)[1], w.data.get("walled") or []
+    banked = [(b, "walled", True) for b in w.data.get("banked") or []]  # and the banks beside a town's public steps (stairs.banks)
+    if banked and (own := [b for b, *_ in beds] + walled):
+        own = union_all([b.buffer(.3) for b in own])
+        banked = [(p, *rest) for b, *rest in banked for p in getattr(b.difference(own), "geoms", [b.difference(own)]) if p.geom_type == "Polygon" and p.area > 1.5]
     if not walled:
-        return beds
+        return beds + banked
     ground = union_all(walled)
     known = union_all([b for b, kind, full in beds if full and kind == "garden"])
     beds = [b for b in beds if b[1] != "garden" or not b[2] or b[0].intersection(ground).area < .6 * b[0].area]  # (the others are part of what is walled)
     told = union_all([b.buffer(.3) for b, _, full in beds if full])
     left = [q.buffer(-.15).difference(told).buffer(-.25).buffer(.25) for q in walled]
-    return beds + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+    return beds + banked + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
 
 
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):

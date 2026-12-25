@@ -71,6 +71,7 @@ jobs:
         run: |
           node tests/faults.mjs worlds/town --tell 20 --allow 3
           node tests/faults-found.mjs worlds/town
+          node tests/laid.mjs worlds/town --through 0.1 --crooked 2 --jumps 0
 
   tests:
     name: ${{ matrix.name }}
@@ -188,6 +189,7 @@ jobs:
         run: |
           node tests/faults.mjs worlds/town --tell 20 --allow 3
           node tests/faults-found.mjs worlds/town
+          node tests/laid.mjs worlds/town --through 0.1 --crooked 2 --jumps 0
       - name: The smaller copies of a picture are what three.js would make
         if: matrix.world == 'valley'
         run: node tests/pictures.mjs
@@ -240,6 +242,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/clip.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/layers.mjs
+      - run: node --experimental-strip-types --no-warnings tests/alike.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: node --experimental-strip-types --no-warnings tests/slabs.mjs
@@ -247,6 +250,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/whereabouts.mjs
       - run: node --experimental-strip-types --no-warnings tests/street.mjs
       - run: node --experimental-strip-types --no-warnings tests/years.mjs
+      - run: node --experimental-strip-types --no-warnings tests/spans.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: node tests/rig.mjs

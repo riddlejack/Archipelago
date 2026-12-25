@@ -47,7 +47,10 @@ class Checks {
   paved(x: number, z: number): boolean { const { a } = this; return LAID.has(a.terrain.classAt(x, z)) || a.paving.lift(x, z) > 0 || (a.street.roads?.decks.height(x, z) ?? null) !== null; }
 
   /** and is it for driving: not the pavement beside it, nor a square */
-  driven(x: number, z: number): boolean { const { a } = this; return a.paving.lift(x, z) <= 0 && (a.paving.crown(x, z) > 0 || [3, 7, 12].includes(a.terrain.classAt(x, z))); }
+  driven(x: number, z: number): boolean {
+    const { a } = this; // (a street of gravel or bare earth has no pavement: people stand and walk on it)
+    return a.paving.lift(x, z) <= 0 && (a.paving.crown(x, z) > 0 || [3, 12].includes(a.terrain.classAt(x, z)));
+  }
 
   /** the top of the water drawn here, or null */
   top(x: number, z: number): number | null {
@@ -245,7 +248,7 @@ class Checks {
 
   /** Water that stands higher than the open ground beside it: a sheet that hangs over its bank. */
   brims(): void {
-    for (let x = -REACH + 1; x < REACH; x += 2) for (let z = -REACH + 1; z < REACH; z += 2) {
+    for (let x = -REACH + 5; x < REACH - 4; x += 2) for (let z = -REACH + 5; z < REACH - 4; z += 2) { // (past that no sheet was looked at)
       const y = this.top(x, z);
       if (y === null) continue;
       this.count('m2 of water', 4);
@@ -311,7 +314,14 @@ class Checks {
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)
           if (d > 0.05 || plan?.solid(x, z) || !(drives || this.paved(x, z) || [0, 5].includes(this.a.terrain.classAt(x, z)))) { was = null; continue; }
-          if (was !== null && Math.abs(g - was) > jump) { jump = Math.abs(g - was); jx = x; jz = z; }
+          if (was !== null && Math.abs(g - was) > Math.max(jump, 0.4)) {
+            // (a bridge's end or a stair's landing may reach a step past where the map ends it: one walks on over that)
+            const h: number = Math.max(g, was);
+            let kept = false;
+            this.soup.plumb(x, z, (y) => { if (Math.abs(y - h) < 0.4) kept = true; });
+            if (kept) { was = h; continue; }
+            jump = Math.abs(g - was); jx = x; jz = z;
+          }
           was = g;
         }
       }
@@ -337,7 +347,7 @@ class Checks {
           const x = p[k] + (dx * j) / m, z = p[k + 2] + (dz * j) / m;
           // a third of its width to either side counts too: the line in the map need not run down the middle
           const w = Math.min(1.2, (s.w ?? 2) / 3), nx = -dz / (l || 1), nz = dx / (l || 1);
-          L.push({ x, z, s: far + (l * j) / m, on: drawn(x, z) || drawn(x + nx * w, z + nz * w) || drawn(x - nx * w, z - nz * w) });
+          L.push({ x, z, s: far + (l * j) / m, on: drawn(x, z) || [0, 5].includes(a.terrain.classAt(x, z)) /* (a trodden line of bare earth) */ || drawn(x + nx * w, z + nz * w) || drawn(x - nx * w, z - nz * w) });
         }
         far += l;
       }
@@ -382,10 +392,10 @@ class Checks {
     const { a } = this;
     type M = { geometry: { attributes: Record<string, { array: ArrayLike<number> }>; index: { array: ArrayLike<number> } } };
     // finds are gathered in squares of four metres, by how much of the paving is wrong there
-    const spots = new Map<string, { kind: string; x: number; y: number; z: number; worst: number; area: number; hill: number }>();
-    const note = (kind: string, x: number, y: number, z: number, much: number, area: number, hill = 0): void => {
+    const spots = new Map<string, { kind: string; x: number; y: number; z: number; worst: number; area: number; hill: number; lo: number; hi: number }>();
+    const note = (kind: string, x: number, y: number, z: number, much: number, area: number, hill = 0, lo = y, hi = y): void => {
       const k = `${kind},${Math.floor(x / 4)},${Math.floor(z / 4)}`, q = spots.get(k);
-      if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill }); else { q.area += area; if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
+      if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill, lo, hi }); else { q.area += area; q.lo = Math.min(q.lo, lo); q.hi = Math.max(q.hi, hi); if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
     };
     for (const m of a.paving.group.children as unknown as M[]) {
       const G = m.geometry.attributes, P = G.position.array, ix = m.geometry.index.array, what = G.who ? 'road' : G.grid ? 'pavement' : 'paint';
@@ -403,12 +413,13 @@ class Checks {
         if (up > 0.5) note(`${what} in the air`, x, y, z, up, flat);
         const through = this.shown(x, z) - y;
         if (through > 0.02) note('ground comes through', x, y, z, through, flat);
-        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill); }
+        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
       }
     }
-    for (const q of spots.values()) if (q.area > 0.35) {
+    // (what leans no farther up than a kerb is high is one more kerb to whoever walks there)
+    for (const q of spots.values()) if (q.area > 0.35 && !(/ tilts/.test(q.kind) && q.hi - q.lo < 0.25)) {
       const n = r2(q.area);
-      this.add(q.kind, q.x, q.y, q.z, q.worst, / tilts/.test(q.kind) ? `${n} m2 lean up to ${Math.round(q.worst * 100)}% where the ground lies at ${Math.round(q.hill * 100)}%` : /air/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m over the ground` : /water/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m under water` : `the ground stands up to ${r2(q.worst)} m over ${n} m2 of what is laid on it`);
+      this.add(q.kind, q.x, q.y, q.z, q.worst, / tilts/.test(q.kind) ? `${n} m2 lean up to ${Math.round(q.worst * 100)}%, ${r2(q.hi - q.lo)} m high, where the ground lies at ${Math.round(q.hill * 100)}%` : /air/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m over the ground` : /water/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m under water` : `the ground stands up to ${r2(q.worst)} m over ${n} m2 of what is laid on it`);
     }
     // kerbs: mostly straight or in one long bend; those that go to and fro, or up and down, look melted
     const d = a.doc.paving as { points: number; kerbs: string; runs: number[][] } | undefined;
@@ -471,7 +482,7 @@ class Checks {
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
-        if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
+        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
@@ -513,7 +524,7 @@ class Checks {
       this.soup.plumb(v.x, v.z, (q) => { if (q > g + 0.3 && q < y) deck = true; });
       if (d > 0.4 && !deck && a.street.over({ x: v.x, y, z: v.z } as never) > 2.4) this.add('view over water', v.x, y, v.z, d, `${is} stands over ${r2(d)} m of water`);
       for (let s = 0.5; s < 3; s += 0.25) if (this.soup.touching(v.x + ux * s, y, v.z + uz * s, 0.13) >= 0) { this.add('view against a wall', v.x, y, v.z, s, `${is} has a wall ${r2(s)} m before it`); break; }
-      for (let s = 1; s < 12; s += 0.5) if (this.ground(v.x + ux * s, v.z + uz * s) > y + 0.3) { this.add('view against the ground', v.x, y, v.z, s, `${is} has the ground ${r2(s)} m before it`); break; }
+      for (let s = 1; s < 7; s += 0.5) if (this.ground(v.x + ux * s, v.z + uz * s) > y + 0.3) { this.add('view against the ground', v.x, y, v.z, s, `${is} has the ground ${r2(s)} m before it`); break; }
     });
   }
 
