@@ -1,6 +1,7 @@
-// Getting about: on foot, on wheels, or flying. One rig and the same hands for all three, so every move flows into the next: a drag looks,
-// W A S D or a thumb on the stick go, Shift hurries, a pinch or the wheel brings what it is on nearer or takes one up and away from it, two clicks go
-// there. On a trackpad two fingers slide to look, too. Space rises: from the ground, that is taking off; and whoever comes down to the ground is walking.
+// Getting about: on foot, on wheels, or flying. One rig and the same hands for all three, so every move flows into the next, and nobody needs more than
+// these: a drag looks; the wheel, or two fingers on a trackpad, take one on and back, and aside they turn; a pinch brings what it is on nearer, or takes
+// one up and away from it. A thumb on the glass has a stick. Besides, for those who know: W A S D go, Shift hurries, Space rises, Q sinks, two clicks go
+// there. Up from the ground is flying, and whoever comes down to the ground is walking.
 import * as THREE from 'three/webgpu';
 import { Fingers } from './fingers';
 import type { Pose } from './load';
@@ -70,6 +71,10 @@ export class Rig {
   private dy = 0;
   private dp = 0;
   private zoom = 0;
+  /** how far a slide or the wheel still takes one on, pixels */
+  private glide = 0;
+  /** In the saddle a slide pedals or brakes, -1 to 1. */
+  get shove(): number { return clamp(this.glide / 60, -1, 1); }
   private flight: Flight | null = null;
   private readonly down = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; pan: boolean }>();
   private pinch = 0;
@@ -91,6 +96,13 @@ export class Rig {
   tight: (x: number, z: number) => number = () => 0;
   /** How high the house or the tower is that stands here. One flies over it, not into it. */
   over: (x: number, z: number) => number = () => -Infinity;
+  /** What stands in the way here is a hedge or a low wall, which one goes round, and no house. */
+  low: (x: number, z: number) => boolean = () => false;
+  /** The finished part of the place, a square: feet come down only in it. */
+  yard: { cx: number; cz: number; half: number } | null = null;
+  /** the way round a hedge, while one is taking it; and how long one has stood before it */
+  private trail: THREE.Vector3[] = [];
+  private stuck = 0;
   /** One only looks about from where a view stands, high up or over water: nothing moves the eye or changes its lens until one sets off. */
   private looking = false;
 
@@ -103,7 +115,9 @@ export class Rig {
       e.preventDefault();
       this.touch();
       const f = this.fingers.read(e);
-      if (f.how === 'slide') this.turn(f.dx * 0.8, f.dy * 0.8); else this.scroll(f.v, e.clientX, e.clientY, e.timeStamp);
+      if (f.how === 'zoom') return this.scroll(f.v, e.clientX, e.clientY, e.timeStamp);
+      if (f.aside) this.turn(f.aside * 0.8, 0);
+      if (f.ahead) this.go(f.ahead);
     }, { passive: false });
     // Safari tells of a pinch in words of its own, on glass as well, where the fingers are counted already
     let wide = 1;
@@ -139,7 +153,7 @@ export class Rig {
   }
 
   get moving(): boolean {
-    return this.flight !== null || this.vel.lengthSq() > 1e-4 || Math.abs(this.dy) + Math.abs(this.dp) + Math.abs(this.zoom) > 1e-4;
+    return this.flight !== null || this.vel.lengthSq() > 1e-4 || Math.abs(this.dy) + Math.abs(this.dp) + Math.abs(this.zoom) + Math.abs(this.glide) > 1e-4;
   }
 
   /** What one is doing, or will be on landing. */
@@ -149,6 +163,7 @@ export class Rig {
     if (m === this.mode) return;
     this.climb = null;
     this.zoom = 0;
+    this.trail = [];
     this.looking = false;
     this.mode = m;
     if (m !== 'air') this.hopTo = -Infinity;
@@ -159,6 +174,7 @@ export class Rig {
   /** Put the camera somewhere at once. */
   set(p: Pose, mode: Mode): void {
     this.flight = null;
+    this.glide = 0;
     this.vel.set(0, 0, 0);
     this.pos.set(...p.position);
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
@@ -244,8 +260,21 @@ export class Rig {
 
   /** Out of the air to a spot on the ground, by itself the one ahead; or the nearest one to it that is dry and not inside a house. */
   comeDown(at: THREE.Vector3 = this.ahead()): void {
-    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z);
+    const q = this.yard;
+    if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
+    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z);
     this.settle((no && this.ashore(at.x, at.z, at.y)) || new THREE.Vector3(at.x, y, at.z));
+  }
+
+  /** The side of a cliff, where nobody stands. */
+  private steep(x: number, z: number): boolean { const h = (u: number, v: number): number => this.land.height(x + u, z + v); return Math.hypot(h(2, 0) - h(-2, 0), h(0, 2) - h(0, -2)) > 4; }
+  /** Metres past the edge of the finished part. */
+  private outside(x: number, z: number): number { const q = this.yard; return q ? Math.max(0, Math.abs(x - q.cx) - q.half, Math.abs(z - q.cz) - q.half) : 0; }
+  /** The first thing that way: the ground, or a house. */
+  private strike(d: THREE.Vector3, far: number): { at: THREE.Vector3; wall: boolean } | null {
+    const hit = this.land.hit(this.pos, d, far), most = Math.min(hit ? hit.distanceTo(this.pos) : far, 1500), p = new THREE.Vector3();
+    for (let s = 1; s < most; s += Math.max(0.5, s * 0.01)) if (this.over(p.copy(this.pos).addScaledVector(d, s).x, p.z) > p.y) return { at: p, wall: true };
+    return hit && { at: hit, wall: this.steep(hit.x, hit.z) };
   }
 
   /** The best spot to stand on near (x, z): dry, about level, with room to walk on from, close by and not far under or over feet at `by`. */
@@ -271,7 +300,7 @@ export class Rig {
   fly(p: Pose, mode: Mode, seconds?: number, over = 0): Promise<void> {
     this.flight?.done();
     this.vel.set(0, 0, 0);
-    this.dy = this.dp = this.zoom = 0;
+    this.dy = this.dp = this.zoom = this.glide = 0;
     this.walkTo = null;
     const to = new THREE.Vector3(...p.position), d = this.pos.distanceTo(to);
     const q = (yaw: number, pitch: number, roll: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * D, -yaw * D, -roll * D, 'YXZ'));
@@ -378,7 +407,21 @@ export class Rig {
     this.pos.z += Math.sin(y) * r - Math.cos(y) * f;
   }
 
-  /** The wheel or a pinch: toward what lies under it, or away; from the ground a step or two back, and whoever goes on pulling rises. */
+  /** A slide of two fingers or a turn of the wheel: on where one looks, or back. On foot that is walking, in the air flying, in the saddle pedalling. */
+  private go(px: number): void {
+    if (this.flight) return this.hurry();
+    if (this.mode === 'stand' || this.looking) this.setOff();
+    if (px * this.glide < 0) this.glide = 0;
+    const most = this.mode === 'ride' ? 400 : 900;
+    this.glide = clamp(this.glide + px, -most, most);
+    this.walkTo = null;
+    this.climb = null;
+    this.onDid('go');
+  }
+  /** What is left of a slide runs out, in pixels a second. */
+  private run(dt: number, quick: number): number { const v = this.glide * (1 - Math.exp(-dt * quick)); this.glide = Math.abs(this.glide - v) < 1 ? 0 : this.glide - v; return v / dt; }
+
+  /** A pinch: toward what lies under it, or away; from the ground a step or two back, and whoever goes on pulling rises. */
   private scroll(v: number, x: number, y: number, when: number): void {
     if (this.flight) return this.hurry();
     const p = this.pull;
@@ -400,8 +443,10 @@ export class Rig {
     this.zoom += v;
     if (v > 0) return;
     const t = Math.tan((this.fov * D) / 2), h = this.el.clientHeight, w = h * this.camera.aspect, d = new THREE.Vector3((x / w * 2 - 1) * t * this.camera.aspect, (1 - (y / h) * 2) * t, -1).applyQuaternion(this.camera.quaternion).normalize();
-    const hit = this.land.hit(this.pos, d, 20000);
-    if (hit) this.aim.copy(hit); else this.aim.copy(this.pos).addScaledVector(d, Math.max(60, this.high * 4));
+    const hit = this.strike(d, 20000);
+    // (before a wall or a cliff one stays in the air, some way off)
+    if (hit?.wall) this.aim.copy(hit.at).addScaledVector(d, -Math.min(12, hit.at.distanceTo(this.pos)));
+    else if (hit) this.aim.copy(hit.at); else this.aim.copy(this.pos).addScaledVector(d, Math.max(60, this.high * 4));
   }
 
   /** Glide on foot to a spot on the ground. */
@@ -470,6 +515,7 @@ export class Rig {
       this.dy -= y; this.dp -= p;
       this.off = [0, 0];
       this.driver?.(dt, y, p);
+      this.run(dt, 1.4);
       return this.apply();
     }
     const damp = 1 - Math.exp(-dt * 14);
@@ -493,6 +539,17 @@ export class Rig {
       const push = new THREE.Vector3().addScaledVector(F, fwd).addScaledVector(S, side);
       // (a thumb goes slowly for as long as it pushes little)
       if (push.lengthSq() > 0) { push.multiplyScalar(pace / Math.max(1, push.length())); this.walkTo = null; }
+      if (this.glide) push.addScaledVector(F, clamp(this.run(dt, 6) * 0.015, -14, 14));
+      const wish = push.length();
+      // round a hedge one goes by the way that leads round it, for as long as one wants to go on
+      if (this.trail.length) {
+        if (wish < 0.3 || push.dot(F) < wish * 0.7) this.trail = [];
+        else {
+          const to = this.trail[0].clone().sub(this.pos).setY(0);
+          if (to.length() < 0.5) this.trail.shift();
+          push.copy(to.setLength(Math.max(wish, 2)));
+        }
+      }
       if (this.walkTo) {
         const to = this.walkTo.clone().sub(this.pos).setY(0), d = to.length();
         if (d < 0.4) this.walkTo = null;
@@ -515,6 +572,12 @@ export class Rig {
       if (pace_ > 0.05 && this.room(this.pos.x, this.pos.z) && shut(v.x, v.z)) {
         if (this.walkTo) return this.hopOver(this.walkTo);
         const along = [20, -20, 40, -40, 60, -60, 80, -80].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !shut(x, z));
+        const k = 0.8 / pace_, a = this.pos.x + v.x * k, b = this.pos.z + v.z * k;
+        // (creeping along a hedge that lies right across the way is no better than standing before it)
+        if (wish > 0.3 && !(along && Math.hypot(...along) > pace_ * 0.6) && (this.stuck += dt) > 0.2) {
+          this.stuck = -1.5;
+          if (this.outside(a, b)) this.onEdge(); else if (this.low(a, b)) this.trail = this.past(push.clone().normalize());
+        }
         if (along) v.set(along[0], 0, along[1]); else v.set(0, 0, 0);
       }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
@@ -531,6 +594,35 @@ export class Rig {
     this.apply();
   }
 
+  /** The shortest way on foot past what stands before one, within a few steps, if there is one: over half-metre squares, first come first served. */
+  private past(f: THREE.Vector3): THREE.Vector3[] {
+    const S = 0.5, R = 32, W = 2 * R + 1, o = this.pos.clone(), from = new Int32Array(W * W).fill(-1), at = (k: number): [number, number] => [o.x + ((k % W) - R) * S, o.z + (Math.floor(k / W) - R) * S], first = R * W + R;
+    const high = new Float32Array(W * W), line = [first];
+    from[first] = first; high[first] = this.floor(o.x, o.z, o.y - EYE);
+    let best = -1, top = 3;
+    for (let i = 0; i < line.length; i++) {
+      const k = line[i], u = k % W, v = Math.floor(k / W);
+      const ahead = (u - R) * S * f.x + (v - R) * S * f.z, aside = Math.abs((u - R) * S * f.z - (v - R) * S * f.x);
+      if (ahead - aside * 0.7 > top) { top = ahead - aside * 0.7; best = k; if (top > 6) break; }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = k + a + b * W;
+        if (u + a < 0 || u + a >= W || v + b < 0 || v + b >= W || from[n] >= 0) continue;
+        const [x, z] = at(n), y = this.floor(x, z, high[k]);
+        if (Math.abs(y - high[k]) > 0.45 || !this.room(x, z) || this.depth(x, z, y) > 0.3) continue;
+        from[n] = k; high[n] = y;
+        line.push(n);
+      }
+    }
+    const way: THREE.Vector3[] = [];
+    for (let k = best; k >= 0 && k !== first; k = from[k]) { const [x, z] = at(k); way.unshift(new THREE.Vector3(x, 0, z)); }
+    // (straight where it can be: a corner is only where the way bends)
+    const clear = (a: THREE.Vector3, b: THREE.Vector3): boolean => { const n = Math.ceil(a.distanceTo(b) / 0.3); for (let i = 1; i < n; i++) if (!this.room(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false; return true; };
+    const out: THREE.Vector3[] = [];
+    let here = new THREE.Vector3(o.x, 0, o.z);
+    for (let i = 0; i < way.length; i++) if (i === way.length - 1 || !clear(here, way[i + 1])) { out.push(way[i]); here = way[i]; }
+    return out;
+  }
+
   /** On foot to what a house stands before. */
   private hopOver(to: THREE.Vector3): void {
     const at = (this.room(to.x, to.z) ? null : this.ashore(to.x, to.z, to.y)) ?? new THREE.Vector3(to.x, this.floor(to.x, to.z, to.y), to.z), { pos } = this;
@@ -543,9 +635,10 @@ export class Rig {
   /** Flying, by hand: level where one looks, and the higher the faster. */
   private soar(dt: number, fwd: number, side: number, rise: number, fast: number): void {
     const { pos, vel: v } = this, h = Math.max(0, this.high), F = this.dir(this.yaw, 0), hurry = fast ? 2.6 : 1;
-    const want = new THREE.Vector3().addScaledVector(F, fwd).add(new THREE.Vector3(-F.z, 0, F.x).multiplyScalar(side));
-    want.multiplyScalar((clamp(h * 0.9, 8, 500) * hurry) / Math.max(1, want.length()));
-    want.y = rise * clamp(h * 0.55, 5, 200) * hurry;
+    const on = this.glide ? this.run(dt, 6) * 0.015 * clamp(h * 0.25, 2, 40) : 0, want = new THREE.Vector3().addScaledVector(F, fwd).add(new THREE.Vector3(-F.z, 0, F.x).multiplyScalar(side));
+    want.multiplyScalar((clamp(h * 0.9, 8, 130) * hurry) / Math.max(1, want.length()));
+    want.y = rise * clamp(h * 0.55, 5, 120) * hurry;
+    if (on) want.addScaledVector(this.dir(), on); // (a slide goes where one looks, up and down too)
     if (rise) this.onDid('rise');
     if (rise < 0 || pos.y > this.hopTo - 0.3) this.hopTo = -Infinity; else want.y = Math.max(want.y, (this.hopTo - pos.y) * 1.4 + 0.5);
     const c = this.climb;
@@ -557,6 +650,13 @@ export class Rig {
       if (c.pitch !== null) this.pitch += (c.pitch - this.pitch) * (1 - Math.exp(-dt * 1.5));
     }
     v.lerp(want, 1 - Math.exp(-dt * 4.5));
+
+    // out over what is only roughly known one gets slower, until it is time to turn round
+    const q = this.yard, gone = (x: number, z: number): number => (q ? Math.hypot(x - q.cx, z - q.cz) : 0), last = Math.min(2900, (this.land.rings[1]?.ring.half ?? 30000) * 0.7);
+    if (q && gone(pos.x, pos.z) > last - 700) {
+      const u = (pos.x - q.cx) / gone(pos.x, pos.z), w = (pos.z - q.cz) / gone(pos.x, pos.z), out = v.x * u + v.z * w, k = clamp((last - gone(pos.x, pos.z)) / 700, 0, 1);
+      if (out > 0) { v.x -= u * out * (1 - k); v.z -= w * out * (1 - k); if (k < 0.15 && (fwd || side || on)) this.onEdge(); }
+    }
 
     // a house, a hill or a tower ahead: up, and on when over it. Not under water either
     const run = Math.hypot(v.x, v.z), near = run ? Math.max(0.45, 3 / run) : 0, top = (s: number): number => { const x = pos.x + v.x * s, z = pos.z + v.z * s; return Math.max(this.under(x, z) + 1.4, this.over(x, z) + 2.5); };
@@ -574,7 +674,7 @@ export class Rig {
     const to = this.aim.clone().sub(pos), d = to.length();
     if (z < -1e-6) {
       pos.addScaledVector(to, 1 - Math.exp(z * 1.6));
-      if (d < 9 || (this.high < 2.2 && to.y < 0)) return this.setOff(true); // come all the way down, and one is standing there
+      if (!this.outside(pos.x, pos.z) && !this.steep(pos.x, pos.z) && this.room(pos.x, pos.z) && ((d < 9 && this.high < 12) || (this.high < 2.2 && to.y < 0))) return this.setOff(true); // come all the way down, and one is standing there
     } else if (z > 1e-6) {
       const by = clamp(h * 1.6, 8, 5000) * (Math.exp(z * 1.6) - 1), look = -Math.min(24, h * 0.6);
       pos.addScaledVector(this.dir(this.yaw, Math.min(this.pitch, -32)), -by);
@@ -582,12 +682,13 @@ export class Rig {
     }
     pos.addScaledVector(v, dt);
 
-    const lim = (this.land.rings[2]?.ring.half ?? 30000) * 0.8, g = this.under(pos.x, pos.z), roof = this.over(pos.x, pos.z), low = Math.max(g + 1.4, roof + 1.8);
-    pos.x = clamp(pos.x, -lim, lim);
-    pos.z = clamp(pos.z, -lim, lim);
-    if (pos.y > g + lim * 0.5) { pos.y = g + lim * 0.5; v.y = Math.min(0, v.y); }
+    const far = gone(pos.x, pos.z);
+    if (q && far > last) { pos.x = q.cx + ((pos.x - q.cx) * last) / far; pos.z = q.cz + ((pos.z - q.cz) * last) / far; }
+    // (and out there one does not go down to look at it from close by)
+    const g = this.under(pos.x, pos.z), roof = this.over(pos.x, pos.z), beyond = this.outside(pos.x, pos.z), low = Math.max(g + 1.4 + Math.min(45, beyond * 0.15), roof + 1.8), top_ = g + 1500;
+    if (pos.y > top_) { pos.y = top_; v.y = Math.min(0, v.y); }
     // down on the ground is walking
-    if (v.y < 0 && rise < 0 && roof < g + 1 && pos.y < g + EYE + 0.15 && this.depth(pos.x, pos.z, this.floor(pos.x, pos.z, pos.y - EYE)) <= WADE && this.room(pos.x, pos.z)) { v.y = 0; return this.setMode('walk'); }
+    if (v.y < 0 && (rise < 0 || on) && !beyond && roof < g + 1 && pos.y < g + EYE + 0.15 && this.depth(pos.x, pos.z, this.floor(pos.x, pos.z, pos.y - EYE)) <= WADE && this.room(pos.x, pos.z)) { v.y = 0; return this.setMode('walk'); }
     if (pos.y < low) { pos.y += (low - pos.y) * (1 - Math.exp(-dt * 10)); v.y = Math.max(0, v.y); }
   }
 }

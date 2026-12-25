@@ -8,10 +8,10 @@ type Act = 'look' | 'walk' | 'there' | 'fly' | 'ride' | 'rise' | 'land';
 const LONG = 18;
 
 const LINES: Record<'walk' | 'air' | 'ride' | 'led', [Act, mouse: string, touch: string][]> = {
-  walk: [['look', 'Drag, or slide two fingers, to look around.', 'Drag to look around.'], ['walk', 'W A S D to walk.', 'Push the stick to walk.'], ['there', 'Double-click a spot to go there.', 'Double-tap a spot to go there.'], ['rise', 'Space to fly up.', 'Tap Fly to go up.']],
-  air: [['fly', 'W A S D to fly, Space for up, Q for down.', 'The stick flies, the arrows take you up and down.'], ['land', 'Double-click a spot to land there.', 'Double-tap a spot to land there.']],
-  ride: [['ride', 'W to go, A and D to steer, S to brake.', 'Push the stick to go, lean it to steer, pull it back to brake.']],
-  led: [['ride', 'Sit back and look around, or take over with W A S D.', 'Sit back and look around, or take over with the stick.']],
+  walk: [['look', 'Drag to look around.', 'Drag to look around.'], ['walk', 'Scroll to walk.', 'Push the stick to walk.'], ['rise', 'Fly takes you up.', 'Fly takes you up.']],
+  air: [['look', 'Drag to look around.', 'Drag to look around.'], ['fly', 'Scroll to fly where you look.', 'The stick flies, the arrows take you up and down.'], ['land', 'Walk brings you down.', 'Walk brings you down.']],
+  ride: [['ride', 'It follows the street again by itself.', 'It follows the street again by itself.']],
+  led: [['ride', 'Sit back and look around. Scroll to go faster, or back to stop.', 'Sit back and look around. Push the stick to go faster, pull it to stop, lean it to turn off.']],
 };
 
 export class Guide {

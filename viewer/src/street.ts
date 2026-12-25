@@ -336,6 +336,8 @@ export class Street {
 
   /** Decks and terraces that only their picture knows of (slabs.ts); whoever lets people loose in the place has them found. */
   slabs: Slabs | null = null;
+  /** How much water stands over a height here. */
+  deep: (x: number, z: number, y: number) => number = () => 0;
   /** How high wheels and feet stand here that were at `by` a moment ago: on the deck they are on, not on one over them. */
   footing(x: number, z: number, by: number): number {
     const g = this.terrain.height(x, z) + this.stand(x, z, true), d = this.decks?.any ? this.decks.height(x, z, true, by) : null;
@@ -344,8 +346,10 @@ export class Street {
   }
   /** The street one sees here from above: where one lies over another the upper one, and not what somebody could only be under. */
   upper(x: number, z: number): number {
-    const g = this.terrain.height(x, z), y = this.footing(x, z, g + 9);
-    return this.slabs?.top(x, z, y + 0.06, g + 9, 2) ?? y;
+    const g = this.terrain.height(x, z), wet = this.deep(x, z, g), by = g + wet + 9;
+    // (over a river, however high ships want the bridge)
+    const d = wet > 0.5 && this.decks?.any ? this.decks.height(x, z, true, by) : null, y = d !== null && d > g + wet ? d : this.footing(x, z, by);
+    return this.slabs?.top(x, z, y + 0.06, by, 2) ?? y;
   }
   isRoad(c: number): boolean { return c === ASPHALT; }
   isPaved(c: number): boolean { return stony(c); }

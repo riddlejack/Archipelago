@@ -37,8 +37,15 @@ export function usual(app: App): Kind {
 export class Ride {
   on = false;
   kind: Kind = 'bicycle';
-  /** by itself along the streets, with nobody's hands on it */
+  /** by itself along the streets: whoever wants to go faster or stop does so, and only steering takes it off them */
   led = false;
+  /** Yours to steer, until you say otherwise: it does not fall in with a street again. */
+  loose = false;
+  /** stopped, to look about */
+  private rest = false;
+  /** seconds since it was last steered, and whether it went by itself before that */
+  private since = 0;
+  private was = false;
   /** from the saddle; else from behind */
   own = true;
   v = 0;
@@ -97,7 +104,9 @@ export class Ride {
     this.roaming = null;
     this.lift = 0;
     const far = Math.hypot(at.x - p.x, at.z - p.z) > 25; // (how high the eye is says nothing of the ground there)
-    this.y = far || this.rig.mode === 'air' ? street.upper(this.x, this.z) : street.footing(this.x, this.z, p.y);
+    const under = street.footing(this.x, this.z, p.y);
+    this.y = far || this.rig.mode === 'air' || street.deep(this.x, this.z, under) > 0.35 ? street.upper(this.x, this.z) : under;
+    this.loose = this.rest = this.was = false;
     this.v = this.came = this.lean = this.steer = this.left = 0;
     this.look.yaw = this.look.pitch = 0;
     this.back.set(NaN, 0, 0);
@@ -143,7 +152,7 @@ export class Ride {
         const a = this.at(l, s, off);
         if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; continue; }
         const h = Number.isNaN(y) ? street.upper(a.x, a.z) : street.footing(a.x, a.z, y);
-        is = Math.abs(h - y) > 0.55 || !!street.slabs?.low(a.x, a.z, h);
+        is = Math.abs(h - y) > 0.55 || (h < this.app.terrain.height(a.x, a.z) + 1.2 && street.deep(a.x, a.z, h) > 0.35) || !!street.slabs?.low(a.x, a.z, h);
         y = h;
       }
       this.broken.set(l, is);
@@ -212,6 +221,8 @@ export class Ride {
   private hands(): { go: number; stop: number; turn: number; fast: boolean } {
     const k = (...c: string[]): number => (c.some((q) => this.rig.held(q)) ? 1 : 0), T = this.rig.thumb;
     const o = { go: k('KeyW', 'ArrowUp'), stop: k('KeyS', 'ArrowDown'), turn: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), fast: !!k('ShiftLeft', 'ShiftRight') };
+    // two fingers or the wheel push it on, or brake
+    if (this.rig.shove > 0.2) o.go = 1; else if (this.rig.shove < -0.2) o.stop = 1;
     if (T.x || T.y) {
       o.turn = clamp(Math.sign(T.x) * Math.max(0, Math.abs(T.x) - 0.12) * 1.15, -1, 1);
       if (T.y < -0.35) o.stop = 1; else { o.go = clamp(T.y * 1.5, 0, 1); o.fast = T.y > 0.9; }
@@ -239,8 +250,18 @@ export class Ride {
   update(dt: number): void {
     if (!this.on) return;
     const h = this.hands();
-    if (this.led && (h.go || h.stop || Math.abs(h.turn) > 0.3)) this.led = false;
-    if (this.led) this.lead(h, dt); else this.roaming = this.sight = null;
+    if (this.led) {
+      if (h.stop) this.rest = true; else if (h.go) this.rest = false;
+      if (Math.abs(h.turn) > 0.3) { this.led = this.rest = false; this.was = true; this.since = 0; }
+    } else {
+      // round the corner, and it follows the street again
+      this.since = Math.abs(h.turn) > 0.05 || h.stop ? 0 : this.since + dt;
+      if (!this.loose && this.since > 0.8 && (h.go || (this.was && this.v > 1))) {
+        const l = this.nearestLane(this.x, this.z, 7, this.yaw), a = l && along(l.lane, l.s, EMPTY);
+        if (a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) { this.led = true; this.way = null; }
+      }
+    }
+    if (this.led) this.lead(h, dt, h.go > 0); else this.roaming = this.sight = null;
     this.left = Math.min(0.12, this.left + dt);
     while (this.left >= STEP) { this.left -= STEP; this.step(h); }
     this.bumped = Math.max(0, this.bumped - dt);
@@ -306,13 +327,13 @@ export class Ride {
   private open(x: number, z: number, by: number | null): boolean {
     const { street, water, terrain, doc } = this.app, r = doc.rings[0];
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
-    const y = street.footing(x, z, by ?? terrain.height(x, z)), up = y > terrain.height(x, z) + 1.2;
+    const y = by === null ? street.upper(x, z) : street.footing(x, z, by), up = y > terrain.height(x, z) + 1.2;
     if (by !== null && (y - by > 0.6 || by - y > 1.3)) return false;
     if (street.slabs?.low(x, z, y)) return false;
     // (a map's pond can spill over the street beside it: a lane is dry)
-    if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4)))) return false;
+    if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && (water.deep(x, z, y) > 0.35 || !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4))))) return false;
     if (by === null) return true;
-    if (!up && this.wood(x, z)) return false;
+    if (!up && (this.wood(x, z) || !street.clear(x, z, 0.3))) return false;
     return !this.car(x, z, y);
   }
 
@@ -477,7 +498,7 @@ export class Ride {
     });
   }
   /** Where there is no street: toward what one was looking at, at an easy pace, round trees and people, until the ground ends. */
-  private roam(h: { go: number; stop: number; turn: number }, dt: number): void {
+  private roam(h: { go: number; stop: number; turn: number }, dt: number, on: boolean): void {
     const w = (this.roaming ??= { yaw: this.yaw, run: 0, age: 0, idle: 0, until: 0, tries: 0 }), to = (this.sight ??= this.facing(this.x, this.z, this.y, this.yaw));
     const aim = Math.atan2(to.x - this.x, to.z - this.z), left = Math.hypot(to.x - this.x, to.z - this.z) - clamp(to.d * 0.25, 5, 40); // (stand back: a waterfall is nothing with one's nose in it)
     if (w.age-- <= 0 && this.came >= w.until) {
@@ -496,11 +517,11 @@ export class Ride {
     const spin = w.run > 0 && this.v < 0.6 && Math.abs(err) > 0.5;
     if (spin) this.yaw += clamp(err, -1.6 * dt, 1.6 * dt);
     h.turn = clamp((-err * 1.8) / Math.min(s / KINDS[this.kind].circle, 4.9 / s), -1, 1);
-    const want = Math.min(4.4, Math.sqrt(2 * Math.max(0, Math.min(left, w.run - 2.5)))) * (spin ? 0 : Math.abs(err) > 0.5 ? 0.5 : 1);
+    const want = (this.rest ? 0 : on ? 1.5 : 1) * Math.min(4.4, Math.sqrt(2 * Math.max(0, Math.min(left, w.run - 2.5)))) * (spin ? 0 : Math.abs(err) > 0.5 ? 0.5 : 1);
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // there: on from the nearest street if there is one, else it is for the visitor to say
-    w.idle = this.v < 0.15 && !spin ? w.idle + dt : 0;
+    w.idle = this.v < 0.15 && !spin && !this.rest ? w.idle + dt : 0;
     if (w.idle > 15 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
       const l = this.track;
       this.roaming = this.sight = null;
@@ -509,11 +530,11 @@ export class Ride {
   }
 
   /** Steer along the streets: on at most junctions, round a corner now and then, back where the map ends; slower in bends, and behind whoever is ahead. */
-  private lead(h: { go: number; stop: number; turn: number; fast: boolean }, dt: number): void {
+  private lead(h: { go: number; stop: number; turn: number; fast: boolean }, dt: number, on: boolean): void {
     h.go = h.stop = h.turn = 0;
     if (!this.way) {
       const l = this.roaming ? null : this.track;
-      if (!l) return this.roam(h, dt);
+      if (!l) return this.roam(h, dt, on);
       this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) };
     }
     let w = this.way;
@@ -550,7 +571,7 @@ export class Ride {
     if (Math.abs(err) > 1.4) h.turn = -Math.sign(err);
     // how fast the bend ahead lets it go
     const b = spot(reach + 7), c = spot(reach + 12), bend = Math.abs(turnOf(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(a.dx, a.dz)));
-    let want = Math.min(this.kind === 'scooter' || this.kind === 'motorcycle' ? 9.5 : 6.8, 9.5 / (0.6 + bend * 1.9)) * (Math.abs(err) > 0.5 ? 0.5 : 1);
+    let want = Math.min(this.kind === 'scooter' || this.kind === 'motorcycle' ? 9.5 : 6.8, 9.5 / (0.6 + bend * 1.9)) * (on ? 1.4 : 1) * (Math.abs(err) > 0.5 ? 0.5 : 1);
     for (const o of this.app.street.passing) {
       const ex = o.x - this.x, ez = o.z - this.z, f = ex * fx + ez * fz, side = Math.abs(ex * fz - ez * fx);
       if (f > 0 && f < 7 + this.v * 1.6 && side < 1.75 && Math.abs(o.y - this.y) < 2) want = Math.min(want, Math.max(0, (f - 4.6) * 0.9 + (Math.cos(o.yaw - this.yaw) > 0.4 ? o.speed * 0.8 : 0)));
@@ -560,6 +581,7 @@ export class Ride {
     if (g && arm && lampsAt(g, arm.phase, this.app.clock) !== 0) { const to = w.lane!.stop - 0.6 - w.s; if (to > -1 && to < 5 + (this.v * this.v) / 5) want = Math.min(want, Math.sqrt(Math.max(0, to) * 4)); }
     // whoever waits for something is where it stops
     if (this.route && w.lane === this.route.lane) { const to = this.route.s - w.s; if (to > -4) want = Math.min(want, Math.sqrt(Math.max(0, to) * 3)); }
+    if (this.rest) want = 0;
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
