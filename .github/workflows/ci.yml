@@ -196,6 +196,9 @@ jobs:
       - name: Far cliffs keep their shape and their rim with fewer corners
         if: matrix.world == 'valley'
         run: node tests/coarser.mjs
+      - name: A name learns whether its thing can be seen, and nothing is drawn anew for it
+        if: matrix.world == 'valley'
+        run: node tests/in-sight.mjs
 
   islands:
     name: The six islands
