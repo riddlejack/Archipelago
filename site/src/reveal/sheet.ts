@@ -160,6 +160,8 @@ export interface Look { camera: Camera; rect: Rect; /** 0 to 1: so much of the p
 
 export class Sheet {
   readonly canvas = document.createElement('canvas');
+  /** Drawn by the processor, for want of a graphics card. */
+  readonly slow: boolean;
   private readonly gl: GL;
   private readonly made = new Map<string, { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>();
   private lands: Land[] = [];
@@ -188,6 +190,8 @@ export class Sheet {
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl;
+    const card = gl.getExtension('WEBGL_debug_renderer_info');
+    this.slow = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.empty = gl.createVertexArray()!;
     this.pick = { fb: gl.createFramebuffer()!, t: this.texture(gl.RGBA8, 1, 1) };
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pick.fb);

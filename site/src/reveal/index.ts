@@ -15,8 +15,8 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
-/** So long is a camera looked for, milliseconds (?patient: as long as it takes). */
-const PATIENCE = new URLSearchParams(location.search).has('patient') ? 6e5 : 40000;
+/** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
+const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
 /** The globe of the page, as far as this needs it: held fast while a place is being made, and let go for as long as somebody moves the map about under the cone. */
 export interface Ground { pin(on: boolean): void; readonly view: Spot }
@@ -191,6 +191,8 @@ export class Reveal {
   /** Look for the camera, as soon as there is enough to tell it by. A hand on the drawing ends it. */
   private async search(): Promise<void> {
     if (this.seeking !== 'soon' || !this.image || !this.parts.ready || this.touched) return;
+    // (without a graphics card it takes minutes, and stops the whole page meanwhile)
+    if (!patient && this.sheet?.slow) { this.seeking = 'done'; if (this.doing === 'line') this.does('line'); return; }
     this.seeking = 'now';
     // (a slow card takes minutes: whoever has one gets the best guess so far, and the rest is done by hand)
     let best: Camera | null = null;
