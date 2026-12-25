@@ -395,12 +395,18 @@ def _piled(parts: list, look) -> list:
         if id(g) in gone or g.area < 9 or q.get("roof_shape") not in (None, "flat"):
             continue
         pile = [(q, g)]
+        room = g.buffer(1)
+        spikes = [t["height"] for t, b in slim if b.area < .08 * g.area and t["height"] > q["height"] + 2 and room.contains(b.centroid) and b.centroid.distance(g.centroid) > .3 * math.sqrt(g.area)]
         for t, b in sorted(slim, key=lambda t: t[0]["height"]):
             if b is not g and id(b) not in gone and pile[-1][0].get("roof_shape") in (None, "flat") and t["height"] > pile[-1][0]["height"] + .5 and b.area < .95 * pile[-1][1].area and b.centroid.distance(g.centroid) < .12 * math.sqrt(g.area) + .3:
                 pile.append((t, b))
         if len(pile) < 3 or pile[-1][0]["height"] - q["height"] < .6 * math.sqrt(g.area):
             continue
         gone |= {id(b) for _, b in pile}
+        if len(spikes) > 2 and min(spikes) > pile[-1][0]["height"] + 2:  # the pinnacles are the highest of it: an open crown, that never had a spire (Ghent's St. Bavo)
+            for i, (t, b) in enumerate(pile):
+                made.append(({**t, "min_height": pile[i - 1][0]["height"] if i else 0.0, "stage": i + 1}, b))
+            continue
         n = next((i for i in range(1, len(pile)) if pile[i][1].area < .5 * pile[i - 1][1].area), len(pile))
         top, foot = pile[-1][0]["height"], 0.0
         if look.arch == 3 and n < len(pile):  # a pointed spire is near three times as high as it is wide: what the first outline tells is the tips of the pinnacles round its foot
@@ -685,7 +691,7 @@ def dress(j, M, A, look, rng):
                 continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
-        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
+        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and not (m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color")) and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
             # a spire that somebody says is sheathed in copper or slate: plain and sharp, and nothing carved on it (both spires of St. Mary's in Krakow were of brick with leaves)
             ms.sides(j, A, m, E, M, BLANK)
             P, c = ms.corners(m.poly), np.array([m.poly.centroid.x, m.poly.centroid.y])
@@ -749,6 +755,8 @@ def dress(j, M, A, look, rng):
                 w = min(s.L * .5, (s.eave - s.low) * .42, 3.6)
                 o.door(M, s.a, s.d, s.L / 2, w, max(s.low, ground) + .3, min(w * 1.8, (s.eave - s.low) * .8), look.arch, steps=2, hood=False, y_ground=j.base)
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
+                if ahead > .9 and (up := getattr(M, "gable", None)) and s.low < up < s.peak - 1:  # its foot is built already, with doors and window and all (westfront.bays)
+                    s = replace(s, low=min(up, s.eave - .5))
                 westfront.end(j, M, A, m, s, look, False)
             else:
                 flank(j, M, m, s, look, gabled, A)
@@ -1081,7 +1089,8 @@ def stage(j, M, m, others, front, part="middle", pair=False):
                     x = W.L / 2 + (k - (many - 1) / 2) * w * 1.24
                     q = (x - w * .56, x + w * .56, bells + (y1 - bells) * .10, y1 - 1.5 - .06 * (y1 - bells))
                     wall = wall.difference(gothic.lancet(x, w, q[2], q[3]))
-                    gothic.window(W, x, w, q[2], q[3], 2, 1.0, glass=SHEET)
+                    gothic.window(W, x, w, q[2], q[3], 2, 1.0)
+                    gothic.louvres(W, x, w, q[2], q[3], 1.0)
                     taken.append(q)
             rows = 0
         for k in range(rows):
@@ -1127,7 +1136,7 @@ def _bricks(f) -> bool:
     return f.skin == fa.BRICK or r - b > 48 and r - g > 38
 
 
-def _lace(j, M, m, P, c, side):
+def _lace(j, M, m, P, c, side, at=None):
     """The top of a great minster's tower: eight tall arches with the sky behind them, and a spire of pierced stone (Freiburg's, Ulm's)."""
     from . import gothic
     S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
@@ -1136,6 +1145,9 @@ def _lace(j, M, m, P, c, side):
     S.w = lambda u, v: (c[0] + S.e[0] * u - S.e[1] * v, c[1] + S.e[1] * u + S.e[0] * v)
     tall = max(m.eave - m.foot, 1.2 * side)
     foot = m.eave - tall
+    if at:  # over the square walls, not in place of their top
+        foot, tall = at
+        M.level([tuple(p) for p in P], foot, LEVEL)
     gothic.openwork(M, S, 0, 0, r, foot, tall, m.peak, True, tracing=True, holes=True)
     for i in range(4):  # what a square leaves over at its corners is a spike as high as the arches
         t = math.pi / 4 + i * math.pi / 2
@@ -1275,7 +1287,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = BLANK if m.tags.get("carved") else SHEET if look.sheet else PITCHED
+    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))
@@ -1298,7 +1310,9 @@ def cap(j, M, m, P, c, look, front, near):
             o.moulding(M, P, [(0.02, y + 0.2), (0.02, y + 0.9), (-0.3, y + 0.9), (-0.3, y)], closed=True)
         return
     told = m.tags.get("roof_color")
-    bare = getattr(j, "where", "") in ("iberia", "italy") and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
+    if look.arch == 3 and near and look.known.get("pierced") and h > 1.6 * side and side > 5 and kind != "flat":
+        return _lace(j, M, m, P, c, side, (y, min(.8 * side, .34 * h)))
+    bare = (getattr(j, "where", "") in ("iberia", "italy") or getattr(j, "where", "") in ("france", "britain") and j.poly.area > 2400) and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
     if look.arch == 3 and near and (bare or told and told == m.tags.get("facade_color")) and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
         # said to be of one color with its walls: masons' work to the tip, a gable on every face and leaves up the edges (Vienna's two old towers stood under gray slate)
         from . import gothic

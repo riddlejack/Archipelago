@@ -115,7 +115,7 @@ function marks(half: number, n: number, shapes: Shape[]): Marks | null {
       if (s.kind === 3) g.fill(path(s, true), 'evenodd'); else if (s.kind === 2 && /river|stream|canal/.test(cls || sub)) { g.lineWidth = Math.max(cls === 'river' ? 9 : cls === 'canal' ? 7 : 1.6, 0.8 / k); g.stroke(path(s, false)); }
     } else if (s.layer === 'segment' && s.kind === 2 && WIDE[cls] && !/tunnel/.test(JSON.stringify(s.props.road_flags ?? ''))) {
       g.strokeStyle = '#0f0';
-      g.lineWidth = WIDE[cls];
+      g.lineWidth = Math.max(WIDE[cls], 2.4 / k); // (thinner than that a path breaks up into beads)
       if (WIDE[cls] * k > 0.7) g.stroke(path(s, false));
     }
   }

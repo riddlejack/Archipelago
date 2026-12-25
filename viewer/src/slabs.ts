@@ -6,31 +6,40 @@ import type * as THREE from 'three/webgpu';
 const CELL = 4;
 /** how far to each side it has to reach, for a foot or a wheel to find it there */
 const WIDE = 0.45;
+/** half as broad as a walker's shoulders, metres */
+const SHOULDER = 0.2;
+/** a face lower than this is a moulding or a step, and stops nobody */
+const TALL = 0.3;
 
 export class Slabs {
   /** x, y, z of the three corners of each face that looks up */
   private readonly at: Float32Array;
   private readonly cells = new Map<number, number[]>();
+  /** The same of each face that stands, as walls, columns and statues have: whoever walks into one is stopped, and an arch between them has none. */
+  private readonly upright: Float32Array;
+  private readonly walls = new Map<number, number[]>();
 
   constructor(parts: { geometry: THREE.BufferGeometry }[]) {
-    const out: number[] = [];
+    const out: number[] = [], up: number[] = [];
     for (const { geometry: g } of parts) {
       const p = g.attributes.position.array, f = g.index!.array;
       for (let i = 0; i < f.length; i += 3) {
         const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3;
         const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        if (ny < 0.02 || ny * ny < 0.85 * (nx * nx + ny * ny + nz * nz)) continue; // (small ones are ornament)
-        const k = out.length;
-        for (const q of [a, b, c]) out.push(p[q], p[q + 1], p[q + 2]);
-        const x = [out[k], out[k + 3], out[k + 6]], z = [out[k + 2], out[k + 5], out[k + 8]];
-        for (let i = Math.floor(Math.min(...x) / CELL); i <= Math.floor(Math.max(...x) / CELL); i++) for (let j = Math.floor(Math.min(...z) / CELL); j <= Math.floor(Math.max(...z) / CELL); j++) {
-          const l = this.cells.get(i * 65536 + j);
-          if (l) l.push(k); else this.cells.set(i * 65536 + j, [k]);
+        const flat = ny >= 0.02 && ny * ny >= 0.85 * (nx * nx + ny * ny + nz * nz); // (small ones are ornament)
+        if (!flat && (ny * ny > 0.5 * (nx * nx + ny * ny + nz * nz) || Math.max(p[a + 1], p[b + 1], p[c + 1]) - Math.min(p[a + 1], p[b + 1], p[c + 1]) < TALL)) continue;
+        const list = flat ? out : up, cells = flat ? this.cells : this.walls, k = list.length;
+        for (const q of [a, b, c]) list.push(p[q], p[q + 1], p[q + 2]);
+        const m = flat ? 0 : SHOULDER, x = [list[k], list[k + 3], list[k + 6]], z = [list[k + 2], list[k + 5], list[k + 8]];
+        for (let i = Math.floor((Math.min(...x) - m) / CELL); i <= Math.floor((Math.max(...x) + m) / CELL); i++) for (let j = Math.floor((Math.min(...z) - m) / CELL); j <= Math.floor((Math.max(...z) + m) / CELL); j++) {
+          const l = cells.get(i * 65536 + j);
+          if (l) l.push(k); else cells.set(i * 65536 + j, [k]);
         }
       }
     }
     this.at = Float32Array.from(out);
+    this.upright = Float32Array.from(up);
   }
 
   /** The highest face over this spot between two heights, or null. */
@@ -48,14 +57,33 @@ export class Slabs {
   }
 
   /** Whether one would have something of it in one's belly or before one's head, standing here at this height. */
-  low(x: number, z: number, y: number): boolean { return this.face(x, z, y + 0.5, y + 2.1) !== null; }
+  low(x: number, z: number, y: number): boolean { return this.face(x, z, y + 0.5, y + 2.1) !== null || this.wall(x, z, y); }
+
+  /** Whether a wall passes within a shoulder of this spot, at the height of one's hips or one's chest. */
+  private wall(x: number, z: number, y: number): boolean {
+    const w = this.upright, l = this.walls.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
+    if (l) for (const h of [y + 0.7, y + 1.3]) for (const k of l) {
+      // where the face crosses that height it is a line; how near does that come?
+      let n = 0, ax = 0, az = 0, bx = 0, bz = 0;
+      for (let e = 0; e < 3 && n < 2; e++) {
+        const i = k + e * 3, j = k + ((e + 1) % 3) * 3, p = w[i + 1] - h, q = w[j + 1] - h;
+        if (p > 0 === q > 0) continue;
+        const t = p / (p - q), u = w[i] + (w[j] - w[i]) * t, v = w[i + 2] + (w[j + 2] - w[i + 2]) * t;
+        if (n++) { bx = u; bz = v; } else { ax = u; az = v; }
+      }
+      if (n < 2) continue;
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < SHOULDER) return true;
+    }
+    return false;
+  }
 
   /** How high the highest of them lies here between two heights, if it reaches so `wide` about it. */
   top(x: number, z: number, from: number, to: number, wide = WIDE): number | null {
     const y = this.face(x, z, from, to);
     if (y === null) return null;
-    // (on its edge one side may be missing; along a rail there are two)
-    const slack = 0.12 + wide * 0.12;
+    // (on its edge one side may be missing; along a rail there are two; on a stair the next step up and the next step down count, for no tread is as deep as that)
+    const slack = Math.max(0.36, 0.12 + wide * 0.12);
     return [[wide, 0], [-wide, 0], [0, wide], [0, -wide]].filter(([i, j]) => this.face(x + i, z + j, y - slack, y + slack) !== null).length > 2 ? y : null;
   }
 }
