@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Tardy, Whole, cardTime, type Look } from './pacing';
+import { Pacer, Tardy, Whole, cardTime, due, strain, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -666,8 +666,9 @@ export class App {
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
     // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
-    const held = dt > 0.2 ? 0.3 : 1;
-    if (off.turn > 0.9 * held || off.metres > 0.6 * held * this.clear(c.position)) this.last = null;
+    // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on like that
+    const held = dt > 0.2 ? 0.4 : 1;
+    if (off.turn > 0.09 * held || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -682,25 +683,46 @@ export class App {
     try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
+    if (p.on && this.early()) return;
     this.anew = true;
     let done = false;
-    this.shaders.moving(() => { done = p.step(() => { this.foresee(p.told.took); return this.frame(true); }); });
+    this.shaders.moving(() => { done = p.step(() => { this.foresee(p.expected); return this.frame(true); }); });
     if (done) { this.last = { clock: this.clock, dt: beat.dt }; r.worlds++; r.since = now; this.beats.world++; }
   }
+  /** Is the world that was begun not to go on in this frame, as it would be whole before the camera is there? (pacing.ts, due. `?early=on`: shown as soon as it is whole) */
+  private early(): boolean {
+    const { going: g, pieces: p, camera: c } = this, on = g.on, far = on.length();
+    if (!far || (p!.left > 0.35 && p!.frames > 2) || this.q.get('early') === 'on') return false; // (so far from done nobody can tell when it will be)
+    const lead = g.to.clone().sub(c.position).dot(on) / far, how = due(lead, g.v.dot(on) / far, p!.frames * g.beat, this.clear(c.position));
+    if (how === 'anew') p!.drop();
+    return how === 'wait';
+  }
   /** how the camera, and whoever rides below it, have moved of late: metres, and turns about each axis, a second */
-  private readonly going = { at: new THREE.Vector3(), look: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), yaw: 0, turn: 0, beat: 1 / 60, had: false };
+  private readonly going = { at: new THREE.Vector3(), look: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), yaw: 0, turn: 0, beat: 1 / 60, had: false, /** where the world that was begun is drawn from, and how far that was from the camera */ to: new THREE.Vector3(), on: new THREE.Vector3() };
   /** One goes so far while a world is drawn, for how near things are, that a picture shown from elsewhere comes apart: a rider among parked cars, a flight to another street
-   *  (GitHub's Mac beside other work, 2026-12-25). Then every frame of the screen has the world whole, however few there are of them. */
+   *  (GitHub's Mac beside other work, 2026-12-25). Or turns so fast that a side of it comes in empty. Then every frame of the screen has the world whole, however few there are of them
+   *  (pacing.ts, strain): softer or slower is forgiven, torn is not. */
   private fast = false;
-  /** Metres that are free about somebody there, or thereabouts: half as many as lie below, and in the air among houses no more than to the next wall. */
+  private fastAt = 0;
+  /** when a picture was last found to be of no use from where the camera had come to */
+  private apartAt = -1e9;
+  /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
+   *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
-    const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs;
+    const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs, { v } = this.going;
     if (up < 3) return 3;
-    if (roofs && roofs.most > e.y) for (const d of [4, 8, 14, 24]) {
-      if (d >= up) break;
-      for (let k = 0; k < 8; k++) if (roofs.at(e.x + Math.sin(k * 0.7854) * d, e.z + Math.cos(k * 0.7854) * d) > e.y) return Math.max(3, d);
+    let near = up;
+    if (roofs) for (const t of [0, 0.15, 0.3]) {
+      const x = e.x + v.x * t, y = e.y + v.y * t, z = e.z + v.z * t;
+      if (roofs.most < y - near * 2) continue;
+      if (Math.max(Math.abs(x), Math.abs(z)) > 1200) { near = Math.min(near, Math.max(15, y - roofs.most) * 0.5); continue; } // (nobody has looked how high they are out there)
+      near = Math.min(near, Math.max(0, y - roofs.at(x, z)) * 0.5);
+      for (const d of [6, 12, 20, 32, 50, 75]) {
+        if (d * 0.5 >= near) break;
+        for (let k = 0; k < 12; k++) near = Math.min(near, Math.hypot(d, Math.max(0, y - roofs.at(x + Math.sin(k * 0.5236) * d, z + Math.cos(k * 0.5236) * d))) * 0.5);
+      }
     }
-    return up;
+    return Math.max(3, near);
   }
   private follow(dt: number): void {
     const { going: g, camera: c } = this, k = 1 - Math.exp(-dt / 0.05), d = c.quaternion.clone().multiply(g.look.clone().invert()), rider = this.street.rider;
@@ -716,21 +738,23 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider && !RIDES ? 0.06 : 0.35;
-    if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
+    const p = this.pacer, own = this.pieces!, how = strain(g.v.length(), g.w.length(), Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1, now = performance.now();
+    if (how > most || now - this.apartAt < 400) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && now - this.fastAt > 250) this.fast = false;
   }
-  /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
+  /** A world that will take `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
    *  comes along (it is put into the world a few frames after this, and must not have gone on by itself meanwhile). `?foresee=off` */
   private foresee(frames: number): void {
     const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on ? Math.min(0.5, frames * g.beat) : 0;
     this.street.ridden = r ? { ...r.at } : null;
+    g.on.set(0, 0, 0);
     if (!till || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
     const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (frames * 1.5 - 0.5) * g.beat));
     if (by.length() > most) by.setLength(most);
     if (by.lengthSq() > 1e-6) {
       if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
       c.position.add(by);
+      g.to.copy(c.position); g.on.copy(by);
       if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
     }
     if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
