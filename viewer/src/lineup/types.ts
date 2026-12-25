@@ -38,6 +38,8 @@ export interface Lined {
   shape: number;
   /** how much of what scored well looks the same way, 0 to 1: near 1 the direction may be right even where the spot is not */
   agree: number;
+  /** so many meters the spot may be off though the picture fits, 60 at most: large where all that is seen stands far away. The direction is right all the same */
+  loose: number;
   /** other cameras worth offering, best first */
   others: Placed[];
   /** whether the depth network took part */

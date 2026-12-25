@@ -85,6 +85,7 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
     river a way without a bridge is a ford, and one that goes on for long runs over the sands at low tide."""
     if not water_:
         return [], [], [], 0
+    from . import marvels
     seen, stands, floats, lines, planks, more, gone = set(), [], [], [], [], [], set()
     wet = shapely.STRtree(water_)
     for r in ("near", "mid"):
@@ -99,6 +100,10 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
                     planks.append(f.geom.buffer(2.5, cap_style="flat"))
             elif f.geom.area > 12 and f.geom.geom_type in ("Polygon", "MultiPolygon") and len(wet.query(f.geom, "intersects")):
                 q, floating = shapely.make_valid(f.geom), _tag(f, "floating") == "yes"
+                if marvels.gone(w, q):  # (the way to the Golden Temple is part of it)
+                    lines.append(q.buffer(4))
+                    gone.add(id(f))
+                    continue
                 wide = 2 * q.area / q.length
                 if c != "quay" and wide < (NARROW[1] if floating else NARROW[0]) and max(q.intersection(water_[i]).area for i in wet.query(q, "intersects")) > .5 * q.area:
                     if r == "near":
@@ -140,7 +145,7 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
             ln = f.geom if b.within(ends) else f.geom.reverse()
             more.append(replace(f, geom=ln, props={"id": f"{f.props.get('id')}/gangway", "class": "pier", "source_tags": [], "half": max(1.0, min(surface.width_of(f) / 2, 1.8)), "gangway": True}))
             gone.add(id(f))
-    if more:
+    if more or gone:
         w.data["near"]["segment"] = [f for f in w.data["near"].get("segment", []) if id(f) not in gone]
         w.data["near"]["infrastructure"] = [f for f in w.data["near"].get("infrastructure", []) if id(f) not in gone] + more
     if planks:

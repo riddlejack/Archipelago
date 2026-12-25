@@ -23,7 +23,7 @@ import type { Ring, Source, WorldDoc } from './load';
 type N = any;
 
 /** the turf that runs up to the back of a kerb (paving-sums.ts), and the library's picture of it */
-const SOD = 10, GRASS = 'turf';
+const SOD = 10, GRASS = ['mown-turf', 'turf', 'thin-turf'];
 
 export interface PavingDoc { carriage?: CarriageDoc; /** how far the floors that things bring lie over the ground, in the cells and steps of `up` */ floors?: string; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ /** along the middle of the open road: x, z, yaw, is it yellow */ studs?: { kind: 'iron' | 'plastic'; at: number[][] }; mats?: number[][] }
 
@@ -61,11 +61,12 @@ export class Paving {
         squares: square && tri ? { points: square, index: tri } : null, paint: d.strips && d.skins ? paint : null,
       });
     };
-    const [got, S, floors] = await Promise.all([files(), d.skins && Surfaces.load(src, [...d.skins.list, ...(doc.materials?.list ?? []).filter((q) => q.id === GRASS && !d.skins!.list.some((r) => r.id === GRASS))], d.skins.steep), d.floors && src.bin(d.floors)]);
+    const lawn = GRASS.map((id) => doc.materials?.list?.find((q) => q.id === id)).find((q) => q); // what the lawns of the place are of
+    const [got, S, floors] = await Promise.all([files(), d.skins && Surfaces.load(src, [...d.skins.list, ...(lawn && !d.skins.list.some((r) => r.id === lawn.id) ? [lawn] : [])], d.skins.steep), d.floors && src.bin(d.floors)]);
     p.up = got.up;
     if (floors) new Uint8Array(floors).forEach((h, i) => { if (h > p.up![i]) p.up![i] = h; });
     p.road = got.bed && new Bed(got.bed);
-    const stone = stoneMaterial(layers, S ?? null, [...Array.from({ length: SOD }, (_, i) => d.laid?.[i] ?? null), GRASS]);
+    const stone = stoneMaterial(layers, S ?? null, [...Array.from({ length: SOD }, (_, i) => d.laid?.[i] ?? null), lawn?.id ?? null]);
     if (got.road.length) p.add(got.road, roadMaterial(doc.roads!, S!, layers));
     p.add(got.stones, stone);
     if (got.mats) p.add([got.mats], matMaterial());
@@ -166,7 +167,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // the library's own slabs, setts and blocks, laid along the street
     const T = { tint: vec3(1).toVar(), slope: vec2(0).toVar(), rough: float(0.86).toVar(), on: 0 };
     if (S && skins.some((q) => q && S.at(q) >= 0)) {
-      const which = (uniformArray(Array.from({ length: skins.length }, (_, i) => Math.max(0, S.at(skins[i] ?? ''), i === SOD ? S.at(skins[4] ?? '') : 0)), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
+      const which = (uniformArray(Array.from({ length: skins.length }, (_, i) => Math.max(0, i === SOD && S.at(skins[i] ?? '') < 0 ? S.at(skins[4] ?? '') : S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
       const r = S.read(which, q, dFdx(q), dFdy(q));
       // (the bricks' own colours are shares of a red one: on grey blocks they came out pink, blue and cream)
       const hue = max(max(tint.r, tint.g), tint.b).toVar(), red = smoothstep(0.2, 0.5, hue.sub(min(min(tint.r, tint.g), tint.b)).div(max(hue, 1e-3))), pale = dot(r.tint, vec3(0.2126, 0.7152, 0.0722));
@@ -263,6 +264,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     Discard(is(SOD).greaterThan(0.5).and(tint.w.sub(9).div(0.9).greaterThan(smoothstep(0.3, 0.7, texture(noiseTexture(), p.xz.div(0.9)).g.mul(0.5).add(texture(noiseTexture(), p.xz.div(0.21)).r.mul(0.5))).mul(0.85).add(0.12))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
     pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)).add(sheen(p, pN, mix(float(0.3), float(0.55), smoothstep(0.55, 0.95, pR)))));
+    // (light tips and dark gaps between the blades, as the lawn beside it has: evenly green it was a strip of felt)
+    const blades = texture(noiseTexture(), p.xz.div(vec2(0.13, 0.17))).r.mul(0.6).add(texture(noiseTexture(), p.zx.div(0.37)).g.mul(0.4)).sub(0.5).mul(smoothstep(22, 5, dist).mul(1.5).add(0.5));
+    col.mulAssign(mix(float(1), blades.mul(1.3).add(1).clamp(0.45, 1.6), is(SOD)));
     pC.assign(col);
     return vec4(col, 1);
   })();
