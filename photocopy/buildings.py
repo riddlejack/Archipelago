@@ -2277,6 +2277,8 @@ def raise_all(w, log) -> None:
             told_h = bool(p.get("height"))
             clear = float(np.quantile(g, .8 if told_h else .9)) + .12 + max(fam.fh, 2.5) + .3
             guess = max(float(guess), min(clear, float(g.min()) + fam.gh + 3 * fam.fh + .3) - mean)
+        if not what or fam.name == "church":
+            fam = vernacular.covered(fam, w.place.get("cc") or "", lat, lon)
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:

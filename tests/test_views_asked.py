@@ -215,3 +215,33 @@ def test_the_town_hall_with_its_great_tower_goes_before_a_loggia(square):
                            "place": [feature(None, shapely.Point(0, 90), "Loggia", basic_category="monument", confidence=.95)]}
     stood = [(*p, views._score(square, *p)[2]) for p in ((0.0, 20.0), (0.0, 40.0))]
     assert [r[-1] for r in views._sights(square, stood, 380)] == ["Palazzo Pubblico"]
+
+
+def test_a_house_reaches_to_its_own_walls():
+    """A coarse survey has a house begin some steps behind its front, and Utrecht's first look along its canal stood with an elbow at the bricks. A gate that the survey sees through stays open."""
+    from types import SimpleNamespace as N
+
+    import numpy as np
+    import shapely
+
+    from photocopy import views
+    from photocopy.raster import Grid
+    g = Grid(50, 100)
+    x, z = np.meshgrid(np.arange(100) - 49.5, np.arange(100) - 49.5)
+    ground = np.zeros((100, 100), np.float32)
+    top = np.where((abs(x) < 7) & (abs(z) < 7), 9, ground).astype(np.float32)
+    w = N(grids=[g], ground=[ground], top=[top], data=dict(footprints=[(shapely.box(-9, -9, 9, 9), 10.0, True), (shapely.box(20, 20, 40, 40), 12.0, True), (shapely.box(-40, -40, -30, -20), 7.0, True)],
+                                                           footprint_keys=["house", "gate", "embankment/3"]))
+    new = views._to_the_walls(w)[0]
+    assert new[(abs(x) < 8.9) & (abs(z) < 8.9)].min() == 9 and (new > 0).sum() == 18 * 18
+    assert top.max() == 9 and (top > 0).sum() == 14 * 14
+
+
+def test_a_wall_at_the_elbow_costs():
+    from types import SimpleNamespace as N
+
+    import numpy as np
+
+    from photocopy import waterlane
+    w = N(height=lambda x, z, what="ground": np.where((what == "top") & (np.asarray(x) > 1), 9.0, 0.0))
+    assert waterlane.at_elbow(w, 0, 0, 90) == 1 and waterlane.at_elbow(w, 0, 0, 270) == 0 and .3 < waterlane.at_elbow(w, 0, 0, 0) < .6
