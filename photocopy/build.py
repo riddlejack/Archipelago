@@ -338,6 +338,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for r, (g, s) in enumerate(zip(w.grids, scans)):
             # follow the scan where it measured, and settle its datum against the DEM
             off = np.median((s.ground - G[r])[s.measured]) if s.measured.any() else 0
+            if r == 0:
+                relief.unflown(s, G[0], dems[0].native, g.cell)
             m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4) if r else np.ones_like(G[r])
             G[r] = (G[r] + off if r == 0 else G[r]) * (1 - m) + s.ground * m
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")

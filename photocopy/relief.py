@@ -10,7 +10,20 @@ import numpy as np
 from . import nd as ndimage
 
 from . import column, dress, geo, knolls, rills, surface, weathered
-from .raster import Grid
+from .raster import Grid, fill
+
+
+def unflown(scan, h: np.ndarray, native: np.ndarray, cell: float, own: float = 12.0, over: float = 24.0) -> None:
+    """Where no beam came down for more than `own` metres round, a scan's ground was drawn as a smooth sheet from one edge of the hole to the other: under a house that is right, but past the
+    end of the last flight, and in the shadow of a rim, it was a level field 107 m over the Grand Canyon's floor, thirteen hectares broad. There the ground is the next best survey's, `h`,
+    made to meet the scan round about. What stands on it goes down with it. A survey from orbit (`native`, metres) says less than the sheet does."""
+    far = ndimage.distance_transform_edt(~(scan.measured | np.isfinite(scan.low))) * cell  # (a roof or a wood sent the beam back, and what lies under them is told from round about)
+    t = np.clip((far - own) / over, 0, 1).astype(np.float32) * (native < 12)
+    if not (t > 0).any() or not scan.measured.any():
+        return
+    apart = fill(np.where(scan.measured, scan.ground - h, np.nan).astype(np.float32))
+    down = ((h + apart - scan.ground) * t * t * (3 - 2 * t)).astype(np.float32)
+    scan.ground, scan.surface = scan.ground + down, scan.surface + down
 
 
 def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: float = 0) -> Grid:
