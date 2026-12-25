@@ -705,8 +705,11 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
                 lens = float(np.clip(lens, 24, 48))
                 framed[spot[0], spot[1]] = round(lens, 1), round(size[1] + .1 * lens, 1)
             plain = 1.0 if b.kind == "beam" and (b.length < 300 or "water" not in b.more) or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road, a motorway on stilts: nobody comes for those
-            asked = 2.0 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
-            by = .8 * float(np.clip((np.hypot(*b.at(s).T).min() - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
+            near = float(np.hypot(*b.at(s).T).min())
+            asked = 2.0 if b.name and near < 12 and b.kind != "beam" else 0  # that very bridge was asked for
+            if b.name and b.kind != "beam" and bridges.SIGHTS.search(b.name.lower()):  # and by one that the world comes to see, that is what one sees
+                asked = max(asked, 3.2 * float(np.clip(1 - (near - 12) / 230, 0, 1)))
+            by = .8 * float(np.clip((near - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
             out.append((1.9 + v - plain - by + asked + .7 * min(math.log10(max(b.length, 1.5 * high) / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
