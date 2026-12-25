@@ -124,7 +124,7 @@ export class Traffic {
     const lent = (r: Lane['road']): number => r.known / Math.max(1, r.lanes[0].concat(r.lanes[1]).filter((l) => l.use === 'cars' && l.driven && !l.pocket).length);
     const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * Math.max(lent(l.road), flow(l.road) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) * thick(l) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
-    const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, look.carless ? 0 : Math.min(3, open / 700));
+    const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;
     // (and a street of which more is known than its class has what is known)
     // a great bridge is on the way of a whole city, not of the streets by it: it has as many as it carries, besides those there

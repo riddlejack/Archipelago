@@ -40,7 +40,6 @@ export interface PersonAt {
   /** years, and a side's shirt (person-dress.ts), when they matter */
   age?: number; kit?: Wish['kit'];
   /** at a stand with one foot before the other: how far round a short step */ halted?: number;
-  /** what they hold is put into their hands by whoever moves them (`Party.show`): they keep to the pose it was put there in */ held?: boolean;
   /** what the whole body does instead of walking or standing about, and how far round it they are (by the clock when left out) */
   act?: Doable; turn?: number;
   /** what they are going over into, where in it, and how far they have got: 0 to 1 */
@@ -76,7 +75,7 @@ const CAST_WELL = 16;
 const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 160;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; m: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; /** what else their arms may do while they stand there */ calm: IdleStyle[]; walk: number; key: string; asked: Asked; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number;
+interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; asked: Asked; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number;
   /** where they were in the last frame but this (p) and in this one */
   /** seen to that nobody close by has the same colour on */
   apart?: boolean;
@@ -93,8 +92,6 @@ const ROBES = /^(vestment|bishop|choir)$/;
 const FLAT = /^(sit|sitStair|sitStairLean|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** what leaves one free to look about */
 const LOOKS = /^(sit|sitStair|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
-/** ways of standing with both hands empty and open, any of which may follow any other */
-const CALM = new Set<string>(['left', 'right', 'pockets', 'crossed', 'clasped', 'hip', 'behind']);
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 /** from how much colour on a top is noticed (of 255), and how many metres it is to be from the next like it */
@@ -318,7 +315,7 @@ export class People {
     return who;
   }
   /** What they do with their arms, walking and standing, in what they have on. */
-  private manner(who: Person, ask: Wish): Pick<Known, 'arm' | 'idle' | 'calm' | 'walk'> {
+  private manner(who: Person, ask: Wish): Pick<Known, 'arm' | 'idle' | 'walk'> {
     const r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
     // hands go behind the back or into pockets only where a garment lets them
@@ -326,7 +323,7 @@ export class People {
     const arm: ArmStyle = umbrella ? 'strap' : ask.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.80 && !ask.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
     const ways: IdleStyle[] = umbrella ? ['strap'] : ask.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble|surplice/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
     const wish = ask.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
-    return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, calm: ways.filter((w) => CALM.has(w)), walk: who.old ? 0 : -1 };
+    return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1 };
   }
   /** which other colour somebody was given, by their key: 0 for their own */
   private readonly settled = new Map<string, number>();
@@ -488,8 +485,7 @@ export class People {
     const doing = p.act && this.acts(p.act, k), steps = p.speed > 0.23 || p.halted !== undefined, talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && !steps && k.idle === 'talk';
     if (doing) {
       [left, right] = this.poses.loops[doing].hands;
-      if (doing === 'point') right = 4;
-      else if (FLAT.test(doing)) { const own = /Lap|Rest|Turn/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy)
+      if (FLAT.test(doing)) { const own = /Lap|Rest|Turn/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy) else if (doing === 'point') right = 4;
     }
     else {
       // each hand: open, round a phone, or closed on a strap or a handle
@@ -497,28 +493,6 @@ export class People {
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
     row[4] = k.row; row[5] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)) + 4194304 * (p.thick ?? 0); row[6] = at[3]; row[7] = at[4];
-    if (this.alone) this.leave(p, k);
-  }
-
-  /** whether whoever is written now is not seen to again until the eye moves */
-  private alone = false;
-  /** Nobody who only stands or sits there is worked out again from frame to frame, and yet nobody is a statue: the shader goes on with their loop by its own clock, and now and then
-   *  has them do something else with their arms (`goesOn` in person-look.ts). Here it is told which loop, and what else. */
-  private leave(p: PersonAt, k: Known): void {
-    const { row, poses: T } = this, sex = k.who.female || k.who.child ? 1 : 0, own = Math.floor(((p.seed * 0.618) % 1) * 997);
-    if (p.held || p.turn !== undefined || p.speed > 0.02) return;
-    if (p.halted !== undefined) {
-      // (one foot stays before the other: only the arms are another's)
-      const other: ArmStyle | null = k.arm === 'pockets' ? 'swing' : k.arm === 'swing' && k.calm.includes('pockets') ? 'pockets' : null, j = Math.round(p.halted * FRAMES) % FRAMES;
-      if (other) { row[0] = row[1] = T.walkRow(!!sex, HALTED, k.arm) + j; row[2] = 0; row[6] = T.walkRow(!!sex, HALTED, other) + j; row[7] = -1; }
-      return;
-    }
-    const act = p.next && (p.over ?? 0) > 0.5 ? p.next : p.act ? this.acts(p.act, k) : k.idle, A = T.loops[act];
-    if (A.metres) return;
-    row[0] = A.row[sex]; row[1] = -(A.frames + 256 * Math.round(A.length * 8)); row[2] = (p.seed * 0.618) % 1; row[6] = row[0]; row[7] = 0;
-    if (!CALM.has(act)) return;
-    const others = k.calm.filter((w) => w !== act);
-    if (others.length) { row[6] = T.loops[others[own % others.length]].row[sex]; row[7] = -1; }
   }
 
   /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
@@ -592,7 +566,6 @@ export class People {
       if (at === stand && stand && !held) this.stood = { stand, rows: every.map((L) => L.n), later: later.slice(), best, last };
       const p = list[at];
       if (!p) break;
-      this.alone = at < stand && !this.rain.value;
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);

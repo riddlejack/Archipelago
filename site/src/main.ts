@@ -405,9 +405,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     const watch = setInterval(() => {
       const a = (next.frame.contentWindow as unknown as { photocopy?: App & { /** how much of it is put up, 0 to 1 */ raised?: number } } | null)?.photocopy, src = a?.src, from = me.world ? 0 : 0.72;
       if (!src?.total) return;
-      // (nothing more has come, and nothing more was put up, for forty seconds in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short)
+      // (nothing more has come, and nothing more was put up, for three minutes in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short. Not sooner: a weak card makes its shaders for more than a minute while the page itself is idle)
       const is = `${src.done} ${src.total} ${a?.raised}`;
-      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > 80) stops(new Error('it came to a stop'));
+      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > 360) stops(new Error('it came to a stop'));
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
@@ -475,23 +475,19 @@ async function onPaper(me: Going): Promise<void> {
 async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
-  // (a maker of which nothing at all is heard for two minutes won't be done any more: begun once more, as a place that comes to a stop while it is put up, and counted like that)
-  let quiet = 0, stops!: (e: Error) => void;
-  const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
-  return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
+  return draft(me.spot.lat, me.spot.lon, {
     ...told(me.spot), signal: me.stop.signal,
-    onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
-    onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
+    onKit: (c) => { if (now === me) stage.soon(c); },
+    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
+    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
-      quiet = 0;
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
       along_(0.7 * ([...did.values()].reduce((a, b) => a + b, 0) / all));
       if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
       if (s.say) row(s.part, s.say, s.done >= 1);
     },
-  })]).finally(() => clearInterval(watch));
+  });
 }
 stage.draft = async (lat, lon) => {
   const s = { lat: at5(lat), lon: at5(lon) };

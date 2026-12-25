@@ -646,23 +646,6 @@ def earthly(c: np.ndarray, classes: np.ndarray) -> np.ndarray:
     return np.where(odd[..., None] > 0, c * (1 - odd[..., None]) + hue * lum[..., None] * odd[..., None], c).astype(c.dtype)
 
 
-def beside_roads(cover: np.ndarray, over: dict, grid) -> np.ndarray:
-    """Which of the bare ground on the satellite's map is only a road's own gray: its squares are ten metres wide, and one that has a lane through it is no meadow any more, but dust, or a town.
-    What lies between a lane and the meadow next to it, no broader than two such squares, is meadow up to the lane (at Skogafoss it was gray dust). A gravel bar on the lane's other side has no meadow so near."""
-    lines = [f.geom for f in over.get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in CARRIAGE and not raised(f)]
-    if not lines or not np.isin(cover, (50, 60)).any():
-        return np.zeros(cover.shape, bool)
-    n = cover.shape[0]
-    green = np.isin(cover, (10, 20, 30, 40, 90))
-    built = ndimage.uniform_filter((cover == 50).astype(np.float32), max(3, int(200 / grid.cell) | 1))
-    near = rasterize([(f.geom.buffer(6), 1) for f in over.get("building", [])], grid) > 0 if over.get("building") else np.zeros((n, n), bool)
-    bare = (cover == 60) | (cover == 50) & (built < .30) & ~near
-    lane = rasterize([(q.buffer(max(.6, .75 * grid.cell)), 1) for q in lines], grid) > 0
-    if not lane.any() or not green.any():
-        return np.zeros(cover.shape, bool)
-    return bare & ((ndimage.distance_transform_edt(~lane) + ndimage.distance_transform_edt(~green)) * grid.cell < 22)
-
-
 def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
     if wet.shape != wc.shape:
@@ -674,18 +657,9 @@ def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     return np.where(land | wet, wc, wc[tuple(near)])
 
 
-def dried(wc: np.ndarray, wet: np.ndarray | None) -> np.ndarray:
-    """`ashore`, where it is known what water there is: `wet` is all of it, the sea's as well as rivers' and ponds'. By a harbour without one pond in sight the squares were left, and a dry
-    hillside eight metres over the tide was laid with the sea's floor (Reine)."""
-    return wc if wet is None or not wet.any() else ashore(wc, wet)
-
-
-def unseen(k: np.ndarray, taken: np.ndarray, cell: float, slope: np.ndarray | None = None, reach: float = 45) -> np.ndarray:
-    """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock.
-    Nor is a bank a town's yard because the nearest square is a quay's, where `slope` says that nobody could stand a crate on it."""
+def unseen(k: np.ndarray, taken: np.ndarray, cell: float, reach: float = 45) -> np.ndarray:
+    """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock."""
     lost, known = taken & (k == SOIL), ~taken & np.isin(k, (GRASS, SCRUB, ROCK))
-    if slope is not None:
-        lost |= taken & (k == PAVING) & (slope > .2)
     if not lost.any() or not known.any():
         return k
     far, at = ndimage.distance_transform_edt(~known, return_indices=True)
@@ -699,9 +673,6 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     if wc is not None:
         for v, m in WC.items():
             k[wc == v] = m
-        if grid.cell <= 2 and (own := beside_roads(wc, over, grid)).any():
-            wc = np.where(own, 30, wc).astype(wc.dtype)
-            k[own] = GRASS
         if grid.cell <= 8:
             k = yards(grid, under_garden_trees(grid, k, slope, over), wc == 50, slope, over, sat)
     order, midtown = [], None
@@ -717,8 +688,6 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
                     if sum(midtown.geometries[i].intersection(round_).area for i in midtown.query(round_)) > .2 * round_.area:
                         order.append((f.geom.area, f.geom, PAVING))
                         continue
-                if c == "construction" and wc is not None and grid.cell <= 2 and (on := rasterize([(f.geom, 1)], grid) > 0).any() and np.isin(wc[on], (10, 20, 30, 40, 90)).mean() > .3:
-                    continue  # and out in the country, what the satellite sees grown over was done with years ago
                 laid = COBBLE if c in ("plaza", "pedestrian", "marketplace") and cc in SMALL_STONES else LAND_USE.get(c)
             order.append((f.geom.area, f.geom, laid))
     # squares drawn side by side leave slivers between them where nobody would let grass grow
