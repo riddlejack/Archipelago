@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1563,6 +1563,12 @@ def told(w) -> tuple[list[dict], list[dict]]:
             here.append(one)
         elif r < 380:
             by.append(one)
+    if not here and w.look is None and not (w.data.get("overlook") or {}):
+        for v in marvels.views(w):
+            if w.grids[0].contains(v["x"], v["z"], 10) and _open(w, v["x"], v["z"], by=1):
+                x, z, y = _stand(w, v["x"], v["z"])
+                foot = v["at"] if v["at"] is not None else float(w.height(x, z)[0])
+                here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(v["yaw"], 1), pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, v["away"])), 1), score=8.5, told=True, lens=v["lens"]))
     return here, by
 
 

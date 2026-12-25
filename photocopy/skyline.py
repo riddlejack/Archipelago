@@ -261,7 +261,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
             west = [scheme.w(*q) for q in ((4, -scheme.wide), (4, scheme.wide), (-14, scheme.wide), (-14, -scheme.wide))]
             w.data.setdefault("minster", []).extend([poly.buffer(4.5), shapely.Polygon(west)])  # no tree in its porches or before its doors
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
             continue
         platforms = tracks_between(p, sub)

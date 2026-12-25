@@ -1702,6 +1702,8 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     if m := marvels.told(w, poly):
         if at is None:
             at = float(np.median(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
+        if (own := marvels.ground_of(w, m)) is not None:  # (on a hillside)
+            at = own
         return marvels.scheme(w, m, at)
     if p.get("subtype") != "religious" and p.get("class") not in ("cathedral", "church"):
         return None
