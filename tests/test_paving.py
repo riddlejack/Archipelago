@@ -261,6 +261,46 @@ def test_a_path_across_a_steep_hillside_is_a_shelf():
         assert lean < less if less else lean > 2
 
 
+def test_a_hole_the_survey_has_in_a_sidewalk_is_filled_and_steps_down_are_not():
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "secondary", "width": 8})
+    steps = N(geom=shapely.LineString([(20, 7), (30, 7)]), props={"class": "steps"})
+    up = np.full(x.shape, 9.0)
+    up[(abs(x) < 4) & (z > 5) & (z < 8)] = 2  # it fell through the deck there
+    up[(x > 20) & (x < 30) & (z > 6) & (z < 8)] = 5
+    up[z > 20] = 0  # the river
+    w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, steps]}}, note=lambda *a: None)
+    paving._pits(w, N(kerbed=[street]))
+    now = w.ground[0]
+    assert now[(abs(x) < 4) & (z > 5) & (z < 8)].min() > 8.9
+    assert (now[(x > 20) & (x < 30) & (z > 6) & (z < 8)] == 5).all() and (now[z > 20] == 0).all()
+
+
+def test_a_walk_on_the_bank_beside_a_street_keeps_the_height_it_had(monkeypatch):
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "service", "width": 6})
+    up = np.clip(z - 3, 0, 4) * .45  # a street, a bank and a level park
+    for middle, left in ((9, True), (5.2, False)):  # and a walk in the park, or one that is the street's own pavement
+        walk = N(geom=shapely.LineString([(-30, middle), (30, middle)]), props={"class": "footway", "width": 2})
+        w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, walk], "building": []}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        was = w.ground[0].copy()
+        paving._grade(w, [(street, 3 + 5)])
+        now = w.ground[0].copy()
+        assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) > .15 or not left  # hung down over the bank
+        paving._shelved(w, was, [street])
+        assert np.abs(w.ground[0] - now)[np.abs(z) < 4].max() == 0  # nothing of it on the street
+        if left:
+            assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) < .06 and abs(w.height(0, middle) - 1.8) < .1
+        else:
+            assert not w.data["shelves"] and np.allclose(w.ground[0], now)
+
+
 def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
     line = np.array([[0., 0.], [10., 0.]])
     w = SimpleNamespace(data={"embanked": [(line, np.full(2, 3.), np.zeros(2), False, False)]})
@@ -745,3 +785,17 @@ def test_a_lane_that_goes_straight_on_from_a_bend_does_not_climb_with_the_street
     lane = np.column_stack([np.zeros(41), np.linspace(0, -60, 41)])
     (_, y), _ = paving._crossings([(p, np.column_stack([-t[:, 1], t[:, 0]]), np.maximum(0, np.arange(53) - 26) * .3, 3., "residential"), (lane, np.tile([1., 0.], (41, 1)), np.zeros(41), 1.4, "service")])
     assert np.abs(y).max() < .3
+
+
+def test_a_few_paces_of_a_path_in_the_middle_of_a_paved_floor_are_that_floor():
+    g = Grid(32, 128)
+    x, z = g.centres()
+    k = np.where(z < 0, surface.COBBLE, surface.GRASS).astype(np.uint8)
+    lone, green, long_ = shapely.box(-1, -12, 1, -7), shapely.box(-1, 7, 1, 12), shapely.box(-30, -20, 30, -18)
+    P = np.array([[*q, .02] for b in (lone, green, long_) for q in list(b.exterior.coords)[:4]], np.float32)
+    tri = np.array([[a, a + 1, a + 2] for a in (0, 4, 8)] + [[a, a + 2, a + 3] for a in (0, 4, 8)], np.uint32)
+    w = SimpleNamespace(data={"walks": [lone, green, long_], "paved": [shapely.Polygon(), lone, green, long_], "squares": (P, tri.ravel())})
+    paving._one_floor(w, k, g)
+    assert w.data["walks"] == [green, long_] and len(w.data["paved"]) == 3
+    left = w.data["squares"][1]
+    assert left.ndim == 1 and left.reshape(-1, 3).min() == 4 and len(left) == 12

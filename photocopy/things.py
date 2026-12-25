@@ -1343,6 +1343,31 @@ def walks(w) -> np.ndarray:
     return out
 
 
+def gutters(w, wide: float = 1.5) -> None:
+    """The tar runs up to a sidewalk that a thing brings. The street's own edge keeps off the wall such a sidewalk hangs on (`hems`), and between the
+    two a strip of the ground showed, paved in another stone and ragged (Wacker Drive). Where the street has a kerb of its own there is none."""
+    from . import surface
+    g, k, tar = w.data["fine"], w.data["classes"][0], w.data.get("tar")
+    walks = [q for (*_, y), faces in _levels(w).items() for q in [shapely.union_all(faces)] if q.area > 20 and _lies(w, q, y)]
+    if tar is None or tar.is_empty or not walks:
+        return
+    walks = shapely.union_all(walks)
+    gap = walks.buffer(wide).intersection(tar.buffer(wide)).difference(shapely.union_all([walks, tar]))
+    if len(kerbs := np.asarray(w.data.get("kerbs", np.zeros((0, 2))))):
+        at = shapely.points(kerbs[:, :2])
+        at = at[shapely.STRtree(at).query(gap, predicate="dwithin", distance=1.0)] if not gap.is_empty else at[:0]
+        gap = gap.difference(shapely.union_all(shapely.buffer(at, 1.5)))
+    if gap.area < 1:
+        return
+    k[(surface.rasterize([(gap.buffer(g.cell / 2), 1)], g) > 0) & np.isin(k, (surface.PAVING, surface.COBBLE))] = surface.ASPHALT
+
+
+def _lies(w, q, y: float) -> bool:
+    """Whether a floor lies on the ground, and not over a cellar or in a house."""
+    p = q.representative_point()
+    return abs(float(w.height(p.x, p.y)[0]) - y) < .5
+
+
 def hems(w) -> None:
     """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
     the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
