@@ -162,6 +162,27 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
   const onSquare = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); const v = i >= 0 && j >= 0 && i < N && j < N ? own[j * N + i] : 0; return v > 0 && v < 65535; };
   const strolls = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.alley) && bareStone(r, H, plot.kit.cc) !== null), look), walks = [...stoneOf.keys(), ...strolls], stones = walks.map((q) => stoneOf.get(q) ?? bareStone(q.roads[0].r, H, plot.kit.cc)!);
+  // (a few steps of a lane that came out as tar by the dice, among others that are paved, were a black patch on an old town's stones: they go with their neighbours.)
+  const mids = new Map<Way, [number, number]>(), mid = (q: Way): [number, number] => { let m = mids.get(q); if (!m) mids.set(q, (m = q.line.at(q.line.length / 2) as [number, number])); return m; };
+  const meets = (a: Way, b: Way): boolean => Math.hypot(mid(a)[0] - mid(b)[0], mid(a)[1] - mid(b)[1]) < (a.line.length + b.line.length) / 2 + a.half + b.half + 1 && [[a, b], [b, a]].some(([p, q]) => [0, p.line.length].some((s) => q.line.near(...p.line.at(s)).d < q.half + 0.8));
+  const scraps = (some: Way[], all_: Way[], tar: (q: Way) => boolean): { lot: Way[]; near: Way[] }[] => {
+    const rest = new Set(some), out: { lot: Way[]; near: Way[] }[] = [];
+    for (const q of some) if (rest.delete(q)) {
+      const lot = [q];
+      for (let i = 0; i < lot.length; i++) for (const o of rest) if (meets(lot[i], o)) { rest.delete(o); lot.push(o); }
+      const near = all_.filter((o) => !lot.includes(o) && lot.some((v) => meets(v, o)));
+      // (the way from a street of tar over its pavement to a paved lane is the beginning of the lane)
+      if (!near.some(tar) && (near.length || !lot.some((v) => { for (let s = 0; s <= v.line.length; s += 1.5) if (hard.read(...v.line.at(s)) < 0.8) return true; return false; }))) out.push({ lot, near });
+    }
+    return out;
+  };
+  {
+    const of = new Map(walks.map((q, k) => [q, k])), black = (q: Way): boolean => stones[of.get(q)!] === TAR;
+    for (const { lot, near } of scraps(walks.filter((q) => black(q) && q.line.length < 45 && ![...q.roads[0].r.said].some((v) => v in LAID)), walks, black)) {
+      const to = near.sort((a, b) => b.line.length - a.line.length)[0];
+      if (to) for (const v of lot) { const k = of.get(v)!; stones[k] = stones[of.get(to)!]; if (stoneOf.has(v)) stoneOf.set(v, stones[k]); }
+    }
+  }
   // (a lane that runs onto a square is laid with it, in one stone: each in its own they met along a slanting seam across the first thing one saw)
   const tints = walks.map((q, k): number[] | undefined => {
     if (stones[k] === TAR || q.line.length > 160 || (k < stoneOf.size && kit.paving.laid[9])) return undefined; // (nobody drives on Lisbon's calçada: its streets have setts of their own)
@@ -179,7 +200,10 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const lost = new Set(low.filter((q) => { if (!stoneOf.has(q) || done.has(q)) return false; let n = 0; const L = q.line.length; for (let i = 0; i < 12; i++) if (onSquare(...q.line.at((L * (i + 0.5)) / 12))) n++; return n >= 5; }));
   const said = firm.filter((q) => q.kerbed && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)));
   // A lane nobody could pave from wall to wall is a drive, and tarred as one.
-  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), tars = low.filter(tarry), met = new Filed<Way>(16);
+  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), met = new Filed<Way>(16);
+  // (and a few steps of one among others that could be are a part of what lies round them)
+  for (const { lot, near } of scraps(low.filter((q) => stoneOf.has(q) && q.line.length < 45 && tarry(q)), low.filter((q) => stoneOf.has(q)), tarry)) if (near.length || lot.reduce((a, v) => a + v.line.length, 0) < 12 || lot.some((v) => [0, v.line.length].some((s) => onSquare(...v.line.at(s))))) for (const v of lot) lost.add(v);
+  const tars = low.filter(tarry);
   for (const q of tars) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); met.put(q, x - 12, z - 12, x + 12, z + 12); }
   setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0), EARTHEN.test(kit.cc));
   joints(K, houses);
