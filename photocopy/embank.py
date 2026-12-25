@@ -1344,6 +1344,9 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
 
 
+SHORED = .7  # metres behind a wall's line up to where the ground may be filled again beside a street
+
+
 def again(w) -> None:
     """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
     there. It is taken away again, but where a way goes through, and only before walls that still stand: many a wall the survey seemed to see held nothing
@@ -1376,7 +1379,27 @@ def again(w) -> None:
     low = np.minimum(*(g.sample(G, *(k["p"] - k["up"] * q).T) for q in (2.7, 3.6)))
     stands &= low < k["foot"] + .5 * np.maximum(k["top"] - k["foot"], .3)
     G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
-    w.ground[0] = G
+    w.ground[0] = _shored_up(w, g, k, G, stands)
+
+
+def _shored_up(w, g, k: dict, G: np.ndarray, stands: np.ndarray) -> np.ndarray:
+    """The ground right behind a wall is dug down to its foot, and between points a metre apart it comes up again as a ramp two and a half metres broad. Where a street's kerb stands on that
+    ramp the ground is filled up as high as the street lies, as near to the wall as its stones still hide the ramp: the cars parked by the river in Paris leaned over."""
+    from scipy.spatial import cKDTree
+    if (tar := w.data.get("tar")) is None or tar.is_empty:
+        return G
+    v, band = _signed(k["lines"], g, 2.8)
+    band &= (v > SHORED) & (surface.rasterize([(tar.buffer(1.5), 1)], g) > 0)
+    if not band.any():
+        return G
+    x, z = (c[band] for c in np.broadcast_arrays(*g.centres()))
+    i = cKDTree(k["p"]).query(np.column_stack([x, z]))[1]
+    up = k["up"][i] * (3.6 - v[band])[:, None]
+    lies = g.sample(G, x + up[:, 0], z + up[:, 1])
+    ok = stands[i] & (np.abs(lies - k["top"][i]) < .6)
+    G = G.copy()
+    G[band] = np.where(ok, np.maximum(G[band], np.minimum(lies, k["top"][i] + .05)), G[band])
+    return G
 
 
 def sunk(w, x, z) -> np.ndarray:
