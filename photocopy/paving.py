@@ -1027,7 +1027,7 @@ def level(w, plan: Plan) -> None:
     w.ground[0] = (y + np.clip(smooth - y, -.5, .5) * k).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
-    _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
+    _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)], mouths=True)
 
 
 DROP = 1.2  # metres: more than this between one cell and the next, by a wall that is known, is that wall
@@ -1146,12 +1146,30 @@ def _climbs(y: np.ndarray) -> np.ndarray:
     return np.repeat([q for q, _ in kept], [n for _, n in kept])
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = ()) -> None:
+MOUTH = 6  # metres beside a broad street where a narrow one that comes into it still leans as that climbs
+
+
+def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
+    """Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: each lying level across itself, they met
+    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the broadest street within MOUTH, and how far off its edge is."""
+    broadest, off = np.zeros((g.n, g.n), np.float32), np.full((g.n, g.n), MOUTH, np.float32)
+    by = {}
+    for q, half in streets:
+        if half > 2:
+            by.setdefault(round(half * 2) / 2, []).append((q.buffer(half, cap_style="flat"), 1))
+    for half in sorted(by):
+        d = ndimage.distance_transform_edt(surface.rasterize(by[half], g) == 0) * g.cell
+        on = d < MOUTH
+        broadest[on], off[on] = half, d[on]
+    return broadest, off
+
+
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = (), mouths: bool = False) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
-    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say."""
-    at, up, broad = [], [], []
+    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say; `mouths`: whether a narrow street that comes into a broad one gives way to it (_broader)."""
+    at, up, broad, halves = [], [], [], []
     tips = [(b.c[-e], float(b.y[-e]), float(np.asarray(b.half)[-e])) for b in w.data.get("bridges") or [] if b.road is not None and not b.rail for e in (0, 1)]
     tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
 
@@ -1196,7 +1214,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             y = y + ends
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
-        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
+        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach)), halves.append(np.full(n, surface.width_of(s) / 2 if mouths else 0))
     if not at:
         return
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
@@ -1210,6 +1228,14 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     k = 1 / np.maximum(d, .3) ** 3
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
+    if mouths:
+        halves, (wide, off) = np.concatenate(halves), (q[near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
+        here = np.flatnonzero((halves[i] < wide[:, None] - .8).any(1))
+        for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
+            c = here[a:a + 40000]
+            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
+            k = np.where(halves[i] < wide[c, None] - .8, (off[c, None] / MOUTH) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
+            target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
