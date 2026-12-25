@@ -1130,7 +1130,7 @@ def _as_inside(w, g, top: np.ndarray) -> np.ndarray:
     if wet is None or not wet.any():
         return top
     back = ndimage.distance_transform_edt(~wet) * n.cell
-    land = (back > 8) & (back < 40)
+    land = (back > 14) & (back < 44)
     x, z = g.centres()
     x, z = np.broadcast_arrays(x - n.cx, z - n.cz)
     t = np.clip(1.25 - (np.maximum(np.abs(x), np.abs(z)) - n.half) / 48, 0, 1)
