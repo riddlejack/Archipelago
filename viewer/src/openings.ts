@@ -146,14 +146,14 @@ function usually(doc: WorldDoc): [open: number, walled: number, small: number, s
   const cc = (doc.place.cc ?? '').toUpperCase(), of = (list: string): boolean => cc.length === 2 && list.includes(cc);
   if (of('IN PK BD LK NP KH LA MM NG KE GH TZ UG ET SN CI CM ML BF BJ TG MZ ZM MW RW MG AO CD SD YE AF HT')) return [0.62, 0.12, 0, 0];
   if (of('TH VN ID PH MY')) return [0.5, 0.05, 0, 0.05];
-  if (of('MA DZ TN EG LY IR IQ SY JO TR LB PS')) return [0.33, 0.5, 0, 0];
-  if (of('BR MX PE CO EC BO PY VE GT HN NI SV CU DO')) return [0.33, 0.47, 0, 0];
+  if (of('MA DZ TN EG LY IR IQ SY JO TR LB PS')) return [0.33, 0.38, 0, 0];
+  if (of('BR MX PE CO EC BO PY VE GT HN NI SV CU DO')) return [0.38, 0.3, 0, 0];
   if (of('CN HK TW MO')) return [0.3, 0, 0, 0.15];
   if (of('JP KR')) return [0.08, 0, 0, cc === 'JP' ? 0.5 : 0.25];
   if (of('GB IE')) return [0, 0.12, 0.5, 0];
-  if (of('IT GR ES PT HR ME AL MT CY AR UY CL')) return [0.02, 0.82, 0, 0];
-  if (of('DE AT CH CZ PL HU SI SK RO BG RS BA MK UA BY LT LV EE RU GE AM NL BE LU DK SE NO FI IS')) return [0, 0.66, 0.1, 0];
-  return cc === 'FR' ? [0.01, 0.46, 0.25, 0] : [0, 0.03, cc === 'US' || cc === 'CA' ? 0.05 : 0.02, 0];
+  if (of('IT GR ES PT HR ME AL MT CY AR UY CL')) return [0.02, 0.68, 0, 0];
+  if (of('DE AT CH CZ PL HU SI SK RO BG RS BA MK UA BY LT LV EE RU GE AM NL BE LU DK SE NO FI IS')) return [0, 0.56, 0.1, 0];
+  return cc === 'FR' ? [0.01, 0.36, 0.25, 0] : [0, 0.03, cc === 'US' || cc === 'CA' ? 0.05 : 0.02, 0];
 }
 
 /** One window in eleven has lost its shutters, or never had any, where they are there to be used (`by`, the share that is shut, is below nought where they are for show). */
