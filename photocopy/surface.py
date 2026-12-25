@@ -692,6 +692,10 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
         holds = np.maximum(holds, 43 + 11 * greenness(sat, grid.cell))
     steep = natural & (slope > np.tan(np.radians(holds + 4 * wob)))
     k[steep] = ROCK if bank is None else np.where(bank, SOIL, ROCK)[steep]
+    if sat is not None and wc is not None and bank is None:  # what the map of the land calls grassland or brush, and is seen to be bare
+        bare = stony(sat, grid.cell) & (base == 0) & (np.isin(k, (GRASS, SCRUB)) | (k == SOIL) & (slope > .16)) & np.isin(wc, (20, 30, 60, 100))
+        near = ndimage.uniform_filter((k == ROCK).astype(np.float32), max(3, int(80 / grid.cell) | 1)) > .02
+        k[bare & (near | (slope > .09))] = ROCK
     if grid.cell <= 8:
         k = _roads(grid, k, wc, over)
     return k
@@ -932,6 +936,14 @@ def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     s = max(6 / cell, .5)
     r, g = (ndimage.gaussian_filter(sat[..., i], s) for i in (0, 1))
     return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
+
+
+def stony(sat: np.ndarray, cell: float) -> np.ndarray:
+    """Where the satellite saw bare stone. Whatever grows takes the blue out of the light, green or withered: a meadow gone to straw sends back half as much blue as red, granite, limestone and
+    gneiss three quarters and more. A map of the land cover has no kind for bare rock with a pine here and there: the top of Half Dome was grassland to it, and was drawn green."""
+    s = max(5 / cell, .5)
+    r, g, b = (ndimage.gaussian_filter(sat[..., i], s) for i in range(3))
+    return (b > .72 * r) & (g < 1.04 * np.maximum(r, b)) & (.3 * r + .6 * g + .1 * b > .085) & (r < .5)
 
 
 def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarray:

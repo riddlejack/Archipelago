@@ -485,3 +485,15 @@ def test_a_cold_inlet_is_dark_green_and_a_tropical_bay_is_not():
     assert here(49.2998, -123.1170) and here(47.606, -122.342) and not here(-26.386, 153.09) and not here(49.15, -125.9)  # not the open coast at Tofino
     (R, G, B), takes = water.INLET
     assert G > B > R and min(takes) > .3
+
+
+def test_a_river_one_cell_wide_from_corner_to_corner_still_runs_to_its_mouth():
+    from photocopy import water
+    wet = np.zeros((90, 90), bool)
+    wet[4:14, 4:40] = True
+    for i in range(20):  # a thread that goes on by the corners alone
+        wet[14 + i, 40 + i] = True
+    wet[34:44, 60:86] = True
+    y = np.linspace(80, 60, 90)[None, :].repeat(90, 0)
+    lev, _, _ = water._run(wet, y, 2.0)
+    assert lev[8, 6] > 77 and lev[38, 82] < 63 and lev[8, 6] > lev[8, 36] > lev[38, 64] > lev[38, 82]
