@@ -535,6 +535,8 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
                 best = v, x, z, math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360, math.degrees(math.atan2(foot[1] + .5 * high - f.eye[1], d)), f
         if best:
             v, *spot = best
+            if math.hypot(foot[0], foot[2]) > 100:  # who stands on Glacier Point has not come for a fall that ends behind the sheds a kilometre below
+                v -= 4 * float(np.clip((abs(float(w.height(spot[0], spot[1])[0] - w.height(0.0, 0.0)[0])) - 80) / 150, 0, 1))
             out.append(((3.6 if grand else 3.1 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
     for long in {q["great"] for q in w.data.get("falls") or [] if q.get("great")}:
         out += _great_fall(w, [q for q in w.data["falls"] if q.get("great") == long], long, reach, wet)
