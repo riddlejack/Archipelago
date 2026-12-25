@@ -1977,7 +1977,8 @@ def _no_hem(w, tiles: list) -> list:
 
 def _drawn_back(w) -> None:
     """The ground kept behind the walls as they came out. It was drawn back by a measure of its own, and a high wall whose ledges and hollows had moved further than that had spears of pale ground standing
-    before it, up to thirty metres tall (Zion). Wherever a cell and all about it are covered, the ground there goes under the lowest that the wall reaches in it; along the brink and the foot it stays."""
+    before it, up to thirty metres tall (Zion). Wherever a cell and all about it are covered, the ground there goes under the lowest that the wall reaches in it; along the brink and the foot it stays,
+    and so it does over a slope of earth that the skin only runs on over: there it lies a little under the ground, which came out from behind it as the bare side of a trench (Kilkee)."""
     tiles = [q for q in w.data["cliffs"] if len(q[4])]
     if not tiles:
         return
@@ -2002,6 +2003,9 @@ def _drawn_back(w) -> None:
         low = low.reshape(g.n, g.n)
         over = ndimage.binary_closing(np.isfinite(low), iterations=1)
         inner = ndimage.binary_erosion(over, np.ones((3, 3)), iterations=2)
+        if (steep := w.data.get("cliff_steep")) is not None:
+            sheer = steep[0] if key == 0 else steep[WIDE] if key == "near" else under_sheet(w, steep[WIDE])
+            inner &= ndimage.maximum_filter(sheer, 2 * max(1, round(2 / g.cell)) + 1) > .3
         if inner.any():
             a = w.data["under"][key]
             low = ndimage.minimum_filter(low, 3)

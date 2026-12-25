@@ -575,6 +575,26 @@ def test_drafts_know_the_same_field_stones():
     assert [tuple(map(float, m)) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", line)] == [q[:3] for q in paving.SEEN] and all(q[3] for q in paving.SEEN)
 
 
+def test_a_street_laid_level_ends_at_its_wall():
+    """Its height went on over the wall into the yard below, as a dune of flagstones, and the wall, which held nothing up any more, was taken away."""
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 128)
+    x, z = g.centres()
+    street = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "pedestrian", "subtype": "road", "id": "s"})
+
+    def after(walls):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x > 4, -2.2, .12 * np.sin(z)).astype(np.float32)], data={"near": {"building": [], "segment": [street]}, "embanked": walls})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        paving._grade(w, [(street, 5)])
+        return w
+    n = np.linspace(-50, 50, 11)
+    w = after([(np.column_stack([np.full(11, 4.), n]), np.zeros(11), np.full(11, -2.2), False, False)])
+    assert np.abs(w.height(np.full(40, 5.5), np.linspace(-40, 40, 40)) + 2.2).max() < .05  # the yard stays where it was
+    assert np.ptp(w.height(np.full(40, 2.), np.linspace(-40, 40, 40))) < .1  # and the street is level up to its wall
+    assert after([]).height(6, 0)[0] > -1.6  # without one it is a bank, and is laid smooth
+
+
 def test_no_street_is_left_out():
     """One of stones, off by itself with no house beside it, was promised its stones, got none, and no tar either."""
     lone = road([(-110, 100), (-20, 105)], "service", road_surface=[{"value": "sett", "between": None}])
