@@ -8,6 +8,7 @@ import { houses } from './houses';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
+import type { Trim } from './roads-rest';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
@@ -95,8 +96,8 @@ export const JOBS = {
   },
   /** the near square's ground, as far as it goes without its streets; `layer`: what of the map says it (`bared`) */
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
-  /** the yards between the pavements and the houses */
-  yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask),
+  /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */
+  yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the ground past the near square, with its pictures, and the far rings' water */
@@ -113,6 +114,8 @@ export type Job = keyof Jobs;
 export type Ask<J extends Job> = Parameters<Jobs[J]>[0];
 export type Got<J extends Job> = Awaited<ReturnType<Jobs[J]>>;
 /** Has a job done by whoever is free. */
-export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, close?: Close) => void) => Promise<Got<J>>;
+/** what a job hands over before it is done */
+export type Sooner<J extends Job> = Parameters<Jobs[J]> extends [unknown, (done: number, part?: infer P) => void] ? P : never;
+export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, part?: Sooner<J>) => void) => Promise<Got<J>>;
 /** Does it on the spot. */
-export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, close?: Close) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
+export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, part?: Sooner<J>) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
