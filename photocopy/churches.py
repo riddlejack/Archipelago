@@ -376,7 +376,7 @@ def raise_church(j, M, look, rng):
         A, measured = [m for m in plan(body, replace(look, tower=None), rng) if m.role != "tower"] + towers, False
         _supply(j, A, look, rng)
     elif parts:
-        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), max(j.height, great and j.tags.get("height") or 0)), False
+        A, measured = ms.from_parts(j, _piled(_roofed(_stepped(_domed(parts, getattr(j, "where", "")), look), look, j.poly.area) if look.arch == 3 else _stepped(parts, look), look), max(j.height, great and j.tags.get("height") or 0)), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
@@ -475,6 +475,44 @@ def _stepped(parts: list, look) -> list:
     rise = min(.5 * min(L, W) * look.pitch, .9 * h)
     gone = {id(g) for _, g in on} | {id(body)}
     return [({**q0, "height": h + rise, "roof_shape": "gabled", "roof_height": rise}, body)] + [(q, g) for q, g in parts if id(g) not in gone]
+
+
+def _roofed(parts: list, look, area: float) -> list:
+    """The map gives the high nave of a pointed church as a bare box, with no word of a roof: Utrecht's Dom was a block of gray stone. A nave of that breadth carries a steep roof, and
+    where arms cross each has its own, whose ridge runs in to the ridge of the longest."""
+    if look.pitch < .9 or any(q.get("roof_shape") in ("gabled", "hipped", "half_hipped", "gambrel", "round", "dome", "skillion") and g.area > .08 * area for q, g in parts):
+        return parts
+    tall = [(q, g) for q, g in parts if (q.get("min_height") or 0) < 1 and (q.get("height") or 0) > 12 and not q.get("roof_shape") and g.area > .1 * area and 5 < 2 * g.area / g.length < 11]
+    if not tall:
+        return parts
+    q0, nave = max(tall, key=lambda t: t[0]["height"])
+    if not any(g is not nave and .3 * q0["height"] < (q.get("height") or 0) < .85 * q0["height"] and g.area > .5 * nave.area for q, g in parts):  # (with no aisles below it, it may be the whole house, and its height the ridge's)
+        return parts
+    ang, found = roofs.wings(nave, 4, .8)
+    a0, b0, a1, b1 = found[0]
+    along, arms, ends = a1 - a0 > b1 - b0, [], []
+    for i, (u0, v0, u1, v1) in enumerate(found):
+        if (u1 - u0) * (v1 - v0) < .15 * nave.area:  # an apse
+            ends += roofs._parts(roofs._box(u0, v0, u1, v1, ang).intersection(nave))
+            continue
+        if i and along and u1 - u0 < 2 * (v1 - v0):  # it stands across the longest: in to that one's ridge
+            v0, v1 = (v0, max(v1, (b0 + b1) / 2)) if v0 < b0 else (min(v0, (b0 + b1) / 2), v1)
+        elif i and not along and v1 - v0 < 2 * (u1 - u0):
+            u0, u1 = (u0, max(u1, (a0 + a1) / 2)) if u0 < a0 else (min(u0, (a0 + a1) / 2), u1)
+        if (arm := max(roofs._parts(roofs._box(u0, v0, u1, v1, ang).intersection(nave)), key=lambda g: g.area, default=None)) is not None:
+            arms.append(arm)
+    if not arms:
+        return parts
+    broad = max(roofs.principal(max(arms, key=lambda g: g.area))[2], 5.0)
+    rise, out = min(.5 * broad * look.pitch, .5 * q0["height"]), []  # (one height for all, so that the ridges meet)
+    by = [max(range(len(arms)), key=lambda i: arms[i].buffer(.3).intersection(e).area) for e in ends]
+    for i, arm in enumerate(arms):
+        mine = [e for e, k in zip(ends, by) if k == i]
+        whole = max(roofs._parts(shapely.union_all([arm, *mine]).buffer(.2, join_style="mitre").buffer(-.2, join_style="mitre")), key=lambda g: g.area)
+        _, L, W = roofs.principal(whole)
+        apse = any(roofs.principal(e)[2] > 3 for e in mine) or len(ms.corners(whole.simplify(.5))) > 5 and whole.area < .985 * L * W
+        out.append(({**q0, "height": q0["height"] + rise, "roof_shape": "hipped" if apse else "gabled", "roof_height": rise}, whole))
+    return [(q, g) for q, g in parts if g is not nave] + out if shapely.union_all([g for _, g in out]).area > .8 * nave.area else parts
 
 
 def _as_seen(j, A, look):
