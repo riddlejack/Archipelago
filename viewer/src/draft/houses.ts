@@ -656,9 +656,11 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
   const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && !(plot.old && flats < 0.3) && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
   const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
+  // (Spain's land register draws a house as pieces side by side, by their floors: in an old town each has its own small roof of tiles. All of Granada lay under flat ones)
+  const tiled = (l: Lot): boolean => !!plot.old && flats < 0.3 && l.from < 1 && l.area > 24 && l.area < 600 && (l.told || l.floors * 3.2) < 17 && /^(house|flats|shop|)$/.test(l.use);
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
-    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') || barnish(l, k) ? 'flat' : k.roof);
+    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church' && !tiled(l)) || barnish(l, k) ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
     // ground
     let lo = Infinity;
