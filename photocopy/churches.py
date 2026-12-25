@@ -322,6 +322,13 @@ def raise_church(j, M, look, rng):
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
+    elif parts and look.arch == 3 and j.poly.area > 1800 and not j.tags.get("height") and all((q.get("height") or 0) > 2.4 * math.sqrt(g.area) and g.area < .06 * j.poly.area for q, g in parts) and (high := max(q["height"] for q, _ in parts)) > 45:
+        # somebody drew the towers of a great church and nothing else: what stands between them is a nave with its aisles, half as high (Metz lay flat under two chimneys)
+        body = copy.copy(j)
+        body.tags = {k: v for k, v in j.tags.items() if k != "parts"} | {"height": float(np.clip(.6 * high, 26, 52))}
+        towers = [m for m in ms.from_parts(j, _piled(_domed(parts, getattr(j, "where", "")), look), j.height) if m.poly.area < .1 * j.poly.area]
+        A, measured = [m for m in plan(body, replace(look, tower=None), rng) if m.role != "tower"] + towers, False
+        _supply(j, A, look, rng)
     elif parts:
         A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), j.height), False
         _supply(j, A, look, rng)
