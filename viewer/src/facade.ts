@@ -669,7 +669,11 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const works = step(3.55, storey).mul(step(4.5, floors)).mul(step(abs(f0.w.sub(19.5)), 3.6)).mul(oneMinus(church)).toVar();
         const dw = min(mix(mix(float(0.52), float(0.78), step(3.5, type).add(step(2.5, type)).min(1)), float(1.08), works), bw.mul(0.42)).toVar(), dc = fu.sub(bw.mul(0.5)).toVar(), dh = min(mix(mix(float(2.15), float(3.0), step(2.5, type)), float(2.5), works), first.sub(ground).sub(lift).sub(0.35)).toVar();
         const doorAt = isDoor.mul(step(abs(dc), dw.add(0.16).add(du.mul(3)))).mul(step(yg.sub(lift), dh.add(0.62).add(dv.mul(3)))).toVar();
-        const gu = u.sub(len.mul(0.5)), gyA = p.y.sub(first.add(floors.mul(storey))).sub(0.55), atticAt = attic.mul(step(abs(gu), du.mul(3).add(0.54))).mul(step(dv.mul(-3).sub(0.12), gyA)).mul(step(gyA, dv.mul(3).add(1.17))).toVar();
+        // (one window under the peak; a broad tall gable of plaster has a row to every floor of its loft, one fewer to each. Rothenburg)
+        const loft = p.y.sub(first.add(floors.mul(storey))).toVar(), tall9 = max(f8.y.sub(first.add(floors.mul(storey))), 0.1).toVar(), many9 = step(0.5, f6.w).mul(step(7.5, len)).mul(step(4.2, tall9)).toVar();
+        const row9 = floor(clamp(loft.sub(0.2).div(2.6), 0, 5)).mul(many9).toVar(), n9 = max(floor(len.mul(oneMinus(row9.mul(2.6).add(2.0).div(tall9))).sub(0.5).div(2.3)), 0).toVar(), shift9 = mod(n9.add(1), 2).mul(1.15).toVar();
+        const mid9 = floor(u.sub(len.mul(0.5)).add(shift9).div(2.3).add(0.5)).mul(2.3).sub(shift9).mul(many9).toVar(), attics = attic.mul(mix(float(1), step(abs(mid9), n9.sub(1).mul(1.15).add(0.05)).mul(step(0.5, n9)), many9)).toVar();
+        const gu = u.sub(len.mul(0.5)).sub(mid9).toVar(), gyA = loft.sub(row9.mul(2.6)).sub(0.55).toVar(), atticAt = attics.mul(step(abs(gu), du.mul(3).add(0.54))).mul(step(dv.mul(-3).sub(0.12), gyA)).mul(step(gyA, dv.mul(3).add(1.17))).toVar();
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5).toVar();
         const acrossBy = fwidth(uu.add(V.x.div(V.z).mul(14))).toVar(), looksBy = fwidth(yg.add(view.y.div(max(length(view.xz), 0.05)).mul(13))).toVar();
         sunny.mulAssign(lit1);
@@ -897,8 +901,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
 
         // a small window under a gable's peak
         where(atticAt.greaterThan(0.5), () => {
-          const aw = cover(gu, float(-0.42), float(0.42), du).mul(cover(gyA, float(0), float(1.05), dv)).mul(attic).toVar();
-          const aring = cover(gu, float(-0.54), float(0.54), du).mul(cover(gyA, float(-0.12), float(1.17), dv)).mul(attic), abar = max(line(gu, 0.025, du), line(gyA.sub(0.52), 0.025, dv));
+          const aw = cover(gu, float(-0.42), float(0.42), du).mul(cover(gyA, float(0), float(1.05), dv)).mul(attics).toVar();
+          const aring = cover(gu, float(-0.54), float(0.54), du).mul(cover(gyA, float(-0.12), float(1.17), dv)).mul(attics), abar = max(line(gu, 0.025, du), line(gyA.sub(0.52), 0.025, dv));
           col.assign(mix(col, trimC, aring));
           ao.assign(mix(ao, smooth, aring)); sunny.assign(mix(sunny, clear, aring)); N0.assign(normalize(mix(N0, mix(n, gN, aw.mul(oneMinus(abar))), aring)));
           col.assign(mix(col, mix(vec3(fres), sash, abar), aw));
