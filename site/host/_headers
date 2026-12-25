@@ -1,12 +1,16 @@
 # (Cloudflare and Netlify read this file; other hosts serve it as text, which does no harm)
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+/files/*
+  Cache-Control: public, max-age=31536000, immutable
+/worlds/:cell/:place/:key/*
+  Cache-Control: public, max-age=31536000, immutable
 /data/lib/*
   Cache-Control: public, max-age=31536000, immutable
 /data/half/*
   Cache-Control: public, max-age=31536000, immutable
 /data/kits/*
-  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+  Cache-Control: public, max-age=600, stale-while-revalidate=3600
 /data/tall/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /data/places/*
