@@ -6,7 +6,7 @@ import * as P from './props';
 import { Litter } from './litter';
 import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
-import { Rows, motorcycle, scooter } from './scooters';
+import { PARKED, Rows, type Put } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
@@ -299,12 +299,12 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
       // what stands on two wheels and a prop is not left on a slope
       const y = this.ground.height(x, z);
       if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
+      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
     };
     this.squat = true;

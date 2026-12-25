@@ -505,6 +505,18 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
     bare, open_ = (surface.rasterize([(q.buffer(m), 1) for q in walls], g) == 0 if walls else np.ones_like(now) for m in (2.4, 5))  # (up to its wall the river has to come)
     back = ~wet & (now & open_ | ~now & bare & (w.ground[0] < level - .3)) & (ground > level) & (w.ground[0] < ground - .3)
     slot = foot & ~now & ~back & (w.ground[0] < level - .3) & ndimage.binary_dilation(now, iterations=3)
+    # a landing that the survey found awash: its hollow with no wall about it is under water, and so is the low rim about it (by Westminster it stood in the Thames as a broken ring)
+    low, n = ndimage.label(~now & ~back & (w.ground[0] < level - .3) & (ground < level + .3))
+    if n:
+        size, shut = np.bincount(low.ravel()) * g.cell ** 2, np.bincount(low.ravel(), weights=(~bare).ravel()) > 0
+        wetted = np.zeros(n + 1, bool)
+        wetted[np.unique(low[ndimage.binary_dilation(now, iterations=max(1, round(3 / g.cell)))])] = True  # (over its rim)
+        hollow = (wetted & (size < 160) & ~shut)
+        hollow[0] = False
+        if (pool := hollow[low]).any():
+            rim = ndimage.binary_dilation(pool, np.ones((3, 3)), iterations=max(1, round(2 / g.cell))) & ~now & ~pool & (w.ground[0] < level + .8)
+            w.ground[0] = np.where(rim, np.minimum(w.ground[0], level - .8), w.ground[0]).astype(np.float32)
+            slot |= pool | rim
     if slot.any():
         w.data["wet"][0] = now = now | slot
         if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
@@ -666,6 +678,8 @@ def lay(w) -> None:
     survey = w.data["survey"]
     if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
+    if told := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:  # and where somebody has told of a floor the survey is older than it: Tyburn Quay fell back into its builders' pit
+        survey = np.where(surface.rasterize(told, g) > 0, w.ground[0], survey).astype(np.float32)
     walk = None
     if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
         walk = walk & ndimage.binary_dilation(town, iterations=3)  # (on a wild shore a path goes out over the flats at low tide: walled and paved it was a ramp of concrete)
@@ -754,6 +768,8 @@ def lay(w) -> None:
             k["good"][a:b] = False
     if not city:
         k["good"] &= ~_crag(w, g, k, survey)
+    if fine and wet is not None:  # nor does one stand out in the stream
+        k["good"] &= ~_adrift(g, k, wet)
     _closed(k)
     if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
         behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
@@ -820,6 +836,14 @@ def _pieces(k: dict, way: np.ndarray) -> list[tuple[int, int]]:
         cuts = sorted({*range(a, b - 1, int(PIECE * 2)), *(np.flatnonzero(way[a + 1:b] != way[a:b - 1]) + a + 1).tolist(), b - 1})
         cuts = [a, *(c for q, c in zip([a, *cuts[1:-1]], cuts[1:-1]) if c - q > 2 and b - 1 - c > 2), b - 1]  # (no scrap so short that it is left out, a hole in the wall)
         out += [(i, j + 1) for i, j in zip(cuts, cuts[1:]) if j + 1 - i >= 3 and k["good"][i:j + 1].mean() > .6]
+    return out
+
+
+def _adrift(g, k: dict, wet: np.ndarray) -> np.ndarray:
+    """Where a wall would stand in a river with water behind it too: there the map's bank is newer than the survey, which still has an old landing or a builder's dam."""
+    out = np.min([g.sample(wet.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (3.0, 4.5)], 0) > .5
+    for a, b in zip(k["at"], k["at"][1:]):
+        out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
     return out
 
 
@@ -1111,6 +1135,28 @@ def sharp(w) -> None:
     edge, quiet = np.zeros((f.n, f.n), np.float32), np.zeros((f.n, f.n), bool)
     edge[band], quiet[band] = want - now, inside
     q["edge"], q["quiet"] = edge, quiet
+
+
+def eased(w, was: np.ndarray, anew: bool = False) -> None:
+    """Where the metre grid was laid anew after `sharp`, its quarter-metre edge is one of ground that is gone: it stood up in spikes there. `anew`: the walls are the
+    same, and only what they stand between was evened, so the edge is reckoned again (a pavement went over one man's height of hump at the head of Lombard Street)."""
+    q = w.data.get("close")
+    if q is None or q.get("edge") is None:
+        return
+    x, z = q["grid"].centres()
+    g = w.grids[0]
+    new = np.abs(g.sample(w.ground[0], x, z) - g.sample(was, x, z)) > (.004 if anew else .05)
+    if anew:
+        if told := w.data.get("faced"):  # (`moved` has reckoned those)
+            new &= surface.rasterize([(shapely.LineString(c).buffer(4), 1) for c in told if len(c) > 1], q["grid"]) == 0
+        edge, quiet = q["edge"], q["quiet"]
+        sharp(w)
+        if q["edge"] is None:
+            q["edge"], q["quiet"] = edge, quiet
+        else:
+            q["edge"], q["quiet"] = np.where(new, q["edge"], edge), np.where(new, q["quiet"], quiet)
+        return
+    q["edge"][new], q["quiet"][new] = 0, False
 
 
 def moved(w, runs: list, reach: float = 2.2) -> None:
