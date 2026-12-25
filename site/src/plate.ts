@@ -34,10 +34,11 @@ export class Plate {
   readonly root = el('div', { class: 'plate', 'aria-hidden': 'true' }, this.copy, this.sheet);
   private asked = 0;
 
-  /** Lay a picture on the glass. False where it can't be had. */
-  async lay(url: string): Promise<boolean> {
+  /** Lay a picture on the glass. False where it can't be had. `finer` is the same picture for a sharp screen; it takes the place of the first one as soon as it is here. */
+  async lay(url: string, finer?: string): Promise<boolean> {
     const n = ++this.asked, im = new Image();
     im.src = url;
+    this.held.replaceChildren(this.color);
     try { await im.decode(); } catch { return false; }
     if (n !== this.asked) return false;
     toner(im, this.copy);
@@ -46,6 +47,10 @@ export class Plate {
     if (n !== this.asked) return false;
     this.far(0);
     this.root.setAttribute('data-on', '');
+    if (finer && devicePixelRatio * innerWidth > im.naturalWidth * 1.3) {
+      const f = el('img', { alt: '', draggable: 'false', src: finer });
+      void f.decode().then(() => { if (n === this.asked) this.held.append(f); }, () => undefined);
+    }
     return true;
   }
   /** So much of it is in color, 0 to 1. */
