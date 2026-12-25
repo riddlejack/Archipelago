@@ -1,0 +1,3265 @@
+[
+ {
+  "name": "buenosaires",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 63.3,
+  "there": 97.8,
+  "stops": [
+   {
+    "at": 2376,
+    "ms": 647,
+    "card": []
+   },
+   {
+    "at": 3502,
+    "ms": 1339,
+    "card": []
+   },
+   {
+    "at": 7798,
+    "ms": 370,
+    "card": []
+   },
+   {
+    "at": 8509,
+    "ms": 455,
+    "card": []
+   },
+   {
+    "at": 9588,
+    "ms": 802,
+    "card": []
+   },
+   {
+    "at": 10390,
+    "ms": 306,
+    "card": []
+   },
+   {
+    "at": 15696,
+    "ms": 455,
+    "card": []
+   },
+   {
+    "at": 32114,
+    "ms": 654,
+    "card": []
+   },
+   {
+    "at": 32818,
+    "ms": 1394,
+    "card": []
+   },
+   {
+    "at": 34212,
+    "ms": 401,
+    "card": []
+   },
+   {
+    "at": 34683,
+    "ms": 459,
+    "card": []
+   },
+   {
+    "at": 35142,
+    "ms": 502,
+    "card": []
+   },
+   {
+    "at": 36884,
+    "ms": 476,
+    "card": []
+   },
+   {
+    "at": 37724,
+    "ms": 266,
+    "card": []
+   },
+   {
+    "at": 38056,
+    "ms": 253,
+    "card": []
+   },
+   {
+    "at": 38529,
+    "ms": 1722,
+    "card": [
+     "writeTexture 26 941",
+     "createBindGroup 219 15"
+    ]
+   },
+   {
+    "at": 45230,
+    "ms": 7162,
+    "card": [
+     "writeTexture 82 4626",
+     "createBuffer 619 16",
+     "submit 305 15"
+    ]
+   },
+   {
+    "at": 52392,
+    "ms": 2814,
+    "card": [
+     "writeTexture 24 598",
+     "submit 278 197",
+     "createBuffer 406 30",
+     "createBindGroup 668 15"
+    ]
+   },
+   {
+    "at": 55206,
+    "ms": 3575,
+    "card": [
+     "writeTexture 74 2166",
+     "createBindGroup 1024 98",
+     "submit 248 26",
+     "createBuffer 825 25",
+     "getMappedRange 822 20"
+    ]
+   },
+   {
+    "at": 58781,
+    "ms": 1257,
+    "card": [
+     "writeTexture 14 284",
+     "copyExternalImageToTexture 2 83"
+    ]
+   },
+   {
+    "at": 60688,
+    "ms": 602,
+    "card": []
+   },
+   {
+    "at": 61651,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 61969,
+    "ms": 298,
+    "card": []
+   },
+   {
+    "at": 85214,
+    "ms": 350,
+    "card": []
+   },
+   {
+    "at": 86483,
+    "ms": 588,
+    "card": [
+     "submit 40 10"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3534,\"called\":5017,\"kit\":6415,\"close\":6422,\"heights\":8399,\"map\":9452,\"places\":13439,\"rise\":14256,\"water\":16165,\"roads\":24128,\"near\":26809,\"ground\":26874,\"trees\":28293,\"houses\":28314,\"afield\":28690,\"pictures\":30424,\"yards\":30424,\"views\":32256,\"all\":32816}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "saopaulo",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 43.6,
+  "there": 64.5,
+  "stops": [
+   {
+    "at": 2256,
+    "ms": 342,
+    "card": []
+   },
+   {
+    "at": 2598,
+    "ms": 356,
+    "card": []
+   },
+   {
+    "at": 5232,
+    "ms": 386,
+    "card": []
+   },
+   {
+    "at": 25904,
+    "ms": 1323,
+    "card": []
+   },
+   {
+    "at": 27228,
+    "ms": 849,
+    "card": []
+   },
+   {
+    "at": 28511,
+    "ms": 572,
+    "card": []
+   },
+   {
+    "at": 29374,
+    "ms": 571,
+    "card": []
+   },
+   {
+    "at": 30503,
+    "ms": 1242,
+    "card": [
+     "writeTexture 25 637"
+    ]
+   },
+   {
+    "at": 35227,
+    "ms": 3488,
+    "card": [
+     "writeTexture 93 1299",
+     "createBindGroup 1128 20",
+     "createBuffer 851 17",
+     "submit 299 12"
+    ]
+   },
+   {
+    "at": 38715,
+    "ms": 2569,
+    "card": [
+     "writeTexture 69 2010"
+    ]
+   },
+   {
+    "at": 41285,
+    "ms": 3354,
+    "card": [
+     "writeTexture 26 488",
+     "submit 370 115",
+     "copyExternalImageToTexture 1 31",
+     "getMappedRange 297 19"
+    ]
+   },
+   {
+    "at": 44913,
+    "ms": 473,
+    "card": [
+     "writeTexture 6 74",
+     "copyExternalImageToTexture 2 33"
+    ]
+   },
+   {
+    "at": 45387,
+    "ms": 497,
+    "card": []
+   },
+   {
+    "at": 45884,
+    "ms": 389,
+    "card": [
+     "submit 39 34"
+    ]
+   },
+   {
+    "at": 56924,
+    "ms": 573,
+    "card": []
+   },
+   {
+    "at": 57990,
+    "ms": 308,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3145,\"kit\":4751,\"close\":5636,\"heights\":6606,\"called\":7814,\"map\":8898,\"places\":10805,\"rise\":10826,\"water\":11874,\"roads\":19368,\"near\":21562,\"ground\":21581,\"trees\":22471,\"houses\":24511,\"afield\":25031,\"pictures\":25031,\"yards\":25031,\"views\":27075,\"all\":27266}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "parkslope",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 40.7,
+  "there": 73.2,
+  "stops": [
+   {
+    "at": 864,
+    "ms": 281,
+    "card": []
+   },
+   {
+    "at": 1726,
+    "ms": 256,
+    "card": []
+   },
+   {
+    "at": 2421,
+    "ms": 543,
+    "card": []
+   },
+   {
+    "at": 5055,
+    "ms": 408,
+    "card": []
+   },
+   {
+    "at": 6311,
+    "ms": 381,
+    "card": []
+   },
+   {
+    "at": 23952,
+    "ms": 623,
+    "card": []
+   },
+   {
+    "at": 24575,
+    "ms": 857,
+    "card": []
+   },
+   {
+    "at": 25945,
+    "ms": 467,
+    "card": []
+   },
+   {
+    "at": 26611,
+    "ms": 286,
+    "card": []
+   },
+   {
+    "at": 27969,
+    "ms": 1811,
+    "card": [
+     "writeTexture 27 1245",
+     "createShaderModule 7 14",
+     "finish 112 13"
+    ]
+   },
+   {
+    "at": 33268,
+    "ms": 2528,
+    "card": [
+     "writeTexture 84 386",
+     "submit 303 51",
+     "createBuffer 678 25"
+    ]
+   },
+   {
+    "at": 35796,
+    "ms": 289,
+    "card": [
+     "writeTexture 11 155"
+    ]
+   },
+   {
+    "at": 36085,
+    "ms": 4298,
+    "card": [
+     "writeTexture 71 3831"
+    ]
+   },
+   {
+    "at": 40383,
+    "ms": 4772,
+    "card": [
+     "writeTexture 28 626",
+     "submit 376 196",
+     "copyExternalImageToTexture 1 74",
+     "createShaderModule 7 18",
+     "createBuffer 320 13"
+    ]
+   },
+   {
+    "at": 45154,
+    "ms": 564,
+    "card": [
+     "writeTexture 1 25"
+    ]
+   },
+   {
+    "at": 45718,
+    "ms": 1496,
+    "card": [
+     "copyExternalImageToTexture 3 95",
+     "submit 266 84",
+     "writeTexture 3 43"
+    ]
+   },
+   {
+    "at": 47214,
+    "ms": 251,
+    "card": [
+     "submit 88 14",
+     "writeTexture 2 10"
+    ]
+   },
+   {
+    "at": 47465,
+    "ms": 855,
+    "card": [
+     "submit 84 83"
+    ]
+   },
+   {
+    "at": 48320,
+    "ms": 1398,
+    "card": [
+     "writeTexture 5 181",
+     "submit 104 155",
+     "createRenderPipelineAsync 6 11"
+    ]
+   },
+   {
+    "at": 49718,
+    "ms": 274,
+    "card": [
+     "submit 99 44"
+    ]
+   },
+   {
+    "at": 65357,
+    "ms": 346,
+    "card": []
+   },
+   {
+    "at": 66236,
+    "ms": 397,
+    "card": []
+   },
+   {
+    "at": 66833,
+    "ms": 570,
+    "card": [
+     "submit 32 14"
+    ]
+   },
+   {
+    "at": 67403,
+    "ms": 600,
+    "card": [
+     "submit 32 49"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3359,\"kit\":4377,\"called\":4793,\"close\":5119,\"heights\":5657,\"map\":6183,\"places\":8382,\"rise\":8384,\"water\":10510,\"roads\":15817,\"near\":18918,\"ground\":18960,\"trees\":20378,\"houses\":20427,\"afield\":20660,\"pictures\":22752,\"yards\":22753,\"views\":24832,\"all\":24873}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "THE CARD WAS LOST {\"at\":109555,\"why\":\"A valid external Instance reference no longer exists.\",\"undone\":[\"5540 93953 renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\",\"5541 93954 renderContext_13:  finish near 960x540 r32float (1)\",\"5542 93954 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"5543 93954 renderContext_14:  finish gather blur 960x540 rgba16float (1)\",\"5544 93954 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"5545 93954 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"5546 93954 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"5547 93954 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"5548 93954 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"5549 93954 renderContext_14:   1x1 rgba16float (1)\",\"5550 93955 renderContext_10:  temporal lit a 1920x1080 rgba16float (1)\",\"5551 93955 renderContext_15:  temporal picture a 1920x1080 rgba16float (1)\"],\"of\":13,\"last\":[\"92992 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_130\",\"92993 createBuffer  6291456\",\"92994 createBuffer  2097152\",\"92995 createBuffer  4194304\",\"93002 createBuffer  6291456\",\"93175 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_128\",\"93199 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_147\",\"93263 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_143\",\"93876 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_143\",\"93907 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_178\",\"93912 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_132\",\"93915 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_127\",\"93924 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_140\",\"93949 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_131\"],\"textures\":1001,\"buffers\":283,\"most\":1284,\"longest\":[{\"n\":1922,\"at\":53142,\"sure\":2238,\"ms\":2269,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":2096,\"at\":56822,\"sure\":1930,\"ms\":1950,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"},{\"n\":2158,\"at\":61174,\"sure\":1779,\"ms\":1783,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":2231,\"at\":61226,\"sure\":1303,\"ms\":1332,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"},{\"n\":2113,\"at\":58874,\"sure\":1201,\"ms\":1212,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+   "look 1: Error: frame.evaluate: Frame was detached"
+  ]
+ },
+ {
+  "name": "nashik",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 33.7,
+  "there": 62.4,
+  "stops": [
+   {
+    "at": 1633,
+    "ms": 276,
+    "card": []
+   },
+   {
+    "at": 1986,
+    "ms": 317,
+    "card": []
+   },
+   {
+    "at": 2458,
+    "ms": 343,
+    "card": []
+   },
+   {
+    "at": 4541,
+    "ms": 389,
+    "card": []
+   },
+   {
+    "at": 5324,
+    "ms": 419,
+    "card": []
+   },
+   {
+    "at": 21439,
+    "ms": 551,
+    "card": []
+   },
+   {
+    "at": 22022,
+    "ms": 376,
+    "card": []
+   },
+   {
+    "at": 22489,
+    "ms": 365,
+    "card": []
+   },
+   {
+    "at": 24073,
+    "ms": 1224,
+    "card": [
+     "writeTexture 24 797",
+     "createBindGroup 192 26",
+     "createShaderModule 7 25"
+    ]
+   },
+   {
+    "at": 27943,
+    "ms": 2026,
+    "card": [
+     "writeTexture 82 456",
+     "submit 221 10"
+    ]
+   },
+   {
+    "at": 29969,
+    "ms": 1132,
+    "card": [
+     "writeTexture 12 149",
+     "writeBuffer 16 28",
+     "submit 179 14"
+    ]
+   },
+   {
+    "at": 31102,
+    "ms": 4663,
+    "card": [
+     "writeTexture 63 3267",
+     "createBindGroup 1027 44",
+     "submit 321 17",
+     "createBuffer 720 16"
+    ]
+   },
+   {
+    "at": 35764,
+    "ms": 2379,
+    "card": [
+     "writeTexture 28 272"
+    ]
+   },
+   {
+    "at": 38143,
+    "ms": 256,
+    "card": [
+     "copyExternalImageToTexture 1 85"
+    ]
+   },
+   {
+    "at": 38398,
+    "ms": 356,
+    "card": [
+     "copyExternalImageToTexture 1 14",
+     "writeTexture 2 12"
+    ]
+   },
+   {
+    "at": 38754,
+    "ms": 570,
+    "card": [
+     "submit 86 85",
+     "copyExternalImageToTexture 1 13"
+    ]
+   },
+   {
+    "at": 39324,
+    "ms": 1519,
+    "card": [
+     "submit 262 183",
+     "writeTexture 2 154",
+     "copyExternalImageToTexture 1 31"
+    ]
+   },
+   {
+    "at": 40843,
+    "ms": 296,
+    "card": [
+     "writeTexture 2 25"
+    ]
+   },
+   {
+    "at": 41138,
+    "ms": 283,
+    "card": [
+     "copyExternalImageToTexture 1 11"
+    ]
+   },
+   {
+    "at": 41421,
+    "ms": 405,
+    "card": [
+     "writeTexture 3 48",
+     "submit 28 20"
+    ]
+   },
+   {
+    "at": 41858,
+    "ms": 555,
+    "card": []
+   },
+   {
+    "at": 42413,
+    "ms": 387,
+    "card": [
+     "submit 13 71"
+    ]
+   },
+   {
+    "at": 56896,
+    "ms": 460,
+    "card": []
+   },
+   {
+    "at": 57488,
+    "ms": 289,
+    "card": []
+   },
+   {
+    "at": 57948,
+    "ms": 299,
+    "card": [
+     "submit 30 11"
+    ]
+   },
+   {
+    "at": 58247,
+    "ms": 575,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"map\":3481,\"called\":3628,\"sat\":3724,\"kit\":3841,\"close\":3859,\"heights\":4808,\"places\":5617,\"rise\":5822,\"water\":8103,\"roads\":15421,\"near\":17852,\"ground\":17853,\"trees\":19177,\"houses\":19235,\"afield\":19444,\"pictures\":20801,\"yards\":20801,\"views\":21532,\"all\":21587}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "THE CARD WAS LOST {\"at\":108256,\"why\":\"A valid external Instance reference no longer exists.\",\"undone\":[\"4686 94586 renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\",\"4687 94588 renderContext_13:  finish near 960x540 r32float (1)\",\"4688 94589 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"4689 94589 renderContext_14:  finish gather blur 960x540 rgba16float (1)\",\"4690 94590 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"4691 94590 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"4692 94592 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"4693 94592 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"4694 94594 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"4695 94595 renderContext_14:   1x1 rgba16float (1)\",\"4696 94597 renderContext_10:  temporal lit b 1920x1080 rgba16float (1)\",\"4697 94597 renderContext_15:  temporal picture b 1920x1080 rgba16float (1)\"],\"of\":13,\"last\":[\"94248 createBuffer  6291456\",\"94258 createTexture  {\\\"width\\\":1024,\\\"height\\\":2048,\\\"depthOrArrayLayers\\\":1} rgba8unorm-srgb 12\",\"94276 createTexture  {\\\"width\\\":1024,\\\"height\\\":2048,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm-srgb 12\",\"94276 createBuffer  2097152\",\"94277 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_128\",\"94399 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_127\",\"94417 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_147\",\"94473 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_176\",\"94487 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_131\",\"94515 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_122\",\"94523 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_126\",\"94534 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_139\",\"94562 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_130\",\"94584 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_144\"],\"textures\":968,\"buffers\":265,\"most\":1246,\"longest\":[{\"n\":4204,\"at\":79247,\"sure\":3994,\"ms\":4142,\"what\":\"renderContext_5:   1536x1024 rgba16float (1)\"},{\"n\":1956,\"at\":46277,\"sure\":1643,\"ms\":1668,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"},{\"n\":1969,\"at\":48623,\"sure\":1432,\"ms\":1455,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":2121,\"at\":53330,\"sure\":1315,\"ms\":1336,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"},{\"n\":2136,\"at\":53345,\"sure\":1239,\"ms\":1249,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+   "look 1: Error: frame.evaluate: Frame was detached"
+  ]
+ },
+ {
+  "name": "savannakhet",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 33.1,
+  "there": 66.7,
+  "stops": [
+   {
+    "at": 382,
+    "ms": 328,
+    "card": []
+   },
+   {
+    "at": 1190,
+    "ms": 256,
+    "card": []
+   },
+   {
+    "at": 1661,
+    "ms": 379,
+    "card": []
+   },
+   {
+    "at": 19052,
+    "ms": 1076,
+    "card": []
+   },
+   {
+    "at": 20128,
+    "ms": 333,
+    "card": []
+   },
+   {
+    "at": 20929,
+    "ms": 412,
+    "card": []
+   },
+   {
+    "at": 22818,
+    "ms": 1995,
+    "card": [
+     "writeTexture 27 1433",
+     "createBuffer 194 25",
+     "createShaderModule 7 18",
+     "createBindGroup 230 13"
+    ]
+   },
+   {
+    "at": 27591,
+    "ms": 2628,
+    "card": [
+     "writeTexture 82 578",
+     "submit 303 44",
+     "createBindGroup 774 15",
+     "getMappedRange 653 11"
+    ]
+   },
+   {
+    "at": 30220,
+    "ms": 959,
+    "card": [
+     "writeTexture 10 103",
+     "createBuffer 95 22",
+     "submit 179 11"
+    ]
+   },
+   {
+    "at": 31179,
+    "ms": 3519,
+    "card": [
+     "writeTexture 62 2651"
+    ]
+   },
+   {
+    "at": 34698,
+    "ms": 3906,
+    "card": [
+     "writeTexture 34 370",
+     "submit 378 17"
+    ]
+   },
+   {
+    "at": 38604,
+    "ms": 564,
+    "card": [
+     "copyExternalImageToTexture 2 91",
+     "writeTexture 2 14"
+    ]
+   },
+   {
+    "at": 40107,
+    "ms": 782,
+    "card": [
+     "copyExternalImageToTexture 2 68",
+     "writeTexture 2 39"
+    ]
+   },
+   {
+    "at": 40889,
+    "ms": 3146,
+    "card": [
+     "writeTexture 1 78",
+     "submit 172 15"
+    ]
+   },
+   {
+    "at": 44035,
+    "ms": 859,
+    "card": []
+   },
+   {
+    "at": 44893,
+    "ms": 351,
+    "card": [
+     "writeTexture 3 80"
+    ]
+   },
+   {
+    "at": 45244,
+    "ms": 615,
+    "card": [
+     "submit 112 26"
+    ]
+   },
+   {
+    "at": 59928,
+    "ms": 420,
+    "card": [
+     "submit 15 135",
+     "createBindGroup 11 27"
+    ]
+   },
+   {
+    "at": 60430,
+    "ms": 1047,
+    "card": [
+     "writeBuffer 32 18",
+     "submit 17 14",
+     "createBindGroup 73 10"
+    ]
+   },
+   {
+    "at": 61679,
+    "ms": 1037,
+    "card": [
+     "submit 118 25"
+    ]
+   },
+   {
+    "at": 62715,
+    "ms": 354,
+    "card": []
+   },
+   {
+    "at": 63284,
+    "ms": 298,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":2734,\"map\":3496,\"sat\":3621,\"kit\":3638,\"close\":3953,\"heights\":4409,\"places\":5010,\"rise\":5118,\"water\":8577,\"roads\":13005,\"near\":15431,\"ground\":17396,\"trees\":18301,\"houses\":18303,\"afield\":18403,\"pictures\":18403,\"yards\":18403,\"views\":19450,\"all\":19547}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "levittown",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 35.6,
+  "there": 62.7,
+  "stops": [
+   {
+    "at": 1059,
+    "ms": 850,
+    "card": []
+   },
+   {
+    "at": 2747,
+    "ms": 434,
+    "card": []
+   },
+   {
+    "at": 3714,
+    "ms": 424,
+    "card": []
+   },
+   {
+    "at": 7046,
+    "ms": 317,
+    "card": []
+   },
+   {
+    "at": 21297,
+    "ms": 845,
+    "card": []
+   },
+   {
+    "at": 22142,
+    "ms": 586,
+    "card": []
+   },
+   {
+    "at": 22902,
+    "ms": 293,
+    "card": []
+   },
+   {
+    "at": 25298,
+    "ms": 1192,
+    "card": [
+     "writeTexture 26 568"
+    ]
+   },
+   {
+    "at": 26507,
+    "ms": 325,
+    "card": []
+   },
+   {
+    "at": 29774,
+    "ms": 2553,
+    "card": [
+     "writeTexture 82 278",
+     "submit 299 26",
+     "createBindGroup 844 12",
+     "createShaderModule 46 12",
+     "createBuffer 694 11"
+    ]
+   },
+   {
+    "at": 32327,
+    "ms": 1437,
+    "card": [
+     "writeTexture 26 456"
+    ]
+   },
+   {
+    "at": 33765,
+    "ms": 4282,
+    "card": [
+     "writeTexture 60 3569",
+     "createBindGroup 793 37",
+     "submit 232 10",
+     "createShaderModule 4 10"
+    ]
+   },
+   {
+    "at": 38047,
+    "ms": 2437,
+    "card": [
+     "writeTexture 9 227",
+     "copyExternalImageToTexture 2 67",
+     "submit 270 55"
+    ]
+   },
+   {
+    "at": 40859,
+    "ms": 1392,
+    "card": [
+     "copyExternalImageToTexture 1 113",
+     "writeTexture 2 77",
+     "submit 180 42"
+    ]
+   },
+   {
+    "at": 42251,
+    "ms": 1805,
+    "card": [
+     "copyExternalImageToTexture 1 81",
+     "submit 172 77",
+     "createShaderModule 6 67",
+     "writeTexture 2 22",
+     "createPipelineLayout 3 20"
+    ]
+   },
+   {
+    "at": 44055,
+    "ms": 1758,
+    "card": [
+     "submit 102 320",
+     "finish 102 85",
+     "createShaderModule 28 37",
+     "writeTexture 4 34",
+     "createBindGroup 145 14"
+    ]
+   },
+   {
+    "at": 56838,
+    "ms": 432,
+    "card": [
+     "submit 45 14"
+    ]
+   },
+   {
+    "at": 57269,
+    "ms": 320,
+    "card": []
+   },
+   {
+    "at": 57827,
+    "ms": 927,
+    "card": [
+     "submit 47 10"
+    ]
+   },
+   {
+    "at": 58754,
+    "ms": 438,
+    "card": [
+     "submit 32 32"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3332,\"kit\":3699,\"called\":4476,\"map\":4583,\"close\":5219,\"heights\":5926,\"places\":6657,\"rise\":6669,\"water\":9481,\"roads\":16469,\"near\":18208,\"ground\":18221,\"trees\":19787,\"houses\":19788,\"afield\":19885,\"pictures\":19940,\"yards\":19941,\"views\":21221,\"all\":21245}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "portland",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 52.2,
+  "there": 74.4,
+  "stops": [
+   {
+    "at": 1246,
+    "ms": 639,
+    "card": []
+   },
+   {
+    "at": 2408,
+    "ms": 274,
+    "card": []
+   },
+   {
+    "at": 3095,
+    "ms": 689,
+    "card": []
+   },
+   {
+    "at": 4187,
+    "ms": 706,
+    "card": []
+   },
+   {
+    "at": 7747,
+    "ms": 271,
+    "card": []
+   },
+   {
+    "at": 27344,
+    "ms": 2195,
+    "card": []
+   },
+   {
+    "at": 29539,
+    "ms": 587,
+    "card": []
+   },
+   {
+    "at": 31158,
+    "ms": 357,
+    "card": []
+   },
+   {
+    "at": 34513,
+    "ms": 3184,
+    "card": [
+     "writeTexture 23 1904",
+     "createBuffer 145 17"
+    ]
+   },
+   {
+    "at": 37788,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 41804,
+    "ms": 4009,
+    "card": [
+     "writeTexture 83 555",
+     "createRenderPipelineAsync 12 106",
+     "createBuffer 753 66",
+     "submit 303 41",
+     "createBindGroup 1017 35"
+    ]
+   },
+   {
+    "at": 45813,
+    "ms": 2803,
+    "card": [
+     "writeTexture 13 1240",
+     "submit 181 259",
+     "createBuffer 155 68"
+    ]
+   },
+   {
+    "at": 48615,
+    "ms": 7126,
+    "card": [
+     "writeTexture 81 2662",
+     "submit 424 30",
+     "createShaderModule 10 10"
+    ]
+   },
+   {
+    "at": 55742,
+    "ms": 476,
+    "card": [
+     "writeTexture 13 227"
+    ]
+   },
+   {
+    "at": 56217,
+    "ms": 1020,
+    "card": [
+     "writeTexture 4 321",
+     "copyExternalImageToTexture 3 100",
+     "submit 51 12",
+     "createShaderModule 4 11"
+    ]
+   },
+   {
+    "at": 57411,
+    "ms": 382,
+    "card": [
+     "copyExternalImageToTexture 2 102",
+     "writeTexture 3 25",
+     "submit 34 21"
+    ]
+   },
+   {
+    "at": 57793,
+    "ms": 277,
+    "card": [
+     "writeTexture 1 112",
+     "submit 26 10"
+    ]
+   },
+   {
+    "at": 65544,
+    "ms": 459,
+    "card": []
+   },
+   {
+    "at": 66003,
+    "ms": 271,
+    "card": []
+   },
+   {
+    "at": 66444,
+    "ms": 361,
+    "card": []
+   },
+   {
+    "at": 66805,
+    "ms": 519,
+    "card": [
+     "submit 30 18",
+     "createBindGroup 65 10"
+    ]
+   },
+   {
+    "at": 67323,
+    "ms": 530,
+    "card": [
+     "submit 30 15"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3558,\"close\":5263,\"called\":6040,\"map\":6382,\"heights\":6576,\"kit\":6795,\"places\":7878,\"rise\":7894,\"water\":11161,\"roads\":18999,\"near\":21446,\"ground\":21584,\"trees\":24142,\"houses\":24191,\"afield\":24385,\"pictures\":25348,\"yards\":25348,\"views\":28095,\"all\":28135}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "eastvillage",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 50.7,
+  "there": 86.1,
+  "stops": [
+   {
+    "at": 1247,
+    "ms": 434,
+    "card": []
+   },
+   {
+    "at": 2760,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 3163,
+    "ms": 331,
+    "card": []
+   },
+   {
+    "at": 7696,
+    "ms": 360,
+    "card": []
+   },
+   {
+    "at": 8415,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 30958,
+    "ms": 305,
+    "card": []
+   },
+   {
+    "at": 31263,
+    "ms": 979,
+    "card": []
+   },
+   {
+    "at": 32742,
+    "ms": 1124,
+    "card": []
+   },
+   {
+    "at": 33866,
+    "ms": 361,
+    "card": []
+   },
+   {
+    "at": 35442,
+    "ms": 337,
+    "card": []
+   },
+   {
+    "at": 36253,
+    "ms": 2331,
+    "card": [
+     "writeTexture 26 1635",
+     "createBuffer 183 16",
+     "createShaderModule 7 13"
+    ]
+   },
+   {
+    "at": 38629,
+    "ms": 277,
+    "card": []
+   },
+   {
+    "at": 42601,
+    "ms": 3092,
+    "card": [
+     "writeTexture 82 538",
+     "copyExternalImageToTexture 2 19",
+     "submit 299 15",
+     "createShaderModule 46 12",
+     "createBuffer 664 10"
+    ]
+   },
+   {
+    "at": 45693,
+    "ms": 2207,
+    "card": [
+     "writeTexture 24 413",
+     "createBuffer 251 13"
+    ]
+   },
+   {
+    "at": 47899,
+    "ms": 10033,
+    "card": [
+     "writeTexture 88 5885",
+     "copyExternalImageToTexture 1 161",
+     "submit 437 55",
+     "createBuffer 1000 39",
+     "createBindGroup 1144 34"
+    ]
+   },
+   {
+    "at": 57933,
+    "ms": 989,
+    "card": [
+     "copyExternalImageToTexture 2 27",
+     "submit 176 21",
+     "writeTexture 2 14"
+    ]
+   },
+   {
+    "at": 58922,
+    "ms": 744,
+    "card": [
+     "submit 174 86",
+     "writeTexture 1 45"
+    ]
+   },
+   {
+    "at": 59665,
+    "ms": 1152,
+    "card": [
+     "copyExternalImageToTexture 1 160",
+     "submit 174 14"
+    ]
+   },
+   {
+    "at": 60818,
+    "ms": 3304,
+    "card": [
+     "submit 190 297",
+     "writeTexture 6 225",
+     "copyExternalImageToTexture 1 32",
+     "createShaderModule 14 21",
+     "createPipelineLayout 7 17"
+    ]
+   },
+   {
+    "at": 64121,
+    "ms": 399,
+    "card": [
+     "submit 101 17"
+    ]
+   },
+   {
+    "at": 64843,
+    "ms": 460,
+    "card": [
+     "submit 99 30"
+    ]
+   },
+   {
+    "at": 77594,
+    "ms": 569,
+    "card": []
+   },
+   {
+    "at": 78887,
+    "ms": 705,
+    "card": []
+   },
+   {
+    "at": 79627,
+    "ms": 372,
+    "card": []
+   },
+   {
+    "at": 80346,
+    "ms": 744,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3466,\"close\":3577,\"heights\":4765,\"called\":5276,\"map\":6236,\"kit\":6613,\"places\":12067,\"rise\":12072,\"water\":14770,\"roads\":21430,\"near\":25146,\"ground\":25187,\"trees\":26188,\"houses\":26191,\"afield\":26638,\"pictures\":29481,\"yards\":29481,\"views\":32436,\"all\":32483}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "paris6",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 56.8,
+  "there": 78.7,
+  "stops": [
+   {
+    "at": 1063,
+    "ms": 491,
+    "card": []
+   },
+   {
+    "at": 2009,
+    "ms": 562,
+    "card": []
+   },
+   {
+    "at": 3355,
+    "ms": 1461,
+    "card": []
+   },
+   {
+    "at": 6101,
+    "ms": 469,
+    "card": []
+   },
+   {
+    "at": 6883,
+    "ms": 335,
+    "card": []
+   },
+   {
+    "at": 10845,
+    "ms": 389,
+    "card": []
+   },
+   {
+    "at": 27116,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 37715,
+    "ms": 556,
+    "card": []
+   },
+   {
+    "at": 38270,
+    "ms": 976,
+    "card": []
+   },
+   {
+    "at": 39554,
+    "ms": 283,
+    "card": []
+   },
+   {
+    "at": 40255,
+    "ms": 3605,
+    "card": []
+   },
+   {
+    "at": 44391,
+    "ms": 296,
+    "card": []
+   },
+   {
+    "at": 44687,
+    "ms": 649,
+    "card": []
+   },
+   {
+    "at": 46251,
+    "ms": 827,
+    "card": [
+     "writeTexture 26 227"
+    ]
+   },
+   {
+    "at": 49284,
+    "ms": 2661,
+    "card": [
+     "writeTexture 93 610",
+     "createShaderModule 49 50",
+     "submit 315 10",
+     "createBuffer 852 10",
+     "createBindGroup 1093 10"
+    ]
+   },
+   {
+    "at": 51946,
+    "ms": 466,
+    "card": [
+     "writeTexture 9 42"
+    ]
+   },
+   {
+    "at": 52411,
+    "ms": 3982,
+    "card": [
+     "writeTexture 61 3446",
+     "createShaderModule 4 24"
+    ]
+   },
+   {
+    "at": 56393,
+    "ms": 3135,
+    "card": [
+     "writeTexture 29 257",
+     "copyExternalImageToTexture 3 103",
+     "submit 376 55",
+     "createBindGroup 403 12"
+    ]
+   },
+   {
+    "at": 59529,
+    "ms": 853,
+    "card": [
+     "createPipelineLayout 2 157",
+     "copyExternalImageToTexture 1 64",
+     "submit 180 63",
+     "writeTexture 2 57",
+     "createShaderModule 4 32"
+    ]
+   },
+   {
+    "at": 60570,
+    "ms": 276,
+    "card": [
+     "writeTexture 2 17"
+    ]
+   },
+   {
+    "at": 60846,
+    "ms": 336,
+    "card": [
+     "submit 168 27"
+    ]
+   },
+   {
+    "at": 61644,
+    "ms": 272,
+    "card": [
+     "submit 39 17"
+    ]
+   },
+   {
+    "at": 61917,
+    "ms": 379,
+    "card": [
+     "submit 99 126"
+    ]
+   },
+   {
+    "at": 71091,
+    "ms": 356,
+    "card": []
+   },
+   {
+    "at": 71447,
+    "ms": 306,
+    "card": []
+   },
+   {
+    "at": 71896,
+    "ms": 470,
+    "card": []
+   },
+   {
+    "at": 72579,
+    "ms": 560,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":5529,\"sat\":6244,\"close\":9067,\"heights\":10145,\"called\":12241,\"map\":14736,\"places\":19187,\"rise\":19188,\"water\":20561,\"roads\":30612,\"near\":33880,\"ground\":33892,\"trees\":35482,\"houses\":35498,\"afield\":36504,\"pictures\":36781,\"yards\":36781,\"views\":41998,\"all\":42333}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "camden",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 35.9,
+  "there": 62,
+  "stops": [
+   {
+    "at": 855,
+    "ms": 279,
+    "card": []
+   },
+   {
+    "at": 2379,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 2761,
+    "ms": 468,
+    "card": []
+   },
+   {
+    "at": 5032,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 24885,
+    "ms": 462,
+    "card": []
+   },
+   {
+    "at": 25348,
+    "ms": 425,
+    "card": []
+   },
+   {
+    "at": 26204,
+    "ms": 323,
+    "card": []
+   },
+   {
+    "at": 26701,
+    "ms": 482,
+    "card": []
+   },
+   {
+    "at": 27586,
+    "ms": 380,
+    "card": []
+   },
+   {
+    "at": 28305,
+    "ms": 585,
+    "card": [
+     "writeTexture 24 87"
+    ]
+   },
+   {
+    "at": 31164,
+    "ms": 1953,
+    "card": [
+     "writeTexture 82 421"
+    ]
+   },
+   {
+    "at": 33118,
+    "ms": 5948,
+    "card": [
+     "writeTexture 84 5243",
+     "createBindGroup 1159 18",
+     "createShaderModule 3 13",
+     "createBuffer 960 12",
+     "submit 339 11"
+    ]
+   },
+   {
+    "at": 39290,
+    "ms": 2231,
+    "card": [
+     "writeTexture 2 27"
+    ]
+   },
+   {
+    "at": 41521,
+    "ms": 1120,
+    "card": [
+     "writeTexture 26 247"
+    ]
+   },
+   {
+    "at": 42749,
+    "ms": 625,
+    "card": [
+     "copyExternalImageToTexture 1 43",
+     "submit 88 10"
+    ]
+   },
+   {
+    "at": 43374,
+    "ms": 1847,
+    "card": [
+     "submit 174 139",
+     "createShaderModule 4 107",
+     "writeTexture 2 61",
+     "finish 174 24",
+     "createBindGroup 55 23"
+    ]
+   },
+   {
+    "at": 45220,
+    "ms": 1143,
+    "card": [
+     "writeTexture 1 48",
+     "copyExternalImageToTexture 2 42",
+     "createBuffer 44 12"
+    ]
+   },
+   {
+    "at": 46363,
+    "ms": 601,
+    "card": [
+     "copyExternalImageToTexture 2 99",
+     "writeTexture 5 35",
+     "submit 36 17"
+    ]
+   },
+   {
+    "at": 46965,
+    "ms": 293,
+    "card": [
+     "writeTexture 1 25"
+    ]
+   },
+   {
+    "at": 47458,
+    "ms": 614,
+    "card": [
+     "submit 102 35"
+    ]
+   },
+   {
+    "at": 48072,
+    "ms": 340,
+    "card": []
+   },
+   {
+    "at": 48412,
+    "ms": 463,
+    "card": []
+   },
+   {
+    "at": 48875,
+    "ms": 305,
+    "card": [
+     "submit 112 43",
+     "createRenderPipelineAsync 8 26"
+    ]
+   },
+   {
+    "at": 57080,
+    "ms": 396,
+    "card": []
+   },
+   {
+    "at": 58078,
+    "ms": 607,
+    "card": [
+     "submit 56 28"
+    ]
+   },
+   {
+    "at": 58929,
+    "ms": 317,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":4490,\"sat\":4821,\"close\":5651,\"heights\":6233,\"called\":7240,\"map\":7815,\"places\":10094,\"rise\":10095,\"water\":11214,\"roads\":18102,\"near\":20415,\"ground\":20422,\"trees\":21522,\"houses\":21535,\"afield\":22018,\"pictures\":24025,\"yards\":24025,\"views\":25821,\"all\":25940}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "THE CARD WAS LOST {\"at\":107872,\"why\":\"A valid external Instance reference no longer exists.\",\"undone\":[\"6108 92696 renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\",\"6109 92697 renderContext_13:  finish near 960x540 r32float (1)\",\"6110 92697 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"6111 92698 renderContext_14:  finish gather blur 960x540 rgba16float (1)\",\"6112 92698 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"6113 92698 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"6114 92698 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"6115 92698 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"6116 92699 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"6117 92699 renderContext_14:   1x1 rgba16float (1)\",\"6118 92699 renderContext_10:  temporal lit a 1920x1080 rgba16float (1)\",\"6119 92699 renderContext_15:  temporal picture a 1920x1080 rgba16float (1)\"],\"of\":13,\"last\":[\"92382 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_172\",\"92458 createBuffer  1048576\",\"92462 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_131\",\"92578 createBuffer  1014624\",\"92579 createBuffer  1014624\",\"92580 createBuffer  1002816\",\"92582 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_128\",\"92593 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_149\",\"92641 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_174\",\"92653 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_133\",\"92663 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_126\",\"92672 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_141\",\"92688 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_132\",\"92696 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_146\"],\"textures\":990,\"buffers\":280,\"most\":1270,\"longest\":[{\"n\":5767,\"at\":77618,\"sure\":4354,\"ms\":4423,\"what\":\"renderContext_5:   1536x1024 rgba16float (1)\"},{\"n\":2151,\"at\":50065,\"sure\":1625,\"ms\":1634,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":1011,\"at\":41248,\"sure\":1219,\"ms\":1228,\"what\":\"renderContext_11:  output 288x162 rgba16float (1)\"},{\"n\":2454,\"at\":54706,\"sure\":935,\"ms\":943,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":2342,\"at\":53411,\"sure\":714,\"ms\":730,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+   "look 1: Error: frame.evaluate: Frame was detached"
+  ]
+ },
+ {
+  "name": "shimokita",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 50.2,
+  "there": 68.4,
+  "stops": [
+   {
+    "at": 793,
+    "ms": 421,
+    "card": []
+   },
+   {
+    "at": 1867,
+    "ms": 252,
+    "card": []
+   },
+   {
+    "at": 2509,
+    "ms": 369,
+    "card": []
+   },
+   {
+    "at": 2913,
+    "ms": 516,
+    "card": []
+   },
+   {
+    "at": 8536,
+    "ms": 434,
+    "card": []
+   },
+   {
+    "at": 34832,
+    "ms": 1312,
+    "card": []
+   },
+   {
+    "at": 36162,
+    "ms": 989,
+    "card": []
+   },
+   {
+    "at": 37774,
+    "ms": 390,
+    "card": []
+   },
+   {
+    "at": 38232,
+    "ms": 612,
+    "card": []
+   },
+   {
+    "at": 40241,
+    "ms": 1016,
+    "card": [
+     "writeTexture 26 373",
+     "createShaderModule 7 26",
+     "createBuffer 178 15",
+     "createBindGroup 214 14"
+    ]
+   },
+   {
+    "at": 44090,
+    "ms": 3226,
+    "card": [
+     "writeTexture 84 660",
+     "createBuffer 789 56",
+     "submit 307 18",
+     "createBindGroup 1080 18"
+    ]
+   },
+   {
+    "at": 47316,
+    "ms": 773,
+    "card": [
+     "writeTexture 20 175"
+    ]
+   },
+   {
+    "at": 48089,
+    "ms": 3037,
+    "card": [
+     "writeTexture 59 2747"
+    ]
+   },
+   {
+    "at": 51127,
+    "ms": 2918,
+    "card": [
+     "writeTexture 27 193",
+     "copyExternalImageToTexture 3 65",
+     "submit 378 13"
+    ]
+   },
+   {
+    "at": 54044,
+    "ms": 369,
+    "card": [
+     "copyExternalImageToTexture 1 46"
+    ]
+   },
+   {
+    "at": 54601,
+    "ms": 260,
+    "card": [
+     "submit 15 74",
+     "writeTexture 3 38",
+     "createBuffer 4 12"
+    ]
+   },
+   {
+    "at": 54861,
+    "ms": 433,
+    "card": [
+     "submit 27 51",
+     "writeTexture 2 22"
+    ]
+   },
+   {
+    "at": 55456,
+    "ms": 270,
+    "card": [
+     "submit 39 25"
+    ]
+   },
+   {
+    "at": 55726,
+    "ms": 309,
+    "card": []
+   },
+   {
+    "at": 63277,
+    "ms": 690,
+    "card": []
+   },
+   {
+    "at": 63967,
+    "ms": 268,
+    "card": []
+   },
+   {
+    "at": 64916,
+    "ms": 436,
+    "card": []
+   },
+   {
+    "at": 65352,
+    "ms": 261,
+    "card": [
+     "submit 34 25"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":4413,\"close\":5780,\"heights\":5901,\"called\":6384,\"kit\":8032,\"map\":9395,\"places\":13207,\"rise\":13225,\"water\":14846,\"roads\":24603,\"near\":27387,\"ground\":27394,\"trees\":28508,\"houses\":32931,\"afield\":33450,\"pictures\":33450,\"yards\":33450,\"views\":37165,\"all\":37286}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "kampala",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 34.1,
+  "there": 55.5,
+  "stops": [
+   {
+    "at": 913,
+    "ms": 341,
+    "card": []
+   },
+   {
+    "at": 2922,
+    "ms": 390,
+    "card": []
+   },
+   {
+    "at": 6591,
+    "ms": 372,
+    "card": []
+   },
+   {
+    "at": 6963,
+    "ms": 302,
+    "card": []
+   },
+   {
+    "at": 23717,
+    "ms": 294,
+    "card": []
+   },
+   {
+    "at": 24438,
+    "ms": 395,
+    "card": []
+   },
+   {
+    "at": 25992,
+    "ms": 712,
+    "card": [
+     "writeTexture 25 220",
+     "createShaderModule 7 58",
+     "createBuffer 165 13"
+    ]
+   },
+   {
+    "at": 28941,
+    "ms": 2001,
+    "card": [
+     "writeTexture 82 385",
+     "submit 299 39",
+     "createBindGroup 851 20",
+     "createShaderModule 46 10"
+    ]
+   },
+   {
+    "at": 30942,
+    "ms": 3433,
+    "card": [
+     "writeTexture 68 2709",
+     "submit 323 20"
+    ]
+   },
+   {
+    "at": 34375,
+    "ms": 1009,
+    "card": [
+     "writeTexture 26 258",
+     "createBindGroupLayout 1 14"
+    ]
+   },
+   {
+    "at": 35383,
+    "ms": 2118,
+    "card": [
+     "copyExternalImageToTexture 3 47",
+     "submit 264 37",
+     "createPipelineLayout 3 30"
+    ]
+   },
+   {
+    "at": 37501,
+    "ms": 737,
+    "card": [
+     "writeTexture 2 29",
+     "submit 172 26"
+    ]
+   },
+   {
+    "at": 38247,
+    "ms": 400,
+    "card": [
+     "submit 90 51",
+     "copyExternalImageToTexture 1 43"
+    ]
+   },
+   {
+    "at": 38842,
+    "ms": 810,
+    "card": [
+     "writeTexture 5 105",
+     "submit 189 28"
+    ]
+   },
+   {
+    "at": 39652,
+    "ms": 453,
+    "card": [
+     "submit 99 72"
+    ]
+   },
+   {
+    "at": 49730,
+    "ms": 275,
+    "card": []
+   },
+   {
+    "at": 50334,
+    "ms": 375,
+    "card": []
+   },
+   {
+    "at": 51122,
+    "ms": 639,
+    "card": [
+     "submit 34 10"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":4073,\"close\":4733,\"kit\":5923,\"heights\":5941,\"called\":7651,\"map\":8063,\"places\":11289,\"rise\":11789,\"water\":13332,\"roads\":17893,\"near\":20604,\"ground\":20605,\"trees\":22027,\"houses\":22046,\"afield\":22167,\"pictures\":22755,\"yards\":22755,\"views\":23725,\"all\":23859}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "amsterdam",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 47,
+  "there": 74.7,
+  "stops": [
+   {
+    "at": 2065,
+    "ms": 403,
+    "card": []
+   },
+   {
+    "at": 28503,
+    "ms": 1736,
+    "card": []
+   },
+   {
+    "at": 30378,
+    "ms": 1305,
+    "card": []
+   },
+   {
+    "at": 31880,
+    "ms": 475,
+    "card": []
+   },
+   {
+    "at": 32959,
+    "ms": 775,
+    "card": []
+   },
+   {
+    "at": 34954,
+    "ms": 312,
+    "card": []
+   },
+   {
+    "at": 36051,
+    "ms": 2079,
+    "card": [
+     "writeTexture 26 684",
+     "createBindGroup 224 30",
+     "createShaderModule 7 26",
+     "createBuffer 188 18",
+     "submit 119 15"
+    ]
+   },
+   {
+    "at": 41282,
+    "ms": 3527,
+    "card": [
+     "writeTexture 80 1301",
+     "createBuffer 667 79",
+     "createBindGroup 856 11",
+     "createShaderModule 39 10"
+    ]
+   },
+   {
+    "at": 44810,
+    "ms": 554,
+    "card": [
+     "writeTexture 14 140",
+     "submit 180 39"
+    ]
+   },
+   {
+    "at": 45363,
+    "ms": 903,
+    "card": [
+     "writeTexture 11 559"
+    ]
+   },
+   {
+    "at": 46266,
+    "ms": 4925,
+    "card": [
+     "writeTexture 76 2381",
+     "createBuffer 835 10"
+    ]
+   },
+   {
+    "at": 51191,
+    "ms": 524,
+    "card": [
+     "writeTexture 13 153",
+     "copyExternalImageToTexture 1 41"
+    ]
+   },
+   {
+    "at": 51715,
+    "ms": 483,
+    "card": [
+     "copyExternalImageToTexture 2 31"
+    ]
+   },
+   {
+    "at": 52789,
+    "ms": 258,
+    "card": [
+     "copyExternalImageToTexture 1 36",
+     "writeTexture 2 29"
+    ]
+   },
+   {
+    "at": 53662,
+    "ms": 913,
+    "card": [
+     "createBindGroup 46 23",
+     "submit 112 11"
+    ]
+   },
+   {
+    "at": 54575,
+    "ms": 324,
+    "card": [
+     "submit 114 22",
+     "createBindGroup 136 16"
+    ]
+   },
+   {
+    "at": 55374,
+    "ms": 1890,
+    "card": [
+     "submit 101 103"
+    ]
+   },
+   {
+    "at": 69798,
+    "ms": 804,
+    "card": []
+   },
+   {
+    "at": 70602,
+    "ms": 573,
+    "card": []
+   },
+   {
+    "at": 71357,
+    "ms": 771,
+    "card": []
+   },
+   {
+    "at": 72128,
+    "ms": 564,
+    "card": [
+     "submit 38 39"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3265,\"kit\":5135,\"close\":6145,\"heights\":7235,\"called\":8667,\"map\":9098,\"places\":11821,\"rise\":11823,\"water\":13289,\"roads\":20239,\"near\":22709,\"ground\":22768,\"trees\":24162,\"houses\":26849,\"afield\":27343,\"pictures\":27350,\"yards\":27350,\"views\":30143,\"all\":30223}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "naperville",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 41.2,
+  "there": 63.6,
+  "stops": [
+   {
+    "at": 2087,
+    "ms": 862,
+    "card": []
+   },
+   {
+    "at": 3614,
+    "ms": 373,
+    "card": []
+   },
+   {
+    "at": 3998,
+    "ms": 451,
+    "card": []
+   },
+   {
+    "at": 4908,
+    "ms": 400,
+    "card": []
+   },
+   {
+    "at": 8168,
+    "ms": 327,
+    "card": []
+   },
+   {
+    "at": 8583,
+    "ms": 310,
+    "card": []
+   },
+   {
+    "at": 9064,
+    "ms": 283,
+    "card": []
+   },
+   {
+    "at": 25703,
+    "ms": 324,
+    "card": []
+   },
+   {
+    "at": 26617,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 27507,
+    "ms": 354,
+    "card": []
+   },
+   {
+    "at": 28987,
+    "ms": 629,
+    "card": [
+     "writeTexture 24 98"
+    ]
+   },
+   {
+    "at": 33158,
+    "ms": 2165,
+    "card": [
+     "writeTexture 82 669",
+     "createBuffer 708 11",
+     "createBindGroup 869 11",
+     "submit 303 10"
+    ]
+   },
+   {
+    "at": 35323,
+    "ms": 979,
+    "card": [
+     "writeTexture 24 237"
+    ]
+   },
+   {
+    "at": 36302,
+    "ms": 4457,
+    "card": [
+     "writeTexture 69 3379"
+    ]
+   },
+   {
+    "at": 40759,
+    "ms": 2328,
+    "card": [
+     "copyExternalImageToTexture 3 326",
+     "submit 178 24",
+     "writeTexture 2 17",
+     "createBindGroup 91 14"
+    ]
+   },
+   {
+    "at": 43088,
+    "ms": 938,
+    "card": [
+     "submit 264 172",
+     "writeTexture 2 44",
+     "copyExternalImageToTexture 1 20"
+    ]
+   },
+   {
+    "at": 44460,
+    "ms": 640,
+    "card": [
+     "submit 185 76",
+     "writeTexture 3 20"
+    ]
+   },
+   {
+    "at": 45099,
+    "ms": 269,
+    "card": [
+     "submit 39 27"
+    ]
+   },
+   {
+    "at": 47025,
+    "ms": 540,
+    "card": []
+   },
+   {
+    "at": 55558,
+    "ms": 403,
+    "card": []
+   },
+   {
+    "at": 56387,
+    "ms": 935,
+    "card": [
+     "submit 62 23"
+    ]
+   },
+   {
+    "at": 57322,
+    "ms": 370,
+    "card": [
+     "submit 32 20"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":2865,\"kit\":3459,\"map\":4920,\"called\":5508,\"close\":6391,\"heights\":7054,\"places\":8234,\"rise\":8234,\"water\":12291,\"roads\":18826,\"near\":21024,\"ground\":22171,\"trees\":23698,\"houses\":23699,\"afield\":23900,\"pictures\":23900,\"yards\":23900,\"views\":25085,\"all\":25095}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "boulder",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 37.3,
+  "there": 51.9,
+  "stops": [
+   {
+    "at": 286,
+    "ms": 277,
+    "card": []
+   },
+   {
+    "at": 1174,
+    "ms": 911,
+    "card": []
+   },
+   {
+    "at": 2651,
+    "ms": 485,
+    "card": []
+   },
+   {
+    "at": 4194,
+    "ms": 315,
+    "card": []
+   },
+   {
+    "at": 7484,
+    "ms": 580,
+    "card": []
+   },
+   {
+    "at": 27135,
+    "ms": 294,
+    "card": []
+   },
+   {
+    "at": 27886,
+    "ms": 329,
+    "card": []
+   },
+   {
+    "at": 31432,
+    "ms": 1353,
+    "card": [
+     "writeTexture 82 474"
+    ]
+   },
+   {
+    "at": 32785,
+    "ms": 571,
+    "card": [
+     "writeTexture 26 432"
+    ]
+   },
+   {
+    "at": 33356,
+    "ms": 2421,
+    "card": [
+     "writeTexture 70 2136"
+    ]
+   },
+   {
+    "at": 35777,
+    "ms": 445,
+    "card": [
+     "writeTexture 11 52"
+    ]
+   },
+   {
+    "at": 36222,
+    "ms": 504,
+    "card": [
+     "copyExternalImageToTexture 4 73",
+     "writeTexture 4 30"
+    ]
+   },
+   {
+    "at": 37333,
+    "ms": 2100,
+    "card": []
+   },
+   {
+    "at": 45586,
+    "ms": 320,
+    "card": []
+   },
+   {
+    "at": 46225,
+    "ms": 811,
+    "card": []
+   },
+   {
+    "at": 47036,
+    "ms": 393,
+    "card": [
+     "submit 34 22"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":2758,\"kit\":3311,\"sat\":3760,\"map\":4789,\"close\":5866,\"heights\":6669,\"places\":9197,\"rise\":9199,\"water\":12312,\"roads\":21619,\"near\":24110,\"ground\":24111,\"trees\":25221,\"houses\":25241,\"afield\":25497,\"pictures\":25949,\"yards\":25949,\"views\":26963,\"all\":26996}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "istanbul",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 34.5,
+  "there": 52,
+  "stops": [
+   {
+    "at": 649,
+    "ms": 285,
+    "card": []
+   },
+   {
+    "at": 1638,
+    "ms": 266,
+    "card": []
+   },
+   {
+    "at": 2045,
+    "ms": 484,
+    "card": []
+   },
+   {
+    "at": 22848,
+    "ms": 321,
+    "card": []
+   },
+   {
+    "at": 23169,
+    "ms": 607,
+    "card": []
+   },
+   {
+    "at": 24637,
+    "ms": 616,
+    "card": []
+   },
+   {
+    "at": 27064,
+    "ms": 466,
+    "card": [
+     "writeTexture 26 70"
+    ]
+   },
+   {
+    "at": 29899,
+    "ms": 2210,
+    "card": [
+     "writeTexture 89 456",
+     "createBindGroup 1114 18",
+     "submit 309 15",
+     "createBuffer 822 10"
+    ]
+   },
+   {
+    "at": 32109,
+    "ms": 3617,
+    "card": [
+     "writeTexture 80 2651",
+     "submit 253 81",
+     "createBindGroup 915 13"
+    ]
+   },
+   {
+    "at": 35726,
+    "ms": 3448,
+    "card": [
+     "writeTexture 16 175",
+     "copyExternalImageToTexture 3 39",
+     "submit 280 27"
+    ]
+   },
+   {
+    "at": 39174,
+    "ms": 495,
+    "card": [
+     "submit 178 91",
+     "copyExternalImageToTexture 2 31",
+     "writeTexture 3 15"
+    ]
+   },
+   {
+    "at": 39668,
+    "ms": 298,
+    "card": [
+     "writeTexture 3 37"
+    ]
+   },
+   {
+    "at": 47818,
+    "ms": 325,
+    "card": []
+   },
+   {
+    "at": 48608,
+    "ms": 517,
+    "card": []
+   },
+   {
+    "at": 49458,
+    "ms": 553,
+    "card": [
+     "submit 64 25"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":1966,\"kit\":3574,\"close\":3796,\"heights\":4241,\"called\":4772,\"map\":5200,\"places\":9702,\"rise\":9703,\"water\":10448,\"roads\":16717,\"near\":19280,\"ground\":19281,\"trees\":20197,\"houses\":20284,\"afield\":20650,\"pictures\":22104,\"yards\":22104,\"views\":23977,\"all\":24116}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "jaipur",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 29.2,
+  "there": 47.1,
+  "stops": [
+   {
+    "at": 1405,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 1672,
+    "ms": 412,
+    "card": []
+   },
+   {
+    "at": 2084,
+    "ms": 281,
+    "card": []
+   },
+   {
+    "at": 6331,
+    "ms": 335,
+    "card": []
+   },
+   {
+    "at": 6809,
+    "ms": 334,
+    "card": []
+   },
+   {
+    "at": 20566,
+    "ms": 598,
+    "card": []
+   },
+   {
+    "at": 21164,
+    "ms": 565,
+    "card": []
+   },
+   {
+    "at": 22319,
+    "ms": 362,
+    "card": []
+   },
+   {
+    "at": 23240,
+    "ms": 410,
+    "card": [
+     "writeTexture 23 21"
+    ]
+   },
+   {
+    "at": 25542,
+    "ms": 1414,
+    "card": [
+     "writeTexture 82 389"
+    ]
+   },
+   {
+    "at": 26956,
+    "ms": 2463,
+    "card": [
+     "writeTexture 74 2019"
+    ]
+   },
+   {
+    "at": 29418,
+    "ms": 762,
+    "card": [
+     "writeTexture 26 190",
+     "submit 284 15"
+    ]
+   },
+   {
+    "at": 30180,
+    "ms": 308,
+    "card": [
+     "copyExternalImageToTexture 3 44"
+    ]
+   },
+   {
+    "at": 30566,
+    "ms": 529,
+    "card": [
+     "copyExternalImageToTexture 2 12",
+     "writeTexture 4 11"
+    ]
+   },
+   {
+    "at": 31715,
+    "ms": 1697,
+    "card": [
+     "submit 112 18"
+    ]
+   },
+   {
+    "at": 42821,
+    "ms": 349,
+    "card": []
+   },
+   {
+    "at": 43560,
+    "ms": 269,
+    "card": []
+   },
+   {
+    "at": 43875,
+    "ms": 337,
+    "card": [
+     "submit 45 75"
+    ]
+   },
+   {
+    "at": 44360,
+    "ms": 289,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"close\":2486,\"called\":3144,\"sat\":5130,\"heights\":5170,\"map\":5314,\"kit\":5542,\"places\":6706,\"rise\":6990,\"water\":8610,\"roads\":14066,\"near\":15827,\"ground\":17820,\"trees\":19393,\"houses\":19669,\"afield\":19786,\"pictures\":19786,\"yards\":19786,\"views\":21199,\"all\":21663}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "THE CARD WAS LOST {\"at\":68472,\"why\":\"A valid external Instance reference no longer exists.\",\"undone\":[\"3488 59451 renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\",\"3489 59452 renderContext_13:  finish near 960x540 r32float (1)\",\"3490 59452 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"3491 59452 renderContext_14:  finish gather blur 960x540 rgba16float (1)\",\"3492 59452 renderContext_14:  finish gather 960x540 rgba16float (1)\",\"3493 59452 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"3494 59452 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"3495 59452 renderContext_14:  finish wide 267x150 rgba16float (1)\",\"3496 59452 renderContext_14:  finish wide blur 267x150 rgba16float (1)\",\"3497 59453 renderContext_14:   1x1 rgba16float (1)\",\"3498 59453 renderContext_10:  temporal lit a 1920x1080 rgba16float (1)\",\"3499 59453 renderContext_15:  temporal picture a 1920x1080 rgba16float (1)\"],\"of\":13,\"last\":[\"59117 createTexture  {\\\"width\\\":1024,\\\"height\\\":2048,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm-srgb 12\",\"59117 createBuffer  2097152\",\"59118 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_125\",\"59201 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_124\",\"59291 createBuffer  1048576\",\"59293 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_126\",\"59306 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_144\",\"59377 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_170\",\"59391 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_128\",\"59402 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_119\",\"59407 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_123\",\"59414 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_136\",\"59439 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_127\",\"59451 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_141\"],\"textures\":921,\"buffers\":227,\"most\":1159,\"longest\":[{\"n\":3143,\"at\":51319,\"sure\":1518,\"ms\":2027,\"what\":\"renderContext_5:   1536x1024 rgba16float (1)\"},{\"n\":1934,\"at\":39762,\"sure\":1123,\"ms\":1134,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":1700,\"at\":35620,\"sure\":1003,\"ms\":1017,\"what\":\"renderContext_5:   1069x667 rgba16float (1)\"},{\"n\":1788,\"at\":37085,\"sure\":962,\"ms\":982,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"},{\"n\":1921,\"at\":39750,\"sure\":937,\"ms\":956,\"what\":\"renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+   "look 1: Error: frame.evaluate: Frame was detached"
+  ]
+ },
+ {
+  "name": "ubud",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 27.9,
+  "there": 43.5,
+  "stops": [
+   {
+    "at": 2213,
+    "ms": 437,
+    "card": []
+   },
+   {
+    "at": 4942,
+    "ms": 367,
+    "card": []
+   },
+   {
+    "at": 5905,
+    "ms": 328,
+    "card": []
+   },
+   {
+    "at": 6233,
+    "ms": 267,
+    "card": []
+   },
+   {
+    "at": 20783,
+    "ms": 285,
+    "card": [
+     "writeTexture 25 38"
+    ]
+   },
+   {
+    "at": 23289,
+    "ms": 2169,
+    "card": [
+     "writeTexture 92 760",
+     "submit 287 13"
+    ]
+   },
+   {
+    "at": 25457,
+    "ms": 2055,
+    "card": [
+     "writeTexture 67 1130",
+     "submit 237 121"
+    ]
+   },
+   {
+    "at": 27512,
+    "ms": 896,
+    "card": [
+     "writeTexture 34 119",
+     "copyExternalImageToTexture 1 44",
+     "submit 294 23"
+    ]
+   },
+   {
+    "at": 28408,
+    "ms": 329,
+    "card": [
+     "writeTexture 9 81",
+     "copyExternalImageToTexture 4 47"
+    ]
+   },
+   {
+    "at": 28737,
+    "ms": 301,
+    "card": []
+   },
+   {
+    "at": 29037,
+    "ms": 430,
+    "card": []
+   },
+   {
+    "at": 29467,
+    "ms": 1366,
+    "card": []
+   },
+   {
+    "at": 38115,
+    "ms": 476,
+    "card": []
+   },
+   {
+    "at": 39027,
+    "ms": 323,
+    "card": []
+   },
+   {
+    "at": 39506,
+    "ms": 382,
+    "card": []
+   },
+   {
+    "at": 40021,
+    "ms": 517,
+    "card": []
+   },
+   {
+    "at": 40538,
+    "ms": 488,
+    "card": [
+     "submit 34 11"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3915,\"called\":3961,\"map\":4294,\"kit\":4534,\"close\":4538,\"heights\":5611,\"places\":6650,\"rise\":6793,\"water\":9379,\"roads\":13819,\"near\":16227,\"ground\":16240,\"trees\":17188,\"houses\":17612,\"afield\":17688,\"pictures\":18286,\"yards\":18286,\"views\":18985,\"all\":19100}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "melbourne",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 30.9,
+  "there": 48,
+  "stops": [
+   {
+    "at": 1096,
+    "ms": 256,
+    "card": []
+   },
+   {
+    "at": 1813,
+    "ms": 500,
+    "card": []
+   },
+   {
+    "at": 5463,
+    "ms": 490,
+    "card": []
+   },
+   {
+    "at": 6478,
+    "ms": 274,
+    "card": []
+   },
+   {
+    "at": 21232,
+    "ms": 600,
+    "card": []
+   },
+   {
+    "at": 22539,
+    "ms": 290,
+    "card": []
+   },
+   {
+    "at": 23624,
+    "ms": 746,
+    "card": [
+     "writeTexture 24 218"
+    ]
+   },
+   {
+    "at": 26377,
+    "ms": 2210,
+    "card": [
+     "writeTexture 82 659",
+     "submit 217 14"
+    ]
+   },
+   {
+    "at": 28587,
+    "ms": 4342,
+    "card": [
+     "writeTexture 84 3530",
+     "submit 337 33",
+     "createBindGroup 1038 11"
+    ]
+   },
+   {
+    "at": 32929,
+    "ms": 587,
+    "card": [
+     "writeTexture 14 83"
+    ]
+   },
+   {
+    "at": 33516,
+    "ms": 2078,
+    "card": [
+     "writeTexture 13 93",
+     "copyExternalImageToTexture 1 23"
+    ]
+   },
+   {
+    "at": 35595,
+    "ms": 433,
+    "card": [
+     "copyExternalImageToTexture 3 39",
+     "submit 180 17",
+     "writeTexture 3 13"
+    ]
+   },
+   {
+    "at": 36028,
+    "ms": 336,
+    "card": [
+     "submit 172 20",
+     "copyExternalImageToTexture 1 12"
+    ]
+   },
+   {
+    "at": 36363,
+    "ms": 304,
+    "card": [
+     "writeTexture 4 25"
+    ]
+   },
+   {
+    "at": 36667,
+    "ms": 254,
+    "card": [
+     "submit 27 69"
+    ]
+   },
+   {
+    "at": 44178,
+    "ms": 304,
+    "card": []
+   },
+   {
+    "at": 45037,
+    "ms": 747,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":2646,\"called\":4369,\"close\":4644,\"heights\":5018,\"map\":5325,\"kit\":6019,\"places\":7826,\"rise\":7832,\"water\":9484,\"roads\":14876,\"near\":17586,\"ground\":17588,\"trees\":18861,\"houses\":18869,\"afield\":19197,\"pictures\":20423,\"yards\":20423,\"views\":21839,\"all\":21870}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "positano",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 23.9,
+  "there": 43.7,
+  "stops": [
+   {
+    "at": 772,
+    "ms": 398,
+    "card": []
+   },
+   {
+    "at": 1615,
+    "ms": 282,
+    "card": []
+   },
+   {
+    "at": 2166,
+    "ms": 630,
+    "card": []
+   },
+   {
+    "at": 2796,
+    "ms": 251,
+    "card": []
+   },
+   {
+    "at": 14743,
+    "ms": 255,
+    "card": []
+   },
+   {
+    "at": 16305,
+    "ms": 420,
+    "card": [
+     "writeTexture 21 39"
+    ]
+   },
+   {
+    "at": 18813,
+    "ms": 1843,
+    "card": [
+     "writeTexture 82 418",
+     "submit 232 37"
+    ]
+   },
+   {
+    "at": 20656,
+    "ms": 2429,
+    "card": [
+     "writeTexture 75 1800",
+     "submit 330 23",
+     "createBindGroup 1402 13"
+    ]
+   },
+   {
+    "at": 23084,
+    "ms": 346,
+    "card": [
+     "writeTexture 26 80"
+    ]
+   },
+   {
+    "at": 23430,
+    "ms": 287,
+    "card": [
+     "copyExternalImageToTexture 3 41"
+    ]
+   },
+   {
+    "at": 23717,
+    "ms": 269,
+    "card": [
+     "writeTexture 2 28"
+    ]
+   },
+   {
+    "at": 23985,
+    "ms": 441,
+    "card": [
+     "copyExternalImageToTexture 1 25"
+    ]
+   },
+   {
+    "at": 24427,
+    "ms": 289,
+    "card": [
+     "writeTexture 6 21"
+    ]
+   },
+   {
+    "at": 25623,
+    "ms": 1438,
+    "card": [
+     "submit 112 35"
+    ]
+   },
+   {
+    "at": 38731,
+    "ms": 437,
+    "card": []
+   },
+   {
+    "at": 39180,
+    "ms": 492,
+    "card": []
+   },
+   {
+    "at": 39671,
+    "ms": 354,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1250,\"called\":2345,\"map\":2572,\"sat\":3101,\"close\":3643,\"heights\":4007,\"places\":4694,\"rise\":4694,\"water\":7016,\"roads\":10712,\"near\":11718,\"ground\":12671,\"trees\":13300,\"houses\":13300,\"afield\":13391,\"pictures\":13667,\"yards\":13667,\"views\":14550,\"all\":14562}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "clifden",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 29.8,
+  "there": 51.2,
+  "stops": [
+   {
+    "at": 421,
+    "ms": 329,
+    "card": []
+   },
+   {
+    "at": 1860,
+    "ms": 501,
+    "card": []
+   },
+   {
+    "at": 3103,
+    "ms": 470,
+    "card": []
+   },
+   {
+    "at": 4405,
+    "ms": 474,
+    "card": []
+   },
+   {
+    "at": 4916,
+    "ms": 352,
+    "card": []
+   },
+   {
+    "at": 19705,
+    "ms": 415,
+    "card": []
+   },
+   {
+    "at": 20160,
+    "ms": 250,
+    "card": []
+   },
+   {
+    "at": 22237,
+    "ms": 421,
+    "card": [
+     "writeTexture 23 54"
+    ]
+   },
+   {
+    "at": 24661,
+    "ms": 1511,
+    "card": [
+     "writeTexture 82 468"
+    ]
+   },
+   {
+    "at": 26172,
+    "ms": 539,
+    "card": [
+     "writeTexture 20 132"
+    ]
+   },
+   {
+    "at": 26710,
+    "ms": 1762,
+    "card": [
+     "writeTexture 45 1694"
+    ]
+   },
+   {
+    "at": 28472,
+    "ms": 624,
+    "card": [
+     "submit 170 12"
+    ]
+   },
+   {
+    "at": 29096,
+    "ms": 662,
+    "card": [
+     "writeTexture 28 167",
+     "copyExternalImageToTexture 1 20"
+    ]
+   },
+   {
+    "at": 29757,
+    "ms": 265,
+    "card": []
+   },
+   {
+    "at": 30537,
+    "ms": 870,
+    "card": [
+     "copyExternalImageToTexture 1 63",
+     "createShaderModule 4 10"
+    ]
+   },
+   {
+    "at": 31406,
+    "ms": 1562,
+    "card": [
+     "submit 174 15"
+    ]
+   },
+   {
+    "at": 33246,
+    "ms": 334,
+    "card": [
+     "submit 99 62"
+    ]
+   },
+   {
+    "at": 45800,
+    "ms": 373,
+    "card": []
+   },
+   {
+    "at": 46417,
+    "ms": 589,
+    "card": []
+   },
+   {
+    "at": 47006,
+    "ms": 603,
+    "card": [
+     "submit 36 28",
+     "writeBuffer 62 16"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2387,\"map\":2888,\"called\":3649,\"sat\":4044,\"close\":5399,\"heights\":6362,\"places\":6843,\"rise\":6843,\"water\":9773,\"roads\":15024,\"near\":15990,\"ground\":16793,\"trees\":17650,\"houses\":17650,\"afield\":17667,\"pictures\":17815,\"yards\":17815,\"views\":18654,\"all\":18657}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
