@@ -131,12 +131,14 @@ export function release(): Promise<string> {
   return (newest ??= sources().then((s) => s.release ?? ask(`${OVERTURE.replace(/tiles\/$/, '')}?list-type=2&delimiter=/&prefix=tiles/`, (r) => r.text())
     .then((t) => [...t.matchAll(/<Prefix>tiles\/(\d{4}-\d\d-\d\d\.\d+)\/<\/Prefix>/g)].map((m) => m[1]).sort().pop() ?? '2026-12-16.0')).catch(() => '2026-12-16.0'));
 }
+/** Takes over which release somebody else has found to be the newest: the whole answer comes from Oregon, and everything of the map waits for it. */
+export const heardOf = (r: string): void => { newest ??= Promise.resolve(r); };
 
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
 
-/** The five files of the map a draft reads. */
-const THEMES = ['buildings', 'transportation', 'base', 'places', 'divisions'];
+/** The six files of the map a draft reads. */
+const THEMES = ['buildings', 'transportation', 'base', 'places', 'divisions', 'addresses'];
 /** What a survey asks first of all, one question after another over the whole line: which release there is, and how each file begins. It is the same for every
  *  place; with a spot, where its tiles lie in the files as well. A few hundred kilobytes. */
 export async function ready(frame?: Frame): Promise<void> {
