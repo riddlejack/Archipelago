@@ -1865,15 +1865,17 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
             i = np.setdiff1d(i, i[si])
             face[i[L[i] > 1.2]] = FRONT
     ya, yb = w.height(A[:, 0], A[:, 1]), w.height(B[:, 0], B[:, 1])
+    drowned, ya, yb = _in_water(w, A, B, N, ya, yb)
+    face[drowned] = BACK
     all_ = np.column_stack([face, beside, ya, yb, room])
     out, o = [], 0
     for c in n:
         e, l, nn = all_[o:o + c].copy(), L[o:o + c], N[o:o + c]
         if not (e[:, 0] == FRONT).any():  # nothing on a street: its longest open wall is its front
-            free = np.where(e[:, 1] < -1e8, l, 0)
+            free = np.where((e[:, 1] < -1e8) & ~drowned[o:o + c], l, 0)
             f = int(free.argmax())
             if free[f] > 2:
-                e[(nn @ nn[f] > 0.95) & (e[:, 1] < -1e8) & (l > 1.2), 0] = FRONT
+                e[(nn @ nn[f] > 0.95) & (e[:, 1] < -1e8) & (l > 1.2) & ~drowned[o:o + c], 0] = FRONT
         front = nn[e[:, 0] == FRONT]
         if len(front):
             across = np.abs(nn @ front[0]) < 0.6
@@ -1881,6 +1883,34 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         out.append(e)
         o += c
     return out
+
+
+OVER_WATER = 1.0  # metres that the lowest floor of a house lies over the canal or river it stands in
+
+
+def _in_water(w, A: np.ndarray, B: np.ndarray, N: np.ndarray, ya: np.ndarray, yb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which walls go down into a canal or a river, and the ground at their two ends as the house reckons it: over the water, not on its bed. Nobody has a door or a shop on that side;
+    in Bruges and Setenil the shop fronts stood in the river up to their handles. (By the sea it is another matter: Venice comes and goes by its water gates.)"""
+    from . import nd as ndimage
+    none = np.zeros(len(A), bool), ya, yb
+    wet, level = (w.data.get("wet") or {}).get(0), (w.data.get("water_level") or [None])[0]
+    if wet is None or level is None or not wet.any() or not len(A):
+        return none
+    g = w.grids[0]
+    off, (i, j) = ndimage.distance_transform_edt(~np.asarray(wet, bool), return_indices=True)
+    salt = (w.data.get("water_sea") or [None])[0]
+
+    def at(p):
+        r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
+        inside = g.contains(p[:, 0], p[:, 1])
+        return inside & (off[r, c] < 1), np.asarray(level)[i[r, c], j[r, c]], salt is not None and np.asarray(salt)[i[r, c], j[r, c]]
+    see = [at(A + (B - A) * t + N * 1.2) for t in (.2, .5, .8)]
+    drowned = (np.sum([q[0] for q in see], 0) >= 2) & ~np.any([q[2] & q[0] for q in see], 0)
+    ends = []
+    for p, y in ((A, ya), (B, yb)):
+        by, stands, _ = at(p + N * .8)
+        ends.append(np.where(by | drowned, np.maximum(y, stands + OVER_WATER), y))
+    return drowned, *ends
 
 
 def era(w: World) -> int:
@@ -2237,8 +2267,10 @@ def raise_all(w, log) -> None:
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
             if stilts := carpentry.afloat(w, poly, fam, base, mean, g, shore, others, np.random.default_rng(seed + 6)):
                 mean = stilts[0]
-        if home and not what and stilts is None and poly.area < 2500:
-            mean = carpentry.dry(w, poly, mean, shores)
+        if not what and stilts is None and poly.area < 2500 and not p.get("part") and p.get("level") is None:
+            low, mean = mean, carpentry.dry(w, poly, mean, shores)
+            if laser and not home:  # (its roof was seen where it is)
+                guess = max(guess - (mean - low), 2.6)
         if said_ := (said.get(key) or told_of.kin(said.get(p.get("kin") or ""))).get("told"):
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys
