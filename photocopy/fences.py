@@ -284,6 +284,8 @@ def plan(w) -> list[dict]:
     square = shapely.union_all([shapely.make_valid(q).buffer(5) for q in square]) if square else None  # and the steps beside it
     basins = [q.geom for kind in ("water", "infrastructure") for q in w.data["near"].get(kind, []) if (q.props.get("class") == "fountain" or _tags(q).get("amenity") == "fountain") and q.geom.area > 0]
     basins = shapely.union_all(basins) if basins else None
+    halls = [q["poly"] for q in w.data.get("tombs") or [] if q["kind"] == "registan"]
+    halls = shapely.union_all(halls) if halls else None  # nobody strings wire before a mosque's portal
     for i, (q, line) in enumerate(todo):
         seed = sum(map(ord, str(q.props.get("id") or i))) * 131 + int(long[i] * 10)
         rng = np.random.default_rng(seed)
@@ -292,7 +294,7 @@ def plan(w) -> list[dict]:
         if sort in ("boards", "rails") and square is not None and shapely.LineString(line).intersection(square).length > .5 * long[i]:
             basin = basins is not None and basins.distance(shapely.LineString(line)) < 9
             sort = "iron" if basin else "barrier"  # (what goes round a fountain is a low rail, and stays there)
-        elif paved and sort in ("boards", "wire", "netting", "mesh"):
+        elif (paved or halls is not None and halls.distance(shapely.LineString(line)) < 45) and sort in ("boards", "wire", "netting", "mesh"):
             sort = "iron"
         h = garden._metres(q.props.get("height") or _tags(q).get("height"))
         told += h is not None
@@ -334,7 +336,7 @@ def things(w):
         if q["sort"] not in WALLS:
             continue
         cut_ = embank.dressed_as(w, shapely.LineString(q["line"])) if q["sort"] in ("drystone", "stone") else {}
-        if not cut_ and w.data.get("tombs") and q["sort"] in ("drystone", "stone"):
+        if not cut_ and any(t["kind"] != "registan" for t in w.data.get("tombs") or []) and q["sort"] in ("drystone", "stone"):
             cut_ = {"stone": teocalli.colour(w) if any(t["kind"] == "teocalli" for t in w.data["tombs"]) else chandi.STONE if any(t["kind"] in ("mandala", "candi") for t in w.data["tombs"]) else necropolis.STONE, "dressed": True}  # new walls round old tombs, of sawn blocks from the same quarries
         elif not cut_ and q["sort"] in ("drystone", "stone") and (on := [g for g in rock if shapely.LineString(q["line"]).intersects(g["geom"])]):
             cut_ = {"stone": on[0].get("colour") or necropolis.STONE, "dressed": True}  # on a famous rock the walls are footings of old buildings and edges of terraces, squared and knee-high
