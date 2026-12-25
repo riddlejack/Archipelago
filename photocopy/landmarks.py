@@ -924,7 +924,8 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     """Region by region: walls, roofs, where the tower stands and what it wears."""
     u = float(r.random())
     big = area > 1100 or p.get("class") in ("cathedral", "basilica")
-    orth = bool(ORTHODOX.search(name))
+    latin = cc in ("UA", "BY") and (lon or 30.0) < 25.6 and not re.search(r"правосл|orthodox", name, re.I)  # Lviv, Ternopil, Hrodna were Poland's and Austria's: baroque towers under green copper, no golden tents
+    orth = bool(ORTHODOX.search(name)) and not latin
     f = F
     L = Look("church")
     if where == "pueblo":
@@ -937,7 +938,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
     if ARMENIAN.search(name) and (where == "caucasus" or re.search(r"armen", name, re.I)) or where == "caucasus" and not orth and not PLAIN.search(name) and cc in ("GE", "AM", ""):
         f = replace(F, walls=("#c9a877", "#c2a27e", "#cdb48a", "#b98d68"), trim=("#d6c096", "#cdb48a"), roof=("#7d7f80", "#8a7f70", "#6f7577"), roof_skin=fa.SEAM if big else fa.SLATE, accent=("#c79a35",) if p.get("class") == "cathedral" and big else ("#7d7f80", "#8a7f70"), cornice=(.35, .5), eaves=.25)
         return Look("church", tower=None, dome="cone", pitch=.72, tall=1.0, glass=.16, high=.42, arcade=True, plinth=True, cross="latin", sheet=True, lantern=False, cote=False), f
-    if orth and where not in ("greece", "balkans") or cc in ("RU", "BY", "UA", "KZ", "KG") and not PLAIN.search(name):
+    if orth and where not in ("greece", "balkans") or cc in ("RU", "BY", "UA", "KZ", "KG") and not PLAIN.search(name) and not latin:
         f = replace(F, walls=("#efece4", "#e9d9a8", "#cfdbe0", "#e8cfc0", "#d8b48a"), skin=fa.STUCCO, trim=("#f3f0e8",), roof=("#5f7a6a", "#6f7577", "#7d4634"), roof_skin=fa.SEAM, accent=("#c79a35", "#2f5f8a", "#3f7a5a", "#c79a35"), cornice=(.4, .6), eaves=.2)
         return Look("church", dome="onion", tower="front" if area > 180 else None, cap="broach" if u < .45 else "onion", slim=2.4, stem=.8, pitch=.55, tall=1.05, strips=True, cross="orthodox", sheet=True, cote=False, glass=.24, hood=True), f
     if where == "alps" or where == "germany" and lat < 49.4 or cc in ("AT", "SI", "CH", "LI"):
@@ -949,7 +950,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
         return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 4.4, stem=1.6 if baroque else 1.0, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):
         brick = where == "low" and not (cc in ("BE", "LU") and area > 500 and (lon or 4) > 3.5) or where != "low" and lat > 52.5 and u < .7  # (Brabant and the Meuse built their great churches of pale sandstone: Brussels, Antwerp, Ghent; Flanders by the sea and Holland of brick)
-        cath = where == "east_europe" and u < .55
+        cath = where == "east_europe" and (u < .55 or latin)
         f = replace(F, walls=("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if u < .5 else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if u < .5 else fa.SLATE, accent=("#6f9a86", "#5f8a76", "#4b4e54"))
         return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58), f
     if where == "france":
