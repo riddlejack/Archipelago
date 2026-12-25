@@ -176,14 +176,14 @@ export class Falls {
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, the fullest columns are whitest, and what lies between or behind the lumps is dim
       const own = clamp(ropes.mul(deep.mul(0.35).add(0.26)).add(lump.mul(oneMinus(deep.mul(0.5)).mul(1.1))).add(0.7).add(a.z.sub(0.5).mul(mix(float(1.2), float(0.6), coarse)).add(b.z.sub(0.5).mul(mix(float(0.8), float(1.7), coarse))).mul(oneMinus(veil)).mul(0.5)).add(full * 0.24), 0.2 + full * 0.3, 1.12).mul(fore.select(float(1), a.x.add(b.x).mul(0.5).mul(0.75).add(0.22))).toVar(); // (what is seen between the plumes of the front sheet is dimmer, and has its own)
-      own.assign(max(own, deep.mul(0.6)));
+      own.assign(max(own, deep.mul(0.7)));
       own.addAssign(d.z.sub(0.5).mul(close).mul(float(0.5)));
       own.assign(mix(own, smoothstep(0.0, 1.2, cover.add(strand.mul(0.9)).add(lump0.mul(0.5))).mul(0.8).add(0.18), rim.mul(smoothstep(1.6, 0.7, t))));
       // It is clear where it bends over, and takes its first few metres to turn white.
       own.mulAssign(mix(mix(float(0.45), float(0.8), rim), float(1), smoothstep(0, float(0.85), t.sub(rim.mul(oneMinus(deep)).mul(0.35)).add(strand.mul(0.6)))));
       const hollow = mix(float(0.55), own, body.div(body.add(mist).max(0.01))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.4).add(0.6), 0).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).mul(own.min(1).pow(1.6).mul(0.7).add(0.3));
-      const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL).mul(vec3(1.0, 1, 0.99))).mul(hollow).mul(WHITE).mul(mix(vec3(1), mix(vec3(0.72, 1, 0.93), vec3(1), smoothstep(0.55, 0.95, own)), deep.mul(smoothstep(0.62, 0.2, down)))).toVar(); // (between the ropes of a great river its green shows until far down)
+      const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL).mul(vec3(1.0, 1, 0.99))).mul(hollow).mul(WHITE).mul(mix(vec3(1), mix(vec3(0.66, 1, 0.92), vec3(1), smoothstep(0.6, 1.05, own)), deep.mul(smoothstep(0.7, 0.2, down).mul(0.6).add(0.4)))).toVar(); // (between the ropes of a great river its green shows until far down)
       // whole water at the brink is dark and green, and shows the sky
       const thin = sky.clear(vec3(0.01, 1, 0)).mul(vec3(0.10, 0.17, 0.17)), green = sky.key.mul(sunny).mul(max(nl.mul(0.5).add(0.5), 0)).div(Math.PI).add(this.round(n.y).mul(ALL)).mul(vec3(0.052, 0.185, 0.142)); // (and light that has been through metres of it comes out green)
       const glass = mix(thin, green.mul(lump.mul(0.7).add(ropes.mul(0.3)).add(1)).add(thin.mul(0.35)), deep);

@@ -731,6 +731,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
     # no rock and no soil is bluer than it is green or red: what a satellite saw so lay in shade, and boulders on Milford Sound's shore came out violet
     wild = np.isin(k, (SOIL, SAND, ROCK, GRAVEL, SCRUB, GRASS, FOREST, FIELD))
     base[..., 2] = np.where(wild, np.minimum(base[..., 2], np.minimum(.98 * base[..., 1], 1.03 * base[..., 0])), base[..., 2])
+    # and no leaf sends back less than half as much red as green: seen so it lay in a cliff's shade, and the bank of Vernal Fall's pool came out emerald
+    leaf = np.isin(k, (SCRUB, GRASS, FOREST, FIELD))
+    base[..., 0] = np.where(leaf, np.maximum(base[..., 0], .52 * base[..., 1]), base[..., 0])
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 

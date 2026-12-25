@@ -488,6 +488,18 @@ def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.n
     return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
 
 
+UNTERRACED = {"US", "CA", "AU", "NZ", "IS", "GL", "AQ", "FK"}  # where hardly anybody ever cut a hillside into steps to farm it
+
+
+def _tilled(w, g, reach: float = 250.0) -> np.ndarray | None:
+    """Where steps in a hillside can be terraces, or None if anywhere. In a country without the custom they are only where the map has crops: the ledges round Vernal Fall's pool, in the middle of Yosemite,
+    stood as four kilometres of dry stone with a coping and a strip of lawn behind it."""
+    if ((getattr(w, "place", None) or {}).get("cc") or "").upper() not in UNTERRACED:
+        return None
+    crops = [(f.geom.buffer(reach), 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.props.get("class") in ("farmland", "vineyard", "orchard") and f.geom.area > 0]
+    return surface.rasterize(crops, g) > 0 if crops else np.zeros((g.n, g.n), bool)
+
+
 def _waterside(w, r: int, g, m: np.ndarray) -> np.ndarray:
     """Where a town comes down to the sea, a broad steep face (of `m`) within sixty metres of it is the shore's own rock, with houses on top. A narrow one is a wall there too."""
     sea = w.data.get("sea", {}).get(0)
@@ -557,6 +569,8 @@ def find(w) -> None:
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
                 dry = ndimage.distance_transform_edt(~sea) * g.cell > 30
                 walls, land = walls & dry, land & dry
+            if (tilled := _tilled(w, g)) is not None:
+                walls, land = walls & tilled, land & tilled
             if walls.sum() * g.cell**2 > 300:
                 w.data["terraces"] = walls, land
                 no |= land
