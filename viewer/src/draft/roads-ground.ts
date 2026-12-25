@@ -14,30 +14,33 @@ export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.mi
 /** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
  *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
  *  breadth.) `beside` how far from a street half as broad as `broadest` each cell lies. */
-export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer> }
+export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer>; /** the same of the streets less broad than that */ second: Float32Array<ArrayBuffer>; next: Float32Array<ArrayBuffer> }
 function sway(ways: Way[], land: Land): Sway {
   const { n, cell, half } = land, broadest = new Float32Array(n * n), beside = new Float32Array(n * n).fill(MOUTH);
-  for (const q of ways) if (CARRIAGE.has(q.cls) && q.half > (q.cls === 'service' ? 2 : 1.7)) {
+  // (and of the streets less broad than the broadest there, which an alley minds as well: where the broadest one's reach ended, the ground made a step)
+  const second = new Float32Array(n * n), next = new Float32Array(n * n).fill(MOUTH);
+  for (const q of ways.filter((v) => CARRIAGE.has(v.cls) && v.half > (v.cls === 'service' ? 2 : 1.7)).sort((a, b) => b.half - a.half)) {
     const m = Math.max(2, Math.ceil(q.line.length / 6) + 1), far = q.half + MOUTH;
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = q.line.at((q.line.length * i) / (m - 1)), [bx, bz] = q.line.at((q.line.length * (i + 1)) / (m - 1)), dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, bz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, bz) + far + half) / cell - 0.5));
       for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
         const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d2 = (x - dx * g) ** 2 + (z - dz * g) ** 2, o = j * n + c;
-        if (d2 >= far * far || q.half < broadest[o] - 0.4) continue;
+        if (d2 >= far * far) continue;
         const d = Math.max(0, Math.sqrt(d2) - q.half);
-        if (q.half > broadest[o] + 0.4 || d < beside[o]) { broadest[o] = Math.max(broadest[o], q.half); beside[o] = d; }
+        if (q.half > broadest[o] - 0.4) { if (!broadest[o]) broadest[o] = q.half; if (d < beside[o]) beside[o] = d; } else { if (!second[o]) second[o] = q.half; if (d < next[o]) next[o] = d; }
       }
     }
   }
-  return { broadest, beside };
+  return { broadest, beside, second, next };
 }
 /** ... and how much say something of such `might` has in a cell, from 0 to 1. */
-export const yields = ({ broadest, beside }: Sway) => (o: number, h: number): number => (h < broadest[o] - 0.8 ? Math.max(0, (beside[o] - WALKED) / (MOUTH - WALKED)) ** 2 : 1);
+export const yields = ({ broadest, beside, second, next }: Sway) => (o: number, h: number): number => (h < broadest[o] - 0.8 ? some(beside[o]) * (h < second[o] - 0.8 ? some(next[o]) : 1) : 1);
+const some = (d: number): number => { const t = d > WALKED ? (d - WALKED) / (MOUTH - WALKED) : 0; return t * t * (3 - 2 * t); };
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
 function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>): Uint8Array<ArrayBuffer> {
-  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
+  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
   /** How far a town's pavement goes on level beyond the usual three metres: to the walls, where they stand no more than ten back on ground about as high. */
@@ -78,13 +81,15 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
           const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, own = say(o, strong);
           if (own < 0.001) continue;
           const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own;
-          sum[o] += (u0 * (1 - g) + u1 * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
+          // (what gives way to a broader street is reckoned by itself, and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
+          if (own > 0.999) { sum[o] += (u0 * (1 - g) + u1 * g) * w; all[o] += w; } else { less[o] += (u0 * (1 - g) + u1 * g) * w; few[o] += w; if (own > told[o]) told[o] = own; }
+          if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
         }
       }
     }
   }
-  for (let o = 0; o < n * n; o++) if (all[o] > 0) {
-    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+  for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
+    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
     h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
   }
   if (!houses.length) return new Uint8Array(0);

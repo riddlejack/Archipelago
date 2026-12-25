@@ -3,7 +3,8 @@ each other (structure from motion), and with them where the matched points lie i
 points then has only one place and direction it can have been taken from.
 
   space.npz   xyz: the points, metres east and north of `origin` and up; of: which of them each point of each photo is (-1: none)
-              at, model: where each photo was taken (nan: not worked out) and which group of photos it belongs to; origin"""
+              at, model: where each photo was taken (nan: not worked out) and which group of photos it belongs to; origin
+              look: which way it looked (bearing, pitch) and its focal length by its long side"""
 
 from __future__ import annotations
 
@@ -55,6 +56,7 @@ class Space:
     def __init__(self, path):
         z = np.load(path)
         self.xyz, self.of, self.at, self.model, self.origin = z["xyz"].astype(float), z["of"], z["at"], z["model"], z["origin"]
+        self.look = z["look"] if "look" in z else None
         self.group = z["group"]  # of each point
         self.tie = z["tie"]  # metres: how well each group is tied to the map
 
