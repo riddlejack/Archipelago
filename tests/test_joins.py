@@ -98,3 +98,24 @@ def test_a_short_piece_of_road_in_a_wide_outline_is_not_left_out():
     ways = [road([(-60, 0), (60, 0)], road_flags=BRIDGE), road([(20, 0), (20, 40)], road_flags=BRIDGE), road([(20, 40), (27, 40)], road_flags=BRIDGE), road([(27, 40), (27, 0)], road_flags=BRIDGE)]
     w = valley(ways, [plaza])
     assert shapely.union_all([b.outline for b in laid(w)]).buffer(.6).covers(shapely.LineString([(21, 40), (26, 40)]))
+
+
+def test_a_wall_that_the_street_now_runs_over_is_none():
+    """In Chicago's State Street the brink that the survey had seen there was dug out again between the lanes."""
+    from photocopy import embank
+    w = street()
+    b, = laid(w)
+    x, z = w.grids[0].centres()
+    end = float(b.c[-1, 0])
+    w.ground[0][(x > end + 1) & (x < end + 9)] -= 6
+    p = np.column_stack([np.full(81, end + 9), np.linspace(-20, 20, 81)])
+    top, foot = np.zeros(81), np.full(81, -6.0)
+    w.data["embanked"] = [(p, top, foot, False, False)]
+    w.data["ledges"] = dict(lines=[p], p=p, up=np.tile([1.0, 0.0], (81, 1)), top=top, foot=foot, good=np.ones(81, bool))
+    joins.lay(w)
+    left = np.concatenate([q[0] for q in w.data["embanked"]])
+    assert len(w.data["embanked"]) == 2 and np.abs(left[:, 1]).min() > 3  # beside the street it stands as it did
+    assert np.abs(left[:, 1]).max() == 20
+    embank.again(w)
+    assert abs(float(w.height(end + 9, 0.0)[0])) < .5
+    assert float(w.height(end + 8, 18.0)[0]) < -4
