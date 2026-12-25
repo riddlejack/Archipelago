@@ -125,10 +125,9 @@ def test_the_arcades_of_a_great_square():
     assert len(rows) == 3 and all(q["tall"] == 13 for q in rows) and len(w.data["near"]["building"]) == 2  # flats of four floors and a house stay what they are
     M = K.Kit()
     R.build(M, rows[0], 0.0)
-    P, F, N = np.asarray(M.P), np.asarray(M.T), np.asarray(M.N)
-    panes = [t for t in F if abs(N[t[0]][1]) < .1 and -52 < P[t][:, 0].mean() < -49 and 1 < P[t][:, 1].mean() < 12]
-    back = [t for t in F if P[t][:, 0].max() < -57]
-    assert len(panes) > 1000 and len(back) < .1 * len(panes)  # its niches look at the square, not at the lane behind
+    x = np.asarray(M.P)[np.asarray(M.T)][:, :, 0]
+    square, lane = (x.min(1) > -52).sum(), (x.max(1) < -57).sum()
+    assert square > 20_000 and lane < square / 8  # the deep arches with their doors and rails look at the square; to the lane behind goes a plain wall
 
 
 def test_one_row_makes_no_square():
