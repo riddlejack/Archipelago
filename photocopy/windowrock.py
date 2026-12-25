@@ -33,6 +33,7 @@ PAST = 5.0  # how far past its opening a leg goes on, before the map of heights 
 def named(w) -> list[tuple[str, float, float]]:
     """Where the map says that one stands."""
     out = []
+    houses = [q.geom for q in w.data["near"].get("building", [])]
     for kind in ("land", "place", "water"):
         for f in w.data["near"].get(kind, []):
             n = f.name or ""
@@ -41,6 +42,9 @@ def named(w) -> list[tuple[str, float, float]]:
             if kind == "place" and f.props.get("basic_category") not in ("historic_site", "landmark", "monument", "natural_feature", "tourist_attraction", "national_park", "park", "scenic_viewpoint", None):
                 continue
             p = f.geom.centroid
+            by = [q for q in houses if q.distance(p) < 100]
+            if any(q.distance(p) < 3 for q in by) or kind == "place" and len(by) > 5:  # a firm, or a shop: Arch Global Advisors turned an office block on Fifth Avenue into rock
+                continue
             if f.geom.geom_type != "Point" and f.geom.area > 9000:
                 continue
             if not any(np.hypot(p.x - x, p.y - z) < 12 for _, x, z in out):

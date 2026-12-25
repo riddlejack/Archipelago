@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from photocopy import windowrock
@@ -70,3 +73,14 @@ def test_nothing_hangs_in_the_air():
     out = windowrock._rests(f, np.arange(20) * .5, np.zeros((20, 6)), .5)
     assert (out[9:11, 6:9, 2:4] > 0).all()
     assert ((out < 0) == (f < 0))[:, 10:].all() and (out[2:5, 0, 1:5] < 0).all()
+
+
+def test_a_firm_called_arch_turns_no_office_into_rock():
+    """Arch Global Advisors, on Fifth Avenue."""
+    f = lambda name, geom, **p: SimpleNamespace(name=name, geom=geom, props=p)
+    town = [f(None, shapely.box(i * 22, 6, i * 22 + 20, 30)) for i in range(-4, 5)]
+    near = {"place": [f("Arch Global Advisors", shapely.Point(5, 0))], "land": [f("Sea Arch", shapely.Point(5, 1))]}
+    names = lambda houses: [n for n, *_ in windowrock.named(SimpleNamespace(data={"near": {**near, "building": houses}}))]
+    assert names([]) == ["Sea Arch"]
+    assert names(town) == ["Sea Arch"], "nobody asked for a rock where a firm has its rooms"
+    assert names([f(None, shapely.box(0, -5, 20, 5))]) == [], "nor under a roof"
