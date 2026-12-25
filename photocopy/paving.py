@@ -332,7 +332,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
     if (past := _past_walls(w, plan, asphalt)) is not None:
         asphalt = shapely.union_all([q for q in shapely.get_parts(asphalt.difference(past)) if q.geom_type == "Polygon" and q.area > 12])
-    asphalt = plan.asphalt = _eased(asphalt.simplify(.012))
+    asphalt = plan.asphalt = w.data["tar"] = _eased(asphalt.simplify(.012))
     if not plan.kerbed:
         return empty
     h = habit(w)
