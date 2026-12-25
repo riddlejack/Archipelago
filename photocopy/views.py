@@ -1563,12 +1563,15 @@ def told(w) -> tuple[list[dict], list[dict]]:
             here.append(one)
         elif r < 380:
             by.append(one)
-    if not here and w.look is None and not (w.data.get("overlook") or {}):
+    if not here and w.look is None:
         for v in marvels.views(w):
-            if w.grids[0].contains(v["x"], v["z"], 10) and _open(w, v["x"], v["z"], by=1):
-                x, z, y = _stand(w, v["x"], v["z"])
-                foot = v["at"] if v["at"] is not None else float(w.height(x, z)[0])
-                here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(v["yaw"], 1), pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, v["away"])), 1), score=8.5, told=True, lens=v["lens"]))
+            for x, z in v["spots"]:
+                if w.grids[0].contains(x, z, 10) and _open(w, np.array([x]), np.array([z]), by=1).all():
+                    x, z, y = _stand(w, x, z)
+                    foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
+                    here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
+                                     pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
+                    break
     return here, by
 
 

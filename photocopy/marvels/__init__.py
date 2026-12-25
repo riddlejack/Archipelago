@@ -37,6 +37,11 @@ SEEN = {
 }
 
 
+def by(lat: float, lon: float, reach: float = 170.0) -> bool:
+    """Does the spot lie at one of them?"""
+    return any(math.hypot((lat - q[0]) * 111200, (lon - q[1]) * 111320 * math.cos(math.radians(lat))) < reach for m in AT for q in (m["at"], m["front"]))
+
+
 def views(w, reach: float = 170.0) -> list[dict]:
     """Where to stand before those that the spot lies at, the best known first."""
     out = []
@@ -48,8 +53,10 @@ def views(w, reach: float = 170.0) -> list[dict]:
         r = shapely.Polygon([S.w(*q) for q in S.style["outline"]]).distance(shapely.Point(0, 0))
         if r < reach:
             u, v, tu, tv, up, lens = SEEN[m["name"]]
-            (x, z), (a, b) = S.w(u, v), S.w(tu, tv)
-            out.append(((r > 0, r > 60, list(SEEN).index(m["name"])), dict(name=m["name"], x=x, z=z, yaw=math.degrees(math.atan2(a - x, z - b)) % 360, away=math.hypot(a - x, b - z), up=float(up), lens=float(lens), at=ground_of(w, m))))
+            a, b = S.w(tu, tv)
+            # there, or a few steps off if a bench, a tree or a wall is in the way
+            spots = [S.w(u + d * math.cos(t), v + d * math.sin(t)) for d in (0, 4, 8, 13, 19) for t in np.linspace(0, 2 * math.pi, 1 if not d else 10, endpoint=False)]
+            out.append(((r > 0, r > 110, list(SEEN).index(m["name"])), dict(name=m["name"], spots=spots, to=(a, b), up=float(up), lens=float(lens), at=ground_of(w, m))))
     return [v for _, v in sorted(out, key=lambda q: q[0])]  # (the one typed in, then what a square is known for)
 
 
