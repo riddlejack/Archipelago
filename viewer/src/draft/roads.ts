@@ -12,7 +12,7 @@ import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding }
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
-import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
+import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, trodden, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
 import { fronts, type Fronts } from './fronts';
@@ -61,8 +61,10 @@ const bedded = (plot: Plot): number[] | null => {
   const slab = flagged(plot);
   if (slab) return slab;
   const { cc, rock } = plot.kit, kind = String((rock as { kind?: string } | null)?.kind ?? '');
-  return /^(HR|ME|MT)$/.test(cc) ? [0.43, 0.405, 0.36] : cc === 'FR' || (/^(IT|ES|GR|CY|PT|IL|PS)$/.test(cc) && /limestone|karst|chalk/.test(kind)) ? [0.36, 0.322, 0.262] : null;
+  return /^(HR|ME|MT)$/.test(cc) ? [0.43, 0.405, 0.36] : cc === 'FR' && plot.frame.lon < -1 && plot.frame.lat > 46.8 ? [0.235, 0.222, 0.2] /* (Brittany and the Cotentin have no limestone: granite) */ : cc === 'FR' || (/^(IT|ES|GR|CY|PT|IL|PS)$/.test(cc) && /limestone|karst|chalk/.test(kind)) ? [0.36, 0.322, 0.262] : null;
 };
+/** Setts are of hard stone, granite or sandstone, whatever the town stands on: gray with some brown in it. */
+const HEWN_HARD = [0.178, 0.164, 0.148];
 /** How this town does it, out of how its country does: a council lays most of its streets without cars in one stone, and does not change it at every corner.
  *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. Rome's lanes are all of its own black setts. */
 const townly = (h: Habit, plot: Plot): Habit => {
@@ -72,8 +74,8 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const walked_ = (t: number[]): number[] => { const m = (t[0] + t[1] + t[2]) / 3; return m > 0.2 && m < 0.34 ? t.map((v) => v * 0.7) : t; };
   h = { ...h, tint: h.tint.map(walked_), sett: h.sett && walked_(h.sett) } as Habit;
   if (!laid.length) return { ...h, foot, rough };
-  const [ex, ez] = plot.frame.corner, flag = flagged(plot), rhine = plot.old && plot.kit.id === 'fr-alsace' /* (setts of the Vosges' granite: OpenStreetMap tells hundreds of streets of them round Strasbourg and Riquewihr) */, main = flag ? STONE : rhine ? SETTS : h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
-  return { ...h, ...(flag ? { hewn: STONE } : {}), ...(rhine ? { sett: [0.17, 0.158, 0.148] } : {}), rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
+  const [ex, ez] = plot.frame.corner, flag = flagged(plot), known = plot.old && !flag && !CAST.test(plot.kit.cc) && h.setts === SETTS && laid.some((q) => q[0] === SETTS) ? trodden(plot) : 0, small = known === SETTS, main = flag ? STONE : h.setts === COBBLES ? COBBLES : known && laid.some((q) => q[0] === known) ? known : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  return { ...h, ...(flag ? { hewn: STONE } : {}), ...(known ? { told: true } : {}), ...(small && !h.sett && bedded(plot) ? { sett: HEWN_HARD } : {}), rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
 export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** told once the near square is leveled for the streets */ leveled: () => void; /** when `plot.seen` is there */ seen: Promise<unknown>; /** the map's streets as roads, if somebody has seen to that (lines.ts) */ mapped: Road[] | null }): Promise<Roads> {
