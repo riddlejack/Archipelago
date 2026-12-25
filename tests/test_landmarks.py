@@ -62,6 +62,17 @@ def test_the_tower_over_an_old_towns_gate_has_a_steep_roof():
     assert len(top) and np.abs(top[:, [0, 2]]).max() < 1 and P[:, 1].max() < 28.5
 
 
+def test_an_american_town_church_is_of_brick_or_stone_and_a_village_church_of_white_boards():
+    from photocopy import facades as fa
+    boards = lambda area, **p: np.mean([landmarks.look("church", {"name": "First Baptist Church", **p}, "us_east", area, seed, "US", 32.1)[1].skin == fa.CLAPBOARD for seed in range(200)])
+    assert boards(800) == 0, "nobody boards a church as large as Savannah's Wesley Monumental"
+    assert boards(300, town=True) < .2 and boards(300) > .5
+    for seed in range(60):
+        f = landmarks.look("church", {"name": ""}, "us_east", 900, seed, "US", 32.1)[1]
+        r, _, b = (int(f.walls[0][k:k + 2], 16) for k in (1, 3, 5))
+        assert (r > 1.6 * b) == (f.skin == fa.BRICK), "red brick, gray and buff stone"
+
+
 def test_a_town_walls_far_towers_have_their_roofs_too():
     from types import SimpleNamespace
     w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))

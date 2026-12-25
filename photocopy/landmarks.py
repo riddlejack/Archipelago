@@ -687,17 +687,30 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if what in ("city wall", "castle tower", "ward wall", "ward turret") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
             f = replace(f, skin=fa.ASHLAR if p.get("battlements") == "brackets" else fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
             if what.startswith("ward"):  # the wall of a castle on its crag is of the crag's stone, and as weathered: as pale as a new house it looked cut out of cardboard
-                f = replace(f, walls=tuple(_dulled(c) for c in f.walls), trim=tuple(_dulled(c, .72) for c in f.trim), stain=1.0)
+                f = replace(f, walls=tuple(_dulled(c) for c in f.walls), trim=tuple(_dulled(c, .8) for c in f.trim), stain=1.0)
         return replace(l, what=what), f
     sail = where in ("greece", "iberia", "balkans")
     return Look(what, tower="round", arch=2, cross="latin" if what == "obelisk" and where == "italy" else "none", portico=sail), f
 
 
-def _dulled(colour: str, by: float = .66) -> str:
+def _dulled(colour: str, by: float = .76) -> str:
     """A stone's colour after centuries out in the rain: darker, and grayer."""
     c = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], float)
     c = (.75 * c + .25 * c.mean()) * by
     return "#" + "".join(f"{round(v):02x}" for v in c)
+
+
+GLAZED = {"AT": (15.6, 17.2, 47.4, 48.8, .25), "HU": (16.0, 23.0, 45.7, 48.6, .4), "CH": (7.3, 7.9, 47.3, 47.7, .4), "IT": (10.5, 12.5, 46.2, 47.1, .4)}  # country: west, east, south, north, figure
+BURGUNDY = (3.6, 5.6, 46.5, 47.8, .4)
+
+
+def glazed(look_: Look, f: fa.Family, p: dict, area: float, cc: str, lat: float, lon: float) -> fa.Family:
+    """Where great Gothic churches wear coloured glazed tiles laid in figures: zigzags in Vienna, lozenges in Burgundy, Basel, Bolzano and
+    Budapest. The figure goes with the roof's skin, as a fraction (facade.ts)."""
+    box = BURGUNDY if cc == "FR" else GLAZED.get(cc)
+    if box is None or look_.what != "church" or look_.arch != 3 or area < 900 or not (box[0] < lon < box[1] and box[2] < lat < box[3]):
+        return f
+    return replace(f, roof=("#4b4e54",), roof_skin=fa.SLATE + box[4])
 
 
 def _church(name, p, where, area, r, pick, F, cc, lat):
@@ -722,6 +735,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         return Look("church", dome="onion", tower="front" if area > 180 else None, cap="broach" if u < .45 else "onion", slim=2.4, stem=.8, pitch=.55, tall=1.05, strips=True, cross="orthodox", sheet=True, cote=False, glass=.24, hood=True), f
     if where == "alps" or where == "germany" and lat < 49.4 or cc in ("AT", "SI", "CH", "LI"):
         baroque, rubble = u < .42 and cc != "CH", where == "alps" and u > .55 or u > .8  # high up they are often bare grey fieldstone
+        if big and p.get("facade_material") in ("stone", "sandstone", "limestone") and "Salzburg" not in name:  # Vienna's St Stephen, Bern's minster: the masons' own, not the plasterers'
+            f = replace(F, walls=("#b3a480", "#a89c80", "#b8ab8c"), skin=fa.ASHLAR, trim=("#b9ab88", "#c0b392"), roof=("#5a564c", "#54504c"), roof_skin=fa.SLATE, accent=("#8f8468",), cornice=(.25, .35), eaves=.2)
+            return Look("church", cap="needle", slim=4.4, tower="front", pitch=1.35, arch=3, buttress=True, bells=2, tall=1.1, high=.58, glass=.26, aisles=True), f
         f = replace(F, walls=("#b3aea3", "#a8a49a", "#bdb7aa", "#a39d91") if rubble else ("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8"), skin=fa.RUBBLE if rubble else fa.STUCCO, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
         return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 4.4, stem=1.6 if baroque else 1.0, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):
@@ -772,9 +788,11 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)
         return Look("church", tower="beside" if area > 260 else "", cap="dome", slim=1.0, stem=.6, dome="low" if area < 120 else "dome", pitch=.42, sheet=True, glass=.18, high=.34, cross="latin", open=True, lantern=False, old=True, shaped=False, bells=1), f
     if where in ("us_east", "us_west", "mountain", "sf", "nyc"):
-        stone = big or where in ("nyc", "sf") and u < .55
+        # white boards are for a small church among fields and gardens; a large one, or one between a town's blocks, is of brick or stone (Savannah's Wesley Monumental)
+        stone = big or area > 520 or p.get("town") and u < .8 or where in ("nyc", "sf") and u < .55
         if stone:
-            f = replace(F, walls=("#a89a80", "#9c8f78", "#b9ab90", "#8a4a38", "#a0705a", "#94664c"), skin=pick(fa.ASHLAR, fa.BRICK), trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
+            brick = u * 7.31 % 1 < (.45 if big else .7)
+            f = replace(F, walls=("#8a4a38", "#a0705a", "#94664c") if brick else ("#a89a80", "#9c8f78", "#b9ab90"), skin=fa.BRICK if brick else fa.ASHLAR, trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
             return Look("church", cap="flat" if u < .22 else "spire" if u < .5 else "broach", crown=True, slim=3.0, stem=1.1, tower="twin" if big and u > .62 else "beside" if u < .5 else "front", pitch=1.25, arch=3, buttress=True, pins=big, rose=True, aisles=big, tall=.95, bells=2, hood=True, old=False), f
         if where == "mountain" and area < 260:
             f = replace(F, walls=("#6b4a30", "#7a5637", "#f1efe8"), skin=fa.DECK, trim=("#efeade", "#5f4530"), roof=("#5a4a3c", "#46423e", "#54604e"), roof_skin=fa.SEAM, cornice=(.1, .2), eaves=.4)
