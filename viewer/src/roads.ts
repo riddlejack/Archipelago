@@ -488,8 +488,9 @@ export class Roads {
   }
 
   /** Lanes, turns, signals. After the crossings. */
-  lay(): void {
+  *lay(): Generator<void, void> {
     this.cuts();
+    yield;
     const cut = (r: Road, end: 0 | 1): number => this.nodes[end ? r.b : r.a].arms.find((a) => a.road === r && a.end === end)!.cut;
     const keep = this.left ? -1 : 1;
     for (const r of this.roads) {
@@ -538,19 +539,19 @@ export class Roads {
           if (n.arms.length > 2 && long > 13 && r.lanes[d].length) r.pockets[d] = put(d, 0, (a + b) / 2, [(b - a) / 2, (b - a) / 2], 'cars', { from: d ? s0 : s1 - long, to: d ? s0 + long : s1, pocket: true });
         }
       }
+      yield;
     }
-    this.byTurns();
-    this.passed();
-    this.apart();
-    this.given();
+    for (const step of [this.byTurns, this.passed, this.apart, this.given]) { step.call(this); yield; }
     for (const x of this.crosses) if (!x.arm && !x.inner) for (const d of [0, 1] as const) for (const l of [...x.road.lanes[d], x.road.cycles[d], x.road.pockets[d]]) {
       if (!l) continue;
       const p = along(x.road.line, x.s, at0), s = nearestOn(l, p.x, p.z).s;
       if (s > 0.2 && s < l.len - 0.2) l.crosses.push({ s, cross: x });
     }
     for (const l of this.lanes) l.crosses.sort((a, b) => a.s - b.s);
-    for (const n of this.nodes) this.connect(n, keep);
+    yield;
+    for (const n of this.nodes) { this.connect(n, keep); yield; }
     this.drive((l) => l.use === 'cars', false, (l) => { l.driven = true; });
+    yield;
     this.drive((l) => l.use !== 'cycle' && l.shared < 2 && l.road.w >= (l.road.open && l.road.rank > 2 ? 6.5 : 9) && l.room[0] + l.room[1] >= 2.95, false, (l) => { l.big = true; });
     this.drive((l) => l.big && l.road.rank >= 3 && !l.road.barred.includes('bus'), false, (l) => { l.bus = true; });
     this.drive((l) => l.road.rank < 6 && l.use !== 'bus' && !l.pocket, true, (l) => { l.ridden = true; });

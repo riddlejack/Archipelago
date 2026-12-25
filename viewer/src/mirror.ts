@@ -213,6 +213,16 @@ export class Mirror {
           raw.assign(texture(this.target.depthTexture!, at).r);
         });
       });
+      // A wave's steep side looks up higher than the picture goes. Where a wall stands at its upper edge that wall goes on: before a cliff the pool shone
+      // with a sky nobody could see from it, and the white of a fall was lost in that.
+      If(sure.lessThan(0.5), () => {
+        const q = this.way.mul(vec4(p.add(d.mul(400)), 1)).toVar(), s = q.xy.div(q.w).toVar();
+        If(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.greaterThan(0.998)).and(s.y.lessThan(2.5)), () => {
+          at.assign(vec2(s.x.mul(0.5).add(0.5), 0.004));
+          raw.assign(texture(this.target.depthTexture!, at).r);
+          If(none(raw).not().and(along().greaterThan(0)), () => { far.assign(along()); sure.assign(1); });
+        });
+      });
       const size = far.div(far.add(length(p.sub(cameraPosition)))).div(this.half.mul(2)).toVar();
       If(sure.greaterThan(0.5).and(none(raw).not()), () => { out.assign(vec4(texture(this.target.texture, at).grad(vec2(wide.x.mul(size).mul(this.slim), 0), vec2(0, wide.y.mul(size))).rgb.min(vec3(60)), 1)); });
       // in the picture, but nothing there: that is the sky, and no reason to look elsewhere

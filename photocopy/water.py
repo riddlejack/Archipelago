@@ -294,6 +294,7 @@ def _bodies(w):
     houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
     basins, pools_ = fountains.basins(w), w.data.get("pools") or []
     told = shapely.union_all(pools_)
+    brinks = np.array([(b["line"] - 12 * falls._right(b["line"]))[len(b["line"]) // 2] for b in w.data.get("great") or []]).reshape(-1, 2)  # a spot in the river above each
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -319,6 +320,8 @@ def _bodies(w):
                 continue  # and so does a pool told in parts
             if pools_ and f.geom.area < 20000 and f.geom.intersection(told).area > .4 * f.geom.area:
                 continue  # somebody has said where its edges run
+            if s in (None, "water") and shapely.contains_xy(f.geom, brinks).any():
+                s = "river"  # nobody has said that it runs, but it goes over a great fall (Iguazu)
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > (4 if hot else 12):
@@ -403,12 +406,27 @@ def _tidal(w, out: list, ocean):
     if joined:
         out[:] = [q for q in out if not any(q is j for j in joined)]
         # the line between two outlines is drawn twice and seldom the same
-        ocean = shapely.union_all([ocean] + [q["poly"].buffer(1.5, join_style="mitre") for q in joined])
+        ocean = _seamed([ocean] + [q["poly"] for q in joined])
         rivers = [q["poly"] for q in joined if q["kind"] in RUNS]
         here = shapely.box(-2000, -2000, 2000, 2000)
         w.data["tidal_share"] = sum(p.intersection(here).area for p in rivers) / max(ocean.intersection(here).area, 1)
         w.data["tidal"] = [q["name"] for q in sorted(joined, key=lambda q: -q["poly"].area) if q["name"]]
     return ocean
+
+
+def _seamed(shapes: list, wide: float = 3.0):
+    """One outline of several, without the slit between two that were drawn along each other. (Every other shore stays where it is: made broader all round, the water took its quays and ate up narrow piers.)"""
+    whole, r = shapely.union_all(shapes), wide / 2 + .1
+    slits = []
+    for i, a in enumerate(shapes[1:], 1):
+        about = a.buffer(2 * wide)
+        by = [q for q in (shapely.make_valid(b).intersection(about) for j, b in enumerate(shapes) if j != i and b.dwithin(a, wide)) if not q.is_empty and q.intersection(a).area < .5 * a.area]
+        if by:
+            here = whole.intersection(about)
+            slit = here.buffer(r, join_style="mitre").buffer(-r, join_style="mitre").difference(here)
+            slits.append(slit.intersection(a.buffer(r + .1)).intersection(shapely.union_all(by).buffer(r + .1)))
+    more = [q.buffer(.05, join_style="mitre") for s in slits for q in getattr(s, "geoms", [s]) if q.geom_type == "Polygon" and q.area > .01]
+    return shapely.union_all([whole] + more) if more else whole
 
 
 def _strand(w, g: Grid) -> np.ndarray:
@@ -434,10 +452,19 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
     return ok[lab]
 
 
-def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+def _under(w, g: Grid) -> np.ndarray | None:
+    """What lies under a bridge, and a step to either side of it."""
+    decks = [(b.outline.buffer(max(1.5, g.cell)), 1) for b in w.data.get("bridges") or [] if getattr(b, "outline", None) is not None]
+    return surface.rasterize(decks, g, all_touched=True) > 0 if decks else None
+
+
+def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
-    Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
+    Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank.
+    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road."""
     hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
+    if under is not None:
+        hole = np.where(under, lab > 0, hole)
     # Where the flight ended there are no returns either, and no water: past the border in the middle of Niagara the river is where the map has it.
     parts, k = ndimage.label(hole)
     n_ = np.arange(k + 1)
@@ -458,7 +485,10 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray
     out = np.where(dark[lab], 0, lab)
     out = np.where(reach & dark[who], who, out)
     out = np.where(off, lab, out)
-    return out, np.where((out > 0) & ~off, _spread(G, ndimage.binary_erosion(scan.measured & ~reach, iterations=1)), G)
+    bank = ndimage.binary_erosion(scan.measured & ~reach, iterations=1)
+    if under is not None and (bank & ~under).any():  # (nor does it stand as high as the ramp the road comes by)
+        bank &= ~ndimage.binary_dilation(under, iterations=max(1, int(3 / cell)))
+    return out, np.where((out > 0) & ~off, _spread(G, bank), G)
 
 
 def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
@@ -691,6 +721,19 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
 
 
+def _one_level(w, out: list) -> None:
+    """Every ring has a survey of its own, and one was two metres off the other over Crater Lake: a step ran across it, bare of all that the lake mirrored beyond.
+    The finest that sees a good piece of a lake says how high it stands in all of them."""
+    for q in out:
+        if q["poly"].area < 2e4 or q["kind"] in RUNS or _basin(q):
+            continue
+        for g, H in zip(w.grids[:2], w.ground):
+            m = ndimage.binary_erosion(surface.rasterize([(q["poly"], 1)], g) > 0, iterations=2)
+            if m.sum() * g.cell**2 > 2e4 and fall_ok(h := (H + _curve(g))[m], True):
+                q["level"], q["one"] = float(np.median(h)), True
+                break
+
+
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
@@ -723,6 +766,7 @@ def fill(w) -> None:
                 h = scan.ground[(surface.rasterize([(q["poly"].buffer(-20), 1)], w.grids[1]) > 0) & scan.measured] - w.origin_elevation
                 if len(h) > 400 and np.ptp(np.percentile(h, [20, 80])) < .5:
                     q["level"] = float(np.median(h))
+    _one_level(w, out)
 
     # lakes past the mapped middle: what the satellite calls water and the terrain calls flat
     if cover is not None:
@@ -776,7 +820,7 @@ def fill(w) -> None:
             lab = np.where(lab == 0, surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out) if q["kind"] in RUNS], g, np.int32, all_touched=True), lab)
         if scan is not None and lab.any():
             mapped, open_ = lab, G
-            lab, G = _dark(scan, lab, G, g.cell)
+            lab, G = _dark(scan, lab, G, g.cell, _under(w, g))
             river = [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]
             still, stands = _held(w, r, np.isin(mapped, river))
             if held is not None:  # the middle ring sees far more of it
@@ -827,6 +871,8 @@ def fill(w) -> None:
                     e = q["poly"].boundary.segmentize(25)
                     xy = np.vstack([np.asarray(l.coords)[:, :2] for l in getattr(e, "geoms", [e])])
                     q["level"] = float(np.percentile(w.height(xy[:, 0], xy[:, 1]) + geo.drop((xy**2).sum(1)), 12))
+            elif q.get("one"):
+                pass
             elif q["level"] is not None and r < 2 and _basin(q):  # it was laid level, and on a slope the coarse survey knows nothing of it
                 q["level"] = float(np.median(h))
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
@@ -942,6 +988,11 @@ def fill(w) -> None:
             wet = (wet | (more & ~whose)) & ~less
             both = wet | sea
             line &= both == (out_ > 0)
+        if scan is not None and r < 2:
+            # At the edge of what the laser saw the ground is a guess, and often one that lies under the water beside it: a bank holds. (What it did see lying lower has a dam or a wall before it.)
+            off = ndimage.distance_transform_edt(~both) * g.cell
+            low = _spread(lev, both) - G
+            G = np.where(~both & (off < max(4.5, 1.5 * g.cell)) & (low > -.05) & ((low < 1.5) | ~closed(scan.measured, 1)) & ~air, G + low + .05 + .03 * off, G).astype(np.float32)
         d = np.where(both, ndimage.distance_transform_edt(both | _piers(w, g, both)) * g.cell - g.cell * .5, 0)
         if line is not None:
             d = np.where(line & both, np.minimum(np.maximum(out_ * g.cell, .02), d + g.cell), d)
@@ -1894,6 +1945,9 @@ def _rises(w, ex: float, ez: float) -> float:
     return round(float(min(np.percentile(rise, 75), .55)), 2)
 
 
+SPAN = 1000.0  # metres, the widest a sheet of still water is laid flat: it lies two centimetres off the round Earth there
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -1912,6 +1966,15 @@ def pack(w, out) -> dict | None:
         if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
             return False
         g = w.grids[r]
+        x0, z0, x1, z1 = p.bounds
+        # A river falls as it goes, and is taken at every eighty cells of its survey: with corners along its banks alone one triangle ran from Iguazu's brink
+        # across a whole river, and where its corner hung over the brink that wedge of the river lay under its own bed.
+        span = SPAN if still is not None else 80 * g.cell
+        if max(x1 - x0, z1 - z0) > 1.5 * span:
+            # A lake's sheet has corners along its shore alone, and one that is miles across bends with the Earth: flat from shore to shore it lay a metre and
+            # a half too low in its midst, below what the mirror takes for its level, and ended on a line where the mountains in it stopped.
+            cells = [shapely.box(i * span, j * span, (i + 1) * span, (j + 1) * span) for i in range(math.floor(x0 / span), math.ceil(x1 / span)) for j in range(math.floor(z0 / span), math.ceil(z1 / span))]
+            return any([lay(q, r, still, body) for c in shapely.intersection(p, cells) for q in getattr(c, "geoms", [c])])
         try:
             tris = [t for t in shapely.constrained_delaunay_triangles(p.segmentize(g.cell * 14)).geoms]
         except (shapely.errors.GEOSException, AttributeError):
@@ -1974,6 +2037,8 @@ def pack(w, out) -> dict | None:
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
+            if runs:  # but the river over a fall and the one under it do not reach for each other: a corner half way down would pull the upper one's sheet with it
+                f &= m | (ndimage.maximum_filter(spread[r][sl], 5) - ndimage.minimum_filter(spread[r][sl], 5) < 1.5)
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
@@ -2129,6 +2194,9 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         V = falls.whole(over, V)
-        doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
+        # what one sees in a great river's lip is metres of its own water: green at Niagara, tan where it brings red earth down (Iguazu)
+        lip = max((m for m in meta if m["kind"] == "river"), key=lambda m: m["area"], default=None)
+        silt = round(float(np.clip((lip["back"][0] / max(lip["back"][1], 1e-4) - .55) / .3, 0, 1)), 2) if lip and any(f.get("heart") is not None for f in over) else 0
+        doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), **({"silt": silt} if silt else {}), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
                             each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), n=len(f["verts"]), run=round(f.get("run", 0), 2), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc
