@@ -87,6 +87,8 @@ export function kiosks(f: Furniture, cc: string): number {
   if (!many) return 0;
   // (whoever comes here finds them where the first view looks)
   const v = f.doc.views?.[0], ahead = (x: number, z: number): boolean => { if (!v) return false; const a = (v.yaw * Math.PI) / 180, dx = x - v.x, dz = z - v.z, on = dx * Math.sin(a) - dz * Math.cos(a); return on > 12 && on < 60 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 6 + 0.5 * on; };
+  // (and never one right at the elbow of whoever arrives: its back is a blank board, a fifth of the picture)
+  const near = (x: number, z: number): boolean => (f.doc.views ?? []).slice(0, 3).some((q) => { const a = (q.yaw * Math.PI) / 180, dx = x - q.x, dz = z - q.z, on = dx * Math.sin(a) - dz * Math.cos(a); return on > -2 && Math.hypot(dx, dz) < 14; });
   for (const r of f.roads.roads as Road[]) {
     if (r.deck || r.line.len < 24 || !/^(trunk|primary|secondary|tertiary|residential|unclassified|living_street)$/.test(r.c)) continue;
     const m = along(r.line, r.line.len / 2, p), town = f.built.density(m.x, m.z), shops = f.built.shops(m.x, m.z), [s0, s1] = f.span(r, 5);
@@ -99,7 +101,7 @@ export function kiosks(f: Furniture, cc: string): number {
         s += half + 0.25;
         for (let out = 1.5; out < 6.5; out += 0.35) {
           const at = f.kerb(r, s, side, out), c = Math.cos(at.yaw), e = Math.sin(at.yaw), spot = (u: number, v: number): [number, number] => [at.x + u * c + v * e, at.z - u * e + v * c];
-          if (![[-half, 0.95], [half, 0.95], [-half, -0.85], [half, -0.85], [0, 0]].every(([u, v]) => { const q = spot(u, v); return f.open(...q) && !f.onWalk(...q); }) || !f.clear(at.x, at.z, half) || f.built.solid(...spot(0, -1.4))) continue;
+          if (![[-half, 0.95], [half, 0.95], [-half, -0.85], [half, -0.85], [0, 0]].every(([u, v]) => { const q = spot(u, v); return f.open(...q) && !f.onWalk(...q); }) || !f.clear(at.x, at.z, half) || near(at.x, at.z) || f.built.solid(...spot(0, -1.4))) continue;
           if ([-1, 0, 1].some((u) => [1.8, 3, 4.2].some((v) => (f.built.boards?.(...spot(u, -v)) ?? -Infinity) > -Infinity && f.built.solid(...spot(u, -v))))) continue; // (not in front of a shop)
           const y = [[-half, 0.8], [half, 0.8], [-half, -0.8], [half, -0.8]].map(([u, v]) => f.ground.height(...spot(u, v))), low = Math.min(...y);
           if (Math.max(...y) - low > 0.35) break;
