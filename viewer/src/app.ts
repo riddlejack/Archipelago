@@ -53,7 +53,7 @@ import { inParcels, type Parcels } from './parcel';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
-import { atOnce, between, breath, livingIn, unseen } from './breath';
+import { atOnce, between, breath, inSpells, livingIn, unseen } from './breath';
 import { Raised } from './raised';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
@@ -296,10 +296,12 @@ export class App {
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
+      if (this.ms) street.hour(this.ms);
+      // the quarter of a minute it has been going on for before anybody looks; and what went by on the clock meanwhile
+      for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock));
       this.street = street;
       add(street, this.life);
       if (this.wears) this.dress(this.wears, true);
-      if (this.ms) street.hour(this.ms);
       this.up.done('streets');
       await breath();
       this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
@@ -321,8 +323,10 @@ export class App {
       this.up.done('things');
     };
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are
-    // shown, and the rest comes in on the way down (`furnish`). A script, a picture, a photo that is laid over all that stands there, and a world next door that nobody sees yet have it all before they begin
-    if (this.q.has('hold') || this.q.has('still') || this.q.get('late') === 'off' || doc.photos.length || unseen()) await (this.furnished = this.furnish());
+    // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
+    // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
+    const late = this.q.get('late'), above = late === 'on' || (late !== 'off' && this.q.has('joined') && !unseen() && !doc.photos.length);
+    if (!above) await (this.furnished = this.furnish());
     else await later;
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
     await breath();
@@ -369,7 +373,7 @@ export class App {
     this.resize();
     this.light();
     if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
-    if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens.here, this.flags.here]); // a script waits for what the lit boards show
+    if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens?.here, this.flags?.here]); // a script waits for what the lit boards show
     this.up.done('ready');
     this.ready = true;
   }

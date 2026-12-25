@@ -260,6 +260,7 @@ export class Street {
     if (kit && worn.some((w) => /vestment|bishop|choir/.test(w))) await loadRobes();
     await breath();
     if (kit) {
+      if (doc.folk) await inSpells(People.ahead(kit, { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year })); // (what most of them have on)
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
       s.stood(s.people);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
@@ -299,6 +300,7 @@ export class Street {
     }
     if (doc.folk?.spots.length && s.people && s.site) {
       const l = (s.doings = new Doings(doc.folk, s.people, s.site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      await inSpells(l.gather());
       s.among();
       s.group.add(l.group);
       s.lamps();

@@ -61,9 +61,13 @@ export class Doings {
       if (!table) return;
       const w: Crew = { spot, key: i * 7919 + 17, table, made: 0, want: spot.n, stay: STAY[spot.do] ?? 0.1 };
       this.crews.push(w);
-      if (spot.n > 0) this.make(w, spot.n);
     });
-    this.hour(hour);
+  }
+
+  /** Make them all up, spot by spot; it can be put down at every `yield` (breath.ts). */
+  *gather(): Generator<void, void> {
+    for (const w of this.crews) if (w.spot.n > 0) { this.make(w, w.spot.n); yield; }
+    this.hour(this.now);
   }
 
   /** Make up `n` more for a spot. */
