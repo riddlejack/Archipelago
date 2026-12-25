@@ -784,3 +784,17 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     embank.lay(w)
     got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
+
+
+def test_the_fine_edge_of_a_wall_goes_where_the_ground_was_laid_anew():
+    """Lombard Street: a kerb climbed five feet over an edge reckoned from ground that was no longer there."""
+    g, f = Grid(64, 64), Grid(16, 64)
+    was, now = np.zeros((g.n, g.n), np.float32), np.zeros((g.n, g.n), np.float32)
+    x, z = g.centres()
+    now[x < -2] = 1
+    q = {"grid": f, "edge": np.full((f.n, f.n), .8, np.float32), "quiet": np.ones((f.n, f.n), bool)}
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={"close": q}), was)
+    fx, _ = f.centres()
+    assert not q["edge"][fx < -3].any() and not q["quiet"][fx < -3].any()
+    assert (q["edge"][fx > 0] == np.float32(.8)).all() and q["quiet"][fx > 0].all()
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={}), was)
