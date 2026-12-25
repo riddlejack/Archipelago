@@ -10,7 +10,7 @@ import shapely
 from . import nd as ndimage
 from scipy.spatial import cKDTree
 
-from . import surface
+from . import embank, folk, surface
 from .ornament import BLANK, IRON
 
 RISER = 0.165
@@ -41,6 +41,7 @@ def _wide(f) -> tuple[float, bool]:
     return (float(told), True) if told else (2.0 if f.geom.length < 25 else 2.6, False)
 
 
+LEAN = .2  # how much the ground beside such steps may rise toward a house, metres in each metre
 CURB = .32  # metres of pavement that stay between a kerb and the steps beside it
 
 
@@ -468,3 +469,76 @@ def flight(j, M, look, rng):
                     for o_, nn in (((-t[1] * 0.017, t[0] * 0.017), (-t[1], 0, t[0])), ((t[1] * 0.017, -t[0] * 0.017), (t[1], 0, -t[0]))):
                         _put(M, [(c0[0] + o_[0], h0 + up - 0.018, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.018, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.016, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.016, c0[1] + o_[1])], nn, IRON)
     return float(y[-1]), False, True
+
+
+def _street(w, room: float) -> list:
+    """The streets and the pavements along them, and `room` round about."""
+    near, k = w.data["near"], w.data.get("kerbs")
+    out = [f.geom.buffer(surface.width_of(f) / 2 + room) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and f.geom.geom_type == "LineString" and not surface.raised(f)]
+    for first, count, *_ in w.data.get("kerb_runs") or [] if k is not None else []:
+        q = k[int(first):int(first + count)].astype(float)
+        if len(q) > 1 and q[:, 10].max() > .05:
+            out += [p.buffer(room) for p in shapely.polygons(np.stack([np.array([a[:2], b[:2], b[:2] + b[2:4] * b[4], a[:2] + a[2:4] * a[4]]) for a, b in zip(q[:-1], q[1:])]))]
+    return out
+
+
+def banks(w, g, reach: float = 4.5, room: float = 0) -> np.ndarray | None:
+    """The ground between a public flight of steps and the houses beside it, in a town: somebody's planted bank, however steep the hill is there, and never a bare crag."""
+    steps = [f for f in w.data["near"].get("segment", []) if f.props.get("class") == "steps" and f.geom.geom_type == "LineString"]
+    if not steps or (w.place or {}).get("cc") not in ("US", "CA", "AU", "NZ") or folk.where(w).town < .55:
+        return None
+    walked = [(f.geom.buffer(_wide(f)[0] / 2 + .2, cap_style="flat"), 1) for f in steps] + [(q, 1) for q in [*(w.data.get("sidewalks") or []), *_street(w, room)]]
+    return (surface.rasterize([(f.geom.buffer(reach), 1) for f in steps], g) > 0) & (surface.rasterize(walked, g) == 0) & (
+        surface.rasterize([(f.geom.buffer(6), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], g) > 0)
+
+
+def whole(w, on: np.ndarray, g) -> list:
+    """The outlines of the pieces of such a bank, for whoever plants it (garden.py)."""
+    r, c = np.nonzero(on)
+    if not len(r):
+        return []
+    X, Z = g.centres()
+    x, z, a = X[r, c], Z[r, c], g.cell / 2
+    q = shapely.union_all(shapely.box(x - a, z - a, x + a, z + a)).buffer(.3).buffer(-.35)
+    near = [f.geom.buffer(.1) for f in w.data["near"].get("building", []) if f.geom.intersects(q)]
+    q = q.difference(shapely.union_all(near)) if near else q
+    return [p.simplify(.1) for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1]
+
+
+def fronts(w) -> int:
+    """Between steps that are a street's pavement and the houses along them the ground lies as high as the steps. A survey smears the step a house stands behind out over its front wall, and that
+    lay before the door as a wrinkled sheet of slabs (Lombard Street). Gives how many square metres were cut away."""
+    g, h = w.grids[0], w.ground[0]
+    if (on := banks(w, g, 7, 1.)) is None:  # (a street that passes the head of the steps keeps its height, and what holds it up)
+        return 0
+    lines = [f for f in w.data["near"]["segment"] if f.props.get("pavement")]
+    if not lines:
+        return 0
+    inside = [(q, 1) for f in w.data["near"].get("building", []) if not (q := f.geom.buffer(-1.5 * g.cell)).is_empty]
+    if inside:  # (as far in as the ground's cells that lie across the wall)
+        on &= surface.rasterize(inside, g) == 0
+    at = np.concatenate([shapely.get_coordinates(shapely.line_interpolate_point(f.geom, np.arange(0, f.geom.length + .25, .5))) for f in lines])
+    X, Z = g.centres()
+    r, c = np.nonzero(on)
+    d, i = cKDTree(at).query(np.column_stack([X[r, c], Z[r, c]]), distance_upper_bound=7.5)
+    r, c, d, i = (v[np.isfinite(d)] for v in (r, c, d, i))
+    was, most = h[r, c], w.height(*at[i].T) + .15 + LEAN * d
+    h = w.ground[0] = h.copy()
+    before = w.ground[0].copy()
+    h[r, c] = np.minimum(was, most)
+    embank.eased(w, before)
+    return round(float((was > most + .05).sum() * g.cell ** 2))
+
+
+def planted(w) -> None:
+    """No slabs where such a bank is planted."""
+    if not w.data.get("squares") or (on := banks(w, w.grids[0])) is None:
+        return
+    P, tri = w.data["squares"]
+    t, k, g = np.asarray(tri).reshape(-1, 3), w.data["classes"][0], w.grids[0]
+    mid, f = P[t, :2].mean(1), k.shape[0] / g.n
+    r, c = (np.asarray(v) + .5 for v in g.rc(mid[:, 0], mid[:, 1]))
+    inside = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+    r, c, out = r[inside], c[inside], np.zeros(len(t), bool)
+    out[inside] = on[r.astype(int), c.astype(int)] & np.isin(k[(r * f).astype(int), (c * f).astype(int)], (surface.SCRUB, surface.FIELD))
+    w.data["squares"] = P, t[~out].astype(tri.dtype).reshape(-1, *np.shape(tri)[1:])

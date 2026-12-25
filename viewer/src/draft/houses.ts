@@ -682,12 +682,13 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     let k: KitHouse = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0;
     const roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church' && !tiled(l)) || barnish(l, k) ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
-    // (where everybody builds for himself, whoever built next door had other windows and another balcony, or none)
-    if (own_ && bustling && k0.front && k0.floors > 1 && f[3] === RENDER && !GALLERIES[k.family]?.[1]) {
-      const v = roll(l.seed, 61), was = k0.front[2] & 7;
+    // (where everybody builds for himself, whoever built next door had other windows and another balcony, or none. The carved boxes of Cusco and the bare walls of a medina are nobody's whim)
+    const was = k0.front ? k0.front[2] & 7 : 0;
+    if (own_ && bustling && !plot.old && was > 0 && was < 4 && k0.floors > 1 && f[3] === RENDER && !GALLERIES[k.family]?.[1]) {
+      const v = roll(l.seed, 61);
       const rail = v < 0.34 ? was : v < 0.56 ? 2 : v < 0.72 ? 1 : v < 0.9 ? 0 : 3; // as its kind has them, a slab to some windows, a rail before each, nothing, or along the whole floor
       if (rail !== was) k = { ...k, front: [k0.front[0], k0.front[1], (k0.front[2] & ~7) | rail, ...k0.front.slice(3)] };
-      if (rail === 0 || rail === 2) { f[22] = 0.75 + 0.3 * roll(l.seed, 62); f[21] = Math.min(1.5, f[21]); f[20] = roll(l.seed, 63) < 0.4 ? 0.74 * k.bay : Math.min(f[20], 0.5 * k.bay); }
+      if (rail === 0) { f[22] = 0.75 + 0.3 * roll(l.seed, 62); f[21] = Math.min(1.5, f[21]); f[20] = roll(l.seed, 63) < 0.4 ? 0.74 * k.bay : Math.min(f[20], 0.5 * k.bay); }
     }
     // ground
     let lo = Infinity;
@@ -755,7 +756,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     // (a great church the map calls red is of brick: nobody paints one crimson)
     if (painted && /^(church|civic)$/.test(k.use) && f[3] !== BOARDS && f[3] !== CLAPS && painted[0] > 2 * painted[1] && painted[0] > 2 * painted[2]) { f[3] = BRICK; const v = 0.85 + 0.3 * roll(l.seed, 59); painted[0] = 0.225 * v; painted[1] = 0.1 * v; painted[2] = 0.068 * v; }
     // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
-    if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.22 + 0.58 * roll(l.seed, 41) ** 1.6);
+    if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.12 + 0.68 * roll(l.seed, 41) ** 2.8);
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
     if (f[3] === RENDER && f[58] > 0.006) f[58] *= 0.16 + 0.6 * roll(l.seed, 29) ** 4;
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
