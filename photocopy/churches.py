@@ -885,7 +885,7 @@ def _cote(j, M, m, look):
 
 # ------------------------------------------------------------------------------------------------ towers
 
-def stage(j, M, m, others, front, part="middle"):
+def stage(j, M, m, others, front, part="middle", pair=False):
     """One storey of a great pointed tower whose map outline shows its piers, with blind panels, a rail, and a spike on every corner, which hides how the next storey steps back (Vienna's St Stephen).
     No storey is like the next: the `part` "foot" is nearly closed, with one window high up; the "middle" has a tall window with a gable in every face; the "bells" hang behind tall openings side by side."""
     from . import gothic
@@ -894,6 +894,7 @@ def stage(j, M, m, others, front, part="middle"):
     y1 = m.eave
     S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
     turn = roofs.principal(m.poly)[0]
+    ahead = max(range(n), key=lambda i: float(np.dot(o.out(P[(i + 1) % n] - P[i]), front)))
     for i in range(n):
         a, b = P[i], P[(i + 1) % n]
         W = gothic.Wall(M, S, a, b)
@@ -904,6 +905,10 @@ def stage(j, M, m, others, front, part="middle"):
         if lo > y1 - 2:
             W.plate(shapely.box(0, m.foot, W.L, y1), 0, -.9, BLANK)
             continue
+        door = None
+        if pair and i == ahead and m.foot < j.ground + 2 and W.L > 5 and lo < j.ground + 6 and part == "foot":  # one of two that flank the front of a church: a portal of its own, and carved from the ground up
+            w = min(W.L * .42, 3.4)
+            door, lo = (W.L / 2, w, j.ground + w * 2.0), j.ground + .4
         rows = max(1, round((y1 - lo) / (1.7 * side))) if y1 - lo > 4 and W.L > .26 * side and W.L > 2.4 else 0
         wall, taken = shapely.box(0, m.foot, W.L, y1), []
         if part != "middle" and rows:
@@ -915,7 +920,7 @@ def stage(j, M, m, others, front, part="middle"):
                 q = (W.L / 2 - w * .72, W.L / 2 + w * .72, a + .10 * (bells - a), a + (.70 if tall else .84) * (bells - a))
                 wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
                 gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .9)
-                taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))]  # (and below it the bare wall of the foot)
+                taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))] if not door else [q, (door[0] - door[1] * .85, door[0] + door[1] * .85, lo, door[2] + door[1] * 1.15)]  # (and below it the bare wall of the foot)
                 for y in (a, bells) if tall else (a,):
                     W.ledge(y, .5, .45)
             if bells < y1 - 3:
@@ -935,11 +940,17 @@ def stage(j, M, m, others, front, part="middle"):
             wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
             gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .7, gable=w * 1.5 if w < 3 else 0)
             taken.append(q)
+        if door:
+            x, w, top = door
+            D = gothic.Wall(M, SimpleNamespace(w=lambda u, v: (u, v), y=j.ground, e=np.array([1.0, 0.0])), P[i], b)
+            wall = wall.difference(gothic.lancet(x, w, m.foot - .2, top, 9))
+            westfront._door(D, x, w, top - j.ground, 1.1)
+            gothic.gablet(D, x, w * .74, top - j.ground - w * .34, w * 1.35, 0, .4)
         W.plate(wall, 0, -.9, BLANK)
         if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3:  # (a buttress at the foot is a plain block)
             gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
-    if m.foot < j.ground + 2:
-        i = max(range(n), key=lambda i: float(np.dot(o.out(P[(i + 1) % n] - P[i]), front)))
+    if m.foot < j.ground + 2 and not (pair and part == "foot"):
+        i = ahead
         a, L = P[i], math.hypot(*(P[(i + 1) % n] - P[i]))
         if L > 3:
             w = min(L * .45, 3.6)
@@ -982,7 +993,7 @@ def tower(j, M, A, m, look, front, rng):
         c = m.poly.centroid
         pile = sorted((q for q in A if q.tags.get("stage") and q.tags.get("carries") and q.poly.distance(c) < 1), key=lambda q: q.eave)
         part = "bells" if len(pile) > 1 and m is pile[-1] else "foot" if m is pile[0] and m.foot < j.ground + 2 and m.eave - m.foot > 1.4 * math.sqrt(m.poly.area) else "middle"
-        return stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front, part)
+        return stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front, part, pair=any(q is not m and q.role == "tower" and q.foot < j.ground + 2 and .7 < q.poly.area / m.poly.area < 1.4 and 2 < q.poly.distance(m.poly) < 3 * math.sqrt(m.poly.area) for q in A))
     c = np.array([m.poly.centroid.x, m.poly.centroid.y])
     side = math.sqrt(m.poly.area)
     ground, y1 = j.ground, m.eave
