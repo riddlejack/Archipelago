@@ -107,10 +107,11 @@ async function deepest(frame: Frame, z: number): Promise<number> {
 
 export async function heights(frame: Frame, step: (done: number) => void): Promise<Heights> {
   kept.clear();
-  const near = await deepest(frame, WANT[0]), zooms = WANT.map((z) => Math.min(z, near)), D = Math.cos((frame.lat * Math.PI) / 180);
+  const finest = deepest(frame, WANT[0]), D = Math.cos((frame.lat * Math.PI) / 180);
   let asked = 0, had = 0;
   const lands = await Promise.all(RINGS.map(async ({ half, n }, r): Promise<Land> => {
-    const z = Math.max(1, zooms[r] - (r && D < 0.5 ? 1 : 0)), T = 2 ** z, net = frame.net(half, 0, 0, n), cell = (2 * half) / n;
+    // (the world as a whole is there down to zoom 12: the far squares need not wait to hear how fine the survey is)
+    const z = Math.max(1, Math.min(WANT[r], WANT[r] > 12 ? await finest : 12) - (r && D < 0.5 ? 1 : 0)), T = 2 ** z, net = frame.net(half, 0, 0, n), cell = (2 * half) / n;
     // what the square covers of the map; past the date line the count goes on
     let u0 = 9, u1 = -9, v0 = 9, v1 = -9;
     const here = merc(frame.lat, frame.lon)[0], wrap = (u: number) => (u - here > 0.5 ? u - 1 : u - here < -0.5 ? u + 1 : u);
@@ -137,7 +138,7 @@ export async function heights(frame: Frame, step: (done: number) => void): Promi
   kept.clear();
   const m = RINGS[0].n / 2, o = m * RINGS[0].n + m, g = lands[0].h, up = (g[o] + g[o - 1] + g[o - m * 2] + g[o - m * 2 - 1]) / 4;
   for (const { h, n, cell, half } of lands) for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) h[k] -= up + drop((i + 0.5) * cell - half, (j + 0.5) * cell - half);
-  return { lands, up, native: (40075017 * D) / (2 ** near * PX) };
+  return { lands, up, native: (40075017 * D) / (2 ** (await finest) * PX) };
 }
 
 /** Heights the way the page reads them (ground-sums.ts): sixteen bits, each row as steps from the point before; high bytes, then low. */

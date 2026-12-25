@@ -54,7 +54,7 @@ function deal(boards: Board[], album: Album, first?: ViewDoc, before?: Set<Board
       const turn = Math.abs(way[i][0] - way[j][0]), apart = Math.hypot(Math.min(turn, 2 * Math.PI - turn), way[i][1] - way[j][1]);
       return [[j, at[i] * at[j] * (4 / (0.02 + apart * apart) + (Math.min(at[i], at[j]) > 0.9 ? 60 : 8))]];
     }
-    return back ? [] : far < 12 ? [[j, 2.5]] : far < 260 && b[7] !== BLADE ? [[j, (1 - far / 280) * big[j]]] : [];
+    return back ? [] : far < 12 ? [[j, 40]] : far < 40 && b[7] !== BLADE ? [[j, 8 * big[j]]] : far < 260 && b[7] !== BLADE ? [[j, (1 - far / 280) * big[j]]] : [];
   }));
   // what each shows at each moment, kept as it is dealt; and whom each is seen with, in rows of numbers
   const shows = new Int16Array(n * TIMES), who = seen.map((q) => Int32Array.from(q, ([j]) => j)), much = seen.map((q) => Float64Array.from(q, ([, w]) => w));

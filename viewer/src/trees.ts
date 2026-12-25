@@ -13,6 +13,7 @@
 //
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
+import { PHONE } from './less';
 import { solid } from './casters';
 import { alsoSeen, type Also } from './mirror';
 import {
@@ -71,7 +72,7 @@ const STOUT = 170;
 /** of its stoutest lengths of limb so many are followed into the trunk (`joined`), and near by have so many sides and steps from ring to ring */
 const JOINED = 28, SIDED = 14, FINE = 1 / 3;
 /** the far pictures: eight from the side, four from above, and one's size */
-const PHONE = matchMedia('(pointer: coarse)').matches, ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
+const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 /** A direction that points up, or level, as two numbers, and back. */

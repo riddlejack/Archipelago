@@ -45,6 +45,8 @@ export class Earth extends Atlas {
   private late = 0;
   private bound = false;
   private bare = false;
+  /** a spot is being chosen by moving the map under a mark in the middle of the window: a tap brings what was tapped there */
+  private pinned = false;
   /** nothing of it is seen, or nothing of it need move */
   asleep = false;
 
@@ -212,15 +214,25 @@ export class Earth extends Atlas {
     this.lat = p.lat; this.lon = p.lon; this.R = this.scale(metres);
     this.dirty = true;
   }
+  /** Let go of the plan of a place that is being gone to, for as long as somebody moves it under what is drawn over its middle; `view` is where they are. */
+  pin(on: boolean): void {
+    this.pinned = on;
+    this.bound = !on;
+    this.pointer = null;
+    this.mark = on ? null : { lat: this.lat, lon: this.lon, since: 0 };
+    this.dirty = true;
+  }
   /** Back out to the whole Earth. */
   async up(): Promise<void> {
     this.mark = null;
-    this.bound = this.bare = false;
+    this.bound = this.bare = this.pinned = false;
     const s = clamp(1.4 + Math.log(Math.max(1, this.R / this.whole)) * 0.2, 1.2, 4);
     await this.fly(clamp(this.lat, -40, 45), this.lon, this.whole, s);
     this.held = performance.now();
   }
   get lost(): boolean { return !!this.streets?.lost; }
+  /** Where to stand for a name that lies in the water; null where it can stay. */
+  shore(at: { lat: number; lon: number }): Promise<{ lat: number; lon: number } | null> { return this.streets?.shore(at) ?? Promise.resolve(null); }
 
   protected override hands(): void {
     super.hands();
@@ -259,11 +271,12 @@ export class Earth extends Atlas {
     c.addEventListener('dblclick', () => clearTimeout(soon));
   }
   /** near enough that a click means one spot */
-  private get close(): boolean { return this.px > 0.018 && !this.bound; }
+  private get close(): boolean { return this.px > 0.018 && !this.bound && !this.pinned; }
 
   private tap(x: number, y: number): void {
     if (this.bound) return;
     const l = this.under(x, y), at = this.place(x, y);
+    if (this.pinned) { if (at) void this.fly(at.lat, at.lon, this.R, 0.4); return; }
     if (l) return this.onPick({ lat: l.lat, lon: l.lon, light: l });
     if (!at) return;
     if (this.close) return this.onPick(at);
