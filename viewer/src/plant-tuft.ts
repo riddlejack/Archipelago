@@ -145,6 +145,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
     dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.2, 3.2, to.y)).mul(ABOVE)));
+    // (and any closed sward from far above: the few tufts still standing there were bright specks on it)
+    dens.mulAssign(oneMinus(square.mul(smoothstep(0.3, 0.7, full)).mul(smoothstep(60, 130, dist))));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
       const shore = step(abs(row.toFloat().sub(ROCK)), 0.5).add(step(abs(row.toFloat().sub(SAND)), 0.5)).add(loose).min(1);
       dens.mulAssign(step(0.5, abs(ground.classNode(root2).toFloat().sub(BED))));

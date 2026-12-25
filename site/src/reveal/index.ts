@@ -670,9 +670,8 @@ export class Reveal {
 
   /** The copy stands behind the glass, hidden still: it takes the paper's place in the very same view. Done when the visitor has stepped in. */
   async meet({ app, uncover }: Meeting): Promise<void> {
-    const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon);
     this.app = app;
-    this.off = [x, this.level(app, x, z), z];
+    this.place(app);
     this.exactly();
     if (this.lined) this.prune();
     this.follow();
@@ -702,6 +701,14 @@ export class Reveal {
     this.camera = { x: x - off[0], y: y - off[1], z: z - off[2], yaw: p.yaw, pitch: p.pitch, roll: p.roll ?? 0, vfov: p.vfov };
     this.first = { ...this.camera };
   }
+  private place(app: App): void { const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon); this.off = [x, this.level(app, x, z), z]; }
+  /** The copy is there, but not all that is seen of it: it is turned to the photo's view, as far as that is known, so that this is what comes first. */
+  face(app: App): void {
+    if (!this.sheet || !app.show) return;
+    this.place(app);
+    this.exactly();
+    app.show.rig.set(posed(this.there(this.camera, app), this.rect, innerWidth, innerHeight), 'stand');
+  }
   /** How much higher the copy's ground lies than the paper's. At the spot itself, unless the two disagree there: a copy digs its rivers out, and a photo from a
    *  bridge would open from the river's bed. Land lies the same in both, so most of what is round about tells it, also at a shore. */
   private level(app: App, x: number, z: number): number {
@@ -712,10 +719,10 @@ export class Reveal {
     return here < at(0.7) - 1.5 && at(0.85) - at(0.6) < 1 ? at(0.7) : here;
   }
   /** What the copy calls the spot of a camera on the paper. */
-  private there(c: Camera): Camera {
+  private there(c: Camera, app = this.app): Camera {
     const x = c.x + this.off[0], z = c.z + this.off[2], span = this.span(c.x, c.z), up = c.y - span;
     // (a bridge lies a little higher or lower in the copy, and one stands on it, not in it)
-    const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(this.app?.doc.decks, x, z, y - up) : NaN;
+    const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(app?.doc.decks, x, z, y - up) : NaN;
     return { ...c, x, y: Math.abs(deck - (y - up)) < 5 ? deck + up : y, z };
   }
   /** The copy is seen from where the photo is. */
