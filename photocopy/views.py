@@ -901,7 +901,11 @@ def _ledge(w, reach: float) -> list[tuple]:
     here = shapely.Point(0, 0)
     near = [(q.geom.distance(here), q) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.props.get("class") not in LANDS]
     known = [(d - 500 * (q.props.get("class") == "cliff"), q.name) for d, q in near if d < (600 if q.props.get("class") == "cliff" else 160)]  # (a wall with a name of its own before whatever stands on it)
-    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
+    found = pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    # a lookout is known for what one sees from it, and not for a wall some way behind it: Zion's Canyon Overlook looked into a side canyon from 380 m off
+    if any(d < 15 and q.props.get("class") == "viewpoint" for d, q in near) and not any(d < 40 and q.props.get("class") in ("cliff", "rock", "stone") for d, q in near):
+        found = [r for r in found if math.hypot(r[1], r[2]) < 120]
+    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in found]
 
 
 def _own_tower(houses: list, tall: np.ndarray) -> list[tuple[int, int]]:
@@ -1502,7 +1506,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
             # and better still with its towers against the sky than laid out under one's feet like a model
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
-            v = v + .6
+            here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
+            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1)
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))

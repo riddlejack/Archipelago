@@ -199,7 +199,7 @@
 "size":64394,"cover":[0.392,0.409,0.484],"bloom":{"share":0.3,"len":0.05,"dome":true},
 "for":["Rhododendron hirsutum","Rhododendron anthopogon","Rhododendron lapponicum","Rhododendron myrtifolium"]},
 "rhododendron-kaempferi":{"name":"wild azalea","latin":"Rhododendron kaempferi","body":"shrub","look":{"len":[0.133,0.204],"gap":0.095,"aspect":0.5},
-"size":55380,"cover":[0.451,0.51,0.57],"bloom":{"share":0.62,"len":0.075},
+"size":53474,"cover":[0.434,0.523,0.628],"bloom":{"share":0.62,"len":0.078},
 "for":["Rhododendron simsii","Rhododendron mucronulatum","Rhododendron dauricum","Rhododendron indicum","Loropetalum *","Barleria *","Rhododendron luteum","Rhododendron calendulaceum","Rhododendron schlippenbachii"]},
 "rhododendron-ponticum":{"name":"great rhododendron","latin":"Rhododendron ponticum","body":"broadshrub","look":{"len":[0.234,0.36],"gap":0.168,"aspect":0.5,"up":0.6},
 "size":64182,"cover":[0.504,0.538,0.579],"bloom":{"share":0.4,"len":0.13,"dome":true},
