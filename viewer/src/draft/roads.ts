@@ -8,7 +8,7 @@ import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
-import { ashore, decks, settle, slim, spans, wetness } from './roads-decks';
+import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
@@ -73,7 +73,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 6) < 6 && houses.ray(x, z, v, -u, 6) < 6) close++; }
     r.alley = close > 0.6 * n;
   }
-  slim(all);
+  slim(all); shy(all, plot);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
   // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
   // (Paris, London or Hamburg are old too, but a street of tar there has kerbs wherever a foot fits beside it)
