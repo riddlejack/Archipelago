@@ -1,6 +1,6 @@
 // Motor scooters and motorcycles, parked: what they look like, how many a country has, and where they are left.
 import { crushAt } from './crush';
-import { ASPHALT, along, hash, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
+import { ASPHALT, along, hash, stony, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
 import { GLOW, both, type Kit, type Prop } from './props';
 
 /** How much of what stands at a kerb goes on two wheels, and how much of that is a motorcycle and no scooter. */
@@ -185,7 +185,7 @@ export class Rows {
     }
   }
 
-  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors. */
+  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors, or along the kerb. */
   courts(put: Put, free: (x: number, z: number, road: Road) => boolean, span: (r: Road) => [number, number]): void {
     if (this.share < 0.18) return;
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -202,8 +202,10 @@ export class Rows {
             let wall = r.w / 2 + 5;
             if (this.built.solid(...at(wall - 2.5)) || this.built.solid(...at(wall))) { s += 1.5; continue; }
             while (wall < r.w / 2 + 14 && !this.built.solid(...at(wall))) wall += 0.4;
-            if (wall >= r.w / 2 + 14) { s += 1.5; continue; }
-            const [x, z] = at(wall - 2.7);
+            // (paving broader than that is nobody's forecourt: they stand along its kerb, noses to the street, and so do some where it is half as broad)
+            const kerb = wall >= r.w / 2 + 14 || (wall > r.w / 2 + 8 && hash(id, 435) < 0.5);
+            const [x, z] = at(kerb ? r.w / 2 + 1.4 : wall - 2.7);
+            if (kerb && (!stony(this.ground.classAt(x, z)) || !(stony(this.ground.classAt(...at(r.w / 2 + 6))) || this.ground.classAt(...at(r.w / 2 + 6)) === ASPHALT) || this.built.solid(...at(r.w / 2 + 3)) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4))) { s += 1.5; continue; }
             if (hash(id * 19 + j, 433) < 0.14 || !free(x, z, r)) continue;
             this.one(put, x, z, Math.atan2(p.dx, p.dz) - (sign * Math.PI) / 2);
           }

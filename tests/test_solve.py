@@ -111,3 +111,19 @@ def test_a_straightened_photo_is_shown_as_the_lens_saw_it(camera, picture):
     at[(xx - x) ** 2 + (yy - y) ** 2 < 36] = 1
     r, c = np.nonzero(turn(at, 1) > .5)
     assert abs(r.mean() - 500) < 1.5 and abs(c.mean() - 700) < 1.5
+
+
+def test_a_thing_in_a_photo_is_looked_for_only_from_where_it_is_in_sight():
+    from types import SimpleNamespace
+
+    from photocopy.raster import Grid
+    n = 400
+    g = Grid(400, n)
+    x, z = g.centres()
+    ground = np.zeros((n, n), np.float32)
+    top = np.where((np.abs(x) < 4) & (np.abs(z) < 4), 20, 0) + np.where((np.abs(z - 40) < 3) & (np.abs(x) < 60), 30, 0)  # a lighthouse, and a long high house south of it
+    world = SimpleNamespace(grids=[g], data={"wet": {0: x > 100}}, height=lambda a, b, kind="ground": np.atleast_1d(g.sample(top.astype(np.float32) if kind == "top" else ground, np.asarray(a, float), np.asarray(b, float))))
+    spots = np.array(solve._facing(world, np.array([0, 20.0, 0]), 300, 1.6))
+    assert len(spots) > 40 and spots[:, 0].max() < 102  # nobody stands in the water
+    behind = (spots[:, 1] > 45) & (np.abs(spots[:, 0]) < .8 * spots[:, 1])
+    assert not behind.any() and (spots[:, 1] < -100).any()

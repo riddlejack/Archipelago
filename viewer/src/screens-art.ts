@@ -40,9 +40,12 @@ interface Card {
   kin?: string;
   /** a strip out of a picture twice as high: how far down it begins */
   band?: number;
+  /** no picture, but a made-up maker's name as large as its box takes it, on plain colour: the ground, a second colour, and what that draws (0 a disc behind it, 1 slanting bands, 2 a bar below, 3 a frame) */
+  mark?: [string, string, string, number];
 }
 const WHITE = '#ffffff', CREAM = '#fff4e2';
 
+const mark = (name: string, box: [number, number, number, number], ink: string, ground: string, second: string, draws: number): Card => ({ file: '', kin: `mark ${name}`, box, ink, mark: [name, ground, second, draws] });
 /** For each shape of board (photocopy/screens.py, SHAPES) what may be on it. Boards that stand out come after. */
 export const PLAY: Card[][] = [
   [
@@ -62,6 +65,11 @@ export const PLAY: Card[][] = [
     { file: 'hills', band: 0.24, say: 'wild', box: [0.05, 0.52, 0.34, 0.34], ink: WHITE, to: -1, small: [['farholt', 0.95, 0.86, 0.06, WHITE, 1]] },
     { file: 'poolside', band: 0.46, small: [['marenza', 0.04, 0.16, 0.07, WHITE, -1]] },
     { file: 'citrus', band: 0.5, say: 'ripe', box: [0.26, 0.08, 0.46, 0.22], ink: '#7a3300' },
+    // (of the boards on such a square a good third are hardly more than a name)
+    mark('volanta', [0.12, 0.24, 0.76, 0.52], '#0b0b0d', '#ffd21a', '#ffbe00', 1),
+    mark('ovelo', [0.20, 0.22, 0.60, 0.56], '#ffffff', '#0b2bd6', '#2a55ff', 0),
+    mark('frostwick', [0.10, 0.26, 0.80, 0.48], '#d61f2c', '#f6f3ec', '#d61f2c', 3),
+    mark('murmur', [0.16, 0.24, 0.68, 0.50], '#f7f4ee', '#0a0a0c', '#ff3d2e', 2),
   ],
   [
     { file: 'citrus', say: 'fresh', box: [0.10, 0.36, 0.80, 0.28], ink: WHITE, small: [['grove', 0.5, 0.90, 0.032, '#7a3300']] },
@@ -80,6 +88,10 @@ export const PLAY: Card[][] = [
     { file: 'train', say: 'rail', box: [0.05, 0.06, 0.25, 0.19], ink: WHITE, to: -1, small: [['vallonia', 0.95, 0.10, 0.03, WHITE, 1]] },
     { file: 'poolside', say: 'stay', box: [0.27, 0.06, 0.27, 0.11], ink: '#43234c', small: [['marenza', 0.95, 0.925, 0.045, WHITE, 1]] },
     { file: 'windowseat', say: 'seat', box: [0.30, 0.86, 0.40, 0.055], ink: WHITE, small: [['meridia', 0.5, 0.955, 0.026, WHITE]] },
+    mark('kohaku', [0.14, 0.30, 0.72, 0.36], '#ffffff', '#d4121f', '#ef2f2c', 0),
+    mark('patty', [0.12, 0.26, 0.76, 0.44], '#ffcf1a', '#5c0f12', '#ffcf1a', 2),
+    mark('halden', [0.14, 0.34, 0.72, 0.30], '#f2f3f5', '#101418', '#1b222a', 1),
+    mark('marlow', [0.14, 0.30, 0.72, 0.38], '#143a2a', '#e9e2d0', '#143a2a', 3),
   ],
   [
     { file: 'headphones', say: 'listen', box: [0.12, 0.74, 0.76, 0.12], ink: CREAM, small: [['murmur', 0.5, 0.925, 0.034, CREAM]] },
@@ -94,6 +106,8 @@ export const PLAY: Card[][] = [
     { file: 'vinyl', say: 'spin', box: [0.07, 0.065, 0.50, 0.12], ink: '#ff9a3a', to: -1, small: [['tidewater2', 0.07, 0.94, 0.03, CREAM, -1]] },
     { file: 'roses', say: 'yours', box: [0.14, 0.06, 0.72, 0.13], ink: WHITE, small: [['marlow', 0.5, 0.30, 0.034, WHITE]] },
     { file: 'chess', say: 'again', box: [0.12, 0.08, 0.76, 0.12], ink: CREAM, small: [['rook', 0.5, 0.27, 0.026, CREAM]] },
+    mark('brack', [0.12, 0.34, 0.76, 0.32], '#ffffff', '#ff5a1f', '#ff7a35', 0),
+    mark('yuza', [0.16, 0.32, 0.68, 0.36], '#123c1c', '#c9ec3a', '#b4dc22', 1),
   ],
   [
     { file: 'perfume', small: [['solenne', 0.5, 0.075, 0.034, CREAM], ['solenne2', 0.5, 0.115, 0.018, CREAM]] },
@@ -164,6 +178,17 @@ function set(g: G, line: Ink[], [x, y, w, h]: number[], color: string, to = 0): 
 
 /** A picture with its words. */
 function print(g: G, w: number, h: number, c: Card, pic: ImageBitmap | null, say: Say | null, small: Record<string, Ink>): void {
+  if (c.mark) {
+    const [name, ground, second, draws] = c.mark, m = Math.min(w, h), b = c.box!, p = small[name];
+    g.fillStyle = ground; g.fillRect(0, 0, w, h);
+    g.fillStyle = g.strokeStyle = second;
+    if (draws === 0) { g.beginPath(); g.arc(w * 0.5, h * 0.5, m * 0.46, 0, 7); g.fill(); }
+    if (draws === 1) for (let x = -h; x < w + h; x += m * 0.5) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.lineTo(x + h + m * 0.22, 0); g.lineTo(x + m * 0.22, h); g.fill(); }
+    if (draws === 2) g.fillRect(w * b[0], h * 0.84, w * b[2], h * 0.045);
+    if (draws === 3) { g.lineWidth = m * 0.022; g.strokeRect(m * 0.07, m * 0.07, w - m * 0.14, h - m * 0.14); }
+    if (p) set(g, [p], [b[0] * w, b[1] * h, b[2] * w, b[3] * h], c.ink ?? WHITE);
+    return;
+  }
   if (pic) g.drawImage(pic, 0, (c.band ?? 0) * pic.height, pic.width, c.band == null ? pic.height : (pic.width * h) / w, 0, 0, w, h);
   else { const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, '#1a2a55'); q.addColorStop(1, '#5a1c4a'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
   if (c.say && c.box && say?.[c.say]) set(g, say[c.say], [c.box[0] * w, c.box[1] * h, c.box[2] * w, c.box[3] * h], c.ink ?? WHITE, c.to);
@@ -219,7 +244,7 @@ export interface Now { h: number; m: number; place: string; warm: string }
 /** Fetch and paint them all, layer on layer. A picture that does not come leaves its words on plain colour. */
 export async function paint(cc: string, now: Now, src: Source): Promise<Uint8Array> {
   const own = AS[cc] ?? (cc in WORDS ? cc : 'EN'), k = WORDS[own] ?? EN, data = new Uint8Array(SIDE * SIDE * 4 * album.count);
-  const pics = PLAY.map((p) => p.map((c) => src.bitmap(`screens/${c.file}.webp`).catch(() => null)));
+  const pics = PLAY.map((p) => p.map((c) => c.mark ? null : src.bitmap(`screens/${c.file}.webp`).catch(() => null)));
   const [say, small] = await Promise.all([src.json<Say>(`screens/say/${own.toLowerCase()}.json`).catch(() => null), src.json<Record<string, Ink>>('screens/say/small.json').catch(() => ({} as Record<string, Ink>))]);
   const out = new OffscreenCanvas(SIDE, SIDE), o = out.getContext('2d', { willReadFrequently: true })!;
   let at = 0, seed = 7;

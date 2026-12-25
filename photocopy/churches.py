@@ -583,6 +583,8 @@ def dress(j, M, A, look, rng):
                 done_front = True
                 (westfront.end if look.arch == 3 else westfront.plain)(j, M, A, m, replace(s, low=ground), look, True)
                 continue
+            if not s.party and s.L > 6 and (free := westfront.clear(j, A, m, s)) < s.low - 2:
+                s = replace(s, low=free)
             if s.party or s.L < 0.9 or s.eave - s.low < 1.2:
                 continue
             n = o.out(s.d)
@@ -603,7 +605,7 @@ def dress(j, M, A, look, rng):
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
                 westfront.end(j, M, A, m, s, look, False)
             else:
-                flank(j, M, m, s, look, gabled)
+                flank(j, M, m, s, look, gabled, A)
         if m.tags.get("cote"):
             _cote(j, M, m, look)
     if near and naves and not towers and not any(m.role == "drum" for m in A):
@@ -639,7 +641,7 @@ def row_of(M, s, look, m, y0=None):
     return n
 
 
-def flank(j, M, m, s, look, gabled):
+def flank(j, M, m, s, look, gabled, A=()):
     """A side wall, an apse's face, a gable's end."""
     H = s.eave - s.low
     a, d = s.a, s.d
@@ -661,7 +663,8 @@ def flank(j, M, m, s, look, gabled):
         if s.peak - s.eave > 3:
             o.wheel(M, a, d, s.L / 2, s.eave + (s.peak - s.eave) * 0.32, min(0.09 * s.L, (s.peak - s.eave) * 0.16, 1.3), 0 if look.arch != 3 else 6)
     else:
-        n = row_of(M, s, look, m)
+        n = westfront.side(j, M, A, m, s, look) if A and j.near and look.arch == 3 and look.buttress else 0
+        n = n or row_of(M, s, look, m)
     f = j.family
     if look.plinth and s.low < j.ground + 1:
         M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, kind=BLANK, ends=False)  # (of the wall's stone: on falling ground it stands two metres high, and a pale one looked like boards leaning there)
@@ -1051,13 +1054,14 @@ def tower(j, M, A, m, look, front, rng):
         if not inside and m.foot < ground + 2 and look.arch == 3 and L > 5 and first > 8 and m.cap != "stages":  # the way in, under a great window
             westfront.end(j, M, others, m, ms.Side(tuple(a), tuple(d), L, ground, y1, y1, False, 0, 0), look, True, upto=first)
             clear = max(clear, ground + first)
-        elif not inside and m.foot < ground + 2:  # the way in, and slits lighting the stair
+        elif not inside and m.foot < ground + 2 and not any(q.role == "body" and q.eave > ground + 8 and q.poly.area > 4 * m.poly.area and q.poly.buffer(.3).contains(shapely.Point(*o.at(a, d, L / 2, -.4)))
+                                                            and abs((c[0] - q.poly.centroid.x) * d[0] + (c[1] - q.poly.centroid.y) * d[1]) < 3 for q in A):  # the way in (if it stands in the middle of the front, that has its own), and slits lighting the stair
             w = min(L * 0.36, 2.2)
             o.door(M, a, d, L / 2, w, ground + 0.25, min(w * 2.1, H * 0.3), look.arch, steps=2, hood=look.hood, y_ground=j.base)
         gap = y1 - bell - max(clear if inside or clear >= ground + first else ground + 5, ground + 5)
         for i in range(int(min(3, gap // 4.5))):
             o.opening(M, a, d, L / 2, min(0.7, L * 0.14), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))), y1 - bell - gap + gap * (i + 0.45) / max(1, int(min(3, gap // 4.5))) + 1.5, look.arch, frame=0.1)
-        if look.clock and side > 2.3 and m.cap != "needle":
+        if look.clock and side > 2.3 and m.cap != "needle" and not any(q is not m and q.role == "tower" and q.peak > m.peak + 4 and q.foot < m.eave - 3 for q in A):  # (one clock is enough: on the tallest)
             r = side * 0.2
             y = y1 - bell - r * 1.35
             for a, d, L in faces:

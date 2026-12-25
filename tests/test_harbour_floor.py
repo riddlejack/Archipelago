@@ -128,6 +128,28 @@ def test_a_path_across_a_cliff_goes_over_no_knob_and_on_past_the_mouth_of_anothe
     assert w.data["embanked"] and np.ptp(along) < .8
 
 
+def test_a_path_along_a_wild_cliff_has_no_wall_under_it_but_where_people_built_such_ways():
+    from types import SimpleNamespace
+
+    from photocopy import ledge
+    n = 128
+    x, _ = Grid(n / 2, n).centres()
+    slope = (x * 1.1).astype(np.float32)
+    way = Feature(shapely.LineString([(0, a) for a in range(-50, 51, 4)]), {"id": "a", "class": "footway", "subtype": "road", "road_surface": [{"value": "paved"}]})
+    house = Feature(shapely.box(20, -10, 30, 0), {"id": "h"})
+
+    def walls(cc, lat, lon, houses=()):
+        w = world(slope, np.zeros((n, n), np.uint8), {"segment": [way], "building": list(houses)})
+        w.place, w.frame, w.origin_elevation = {"cc": cc, "rc": ""}, SimpleNamespace(lat=lat, lon=lon), 100.0
+        w.data.update(embanked=[])
+        ledge.lay(w, slope)
+        return len(w.data["embanked"])
+
+    assert not walls("IE", 52.97, -9.43)  # the Cliffs of Moher
+    assert walls("IT", 44.1, 9.74)  # the Via dell'Amore
+    assert walls("IE", 52.97, -9.43, [house])  # a lane in a village
+
+
 def test_the_ground_under_a_floor_that_a_place_tells_is_not_evened_up_through_it():
     _, met, yard, k = rough_yard()
     w = world(met, k)

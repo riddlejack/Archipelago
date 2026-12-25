@@ -92,3 +92,10 @@ def test_the_sand_round_a_red_rock_is_as_red_as_the_rock():
         w = world(wet, tint)
         cliffs.crumbs(w)
         assert np.allclose(w.data["colours"][0][0], khaki)
+    w = world(.05, [.29, .124, .057])  # and the slope of fallen rock beside it is the same stone, but the gravel of a yard is not
+    k = w.data["classes"][0]
+    k[:, 4:] = surface.GRAVEL
+    w.data["talus"] = {0: np.arange(8)[None] >= np.full((8, 1), 6)}
+    cliffs.crumbs(w)
+    c = w.data["colours"][0]
+    assert c[0, 3, 0] / c[0, 3, 1] > 2 and np.allclose(c[0, 2], khaki)
