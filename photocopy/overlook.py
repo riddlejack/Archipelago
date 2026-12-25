@@ -132,6 +132,7 @@ WALLED = re.compile(r"\b(alhambra|krem\w+|кремль|citad\w+|cittadella|cit[�
 BEFORE = 140.0, 640.0  # metres from the walls of a stronghold: further off the program knows only half of it
 
 
+CITY = 2.2e5  # square metres: more than a citadel holds
 MINSTER = 2500.0  # square metres: whoever gives a spot beside one of the great cathedrals means the cathedral, though the town's walls stand round both (York)
 
 
@@ -154,7 +155,10 @@ def stronghold(lat: float, lon: float) -> dict | None:
     g = Grid(1500, 256)
     signs = [q.geom.centroid.coords[0][:2] for q in overture.query("infrastructure", fr, 1200, index, ("viewpoint",))]
     towers = np.array([f.geom.centroid.coords[0] for f in own])
-    if (got := across(g, dem.terrarium(fr, g), imagery.worldcover(fr, g), whole, towers, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
+    h = dem.terrarium(fr, g)
+    if whole.area > CITY and _rise(g, h, whole) < 12 and sum(whole.contains(f.geom.centroid) for f in overture.query("building", fr, 450, index)) > 350:  # the towers of a whole town's wall on level ground: whoever gives its market means the market (Nuremberg)
+        return None
+    if (got := across(g, h, imagery.worldcover(fr, g), whole, towers, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
         return None
     x, z, viewpoint, (tx, tz, y), wide = got
     # (what it is called stands within its walls: a stray "Versailles Palace" lies in Lucerne, two hundred metres from its towers)
@@ -163,6 +167,15 @@ def stronghold(lat: float, lon: float) -> dict | None:
     name = min(some, key=lambda n: (not n.isascii(), len(n)), default="the stronghold")
     la, lo = fr.latlon(x, z)
     return dict(name=name, top=(tx - x, tz - z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(tx - x, z - tz)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, walls=True, wide=round(wide, 1))
+
+
+def _rise(g: Grid, h: np.ndarray, whole) -> float:
+    """How many metres the ground within the walls lies over that for three hundred metres round them."""
+    import shapely
+    X, Z = g.centres()
+    inside = shapely.contains_xy(whole, X, Z)
+    ring = shapely.contains_xy(whole.buffer(300), X, Z) & ~inside
+    return float(np.median(h[inside]) - np.median(h[ring])) if inside.any() and ring.any() else 0.0
 
 
 def across(g: Grid, h: np.ndarray, cover: np.ndarray | None, whole, towers: np.ndarray, signs: np.ndarray, north: int = 1) -> tuple | None:
