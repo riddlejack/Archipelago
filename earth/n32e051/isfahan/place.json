@@ -45,7 +45,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       10.9,
       12.9,
@@ -60,7 +60,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.7,
       8.4
@@ -84,7 +84,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.7,
       8.4
@@ -154,7 +154,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       2.75,
       0.75,
@@ -177,7 +177,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.68,
       -8.7
@@ -201,7 +201,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -14.68,
       -8.7
@@ -225,7 +225,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       10.9,
       12.9,
@@ -240,7 +240,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       3.7,
       8.4
@@ -264,7 +264,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       3.7,
       8.4
@@ -334,7 +334,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       2.75,
       0.75,
@@ -357,7 +357,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       14.68,
       -8.7
@@ -381,7 +381,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       14.68,
       -8.7
@@ -405,7 +405,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -3.7,
       8.45
@@ -433,7 +433,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -3.7,
       3.5
@@ -487,7 +487,7 @@
     {
      "is": "block",
      "of": "lattice",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "size": [
       5.4,
       0.9,
@@ -502,7 +502,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -3.65,
       8.0
@@ -518,7 +518,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       3.65,
       8.0
@@ -564,7 +564,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -14.7,
       8.55
@@ -602,7 +602,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       -14.58,
       -8.7
@@ -640,7 +640,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#c0a47c",
+     "colour": "#bda787",
      "from": [
       14.58,
       -8.7
@@ -1247,7 +1247,7 @@
     {
      "is": "block",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "size": [
       18.8,
       32.6,
@@ -1262,7 +1262,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -10.2,
       -8.9
@@ -1286,7 +1286,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       3.4,
       -8.9
@@ -1310,7 +1310,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -10.2,
       -8.9
@@ -1334,7 +1334,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       3.4,
       -8.9
@@ -1358,7 +1358,7 @@
     {
      "is": "wall",
      "of": "plaster",
-     "colour": "#c4a16a",
+     "colour": "#c0a478",
      "from": [
       -3.4,
       -8.85
@@ -1447,7 +1447,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -8.9
@@ -1477,7 +1477,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1501,7 +1501,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1525,7 +1525,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1549,7 +1549,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1573,7 +1573,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       -10.2,
       -27.7
@@ -1603,7 +1603,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1627,7 +1627,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1651,7 +1651,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1675,7 +1675,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1699,7 +1699,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -8.7
@@ -1729,7 +1729,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1753,7 +1753,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1777,7 +1777,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1801,7 +1801,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7
@@ -1825,7 +1825,7 @@
     {
      "is": "wall",
      "of": "brick",
-     "colour": "#b2946c",
+     "colour": "#ae9777",
      "from": [
       10.2,
       -27.7

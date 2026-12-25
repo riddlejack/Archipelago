@@ -33,7 +33,7 @@ TWINS = {"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у":
 MAZE, LATTICE, FLOWERS, STARS, ANGULAR, CHAIN, SKIN, SCRIPT = range(8)
 EACH = (3.8, 1.9, 2.6, 2.4, 1, 1, 2.0, 1)  # metres to a square of each pattern, as in tiles.ts
 TONES = {"IR": "#a8957b"}
-ROWS = {"IR": "#b79a74"}
+ROWS = {"IR": "#b19c7e"}
 TONE, PLINTH, WOOD, ROOF, LIME = "#ad9a80", "#b3aa9b", "#5f4430", "#aca08c", "#d3cbb9"
 DOWN = 3.0  # metres that walls go on under the ground, for it is seldom level
 
