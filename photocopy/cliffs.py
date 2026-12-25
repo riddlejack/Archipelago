@@ -78,7 +78,7 @@ def sharpen(w) -> None:
     done, was, mapped = False, ground(w, WIDE), 0.0
     for r in SHEETS:
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
-        if np.median(nat) < 3 or g.cell > 1.2 * np.max(nat):
+        if (nat >= 3).mean() < .02 or g.cell > 1.2 * np.max(nat):
             continue
         upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
         if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
@@ -597,14 +597,15 @@ def _shoulders(w) -> None:
 
 class Noise:
     """Smooth random numbers in space, about -1 to 1."""
+    # The lattice they hang on stands askew. Upright, its layers were level lines over a whole wall: rows of dashes as in woven cloth
+    ASKEW = np.array([[2, -1, 2], [2, 2, -1], [-1, 2, 2]], np.float64) / 3
 
     def __init__(self, seed: int, n: int = 48):
         self.n, self.t = n, (np.random.default_rng(seed).random((n, n, n)) * 2 - 1).astype(np.float32)
 
     def __call__(self, x, y, z):
-        n, out = self.n, 0
-        q = []
-        for a in (x, y, z):
+        n, q = self.n, []
+        for a in (x * u + y * v + z * w for u, v, w in self.ASKEW):
             i = np.floor(a)
             f = (a - i).astype(np.float32)
             q.append((i.astype(np.int64) % n, f * f * (3 - 2 * f)))
@@ -752,7 +753,7 @@ class Rock:
         edge = np.minimum(down, self.thick[i] - down)
         fine = sum(a * _unit(ndimage.gaussian_filter1d(rng.standard_normal(n), k, mode="wrap")) for a, k in ((.5, 1.2), (.5, 4), (.4, 11)))
         shut = np.exp(-(edge / .09) ** 2) * np.clip(.3 + self.hard[i], 0, 1)
-        k = .4 + .6 * self.bedded if not self.washed else .16
+        k = np.interp(self.bedded, [0, .4, 1], [.08, .64, 1]) if not self.washed else .16  # (granite has no beds to be told apart)
         c = np.exp(k * (self.pale[i] * .24 + fine * .11 - shut * .55))[:, None]
         rust = np.clip(self.rust[i] + .25 * fine, 0, 1) * .65 * k
         c = c * np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
@@ -1738,6 +1739,9 @@ def skin(w, log=None) -> None:
     k = int(24 / g.cell) | 1
     rise = ndimage.maximum_filter(h, k) - ndimage.minimum_filter(h, k)
     high = ndimage.gaussian_filter(ndimage.maximum_filter(np.clip((rise - 8) / 4, 0, 1).astype(np.float32), int(8 / g.cell) | 1), 2 / g.cell)
+    # where the sheet ends its ground meets the next ring's, and must not have been drawn back behind a skin that ends there too: the sky stood in a slit down El Capitan
+    t = np.minimum(np.arange(g.n), np.arange(g.n)[::-1])
+    high = high * np.clip((np.minimum.outer(t, t) * g.cell - 20) / 16, 0, 1)
     w.data["cliff_steep"][WIDE] = (w.data["cliff_steep"][WIDE] * high).astype(np.float32)
     face[WIDE] = face[WIDE] & (high > .3)
     _no_scraps(w, face, g, h)

@@ -7,6 +7,7 @@ import re
 
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, necropolis, sight, surface
 from .sources.overture import Feature
@@ -259,6 +260,23 @@ def _towers(w) -> np.ndarray:
     return np.array(out).reshape(-1, 4)
 
 
+def _spires(w) -> np.ndarray:
+    """The pillars and fins that a laser found (fins.py), as `_towers` has them: Bryce Canyon has a thousand, and a name for six."""
+    out = []
+    if (fins := w.data.get("fins_wide")) is not None:
+        g, h = w.data["sheet"]["grid"], w.data["sheet"]["ground"]
+        lab, n = ndimage.label(fins)
+        foot, some = ndimage.minimum_filter(h, 11), []
+        for i, b in enumerate(ndimage.find_objects(lab)):
+            m = lab[b] == i + 1
+            if m.sum() * g.cell**2 >= 24:
+                r, c = np.unravel_index(np.where(m, h[b], -1e9).argmax(), m.shape)
+                r, c = r + b[0].start, c + b[1].start
+                some.append((g.cx - g.half + (c + .5) * g.cell, float(h[r, c]), g.cz - g.half + (r + .5) * g.cell, float(h[r, c] - foot[r, c])))
+        out += sorted((q for q in some if q[3] > 12 and math.hypot(q[0], q[2]) < 2000), key=lambda q: -q[3])[:250]
+    return np.array(out).reshape(-1, 4)
+
+
 CLOISTER = re.compile(r"\bmonast|\bμον[ήη]\b|\babb(ey|aye|azia|adia|adía)\b|\bkloster|\bконвент|\bмонаст|\bhermitage\b|\bermita\b", re.I)
 
 
@@ -313,7 +331,7 @@ def _hermits(w, stood: list[tuple], perched: np.ndarray, reach: float, tops: dic
     return [(5.4 + .8 * best[0], *best[1:6], "The monastery on its rock")]
 
 
-def _rocks(f, towers: np.ndarray) -> np.ndarray:
+def _rocks(f, towers: np.ndarray, many: float = 1.4) -> np.ndarray:
     """How many of them each look holds, by the degrees they rise."""
     v = np.zeros(len(f.az))
     if not len(towers):
@@ -323,7 +341,7 @@ def _rocks(f, towers: np.ndarray) -> np.ndarray:
     m[m] = f.sees(towers[m][:, :3] - (0, 3, 0), .4)
     for (x, _, z, high), far in zip(towers[m], d[m]):
         v += min(math.degrees(math.atan2(high, far)) / 5, 1.6) * np.clip((36 - _between(f.az, math.degrees(math.atan2(x - f.eye[0], f.eye[2] - z)))) / 12, 0, 1)
-    return 1 - np.exp(-v / 1.4)
+    return 1 - np.exp(-v / many)
 
 
 def _horn(f, wall: np.ndarray) -> np.ndarray:
@@ -1125,7 +1143,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
     decks |= {(float(x), float(z)): y for x, z in signs if (y := _on_deck(w, float(x), float(z))) is not None}
-    towers, perched = _towers(w), _perched(w)
+    towers, spires, perched = _towers(w), _spires(w), _perched(w)
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
@@ -1134,7 +1152,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
