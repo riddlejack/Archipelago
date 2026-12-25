@@ -100,10 +100,11 @@ export function cubic(a: Float32Array, w: number, h: number, x: number, y: numbe
   return row(j - 1) * (-0.5 * t3 + t2 - 0.5 * t) + row(j) * (1.5 * t3 - 2.5 * t2 + 1) + row(j + 1) * (-1.5 * t3 + 2 * t2 + 0.5 * t) + row(j + 2) * (0.5 * t3 - 0.5 * t2);
 }
 
-/** The deepest zoom that has the spot, from `z` up. */
+/** The deepest zoom that has the spot, from `z` up: read off the files' tables, for the tiles themselves are half a second more. */
 async function deepest(frame: Frame, z: number): Promise<number> {
-  const [u, v] = merc(frame.lat, frame.lon), got = await Promise.all([0, 1, 2, 3].map((k) => (z - k > 12 ? tile(z - k, Math.floor(u * 2 ** (z - k)), Math.floor(v * 2 ** (z - k))) : null)));
-  const k = got.findIndex(Boolean);
+  const [u, v] = merc(frame.lat, frame.lon), at = (q: number): [number, number, number] => [q, Math.floor(u * 2 ** q), Math.floor(v * 2 ** q)], [, x, y] = at(6), near = pm(`${MAPTERHORN}6-${x}-${y}.pmtiles`);
+  const got = await Promise.all([0, 1, 2, 3].map((k) => z - k > 12 && near.has(...at(z - k)).catch(() => false)));
+  const k = got.indexOf(true);
   return k < 0 ? Math.min(z, 12) : z - k;
 }
 

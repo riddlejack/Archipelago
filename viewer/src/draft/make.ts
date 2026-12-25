@@ -9,7 +9,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { centre } from './centre';
@@ -68,6 +68,8 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   const all = {
     key: keyOf(lat, lon), frame, rows, hears,
+    // (small, and everything waits for it: which country this is. Asked for after the rest it came last of all, half a second behind the heights)
+    called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
     roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
@@ -377,12 +379,13 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const failed = early && (await Promise.race([Promise.all([early.roofs, early.segments, early.base, early.mid, early.heights]).then(() => false, () => true), new Promise<boolean>((f) => setTimeout(f, 0, false))]));
   const fetched = early && !failed ? early : gather(o.data, lat, lon, o.lend), { frame, rows, rising, beyond, outer } = fetched;
   const t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
-  const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); return n; });
+  const called = fetched.called.then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); mark('called'); return n; });
   let maps = 0;
   fetched.hears.step = (d) => step({ part: 'heights', done: d * 0.98 });
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 6 }); return v; });
   const roofs = asked(fetched.roofs), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs, called.then((n) => n.cc)));
   const surveys = Promise.all([roofs, asked(fetched.segments), asked(fetched.base), asked(fetched.places), asked(fetched.mid)]);
+  void fetched.close.then(() => mark('close'));
   const looking = fetched.colours.then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it)
   void Promise.all([rows, surveys]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
@@ -459,17 +462,25 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (the ground past the near square needs no streets, and is made meanwhile)
   const sent = { lat, lon, kit, living: how, old, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: outside(plot) }, month: row.month, mid, sat, held: wet.held, houses });
-  around.catch(() => null); // (whoever waits for it below hears of it)
+  const begun = o.lend('early', { plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), sat, houses });
+  for (const p of [around, begun]) p.catch(() => null); // (whoever waits for them below hears of it)
+  // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
+  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { building: [...map.building, ...skies], building_part: map.building_part, segment: map.segment?.map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'subclass'].map((q) => [q, s.props[q]])) as Props })), place: map.place, land_use: map.land_use } });
+  const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
+  if (tall) void o.lend('stand', lots(tall)).catch(() => null);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const skies = skyline(await beyond, map.building);
-  const raising = o.lend('raise', { ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { building: [...map.building, ...skies], building_part: map.building_part, segment: map.segment?.map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'subclass'].map((q) => [q, s.props[q]])) as Props })), place: map.place, land_use: map.land_use } });
+  const skies = tall ?? skyline(await beyond, map.building), feet = { h: H.lands[0].h as Float32Array, yards: plot.yards };
+  if (!tall) void o.lend('stand', lots(skies)).catch(() => null);
+  const raising = o.lend('raise', feet).catch(async () => { await o.lend('stand', lots(skies)); return o.lend('raise', feet); }); // (once more, if whoever had begun with them has let go)
   raising.catch(() => null);
   step({ part: 'ground', done: 0.1 });
-  const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1);
-  Object.assign(files, near.files, way.rest(near.classes[0])); mark('near');
+  const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1, await begun);
+  const { files: more, yards: laying } = way.rest(near.classes[0], (ask) => o.lend('yards', { ...ask, plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} } }));
+  laying.catch(() => null);
+  Object.assign(files, near.files, more); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
@@ -487,6 +498,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('afield');
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
+  Object.assign(files, await laying); mark('yards');
 
   // ---- its papers, but for what hangs on where one stands
   const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 }, hour = (): Pick<WorldDoc, 'time' | 'sun' | 'moon'> => {
