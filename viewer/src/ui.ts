@@ -202,10 +202,13 @@ export class Ui {
   /** What moves one: the three ways, and under a thumb the stick. */
   private hands(): void {
     const { on, ways, stick, lift, root } = this, nub = stick.firstElementChild as HTMLElement;
+    let tapped = -1e9;
     for (const [m, word, sign, key] of [['walk', 'Walk', 'walk', 'F'], ['ride', 'Ride', 'ride', 'R'], ['air', 'Fly', 'fly', 'F']] as const) {
       const b = h(`<button type="button" data-way="${m === 'air' ? 'fly' : m}" title="${word} (${key})" aria-pressed="false">${icon(sign)}<span>${word}</span></button>`) as HTMLButtonElement;
       // (a button that a mouse has pressed would keep the space bar to itself)
-      b.addEventListener('click', (e) => { if (e.detail) b.blur(); on.mode(m); });
+      b.addEventListener('click', (e) => { if (e.detail) b.blur(); if (performance.now() - tapped > 700) on.mode(m); });
+      // (a second finger, beside the thumb on the stick, brings no click)
+      b.addEventListener('pointerup', (e) => { const r = b.getBoundingClientRect(); if (e.pointerType !== 'touch' || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; tapped = performance.now(); on.mode(m); });
       this.buttons.set(m, b);
       ways.append(b);
     }
