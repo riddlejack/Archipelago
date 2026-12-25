@@ -168,6 +168,21 @@ export class Files<T> {
     for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) { const k = this.key(i, j), l = this.m.get(k); if (l) l.push(v); else this.m.set(k, [v]); }
   }
   at(x: number, z: number): readonly T[] { return this.m.get(this.key(Math.floor(x / this.size), Math.floor(z / this.size))) ?? NONE as T[]; }
+  /** Of whatever is filed as a spot within r, the one nearest to this one, the first of them if two are as near; no list of them is made. `far` says how far one is, squared. */
+  nearest(x: number, z: number, r: number, far: (v: T) => number): { v: T | null; d: number } {
+    const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
+    let v: T | null = null, d = r * r;
+    for (let j = Math.floor((z - r) / s); j <= j1; j++) {
+      const dz = Math.max(0, j * s - z, z - (j + 1) * s);
+      for (let i = i0; i <= i1; i++) {
+        const dx = Math.max(0, i * s - x, x - (i + 1) * s);
+        if (dx * dx + dz * dz >= d) continue;
+        const l = this.m.get(this.key(i, j));
+        if (l) for (let k = 0; k < l.length; k++) { const e = far(l[k]); if (e < d) { d = e; v = l[k]; } }
+      }
+    }
+    return { v, d };
+  }
   /** whatever is filed within r; some of it twice */
   near(x: number, z: number, r: number): readonly T[] {
     const s = this.size, i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
