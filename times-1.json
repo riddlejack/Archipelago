@@ -1,0 +1,807 @@
+[
+ {
+  "name": "stratford",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Stratford-upon-Avon",
+    "country": "United Kingdom",
+    "cc": "GB",
+    "rc": "GB-ENG"
+   },
+   "views": [
+    [
+     "Along Henley Street",
+     -8.47,
+     -109.22,
+     137.7,
+     4.56
+    ],
+    [
+     "Along Wood Street",
+     -66.94,
+     -25.02,
+     88.9,
+     4.103
+    ],
+    [
+     "Along Ely Street",
+     -44.3,
+     100.4,
+     84.4,
+     4.373
+    ],
+    [
+     "Along High Street",
+     67.5,
+     26.73,
+     9.2,
+     4.443
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb"
+  ],
+  "opened": 84,
+  "there": 99.3,
+  "stops": [
+   {
+    "at": 542,
+    "ms": 297,
+    "card": []
+   },
+   {
+    "at": 1808,
+    "ms": 537,
+    "card": []
+   },
+   {
+    "at": 3313,
+    "ms": 607,
+    "card": []
+   },
+   {
+    "at": 3990,
+    "ms": 972,
+    "card": []
+   },
+   {
+    "at": 5407,
+    "ms": 1546,
+    "card": []
+   },
+   {
+    "at": 6954,
+    "ms": 258,
+    "card": []
+   },
+   {
+    "at": 7585,
+    "ms": 1246,
+    "card": []
+   },
+   {
+    "at": 8831,
+    "ms": 582,
+    "card": []
+   },
+   {
+    "at": 9413,
+    "ms": 416,
+    "card": []
+   },
+   {
+    "at": 10476,
+    "ms": 1020,
+    "card": [
+     "writeTexture 66 72",
+     "createRenderPipeline 1 25"
+    ]
+   },
+   {
+    "at": 11496,
+    "ms": 1025,
+    "card": []
+   },
+   {
+    "at": 13124,
+    "ms": 262,
+    "card": []
+   },
+   {
+    "at": 14146,
+    "ms": 483,
+    "card": [
+     "submit 31 11"
+    ]
+   },
+   {
+    "at": 14629,
+    "ms": 7889,
+    "card": [
+     "writeTexture 96 4090",
+     "submit 95 100",
+     "createTexture 45 31"
+    ]
+   },
+   {
+    "at": 22518,
+    "ms": 327,
+    "card": []
+   },
+   {
+    "at": 22845,
+    "ms": 2721,
+    "card": [
+     "submit 38 98",
+     "createBuffer 15 12"
+    ]
+   },
+   {
+    "at": 25566,
+    "ms": 1668,
+    "card": [
+     "submit 40 88"
+    ]
+   },
+   {
+    "at": 27234,
+    "ms": 1421,
+    "card": [
+     "createRenderPipelineAsync 1 79",
+     "copyExternalImageToTexture 1 17"
+    ]
+   },
+   {
+    "at": 28654,
+    "ms": 3012,
+    "card": [
+     "writeTexture 18 698",
+     "submit 58 316"
+    ]
+   },
+   {
+    "at": 31666,
+    "ms": 1283,
+    "card": [
+     "writeTexture 28 315",
+     "submit 68 64"
+    ]
+   },
+   {
+    "at": 32949,
+    "ms": 710,
+    "card": []
+   },
+   {
+    "at": 33764,
+    "ms": 354,
+    "card": [
+     "submit 26 92",
+     "createShaderModule 5 26"
+    ]
+   },
+   {
+    "at": 34118,
+    "ms": 339,
+    "card": [
+     "submit 13 20"
+    ]
+   },
+   {
+    "at": 34627,
+    "ms": 607,
+    "card": []
+   },
+   {
+    "at": 35234,
+    "ms": 276,
+    "card": [
+     "createBindGroupLayout 1 39"
+    ]
+   },
+   {
+    "at": 35754,
+    "ms": 562,
+    "card": []
+   },
+   {
+    "at": 36316,
+    "ms": 376,
+    "card": []
+   },
+   {
+    "at": 36692,
+    "ms": 484,
+    "card": []
+   },
+   {
+    "at": 43769,
+    "ms": 320,
+    "card": []
+   },
+   {
+    "at": 44138,
+    "ms": 364,
+    "card": []
+   },
+   {
+    "at": 44502,
+    "ms": 363,
+    "card": []
+   },
+   {
+    "at": 45010,
+    "ms": 1725,
+    "card": []
+   },
+   {
+    "at": 49817,
+    "ms": 528,
+    "card": []
+   },
+   {
+    "at": 50442,
+    "ms": 269,
+    "card": []
+   },
+   {
+    "at": 51374,
+    "ms": 6153,
+    "card": [
+     "writeTexture 23 2155",
+     "createShaderModule 6 16"
+    ]
+   },
+   {
+    "at": 57907,
+    "ms": 665,
+    "card": []
+   },
+   {
+    "at": 58884,
+    "ms": 251,
+    "card": []
+   },
+   {
+    "at": 59167,
+    "ms": 618,
+    "card": []
+   },
+   {
+    "at": 61238,
+    "ms": 8927,
+    "card": [
+     "writeTexture 67 7297",
+     "copyExternalImageToTexture 2 91",
+     "submit 301 22",
+     "createBuffer 774 18",
+     "createShaderModule 31 12"
+    ]
+   },
+   {
+    "at": 70165,
+    "ms": 1346,
+    "card": [
+     "writeTexture 3 162",
+     "submit 6 22",
+     "copyExternalImageToTexture 1 10"
+    ]
+   },
+   {
+    "at": 71511,
+    "ms": 451,
+    "card": [
+     "copyExternalImageToTexture 2 187",
+     "writeTexture 3 110",
+     "submit 8 66"
+    ]
+   },
+   {
+    "at": 82324,
+    "ms": 276,
+    "card": [
+     "writeTexture 8 21"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"map\":3472,\"kit\":4317,\"sat\":4332,\"called\":4441,\"close\":4907,\"heights\":10180,\"places\":11129,\"rise\":11131,\"water\":14898,\"roads\":40258,\"near\":41888,\"ground\":41888,\"houses\":43822,\"trees\":48731,\"views\":50453,\"afield\":50885,\"pictures\":50886,\"yards\":50886,\"all\":50892}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "lavenham",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Lavenham",
+    "country": "United Kingdom",
+    "cc": "GB",
+    "rc": "GB-ENG"
+   },
+   "views": [
+    [
+     "Along High Street",
+     -42.14,
+     -13.85,
+     341.7,
+     3.251
+    ],
+    [
+     "Along Church Street",
+     -49.26,
+     88.09,
+     182.4,
+     3.342
+    ],
+    [
+     "Along Water Street",
+     96.84,
+     78.52,
+     273.7,
+     3.083
+    ],
+    [
+     "Along Hall Road",
+     -99.95,
+     -24.37,
+     88.7,
+     2.737
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json",
+   "404 http://127.0.0.1:49172/site/data/skies/30.json"
+  ],
+  "opened": 47.3,
+  "there": 60.1,
+  "stops": [
+   {
+    "at": 1711,
+    "ms": 780,
+    "card": []
+   },
+   {
+    "at": 6355,
+    "ms": 388,
+    "card": []
+   },
+   {
+    "at": 6743,
+    "ms": 461,
+    "card": []
+   },
+   {
+    "at": 7426,
+    "ms": 406,
+    "card": []
+   },
+   {
+    "at": 8682,
+    "ms": 355,
+    "card": []
+   },
+   {
+    "at": 9037,
+    "ms": 2295,
+    "card": [
+     "writeTexture 66 39"
+    ]
+   },
+   {
+    "at": 11332,
+    "ms": 440,
+    "card": []
+   },
+   {
+    "at": 12651,
+    "ms": 3324,
+    "card": [
+     "writeTexture 72 332",
+     "submit 81 13"
+    ]
+   },
+   {
+    "at": 15975,
+    "ms": 1071,
+    "card": [
+     "writeTexture 26 431"
+    ]
+   },
+   {
+    "at": 17046,
+    "ms": 1412,
+    "card": [
+     "createBindGroupLayout 3 23",
+     "submit 38 12"
+    ]
+   },
+   {
+    "at": 18458,
+    "ms": 1820,
+    "card": [
+     "submit 40 53"
+    ]
+   },
+   {
+    "at": 20278,
+    "ms": 1347,
+    "card": [
+     "copyExternalImageToTexture 1 14"
+    ]
+   },
+   {
+    "at": 21625,
+    "ms": 1328,
+    "card": []
+   },
+   {
+    "at": 22953,
+    "ms": 1550,
+    "card": [
+     "writeTexture 9 529",
+     "submit 30 408"
+    ]
+   },
+   {
+    "at": 24503,
+    "ms": 579,
+    "card": [
+     "writeTexture 23 116",
+     "createShaderModule 4 17"
+    ]
+   },
+   {
+    "at": 25082,
+    "ms": 407,
+    "card": [
+     "writeTexture 14 340"
+    ]
+   },
+   {
+    "at": 25722,
+    "ms": 403,
+    "card": [
+     "submit 26 32",
+     "finish 26 15"
+    ]
+   },
+   {
+    "at": 30428,
+    "ms": 265,
+    "card": []
+   },
+   {
+    "at": 32260,
+    "ms": 3058,
+    "card": [
+     "writeTexture 23 2351",
+     "createBuffer 116 23",
+     "createRenderPipeline 3 13"
+    ]
+   },
+   {
+    "at": 36488,
+    "ms": 285,
+    "card": []
+   },
+   {
+    "at": 37145,
+    "ms": 467,
+    "card": []
+   },
+   {
+    "at": 37612,
+    "ms": 2111,
+    "card": [
+     "writeTexture 59 1211",
+     "submit 75 118",
+     "createBuffer 550 19"
+    ]
+   },
+   {
+    "at": 39736,
+    "ms": 544,
+    "card": []
+   },
+   {
+    "at": 40844,
+    "ms": 2244,
+    "card": [
+     "writeTexture 11 88",
+     "submit 240 49",
+     "copyExternalImageToTexture 3 34"
+    ]
+   },
+   {
+    "at": 52251,
+    "ms": 470,
+    "card": [
+     "createShaderModule 2 29",
+     "createBindGroup 135 14"
+    ]
+   },
+   {
+    "at": 52848,
+    "ms": 443,
+    "card": []
+   },
+   {
+    "at": 53291,
+    "ms": 295,
+    "card": []
+   },
+   {
+    "at": 53633,
+    "ms": 494,
+    "card": [
+     "submit 15 46"
+    ]
+   },
+   {
+    "at": 55769,
+    "ms": 278,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":3105,\"kit\":3659,\"map\":4264,\"sat\":6137,\"close\":10009,\"heights\":10034,\"places\":10110,\"rise\":10110,\"water\":10909,\"roads\":25658,\"near\":26568,\"ground\":26568,\"houses\":27706,\"trees\":29151,\"views\":29975,\"afield\":29997,\"pictures\":33769,\"yards\":33770,\"all\":33781}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "miltenberg",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Miltenberg",
+    "neighborhood": "Miltenberg-Nord",
+    "country": "Germany",
+    "cc": "DE",
+    "rc": "DE-BY"
+   },
+   "views": [
+    [
+     "Looking south",
+     86.67,
+     144.44,
+     171,
+     18.77
+    ],
+    [
+     "Along Brückenstraße",
+     -87.39,
+     -113.52,
+     300.7,
+     3.573
+    ],
+    [
+     "Along Steingaesserstraße",
+     95.54,
+     -33.89,
+     218.8,
+     3.358
+    ],
+    [
+     "Along Von-Stein-Straße",
+     -165.28,
+     -36.78,
+     149.2,
+     3.195
+    ],
+    [
+     "Along Josef-Wirth-Straße",
+     -88.89,
+     119.36,
+     54.2,
+     3.309
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json"
+  ],
+  "opened": 37.3,
+  "there": 50,
+  "stops": [
+   {
+    "at": 1518,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 2128,
+    "ms": 510,
+    "card": []
+   },
+   {
+    "at": 2802,
+    "ms": 639,
+    "card": []
+   },
+   {
+    "at": 3441,
+    "ms": 1187,
+    "card": [
+     "writeTexture 65 13"
+    ]
+   },
+   {
+    "at": 5550,
+    "ms": 355,
+    "card": [
+     "submit 31 11"
+    ]
+   },
+   {
+    "at": 5905,
+    "ms": 2449,
+    "card": [
+     "writeTexture 92 283",
+     "submit 97 41"
+    ]
+   },
+   {
+    "at": 8354,
+    "ms": 1689,
+    "card": [
+     "submit 40 32"
+    ]
+   },
+   {
+    "at": 10043,
+    "ms": 453,
+    "card": []
+   },
+   {
+    "at": 10496,
+    "ms": 997,
+    "card": [
+     "submit 40 16",
+     "copyExternalImageToTexture 1 10"
+    ]
+   },
+   {
+    "at": 11494,
+    "ms": 690,
+    "card": [
+     "submit 19 15"
+    ]
+   },
+   {
+    "at": 12183,
+    "ms": 310,
+    "card": [
+     "submit 19 46"
+    ]
+   },
+   {
+    "at": 12493,
+    "ms": 878,
+    "card": [
+     "submit 40 20"
+    ]
+   },
+   {
+    "at": 20169,
+    "ms": 344,
+    "card": []
+   },
+   {
+    "at": 20707,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 24111,
+    "ms": 3061,
+    "card": [
+     "writeTexture 23 2533",
+     "createBindGroup 143 14"
+    ]
+   },
+   {
+    "at": 28411,
+    "ms": 625,
+    "card": [
+     "writeTexture 12 67",
+     "createShaderModule 4 31",
+     "createBuffer 80 24",
+     "createBindGroup 94 23"
+    ]
+   },
+   {
+    "at": 29200,
+    "ms": 306,
+    "card": []
+   },
+   {
+    "at": 29980,
+    "ms": 4220,
+    "card": [
+     "writeTexture 85 3354",
+     "submit 317 175",
+     "createBindGroup 1145 19",
+     "createBuffer 899 10"
+    ]
+   },
+   {
+    "at": 34200,
+    "ms": 494,
+    "card": [
+     "writeTexture 14 432",
+     "copyExternalImageToTexture 1 35"
+    ]
+   },
+   {
+    "at": 37692,
+    "ms": 290,
+    "card": [
+     "submit 86 81"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1085,\"called\":1439,\"map\":2178,\"close\":5153,\"heights\":5174,\"places\":5253,\"rise\":5253,\"water\":7195,\"sat\":7195,\"roads\":18067,\"near\":19148,\"ground\":19148,\"houses\":20241,\"trees\":23138,\"views\":23622,\"afield\":23680,\"pictures\":27352,\"yards\":27352,\"all\":27358}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
