@@ -845,6 +845,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
         # the walls of the great ones have kept their warm crust, the columns before them stand in the rain and are pale
         f = replace(F, walls=("#bba389", "#bfa88f", "#b69e85") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#d6cfc4", "#d2cbc0"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c3c4be", "#c9c9c2"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome=over, sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
+    if where == "italy" and lon is not None and 43.7 < lat < 44.55 and 7.5 < lon < 10.05:  # the Ligurian coast: plaster in cream, straw and pale rose, a bell tower at the side under a little dome of stone (Vernazza's had been dark red brick under a tin cone)
+        f = replace(F, walls=("#e4d3ad", "#e0c896", "#dcbfa0", "#e8dcc0", "#d9b58f"), skin=fa.STUCCO, trim=("#ece4d2", "#e6dcc6"), roof=("#a4603f", "#b0704c", "#8d8a83"), roof_skin=fa.TILE, accent=("#b9b3a4", "#a8a294"), cornice=(.4, .6), eaves=.4)
+        return Look("church", cap="dome", slim=1.0, stem=2.0, tower="beside", bells=1, open=True, pitch=.45, order=u > .45, hood=True, dome="low" if big and v < .4 else "", sheet=True, ribs=False, glass=.2, high=.36, tall=1.15, quoins=False, aisles=big), f
     if where == "italy":
         # brick is the stone of the Po plain and of Siena; Rome and all the south have plaster and pale stone, and put a new front with pilasters on every church after 1580
         brick = u < (.5 if lat > 44.1 else .32 if lat > 42.95 else .05)
