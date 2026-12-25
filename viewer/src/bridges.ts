@@ -744,6 +744,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const wide = select(size.greaterThan(0.1), size, float(0.17)).toVar(), high = select(size.greaterThan(0.1), float(9), float(0.21)).toVar(), bar = select(size.greaterThan(0.1), float(0.03), float(0.007)); // or plain sheets, `size` wide
       const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(high).add(0.5))), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px), lead = max(line(off(u, wide), bar, px), line(off(v, high), bar, px)).mul(s1);
       const lot1 = h1(id.mul(83)).toVar(); col.assign(mix(mix(vec3(0.035, 0.042, 0.048), vec3(0.080, 0.087, 0.088), smoothstep(0.62, 1.0, h1(id.mul(29))).mul(0.4)).mul(h1(id.mul(61)).mul(0.10).add(0.95).mul(h2(floor(u.div(2.6)), floor(v.div(3.1))).mul(0.7).add(0.6))), vec3(0.085), lead));
+      // iron bars hold the lead up, and each sheet between them is dirty in its own way (facade.ts, leaded, says why)
+      const small4 = select(size.greaterThan(0.1), float(0), float(1)), bar4 = line(off(v, float(0.76)), float(0.026), px).mul(small4), sheet4 = h2(floor(u.div(0.6)), floor(v.div(0.76).add(0.5)));
+      col.mulAssign(mix(vec3(1), mix(vec3(0.84, 0.97, 1.12), vec3(1.12, 1.02, 0.82), h1(sheet4.mul(41))).mul(sheet4.mul(0.8).add(0.6)), small4)).mulAssign(oneMinus(bar4.mul(0.6)));
       tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.016))).mul(s1));
       // it lies deep in its frame, before a dark room: most panes give back the stone across from them or the river, and only one here and there, leaning just so, the bright sky
       ao.assign(mix(float(0.36), float(0.44), smoothstep(0.35, 1.0, lot1).mul(s1)).mul(texture(noiseTexture(), vec2(u.div(3.1), v.div(4.7))).g.mul(0.6).add(0.6)));
