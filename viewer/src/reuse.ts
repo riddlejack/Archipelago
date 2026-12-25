@@ -61,6 +61,14 @@ function kept(s: Said, aside: N | null): N {
   } as never);
 }
 
+/** The renderer, once there is a pass that keeps the three pictures. */
+let by: N = null;
+/** A material has these outputs only where there is room for them. The ground is drawn into maps of shade too, which are one picture: there three took them for all that it puts out,
+ *  found none of them in that map, and WebGPU will not have a shader that puts out nothing. */
+function keeps(m: N, outputs: N): void {
+  Object.defineProperty(m, 'mrtNode', { enumerable: true, configurable: true, get: () => (by?.getMRT()?.has('keptA') ? outputs : null), set: () => undefined });
+}
+
 /**
  * Have a material's work used again. `mat` is whole when this is called; `out`: where nothing of it is drawn; `more`: what else its light asks for and is cheap to tell from the mesh.
  */
@@ -98,8 +106,8 @@ export function reuse(mat: THREE.MeshStandardNodeMaterial, said: Said, out: N | 
     more?.();
     return vec4(col, 1);
   })();
-  s.mrtNode = kept(said, aside);
-  m.mrtNode = kept(said, null);
+  keeps(s, kept(said, aside));
+  keeps(m, kept(said, null));
   m.depthFunc = THREE.LessDepth;
   // (two shaders need not say the same place to the last bit: the long one stands back by a few of the smallest steps there are. Depth runs from far to near here)
   m.polygonOffset = true;
@@ -121,6 +129,7 @@ export class Reuse {
   readonly aside = (at: N): N => { const c = this.own.load(at).toVar(); return select(c.x.add(c.y).greaterThan(0), read(c), vec2(0)); };
 
   constructor(private readonly renderer: THREE.WebGPURenderer, private readonly pass: N, private readonly camera: THREE.PerspectiveCamera, context: Record<string, unknown>) {
+    by = renderer;
     const zero = new THREE.Color(0), outputs = mrt({ output, keptA: vec4(0), keptB: vec4(0), keptC: vec4(0) } as never) as N;
     // (what lets something through leaves standing what is under it)
     for (const name of NAMES) { outputs.setBlendMode(name, new (THREE as N).BlendMode((THREE as N).MaterialBlending)); outputs.setClearColor(name, zero, 0); }
