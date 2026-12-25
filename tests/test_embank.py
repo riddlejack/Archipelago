@@ -849,3 +849,29 @@ def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
     assert embank.dressed(w, k)[2 * i, 2 * j] == surface.ROCK
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
     assert (embank.dressed(w, k)[::2, ::2][away] == surface.ROCK).all()
+
+
+def test_a_quay_that_somebody_told_of_ends_at_its_line(monkeypatch):
+    """The bank that the survey had before it, and the squares that stick out along a line that runs askew, stood before its wall as gray cones."""
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    w = quay(12.0)  # (a natural slope from twenty-four to thirty-six metres)
+    g = w.grids[0]
+    x, z = (np.broadcast_to(a, (g.n, g.n)) for a in g.centres())
+    tilt = lambda z: 30 + .3 * z
+    quay_ = shapely.Polygon([(tilt(-12), -12), (tilt(12), 12), (70, 12), (70, -12)])
+    w.data.update(held=True, cut=[quay_], told_level=[quay_])
+    was = w.ground[0].copy()
+    on = shapely.contains_xy(quay_, x, z)
+    w.ground[0][on] = 0
+    w.data["near"]["building"] = []
+    embank.trued(w)
+    G, off = w.ground[0], (x - tilt(z)) / np.hypot(1, .3)
+    row = abs(z) < 6
+    assert G[row & (off < -.8) & (off > -8)].max() < -5  # nothing of the bank stands before the line
+    assert np.abs(G[row & (off > 2) & (x < 60)]).max() < .01  # and the quay is whole
+    s = np.linspace(-5, 5, 41)
+    along = w.height(tilt(s), s)
+    assert np.ptp(along) < 2 and along.max() < -1.5  # the edge runs along the line, and lies behind it
+    far = abs(z) > 30
+    assert (G[far] == was[far]).all()

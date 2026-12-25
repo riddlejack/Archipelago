@@ -1912,6 +1912,7 @@ def build(w: World, log=None) -> World:
     things.faced(w)
     water.stumps(w)
     things.floors(w)
+    embank.trued(w)
     greatwall.raised(w)
     _classes(w)
     greatwall.laid(w)
