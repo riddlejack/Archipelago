@@ -187,7 +187,7 @@ export function raise(M: Mesh, h: House): boolean {
     // (and its carpenter's frame shows there as on any other wall)
     if (party && framed && f[3] === 18 && shape !== 'flat' && e.L > 2 && Math.max(wallTop, peak?.[1] ?? 0) - Math.max(e.beside, h.ground) > 2) {
       const at = Math.min(e.ga, e.gb), g = storeys(k, f, at, wallTop, crown, h.floors), under = Math.max(0, Math.min(g.floors, Math.ceil((e.beside - g.first) / g.storey - 0.1)));
-      timbers(M, e, { ...g, first: g.first + under * g.storey, floors: g.floors - under }, 0, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, true, off > 250);
+      timbers(M, e, { ...g, first: g.first + under * g.storey, floors: g.floors - under }, 0, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, true, -1, off > 250);
     }
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
@@ -245,11 +245,16 @@ export function raise(M: Mesh, h: House): boolean {
       put(WALL, M.row(e.L, { ...g, ground: g.first - 0.06 }, n, FRONT + (lift > 2.3 ? 16 : 0), -2, dress, 0, 0, ax, az, e.dx, e.dz), g.first - 0.02);
     } else if (low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask) {
       // on a slope every shop has its own floor, so far down as the street is before it
-      const w = seenL / units, m = Math.max(1, Math.round(n / units));
+      // (and a gable over them is one wall again, with the windows of its loft)
+      const w = seenL / units, m = Math.max(1, Math.round(n / units)), whole = lift > 2.3 && g.floors > 0 && seenL === e.L;
       for (let q = 0; q < units; q++) {
         const at = (u: number): number => e.ga + ((e.gb - e.ga) * (seen0 + u * w)) / e.L, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
-        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * (seen0 + w * q), az + e.dz * (seen0 + w * q), e.dx, e.dz), h.foot, seen0 + w * q, seen0 + w * (q + 1));
+        if (whole) {
+          const [x, z, X, Z] = [ax + e.dx * w * q, az + e.dz * w * q, ax + e.dx * w * (q + 1), az + e.dz * w * (q + 1)];
+          M.upright(x, z, X, Z, h.foot, g.first, g.first, WALL, M.row(w, { ...g, ground: own_, first: g.first - 0.02, floors: 0 }, m, FRONT + 4 + 32, -1, 0, 0, shop + q, x, z, e.dx, e.dz));
+        } else put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * (seen0 + w * q), az + e.dz * (seen0 + w * q), e.dx, e.dz), h.foot, seen0 + w * q, seen0 + w * (q + 1));
       }
+      if (whole) put(WALL, M.row(e.L, { ...g, ground: g.first - 0.06 }, n, FRONT + 16, -2, dress & 23, 0, 0, ax, az, e.dx, e.dz), g.first);
       if (seen0) put(BLANK, 0, h.foot, 0, seen0);
       if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
     } else if (seenL < e.L && !line && !mask) {
@@ -270,7 +275,7 @@ export function raise(M: Mesh, h: House): boolean {
       if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && own && (told || roll(h.seed, 63) < some)) porch(M, e, g, u0, u1, garaged ? (left ? m - 1 : 0) : way, m, h.foot, wallTop, told ? told.porch === 2 : roll(h.seed, 65) < all, h.seed, off < 130);
       if (SKIRT[k.family] && g.floors > 0 && !garaged) skirt(M, e, g);
     }
-    if (framed && !nave && !garaged && f[3] === 18 && shape !== 'flat' && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, low === 1 || jut.some((q) => q > 0), off > (street || peak ? 250 : 130));
+    if (framed && !nave && !garaged && f[3] === 18 && shape !== 'flat' && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, low === 1 || jut.some((q) => q > 0), low ? -1 : way, off > (street || peak ? 250 : 130));
     const a: Pt = [ax, az], b: Pt = [bx, bz];
     if (shape === 'flat' && flat && out > 0.02 && e.L > 1 && (street || (e.face === SIDE && style[4] < 0.25 && !over)) && h.far < 1) {
       if (out > 0.3 && Math.hypot(h.x, h.z) < 260) {
