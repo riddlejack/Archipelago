@@ -805,7 +805,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uPast.value = forget ? 0 : same && sized ? 2 : 1;
     // Whoever rides fast past what is near, or on a computer that draws few frames, goes a metre and more from one to the next. Then most of what stood beside the way a frame ago is
     // nowhere now, and what was kept of it lay over the road in torn strips: it is believed for two or three frames, and only where it fits.
-    const e = camera.matrixWorld.elements, w = seenFrom.elements, stride = (globalThis as any).OLDRIDE ? 0 : Math.min(1, Math.max(0, (Math.hypot(e[12] - w[12], e[13] - w[13], e[14] - w[14]) - 0.25) / 0.6));
+    const e = camera.matrixWorld.elements, w = seenFrom.elements, stride = Math.min(1, Math.max(0, (Math.hypot(e[12] - w[12], e[13] - w[13], e[14] - w[14]) - 0.25) / 0.6));
     u.moving.value = spec.moving + (Math.min(spec.moving, 2.2) - spec.moving) * stride;
     u.flicker.value = spec.flicker * (1 - stride);
     litNow.value = lit[turn].texture;

@@ -62,7 +62,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, type Look } from './pacing';
+import { Pacer, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -586,13 +586,23 @@ export class App {
       const dt = Math.max(0.001, (now - last) / 1000);
       last = now;
       if (this.busy || !this.open) return;
+      const from = performance.now();
+      this.anew = false;
       this.show?.update(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
-      else this.shaders.moving(() => this.draw());
+      else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
+      this.card?.ask(!this.anew);
+      this.work = performance.now() - from;
     });
   }
+  /** ms the page itself had to do in the last frame */
+  private work = 0;
+  /** something of the world was drawn in this frame, and not only shown */
+  private anew = false;
+  /** tells the pacer how long the card was at each frame */
+  private card: { ask(shown: boolean): void } | null = null;
 
   /** the world in pieces, behind the picture that is shown (pieces.ts) */
   pieces: Pieces | null = null;
@@ -616,7 +626,8 @@ export class App {
       try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     }
     r.shown = r.worlds > t.settle;
-    if (this.pacer?.listening) return;
+    if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
+    this.anew = true;
     let done = false;
     this.shaders.moving(() => { done = p.step(() => this.frame(true)); });
     if (done) { this.last = { clock: this.clock, dt: beat.dt }; r.worlds++; r.since = now; this.beats.world++; }
@@ -677,9 +688,10 @@ export class App {
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
     if (this.pieces && !old && !Number(this.q.get('pieces')) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
       const g = (this.pacer ??= new Pacer(this.ratio, lo, hi));
+      this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => this.pacer?.card(ms, shown));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      if (g.frame(dt)) { this.ratio = g.ratio; this.resize(); }
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       this.pieces.every = Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));

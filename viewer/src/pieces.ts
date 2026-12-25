@@ -88,11 +88,18 @@ export class Pieces {
       this.spent += weight(o, rest[2]);
       draw.call(renderer, o, m, s, ...rest);
     };
-    // (what is asked for while the last picture is shown is there already)
-    p.updateBefore = (f: N) => (this.temporal.held ? false : before(f));
+    // (what is asked for while the last picture is shown is there already; and so is what light and shade ask for, once the pieces are all drawn: three.js would draw the whole world
+    // once more for them, in one go)
+    p.updateBefore = (f: N) => (this.temporal.held || this.there ? false : before(f));
     this.scene = before;
+    // (three.js keeps a thing's shader by how many pictures deep it is drawn. The world's own pass is as deep as whoever asks for it first, so it is given one depth for good: drawn
+    // whole or in pieces, what was made for one is there for the other)
+    const kept = r._renderContexts, get = kept.get.bind(kept);
+    kept.get = (t: unknown, mrt: unknown, depth: number) => get(t, mrt, t && t === p.renderTarget ? 77 : depth);
   }
   private readonly scene: (f: N) => unknown;
+  /** the world's own pass has been drawn in pieces, and is being read */
+  private there = false;
 
   /** a world has been begun and is not whole yet */
   get on(): boolean { return !!this.work; }
@@ -187,11 +194,12 @@ export class Pieces {
 
   /** As if it were asked for from within the picture on the screen, `deep` pictures down: three.js keeps its shaders by that, and by the colours that picture is in. */
   private within(deep: number, draw: () => void): void {
+    this.there = true;
     const r = this.renderer as N, was = [r.toneMapping, r.outputColorSpace, r.getRenderTarget()];
     r._callDepth += deep;
     r.toneMapping = THREE.NoToneMapping;
     r.outputColorSpace = THREE.ColorManagement.workingColorSpace;
-    try { draw(); } finally { r._callDepth -= deep; [r.toneMapping, r.outputColorSpace] = was as [THREE.ToneMapping, string]; r.setRenderTarget(was[2]); }
+    try { draw(); } finally { this.there = false; r._callDepth -= deep; [r.toneMapping, r.outputColorSpace] = was as [THREE.ToneMapping, string]; r.setRenderTarget(was[2]); }
   }
 }
 

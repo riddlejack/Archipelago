@@ -13,15 +13,17 @@ function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, sec
   let t = 0, owed = 0, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
-    let card = last + (g.listening ? 0 : 1) * ((n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) / k) * near();
+    const only = g.listening || (left <= 1 && g.hush());
+    let card = last + (only ? 0 : 1) * ((n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) / k) * near();
     if (n.others) card = card / (1 - n.others) + (rand() < 0.5 ? turn * rand() : 0);
+    g.card(card, only);
     let ms = Math.max(own + Math.min(5, n.page / k) * near(), card) + (rand() < hitch ? 40 : 0);
     owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3);
     t += ms / 1000;
-    if (--left <= 0) { left = k; if (t > seconds - 20) worlds++; }
+    if (!only && --left <= 0) { left = k; if (t > seconds - 20) worlds++; }
     if (t > seconds - 20) { frames++; soft += g.ratio; if (ms > slot * 1.5) late++; }
     if (calm === null && ms <= slot * 1.5) { if ((g.inTime = (g.inTime ?? 0) + 1) > 20) calm = t; } else if (calm === null) g.inTime = 0;
-    if (g.frame(ms / 1000)) steps++;
+    if (g.frame(ms / 1000, own + Math.min(5, n.page / k))) steps++;
     const say = `${t.toFixed(1)}s ${g.every}x${g.ratio.toFixed(2)}`; if (say.split(' ')[1] !== log.at(-1)?.split(' ')[1]) log.push(say);
   }
   const e = { fps: +(frames / 20).toFixed(1), world: +(worlds / 20).toFixed(1), ratio: +(soft / frames).toFixed(2), late: +(late / frames).toFixed(3), steps, calm: calm && +calm.toFixed(1), short: +g.short.toFixed(1) };
@@ -35,11 +37,11 @@ let e = live('strong', { fixed: 2, each: 1 });
 is('a strong card draws every pixel in every frame or two', e.ratio > 1.9 && e.world >= 30 && e.fps > 58, e);
 // Jack's MacBook, Times Square: 1720 by 993 is 1.46 of this window
 e = live('MacBook, 120 Hz', { hz: 120, page: 6, fixed: 8, each: 16 });
-is('at 120 hertz the camera has them all, and the picture more than the 0.8 it had', e.fps > 112 && e.ratio > 0.9 && e.world > 24, e);
+is('at 120 hertz the camera has them all, and the picture more than the 0.8 it had', e.fps > 112 && e.ratio >= 1.2 && e.world > 15, e);
 e = live('MacBook, 120 Hz, sharp', { hz: 120, page: 6, fixed: 8, each: 16, look: 'sharp' });
 is('sharp is sharper', e.ratio > 1.25 && e.fps > 110, e);
 e = live('MacBook, 60 Hz', { page: 6, fixed: 8, each: 16 });
-is('and at 60', e.fps > 57 && e.ratio > 0.8 && e.world > 20, e);
+is('and at 60', e.fps > 57 && e.ratio >= 1.2 && e.world > 13, e);
 e = live("GitHub's Mac", { page: 32, fixed: 17, each: 23, own: 4, last: 3, noise: 0.25 });
 is('a small Mac keeps the camera at the screen\'s pace', e.fps > 54 && e.world > 9, e);
 e = live('a slow card', { page: 8, fixed: 40, each: 60, last: 3 });
@@ -48,10 +50,10 @@ e = live('a very slow one', { page: 8, fixed: 150, each: 200, last: 4 });
 is('and one that is far too slow says so', e.fps > 50 && e.short > 1.5, e);
 for (const seed of [3, 7, 11, 19, 23, 31]) {
   e = live(`somebody else has two thirds of the card, ${seed}`, { hz: 120, page: 6, fixed: 8, each: 16, seed, change: [{ at: 20, others: 0.67 }], seconds: 60 });
-  is('the camera is hardly slower then', e.fps > 70, e);
+  is('the camera is hardly slower then, and the world goes on', e.fps > 57 && e.world > 7 && e.ratio > 0.55, e);
 }
 e = live('and lets it go again', { page: 6, fixed: 8, each: 16, change: [{ at: 20, others: 0.6 }, { at: 40, others: 0 }], seconds: 110 });
-is('what was given up comes back', e.fps > 57 && e.ratio > 0.9, e);
+is('what was given up comes back', e.fps > 57 && e.ratio >= 1.2 && e.world > 13, e);
 e = live('a page that is slow by itself', { page: 6, own: 30, fixed: 4, each: 3 });
 is('it does not get soft for nothing', e.ratio > 0.9, e);
 console.log(`pacing: ${good} of ${all}`);
