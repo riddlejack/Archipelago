@@ -66,8 +66,8 @@ def raise_(scan, m: np.ndarray) -> None:
     scan.measured = scan.measured | m
 
 
-def farther(survey, frame, grid, height: np.ndarray, cover: np.ndarray | None, log=print) -> np.ndarray | None:
-    """How much higher the ground of the wide sheet stands with such rock on it. Read only where steep bare country says it may be there."""
+def farther(survey, frame, grid, height: np.ndarray, cover: np.ndarray | None, log=print) -> tuple[np.ndarray, np.ndarray] | None:
+    """How much higher the ground of the wide sheet stands with such rock on it, and where that is. Read only where steep bare country says it may be there."""
     from .sources import lidar
     if cover is None or survey.held:
         return None
@@ -80,4 +80,4 @@ def farther(survey, frame, grid, height: np.ndarray, cover: np.ndarray | None, l
     was = scan.ground.copy()
     raise_(scan, rock)
     log(f"rock that was filed with the trees farther off: {rock.sum() * grid.cell ** 2:,.0f} square metres")
-    return scan.ground - was
+    return scan.ground - was, rock

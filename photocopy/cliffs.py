@@ -546,6 +546,11 @@ def find(w) -> None:
         if reef is not None:  # rocks in the surf are rock all over, however low
             reef = reef & (h > .7 - w.origin_elevation) & ~no
             m, shelf = m | reef, shelf | reef
+        tower = w.data.get("fins" if r == 0 else "fins_wide")
+        if tower is not None:  # what a laser found to be rock (fins.py) is rock from top to foot, however slender
+            tower = tower & (tall > 4) & ~w.data["bank"][r]
+            m, shelf = m | tower, shelf | tower
+            no &= ~tower
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
