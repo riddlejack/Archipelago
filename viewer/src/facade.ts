@@ -292,7 +292,10 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
       const wet0 = texture(noiseTexture(), vec2(u.div(15.7).add(seed.mul(5)), p.y.div(12.3))).toVar(), streak = mix(float(0.5), texture(noiseTexture(), vec2(u.add(wet0.g.sub(0.5).mul(1.1)).div(6.1).add(seed), p.y.div(34))).b, smoothstep(0.44, 0.74, wet0.r).mul(0.9).add(0.14)).toVar();
       // (most plaster is one even color: painted every ten or twenty years, it is dirty under its sills, its gutter and at its foot and nowhere else. One house in six has not been
       // done for a generation, nearly half of them where it rains on lime all winter. With clouds on every wall Clifden was a gray town)
-      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)))).toVar();
+      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)))).mul(step(0.5, abs(kind.sub(3)))).toVar();
+      // (the bare wall a tall house turns to the lower one beside it is seldom painted with the front: the coat it got when it was built, gray and in patches. Clean and white it looked like paper. Brussels)
+      const turned = step(abs(kind.sub(3)), 0.5).mul(step(abs(f0.w.sub(18)), 0.5)).mul(smoothstep(8, 9, f8.y.sub(f8.x))).mul(step(h1(seed.add(41)), 0.8)).toVar();
+      col.assign(mix(col, mix(col, vec3(1.07, 1, 0.87).mul(dot(col, vec3(0.30, 0.59, 0.11))), 0.5).mul(texture(noiseTexture(), vec2(u.div(17).add(seed.mul(3)), p.y.div(11))).b.mul(0.34).add(0.5)), turned));
       col.mulAssign(mix(mix(float(0.91), float(1.05), grime), float(0.99), kept.mul(0.65)).mul(mix(float(1), mix(streak.mul(0.3).add(0.82), float(0.97), kept.mul(0.8)), laid.mul(-0.38).add(0.5).add(step(2.5, f3.w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
@@ -1490,14 +1493,19 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const broad1 = is(12).mul(step(639, wallA.x)).toVar(), row1 = p.y.div(0.085).toVar(), brick1 = h2(floor(wallA.x.div(0.31).add(floor(row1).mul(0.5))), floor(row1)).toVar();
         const laid1 = mix(vec3(0.33, 0.215, 0.165), mix(vec3(0.40, 0.335, 0.275), mix(vec3(0.20, 0.080, 0.052), vec3(0.33, 0.165, 0.10), brick1), smoothstep(0.32, 0.26, abs(fract(row1).sub(0.5)))), near);
         const course2 = line(abs(fract(p.y.div(0.075)).sub(0.5)).sub(0.5).mul(0.075), 0.006, dv).mul(near);
-        col.assign(pale.mul(old.mul(0.5).add(0.72)).mul(oneMinus(seam.mul(0.35))).mul(washed.add(1)).mul(is(8)).add(vec3(0.95, 0.60, 0.18).mul(old.mul(0.25).add(0.8)).mul(is(9))).add(vec3(mirror).mul(glazing)).add(vec3(0.21, 0.075, 0.045).mul(old.mul(0.5).add(0.7)).mul(oneMinus(course2.mul(0.3))).mul(is(12)).mul(oneMinus(broad1))).add(laid1.mul(old.mul(0.5).add(0.72)).mul(broad1)));
+        // (a dome of clay or potter's blue, as in Spain and its Americas, is laid with small tiles: the lead's seams and rain lines made varnished wood of it)
+        const tiled1 = is(8).mul(max(step(pale.g.mul(2), pale.r).mul(step(pale.r, pale.g.mul(6))).mul(step(pale.b.mul(3), pale.r)).mul(step(0.12, pale.r)), step(pale.g.mul(1.35), pale.b).mul(step(pale.b.mul(0.17), pale.r)))).toVar();
+        const rowT = wallA.y.div(0.17).toVar(), alongT = wallA.x.div(0.21).add(floor(rowT).mul(0.5)).toVar(), ownT = h2(floor(alongT).add(seed.mul(17)), floor(rowT)).toVar(), nearT = smoothstep(0.75, 0.25, fwidth(rowT).max(fwidth(alongT))).toVar();
+        const lapT = max(smoothstep(0.26, 0.02, fract(rowT)), smoothstep(0.40, 0.49, abs(fract(alongT).sub(0.5))).mul(0.7)).mul(nearT);
+        const clayT = pale.mul(ownT.sub(0.5).mul(nearT.mul(0.5)).add(1)).mul(oneMinus(lapT.mul(0.5))).mul(texture(noiseTexture(), vec2(wallA.x.div(9).add(seed), wallA.y.div(7))).b.mul(0.44).add(0.74)).mul(oneMinus(step(0.985, ownT).mul(nearT).mul(0.45)));
+        col.assign(mix(pale.mul(old.mul(0.5).add(0.72)).mul(oneMinus(seam.mul(0.35))).mul(washed.add(1)), clayT, tiled1).mul(is(8)).add(vec3(0.95, 0.60, 0.18).mul(old.mul(0.25).add(0.8)).mul(is(9))).add(vec3(mirror).mul(glazing)).add(vec3(0.21, 0.075, 0.045).mul(old.mul(0.5).add(0.7)).mul(oneMinus(course2.mul(0.3))).mul(is(12)).mul(oneMinus(broad1))).add(laid1.mul(old.mul(0.5).add(0.72)).mul(broad1)));
         // the panes of an old church or palace: small, set in lead, pale with dust and with what light the blinds behind them throw back. One differs from the next by a shade, whole stretches by more: a checkerboard would look like large pixels
         const leaded = is(11).mul(step(3.5, rec(3).w)).toVar(), leads = max(line(abs(fract(wallA.x.div(0.19)).sub(0.5)).sub(0.5).mul(0.19), 0.012, fwidth(wallA.x).max(1e-3)), line(abs(fract(wallA.y.div(0.24)).sub(0.5)).sub(0.5).mul(0.24), 0.012, fwidth(wallA.y).max(1e-3)));
         const each1 = h2(floor(wallA.x.div(0.19)), floor(wallA.y.div(0.24)));
         // every 0.7 m an iron bar holds the lead up, and each sheet between two of them hangs a little otherwise, was mended in another century and is dirty in its own way: from across a square that is what tells a window from a gray board
         const bars1 = line(abs(fract(wallA.y.div(0.72)).sub(0.5)).sub(0.5).mul(0.72), 0.028, fwidth(wallA.y).max(1e-3)).mul(leaded), sheet1 = h2(floor(wallA.x.div(0.57)).add(seed.mul(7)), floor(wallA.y.div(0.72))).toVar();
         col.assign(mix(col, vec3(0.215, 0.23, 0.245).mul(vec3(1.06, 1, 0.94).sub(1).mul(each1.mul(2).sub(1)).mul(near).add(1)).mul(each1.mul(0.13).mul(near).add(0.70)).mul(old.mul(0.5).add(0.75)).mul(oneMinus(leads.mul(0.62))).mul(sheet1.mul(0.62).add(0.64)).mul(mix(vec3(1), mix(vec3(0.86, 0.97, 1.10), vec3(1.10, 1.02, 0.84), h1(sheet1.mul(41))), 0.8)).mul(oneMinus(bars1.mul(0.72))), leaded));
-        rough.assign(float(0.68).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
+        rough.assign(mix(float(0.68), ownT.mul(0.16).add(0.36), tiled1).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
         metal.assign(float(0.05).mul(is(8)).add(is(9)).add(glazing));
         metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).mul(near).add(sheet1.mul(0.2)).add(0.2).add(bars1.mul(0.3)), leaded));
         emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(leaded)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(lamps.mul(6).add(float(sky.day).mul(0.25))).mul(lamp)));
