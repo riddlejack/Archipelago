@@ -353,7 +353,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
       const sp = ep.dz * e.dx - ep.dx * e.dz, sq = e.dz * eq.dx - e.dx * eq.dz, fair = sp > 0.8 && sq > 0.8, t = fair ? (e.L * sq) / (sp + sq) : (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz, d = fair ? t * sp : N[c * 3 + 2];
       const ax = e.x + e.dx * t, az = e.z + e.dz * t, rx = ax - N[c * 3], rz = az - N[c * 3 + 1], out = rx * -e.dz + rz * e.dx;
       peak.set(i, [t, top + steep * d]);
-      apex.set(i, [ax, az, d, ...(fair && out > 0.3 ? [rx / out, rz / out] : [-e.dz, e.dx]) as [number, number]]);
+      apex.set(i, [ax, az, d, ...(fair && out > 0.3 && Math.hypot(rx, rz) < 1.12 * out ? [rx / out, rz / out] : [-e.dz, e.dx]) as [number, number]]);
       const up = near && !h.hung && (e.face === FRONT || e.gap > 7) && e.beside < top - 2.2 ? gable(k.family, e.L, peak.get(i)!, top, h.ground, h.seed) : null;
       if (up) ends.set(i, up);
     }

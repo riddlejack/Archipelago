@@ -215,6 +215,7 @@ export class Walls {
   private readonly rows = texture(table(new Float32Array(ROW), ROW, ROWS_WIDE)) as N;
   private readonly sheet: N | null;
   private readonly rolled = uniform(0) as N;
+  private readonly written = uniform(1) as N;
   /** is this one of the old centers (WorldDoc.old)? */
   private readonly old = uniform(0) as N;
   /** `fronts`, each added to those before it: an old center has other shares than its country, and that must not cost it another shader */
@@ -222,11 +223,11 @@ export class Walls {
   constructor(layers: Layers, sky: Sky, lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean) {
     this.as = Walls.as(lent, doc, stocked);
     this.sheet = stocked ? texture(shelved(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1))) : null;
-    const [, ...kept] = rollers(doc as WorldDoc);
-    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, ...kept], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.sheet);
+    const [, , ...kept] = rollers(doc as WorldDoc);
+    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, this.written, ...kept], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.sheet);
   }
   /** What the shader itself hangs on. */
-  static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(1), fronts({ place: doc.place } as WorldDoc), stocked]); }
+  static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(2), fronts({ place: doc.place } as WorldDoc), stocked]); }
   /** One triangle of nothing with this on it, for whoever wants its shaders made before there are houses. */
   blind(): THREE.Group {
     const g = new THREE.BufferGeometry(), out = new THREE.Group();
@@ -241,14 +242,14 @@ export class Walls {
     return out;
   }
   fit(facts: THREE.DataTexture, rows: THREE.DataTexture, doc: WorldDoc, goods: Goods | null): void {
-    this.facts.value = facts; this.rows.value = rows; this.rolled.value = 1 - rollers(doc)[0]; this.old.value = doc.old ? 1 : 0;
+    this.facts.value = facts; this.rows.value = rows; [this.rolled.value, this.written.value] = rollers(doc).map((q) => 1 - q); this.old.value = doc.old ? 1 : 0;
     const [open, walled, small, sliding] = fronts(doc);
     this.shares.value.set(open, open + walled, open + walled + small, open + walled + small + sliding);
     if (this.sheet && goods) this.sheet.value = goods.sheet;
   }
 }
 
-function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, tags, shutAt, nights]: [N, number, number, number], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, store: N | null): THREE.MeshStandardNodeMaterial {
+function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, written, shutAt, nights]: [N, N, number, number], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, store: N | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
   const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW');
@@ -1111,7 +1112,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(rolled, nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
-            const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(uniform(1 - tags), h1(st.add(61)));
+            const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(written, h1(st.add(61)));
             const patch = oneMinus(length(tagC.div(mix(vec2(0.62, 0.24), vec2(1.0, 0.62), piece)))).toVar(), slant = tagC.x.add(tagC.y.mul(0.35)).toVar();
             // letters: strokes that lean one way, their feet and heads swinging
             const swing = texture(noiseTexture(), vec2(slant.div(mix(float(0.9), float(3.2), piece)).add(st.mul(7)), tagC.y.div(mix(float(2.2), float(7), piece)).add(st))).r.toVar();
