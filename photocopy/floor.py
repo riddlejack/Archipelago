@@ -30,7 +30,8 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = Fals
         return "red-earth"
     if kind in ("steppe", "heath"):  # wind-laid silt under sagebrush, bleached sand under heather: both fine, with what the shrubs let fall in every hollow
         return "steppe-earth"
-    return "dry-earth" if kind == "mediterranean" else "dust" if kind == "desert" or kind == "tropic" and dry else "loam"
+    # (a desert's too: the wind has long taken what is fine, and chips of the rock below lie on what is left)
+    return "dry-earth" if kind in ("mediterranean", "desert") else "dust" if kind == "tropic" and dry else "loam"
 
 
 RAINFOREST = re.compile(r"Pacific Northwest|Pacific Alaskan|Fiordland|Westland|temperate rain ?forest|Valdivian|Magellanic|Celtic", re.I)
@@ -63,6 +64,17 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
 # a square that is another one laid smaller and pressed flatter, at no bytes of its own: which, how much smaller, how much flatter
 FINER = {"road-grit": ("gravel", .42, .6),  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
          "walk-grit": ("gravel", .20, .35)}  # and what a town spreads on its squares and park walks is sieved finer still, rolled, and trodden all day
+
+
+def driven(w, k: np.ndarray) -> float:
+    """How much of the gravel here is lanes and yards: what wheels and feet go over, whichever shore is near."""
+    from .surface import CARRIAGE, width_of
+    near, g = w.data["near"], k == GRAVEL
+    ways = [(s.geom.buffer(width_of(s) / 2 + 2), 1) for s in near.get("segment", []) if s.props.get("subtype") == "road" and (s.props.get("class") in CARRIAGE or s.props.get("class") == "track")]
+    yards = [(b.geom.buffer(5), 1) for b in near.get("building", []) if b.geom.geom_type in ("Polygon", "MultiPolygon")]
+    if not g.any() or not ways:
+        return 0.
+    return float((rasterize(ways + yards, w.data["fine"]) > 0)[g].mean())
 
 
 def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = None) -> tuple[str, str, float]:
@@ -108,7 +120,7 @@ def lay(w) -> dict:
         FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
         GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
-        SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
+        SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
     black = earth == "dark-grit"
@@ -131,6 +143,8 @@ def lay(w) -> dict:
         chips = np.zeros_like(chips)
     if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & chips).sum() > 200:  # (the page knows such a place by the road beside it)
         laid["verge"] = ["road-grit", "road-grit", 0., 0.]
+    if GRAVEL in laid and laid[GRAVEL][0] == "river-stones" and driven(w, k) > .4:  # a village by the water: what lies away from it is no beach (terrain.ts asks how far)
+        laid["lanes"] = laid["verge"] = ["road-grit", "road-grit", 0., 0.]
     if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
         rounded = out[GRAVEL][0] == "river-stones" and earth not in ("red-earth", "dark-grit")
         laid["bank"] = [earth, "river-stones", .22, .35] if rounded else ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]

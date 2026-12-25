@@ -256,6 +256,7 @@ export class NearFace {
 
   update(camera: THREE.PerspectiveCamera, tall: number): void {
     const eye = camera.position, L = this.last;
+    this.camera = camera; // (or the plain mesh is never left out, and comes through every hollow of the fine one: from December 24 to 25 each wall within reach was patches of both)
     this.pixel.value = (camera.fov * Math.PI) / 180 / tall;
     const jumped = L.at.distanceTo(eye) > 3;
     if (L.at.distanceTo(eye) < 0.12 && L.turn.angleTo(camera.quaternion) < 0.06 && Math.abs(L.fov - camera.fov) < 2) return;

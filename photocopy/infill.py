@@ -157,3 +157,18 @@ def fill(maps: list[Heights | None], near: dict, mid: dict) -> int:
     more = plots(maps[1], mid["building"], mid.get("segment", []), water, 1200, maps[0].grid if maps[0] else None) if maps[1] else []
     mid["building"] += more
     return len(made) + len(more)
+
+
+def yield_to(told: list, *scopes: dict) -> int:
+    """Take the guessed houses away again from ground that somebody has `told` of, and from right beside it: whoever told what stands there
+    has seen that nothing else does. (The guess is made while the place is gathered, before anything told is read.)"""
+    if not told:
+        return 0
+    ground, gone = shapely.union_all(told).buffer(20), 0
+    shapely.prepare(ground)
+    for scope in scopes:
+        old = scope.get("building", [])
+        kept = [f for f in old if not f.props.get("plot") or not ground.intersects(f.geom)]
+        gone += len(old) - len(kept)
+        old[:] = kept
+    return gone

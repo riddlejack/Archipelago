@@ -1,5 +1,5 @@
 // Serves the built site as a static host would, with its data and worlds from wherever they lie, and pieces of files for who asks for a range.
-//   node site/tools/serve.mjs [--port 8080] [--data DIR] [--worlds DIR] [--earth DIR] [--built DIR] [--stub WORLD]
+//   node site/tools/serve.mjs [--port 8080] [--data DIR] [--worlds DIR] [--earth DIR] [--built DIR] [--dist DIR] [--stub WORLD]
 // --built is what `photocopy publish` made: worlds/, files/ and atlas.json. --data holds kits/, lib/ and places/; --worlds the finished worlds and their index.json; --stub a world to stand in for every draft (?stub).
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('..', import.meta.url)), arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
-const dirs = { data: arg('data', '/home/user/site-data'), worlds: arg('worlds', join(here, '../worlds')), earth: arg('earth', join(here, '../earth')), stub: arg('stub', null), ...(arg('built') ? { worlds: join(arg('built'), 'worlds'), files: join(arg('built'), 'files') } : {}) }, dist = join(here, 'dist'), port = Number(arg('port', 8080));
+const dirs = { data: arg('data', '/home/user/site-data'), worlds: arg('worlds', join(here, '../worlds')), earth: arg('earth', join(here, '../earth')), stub: arg('stub', null), ...(arg('built') ? { worlds: join(arg('built'), 'worlds'), files: join(arg('built'), 'files') } : {}) }, dist = arg('dist', join(here, 'dist')), port = Number(arg('port', 8080));
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm' };
 
 createServer(async (q, r) => {

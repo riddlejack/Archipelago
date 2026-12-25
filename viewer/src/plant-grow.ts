@@ -12,7 +12,7 @@ import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, o
 import { stone } from './plant-sward';
 import { flax } from './plant-flax';
 import { treefern } from './plant-treefern';
-import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
+import { bamboo, barrel, bracken, cholla, fanpalm, hedgehog, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
 /** A knee-high clump of thin stems from one root, leaning apart: young willow; or, with no leaf, dwarf birch in winter. */
 function wands(seed: number, leaf: C3, bare: boolean): Plant {
@@ -410,6 +410,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   // a saguaro is past fifty before it has an arm; what never grows tall is an organ pipe's clump
   if (form === 'saguaro') return [0.05, 0.45, 0.7, 0.95].map((t, i) => saguaro(seed + i * 7, leaf, extra, at(t), at(t) < 4 ? 0 : [0, 1, 3, 5][i], h[1] < 5));
   if (form === 'barrel') return [0.15, 0.7].map((t, i) => barrel(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'hedgehog') return [0.15, 0.5, 0.85].map((t, i) => hedgehog(seed + i * 7, leaf, extra, at(t)));
   if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => fanpalm(seed + i * 7, leaf, at(t)));
   if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
   if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));

@@ -668,6 +668,10 @@ def make(a):
         shared, places = earth.laid(*at, _there(*at, when))
         w.data["places"], w.data["asked"] = places, not s  # (with no photo, the spot itself is what somebody asked for)
         w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
+        for q in places:
+            wrong += [f"{q['id']}, {line}" for line in q.get("lost") or []]
+        if wrong:  # said at once as well as at the end: whoever wrote it need not wait for a whole world to see it
+            print(f"  ATTENTION: {len(wrong)} touches are not as they should be and are left out: " + "; ".join(wrong), file=sys.stderr)
         if shared:
             who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
             w.note("put right by people who looked", "surveyed", "the shared world", f"{len(shared)} touches from {', '.join(q['name'] for q in reversed(places))}, by {', '.join(who)}")

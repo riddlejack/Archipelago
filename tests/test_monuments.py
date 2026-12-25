@@ -69,6 +69,9 @@ def test_land_is_brought_to_a_height_inside_its_line_and_left_alone_beyond():
     assert np.allclose(w.ground[0], 5)
     things._level(w, g, square, 45, 8, wild=2, only="up")
     assert np.allclose(w.ground[0][far], 5) and w.ground[0][near].min() > 40
+    before = w.ground[0].copy()
+    things._level(w, g, shapely.box(400, 400, 480, 480), 45, 8, wild=2)  # told beyond the edge of the finest survey
+    assert np.array_equal(w.ground[0], before)
 
 
 def test_ground_alone_is_a_thing():

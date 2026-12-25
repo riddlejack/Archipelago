@@ -179,6 +179,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
                 rows = sorted((g, a) for g, a, _ in told)
                 half = sum(a for _, a in rows) / 2
                 h = .8 * min(on) if on else next(g for i, (g, _) in enumerate(rows) if sum(a for _, a in rows[:i + 1]) >= half)
+            elif q.get("roof_shape") in ("dome", "onion") and 60 < poly.area < .8 * j.poly.area and compact(poly) > .7 and not told and not j.tags.get("height") and getattr(j, "laser", None) is None:
+                h = max(h, total + 1.8 * math.sqrt(poly.area / math.pi))  # on a drum over the roof: Sant'Agnese's, as high as the walls, had lain in its roof like an egg in a cup
         if h - lo < 0.6 and poly.area < 12:
             continue  # a column's plinth; the column brings its own
         if poly.area < 0.5 and h > 8:
@@ -273,7 +275,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             p = j.poly if not grounded else max(roofs._parts(shapely.make_valid(p.buffer(.7, join_style="mitre").intersection(j.poly)), 10), key=lambda q: q.area, default=p)  # (into the wall beside it: one saw daylight between a church's aisles and its towers in New Orleans)
             if grounded and p.area < 60 and p.length > 24 and p.area < 1.25 * p.length and len(p.exterior.coords) > 9 and getattr(j.tags.get("look"), "buttress", False):
                 continue  # a strip of porches and piers along a wall that has been drawn: the wall gets its own (westfront.py)
-            if p.area > 250 and len(p.exterior.coords) > 24 and getattr(j.tags.get("look"), "buttress", False):  # an outline that goes round every buttress, as in churches.plan
+            if slim and p.area > 250 and len(p.exterior.coords) > 24 and getattr(j.tags.get("look"), "buttress", False):  # an outline that goes round every buttress, as in churches.plan (but where its towers are not drawn, the piers of the front are all that tells its bays: Orleans)
                 q = p.buffer(-1.9, join_style="mitre").buffer(3.9, join_style="mitre").buffer(-2.0, join_style="mitre").simplify(.35)
                 p = q if q.geom_type == "Polygon" and q.is_valid and .8 * p.area < q.area < 1.25 * p.area else p
             ang, L, W = roofs.principal(p)

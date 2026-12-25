@@ -275,6 +275,22 @@ export class Sheet {
     }
     this.stale = true;
   }
+  /** Some houses are taken off again: those that `gone` marks with a 1. */
+  without(gone: (b: Blocks) => Uint8Array | null): void {
+    const { gl } = this;
+    for (const m of this.masses) {
+      const out = gone(m.blocks), { from, index } = m.blocks;
+      if (!out?.includes(1)) continue;
+      const left = new Uint32Array(index.length);
+      let n = 0;
+      for (let i = 0; i < out.length; i++) if (!out[i]) { left.set(index.subarray(from[i], from[i + 1]), n); n += from[i + 1] - from[i]; }
+      gl.bindVertexArray(m.vao);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, left.subarray(0, n), gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      m.count = n;
+    }
+    this.stale = true;
+  }
   /** whether there is any ground yet */
   get there(): boolean { return this.lands.length > 0; }
   get blocks(): Blocks[] { return this.masses.map((m) => m.blocks); }
@@ -316,7 +332,7 @@ export class Sheet {
 
   /** Where the houses keep the sun away; once for all, but while they rise. */
   private cast(): void {
-    const { gl } = this, key = `${this.masses.length} ${this.grow}`;
+    const { gl } = this, key = `${this.masses.reduce((n, m) => n + m.count, 0)} ${this.grow}`;
     if (!this.shadows) {
       const n = this.small ? 2048 : 4096, t = this.texture(gl.DEPTH_COMPONENT24, n, n, true), fb = gl.createFramebuffer()!;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);

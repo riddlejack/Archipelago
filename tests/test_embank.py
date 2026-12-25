@@ -720,3 +720,11 @@ def test_paving_that_nobody_could_stand_on_is_a_wall_and_a_green_bank_stays(cove
     embank.lay(w)
     got = [q for q in w.data["embanked"] if 55 < np.mean(q[0][:, 0]) < 66 and q[1].mean() > 2]
     assert (len(got) > 5) == want
+
+
+def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
+    q, feet = np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]), np.zeros(3)
+    at = lambda y: SimpleNamespace(height=lambda x, z, *a: np.full(len(np.atleast_1d(x)), y))
+    assert (embank._grounded(at(-.2), q, feet) == feet).all()
+    assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
+    assert embank._grounded(at(-8.0), q, feet) is None

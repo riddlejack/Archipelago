@@ -132,6 +132,19 @@ def test_a_path_across_a_cliff_goes_over_no_knob_and_on_past_the_mouth_of_anothe
     assert w.data["embanked"] and np.ptp(along) < .8
 
 
+def test_a_walk_on_a_quay_that_has_its_wall_gets_no_second_one_inside_it():
+    from photocopy import ledge
+    n = 128
+    g = Grid(n / 2, n)
+    x, z = g.centres()
+    h = np.where(x < 0, -3.8, 0).astype(np.float32)
+    way = Feature(shapely.LineString([(2, a) for a in range(-60, 61, 4)]), {"class": "footway", "subtype": "road", "road_surface": [{"value": "paved"}]})
+    w = world(h, np.zeros((n, n), np.uint8), {"segment": [way], "building": [Feature(shapely.box(12, a, 20, a + 9), {"id": a}) for a in range(-50, 50, 12)]})
+    w.data.update(embanked=[])
+    ledge.lay(w, h.copy())
+    assert not w.data["embanked"] and np.array_equal(w.ground[0], h)
+
+
 def test_a_path_along_a_wild_cliff_has_no_wall_under_it_but_where_people_built_such_ways():
     from types import SimpleNamespace
 

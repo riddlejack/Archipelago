@@ -94,8 +94,19 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
   const torn = (q: Spot): number => { const u = Math.sin(q.yaw / D), v = -Math.cos(q.yaw / D); let n = 0, k = 0; for (let d = 3; d < 26; d *= 1.25) for (const t of [-0.8, -0.4, 0, 0.4, 0.8]) { const x = q.x + u * d - v * d * t, z = q.z + v * d + u * d * t; k++; if (!roof(x, z) && Math.hypot(plot.ground(x + 1, z) - plot.ground(x - 1, z), plot.ground(x, z + 1) - plot.ground(x, z - 1)) > 1.5) n++; } return n / k; };
   for (const q of all) q.score -= 2.5 * Math.max(0, paved(q) - 0.35) + (kind === 'wild' ? 0 : 30 * Math.min(0.25, Math.max(0, torn(q) - 0.04)));
   for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2) + 22 * Math.min(1.5, walls(q, true));
-  const b = all.sort((p, q) => q.score - p.score)[0];
+  let b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
+  // (who has come to the end of a pier or a terrace for its view walks on to the rail, and does not stop with twenty metres of empty paving before their feet: Positano)
+  if (paved(b) > 0.3) {
+    const from = b, worth = (q: Spot): number => q.score - 14 * Math.max(0, paved(q) - 0.15), eye = plot.ground(b.x, b.z);
+    let most = worth(b);
+    for (const turn of [-0.9, -0.45, 0, 0.45, 0.9]) for (let d = 3; d <= 33; d += 3) {
+      const a = from.yaw / D + turn, x = from.x + Math.sin(a) * d, z = from.z - Math.cos(a) * d;
+      if (Math.abs(plot.ground(x, z) - eye) > 0.8 + 0.06 * d || may(x, z) < -90) break; // (off the edge of it, or into a wall)
+      const q: Spot = { ...from, x, z };
+      if (worth(q) - 22 * Math.max(0, Math.min(1.5, walls(q, true)) - Math.min(1.5, walls(from, true))) - 0.02 * d > most) { most = worth(q) - 0.02 * d; b = q; }
+    }
+  }
   return { sea: b.sea, view: { name: b.name ? `From ${b.name}` : `Looking ${NAMES[Math.round(b.yaw / 45) % 8]}`, x: +b.x.toFixed(2), z: +b.z.toFixed(2), y: +(plot.ground(b.x, b.z) + EYE).toFixed(2), yaw: +b.yaw.toFixed(1), pitch: +b.pitch.toFixed(1), score: +b.score.toFixed(2) } };
 }
 

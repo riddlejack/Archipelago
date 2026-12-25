@@ -13,6 +13,16 @@ def _nose(zf, n0):
     return [(.18, zf - .13), (.24, zf - .05), (.36, zf), (.54, zf), (.575, zf - .045), (n0 - .025, zf - .065), (n0 + .035, zf - .11), (n0 + .115, zf - .28)]
 
 
+def _prow(zf, n0):
+    """The same without a bumper pressed into it: one of steel stands before it."""
+    return [(.18, zf - .20), (.24, zf - .12), (.34, zf - .075), (.575, zf - .065), (n0 - .025, zf - .065), (n0 + .035, zf - .11), (n0 + .115, zf - .28)]
+
+
+def _flat(y, sill):
+    """The section of a car pressed in shallow dies: upright flanks, and a shoulder one could stand a glass on. y: its waist."""
+    return [(sill - .02, .055), (sill + .05, .022), (sill + .20, .008), (.60, .0), (y - .10, .004), (y - .03, .020), (y, .050), (y + .08, .13)]
+
+
 def _press(zr, zf, y=.80):
     return [([(zr + .1, y), (zf - .2, y - .10)], .010, .03, .10, [(zr + .1, .8), (zf - .2, .8)])]
 
@@ -34,8 +44,8 @@ def hatch_square():
 def boulevard():
     """The American full-size saloon of the eighties, five and a half metres of it: half the cabs and all the patrol cars were these."""
     return car("sedan", 1988, zf=2.68, zr=-2.78, axle=(1.52, -1.42), r=.335, tw=.215, half=.965, sill=.20, bonnet=(.80, .895, .945), cowl=(1.02, .95), screen=(.40, 1.33), peak=(-.40, 1.415), glass=((-1.10, 1.385), (-1.42, 1.06)), boot=1.03,
-               belt=((.7, .945), (-1.2, .965)), face=(face_square, .745, dict(style="mesh", mat="chrome", n=6)), tail=(tail_block, .84, dict(h=.20, u0=.42, u1=1.16)), pillars=(-.22, -1.02), tuck=(.26, .22), nose=_nose(2.68, .80),
-               rump=[(.20, -2.64), (.28, -2.74), (.36, -2.78), (.55, -2.78), (.60, -2.71), (.76, -2.70), (.97, -2.69), (1.02, -2.66)], bumper=(.35, .575, "chrome"), creases=_press(-2.78, 2.68, .83),
+               belt=((.7, .945), (-1.2, .965)), face=(face_square, .745, dict(style="mesh", mat="chrome", n=6)), tail=(tail_block, .84, dict(h=.20, u0=.42, u1=1.16)), pillars=(-.22, -1.02), tuck=(.26, .22), nose=_prow(2.68, .80),
+               rump=[(.20, -2.62), (.28, -2.69), (.36, -2.71), (.55, -2.71), (.60, -2.71), (.76, -2.70), (.97, -2.69), (1.02, -2.66)], bumper=(.36, .55, "chrome"), proud=.07, creases=_press(-2.78, 2.68, .83),
                wheels=("w_cover", "w_hub"), where="US CA MX", share=.8, inset=.055, lamp_u=.72, **PLAN, **{**OLD, "trim": "chrome"})
 
 
@@ -85,16 +95,16 @@ def pickup_old():
 def lada():
     """The small square saloon that half the world built under licence, from the early seventies on."""
     return car("sedan", 1974, zf=2.00, zr=-2.06, axle=(1.22, -1.20), r=.295, tw=.165, half=.81, sill=.22, bonnet=(.80, .875, .915), cowl=(.86, .92), screen=(.30, 1.345), peak=(-.25, 1.43), glass=((-.92, 1.395), (-1.30, 1.02)), boot=.97,
-               belt=((.6, .915), (-1.1, .925)), face=(face_round, .73, dict(g=(.50, .50, .075), r=.082, m=24)), tail=(tail_block, .78, dict(h=.13, u0=.62, u1=1.10)), pillars=(-.20, -.94), tuck=(.24, .22), nose=_nose(2.00, .80),
-               rump=[(.22, -1.95), (.30, -2.03), (.38, -2.06), (.50, -2.06), (.545, -2.01), (.72, -2.00), (.92, -1.99), (.965, -1.97)], bumper=(.40, .50, "chrome"), creases=_press(-2.06, 2.0, .83), wheels=("w_steel",), share=.8, lamp_u=.70, **PLAN, **OLD)
+               belt=((.6, .915), (-1.1, .925)), section=_flat(.915, .22), k_side=.028, face=(face_round, .66, dict(g=(.50, .10, .075), r=.082, m=24, low=False)), tail=(tail_block, .78, dict(h=.13, u0=.62, u1=1.10)), pillars=(-.20, -.94), tuck=(.20, .22), nose=_prow(2.00, .82),
+               rump=[(.22, -1.92), (.30, -1.98), (.38, -2.00), (.50, -2.00), (.545, -2.00), (.72, -2.00), (.92, -1.99), (.965, -1.97)], bumper=(.39, .505, "chrome"), proud=.06, creases=_press(-2.06, 2.0, .83), wheels=("w_steel",), share=.8, lamp_u=.70, **PLAN, **OLD)
 
 
 def fifties():
     """The big American of the middle fifties, wings and chrome, that still carries Havana to work."""
     return car("sedan", 1955, zf=2.46, zr=-2.52, axle=(1.45, -1.47), r=.345, tw=.17, half=.93, sill=.26, bonnet=(.92, 1.02, 1.06), cowl=(.92, 1.065), screen=(.52, 1.47), peak=(-.30, 1.575), glass=((-1.05, 1.52), (-1.50, 1.13)), boot=1.03,
-               belt=((.6, 1.06), (-1.1, 1.05)), face=(face_round, .80, dict(g=(.52, .52, .12), r=.10, style="mesh", m=22, n=8)), tail=(tail_strip, .86, dict(h=.20, u=.88, w=.10)), pillars=(-.18, -1.00), tuck=(.22, .20),
-               nose=[(.24, 2.30), (.32, 2.41), (.42, 2.46), (.58, 2.46), (.62, 2.40), (.86, 2.39), (.96, 2.33), (1.04, 2.10)], rump=[(.24, -2.36), (.32, -2.47), (.42, -2.52), (.58, -2.52), (.63, -2.45), (.80, -2.44), (.98, -2.38), (1.03, -2.30)],
-               bumper=(.38, .58, "chrome"), plan=(.16, .24, 6), rplan=(.16, .24, 6), modern=False, trim="chrome", k_end=.06, crown=.05, flare=(.03, .26), wheels=("w_cover",), share=.05, lamp_u=.80,
+               belt=((.6, 1.06), (-1.1, 1.05)), face=(face_round, .80, dict(g=(.52, .13, .12), r=.10, style="mesh", m=22, n=8, low=False)), tail=(tail_strip, .86, dict(h=.20, u=.88, w=.10)), pillars=(-.18, -1.00), tuck=(.22, .20),
+               nose=[(.24, 2.24), (.32, 2.34), (.42, 2.38), (.58, 2.385), (.62, 2.39), (.86, 2.39), (.96, 2.33), (1.04, 2.10)], rump=[(.24, -2.30), (.32, -2.40), (.42, -2.44), (.58, -2.45), (.63, -2.45), (.80, -2.44), (.98, -2.38), (1.03, -2.30)],
+               bumper=(.38, .57, "chrome"), proud=.075, plan=(.16, .24, 6), rplan=(.16, .24, 6), modern=False, trim="chrome", k_end=.06, crown=.05, flare=(.03, .26), wheels=("w_cover",), share=.05, lamp_u=.80,
                creases=[([(-2.4, .93), (-.2, .84), (2.2, .87)], .020, .05, .12, [(-2.4, 1), (2.2, 1)])], more_patches=[("side", rect(-2.35, .715, 2.2, .735), 0, "chrome", .006)])
 
 

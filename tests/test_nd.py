@@ -24,3 +24,12 @@ def test_the_same_distances():
         assert np.abs(ndimage.distance_transform_edt(m) - nd.distance_transform_edt(m)).max() < 1e-4
     d, i = nd.distance_transform_edt(A > 1, return_indices=True)
     assert i.shape == (2, *A.shape) and nd.label(A > 1)[1] == ndimage.label(A > 1)[1]
+
+
+def test_nothing_at_the_rim_of_a_picture_is_still_nothing():
+    """Cells left out are told as minus infinity. A corner full of them came back as the least number there is, which passes for a height."""
+    a = np.arange(400, dtype=np.float32).reshape(20, 20)
+    a[:6, :6] = -np.inf
+    for k in (3, 4, 9):
+        assert np.array_equal(nd.maximum_filter(a, k), ndimage.maximum_filter(a, k))
+        assert np.array_equal(nd.minimum_filter(-a, k), ndimage.minimum_filter(-a, k))

@@ -85,7 +85,8 @@ jobs:
           - { name: "World, camera and exports, A to E", python: "3.11", what: "tests/test_[a-e]*.py" }
           - { name: "World, camera and exports, F and G", python: "3.11", what: "tests/test_[fg]*.py" }
           - { name: "World, camera and exports, H to R", python: "3.11", what: "tests/test_[h-r]*.py" }
-          - { name: "World, camera and exports, S to Z", python: "3.11", what: "tests/test_[s-z]*.py --deselect tests/test_solve.py" }
+          - { name: "World, camera and exports, S to Z", python: "3.11", what: "tests/test_[s-z]*.py --deselect tests/test_solve.py --deselect tests/test_views.py" }
+          - { name: "First views", python: "3.13", what: "tests/test_views.py", each: load }
           - { name: "Solver", python: "3.13", what: "tests/test_solve.py" }
     steps:
       - uses: actions/checkout@v4
@@ -95,8 +96,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[test,usd]"
-      # each of the runner's four cores takes files of its own
-      - run: python -m pytest -q -n 4 --dist loadfile --durations=5 ${{ matrix.what }}
+      # each of the runner's four cores takes files of its own, or tests of its own where one file is the whole job
+      - run: python -m pytest -q -n 4 --dist ${{ matrix.each || 'loadfile' }} --durations=5 ${{ matrix.what }}
         env:
           OPENBLAS_NUM_THREADS: 1
           OMP_NUM_THREADS: 1
@@ -239,6 +240,8 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/slabs.mjs
       - run: node --experimental-strip-types --no-warnings tests/axis.mjs
       - run: node --experimental-strip-types --no-warnings tests/whereabouts.mjs
+      - run: node --experimental-strip-types --no-warnings tests/street.mjs
+      - run: node --experimental-strip-types --no-warnings tests/years.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: node tests/rig.mjs

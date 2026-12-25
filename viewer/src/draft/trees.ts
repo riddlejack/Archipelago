@@ -2,6 +2,7 @@
 // the kit says grow there.
 import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
 import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
+import { Files } from './roads-net';
 import { lumps } from './raster';
 import type { Seen } from './sat';
 
@@ -13,7 +14,7 @@ const CONES = new Set([1, 3, 14]);
 /** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
 const SHRUB = 4;
 
-export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -96,21 +97,26 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   };
 
   // ---- along the streets, where people plant them and the map is silent: fewer the narrower the street
+  // (in the cities of the green half of North America nearly every street of homes has its row, thin as the crowns may look from space)
+  const lined = /^(US|CA)$/.test(kit.cc) && (kit.biome === 4 || kit.biome === 5) && plot.living !== 'country';
   const s0 = sats[0] ?? sats[1], shy = { city: 0.55, town: 0.45, country: 0.12, wild: 0 }[kit.kind] ?? 0.3;
   if (shy) for (const s of plot.map.segment ?? []) {
     const c = String(s.props.class);
     if (s.kind !== 2 || !['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'].includes(c)) continue;
-    const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = 9 + 7 * dice(s.id, 'gap');
+    const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = lined ? 8 + 4 * dice(s.id, 'gap') : 9 + 7 * dice(s.id, 'gap');
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
-    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(0.03, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
+    const least = !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
+    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
     const k = pick(planted, 0, 0, 300);
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
         let x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        // (the tar may be laid broader than such a street usually is, for a second row of parked cars: the tree stands behind the kerb there is. A whole quarter of Brooklyn had none)
+        for (let o = 0; q === ASPHALT && o < 7; o++) { x -= (dz / d) * 0.5 * e; z += (dx / d) * 0.5 * e; q = cls(x - (dz / d) * 0.7 * e, z + (dx / d) * 0.7 * e); if (q !== ASPHALT) { x -= (dz / d) * 0.9 * e; z += (dx / d) * 0.9 * e; q = cls(x, z); } }
         // (in a suburb of lawns nobody plants in the sidewalk: the tree stands on the grass behind it)
         for (let o = 0; homes && q === PAVING && o < 9; o++) { x -= (dz / d) * 0.5 * e; z += (dx / d) * 0.5 * e; q = cls(x - (dz / d) * 0.8 * e, z + (dx / d) * 0.8 * e); if (q === GRASS) { x -= (dz / d) * 0.8 * e; z += (dx / d) * 0.8 * e; } }
         if (homes && q === PAVING) continue;
@@ -174,6 +180,20 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
   for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // Nobody builds a wall round a trunk: a tree whose foot is in one stands a step to the side it was on, or does not stand.
+  const files = new Files<number[]>(8);
+  for (const p of barred) for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; files.put([a, b, c, d], Math.min(a, c) - 1, Math.min(b, d) - 1, Math.max(a, c) + 1, Math.max(b, d) + 1); }
+  const aside = (x: number, z: number): [number, number, number] => { // how near the nearest runs, and the way off it
+    let near = 9, u = 0, v = 0;
+    for (const [a, b, c, d] of files.at(x, z)) { const dx = c - a, dz = d - b, l = Math.hypot(dx, dz) || 1, f = Math.min(1, Math.max(0, ((x - a) * dx + (z - b) * dz) / (l * l))), e = Math.hypot(x - a - dx * f, z - b - dz * f); if (e < near) { const s = (x - a) * dz - (z - b) * dx < 0 ? -1 : 1; near = e; u = (dz / l) * s; v = (-dx / l) * s; } }
+    return [near, u, v];
+  };
+  if (barred.length) for (let i = T.length - 1; i >= 0; i--) {
+    const t = T[i], foot = 0.4 + Math.min(0.5, t.h * 0.025), [d, u, v] = t.d < 420 * 420 ? aside(t.x, t.z) : [9, 0, 0];
+    if (d >= foot) continue;
+    const x = t.x + u * (foot + 0.15 - d), z = t.z + v * (foot + 0.15 - d);
+    if (aside(x, z)[0] >= foot && !tar(x, z) && !built(x, z)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
+  }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
   for (let i = 0; i < n; i++) {

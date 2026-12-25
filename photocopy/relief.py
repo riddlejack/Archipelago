@@ -142,7 +142,8 @@ def crisp(w, ask) -> None:
 def _leans(a: dict) -> np.ndarray:
     """Two grey squares one under the other: how far the ground leans to x and to z, twice as fine as the sheet, with all that was done to the sheet since."""
     more = ndimage.zoom(a["ground"] - a["was"], 2, order=1, grid_mode=True, mode="nearest")
-    gy, gx = np.gradient(a["crisp"] + more, a["grid"].cell / 2)
+    h, cell = a["crisp"] + more, a["grid"].cell / 2
+    gy, gx = np.moveaxis(weathered.evenly(np.dstack(np.gradient(h, cell)), h, cell, .5), -1, 0)
     up = 1 / np.sqrt(1 + gx * gx + gy * gy)
     return np.concatenate([np.clip((.5 - .5 * q * up) * 255 + .5, 0, 255).astype(np.uint8) for q in (gx, gy)])
 
@@ -417,7 +418,7 @@ def pack(w, out) -> list[dict]:
         c = paint(w, out, name)
         if land:  # drawn as ground of its own, whose shape says how light falls on it
             h = w.data.get("under", {}).get(name, land["ground"])
-            sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
+            sky = out.image(f"sky_{name}", np.clip(weathered.evenly(surface.sky_view(land["ground"], g.cell, 40 * g.cell), land["ground"], g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
             faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
             ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
             if a.get("crisp") is not None:

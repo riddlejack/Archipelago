@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { sun } from '../../viewer/src/astro';
 import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
@@ -16,9 +17,10 @@ import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
 import { Makers } from './makers';
+import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
-import { lens, print, shot, stand, type Shot } from './photo';
+import { byDay, lens, print, shot, stand, type Shot } from './photo';
 import { Plate } from './plate';
 import { norm } from './search';
 import { strips, wordmark } from './sheet';
@@ -26,6 +28,8 @@ import { entrance, land, overhead } from './world';
 
 if (location.hostname.startsWith('www.')) location.replace(location.href.replace('//www.', '//')); // one address for everything that is copied and kept
 const q = new URLSearchParams(location.search), page = document.getElementById('page')!, glass = document.getElementById('glass')!, held = document.getElementById('held')!, laid = document.getElementById('laid')!, lamp = document.getElementById('lamp')!;
+/** written down after each build: site/tools/ahead.mjs */
+const SHADERS = new URL('shaders.gzb', location.href).href;
 /** metres of ground across the window's shorter side, where the globe's fall ends and the place begins */
 const across = () => (Math.min(innerWidth, innerHeight) < 600 ? 430 : 720);
 const PARTS: Record<Step['part'], string> = { heights: 'Ground', map: 'Map', colour: 'Color', ground: 'Soil', houses: 'Houses', roads: 'Streets', trees: 'Trees', water: 'Water' };
@@ -173,7 +177,7 @@ void places.ready.then(() => {
   tabs.hang(hanging(places));
   // the print on the front page has its own place among the finished ones, exactly as its camera saw it
   const old = places.worlds.find((w) => w.shot);
-  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, whose: 'Ansel Adams, 1942' }));
+  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, outside: old.shot!.outside, whose: 'Ansel Adams, 1942' }), old.shot!.outside);
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.finished) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
@@ -343,6 +347,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    own: photo.outside ? () => pick.click() : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
@@ -359,7 +364,10 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
+    await Promise.race([tried, wait(600)]); // (who comes by a link is here before the graphics card has been tried)
+    if (gone()) return;
     if (!me.world) stage.early();
+    ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
@@ -396,6 +404,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
+    // (many a camera's clock was never set, or stands on another continent's time: what is bright was not taken at night, and gets the noon of that day)
+    if (photo?.ms && sun(spot.lat, spot.lon, photo.ms).alt < -4 && (await byDay(photo.url).catch(() => false))) { const h = 3.6e6, off = a.offset(photo.ms) * h; photo.ms = Math.floor((photo.ms + off) / (24 * h)) * 24 * h + 12 * h - off; }
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
@@ -474,7 +484,7 @@ stage.onOver = (a) => {
 };
 
 let gaveUp = false;
-void weak().then((w) => { stage.less ||= w; });
+const tried = weak().then((w) => { stage.less ||= w; }, () => undefined);
 /** Open a place again with less on the card, if that has not been tried in this visit. */
 function lighter(me: Going): boolean {
   if (gaveUp) return false;
@@ -523,7 +533,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1000, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
@@ -643,6 +653,11 @@ if (q.has('at')) route();
 else {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
   // (once the globe is there: nobody has typed a name before that)
-  setTimeout(() => { if (!now) void ready(); }, 1200);
+  // and not while somebody turns it: getting ready stops the page for a moment
+  const soon = (tries: number): void => { if (!now) { if (earth.quiet || !tries) void ready(); else setTimeout(() => soon(tries - 1), 300); } };
+  setTimeout(() => soon(20), 1200);
+  // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
+  setTimeout(() => ahead(SHADERS), 2500);
+  for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
 }
 (window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };

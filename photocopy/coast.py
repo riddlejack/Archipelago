@@ -172,7 +172,9 @@ def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
         return np.zeros_like(sand)
     red = sat[..., 0] if sat.shape[0] == g.n else ndimage.zoom(sat[..., 0], g.n / sat.shape[0], order=1, grid_mode=True, mode="nearest")
     # (a strip of sand no wider than the satellite's squares is half sea: what lies beside it on land has a say too)
-    roofs = surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near" if r == 0 else "mid"].get("building", [])], g) > 0
+    roofs = surface.rasterize([(f.geom, 1) for f in w.data["near" if r == 0 else "mid"].get("building", [])], g) > 0
+    if roofs.any():
+        roofs = ndimage.distance_transform_edt(~roofs) * g.cell <= 8
     red = np.where(ndimage.binary_dilation(sand, iterations=max(1, int(6 / g.cell))) & ~roofs, ndimage.gaussian_filter(red, 6 / g.cell), 0)
     near = ndimage.maximum_filter(red, int(110 / g.cell) | 1)
     # skerries of granite and gneiss are pale, and the ice left no sand on them: there only what is as white as a beach, or is one on the map, is one
@@ -184,7 +186,7 @@ def _decks(w, ocean) -> list:
     out = []
     for scope in ("near", "mid"):
         for f in w.data[scope].get("segment", []) + w.data[scope].get("infrastructure", []):
-            over = any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))
+            over = any("is_bridge" in (r.get("values") or []) for r in f.props.get("road_flags") or [])
             if (over or f.props.get("class") in ("bridge", "pier")) and f.geom.intersects(ocean):
                 out.append(f.geom.buffer(16))  # its own breadth, and as much again of a pixel's blur
     return out
