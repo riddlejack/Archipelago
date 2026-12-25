@@ -322,6 +322,21 @@ def hued(c: np.ndarray, k: np.ndarray, g: Grid, beyond: list[tuple[np.ndarray, G
     return np.where(t > 0, c * np.exp(cv2.resize(gain, c.shape[1::-1], interpolation=cv2.INTER_LINEAR) * t), c).astype(c.dtype)
 
 
+def _met(w, r: int, g: Grid, land: np.ndarray) -> np.ndarray:
+    """A finer sheet made to meet the square inside its ring, as `meet` has it for the ring itself. The sheet is the survey, and the square has had its hills under houses taken away, its
+    quays walled and its roads cut: up to three metres of step stood along its edge, with a dark ditch before it (Reine from the air, Dumbo)."""
+    if w.ground[r - 1] is None:
+        return land
+    now = joined(land, g, w.ground[r - 1], w.grids[r - 1], 40.0 if r == 1 else 100.0)
+    wet, level = ((k.get(r) if isinstance(k, dict) else k[r] if k is not None and len(k) > r else None) for k in map(w.data.get, ("wet", "water_level")))
+    if wet is None or level is None or not (new := now != land).any():
+        return now
+    ring, (x, z) = w.grids[r], g.centres()
+    j, i = (np.clip(np.rint(q).astype(int), 0, ring.n - 1) for q in ring.rc(x[new], z[new]))
+    now[new] = np.where(wet[j, i], np.minimum(now[new], np.maximum(land[new], level[j, i] - .6)), now[new])  # (no quay runs out into the water there)
+    return now
+
+
 def settle(w) -> None:
     """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
     ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""
@@ -342,7 +357,8 @@ def settle(w) -> None:
             kept *= surface.rasterize(told, g) == 0
         edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
         kept *= np.clip((1 - edge) / RIM, 0, 1)
-        w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))
+        land = (now + (a["ground"] + done - now) * kept).astype(np.float32)
+        w.data["lands"][name] = dict(ring=r, grid=g, ground=_met(w, r, g, land))
 
 
 def more(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:

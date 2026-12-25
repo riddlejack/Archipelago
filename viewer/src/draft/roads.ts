@@ -11,7 +11,7 @@ import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wi
 import { ashore, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -19,7 +19,8 @@ import { fronts, type Fronts } from './fronts';
 import { eased, evened, flush, laneOf, rest, type Lane, type Trim, type Yard } from './roads-rest';
 import { onDecks, tarAsk, type TarAsk, type TarGot } from './roads-tar';
 import { borders } from './plantings';
-import { carparks, clear } from './carparks';
+import { turn } from './turn';
+import { asksSky, carparks, clear } from './carparks';
 import { setbacks, verges } from './verges';
 import { nearby, streetThings, type Thing } from './street-things';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
@@ -64,13 +65,14 @@ const townly = (h: Habit, plot: Plot): Habit => {
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
-export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot> }): Promise<Roads> {
+export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** when `plot.seen` is there */ seen: Promise<unknown> }): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(quarter(habit(kit), plot), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), mapped = trimmed(roadsOf(plot, houses, HALF));
   settle(mapped, plot, wet);
   shy(mapped, plot); yielding(mapped, plot);
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   for (const o of plot.shore?.brooks ?? []) for (let i = 0, k = o.length - 2; i < o.length; k = i, i += 2) houses.edges.put([o[k], o[k + 1], o[i], o[i + 1]], Math.min(o[k], o[i]), Math.min(o[k + 1], o[i + 1]), Math.max(o[k], o[i]), Math.max(o[k + 1], o[i + 1]));
+  await turn(); // (whatever has come in meanwhile goes on to who waits for it)
   const all = ashore(mapped, plot);
   // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
   if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
@@ -127,17 +129,19 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p)));
   leveling.catch(() => null); // (it is awaited below)
 
+  await turn();
   // ---- where the tar ends, and the kerbs along it: none of that asks how high anything lies
   const stoneOf = new Map<Way, number>();
   for (const q of low) { const s = loose(q.roads[0].r) ? null : bareStone(q.roads[0].r, H, plot.kit.cc); if (s !== null) stoneOf.set(q, s); }
   const field = new Field(low, knots), sheet = field.sheet(HALF, N), solid = new Uint8Array(N * N), cells = N / (2 * HALF);
   for (const r of houses.rings) fill(r, HALF, N, (j, a, b) => { solid.fill(1, j * N + a, j * N + b + 1); });
   const inside = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); return i >= 0 && j >= 0 && i < N && j < N && solid[j * N + i] === 1; };
+  await turn();
   let K: Kerbs = { p: [], runs: [], mats: [] };
   const mouths = new Filed<[number, number, number, number, number]>(16);
   for (const r of all) if (!r.rail && CARRIAGE.has(r.cls) && (r.up || r.deep)) { const l = new Line(r.p); for (const [s, d] of [[0, 1], [l.length, -1]]) { const [x, z] = l.at(s), w = l.way(s, 1); mouths.put([x, z, w[0] * d, w[1] * d, r.w / 2], x, z); } }
-  const edge = contours(sheet, HALF, N), ends = houses.edges.many, curbs = (lines: number[][], out: Kerbs) => kerbs(lines, field, houses, H, HALF, out, plot.living === 'suburb', (q) => (stoneOf.get(q) ?? TAR) === TAR && !loose(q.roads[0].r), (x, z, ox, oz) => { let on = false; if (mouths.many) mouths.each(x, z, 14, ([a, b, u, v, w]) => { on ||= ox * u + oz * v > 0.35 && Math.hypot(a - x, b - z) < w + 3.5; }); return on; }, onFoot.filter((q) => q.cls === 'pedestrian'));
-  const from = curbs(edge, K);
+  const edge = contours(sheet, HALF, N), ends = houses.edges.many, run_ = await shared(edge, field, edgesAsk(low, knots), by.free, by.edges), curbs = (lines: number[][], out: Kerbs, run: typeof run_) => kerbs(lines, field, houses, H, HALF, out, plot.living === 'suburb', (q) => (stoneOf.get(q) ?? TAR) === TAR && !loose(q.roads[0].r), (x, z, ox, oz) => { let on = false; if (mouths.many) mouths.each(x, z, 14, ([a, b, u, v, w]) => { on ||= ox * u + oz * v > 0.35 && Math.hypot(a - x, b - z) < w + 3.5; }); return on; }, onFoot.filter((q) => q.cls === 'pedestrian'), run);
+  const from = curbs(edge, K, run_);
 
   // ---- the ground is there: bridges over it, and walls where it is held up
   const was = plot.lands[0].h.slice() as Float32Array, { h, laid: laid_, ...sway } = await leveling, say = yields(sway);
@@ -149,9 +153,10 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
-    K = mended(K, from, again, now, curbs(again.map((l) => edge[l]), now));
+    K = mended(K, from, again, now, curbs(again.map((l) => edge[l]), now, again.map((l) => run_[l])));
   }
 
+  await turn();
   // ---- squares, lanes
   const curb = kerbed(K), walked = strips(K, field, plot, inside);
   const firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
@@ -188,6 +193,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     // (they are nobody's yard, to be laid once more)
     for (const r of [...walked, ...drive_.rings]) fill([r], HALF, N, (j, a, b) => { for (let o = j * N + a; o <= j * N + b; o++) own[o] ||= 65535; }); }
 
+  await turn();
   // ---- the tar, and what is painted on it
   const decked = [...tars, ...high];
   const points = (plot.map.infrastructure ?? []).filter((s) => s.kind === 1 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF - 3), lights = points.filter((s) => s.props.class === 'traffic_signals' || words(s).crossing === 'traffic_signals').map((s): [number, number] => [s.p[0][0], s.p[0][1]]);
@@ -206,6 +212,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const tarring = by.tar(tarAsk(low, tars, decked, knots, look, HALF, sheet, N));
   tarring.catch(() => null); // (whoever asks for it below hears of it)
 
+  await turn();
   // ---- the ground's classes
   // (a pavement the map has as a line of its own lies along the kerb already; in a suburb so does any path that keeps beside a street)
   // (past a broad verge it is a path of its own: with nine metres for that, the walks along Moscow's boulevards were not there at all)
@@ -226,6 +233,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   slabs(of, [...walked, ...drive_.rings], HALF, N);
   for (const r of strip.rings) area(of, [r], 0, HALF, N);
   const planted = borders(plot, plot.yards ?? {}, inside, (x, z) => { const o = Math.floor(((z + HALF) * N) / (2 * HALF)) * N + Math.floor(((x + HALF) * N) / (2 * HALF)); return of[o] !== 255 || own[o] > 0; });
+  if (asksSky(plot)) await by.seen;
   const parks = carparks(plot, all, K, sheet, solid, own, of, HALF, N);
   if (parks.bays.length) doc.bays = parks.bays;
   const rows = Float32Array.from([...lines, ...parks.paint, ...pitches(plot, inside)]);

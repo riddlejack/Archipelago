@@ -854,7 +854,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       metal.assign(1); rough.assign(float(0.30).add(cloud.mul(0.10)).add(id.mul(0.05))); col.assign(tone.mul(cloud.mul(0.10).add(0.93)).mul(oneMinus(max(line(su, 0.006, px), line(sv, 0.006, px)).mul(g).mul(0.5))));
       tilt.assign(vec2(id.sub(0.5), h1(id.mul(71.3)).sub(0.5)).mul(0.035)); // no two sheets lie quite alike
     }).ElseIf(stuff.equal(GOLD), () => {
-      rough.assign(0.3); metal.assign(1); col.mulAssign(cloud.mul(0.3).add(0.85));
+      rough.assign(0.38); metal.assign(0.78); col.mulAssign(cloud.mul(0.3).add(0.85)); // (leaf on beaten copper throws light about: as a mirror the walls of the Golden Temple were brown)
     }).ElseIf(stuff.equal(WOOD), () => {
       const w = sampleLayer(L, vec2(v, u).div(1.6), int(15)), g = smoothstep(0.12, 0.02, px);
       col.mulAssign(mix(vec3(1), w.tint, g)).mulAssign(cloud.mul(0.4).add(0.8)); tilt.assign(w.relief.yx.mul(g).mul(0.6)); rough.assign(0.85);

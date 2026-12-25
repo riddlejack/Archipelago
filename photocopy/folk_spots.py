@@ -1255,12 +1255,14 @@ def audience(L, S, p, a, P):
     x, z = L.x - v["x"], L.z - v["z"]
     far, ahead, side = np.hypot(x, z), x * dx + z * dz, x * dz - z * dx
     inside = ahead > .8 * far  # in the picture
-    free = L.open & (L.off * L.g.cell >= .9) & (far > 9) & (far < 95) & ~(inside & (far < v.get("clear", 25) + 1.5))
+    room = v.get("clear", 25)
+    small = room < 9  # a platform: there they stand close, and beside whoever looks
+    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < 95) & ~(inside & (far < room + 1.5))
     if p.town > .3:  # among houses they keep to the pavement and to paths, not to people's gardens
         free &= np.isin(L.k, (surface.PAVING, surface.COBBLE)) | (ndimage.distance_transform_edt(~L.way) * L.g.cell < 2.5)
     # as far on as the ground is not seen from above, by the brink where there is one, and rather in the picture than beside it
     brink = ndimage.distance_transform_edt(~((L.slope > .9) & ~L.built)) * L.g.cell
-    wish = np.exp(-((far - 42) / 24) ** 2) * np.where(inside, 1, .16) * (1 + (0 if p.town > .3 else 2.5) * np.exp(-brink / 5))
+    wish = np.exp(-((far - (9 if small else 42)) / (12 if small else 24)) ** 2) * np.where(inside | small, 1, .16) * (1 + (0 if p.town > .3 else 2.5) * np.exp(-brink / 5))
     # what falls or stands right ahead is looked at itself; else they look out as the view does
     aim = min((f.geom.representative_point() for f in P.get("waterfall", [])), key=lambda g: math.hypot(g.x - v["x"] - dx * 90, g.y - v["z"] - dz * 90), default=None)
     if aim is None or math.hypot(aim.x - v["x"], aim.y - v["z"]) > FALLS:
@@ -1271,7 +1273,7 @@ def audience(L, S, p, a, P):
         w = wish[r, c]
         for i in rng.choice(len(r), min(len(r), 900), replace=False, p=w / w.sum()):
             q = (float(L.x[r[i], c[i]]), float(L.z[r[i], c[i]]))
-            if all(math.hypot(q[0] - s[0], q[1] - s[1]) > 3.2 for s in at):
+            if all(math.hypot(q[0] - s[0], q[1] - s[1]) > (1.9 if small else 3.2) for s in at):
                 at.append((*q, _yaw(aim.x - q[0], aim.y - q[1]) + rng.normal(0, .22)))
             if len(at) == 34:
                 break

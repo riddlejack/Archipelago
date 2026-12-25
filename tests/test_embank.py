@@ -1015,3 +1015,16 @@ def test_a_gangway_that_the_map_lays_along_a_told_quay_is_no_bridge():
     w = SimpleNamespace(data={"told_level": [shapely.box(-5, 0, 40, 12)], "bridges": [along, off, road]})
     embank.aground(w)
     assert w.data["bridges"] == [off, road]
+
+
+def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_beside_a_pond():
+    """The strip between Dumbo's quay and the map's East River was called a pond's, and nothing lay over its bed."""
+    x, _ = np.meshgrid(np.arange(60), np.arange(40))
+    sea, pond = x < 20, x > 44
+    more = (x == 20) | (x == 21) | (x == 44)
+    w = SimpleNamespace(data={"water_sea": [sea.copy()], "water_wet": [pond.copy()]})
+    embank._flooded(w, more)
+    assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
+    w = SimpleNamespace(data={"water_sea": [None], "water_wet": [pond.copy()]})
+    embank._flooded(w, more)
+    assert np.array_equal(w.data["water_wet"][0], pond | more)

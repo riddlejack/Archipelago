@@ -7,19 +7,21 @@ import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
 import { housed } from './paper';
+import { unpack, unpacked, type Parcel } from './parcel';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
 import type { Trim } from './roads-rest';
 import { levelOf } from './roads-ground';
+import { edgesOf } from './roads-kerbs';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
 import { lidded, waterAfar, type Held } from './water';
 
 /** A plot without what can't be sent from one worker to another. */
-export type Sent = Omit<Plot, 'frame' | 'ground'> & { lat: number; lon: number };
-const whole = ({ lat, lon, ...p }: Sent): Plot => ({ ...p, frame: new Frame(lat, lon), ground: overland(p.lands) });
+export type Sent = Omit<Plot, 'frame' | 'ground' | 'map'> & { lat: number; lon: number; map: Record<string, Parcel> };
+const whole = ({ lat, lon, map, ...p }: Sent): Plot => ({ ...p, map: unpacked(map), frame: new Frame(lat, lon), ground: overland(p.lands) });
 
 export async function picture(a: Aside): Promise<Blob> {
   const px = work(a), w = Math.round(Math.sqrt(px.length / 4)), c = new OffscreenCanvas(w, w);
@@ -77,7 +79,7 @@ export interface AfieldAsk { lat: number; lon: number; lands: Plot['lands']; had
 let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
 
 /** `mid`: the middle square's map and what the satellite saw of it; `held`: its water and the near square's. */
-export interface AfarAsk { plot: Sent; month: number; mid: Shape[]; sat: Seen | null; held: Held; houses: Roofs }
+export interface AfarAsk { plot: Sent; month: number; mid: Parcel; sat: Seen | null; held: Held; houses: Roofs }
 /** ... with the water of all rings, the ground under the far ones' (heights of the two outer rings) and the points of the map out there. */
 export interface Afar extends Grounds { asides: { name: string; ask: Aside }[]; water: Part; wet: (Uint8Array | null)[]; heights: Float32Array[]; points: Shape[] }
 export const JOBS = {
@@ -129,6 +131,8 @@ export const JOBS = {
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
   /** the ground under the streets (roads-ground.ts) */
   level: levelOf,
+  /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
+  edges: edgesOf,
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the houses of the paper model a visitor watches meanwhile (paper.ts) */
@@ -137,7 +141,7 @@ export const JOBS = {
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
     const water = waterAfar(p, held, [far, last].map((l) => l.filter((s) => s.layer === 'water' && !lidded(p, s))), [sat, wide]);
-    const g = ground(p, [[], ...[mid, far, last].map(bared)], [sat, sat, wide, wide], [null, ...held.wet.slice(1)], null, roofs, 1, 4);
+    const g = ground(p, [[], ...[unpack(mid), far, last].map(bared)], [sat, sat, wide, wide], [null, ...held.wet.slice(1)], null, roofs, 1, 4);
     return { ...g, water, wet: held.wet, heights: p.lands.slice(2).map((l) => l.h), points: far.filter((s) => s.kind === 1) };
   },
 };
