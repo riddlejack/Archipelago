@@ -864,21 +864,32 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     foc = dict(f=0.03 if fov_known else 0.25)
     # where the ground is a blur, a pin near by has the say on how high the eye was
     move = dict(x=accuracy, y=4.0 if fit.settled and (fit.survey_m or 0) > 5 else 0.7, z=accuracy)
+    home = None
     if drawn is seen:
         cam, info = refine(seen, base, lines, angle | foc, eye0, 22, P, rounds=2)
         if accuracy > 2:
             if horizon(seen, cam, world) > 0.4:
                 cam = _clear(world, seen, cam, accuracy, log)
-            cam = _shuffle(world, seen, cam, lines, accuracy, eye, log)
-        eye0 = np.array([cam.x, cam.y, cam.z])
+            home, cam = cam, _shuffle(world, seen, cam, lines, accuracy, eye, log)
         passes = [(reach, 3, {k: v * (0.5 if reach < 16 else 1) for k, v in (angle | foc | move).items()}) for reach in (16, 8, 4.5)]
     else:
         cam, passes = base, [(reach, 2, angle | foc | dict(x=1.5, y=0.7, z=1.5)) for reach in (30, 16, 8)]
-    for reach, rounds, sigma in passes:
-        cam, info = refine(drawn, cam, lines, sigma, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
-        r = np.abs(info["residual"])
-        if len(r):
-            log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
+
+    def settle(cam: Camera, eye0: np.ndarray) -> tuple:
+        for reach, rounds, sigma in passes:
+            cam, info = refine(drawn, cam, lines, sigma, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
+            r = np.abs(info["residual"])
+            if len(r):
+                log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
+        return cam, info
+
+    where = np.array([cam.x, cam.y, cam.z]) if drawn is seen else eye0
+    got = settle(cam, where)
+    if home is not None and cam is not home and horizon(seen, got[0], world) < horizon(seen, home, world) - 0.15:  # behind a tree or a wall that the photo does not show, whatever else lines up from there
+        log("  but the ridge the photo shows is hidden from there; back to the spot")
+        where = np.array([home.x, home.y, home.z])
+        got = settle(home, where)
+    (cam, info), eye0 = got, where
     if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
         from . import match
         moved = match.ashore(world, cam, match.wet(image, likely), at, accuracy, log, old)

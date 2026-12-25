@@ -331,8 +331,11 @@ SPECIES = [
           coat="#bfb49c", belly="#a4977f", rump="#b9ad94", neck="#c2b7a0", face="#bdb09b", leg="#94866f", muzzle="#54453d", mane="#bfb49c", tail="#b3a78f", horn="#8a7a5e"),
     beast("cow", "cattle", 1.42, "EU NA NZ AU LA EA", "temperate heath boreal steppe mediterranean", needs="farm|open", group=(5, 9), rank=1.05, wild=False, on="pasture", lat=(20, 66), marks=dict(kind="patch", colour="#1b1819"),
           coat="#e4dfd4", belly="#e6dfd3", rump="#e4dfd4", neck="#e4dfd4", face="#e4dfd4", leg="#e0d9cc", muzzle="#a98d82", mane="#e4dfd4", tail="#e9e4da", horn="#cfc4ac"),
+    # the gray brown one of the Alps: dark about the head and shoulders, a chalk white ring round the nose and white hair in the ears
     beast("brown cow", "cattle", 1.38, "EU", "temperate alpine boreal", needs="farm|open", group=(5, 8), rank=1.1, wild=False, on="pasture", lat=(43, 49), horns="cow",
-          coat="#8d7258", belly="#a68c70", rump="#8a6f56", neck="#7d644c", face="#6d5642", leg="#6a5442", muzzle="#2a2321", mane="#9a8066", tail="#3a2d24", horn="#cfc4ac"),
+          coat="#76634f", belly="#8f7c66", rump="#725f4c", neck="#5f4e3f", face="#54453a", leg="#5d4d40", muzzle="#25201f", lip="#d2c7b5", mane="#83705b", tail="#3a2d24", horn="#cfc4ac"),
+    beast("spotted cow", "cattle", 1.42, "EU", "temperate alpine", needs="farm|open", group=(5, 8), rank=1.08, wild=False, on="pasture", lat=(45, 50), lon=(5, 20), marks=dict(kind="patch", colour="#8a4524"),
+          coat="#e2d8c8", belly="#e2d8c8", rump="#e2d8c8", neck="#e2d8c8", face="#e4dccf", leg="#ddd2c1", ear="#8a4524", muzzle="#a06a5c", mane="#e2d8c8", tail="#e6decf", horn="#cfc4ac"),
     beast("range cattle", "cattle", 1.38, "NA LA AU AF", "steppe mediterranean temperate desert tropic", needs="farm|open", group=(5, 9), rank=.75, wild=False, on="pasture",
           coat="#6b3420", belly="#74402a", rump="#6b3420", neck="#6b3420", face="#e2dacb", leg="#6d3a26", muzzle="#b08d80", mane="#74402a", tail="#e2dacb", horn="#cfc4ac"),
     beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="zebu",
@@ -634,12 +637,12 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "Muscovy duck": "Cairina moschata", "upland goose": "Chloephaga picta", "weka": "Gallirallus australis", "southern lapwing": "Vanellus chilensis", "ostrich": "Struthio", "moorhen": "Gallinula", "eider": "Somateria mollissima",
     "night heron": "Nycticorax", "snowy egret": "Egretta thula", "grey seal": "Halichoerus", "harbour seal": "Phoca vitulina", "sea lion": "Zalophus|Otaria|Neophoca|Phocarctos|Arctocephalus|Eumetopias"}
 TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull", "arctic fox"}  # in the table twice, for summer and winter
-STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
+STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "spotted cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
 
 # herds of more than one colour: the share of each beside the coat named above. In America most of them are black
-COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),)}
+COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#4a392d"), (.15, "#94836f")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),)}
 
-KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
+KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "spotted cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
 SHY = {"bear": .05, "dolphin": .03, "porpoise": .03, "orca": .03}  # what is worth writing home about is met far less often than it is written down: its least share of the most met kind
 ENOUGH = dict(bird=400, beast=60)  # records of a class, past which a kind that nobody wrote down is taken not to be there

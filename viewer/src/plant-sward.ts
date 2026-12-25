@@ -200,9 +200,14 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // thick where the water sorts them, in drifts and streaks further up
     const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)).toVar();
     const bar = packed ? smoothstep(0.5, 0.95, textureLoad(S.table, ivec2(row, int(2)), int(0)).y).toVar() : float(0);
-    // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee
-    if (packed) dens.assign(mix(dens, mix(float(1.08), float(0.62), smoothstep(S.molten ? 0.52 : 0.60, S.molten ? 0.70 : 0.74, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.6)))).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     const small = packed ? (attribute('rad', 'vec2') as N).x : big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
+    // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee. A flood sorts what it
+    // carries: here the great ones lie together, there it is all shingle, and the sand buries the small ones and leaves the great ones' heads out
+    if (packed) {
+      const sand = smoothstep(S.molten ? 0.74 : 0.80, S.molten ? 0.86 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
+      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(0.12), float(1), coarse), great));
+      dens.assign(mix(dens, lies.mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
+    }
     const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = (attribute('blade', 'vec3') as N).toVar(), n = (attribute('normal', 'vec3') as N).toVar();
     // by a river every stone has been rolled round, and so have most on the terraces it has left; anywhere else they lie as they broke

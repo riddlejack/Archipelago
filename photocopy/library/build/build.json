@@ -1292,6 +1292,32 @@
    ]
   },
   {
+   "id": "pave-cobbles",
+   "name": "Field and river stones in earth, no two alike",
+   "for": {
+    "skin": "cobbles"
+   },
+   "colour": [
+    0.2084,
+    0.1575,
+    0.1019
+   ],
+   "rough": 0.84,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.0,
+     "depth": 0.04941,
+     "level": 0.4656,
+     "files": {
+      "colour": "pave-cobbles.webp",
+      "relief": "pave-cobbles-relief.webp"
+     },
+     "bytes": 345150
+    }
+   ]
+  },
+  {
    "id": "pave-brick",
    "name": "Clay pavers, running bond",
    "for": {

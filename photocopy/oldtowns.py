@@ -205,7 +205,7 @@ TOWNS = (
     # --- the north
     O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
     O("de-luebeck", ((53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.8910, 11.4650, .8), (53.2490, 10.4090, 1.0)), "city", "the brick towns of the Hanse", "hanse brick house 6; hanse house 2", "hanse brick house 6; hanse house 1.6; modern infill .4", 7.0, 5),
-    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 4; brussels brick 5", "brussels house 4; brussels brick 5; modern infill .8; curtain wall .2", 6.0, 6, True),
+    O("be-brussels", ((50.8330, 4.3600, 4.6),), "city", "Brussels", "brussels house 7; brussels brick 3", "brussels house 7; brussels brick 3; modern infill .8; curtain wall .2", 6.0, 8, True),
     O("se-gamla-stan", ((59.3250, 18.0710, .6),), "city", "Gamla Stan", "gamla stan house 1", "gamla stan house 1", 8.0, 6),
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2),), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),

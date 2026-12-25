@@ -6,26 +6,46 @@ import type { Land, Plot } from './plot';
 
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 
-/** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
+/** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
+export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = [], squares: ArrayLike<number>[][] = []): Uint8Array {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
+  const roof = new Float32Array(houses.length ? n * n : 0);
+  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
+  /** How far a town's pavement goes on level beyond the usual three metres: to the walls, where they stand no more than ten back on ground about as high. */
+  const broad = (x: number, z: number, rx: number, rz: number, y: number, from: number): number => {
+    for (let o = from; o < from + 8; o += 0.5) {
+      const i = Math.floor((x + rx * o + half) / cell), j = Math.floor((z + rz * o + half) / cell);
+      if (i < 0 || j < 0 || i >= n || j >= n) return from;
+      if (roof[j * n + i]) return Math.abs(ground(x + rx * (o - 0.6), z + rz * (o - 0.6)) - y) < 0.9 ? o + 0.3 : from;
+    }
+    return from;
+  };
+  const kept = new Uint8Array(n * n); // what carriages go on: a square ends there, and a path beside it has no say in how high it lies
+  const mark = new Uint8Array(squares.length ? n * n : 0);
+  for (const r of squares) fill(r, half, n, (j, a, b) => { if (j > 0 && j < n - 1) mark.fill(1, j * n + Math.max(1, a), j * n + Math.min(n - 2, b) + 1); });
+  const across = (q: Way): boolean => { let c = 0; for (let k = 0; k < 9; k++) { const [x, z] = q.line.at((q.line.length * (k + 0.5)) / 9), i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); if (i >= 0 && j >= 0 && i < n && j < n && mark[j * n + i]) c++; } return c > 4; };
   for (const q of ways) {
-    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    if (squares.length && !CARRIAGE.has(q.cls) && across(q)) continue; // (it is part of the square, and lies as that does)
+    const street = CARRIAGE.has(q.cls), L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
       const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
       p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);
     }
     // smoothed along it; its ends stay where the next street begins
     const k = Math.min(m - 1, Math.ceil(wide * 2.6)), at = (i: number) => (i < 0 ? 2 * y[0] - y[-i] : i >= m ? 2 * y[m - 1] - y[2 * (m - 1) - i] : y[i]), up = y.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) { const g = Math.exp((-d * d) / (1.125 * wide * wide)); a += at(i + d) * g; b += g; } return a / b; });
+    const wider = [-1, 1].map((e) => { if (!q.kerbed || !q.town || !roof.length) return null; const w = p.map(([x, z], i) => broad(x, z, r[i][0] * e, r[i][1] * e, up[i], reach)); return w.map((_, i) => { let a = 0, b = 0; for (let d = -3; d <= 3; d++) if (w[i + d]) { a += w[i + d]; b++; } return a / b; }); });
     for (let i = 0; i + 1 < m; i++) {
-      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = reach + soft;
+      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
       if (l2 < 1e-6) continue;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
       for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
         const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
         if (d2 >= far * far) continue;
-        const d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (far - d) / soft), w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
-        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (d < off[o]) off[o] = d;
+        const side = wider[ox * r[i][0] + oz * r[i][1] > 0 ? 1 : 0], ends = side ? side[i] * (1 - g) + side[i + 1] * g : reach, d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (ends + soft - d) / soft);
+        if (t <= 0) continue;
+        const w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
+        if (!street && kept[o]) continue;
+        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < q.half + 1.2 && street) kept[o] = 1; if (d < off[o]) off[o] = d;
       }
     }
   }
@@ -33,16 +53,28 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
     const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
     h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
   }
-  if (!houses.length) return;
+  if (!houses.length) return new Uint8Array(0);
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
-  const roof = new Float32Array(n * n);
-  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
   const thick = roof.slice(), even = h.slice() as Float32Array;
   blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
   for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
     const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
     h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
   }
+  // A square is laid from the streets on one side to the walls on the other as evenly as they lie: a skin stretched between them. What the survey saw
+  // inside it was trees, awnings and a statue. (One on a hillside is a slope then, and no heap.)
+  const inner: number[] = [];
+  for (let o = 0; o < mark.length; o++) if (mark[o] && !kept[o]) inner.push(o); else mark[o] = 0;
+  // (its outline is drawn a step or two from the kerb: what lies between goes with it)
+  let rim = inner.slice();
+  for (let k = 0; k < 7; k++) { const next: number[] = []; for (const o of rim) for (const e of [o - 1, o + 1, o - n, o + n]) if (e > n && e < n * (n - 1) && !mark[e] && !kept[e] && !roof[e] && near[e] > 0.3) { mark[e] = 1; next.push(e); inner.push(e); } rim = next; }
+  if (!inner.length || inner.length > 4e5) return new Uint8Array(0);
+  // (coarse steps first, or a broad square would take thousands of rounds)
+  for (const step of [16, 8, 4, 2, 1]) for (let k = 0; k < (step > 1 ? 24 : 30); k++) for (let q = k & 1 ? inner.length - 1 : 0; q >= 0 && q < inner.length; q += k & 1 ? -1 : 1) {
+    const o = inner[q], reach = (d: number): number => { let e = o; for (let m = 0; m < step && mark[e]; m++) e += d; return e; }, l = reach(-1), r = reach(1), u = reach(-n), v = reach(n), a = o - l, b = r - o, c = (o - u) / n, d = (v - o) / n;
+    h[o] = (h[l] / a + h[r] / b + h[u] / c + h[v] / d) / (1 / a + 1 / b + 1 / c + 1 / d);
+  }
+  return mark;
 }
 
 /** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.
