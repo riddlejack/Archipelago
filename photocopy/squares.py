@@ -277,7 +277,7 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
-        return g, way, off, laid, tint(laid, *g.centroid.coords[0])
+        return g, way, off, laid, tint(laid, *g.representative_point().coords[0])  # (the middle of a path that bends lies beside it)
     rows = []
     if edge is not None and found:
         like = {**{i: own(*found[i]) for i, (g, _) in enumerate(found) if i in poured or any(q["geom"].contains(g.representative_point()) for q in w.data.get("grounds") or [])}, **like}
