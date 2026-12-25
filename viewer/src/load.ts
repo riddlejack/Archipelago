@@ -121,6 +121,8 @@ export interface WorldDoc {
   era?: number;
   /** a draft of a famous old center (photocopy/oldtowns.py) */
   old?: boolean;
+  /** a draft in a land where every sill is full of geraniums: Alsace, the Alps */
+  flowers?: boolean;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;

@@ -16,51 +16,87 @@ export function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
 /** How often a house of these kinds shows the frame it is built on: the rest had it covered with render. */
 export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'alsatian house': 0.95, 'thatched cottage': 0.4, 'basque house': 0.35, 'ottoman house': 0.3 };
 
-/** The frame of a half-timbered wall: posts beside the windows, sills, heads and braces, and the timbers of its gable. `top`: the wall's height along it; `from`: where it begins, over the shops where there are some. As carpentry.py has it. */
+/** The frame of a half-timbered wall, as carpentry.py has it: a sill along every floor, heavy posts at the corners, a post on either side of each window with a rail
+ *  under and over it, no more than an arm's span from one post to the next, and braces that run from a sill to a post, where no shutter covers them. No two timbers are
+ *  of one tone or quite straight. `top`: the wall's height along it; `peak`: its highest; `shops`: the frame begins over the ground floor. */
 export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, sketch: boolean): void {
   const L = e.L, nx = -e.dz, nz = e.dx, OFF = 0.02;
-  const bar = (u0: number, y0: number, u1: number, y1: number, wide: number): void => {
-    const l = Math.hypot(u1 - u0, y1 - y0);
+  let count = 0;
+  const bar = (u0: number, y0: number, u1: number, y1: number, wide: number, off = OFF): void => {
+    const l = Math.hypot(u1 - u0, y1 - y0), own = 500 + ((L * 10) | 0) * 7 + count++;
     if (l < 0.05) return;
-    const su = (-(y1 - y0) / l) * wide * 0.5, sy = ((u1 - u0) / l) * wide * 0.5, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * OFF, y, e.z + e.dz * u + nz * OFF];
-    M.flat4([at(u0 - su, y0 - sy), at(u1 - su, y1 - sy), at(u1 + su, y1 + sy), at(u0 + su, y0 + sy)], nx, 0, nz, TRIM);
+    const w0 = wide * (0.46 + 0.1 * roll(seed, own)), w1 = wide * (0.46 + 0.1 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
+    M.flat4([at(u0 - su * w0, y0 - sy * w0), at(u1 - su * w1, y1 - sy * w1), at(u1 + su * w1, y1 + sy * w1), at(u0 + su * w0, y0 + sy * w0)], nx, 0, nz, TRIM, 700.5 + 99 * roll(seed, own + 6000));
   };
   const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);
   // (a house of one row of windows has its ground floor at `first`)
   const levels = shops || (floors[0] ?? Infinity) - foot < 1 ? floors : [foot, ...floors];
   if ((!levels.length && !shops) || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
-  const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.53 + 0.09 : 9, posts = [0.1, L - 0.1];
+  const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.5 + 0.11 : 9, glazed = half * 2 < bw - 0.1, leaf = f[19] > 0.5 ? f[20] * 0.5 : 0, end = Math.min(0.16, L * 0.06), posts = [end, L - end];
   if (sketch) for (let i = 1, k = n ? m : Math.max(1, Math.round(L / 2)); i < k; i++) posts.push((L * i) / k);
-  else if (half * 2 < bw - 0.1) for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
-  else for (let i = 1, k = Math.round(L / 1.25); i < k; i++) posts.push((L * i) / k);
+  else if (glazed) {
+    for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
+    // (and between two windows as many more as it takes)
+    for (let i = 0; i <= m; i++) { const a = i ? (i - 0.5) * bw + half : end, b = i < m ? (i + 0.5) * bw - half : L - end, k = Math.ceil((b - a) / 1.35); for (let j = 1; j < k; j++) posts.push(a + ((b - a) * j) / k); }
+  } else for (let i = 1, k = Math.round(L / 1.2); i < k; i++) posts.push((L * i) / k);
   posts.sort((a, b) => a - b);
-  for (const y of levels) bar(0, y, L, y, 0.2);
-  if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.17);
+  for (const y of levels) bar(0, y, L, y, 0.23);
+  if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.18);
   for (let k = 0; k + 1 < levels.length && !sketch; k++) {
     const y0 = levels[k], y1 = levels[k + 1], own = roll(seed, 80 + k);
     if (y1 - y0 < 0.8) continue;
-    for (const u of posts) bar(u, y0, u, y1, 0.15);
-    const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21];
+    posts.forEach((u, i) => bar(u, y0, u, y1, i && i < posts.length - 1 ? 0.18 : 2 * end));
+    const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21], panes = (a: number, b: number): boolean => glazed && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
     for (let i = 0; i + 1 < posts.length; i++) {
-      const a = posts[i], b = posts[i + 1], glass = half * 2 < bw - 0.1 && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
-      if (b - a < 0.3) continue;
-      if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.13);
-      if (glass) {
-        if (y1 - head > 0.2) bar(a, head, b, head, 0.13);
-        // (under some windows a cross of two short timbers)
-        if (own < 0.3 && sill - y0 > 0.5) { bar(a, y0 + 0.08, b, sill - 0.05, 0.1); bar(a, sill - 0.05, b, y0 + 0.08, 0.1); }
-      } else if (b - a > 0.6 && roll(seed, 200 + k * 31 + i) < 0.7) { const out = a < L / 2; bar(out ? a : b, y0 + 0.1, out ? b : a, y1 - 0.1, 0.14); }
+      const a = posts[i], b = posts[i + 1], W = b - a;
+      if (W < 0.34) continue;
+      if (panes(a, b)) {
+        if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.15);
+        if (y1 - head > 0.2) bar(a, head, b, head, 0.15);
+        // (what fills the field under a window: a cross, or two short feet that lean on the posts)
+        if (sill - y0 > 0.5 && own < 0.34) { bar(a + 0.05, y0 + 0.1, b - 0.05, sill - 0.06, 0.11); bar(a + 0.05, sill - 0.06, b - 0.05, y0 + 0.1, 0.11, OFF + 0.004); }
+        else if (sill - y0 > 0.5 && own < 0.62) { bar((a + b) / 2 - 0.05, y0 + 0.1, a + 0.07, sill - 0.12, 0.12); bar((a + b) / 2 + 0.05, y0 + 0.1, b - 0.07, sill - 0.12, 0.12); }
+        continue;
+      }
+      // what an open shutter leaves bare of the field
+      const hidL = i && panes(posts[i - 1], a) ? leaf - 0.06 : 0, hidR = i + 2 < posts.length && panes(b, posts[i + 2]) ? leaf - 0.06 : 0, bare = W - Math.max(0, hidL) - Math.max(0, hidR), outer = !i || i + 2 === posts.length;
+      if (bare < 0.5) { if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.14); continue; }
+      const mid = y0 + (y1 - y0) * 0.5;
+      if (outer || roll(seed, 200 + k * 31 + i) < 0.4) { // from the foot of the inner post up to the outer one, and the rail that holds them there
+        const left = a + b < L, high = y0 + Math.min((y1 - y0) * 0.78, Math.max(0.9, W * 1.9)), from = left ? b : a, to = left ? a : b;
+        bar(from, y0 + 0.1, to, high, 0.17);
+        if (y1 - high > 0.5) bar(a, high + 0.1, b, high + 0.1, 0.13);
+      } else bar(a, sill - y0 > 0.35 ? sill : mid, b, sill - y0 > 0.35 ? sill : mid, 0.14);
     }
   }
-  if (peak - eave < 1.5 || sketch) return;
+  if (peak - eave < 1.5) return;
+  // the gable: a rafter under either edge of the roof, collar beams from one to the other, and posts between them that keep clear of a window in the middle
   const y = levels[levels.length - 1];
-  for (let u = (L / 2) % 1.15; u < L; u += 1.15) if (top(u) - y > 0.6) bar(u, y, u, top(u) - 0.15, 0.14);
-  for (let q = y + 1.7; q < peak - 0.7; q += 1.7) {
-    let a = -1, b = -1;
-    for (let i = 0; i <= 60; i++) if (top((L * i) / 60) > q + 0.1) { if (a < 0) a = (L * i) / 60; b = (L * i) / 60; }
-    if (b > a) bar(a, q, b, q, 0.15);
+  let ridge = L / 2;
+  for (let i = 0; i <= 200; i++) if (top((L * i) / 200) > top(ridge) + 1e-3) ridge = (L * i) / 200;
+  const run = Math.max(peak - top(0), peak - top(L)) / Math.max(1, L / 2), down = 0.1 * Math.hypot(1, run) + 0.03;
+  if (peak - top(0) > 1) bar(0.02, top(0) - down, ridge, peak - down, 0.18, OFF + 0.006);
+  if (peak - top(L) > 1) bar(ridge, peak - down, L - 0.02, top(L) - down, 0.18, OFF + 0.006);
+  if (sketch) return;
+  for (const s of [-1, 1]) for (let u = ridge + s * 0.62; u > 0.3 && u < L - 0.3; u += s * 1.13) if (top(u) - y > 0.7) bar(u, y, u, top(u) - down, 0.16);
+  for (let q = y + 1.75; q < peak - 0.9; q += 1.6) { // (as long as the roof lets it be, and no longer)
+    const span = (from: number, to: number): number => { let a = from, b = to; for (let i = 0; i < 18; i++) { const c = (a + b) / 2; if (top(c) > q + down) b = c; else a = c; } return b; };
+    if (top(ridge) > q + down) bar(span(0, ridge), q, span(L, ridge), q, 0.16);
   }
+}
+
+/** The floors over the street stand out over the one at the street: its wall lies back by `deep` under the ends of the beams, between two piers of stone that carry the
+ *  corners. `prev`, `next`: how far the walls round the corners lie back, 0 where they do not. Gives where along the front the wall between begins and ends. */
+export function jetty(M: Mesh, e: Edge, g: Grid, deep: number, foot: number, prev: number, next: number, beams: boolean): [number, number] {
+  const pier = Math.min(0.32, e.L * 0.06), u0 = prev || pier, u1 = e.L - (next || pier), y = g.first - 0.02, at = (u: number, o: number): Pt => [e.x + e.dx * u + e.dz * o, e.z + e.dz * u - e.dx * o], wall = (a: Pt, b: Pt): void => M.upright(a[0], a[1], b[0], b[1], foot, y, y, BLANK);
+  if (!prev) { wall(at(0, 0), at(pier, 0)); wall(at(pier, 0), at(pier, deep)); } else { const c = at(0.17, 0.17); M.box(c[0], c[1], e.dx, e.dz, 0.13, 0.13, foot, y, TRIM); }
+  if (!next) { wall(at(e.L - pier, 0), at(e.L, 0)); wall(at(e.L - pier, deep), at(e.L - pier, 0)); }
+  const [a, b, c, d] = [at(0, deep), at(e.L, deep), at(e.L, 0), at(0, 0)];
+  M.flat4([[a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [d[0], y, d[1]]], 0, -1, 0, TRIM, 730);
+  M.ledge([e.x, e.z], [e.x + e.dx * e.L, e.z + e.dz * e.L], y - 0.02, y + 0.23, 0.045, 0, TRIM);
+  if (beams) for (let i = 0, n = Math.max(2, Math.round((u1 - u0) / 0.72)); i <= n; i++) { const [x, z] = at(u0 + 0.12 + ((u1 - u0 - 0.24) * i) / n, deep / 2 - 0.03); M.box(x, z, e.dx, e.dz, 0.085, deep / 2 + 0.03, y - 0.19, y, TRIM, TRIM, true); }
+  return [u0, u1];
 }
 
 // ------------------------------------------------------------------------------------------------------------ porches

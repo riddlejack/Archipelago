@@ -1247,6 +1247,9 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
       // the glazed yellow of an emperor's palace, which no clay comes near: glass keeps its colour, sheds soot and shines
       const glaze = smoothstep(4.5, 8, roof.g.div(roof.b.max(0.004))).mul(pitched).mul(step(abs(f1.w.sub(20)), 0.5)).toVar();
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt.mul(glaze.mul(-0.9).add(1)))));
+      // the timbers of a carpenter's frame (draft/houses-fronts.ts, `timbers`): each of its own tone, rubbed and weathered along its length
+      const beam1 = tr.mul(step(699.9, wallA.x)).mul(step(wallA.x, 800.1)).mul(step(wallA.y, 0.25)).toVar(), worn1 = texture(noiseTexture(), vec2(dot(p, T).add(wallA.x), p.y).div(vec2(1.1, 1.3))).r.mul(0.5).add(texture(noiseTexture(), vec2(dot(p, T), p.y.add(wallA.x)).div(0.31)).g.mul(near).mul(0.5));
+      col.mulAssign(mix(vec3(1), mix(vec3(0.62, 0.62, 0.64), vec3(1.55, 1.46, 1.38), wallA.x.sub(700).div(100).mul(0.62).add(worn1.sub(0.3).mul(0.75)).clamp(0, 1)), beam1));
       // a small column beside a door, of gray marble with its streaks running round and down it (ornament.column, `marble`)
       const marble = tr.mul(step(399.9, wallA.x)).mul(step(wallA.x, 599.9)).mul(step(299.9, wallA.y)).toVar();
       If(marble.greaterThan(0.5), () => {
