@@ -231,6 +231,8 @@ export class Earth extends Atlas {
     this.held = performance.now();
   }
   get lost(): boolean { return !!this.streets?.lost; }
+  /** Where to stand for a name that lies in the water; null where it can stay. */
+  shore(at: { lat: number; lon: number }): Promise<{ lat: number; lon: number } | null> { return this.streets?.shore(at) ?? Promise.resolve(null); }
 
   protected override hands(): void {
     super.hands();
