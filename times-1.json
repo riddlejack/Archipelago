@@ -1,0 +1,58 @@
+[
+ {
+  "name": "valparaiso",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   37.4
+  ],
+  "pictures": [
+   153.6
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chefchaouen",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   19.1
+  ],
+  "pictures": [
+   102.8
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "luang-prabang",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   21.3
+  ],
+  "pictures": [
+   98
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "rio-botafogo",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   19.6
+  ],
+  "pictures": [
+   109.9
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
