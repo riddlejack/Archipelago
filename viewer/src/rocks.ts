@@ -45,13 +45,16 @@ interface Lot {
   strain: number;
 }
 
+/** Eight steps round a stone, most of the way to its edge: on a slope it is the lower edge that shows whether it lies or floats. */
+const ROUND_ABOUT = Array.from({ length: 16 }, (_, i) => (i & 1 ? Math.sin : Math.cos)((i >> 1) * 0.7854) * 0.42);
 const GREY = [1.08, 1, 0.86];
 /** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is; or that of its walls as they are drawn. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
   const wall = doc.cliffs?.stone?.mean;
   if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
   const face = doc.cliffs?.shown; // (what has lain there for a hundred years has the weather of the wall on it, not the colour of a clean break)
-  if (face) return face;
+  // (a wall is seen half in its own shade. What lies in the open is rained on, bleached and dusty: but for lava, no dry stone is as dark as that)
+  if (face) { const up = molten(doc) ? 1 : Math.max(1, 0.17 / Math.max(0.02, face[0] * 0.3 + face[1] * 0.6 + face[2] * 0.1)); return face.map((c) => c * up); }
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** Whether that rock was once lava. */
@@ -383,7 +386,9 @@ export class Rocks {
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
       if (Math.hypot(x, z) < CLEAR + size * 1.6 || (size > 0.35 && g.mark(x, z) === OPEN)) continue;
       // it lies on its lowest side, so that no edge hangs in the air
-      const y = Math.min(g.height(x, z), g.height(x + size * 0.3, z), g.height(x - size * 0.3, z), g.height(x, z + size * 0.3), g.height(x, z - size * 0.3)) + size * (0.36 - lie.deep) * flatness;
+      let low = g.height(x, z);
+      for (let k = 0; k < 8; k++) low = Math.min(low, g.height(x + ROUND_ABOUT[k * 2] * size, z + ROUND_ABOUT[k * 2 + 1] * size));
+      const y = low + size * (0.36 - lie.deep) * flatness;
       const k = this.fall.cell(x, z), from = lie.fell && k >= 0 && this.fall.off[k] >= 0 ? this.fall.middle(this.fall.off[k]) : [x, z];
       g.seenAt(from[0], from[1], this.tint);
       // seen from above a steep face is mostly its own shade, so what fell off it is never as dark as that;
@@ -473,7 +478,8 @@ export class Rocks {
       // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
       rough.assign(mix(mix(mix(float(0.9), mix(float(0.34), float(0.62), vWorn), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
-      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)).mul(open));
+      // (the pits of the stone are dark, not its whole shaded side: that one is lit by the ground before it)
+      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.7, 1)).mul(mix(float(0.35), float(1), open)));
       return vec4(col, 1);
     })();
     m.normalNode = transformNormalToView(own);

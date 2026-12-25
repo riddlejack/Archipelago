@@ -133,6 +133,9 @@ def _drops(w, lines, points):
                     a = np.flatnonzero(lab == i)
                     a, b = a[0], min(a[-1] + look, len(h) - 1)
                     top, foot = h[a:a + 3].max(), h[max(a, b - 3):b + 1].min()
+                    # Water does not climb to its own fall: a line that lay as low a little way up has only strayed onto the river's bank.
+                    if not known[a:min(b, len(known))].any() and a and h[max(0, a - int(400 / ds)):a].min() < foot + .4 * (top - foot):
+                        continue
                     if top - foot >= (3 if known[a:min(b, len(known))].any() else 5) * (1 if ring == 0 else 2.5):
                         # a coarse survey never saw the foot: it is veiled in spray, and the slope is drawn on through it until the valley runs level
                         c, k10 = b, max(1, int(10 / ds))
@@ -200,6 +203,11 @@ def _great(w) -> list[dict]:
                 up, down = (g.sample(low, *(p + f * .5 * k * g.cell * right).T) for f in (-1, 1))
                 if np.median(up - down) < 0:
                     p, right, up = p[::-1], -right[::-1], down[::-1]
+                # A great river comes to its brink over level ground. Where the land goes on climbing there, or the map has none of the river, it is the river's own bank,
+                # that a coarse survey let hang out over the water (Machu Picchu's gorge had six such falls).
+                back = [p - f * right for f in (25, 40, 60)]
+                if np.mean([g.sample(wet.astype(np.float32), *q.T) > .5 for q in back]) < .6 or np.median(g.sample(low, *back[2].T) - g.sample(low, *back[0].T)) > 12:
+                    continue
                 # the pool: the lowest it gets within reach, for under the spray no survey sees the foot
                 pool = np.min([g.sample(low, *(p + f * right).T) for f in np.arange(8, 70, 4.0)], 0)
                 pool = float(np.median(pool))
@@ -591,7 +599,7 @@ def find(w, bodies) -> list[dict]:
         if f.get("great") and near and near[0] < f["great"]:
             f["name"] = near[1]
     del w.data["_running"]
-    season = w.data.pop("_season", 1.0)
+    season = w.data["fullness"] = w.data.pop("_season", 1.0)
     if out and abs(season - 1) > .1:
         w.note("falls this month", "inferred", "NOAA weather stations", ("fuller" if season > 1 else "thinner") + " than in most of the year, from the snow and rain of the months before")
     if still:

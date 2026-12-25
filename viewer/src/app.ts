@@ -214,7 +214,7 @@ export class App {
     tellCopies(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
-    this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
+    this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); this.sky.street?.again(); });
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -662,6 +662,7 @@ export class App {
     const rock = this.cliffs.ready(this.camera.position); // (cut aside while the shaders are made)
     await this.shaders.whole(() => this.draw());
     if (await rock) await this.shaders.whole(() => this.draw());
+    this.sky.street?.again(); // (what glass mirrors was drawn first of all, with half the town still missing)
     this.open = true;
   }
 
@@ -824,7 +825,7 @@ export class App {
     this.rocks.update(camera, true); // (and a stone laid down half way through is the ghost of one)
     await this.cliffs.ready(camera.position); // (the ledges are cut aside, and a picture taken before they were there was of another mountain)
     try {
-      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) await this.shaders.whole(() => this.draw()); // (all at once, a first frame can keep the card so long that it is taken away)
+      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) { await this.shaders.whole(() => this.draw()); this.sky.street?.again(); } // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();
@@ -895,10 +896,13 @@ export class App {
   /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
    *  whoever times them does, were both the first: the second cost next to nothing. */
   private another(): void {
-    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; update(): void } } })._nodes?.nodeFrame;
+    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; time: number; update(): void } } })._nodes?.nodeFrame;
     if (f?.frameId === this.ticked) f.update();
     this.ticked = f?.frameId ?? -1;
+    // a fine picture is many laid over one another. On a slow machine seconds pass from one to the next, and a bush in the wind was half there in all of them
+    if (f && this.posing) f.time = this.stood ??= f.time; else this.stood = null;
   }
+  private stood: number | null = null;
   private ticked = -1;
   /** One picture, which a world that nobody sees yet draws in spells (breath.ts). */
   private *frame(): Generator<void, void> {

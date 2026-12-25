@@ -231,7 +231,7 @@ export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (
   ways.forEach((q, k) => {
     const L = q.line.length, end = (from: number, to: number): number => { let s = 0; while (s < 14 && tarred(...q.line.at(from + to * s), ...q.line.way(from + to * s)) > 0) s += 0.25; return s < 14 ? s : 0; }, a = end(0, 1), len = L - a - end(L, -1);
     if (len < 5) return;
-    const hw = q.half - 0.3, n = Math.max(5, Math.round(len / 1.4) + 1), first = out.p.length / POINT;
+    const hw = q.half + 0.08 /* (up to the kerb's foot and a little under it: a hand's breadth short, and bare ground ran along it like a black ribbon) */, n = Math.max(5, Math.round(len / 1.4) + 1), first = out.p.length / POINT;
     let c = 0;
     for (let i = 0; i < n; i++) {
       const s = a + (len * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);

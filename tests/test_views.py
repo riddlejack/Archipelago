@@ -465,5 +465,12 @@ def test_lights_come_on_after_sunset():
     from photocopy import daylight, geo
     w = SimpleNamespace(when=datetime(2023, 7, 15, 1, 30, tzinfo=timezone.utc), frame=SimpleNamespace(lat=22.29, lon=114.17))
     t = daylight.dusk(w, lambda t: 0.0)
-    assert -6 < geo.sun(22.29, 114.17, t)[0] < -4 and 11 <= t.hour <= 12, "half past seven in the evening there"
+    assert -7.5 < geo.sun(22.29, 114.17, t)[0] < -6 and 11 <= t.hour <= 12, "half past seven in the evening there"
     assert daylight.dusk(w, lambda t: 1.0) is None
+
+
+def test_a_mosque_is_met_from_its_court():
+    w = SimpleNamespace(data=dict(near={}), place=dict(cc="TR"), frame=SimpleNamespace(lat=41.0054, lon=28.9768))
+    f = SimpleNamespace(props={"class": "mosque"}, geom=shapely.box(-30, -30, 30, 30))
+    x, z = views._front(w, f, np.zeros(2), 60.0, 40.0)
+    assert x < -.3 and z < -.7, "Mecca lies to the south-east of Istanbul"

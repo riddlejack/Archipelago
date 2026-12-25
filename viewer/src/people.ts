@@ -7,7 +7,7 @@ import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes, stock } from './person-
 import type { Kit } from './person-kit';
 import { LAYINGS } from './person-rig';
 import { ClearUmbrellas, TOP } from './brolly';
-import { LOOK_TEXELS, anyplace, loudness, opens, otherwise, person, unlike, type Person, type Place, type Wish } from './person-dress';
+import { BRIGHTER, LOOK_TEXELS, anyplace, loudness, opens, otherwise, person, unlike, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import { BOTTOMS, TOPS } from './person-cloth';
 import type { AirDoc, Cover, SpotDoc, Style } from './folk';
@@ -331,10 +331,10 @@ export class People {
     const near: [who: Person, far: number][] = [];
     for (const q of this.rows) if (q && q !== k && q.apart && q.went && loudness(q.who) >= LOUD) { const d = Math.hypot(q.went.x - p.x, q.went.z - p.z); if (d < APART) near.push([q.who, d]); }
     let best = k.who, most = -1, which = 0;
-    for (let n = 0; n < 9 && most < APART; n++) {
+    for (let n = 0; n <= BRIGHTER + 1 && most < APART; n++) {
       const who = n ? otherwise(k.who, n, k.seed) : k.who;
       let clear = APART;
-      for (const [q, d] of near) if (d < clear && unlike(who, q) < 0.12) clear = d;
+      if (n <= BRIGHTER) for (const [q, d] of near) if (d < clear && unlike(who, q) < 0.12) clear = d;
       if (clear > most) { most = clear; best = who; which = n; }
     }
     if (this.settled.size > 20000) this.settled.clear();

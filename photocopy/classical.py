@@ -282,6 +282,11 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
             done.append(uu)
     elif near and s.L > 1.6 and narrow and Ho > 10:
         o.strip(M, a, d, min(q.r, L * 0.3), min(q.r * 1.6, L * 0.4), base, cy, max(0.10, q.r * 0.3))
+    if not near and y1 - ey > 3.2 and L > 3 and not narrow:  # from afar an attic has windows too (a third of the Conciergerie's wall was bare)
+        A = y1 - ey - .8
+        k = max(1, round(A / 4.6))
+        for i in range(k):
+            ms.windows(M, s, ey + A * i / k, ey + A * (i + 1) / k, n, w, A / k * .5, A / k * .22, look.arch if front else 0)
     if near and y1 - ey > 3.2 and L > 3:  # the attic
         A = y1 - ey
         N = max(1, len(grid) - 1) if even else 0
