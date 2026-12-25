@@ -23,20 +23,28 @@ export const writing = { ms: 0 };
 
 export class Written {
   readonly on: boolean;
+  /** whether three is as it is known here */
+  readonly can: boolean;
   /** written ahead, and in how many bites */
   readonly made = { ahead: 0, near: 0, bites: 0, ms: 0, longest: 0 };
   private readonly begun = new Map<string, Task>();
   private list: { o: N; m: N }[] | null = null;
+  /** one thing for each shader that has been written, for the card to draw with it once (side-by-side.ts) */
+  readonly fresh: { o: N; m: N }[] = [];
+  private readonly texts = new Set<unknown>();
   /** materials and things that have been, so that nothing is gone over twice */
   private readonly had = new Set<string>();
 
   constructor(private readonly r: N, private readonly scene: THREE.Scene) {
     const n = r._nodes;
-    this.on = new URLSearchParams(location.search).get('written') === 'ahead' && !!(n?._createNodeBuilder && n._createNodeBuilderState && n.nodeBuilderCache && n.getForRenderCacheKey && r._objects?.createRenderObject);
+    this.can = !!(n?._createNodeBuilder && n._createNodeBuilderState && n.nodeBuilderCache && n.getForRenderCacheKey && r._objects?.createRenderObject);
+    this.on = this.can && new URLSearchParams(location.search).get('written') === 'ahead';
   }
 
   /** Is there still something to be written? */
-  get left(): boolean { return this.on && (!this.list || this.list.length > 0 || this.begun.size > 0); }
+  get left(): boolean { return this.on && (!this.list || this.list.length > 0 || this.begun.size > 0 || this.fresh.length > 0); }
+  /** Is all of it written? */
+  get done(): boolean { return !!this.list && !this.list.length && !this.begun.size; }
   /** More of the world is there than before: look over all of it again. */
   again(): void { this.list = null; }
 
@@ -48,6 +56,9 @@ export class Written {
     this.begun.delete(id); this.had.add(id); this.made.near++;
     return true;
   }
+
+  /** Has somebody begun with it and not come to its end? */
+  halfway(object: N, material: N): boolean { return this.begun.size > 0 && this.begun.has(`${object.id}/${material.id}`); }
 
   /** Go on with what nobody has asked for yet, for about so long. */
   ahead(camera: N, lights: N, clipping: N, ms: number): void {
@@ -80,6 +91,14 @@ export class Written {
     });
     return out.sort((a, b) => a.far - b.far);
   }
+  private anew(state: N, o: N, m: N): void {
+    if (this.texts.has(state)) return;
+    this.texts.add(state);
+    const text = `${state.vertexShader}${state.fragmentShader}`;
+    if (this.texts.has(text)) return;
+    this.texts.add(text);
+    this.fresh.push({ o, m });
+  }
   /** the lights of the pass, for they are part of what a shader is known by */
   lights: N = null;
 
@@ -111,7 +130,7 @@ export class Written {
     o.onDispose = () => all._renderObjects.delete(o);
     try {
       const key = nodes.getForRenderCacheKey(o);
-      if (nodes.nodeBuilderCache.has(key)) return;
+      if (nodes.nodeBuilderCache.has(key)) { this.anew(nodes.nodeBuilderCache.get(key), object, material); return; }
       const b = nodes._createNodeBuilder(o, material);
       b.prebuild();
       yield;
@@ -128,6 +147,7 @@ export class Written {
       b.setBuildStage(null); b.setShaderStage(null);
       b.buildCode(); b.buildUpdateNodes();
       if (!nodes.nodeBuilderCache.has(key)) nodes.nodeBuilderCache.set(key, nodes._createNodeBuilderState(b));
+      this.anew(nodes.nodeBuilderCache.get(key), object, material);
     } finally { o.dispose(); }
   }
 }
