@@ -365,11 +365,12 @@ export class Ride {
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
     const y = by === null ? street.upper(x, z) : street.footing(x, z, by), up = y > terrain.height(x, z) + 1.2;
     if (by !== null && (y - by > 0.6 || by - y > 1.3)) return false;
-    if (street.slabs?.low(x, z, y)) return false;
+    if (street.slabs?.low(x, z, y, true)) return false;
     // (a map's pond can spill over the street beside it: a lane is dry)
     if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && (water.deep(x, z, y) > 0.35 || !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4))))) return false;
     if (by === null) return true;
-    if (!up && (this.wood(x, z) || !street.clear(x, z, 0.3))) return false;
+    // (what people sit at stands where it likes on a lawn or a square; a road is kept for traffic)
+    if (!up && (this.wood(x, z) || !street.clear(x, z, 0.45) || (!street.isRoad(terrain.classAt(x, z)) && street.set(x, z, 0.45)))) return false;
     return !this.car(x, z, y);
   }
 
@@ -610,7 +611,8 @@ export class Ride {
       const short = 1.35 - (Math.abs(side) - (SIZE[o.kind] ?? SIZE.sedan)[1] / 2);
       if (short > 0) { if (side > 0) left = Math.max(left, short); else right = Math.max(right, short); }
     }
-    const aside = clamp(right - left, -1.6, 1.6);
+    // (on a sidewalk, with a row of them between it and its lane, that kept it there: then through the next gap)
+    const aside = q.d > 3 && w.lane ? 0 : clamp(right - left, -1.6, 1.6);
     a.x -= a.dz * aside; a.z += a.dx * aside;
     const err = turnOf(Math.atan2(a.x - this.x, a.z - this.z) - this.yaw), d = Math.hypot(a.x - this.x, a.z - this.z) || 1, rate = (2 * Math.abs(this.v) * Math.sin(err)) / d;
     const s = Math.max(1, Math.abs(this.v));
@@ -651,12 +653,12 @@ export class Ride {
   }
   /** whether it has been on its street, how long it has been off it, and how long it has got no further than `came` */
   private stray = { on: false, off: 0, came: 0, idle: 0 };
-  /** Down a bank or behind a wall; or no further for 6 seconds though nothing ahead holds it, a red light least of all. */
+  /** Down a bank, behind a wall or on the sidewalk beyond a row of parked cars; or no further for 6 seconds though nothing ahead holds it, a red light least of all. */
   private lost(dt: number): boolean {
     const w = this.stray, d = this.way ? nearestOn(this.way.p, this.x, this.z).d : 0;
     if (!this.way || this.rest || this.route) { w.idle = w.off = 0; return false; }
     if (d < 4) w.on = true;
-    w.off = w.on && d > 7 ? w.off + dt : 0;
+    w.off = !w.on || d < 3.2 ? 0 : w.off + dt * (d > 7 ? 1 : 0.4);
     if (this.came > w.came + 4) { w.came = this.came; w.idle = 0; } else if (this.want > 0.5) w.idle += dt;
     if (w.off < 1.5 && w.idle < 6) return false;
     this.stray = { on: false, off: 0, came: this.came, idle: 0 };
