@@ -295,7 +295,7 @@ export class Plants {
     yield;
     if (d.garden?.kinds.some((b) => !(b as { box?: unknown }).box)) yield* this.kind('chips', 18, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.9, 1.15], reach: 26, slope: 60, clear: 0 });
     if (d.bushes.some((b) => DRY.includes(b.form))) yield* this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
-    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 * Math.max(0, (d.young ?? 1) - 0.25) / 0.75 }, h: [0.6, 2.6], reach: 120, box: [(d.fallen?.lobed ?? [0.5, 0]).reduce((s, v) => s + v, 0)] });
+    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 * Math.max(0, (d.young ?? 1) - 0.25) / 0.75 }, h: [0.6, 2.6], reach: 120, latin: (d.fallen?.lobed ?? [0.5, 0]).reduce((s, v) => s + v, 0) > 0.35 ? 'Acer' : 'Fagus' });
     yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
     for (const [i, b] of (d.set?.kinds ?? []).entries()) yield* this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, latin: b.latin, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, twigs(b), true);

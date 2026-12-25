@@ -19,6 +19,7 @@ import { fronts, type Fronts } from './fronts';
 import { eased, evened, flush, laneOf, rest, type Lane, type Trim, type Yard } from './roads-rest';
 import { onDecks, tarAsk, type TarAsk, type TarGot } from './roads-tar';
 import { borders } from './plantings';
+import { kerbless } from './carless';
 import { turn } from './turn';
 import { asksSky, carparks, clear } from './carparks';
 import { setbacks, verges } from './verges';
@@ -86,6 +87,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     r.alley = close > 0.6 * n;
   }
   slim(all); shy(all, plot);
+  if (kerbless(plot.frame.lat, plot.frame.lon)) for (const r of all) if (!r.rail && !r.up && !r.deep && r.cls !== 'service' && CARRIAGE.has(r.cls)) { r.cls = 'living_street'; r.w = Math.min(r.w, 5.2); }
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
   // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
   // (Paris, London or Hamburg are old too, but a street of tar there has kerbs wherever a foot fits beside it)
@@ -135,7 +137,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     return out;
   };
   const paths = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && !r.alley && ['footway', 'path', 'bridleway', 'track', 'cycleway'].includes(r.cls) && r.sub !== 'crosswalk').flatMap(apart), look);
-  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide));
+  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide, !plot.old && (plot.kit.kind === 'country' || plot.living !== 'city')));
   leveling.catch(() => null); // (it is awaited below)
 
   await turn();

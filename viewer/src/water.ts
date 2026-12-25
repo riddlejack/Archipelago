@@ -589,6 +589,13 @@ export class Water {
     return texture(this.mirror.texture, vec2(fract(u.add(1)), clamp(v, 0.01, 0.99)).flipY()).level(rough.mul(5)).rgb.mul(oneMinus(land.a)).add(land.rgb);
   }
 
+  /** What the whole sky sends down, clouds and all, as one even sky would: from the mirror's smallest pictures, their upper half, which gives six sevenths of it. (Told by the blue
+   *  overhead alone, the darkest part of a clear sky, water had half of what the land beside it got: a glacier's river lay darker than its lawns.) */
+  private skyOver(): N {
+    const part = (u: number) => texture(this.mirror.texture, vec2(u, 0.75).flipY()).level(6).rgb; // (eight by two)
+    return varying(part(0.125).add(part(0.375)).add(part(0.625)).add(part(0.875)).div(4)); // (the same for a whole sheet: asked at its corners)
+  }
+
   /** The sky as a face mirrors it whose slopes spread by sigma: seen low, that smears it far more up and down than across. But across too: the slopes
    *  that lean sideways turn the ray by twice the sine of how steeply one looks, and longer waves, each leaning its own way, shake the rest. Without
    *  that the side of a cloud lay on the sea as an upright line, gray to its left and blue to its right. */
@@ -927,7 +934,7 @@ out.assign(vec3(e.at, 1));
         deep.assign(select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs().max(0.03))));
       }
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
-      const deepens = K.runs.mul(smoothstep(0.35, 0.1, K.takes.y)); // a clear river runs dark blue-green where it is deep: the satellite sees its bed too, and gives it too pale
+      const deepens = K.runs.mul(smoothstep(0.35, 0.1, K.takes.y)).mul(smoothstep(0.04, 0.02, K.back.y)); // a clear river runs dark blue-green where it is deep: the satellite sees its bed too, and gives it too pale (but one so bright isn't clear: it is milky with what a glacier ground, and made bluer still the Aare lay navy between its lakes)
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.mul(mix(float(1), float(2.0), deepens)).add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       // Nobody has sounded these lakes: how deep a bed lies far out is a guess, and in the clearest of them (Crater Lake) a pale one at fifteen metres turned the water green
       // up to the line where the ground under it is no longer drawn, and blue beyond. Past the shallows a lake shows its own colour and no floor.
@@ -962,7 +969,7 @@ out.assign(vec3(e.at, 1));
       bed.mulAssign(mix(float(1), net.mul(1.25).add(0.35), smoothstep(0.08, 0.5, deep).mul(exp(deep.mul(-0.55))).mul(near).mul(smoothstep(0.02, 0.25, sky.sunDir.y)).mul(0.8)));
       });
       const sunny = (sky.shade ? sky.shade.at(P) : float(1)).toVar(); // what hills and clouds leave of the sun
-      const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
+      const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).div(Math.PI).add(this.skyOver()).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
       const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.080, 0.21, 0.185).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));

@@ -404,3 +404,9 @@ def test_an_angel_has_wings_and_is_of_marble():
     who = lambda n, **k: towers.of_whom({"name": n, **k})
     assert {who(n) for n in ("Angelo con la croce", "Statua dell'Angelo", "Friedensengel", "Archangel Michael", "Vittoria Alata")} == {"a"}
     assert who("Friedrich Engels") == who("Los Angeles pioneers") == who("Angelo Brofferio") == "m" and who("San Pietro") == "robed"
+
+
+def test_lvivs_churches_are_baroque_and_kyivs_wear_onions():
+    def look(lat, lon):
+        return landmarks._church("Церква Успіння", {}, "east_europe", 600, np.random.default_rng(3), lambda *a: a[0], landmarks.fa.FAMILIES["civic"], "UA", lat, lon)[0]
+    assert look(49.84, 24.03).cap == "baroque" != look(50.45, 30.52).cap

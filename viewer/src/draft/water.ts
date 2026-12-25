@@ -295,8 +295,8 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
   }
 
   // ---- a sheet for each, in pieces small enough to bend with a river
-  const look = (b: Body, ...or: Body[]): { back: number[]; takes: number[] } => {
-    if (b.kind === 'pool') return { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] };
+  /** The colour the satellite saw a water in, or null where too little of it was seen. */
+  const told = (b: Body): number[] | null => {
     const got: number[][] = [[], [], []];
     for (const s of sats) {
       if (!s || got[0].length > 30 || b.area < 9000) continue;
@@ -306,8 +306,19 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
         for (let i = a + 2, step = Math.max(1, (e - a) >> 5); i <= e - 2 && got[0].length < 4000; i += step) { const o = (j * s.n + i) * 3, x = (i + 0.5) * c - s.half; if (s.rgb[o] >= 0 && within(p, x, z - 2 * c) && within(p, x, z + 2 * c)) for (let k = 0; k < 3; k++) got[k].push(s.rgb[o + k]); }
       });
     }
-    if (got[0].length <= 12 && or.length) return look(or[0], ...or.slice(1));
-    return optics(got[0].length > 12 ? got.map(median) : CLEAR[b.kind] ?? CLEAR.lake);
+    return got[0].length > 12 ? got.map(median) : null;
+  };
+  const look = (b: Body): { back: number[]; takes: number[] } => (b.kind === 'pool' ? { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] } : optics(told(b) ?? CLEAR[b.kind] ?? CLEAR.lake));
+  // Running water is one body, and has the colour of what flows here, not of a broader river two valleys on. A brook's bed of pale stones, as bright as mud and gray, is not its water; and where
+  // none was seen, one beside a lake that is milky from a glacier is as turquoise as the lake.
+  const milky = (c: number[]): boolean => c[1] > 0.032 && c[1] > 2 * c[0] && c[2] > 1.8 * c[0];
+  // What a glacier ground hangs in it, and nobody sees the floor of such a river past two meters. Nor is it as blue as the satellite has it, whose blue lies nearer to green than the eye's and whose
+  // red is a deep one, where water is darkest: with its colors taken as they came, the Aare was a harbor's teal and not the pale green turquoise that everybody there has a picture of.
+  const murk = (c: number[]): { back: number[]; takes: number[] } => { if (!milky(c)) return optics(c); const q = optics([c[0] + 0.18 * (c[1] - c[0]), c[1], c[2] * 0.82]); return { back: q.back, takes: q.takes.map((v) => Math.max(v, 0.6)) }; };
+  const flows = (rivers: Body[]): { back: number[]; takes: number[] } => {
+    for (const b of rivers) { const c = told(b); if (c && !(b.area < 2e5 && c[0] > 0.035 && c[1] < 1.17 * c[0] && c[2] > 0.76 * c[0])) return murk(c); }
+    for (const b of still) if (!b.runs && b.kind !== 'pool' && b.area > 2e5 && b.parts.some((q) => q.ring < 2)) { const c = told(b); if (c && milky(c)) return murk(c); }
+    return optics(CLEAR.river);
   };
   const running = still.filter((b) => b.runs), near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0)),
     // (there is room for so many: what lies before one's feet comes before the lakes of the next province)
@@ -329,8 +340,7 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
       });
     }
   };
-  // running water is one body, and has the colour of what flows here, not of a broader river two valleys on
-  if (running.length) { const ringOf = (b: Body): number => Math.min(...b.parts.map((q) => q.ring)), big = running[0], here = [...running].sort((p, q) => ringOf(p) - ringOf(q) || q.area - p.area).slice(0, 12); doc.bodies.push({ name: big.name, kind: 'river', level: null, area: Math.round(running.reduce((s, b) => s + b.area, 0)), ...look(here[0], ...here.slice(1)), fetch: Math.min(3, Math.sqrt(big.area) / 1000) }); for (const b of running) sheet(b, 0); }
+  if (running.length) { const ringOf = (b: Body): number => Math.min(...b.parts.map((q) => q.ring)), big = running[0], here = [...running].sort((p, q) => ringOf(p) - ringOf(q) || q.area - p.area).slice(0, 12); doc.bodies.push({ name: big.name, kind: 'river', level: null, area: Math.round(running.reduce((s, b) => s + b.area, 0)), ...flows(here), fetch: Math.min(3, Math.sqrt(big.area) / 1000) }); for (const b of running) sheet(b, 0); }
   for (const b of lakes) { doc.bodies.push({ name: b.name, kind: b.kind === 'pool' ? 'human_made' : 'lake', level: b.level, area: Math.round(b.area), ...look(b), fetch: +(Math.min(12, Math.sqrt(b.area) / 1000) * 0.7).toFixed(4) }); sheet(b, doc.bodies.length - 1); }
   if (pos.length) { doc.position = 'w_pos.gzb'; doc.index = 'w_idx.gzb'; doc.body = 'w_body.gzb'; files['w_pos.gzb'] = new Float32Array(pos); files['w_idx.gzb'] = new Uint32Array(idx); files['w_body.gzb'] = new Uint8Array(who); }
   if (sea) {
