@@ -802,6 +802,81 @@ async function stay(world, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }
 }
 
+/** Runs in the page, before all of it: its clock and its frames in our hands, once they are asked for. Every frame of the screen is then a sixtieth of a second, however long it took to draw and to
+ *  keep: what is torn for two of them is seen as it would be by whoever goes there, and no camera of ours holds it up. */
+function clockwork() {
+  const real = performance.now.bind(performance), ask = window.requestAnimationFrame.bind(window), drop = window.cancelAnimationFrame.bind(window);
+  let held = false, at = 0, waiting = [], n = 1e6;
+  performance.now = () => (held ? at : real());
+  window.requestAnimationFrame = (f) => { if (!held) return ask(f); waiting.push([++n, f]); return n; };
+  window.cancelAnimationFrame = (k) => { waiting = waiting.filter((w) => w[0] !== k); drop(k); };
+  window.__clock = {
+    hold() { at = real(); held = true; },
+    step(ms = 1000 / 60) { at += ms; const w = waiting; waiting = []; for (const [, f] of w) f(at); },
+    /** so many frames; the last `keep` of them come back as pictures, `crop`: [x, y, width, height], shares of the window */
+    async go(n, keep, [x, y, w, h] = [0, 0, 1, 1]) {
+      const c = document.getElementById('view'), a = window.photocopy, got = [];
+      for (let i = 0; i < n; i++) {
+        this.step();
+        if (i >= n - keep) {
+          const o = new OffscreenCanvas(Math.round(c.width * w), Math.round(c.height * h)); o.getContext('2d').drawImage(c, -Math.round(c.width * x), -Math.round(c.height * y));
+          const u = new Uint8Array(await (await o.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()), e = a.camera.position; let s = '';
+          for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode(...u.subarray(k, k + 32768));
+          got.push([btoa(s), [e.x, e.y, e.z].map((v) => +v.toFixed(2)), a.pieces?.told.worlds ?? null]);
+        }
+        await a.renderer.backend.device?.queue.onSubmittedWorkDone?.(); await new Promise((ok) => setTimeout(ok, 0));
+      }
+      return got;
+    },
+    /** the spot nearest to [x, z] where a wall is at arm's length all along the next nine metres that way, and the way is free */
+    beside([x, z], yaw) {
+      const a = window.photocopy, P = a.street.plan, D = a.show.rig.dir(yaw, 0); let best = null;
+      for (let u = x - 90; u < x + 90; u += 1.5) for (let v = z - 90; v < z + 90; v += 1.5) for (const s of [1, -1]) {
+        const far = Math.hypot(u - x, v - z); if (best && best[3] <= far) continue;
+        let ok = true;
+        for (let k = 0; ok && k <= 9; k += 1.5) { const p = u + D.x * k, q = v + D.z * k; ok = !P.solid(p, q) && !P.solid(p - D.z * s * 0.7, q + D.x * s * 0.7) && P.solid(p - D.z * s * 1.8, q + D.x * s * 1.8); }
+        if (ok) best = [u, v, s, far];
+      }
+      return best;
+    },
+  };
+}
+
+/** Somebody on the move, and every frame of the screen kept: "film": [{"name": "windows", "mode": "walk", "beside": [x, z], "yaw": 200, "look": 20, "frames": 12}]. "beside" looks for the nearest spot with a
+ *  wall at arm's length that way and turns "look" degrees toward it; "at": [x, z] is the spot itself. "mode": walk, ride or air ("up": metres). "lead": frames gone before the first is kept, "parts":
+ *  so many such stretches, "query": switches of this film. Every frame is a sixtieth of a second to the page; `?pieces=3` has a world take three of them, as on a card that needs as long. */
+async function film(world, engine) {
+  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine), shots = [], says = [];
+  try {
+    await page.addInitScript(clockwork);
+    await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
+    const t1 = performance.now();
+    while (!(await within(60, page.evaluate(() => { const c = document.getElementById('cover'); return !!(window.photocopy?.open && window.photocopy.show) && (!c || 'gone' in c.dataset); })).catch(() => false))) { if (sec(t1) > 300) throw new Error('not open after five minutes'); await new Promise((ok) => setTimeout(ok, 500)); }
+    {
+      const [f] = world.film, at = await within(120, page.evaluate(async (f) => {
+        const a = window.photocopy, rig = a.show.rig; let at = f.at, yaw = f.yaw ?? 0;
+        if (f.beside) { const b = window.__clock.beside(f.beside, yaw); if (!b) return null; at = b; yaw += b[2] * (f.look ?? 0); }
+        if (at) rig.set({ position: [at[0], a.street.footing(at[0], at[1], a.terrain.height(at[0], at[1]) + 1) + (f.up ?? 1.65), at[1]], yaw, pitch: f.pitch ?? 0, roll: 0, vfov: 45 }, f.mode === 'air' ? 'air' : 'walk');
+        if (f.mode === 'ride') await Promise.race([a.show.mountUp(true), new Promise((ok) => setTimeout(ok, 40000))]);
+        return [...rig.pos.toArray(), yaw];
+      }, f));
+      if (!at) throw new Error('there is no such spot');
+      await new Promise((ok) => setTimeout(ok, (f.wait ?? 6) * 1000)); // (what is near comes in, and its shaders)
+      await page.evaluate(() => window.__clock.hold());
+      for (const k of f.keys ?? ['KeyW']) await page.keyboard.down(k);
+      let i = 0;
+      for (let part = 0; part < (f.parts ?? 1); part++) for (let left = f.lead ?? 20, keep = f.frames ?? 12; keep > 0;) {
+        const some = Math.min(4, keep), got = await within(300, page.evaluate(([n, k, c]) => window.__clock.go(n, k, c), [left + some, some, f.crop])); left = 0; keep -= some;
+        for (const [b, ...where] of got) { const n = `${world.name}-${f.name}-${String(i++).padStart(2, '0')}.jpg`; await writeFile(join(out, n), Buffer.from(b, 'base64')); shots.push(n); says.push([n, ...where]); }
+      }
+      for (const k of f.keys ?? ['KeyW']) await page.keyboard.up(k);
+    }
+    return { shots, says, card: await card(page), trouble };
+  } catch (e) {
+    return { failed: String(e).slice(0, 400), shots, says, card: await card(page), trouble };
+  } finally { await within(20, browser.close()).catch(() => {}); }
+}
+
 async function tell({ name, query }, what, engine, r) {
   said.push({ name, query, what, engine, ...r });
   console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
@@ -819,6 +894,7 @@ for (const its of mine) for (const query of its.queries ?? [its.query]) {
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
   if (place.stay) for (const e of engines) await tell(place, 'stay', e, await stay(place, e));
+  if (place.film) for (const e of engines) for (const f of place.film) await tell({ ...place, query: `${query ?? ''}${f.query ?? ''}` }, `film ${f.name}`, e, await film({ ...place, query: `${query ?? ''}${f.query ?? ''}`, film: [f] }, e));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 // "tests": ["whereabouts-card.mjs --many 40000"]: tests of the repository's own that need a real card
