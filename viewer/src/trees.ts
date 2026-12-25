@@ -164,8 +164,9 @@ export class Trees {
     const when = new Date(doc.time.utc);
     t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31); // first, for the world's own trees are kinds only from here on
     const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
+    const on = row !== null ? [] : await Promise.all(doc.rings.slice(0, 2).map(async ({ classes, half, cx, cz }) => ({ classes: new Uint8Array(await src.bin(classes.file)), n: classes.n, half, cx, cz })));
     const at = [performance.now()], lap = () => at.push(performance.now());
-    await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
+    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
@@ -175,7 +176,7 @@ export class Trees {
       const was = t.asNow;
       if (t.month(doc, month) === was) return;
       const old = [t.tex, t.wood, t.leaves, t.sheet.colour, t.sheet.facts, t.atlas], drawn = [...t.group.children] as THREE.Mesh[];
-      await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when });
+      await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when });
       if (t.laid) t.ground(t.laid);
       t.shoot(renderer);
       for (const o of drawn) { t.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
