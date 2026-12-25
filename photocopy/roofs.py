@@ -508,7 +508,7 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
 
 def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
     """The roof of a large old house, which no single ridge could cover: along every outer wall runs a range one or two rooms deep under a ridge of
-    its own, down to the street on one side and to the courtyard on the other, and what is left in the middle is flat. Ranges meet in hips and valleys."""
+    its own, down to the street on one side and to the courtyard on the other, and what is left in the middle lies under gables in rows. Ranges meet in hips and valleys."""
     ring = np.asarray(shapely.geometry.polygon.orient(poly.simplify(.3), 1).exterior.coords)[:-1, :2]
     d = np.roll(ring, -1, 0) - ring
     L = np.hypot(*d.T)
@@ -544,7 +544,26 @@ def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
         out += [Block(q, planes, HIP) for q in part]
         taken += part
     left = poly.difference(shapely.union_all(taken)) if taken else poly
-    return out + [Block(q, [(0, 0, eave)], FLAT) for q in _parts(left, .03)]
+    for q in _parts(left, .03):
+        out += rows(q, eave, pitch * .8) if q.area > 90 else [Block(q, [(0, 0, eave)], FLAT)]
+    return out
+
+
+def rows(poly, eave: float, pitch: float, wide: float = 13.0) -> list[Block]:
+    """One gable beside the other, with gutters between, over ground too deep for any single roof."""
+    a, _, W = principal(poly)
+    n = np.array([-math.sin(a), math.cos(a)])
+    v = np.asarray(poly.exterior.coords)[:, :2] @ n
+    lo, hi = float(v.min()), float(v.max())
+    many = max(1, math.ceil((hi - lo) / wide))
+    each, far, out = (hi - lo) / many, 1e4, []
+    d = np.array([n[1], -n[0]])
+    for i in range(many):
+        b = lo + i * each
+        band = shapely.Polygon([d * s + n * t for s, t in ((-far, b), (far, b), (far, b + each), (-far, b + each))])
+        planes = [(pitch * n[0], pitch * n[1], eave - pitch * b), (-pitch * n[0], -pitch * n[1], eave + pitch * (b + each))]
+        out += [Block(q, planes, GABLE) for q in _parts(poly.intersection(band), .03)]
+    return out
 
 
 def _lean(p, blocks, eave, flat: bool = False) -> Block:
