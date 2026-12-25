@@ -97,8 +97,8 @@ import {
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { FOLLOWED, last as before, packed, unpacked } from './motion';
-import { Fn, If, abs, bool, context, cos, dot, exp, exp2, float, floor, fract, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenUV, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { FOLLOWED, last as before, packed, reach, unpacked } from './motion';
+import { Fn, If, Loop, abs, bool, context, cos, dot, exp, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, output, outputStruct, property, screenCoordinate, screenUV, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -253,14 +253,19 @@ const AROUND = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [9, 0], [-9, 0], [18, 
 /** Added to the log of the distance of what moves before its sign is turned: over 14, the log of the nearest distance. */
 const MOVED_BY = 16;
 const farOf = (a: N): N => a.lessThan(-15).select(a.negate().sub(MOVED_BY), a);
-/** The memory keeps the steps of what moves too: pixels, finer the shorter, 50 at the most (motion.ts). */
+/** The memory keeps the steps of what moves too: pixels, finer the shorter, 50 at the most, times `reach` (motion.ts). */
 const SAID = FOLLOWED;
 const FAR_STEP = 50;
-const inBytes = (step: N): N => sqrt(abs(step).div(FAR_STEP).min(1)).mul(step.sign()).mul(127 / 255).add(128 / 255);
+const inBytes = (step: N): N => sqrt(abs(step).div(reach.now.mul(FAR_STEP)).min(1)).mul(step.sign()).mul(127 / 255).add(128 / 255);
 const ofBytes = (two: N): N => {
   const n: N = two.sub(128 / 255).mul(255 / 127).toVar();
-  return n.mul(abs(n)).mul(FAR_STEP);
+  return n.mul(abs(n)).mul(reach.shown).mul(FAR_STEP);
 };
+/**
+ * Whoever will have come from farther than AROUND looks. For squares of the picture, TILE pixels a side: the longest step told of within one; and then for each
+ * square the nearest of those whose way within the next AHEAD steps leads through it, from SEEK squares off at the most.
+ */
+const TILE = 24, SEEK = 12, AHEAD = 2.5, SLOW = 6;
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** The log of a distance nothing has: the sky's. */
 const SKY = 40;
@@ -289,6 +294,7 @@ type Marked = NodeMaterial & { outputNode: N };
 export function markMoving(material: Material): (() => void) | null {
   const m = material as Marked;
   if (m.transparent) {
+    if (m.userData.tells) return null; // (it draws nothing but how far it went)
     if (m.blending !== NormalBlending && m.blending !== CustomBlending) return null;
     // light in the air (casters.ts `adds`) hides nothing: its whole square would else count as see-through, and shade be left out of it
     // (and so does a shade lying on the ground: `lies`)
@@ -614,7 +620,6 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     }) as N)(),
     outputStruct(seen, noted),
   );
-  const quads = [litQ, resolveQ];
 
   // ---- the picture shown: the resolve's, sharpened by its difference from its four neighbours, less across an edge
   const shown: N = texture(kept[0].textures[0]);
@@ -630,6 +635,32 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   const uHere = uniform(new Matrix4());
   const uDeep = uniform(new Vector2(1, 1));
   const uSteps = uniform(0);
+  // ---- who will have come from far: only for a picture that is shown later than it was drawn
+  const tile = (name: string): RenderTarget => target(name, NearestFilter), [goers, comers] = SAID ? [tile('who goes'), tile('who comes')] : [null, null];
+  const uTiles = uniform(new Vector2(1, 1));
+  const goesQ = goers && material('who goes', (Fn(() => {
+    const from: N = screenCoordinate.floor().mul(TILE).toVar(), most: N = float(SLOW).toVar(), out: N = vec4(0).toVar();
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const p: N = ivec2(from.add(vec2((x + 0.5) * (TILE / 4), (y + 0.5) * (TILE / 4))).min(uOut.sub(1))).toVar(), s: N = ofBytes(shownNote.load(p).zw).toVar(), l: N = length(s).toVar();
+      If(l.greaterThan(most), () => { most.assign(l); out.assign(vec4(s, farOf(shownDeep.load(ivec2(vec2(p).add(0.5).div(uOut).mul(uDeep))).a), 1)); });
+    }
+    return out;
+  }) as N)());
+  const comesQ = goers && material('who comes', (Fn(() => {
+    const here: N = ivec2(screenCoordinate).toVar(), best: N = float(1e9).toVar(), out: N = vec4(0).toVar();
+    Loop({ start: int(-SEEK), end: int(SEEK), condition: '<=', name: 'j' } as N, { start: int(-SEEK), end: int(SEEK), condition: '<=', name: 'i' } as N, (({ i, j }: N) => {
+      const q: N = here.add(ivec2(i, j)).toVar();
+      If(q.x.greaterThanEqual(0).and(q.y.greaterThanEqual(0)).and(q.x.lessThan(int(uTiles.x))).and(q.y.lessThan(int(uTiles.y))), () => {
+        const s: N = texture(goers.texture).load(q).toVar();
+        If(s.w.greaterThan(0.5).and(s.z.lessThan(best)), () => {
+          const d: N = vec2(here.sub(q)).mul(TILE).toVar(), on: N = dot(d, s.xy).div(dot(s.xy, s.xy)).clamp(0, AHEAD), off: N = abs(d.sub(s.xy.mul(on)));
+          If(max(off.x, off.y).lessThan(TILE), () => { best.assign(s.z); out.assign(s); });
+        });
+      });
+    }) as N);
+    return out;
+  }) as N)());
+  const quads = [litQ, resolveQ, ...(goesQ ? [goesQ, comesQ!] : [])];
   /** where in the picture that there is, 0..1 from the top left, to look for what is to be seen at `at` */
   const found = (at: N): { u: N; past: N } => {
     const u: N = vec2(at).toVar();
@@ -696,16 +727,20 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         const best: N = float(1e9).toVar();
         const there: N = u.toVar();
         const mine: N = ofBytes(shownNote.sample(u).zw).toVar();
-        for (const [x, y] of AROUND) {
-          const s: N = (x || y ? ofBytes(shownNote.sample(u.add(vec2(x, y).div(uOut))).zw) : mine).toVar();
+        for (const by of [...AROUND, null]) {
+          const s: N = (!by ? texture(comers!.texture).load(ivec2(u.mul(uOut).div(TILE)) as N).xy : by[0] || by[1] ? ofBytes(shownNote.sample(u.add(vec2(by[0], by[1]).div(uOut))).zw) : mine).toVar();
           If(max(abs(s.x), abs(s.y)).greaterThan(0.1), () => {
-            const c: N = u.sub(s.mul(uSteps).div(uOut)).toVar();
+            // (what is found there says by itself how far it goes: a car's far side goes less than its near one)
+            const c: N = u.sub(s.mul(uSteps).div(uOut)).toVar(), own: N = ofBytes(shownNote.sample(c).zw).toVar(), off: N = own.sub(s).toVar();
+            If(dot(off, off).lessThan(dot(s, s).mul(0.12).add(0.05)), () => { s.assign(own); c.assign(u.sub(s.mul(uSteps).div(uOut))); });
             const t: N = ofBytes(shownNote.sample(c).zw).sub(s).toVar();
             const d: N = metres(said(c)).toVar();
             If(dot(t, t).lessThan(dot(s, s).mul(0.12).add(0.05)).and(d.lessThan(best)), () => { best.assign(d); there.assign(c); });
           });
         }
-        If(best.lessThan(1e8), () => { u.assign(there); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => { u.subAssign(mine.mul(uSteps).div(uOut)); });
+        // (a post that stands nearer stays before a car that has come behind it)
+        const before: N = max(abs(mine.x), abs(mine.y)).lessThan(0.1).and(metres(said(u)).lessThan(best.mul(0.97)));
+        If(best.lessThan(1e8), () => { u.assign(before.select(u, there)); }).ElseIf(max(abs(mine.x), abs(mine.y)).greaterThan(0.1), () => { u.subAssign(mine.mul(uSteps).div(uOut)); });
       }
       // (nor is a piece of one's own hands to be seen where they are not)
       If(uOwn.greaterThan(0).and(min(metres(said(at)), metres(said(u))).lessThan(uOwn)), () => { u.assign(at); });
@@ -852,6 +887,11 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     shownNote.value = kept[turn].textures[1];
     shownDeep.value = lit[turn].texture;
     uDeep.value.copy(uIn.value);
+    reach.shown.value = reach.now.value;
+    if (goers && later) {
+      uTiles.value.set(Math.ceil(size.x / TILE), Math.ceil(size.y / TILE));
+      for (const [q, t] of [[goesQ!, goers], [comesQ!, comers!]] as const) { t.setSize(uTiles.value.x, uTiles.value.y); go(renderer, q, t); }
+    }
     uThen.value.copy(uProj.value);
     seenFrom.copy(camera.matrixWorld);
     seenTo.copy(camera.matrixWorldInverse);
@@ -870,9 +910,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   /** where the picture shown was seen from */
   const seenFrom = new Matrix4();
   const seenTo = new Matrix4();
+  /** whether pictures are shown later than they were drawn at all */
+  let later = false;
   const late = (from: PerspectiveCamera | null, steps = 0): void => {
     uLate.value = from ? 1 : 0;
     if (!from) return;
+    later = true;
     const p = from.projectionMatrix.elements;
     uNow.value.set(p[0], p[5], p[8], p[9]);
     uThere.value.multiplyMatrices(seenTo, from.matrixWorld);

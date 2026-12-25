@@ -243,6 +243,17 @@ export class Trams {
     }
     this.turned = 0;
   }
+  /** Whoever takes a first look at the street from right beside the rails sees it, and not the side of a car: those there, or there within six seconds, come in again later. */
+  aside(eye: { x: number; z: number }): void {
+    if (this.guest) return;
+    for (const c of this.list) {
+      if (c.away > 0 || c.table) continue;
+      for (const [t, s] of [[c.t, c.s], [c.was, c.s + c.join]] as [Track | null, number][]) {
+        const n = t && nearestOn(t.path, eye.x, eye.z);
+        if (n && n.d < 9 && s > n.s - PACE[c.make] * 6 - c.len / 2 - 6 && s < n.s + c.len / 2 + 14) c.away = 10 + 10 * hash(c.id * 7 + this.turned++, 909);
+      }
+    }
+  }
   /** Which way it will take where the track parts. */
   private plan(c: Tram): void { c.branch = -1; c.t.off.forEach((o, i) => { if (o.s > c.s && c.branch < 0 && hash(c.id * 17 + this.turned++, 905) < 0.45) c.branch = i; }); }
 
