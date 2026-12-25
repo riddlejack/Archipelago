@@ -295,3 +295,32 @@ def test_no_teeth_north_of_the_alps_but_on_a_romantics_castle():
         castles._dress(w, raw, [0], [raw[0][1]], {0}, [])
         return bool(raw[0][0].get("untoothed"))
     assert dressed("Festung Hohensalzburg", "AT") and not dressed("Schloss Neuschwanstein", "DE") and not dressed("Castello Scaligero", "IT")
+
+
+def _church_of(parts, base):
+    from photocopy import landmarks, masses
+    from photocopy.buildings import Job, build_one
+    f = fa.FAMILIES["civic"]
+    look, fam = landmarks._church("Собор", {"class": "cathedral"}, "east_europe", base.area, np.random.default_rng(3), lambda *a: a[0], f, "RU", 55.7)
+    j = Job(base, 0., 0., 30., 0, None, None, fa.settle(fam, 7), 7, True, {"name": "Собор", "class": "cathedral", "parts": parts, "look": look})
+    return masses.from_parts(j, parts, 30.), build_one(j)
+
+
+def test_a_dome_drawn_in_slices_is_a_dome_and_its_drum_carries_it():
+    c = shapely.Point(0, 0)
+    ring = lambda r: c.buffer(r, quad_segs=6)
+    parts = [({"height": 20.}, shapely.box(-8, -8, 8, 8)), ({"min_height": 20., "height": 32.5}, ring(3.2)), ({"min_height": 32.5, "height": 35.}, ring(3.2)), ({"min_height": 33., "height": 34.}, ring(3.6)),
+             *(({"min_height": 35 + .5 * i, "height": 35.5 + .5 * i}, ring(r)) for i, r in enumerate((2.9, 2.4, 1.9, 1.4, 1., .6)))]
+    A, R = _church_of(parts, shapely.box(-8, -8, 8, 8))
+    bulbs = [m for m in A if m.role == "drum" and m.cap]
+    assert len(bulbs) == 1 and bulbs[0].cap == "onion" and bulbs[0].eave < 33.6 and len(A) == 3
+    V, K = np.asarray(R[0]), np.asarray(R[3])
+    up = V[(np.hypot(V[:, 0], V[:, 2]) < 4) & (V[:, 1] > 19), 1]
+    assert not (np.diff(np.unique(np.round(np.sort(up), 1))) > 9).any()  # no drum is left out under it
+    assert V[K == 8, 1].min() > 30  # and no roof of its own between the two
+
+
+def test_a_castle_in_the_south_has_low_roofs_of_clay():
+    f = lambda where: fa.choose({"castle": True}, 12, 600, where, np.random.default_rng(0), .5)
+    assert f("iberia").pitch < .45 and f("iberia").roof_skin == fa.TILE and not f("iberia").dormers
+    assert f("france").pitch > 1 and f("france").roof_skin == fa.SLATE

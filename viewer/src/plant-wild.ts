@@ -130,24 +130,25 @@ function sword(g: Plant, foot: P3, d: P3, rise: number, len: number, half: numbe
   g.strap(path, (t) => half * (t < 0.35 ? 0.72 + 0.8 * t : Math.max(0.03, ((1 - t) / 0.65) ** 0.75)), side, (t) => scale(c, k * (0.40 + 0.66 * t)), (t) => occ * (0.35 + 0.65 * Math.min(1, t * 1.5)), cell, 0.42);
 }
 
-/** Agave, aloe, a yucca without its trunk: swords in a spiral, upright in the middle, level at the edge. */
-export function rosette(seed: number, leaf: C3, bloom: C3 | null, H: number, thin: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], n = thin > 0.5 ? 84 : 40, L = H * 1.02;
+/** Agave, aloe, and (`thin`) a yucca without its trunk: swords in a spiral, upright in the middle, level at the edge. An agave flowers on a mast with arms, the rest on a spike. */
+export function rosette(seed: number, leaf: C3, bloom: C3 | null, H: number, thin: boolean): Grown {
+  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], n = thin ? 84 : 40, L = H * 1.02;
   for (let i = 0; i < n; i++) {
     const q = Math.sqrt((i + 0.5) / n), d = flat(i * GOLDEN + r() * 0.12), rise = 1.48 - q * (1.36 + r() * 0.14), len = L * (0.78 + 0.26 * Math.sin(q * 2.6)) * (0.93 + r() * 0.14), foot = new V(d.x * 0.10 * L * q, L * (0.05 + 0.10 * (1 - q)), d.z * 0.10 * L * q), old = q > 0.93 && r() < 0.6;
     tops.push({ p: foot.clone().addScaledVector(d, len * Math.cos(rise)).add(new V(0, len * Math.sin(rise) * 0.95, 0)), len: 0.05 }, { p: foot.clone().addScaledVector(d, len * 0.5 * Math.cos(rise)).add(new V(0, len * 0.5 * Math.sin(rise), 0)), len: 0.05 });
-    sword(g, foot, d, rise, len, len * (thin > 0.5 ? 0.024 : 0.098), old ? [.21, .165, .11] : scale(leaf, ((thin > 0.5 ? 0.62 : 0.80) + r() * 0.24) * (1 - 0.42 * q * q), (r() - 0.5) * 0.06), ((i * 0.7549) % 1) * 0.8, 0.30 + 0.62 * (1 - q * 0.6), // (the low ones lie in the shade of the rest)
-      0, thin > 0.5 ? 2 : 4);
+    sword(g, foot, d, rise, len, len * (thin ? 0.024 : 0.098), old ? [.21, .165, .11] : scale(leaf, ((thin ? 0.62 : 0.80) + r() * 0.24) * (1 - 0.42 * q * q), (r() - 0.5) * 0.06), ((i * 0.7549) % 1) * 0.8, 0.30 + 0.62 * (1 - q * 0.6), // (the low ones lie in the shade of the rest)
+      0, thin ? 2 : 4);
   }
   if (bloom) { // it flowers once, on a mast
-    const T = H * (thin > 0.5 ? 1.0 : 2.6), base = new V(0, H * 0.3, 0), top = new V(gauss(r) * 0.12 * T, H * 0.5 + T, gauss(r) * 0.12 * T), pole = [base, base.clone().lerp(top, 0.33), base.clone().lerp(top, 0.7), top];
+    const mast = !thin && H > 0.8, T = H * (mast ? 2.6 : 1.0), base = new V(0, H * 0.3, 0), top = new V(gauss(r) * 0.12 * T, H * 0.5 + T, gauss(r) * 0.12 * T), pole = [base, base.clone().lerp(top, 0.33), base.clone().lerp(top, 0.7), top];
+    g.mast = 0.5 + T / H;
     g.group(0.03, base);
     g.limb(pole, [0.030 * H, 0.026 * H, 0.018 * H, 0.008 * H], 6, scale([.16, .15, .075], 0.9), -0.9, SOLID);
-    for (let i = 0; i < (thin > 0.5 ? 26 : 15); i++) {
-      const t = thin > 0.5 ? 0.25 + (i / 26) * 0.75 : 0.5 + (i / 15) * 0.5, at = base.clone().lerp(top, t), d = flat(i * GOLDEN), l = H * (thin > 0.5 ? 0.13 : 0.42 * (1.15 - t)), e = at.clone().addScaledVector(d, l).add(new V(0, l * 0.35, 0));
+    for (let i = 0; i < (mast ? 15 : 26); i++) {
+      const t = mast ? 0.5 + (i / 15) * 0.5 : 0.25 + (i / 26) * 0.75, at = base.clone().lerp(top, t), d = flat(i * GOLDEN), l = H * (mast ? 0.42 * (1.15 - t) : 0.13), e = at.clone().addScaledVector(d, l).add(new V(0, l * 0.35, 0));
       g.group(0.04 + r() * 0.2, at);
-      if (thin <= 0.5) g.strap([at, at.clone().lerp(e, 0.5).add(new V(0, -l * 0.08, 0)), e], () => 0.006 * H, new V(-d.z, 0, d.x), () => [.15, .14, .07], () => -0.9);
-      for (let q = 0; q < 2; q++) g.card(e.clone().add(new V(0, -l * 0.1, 0)), UP.clone().addScaledVector(d, 0.3).multiplyScalar(l * 0.55), flat(r() * 3.1).multiplyScalar(l * 0.36), thin > 0.5 ? PETALS : CORYMB, UP, scale(bloom, 0.6 + r() * 0.4), 0.95, undefined, 0.8);
+      if (mast) g.strap([at, at.clone().lerp(e, 0.5).add(new V(0, -l * 0.08, 0)), e], () => 0.006 * H, new V(-d.z, 0, d.x), () => [.15, .14, .07], () => -0.9);
+      for (let q = 0; q < 2; q++) g.card(e.clone().add(new V(0, -l * 0.1, 0)), UP.clone().addScaledVector(d, 0.3).multiplyScalar(l * 0.55), flat(r() * 3.1).multiplyScalar(l * 0.36), mast ? CORYMB : PETALS, UP, scale(bloom, 0.6 + r() * 0.4), 0.95, undefined, 0.8);
     }
   }
   return done(g, tops, scale(leaf, 0.9), r, H);

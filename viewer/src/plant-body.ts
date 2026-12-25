@@ -27,6 +27,8 @@ export class Plant {
   faced = false;
   /** it is far wider than tall, so its width says how large it looks */
   mat = false;
+  /** how high its flower stalk goes, in its own heights */
+  mast = 1;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
   meant = 0;
   /** and the height at which its leaves are as large as its kind has them */
@@ -224,7 +226,7 @@ export class Plant {
 
 /** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
 export class Herbarium {
-  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean }[] = [];
+  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean; mast: number }[] = [];
   private readonly parts: Float32Array[] = [];
   private n = 0;
 
@@ -234,7 +236,7 @@ export class Herbarium {
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);
-    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat });
+    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat, mast: p.mast });
     this.n += whole;
     return this.plants.length - 1;
   }
