@@ -61,15 +61,18 @@ export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N | n
       col.assign(mix(col, vec3(0.05, 0.075, 0.03), found.oneMinus().mul(smoothstep(0.45, 0.6, g)).mul(0.8)));
     };
     const crowns = (): void => {
-      const at = floor(p.xz.div(TREE)).toVar(), lift = texture(noiseTexture(), p.xz.div(170)).r.sub(0.5).mul(7).min(1.5).toVar(); // stands of older trees over younger ones
+      // (on a steep slope they are counted by height as well: by the map alone each had a strip of it to itself, thrice as long as it is wide, and a mountain's woods were combed downhill)
+      const steep = step(n.y, 0.6).toVar(), by = vec3(1, steep, 1), at = floor(p.mul(by).div(TREE)).toVar(), dir = mix(vec3(way.x, 0, way.y), s, steep).toVar();
+      const lift = texture(noiseTexture(), p.xz.div(170)).r.sub(0.5).mul(7).min(1.5).toVar(); // stands of older trees over younger ones
       // boughs, so that no crown is a ball: they push its edge about and turn its face
       const bough = texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)), p.z.sub(p.x.mul(0.6)).add(p.y.mul(2))).div(13)).rgb.sub(0.5).toVar();
       col.assign(base.mul(0.4));
       open.assign(0.5);
       for (let i = 0; i < 3; i++) {
         If(found.lessThan(0.5), () => {
-          const h = hash(at).toVar(), r = h.x.mul(h.x).mul(2.6).add(3.3).toVar(), xz = at.add(0.5).add(h.yz.sub(0.5).mul(0.7)).mul(TREE).sub(p.xz).toVar();
-          const m = vec3(xz.x, dot(xz, lean).sub(r.mul(h.w.mul(1.3).add(0.1))).add(lift), xz.y).toVar(); // its middle: some stand over the others
+          const h = hash(at.xz.add(at.y.mul(vec2(17, -29)))).toVar(), r = h.x.mul(h.x).mul(2.6).add(3.3).toVar(), c = at.add(0.5).add(vec3(h.y, h.w, h.z).sub(0.5).mul(0.7)).mul(TREE).sub(p).toVar();
+          const under = r.mul(h.w.mul(1.3).add(0.1)).toVar(); // its middle: some stand over the others
+          const m = mix(vec3(c.x, dot(c.xz, lean).sub(under).add(lift), c.z), c.sub(n.mul(dot(c, n).add(under.mul(0.7)))), steep).toVar();
           const along = dot(m, s).toVar(), off = m.sub(s.mul(along)).toVar(), miss = dot(off, off).mul(bough.x.mul(1.5).add(1)).toVar();
           If(miss.lessThan(r.mul(r)).and(along.greaterThan(r.negate())), () => {
             found.assign(1);
@@ -78,7 +81,7 @@ export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N | n
             col.assign(base.mul(mix(vec3(0.95, 1, 0.9), vec3(1.4, 1.3, 1.15), h.y.mul(h.y))).mul(h.z.mul(0.5).add(0.85)).mul(bough.y.mul(1.1).add(1)));
             open.assign(hit.y.mul(0.35).add(0.7).clamp(0.4, 1));
           });
-          at.addAssign(floor(p.xz.add(way.mul(TREE * (i + 1))).div(TREE)).sub(floor(p.xz.add(way.mul(TREE * i)).div(TREE))));
+          at.addAssign(floor(p.add(dir.mul(TREE * (i + 1))).mul(by).div(TREE)).sub(floor(p.add(dir.mul(TREE * i)).mul(by).div(TREE))));
         });
       }
     };
