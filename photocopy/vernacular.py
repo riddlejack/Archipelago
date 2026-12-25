@@ -17,6 +17,7 @@ import hashlib
 import math
 import re
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -569,6 +570,16 @@ STUFF = {"tiles": (TILE, "#8a4f3a #9a6044 #7a4838 #a56a4c #83604e"), "slate": (S
 SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asphalt shingles
 
 
+UNSAID = 6  # to each flat roof that a mapper wrote down where all are flat, so many went without a word
+
+
+def _unsaid(shares: dict) -> dict:
+    """Where a region builds flat roofs a mapper notes the one that slopes: round Agra eight of ten that anybody had written down were gabled, and the town
+    beside the Taj Mahal stood under pitched roofs."""
+    more = {k: v * (UNSAID if k == "flat" else 1) for k, v in shares.items()}
+    return {k: v / sum(more.values()) for k, v in more.items()}
+
+
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
     count, that is right for 58 houses of 100, and the country's own mix of families for 37. Where somebody has told what the
@@ -580,6 +591,8 @@ def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     u = rng.random(4)
     of_told = lambda t: next((t[k] for k in (kind, "house") if getattr(t[k], "how", "") == "told"), None)
     form, stuff = (of_told(t) if known.roofs else t[kind] for t in (known.shape, known.roof))
+    if form and f.pitched < .3 and getattr(form, "how", "") != "told":
+        form = None if form.sure < .7 else SimpleNamespace(sure=form.sure, shares=_unsaid(form.shares))
     if form and u[0] < min(.95, form.sure * 1.6):
         k = draw(form, u[1])
         f = replace(f, pitched=0.0) if k == "flat" else replace(f, pitched=1.0, kind={"pyramidal": "hipped", "round": "gabled"}.get(k, k), pitch=f.pitch if f.pitched > .5 else .5, eaves=max(f.eaves, .3), cornice=(0, 0))
