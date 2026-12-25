@@ -1,6 +1,7 @@
 """Which houses stand where, and the shapes a region adds to them."""
 import math
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -385,3 +386,14 @@ def test_the_greek_mainland_builds_under_tiles_and_the_cyclades_do_not():
     assert at(36.4613, 25.3753) is None and at(35.51, 24.02) is None  # Santorini, Crete
     assert at(39.967, 20.72).low[0][0] == "zagori stone" and at(36.454, 22.467).low[0][0] == "maniot tower"
     assert at(37.98, 23.73).high[0][0] == "aegean block"  # Athens is what it is
+
+
+def test_where_roofs_are_flat_the_few_that_slope_are_the_ones_written_down():
+    plain, rng = fa.FAMILIES["painted concrete"], np.random.default_rng(1)
+    share = lambda at, cc: np.mean([v.roofed(plain, v.Counted(*at), 6, cc, rng).pitched for _ in range(400)])
+    assert v.Counted(27.175, 78.042).shape["house"].shares["gabled"] > .7  # as counted round Agra
+    assert share((27.175, 78.042), "IN") < .2
+    assert share((19.0, 72.85), "IN") < .35  # Mumbai: a surer count
+    said = SimpleNamespace(shares={"gabled": 1.0}, sure=1.0, how="told")
+    told = v.Counted(27.175, 78.042, lambda name: said if name == "house.roof_shape" else None)
+    assert np.mean([v.roofed(plain, told, 6, "IN", rng).pitched for _ in range(100)]) > .85  # somebody looked

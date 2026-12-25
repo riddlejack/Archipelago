@@ -725,3 +725,23 @@ def test_the_kerbs_draw_together_where_a_street_goes_on_narrower():
     assert half[0] == pytest.approx(7, abs=.05) and half[-1] == pytest.approx(4.5, abs=.05)
     assert min(np.diff(half)) > -.3  # and never more than a hand's length in a metre
     assert paving.tapers([*two, wide([(0, 0), (0, 60)], 9.0)]) is None and paving.tapers([two[0], wide([(0, 0), (0, 60)], 9.0)]) is None  # not at a crossing, nor round a corner
+
+
+def test_two_streets_as_broad_as_each_other_meet_at_one_height_and_a_drive_gives_way():
+    """Two that forked lay a metre and a quarter apart with a heap between them, for each gives way only to what is broader."""
+    way = lambda z, y, half, kind: (np.column_stack([np.linspace(0, 60, 41), np.linspace(0, z, 41)]), np.tile([0., 1.], (41, 1)), np.full(41, y), half, kind)
+    (a, b), _ = paving._crossings([way(6, 0., 4.5, "tertiary"), way(-6, 1.2, 4., "residential")])
+    assert abs(a[0] - b[0]) < .1 and abs(a[0] - .6) < .15 and abs(a[-1]) < .01 and abs(b[-1] - 1.2) < .01
+    assert np.abs(np.diff(a)).max() < .2
+    assert paving._might(2.25, "service") < 3 - .8 < paving._might(3, "residential")  # it lifts none of the street's tar
+
+
+def test_a_lane_that_goes_straight_on_from_a_bend_does_not_climb_with_the_street():
+    """It was reckoned along the way the street has right in the bend, and so along the arm it doesn't touch: a hump two metres high (behind the Sample Gates)."""
+    down, on = np.column_stack([np.zeros(27), np.linspace(39, 0, 27)]), np.column_stack([np.linspace(1.5, 39, 26), np.zeros(26)])
+    p = np.concatenate([down, on])
+    t = np.gradient(p, axis=0)
+    t /= np.hypot(*t.T)[:, None]
+    lane = np.column_stack([np.zeros(41), np.linspace(0, -60, 41)])
+    (_, y), _ = paving._crossings([(p, np.column_stack([-t[:, 1], t[:, 0]]), np.maximum(0, np.arange(53) - 26) * .3, 3., "residential"), (lane, np.tile([1., 0.], (41, 1)), np.zeros(41), 1.4, "service")])
+    assert np.abs(y).max() < .3
