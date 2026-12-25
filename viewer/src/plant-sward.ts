@@ -186,7 +186,7 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
   m.userData.snow = 'twigs';
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec4', 'vStoneWet') as N, vEarth = varyingProperty('vec3', 'vStoneEarth') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N, vFace = varyingProperty('vec3', 'vStoneFace') as N;
   const grey = S.rock && (S.rock[0] + S.rock[1] + S.rock[2]) / 3; // (what makes a lava cliff brown is its rust and its moss, and a river has rubbed them off)
-  const of = (any: number[]) => vec3(...(any.map((v, i) => (S.rock ? gathered(v, S.molten ? (S.rock[i] + grey!) / 2 : S.rock[i]) : v)) as [number, number, number]));
+  const of = (any: number[]): N => uniform(new THREE.Vector3(...any.map((v, i) => (S.rock ? gathered(v, S.molten ? (S.rock[i] + grey!) / 2 : S.rock[i]) : v)))); // (no number of a place's own in a shader's text: ahead.mjs)
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5)))).toVar();
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
