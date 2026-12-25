@@ -803,6 +803,32 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
 
 
+def test_a_bank_in_wide_cells_meets_the_water_along_a_line_and_not_in_teeth():
+    n = 80
+    i, j = np.mgrid[:n, :n].astype(float)
+    off = (i - n / 2) * np.cos(.35) - (j - n / 2) * np.sin(.35)  # cells from the shore: a river along a slanting line
+    wet = off < 0
+    rng = np.random.default_rng(3)
+    G = np.where(wet, -4.0, 4.0 + rng.uniform(-1.5, 1.5, wet.shape)).astype(np.float32)
+    level = np.zeros_like(G)
+
+    def shore(G):  # how far the line where the ground crosses the water's level strays from a straight one
+        got = []
+        for k in range(20, 60):
+            c = G[:, k]
+            a = np.flatnonzero((c[:-1] < 0) & (c[1:] >= 0))[0]
+            got.append(a - c[a] / (c[a + 1] - c[a]))
+        k = np.arange(20, 60)
+        return np.abs(np.array(got) - np.polyval(np.polyfit(k, got, 1), k)).max()
+
+    a, b = np.meshgrid(np.arange(n * 4) / 4 - 3 / 8, np.arange(n * 4) / 4 - 3 / 8, indexing="ij")
+    part = (((a - n / 2) * np.cos(.35) - (b - n / 2) * np.sin(.35)) < 0).reshape(n, 4, n, 4).mean((1, 3))
+    now = embank._shored(G, level, wet, part)
+    assert shore(G) > .4 and shore(embank._shored(G, level, wet)) < .3 and shore(now) < .1
+    far = np.abs(off) > 4
+    assert np.array_equal(now[far], G[far])  # beyond it all stays as it was
+
+
 def test_a_quay_newer_than_the_survey_does_not_fall_back_into_its_builders_pit():
     """London's Tyburn Quay was told level in a place file, and lay in strips eight metres deep: the walls were found in a survey that had only the pit."""
     w, new = quay(2.0), shapely.box(16, -60, 41, 60)
