@@ -763,3 +763,14 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     embank.lay(w)
     got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
+
+
+def test_a_quay_newer_than_the_survey_does_not_fall_back_into_its_builders_pit():
+    """London's Tyburn Quay was told level in a place file, and lay in strips eight metres deep: the walls were found in a survey that had only the pit."""
+    w, new = quay(2.0), shapely.box(16, -60, 41, 60)
+    on, pit = (shapely.contains_xy(q, *w.grids[0].centres()) for q in (new, shapely.box(31, -50, 40, 50)))
+    w.data["survey"] = np.where(pit, -9, w.data["survey"]).astype(np.float32)
+    w.data["wet"][0] &= ~on
+    w.ground[0][on], w.data["told_level"] = 0, [new]  # as things.lands leaves it
+    embank.lay(w)
+    assert w.ground[0][shapely.contains_xy(new.buffer(-3), *w.grids[0].centres())].min() > -.5
