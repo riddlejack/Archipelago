@@ -144,3 +144,19 @@ def test_a_pointed_church_has_a_great_window_over_its_door():
         west = (T[:, :, 0].max(1) < -22) & (np.ptp(T[:, :, 0], axis=1) < .1) & (np.abs(T[:, :, 2]).max(1) < 5)
         area = lambda kind: np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)[west & (K == kind)].sum() / 2
         assert area(B.GLASS) > 9 and area(B.TIMBER) > 2, "glass and oak in the west wall"
+
+
+def test_a_long_wall_keeps_its_windows_beside_a_transept():
+    """Leiden's Pieterskerk: fifty metres of aisle stood without a window, because a transept rises before a part of them. Every bay has one broad window now."""
+    from types import SimpleNamespace
+    from photocopy import buildings as B, churches
+    parts = [({"height": 24.0, "roof_height": 7.0, "roof_shape": "gabled"}, shapely.box(-30, -8, 30, 8)), ({"height": 24.0, "roof_height": 7.0, "roof_shape": "gabled", "roof_direction": 0}, shapely.box(4, -16, 16, 16))]
+    whole = shapely.union_all([g for _, g in parts])
+    look, fam = landmarks.look("church", {"parts": parts}, "low", whole.area, 5, "NL", 52.1)
+    look.arch, look.buttress, look.tower = 3, True, None
+    M, spec = B.Mesh(), SimpleNamespace(poly=whole, family=fam, base=0.0, ground=0.0, height=24.0, laser=None, tags={"parts": parts}, near=True, edges=None)
+    churches.raise_church(spec, M, look, np.random.default_rng(3))
+    T, K = np.asarray(M.P)[np.asarray(M.T)], np.asarray([k if np.isscalar(k) else k[0] for k in M.K])[np.asarray(M.T)[:, 0]]
+    south = (np.ptp(T[:, :, 2], axis=1) < .1) & (np.abs(T[:, :, 2].mean(1) - 8) < 1) & (T[:, :, 0].max(1) < 4) & (K == B.GLASS)
+    glass = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)[south].sum() / 2
+    assert glass > .2 * 34 * 17, f"{glass:.0f} square metres of glass in the wall left of the transept"
