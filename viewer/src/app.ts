@@ -974,7 +974,9 @@ export class App {
   /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */
   async lay(d: PhotoDoc, more?: () => void): Promise<void> {
     await this.cliffs.ready(new THREE.Vector3(...d.pose.position), true);
-    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z)); } finally { this.cliffs.hew?.let(); }
+    // (before anything is shown every shader in it is new: asked for all at once, they held up the page beside the Snake River for 5.6 s on a new MacBook)
+    const draw = this.open ? undefined : (frame: () => void) => this.shaders.whole(() => this.shaders.again(frame));
+    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z), draw); } finally { this.cliffs.hew?.let(); }
   }
 
   prepare(c: THREE.PerspectiveCamera): void {

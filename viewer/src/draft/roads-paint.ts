@@ -90,7 +90,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   for (const a of arms) {
     a.cross = cross.find((c) => c.q === a.q && (c.at - a.s) * a.away > 0 && (c.at - a.s) * a.away < a.mouth + 9) ?? null;
     const busy = (BIG.has(a.q.cls) && !fast(a.q)) || a.q.cls === 'residential';
-    if (!a.cross && a.q.town && busy && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share)) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
+    if (!a.cross && a.q.town && busy && !stone(a.q) && a.length > a.mouth + 14 && (a.signal || luck(a.q, 3 + (Math.round(a.s) % 7)) < look.crossing_share)) cross.push((a.cross = { q: a.q, at: a.s + a.away * (a.mouth + 0.9 + deep / 2), how: kind, lights: a.signal }));
   }
   for (const { q, at, how } of cross) {
     const lo = q.x[0][0] + 0.35, hi = q.x[q.x.length - 1][1] - 0.35, base = 0.12 + 0.3 * q.age * (0.5 + luck(q, 5)), wide = how !== 'lines' || kind === 'lines' ? bar : 0.3;
@@ -114,7 +114,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
     const at = s + away * back;
     q.stops.push([at, toward]);
     const equal = !minor && !signal;
-    if (!(signal || minor || (equal && all && luck(q, 8) < 0.75))) continue;
+    if (!(signal || minor || (equal && all && luck(q, 8) < 0.75)) || (!signal && stone(q))) continue;
     shut.get(q)!.push([Math.min(s, at + away * 0.3), Math.max(s, at + away * 0.3)]);
     const stop = signal || all || (STOPS.has(cc) && minor);
     if (stop || look.give_way === 'none') { if (signal || BIG.has(q.cls) || luck(q, 9) < 0.6) P.across(q, at, lo, hi, look.stop_line_width, 'white', null, 0.22 + 0.2 * q.age); }
