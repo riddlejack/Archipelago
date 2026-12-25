@@ -376,13 +376,13 @@ def _box(a, v, cut=0.0):
     return [(-a + cut, -v), (a - cut, -v), (a, -v + cut), (a, v - cut), (a - cut, v), (-a + cut, v), (-a, v - cut), (-a, -v + cut)]
 
 
-def _panes(M, at, a, v, y0, y1, many, share=.62, proud=.03, kind=GLASS):
-    """A row of windows on each side of a box, just clear of its wall."""
+def _panes(M, at, a, v, y0, y1, many, share=.62, proud=.03, kind=GLASS, flat=1.0):
+    """A row of windows on each side of a box, just clear of its wall. `flat`: how much of a side they keep to, where its corners are cut off."""
     for (l, r), turn in (((a, v), 0), ((v, a), 1)):
         for e in (1, -1):
             for i in range(many):
-                m = ((i + .5) / many * 2 - 1) * l * .86
-                h = l * .86 / many * share
+                m = ((i + .5) / many * 2 - 1) * l * flat * .86
+                h = l * flat * .86 / many * share
                 q = [(m - h, y0), (m + h, y0), (m + h, y1), (m - h, y1)]
                 pts = [at(x, e * (r + proud), y) if not turn else at(e * (r + proud), x, y) for x, y in q]
                 w = at.n if not turn else at.d
@@ -418,7 +418,7 @@ def _lantern(M, at, a, v, foot):
     loft(M, at, A(.30), foot, A(.22), -.7, BLANK)
     ledge(M, at, A(.22), -.7, -.25, .2)
     loft(M, at, A(.10), -.3, A(.0), 3.6, BLANK)
-    _panes(M, at, r * .62, r, .9, 1.9, 1, .28, .05)
+    _panes(M, at, r, r, .9, 1.9, 1, .28, .08, flat=.62)  # (the wall leans: seven centimetres out at their foot)
     ledge(M, at, A(.0), 3.5, 4.05, .38)
     k = r - .12
     ring = [(k * 1.02 * math.cos(t), k * 1.02 * math.sin(t)) for t in (np.arange(8) + .5) * math.pi / 4]
@@ -443,7 +443,7 @@ def _slate(M, at, a, v, foot):
     for h in (2.6, 4.55):
         ledge(M, at, A(.01), h, h + .22, .09)
     _panes(M, at, a, v, 2.95, 4.4, 3, .7)
-    _panes(M, at, a * .8, v, .7, 1.7, 1, .3)
+    _panes(M, at, a, v, .7, 1.7, 1, .3, .06, flat=.8)
     ledge(M, at, A(.0), 5.2, 5.6, .28)
     loft(M, at, A(.26), 5.6, A(-min(a, v) + .25), 6.9, PITCHED, top=PITCHED)
 
