@@ -19,6 +19,10 @@ const BEDS: Record<string, number[]> = {
   'stone-sandstone': [0.14, 0.305, 0.429, 0.579, 0.715, 0.869],
 };
 
+/** Roofs, whose courses are all of one height: how many the picture holds, and how many tiles there are to a course (0: of any breadth). Each course is slid
+ *  along by whole tiles, so that the bond stays and nobody finds the same green slate every two metres up a roof. */
+const ROWS: Record<string, [number, number]> = { 'roof-plain-tile': [16, 10], 'roof-slate': [10, 8], 'roof-wood-shingle': [12, 0], 'roof-asphalt-shingle': [10, 0] };
+
 /** Stones laid as they came, with no course to slide: such a wall is of patches some three metres wide, each from another part of the picture. Where two
  *  meet, the stone that stands farther out covers the other, so that the seam runs along the joints. */
 const PATCHED = ['rubble', 'dry-stone', 'rubble-dry'];
@@ -34,6 +38,13 @@ export function face(S: Surfaces, k: Skin, at: N, sun: N): Face {
     If(layer.greaterThanEqual(one).and(layer.lessThan(one + many)), () => {
       const v = fract(uv.y).toVar(), course = beds.reduce((sum: N, b) => sum.add(step(b, v)), floor(uv.y).mul(beds.length + 1)).toVar();
       uv.x.addAssign(fract(sin(course.mul(78.233)).mul(437.58)));
+    });
+  }
+  for (const [id, [rows, tiles]] of Object.entries(ROWS)) {
+    const one = S.at(id);
+    if (one >= 0) If(layer.equal(one), () => {
+      const by = fract(sin(floor(uv.y.mul(rows)).mul(78.233)).mul(437.58)).toVar();
+      uv.x.addAssign(tiles ? floor(by.mul(tiles)).div(tiles) : by);
     });
   }
   const wild = PATCHED.map((id) => S.at(id)).filter((i) => i >= 0);
