@@ -170,15 +170,34 @@ def hands(found: list, manners: dict, own, old: list) -> list[tuple]:
 def apart(some: list, taken: list) -> list:
     """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
     out = []
-    valid = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
-    some = [(valid(g), laid) for g, laid in some]
-    held = np.asarray([valid(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    some = [(_valid(g), laid) for g, laid in some]
+    held = np.asarray(_pieces(taken) + [g for g, _ in some], object)
     tree, first = shapely.STRtree(held), len(held) - len(some)
     for i, (g, laid) in enumerate(some):
         hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []
-        q = g.difference(shapely.union_all(held[hit])) if hit else g
-        out += [(p, laid) for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .15]
+        out += [(p, laid) for p in _rest(g, held[hit])]
     return out
+
+
+def free_of(some: list, taken: list) -> list[tuple[int, object]]:
+    """What is left of each outline beside `taken`, with the number of the outline it is of. They may lie over each other."""
+    held = np.asarray(_pieces(taken), object)
+    tree = shapely.STRtree(held)
+    return [(i, p) for i, g in enumerate(map(_valid, some)) if not g.is_empty for p in _rest(g, held[tree.query(g, predicate="intersects")])]
+
+
+def _valid(g):
+    return g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+
+
+def _pieces(taken: list) -> list:
+    """Each by itself: all a town's paving in one outline is looked through from end to end for every strip beside it (Valparaíso: four minutes)."""
+    return [p for g in taken if not g.is_empty for p in getattr(_valid(g), "geoms", [_valid(g)])]
+
+
+def _rest(g, over) -> list:
+    q = g.difference(shapely.union_all(over)) if len(over) else g
+    return [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .15]
 
 
 FUEL = ("gas_station", "fueling_station", "truck_gas_station")

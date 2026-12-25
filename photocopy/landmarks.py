@@ -920,7 +920,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
             f = replace(F, walls=("#d8cdb6", "#cbbd9f", "#e6dcc6"), roof=("#a4603f",), roof_skin=fa.TILE)
             return Look("church", cap="pyramid", slim=1.0, stem=1.9, tower="beside", bells=2, open=True, pitch=.55, corbels=True, glass=.2, high=.34, rose=u > .5), f
         if p.get("cloister"):  # a monastery's own, on the mainland: courses of stone with brick between, eight-sided domes of brick under tiles, and the bells hang elsewhere
-            f = replace(F, walls=("#b9a07c", "#b0936f", "#c0a988"), skin=fa.ASHLAR, trim=("#9a5f45", "#a56a4e"), roof=("#a4603f", "#b0704c"), roof_skin=fa.TILE, accent=("#9a5f45", "#a0674c"), cornice=(.2, .3), eaves=.3)
+            f = replace(F, walls=("#a8977f", "#a1907b", "#b09e86"), skin=fa.RUBBLE, trim=("#8f6f5c", "#97755f"), roof=("#a4603f", "#b0704c"), roof_skin=fa.TILE, accent=("#8f6f5c", "#97755f"), cornice=(.2, .3), eaves=.3)
             return Look("church", tower="", cote=False, dome="tiled", pitch=.42, glass=.16, high=.32, cross="latin", lantern=False, old=True, corbels=True, bells=0), f
         isle = cc == "GR" and lat < 37.7 and u < .4 and area < 260  # (white with a blue dome is the southern islands' way: no monastery of Thessaly wears it)
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)

@@ -52,6 +52,7 @@ export class Streets {
   readonly both: THREE.DataTexture;
   private readonly n: number;
   private laid = false;
+  get here(): boolean { return this.laid; }
   constructor(private readonly ring: Ring, classes: Uint8Array, readonly tar: readonly number[], sheet: Promise<Uint8Array>) {
     const cn = ring.classes.n, all = new Uint8Array(cn * cn * (1 + TIMES * TIMES)).fill(255);
     this.n = cn * TIMES;

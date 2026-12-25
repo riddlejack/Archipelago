@@ -20,7 +20,7 @@ PLANTS = """
 # ---- western North America: sage, mountains, deserts
 big sagebrush | Artemisia tridentata | sage | #7b8073 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
 low sagebrush | Artemisia arbuscula | cushion | #666b5b | .18-.40 | 1 | S.30 T.10 R.05 G.03 | sagebrush:.5 | e=900-3000
-antelope bitterbrush | Purshia tridentata | shrub | #4a5033 | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
+antelope bitterbrush | Purshia tridentata | shrub | #5f664a | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
 rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#dcbc24@8-10 e=300-2800
 arrowleaf balsamroot | Balsamorhiza sagittata | balsamroot | #dfae17/#5f6b48 | .3-.65 | 1 | S.22 G.20 F.03 | sagebrush! rockies palouse nrockies:.4 | m=5-6 size=.08 eye=#8a5a10
 silvery lupine | Lupinus argenteus | lupine | #6c62b4/#5b6b4c | .3-.7 | 1 | G.20 S.18 F.08 | sagebrush rockies coplateau:.3 arizona:.4 nrockies:.5 | m=6-8 size=.014
@@ -31,7 +31,7 @@ sticky geranium | Geranium viscosissimum | disc | #b06aa8 | .3-.7 | 1 | G.12 F.0
 showy goldeneye | Heliomeris multiflora | aster | #d9a81a | .4-.9 | 1 | G.08 F.05 S.05 | rockies:.8 arizona sagebrush:.4 | m=7-9 size=.035
 scarlet gilia | Ipomopsis aggregata | spike | #c93a28 | .3-.9 | 1 | S.07 G.06 T.05 | sagebrush:.6 rockies:.6 arizona coplateau:.5 | m=6-8 size=.02
 roundleaf snowberry | Symphoricarpos rotundifolius | shrub | #55664a | .5-1.2 | 1 | F.10 S.14 G.012 | rockies sagebrush:.35 arizona:.4 | aut=#8a7a3c bare e=1300-3000
-Saskatoon serviceberry | Amelanchier alnifolia | shrub | #4a6136 | 1.0-2.6 | .9 | F.035 S.05 G.004 | rockies:.8 nrockies:.7 palouse:.8 shortgrass:.4 tallgrass:.3 | bloom=#dcdcd6@5-6 aut=#b07a28 bare e=200-2600
+Saskatoon serviceberry | Amelanchier alnifolia | shrub | #64734f | 1.0-2.6 | .9 | F.035 S.05 G.004 | rockies:.8 nrockies:.7 palouse:.8 shortgrass:.4 tallgrass:.3 | bloom=#dcdcd6@5-6 aut=#b07a28 bare e=200-2600
 grouse whortleberry | Vaccinium scoparium | dwarf | #55702e | .10-.25 | 1.4 | F1.2 S.3 | rockies:.9 | aut=#9a3a20 t=-900..100
 thinleaf huckleberry | Vaccinium membranaceum | dwarf | #4c6a2c | .25-.8 | .8 | F.55 S.4 | nrockies! pnw:.7 cascade:.6 rockies:.35 | aut=#a02c1a bare e=700-2300
 shrubby cinquefoil | Dasiphora fruticosa | shrub | #55663a | .3-.9 | 1.1 | S.12 G.030 V.02 | rockies:.7 nrockies:.7 tianshan:.4 tibetmeadow! hengduan:.6 altaialp:.5 himalp:.4 siberia:.3 borealna:.3 mongolia:.4 | bloom=#ddb520@6-9 aut=#8a6a30 bare

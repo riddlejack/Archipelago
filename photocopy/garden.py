@@ -11,6 +11,7 @@ import math
 
 import numpy as np
 from . import nd as ndimage
+from scipy.spatial import cKDTree
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
 from . import flora, library, vines
@@ -300,7 +301,7 @@ def plant(w) -> dict | None:
     bedded = union_all([b.buffer(1.2) for b, _, all_ in beds if all_]) if beds else None
     scan = (w.data.get("scans") or [None])[0]
     over = None if scan is None else ndimage.maximum_filter(np.where(scan.roof > .1, 0, scan.surface - scan.ground), 3)
-    kinds, rows, told, metres = [], [], 0, 0.
+    kinds, rows, clipped, told, metres = [], [], [], 0, 0.
     by: dict[tuple, int] = {}
     for geom, high in hedges:
         for line in _lines(geom):
@@ -353,6 +354,7 @@ def plant(w) -> dict | None:
             ok = inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))
             p, a, which_ = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum()), which_[ok]  # (seen from either side, no two alike in a row)
             metres += long * .92 * len(p) - long * .92 * (1 - 1 / BEND) * (which_ == by[kind[1], h, urban, True]).sum()
+            clipped.append(np.column_stack([p, a, np.full(len(p), long / 2), np.full(len(p), broad / 2)]))
             rows.append(np.column_stack([which_, p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
     month = (w.when.month - 1 + (6 if w.frame.lat < 0 and abs(w.frame.lat) > 12 else 0)) % 12 + 1
     choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
@@ -370,7 +372,7 @@ def plant(w) -> dict | None:
             if not len(got):
                 continue
             p, q = got[:, :2], got[:, 2].astype(int)
-            ok = inside(p) & ~np.isin(at(p), HARD)
+            ok = inside(p) & ~np.isin(at(p), HARD) & ~_within(np.concatenate(clipped) if clipped else np.zeros((0, 5)), p, .22 * apart[q])
             p, q = p[ok], q[ok]
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
@@ -442,6 +444,20 @@ def _town(w):
         return lambda p: False
     tree = STRtree(homes)
     return lambda p: len(tree.query(points(*p), predicate="dwithin", distance=40)) > 0
+
+
+def _within(boxes: np.ndarray, p: np.ndarray, room: np.ndarray) -> np.ndarray:
+    """Which plants would stand in a clipped hedge, or come up through its side? `boxes`: middle, bearing, half its length and half its breadth."""
+    out = np.zeros(len(p), bool)
+    if not len(boxes) or not len(p):
+        return out
+    near = cKDTree(boxes[:, :2]).query_ball_point(p, float(np.hypot(boxes[:, 3], boxes[:, 4]).max() + room.max()))
+    for i, at in enumerate(near):
+        if at:
+            q = boxes[at]
+            d, c, s = p[i] - q[:, :2], np.cos(q[:, 2]), np.sin(q[:, 2])
+            out[i] = bool(((np.abs(d[:, 0] * c + d[:, 1] * s) < q[:, 3] + .05) & (np.abs(d[:, 1] * c - d[:, 0] * s) < q[:, 4] + room[i])).any())
+    return out
 
 
 def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool) -> np.ndarray:

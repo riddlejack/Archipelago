@@ -43,3 +43,33 @@ def test_only_on_the_mainland():
     for w in (W("IT", 43.7, 11.3), W("GR", 37.0, 25.4), W("GR", 36.4, 25.4)):
         raw = house()
         assert cloister.mark(w, raw) == 0 and len(raw) == 4
+
+
+def test_the_tower_with_the_winch_hangs_over_the_edge():
+    w = W()
+    w.height = lambda x, z, *_: np.where(np.atleast_1d(np.asarray(x, float)) > 40.8, 21.0, 30.0) - np.where(np.atleast_1d(np.asarray(x, float)) > 44, 40.0, 0.0)
+    raw = house()
+    cloister.mark(w, raw)
+    towers = [r for r in raw if r[0].get("hoist")]
+    assert len(towers) == 1
+    x0, _, x1, _ = towers[0][1].bounds
+    assert x0 < 40 < x1 < 43, "half on the rock, half over the drop"
+    looks = [v for r in raw for v in r[0].get("views") or [] if v[4] > 20]
+    assert looks and all(abs(v[0] - 40) < .5 and abs(v[2] - 40) < .5 for v in looks), "only the walls on that side look out over it"
+
+
+def test_what_hangs_on_a_wing():
+    from photocopy import roofs
+    from photocopy.kit import Kit
+    from photocopy.buildings import _slope
+    M, poly = Kit(), shapely.box(0, 0, 16, 9)
+    j = NS(ground=0.0, height=7.0, poly=poly, tags={"views": [[0, 9, 16, 9, 30.0]]})
+    top = NS(kind=roofs.HIP, poly=poly, planes=[(0, .3, 7.0)], top=lambda x, z: 7.0 + .3 * z)
+    for seed in range(9):
+        M = Kit()
+        cloister.adorn(j, M, [top], np.random.default_rng(seed), _slope)
+        P = np.array(M.P)
+        assert P[:, 1].max() > 8, "a chimney at least"
+        if P[:, 2].max() > 10:
+            break
+    assert 10.3 < P[:, 2].max() < 11.4 and 2 < P[P[:, 2] > 9.3, 1].min() < 4, "a gallery on struts under the eaves, out over the drop"

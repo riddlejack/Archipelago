@@ -215,15 +215,15 @@ def build(M: K.Kit, p: dict) -> tuple[float, float]:
         top = C + np.array([0, -axle * .6, side * (wide + thick * 1.1)])
         for x in (-1, 1):
             foot = np.array([x0 + x * apart / 2, y0, z0 + side * behind])
-            knee = foot + (top - foot) * (.10 if back else .0)
+            knee, low = foot + (top - foot) * (.10 if back else .0), foot - (top - foot) * 3 / (top - foot)[1]  # into the ground, which is no floor: a foot of the London Eye hung over the paving
             at = top + np.array([x * thick * .55, 0, 0])
             if back:  # it swells in its middle and stands on a pin
                 mid = knee + (at - knee) * .45
                 tube(M, knee, mid, thick * .82, thick * 1.05, cap=False)
                 tube(M, mid, at, thick * 1.05, thick * .62)
-                tube(M, foot, knee, thick * 1.45, thick * .82)
+                tube(M, low, knee, thick * 1.45, thick * .82)
             else:
-                tube(M, foot, at, thick, thick * .8)
+                tube(M, low, at, thick, thick * .8)
         if not back:  # what ties the two legs of an A
             for h in (.35, .68):
                 a, b = (np.array([x0 + x * apart / 2, y0, z0 + side * behind]) * (1 - h) + (top + np.array([x * thick * .55, 0, 0])) * h for x in (-1, 1))
