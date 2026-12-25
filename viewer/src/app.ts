@@ -88,10 +88,14 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 const DRAWN = 2_200_000;
 /** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
 const PIECES = new URLSearchParams(location.search).get('pieces') ?? (PHONE ? 'when' : 'auto');
-/** Whoever rides has the camera go at its own pace too, but for a card that is very slow. `?rides=whole`: the whole world in every frame for a rider, however long that takes. */
-const RIDES = new URLSearchParams(location.search).get('rides') !== 'whole';
-/** `?turns=own`, being tried: whoever turns has the camera at its own pace too, as each world has a margin, where `whole` draws the whole world in every frame of a turn. */
-const TURNS = new URLSearchParams(location.search).get('turns') === 'own';
+/** Whoever walks, rides or flies low passes people, poles and panes at arm's length, and what these covered a moment ago is in no picture: made up, a pole stood there twice and somebody behind
+ *  it in slivers (Jack's MacBook, Times Square, 2026-12-25). So while one goes among things the world is drawn whole in every frame, however long that takes. `?rides=own`: the camera at its own
+ *  pace there too. */
+const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
+/** metres to what is near, under which one goes among things; and metres a second from which on one goes */
+const AMONG = 8, GOES = 0.12;
+/** Whoever turns has the camera at its own pace too: what is far off only slides, and each world has a margin for its sides. `?turns=whole`: the whole world in every frame of a turn. */
+const TURNS = new URLSearchParams(location.search).get('turns') !== 'whole';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -885,7 +889,7 @@ export class App {
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
     const p = this.pacer, own = this.pieces!, takes = Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
-    const how = strain(g.v.length(), turning, takes, this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1;
+    const free = this.clear(c.position), speed = g.v.length(), how = !RIDES && free < AMONG && speed > GOES ? 9 : strain(speed, TURNS ? turning * 0.5 : turning, takes, free), most = 1;
     // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
     if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
   }
