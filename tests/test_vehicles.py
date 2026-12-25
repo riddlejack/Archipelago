@@ -92,6 +92,22 @@ def test_streets_have_a_choice():
         assert not [n for n in own if n not in CLASSES and n != "van"]
 
 
+@pytest.mark.parametrize("name, cc, kind, long, wide, high", [("jeepney", "PH", "minibus", 6.65, 1.95, 2.25), ("danfo", "NG", "minibus", 4.75, 1.9, 1.94), ("tricycle", "PH", "rickshaw", 2.3, 1.9, 1.9)])
+def test_what_one_knows_a_country_by(name, cc, kind, long, wide, high):
+    """The country's own is told as its own, stands on the ground with its middle in the middle, and is as big as the page keeps free for it (SIZE and OWN in vehicles.ts)."""
+    h, p, k, *_ = read(name)
+    assert h["where"] == cc and h["kind"] == kind and h["till"] > 2000
+    q = p[~np.isin(k, [MATS.index(m) for m in ("mirror", "chrome", "gloss", "plastic")])]
+    whole = all(not b["half"] for b in h["blocks"])
+    across = (q[:, 0].max(), -q[:, 0].min()) if whole else (q[:, 0].max(),) * 2
+    assert abs(np.ptp(p[:, 2]) - long) < .25 and abs(sum(across) - wide) < .25 and abs(q[:, 1].max() - high) < .2, (np.ptp(p[:, 2]), across, q[:, 1].max())
+    assert abs(across[0] - across[1]) < .2 and p[:, 1].min() > .05
+    ts = (ROOT / "viewer" / "src" / "vehicles.ts").read_text()
+    assert f"{kind}: [{long:g}, {wide:g}]" in ts.split("OWN:")[1].split("\n")[0]
+    for x, z in h.get("rolls", []):  # each of its wheels under it, not beside it
+        assert -across[1] - .01 < x < across[0] + .05 and h["zr"] < z < h["zf"]
+
+
 @pytest.mark.parametrize("name", [f.stem for f in sorted(KIT.glob("w_*.bin"))])
 def test_tyres_are_round(name):
     """No flat on the tread that shows: between two corners it lies less than three millimetres inside the circle."""

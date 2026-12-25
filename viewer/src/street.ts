@@ -17,7 +17,7 @@ import { Riders, type Placed } from './riders';
 import { fullness, parked, parking, type Pick } from './parking';
 import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
-import { PLAIN, TWO, drawn, kindOf } from './vehicles';
+import { PLAIN, TWO, drawn, kindOf, sized } from './vehicles';
 import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
@@ -63,6 +63,7 @@ const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
+  sized(doc.place.cc ?? '');
   const can = (k: string): boolean => FOUR.has(k) || TWO.has(k), town = drawn(doc.traffic?.bodies ?? PLAIN.bodies, can), open = drawn(doc.traffic?.bodies_open ?? PLAIN.bodies_open, can);
   return (seed, fit, out) => { const kind = kindOf(out ? open : town, seed, fit) ?? 'sedan'; return { kind, colour: colourOf(doc, kind as CarKind, seed) }; };
 }

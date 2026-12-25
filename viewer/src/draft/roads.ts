@@ -265,7 +265,7 @@ function streets(all: Road[], plot: Plot, raised: Map<Road, (s: number) => numbe
       const n = i ? Math.max(1, Math.ceil((s - at[i - 1]) / 12)) : 1;
       for (let k = i ? 1 : n; k <= n; k++) { const v = i ? at[i - 1] + ((s - at[i - 1]) * k) / n : s, [x, z] = l.at(v); p.push(+x.toFixed(2), +(up ? up(v) : plot.ground(x, z)).toFixed(2), +z.toFixed(2)); }
     });
-    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.full ? { s: r.full } : {}), ...(r.x ? { x: r.x } : {}) });
+    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.full ? { s: r.full } : {}), ...(r.limit ? { l: r.limit } : {}), ...(r.x ? { x: r.x } : {}) });
   }
   return out;
 }

@@ -283,6 +283,15 @@ def one_way(seg) -> int:
     return 0
 
 
+def limit(seg) -> int:
+    """The speed limit by the map, km/h; 0 where nobody has told it or it holds only for some or on a part."""
+    for r in seg.props.get("speed_limits") or []:
+        most = r.get("max_speed") or {}
+        if most.get("value") and not r.get("when") and not r.get("between"):
+            return round(most["value"] * (1.609 if most.get("unit") == "mph" else 1))
+    return 0
+
+
 def raised(seg) -> bool:
     """On a bridge or in a tunnel for most of its length."""
     p = seg.props
