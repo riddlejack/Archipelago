@@ -12,56 +12,56 @@
   "touches": [
     {"patch": "20.683487,-88.568356", "line": [[-75, -45], [10, -50], [70, -10], [60, 30], [20, 60], [-20, 95], [-80, 95], [-95, 40]], "laid": "grass", "why": "the great level: a lawn that is mown, and dry for half the year"},
     {"thing": "Great ball court, east wall", "at": "20.684445,-88.569911", "turn": 17, "instead": true, "why": "96 m long, 8 m high", "parts": [
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [7.5, 8.0, 96], "at": [0, 0, 0]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [2.6, 1.3, 96], "at": [-5.0, 0, 0], "top": 0.93},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 5.1, "size": [0.5, 1.25, 0.34], "at": [-3.95, 6.2, 0]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [7.0, 0.5, 14], "at": [0, 8, -30]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [6.5, 0.6, 20], "at": [0, 8, 20]}
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [7.5, 8.0, 96], "at": [0, 0, 0]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [2.6, 1.3, 96], "at": [-5.0, 0, 0], "top": 0.93},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 5.1, "size": [0.5, 1.25, 0.34], "at": [-3.95, 6.2, 0]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [7.0, 0.5, 14], "at": [0, 8, -30]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [6.5, 0.6, 20], "at": [0, 8, 20]}
     ]},
     {"thing": "Great ball court, west wall", "at": "20.684544,-88.570237", "turn": 17, "instead": true, "why": "96 m long, 8 m high", "parts": [
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [7.5, 8.0, 96], "at": [0, 0, 0]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [2.6, 1.3, 96], "at": [5.0, 0, 0], "top": 0.93},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 5.1, "size": [0.5, 1.25, 0.34], "at": [3.95, 6.2, 0]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [7.0, 0.5, 14], "at": [0, 8, -30]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [6.5, 0.6, 20], "at": [0, 8, 20]}
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [7.5, 8.0, 96], "at": [0, 0, 0]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [2.6, 1.3, 96], "at": [5.0, 0, 0], "top": 0.93},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 5.1, "size": [0.5, 1.25, 0.34], "at": [3.95, 6.2, 0]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [7.0, 0.5, 14], "at": [0, 8, -30]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [6.5, 0.6, 20], "at": [0, 8, 20]}
     ]},
     {"thing": "Platform of Venus", "at": "20.683990,-88.568312", "turn": 196, "instead": true, "why": "a low square with a stair on every side", "parts": [
-      {"is": "teocalli", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [17.2, 17.2], "tall": 3.6, "top": [16.4, 16.4], "tiers": 1, "batter": 0.1, "panels": 4, "band": 0.26, "stairs": {"sides": ["front", "right", "back", "left"], "wide": 5.4, "rail": 0.85, "out": 3.2, "step": 0.27, "heads": ["front", "right", "back", "left"]}, "which": 3}
+      {"is": "teocalli", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [17.2, 17.2], "tall": 3.6, "top": [16.4, 16.4], "tiers": 1, "batter": 0.1, "panels": 4, "band": 0.26, "stairs": {"sides": ["front", "right", "back", "left"], "wide": 5.4, "rail": 0.85, "out": 3.2, "step": 0.27, "heads": ["front", "right", "back", "left"]}, "which": 3}
     ]},
     {"thing": "Skull platform", "at": "20.684336,-88.569407", "turn": 198, "instead": true, "why": "a T of 60 m, its walls carved with rows of skulls", "parts": [
-      {"is": "teocalli", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [12, 56], "tall": 1.6, "top": [11.6, 55.6], "tiers": 1, "batter": 0.08, "panels": 26, "band": 0.22, "which": 4},
-      {"is": "teocalli", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [15, 14], "tall": 1.7, "top": [14.6, 13.6], "tiers": 1, "batter": 0.08, "panels": 6, "band": 0.22, "at": [9, 0, 2], "which": 5}
+      {"is": "teocalli", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [12, 56], "tall": 1.6, "top": [11.6, 55.6], "tiers": 1, "batter": 0.08, "panels": 26, "band": 0.22, "which": 4},
+      {"is": "teocalli", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [15, 14], "tall": 1.7, "top": [14.6, 13.6], "tiers": 1, "batter": 0.08, "panels": 6, "band": 0.22, "at": [9, 0, 2], "which": 5}
     ]},
     {"thing": "Temple of Kukulcan", "at": "20.682989,-88.568642", "turn": 204, "instead": true, "why": "55.3 m to a side and 24 m to its platform, nine terraces and four stairs of 91 steps; the temple is 6 m more. At the equinoxes the afternoon sun lays a serpent of light down the rail beside the northern stair", "parts": [
-      {"is": "teocalli", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [55.3, 55.3], "tall": 24.0, "top": [19.5, 19.5], "tiers": 9, "batter": 0.27, "panels": 11, "band": 0.3, "stairs": {"sides": ["front", "right", "back", "left"], "wide": 8.8, "rail": 1.15, "out": 3.4, "step": 0.264, "heads": ["front"]}, "ruined": {"left": 0.45, "back": 0.6}, "which": 1},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [-6.6, 6.0], "to": [6.6, 6.0], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.75, "tall": 2.6, "foot": 0.1, "every": 2.65, "head": "flat"}},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [6.9, 5.4], "to": [6.9, -6.6], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [-6.9, -6.6], "to": [-6.9, 5.4], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [6.6, -6.6], "to": [-6.6, -6.6], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [15.6, 0.75, 14.6], "at": [0, 24.0, -0.3], "top": 0.985},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [15.3, 0.3, 14.3], "at": [0, 27.9, -0.3]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [14.7, 1.2, 13.7], "at": [0, 28.2, -0.3], "top": 0.99},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [15.4, 0.32, 14.4], "at": [0, 29.4, -0.3]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [14.4, 0.5, 13.4], "at": [0, 29.7, -0.3]}
+      {"is": "teocalli", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [55.3, 55.3], "tall": 24.0, "top": [19.5, 19.5], "tiers": 9, "batter": 0.27, "panels": 11, "band": 0.3, "stairs": {"sides": ["front", "right", "back", "left"], "wide": 8.8, "rail": 1.15, "out": 3.4, "step": 0.264, "heads": ["front"]}, "ruined": {"left": 0.45, "back": 0.6}, "which": 1},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [-6.6, 6.0], "to": [6.6, 6.0], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.75, "tall": 2.6, "foot": 0.1, "every": 2.65, "head": "flat"}},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [6.9, 5.4], "to": [6.9, -6.6], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [-6.9, -6.6], "to": [-6.9, 5.4], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [6.6, -6.6], "to": [-6.6, -6.6], "foot": 24.0, "tall": 4.0, "thick": 1.1, "holes": {"wide": 1.4, "tall": 2.4, "foot": 0.1, "every": 14, "head": "flat"}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [15.6, 0.75, 14.6], "at": [0, 24.0, -0.3], "top": 0.985},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [15.3, 0.3, 14.3], "at": [0, 27.9, -0.3]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [14.7, 1.2, 13.7], "at": [0, 28.2, -0.3], "top": 0.99},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [15.4, 0.32, 14.4], "at": [0, 29.4, -0.3]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [14.4, 0.5, 13.4], "at": [0, 29.7, -0.3]}
     ]},
     {"thing": "Temple of the Warriors", "at": "20.683138,-88.567113", "turn": 111, "instead": true, "why": "40 m to a side on four terraces, 11 m high, with four rows of square pillars before it", "parts": [
-      {"is": "teocalli", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [40, 40], "tall": 11, "top": [31, 31], "tiers": 4, "batter": 0.1, "panels": 9, "band": 0.34, "stairs": {"sides": ["front"], "wide": 10.5, "rail": 1.1, "out": 7, "step": 0.28}, "which": 2},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [-10.5, 9.0], "to": [10.5, 9.0], "foot": 11, "tall": 4.4, "thick": 1.2, "holes": {"wide": 2.4, "tall": 4.0, "foot": 0, "every": 7.0, "head": "flat"}},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [10.5, 9.0], "to": [10.5, -11.5], "foot": 11, "tall": 4.2, "thick": 1.2},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [-10.5, -11.5], "to": [-10.5, 9.0], "foot": 11, "tall": 4.6, "thick": 1.2},
-      {"is": "wall", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "from": [10.5, -11.5], "to": [-10.5, -11.5], "foot": 11, "tall": 3.8, "thick": 1.2},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.85, 3.2, 0.85], "at": [-1.9, 11, 10.8]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.85, 3.2, 0.85], "at": [1.9, 11, 10.8]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, 5], "times": {"n": 5, "step": [3.75, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, 0], "times": {"n": 5, "step": [3.75, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, -5], "times": {"n": 5, "step": [3.75, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [1.6, 0.9, 0.8], "at": [0, 11, 13.2]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.6, 0.6, 0.7], "at": [0.65, 11.8, 13.2]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [46, 1.0, 17], "at": [0, -0.2, 36]},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 30], "times": {"n": 11, "step": [4.1, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 33.6], "times": {"n": 11, "step": [4.1, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 37.2], "times": {"n": 11, "step": [4.1, 0, 0]}},
-      {"is": "block", "of": "weathered", "colour": "#c3bcad", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 40.8], "times": {"n": 11, "step": [4.1, 0, 0]}}
+      {"is": "teocalli", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [40, 40], "tall": 11, "top": [31, 31], "tiers": 4, "batter": 0.1, "panels": 9, "band": 0.34, "stairs": {"sides": ["front"], "wide": 10.5, "rail": 1.1, "out": 7, "step": 0.28}, "which": 2},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [-10.5, 9.0], "to": [10.5, 9.0], "foot": 11, "tall": 4.4, "thick": 1.2, "holes": {"wide": 2.4, "tall": 4.0, "foot": 0, "every": 7.0, "head": "flat"}},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [10.5, 9.0], "to": [10.5, -11.5], "foot": 11, "tall": 4.2, "thick": 1.2},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [-10.5, -11.5], "to": [-10.5, 9.0], "foot": 11, "tall": 4.6, "thick": 1.2},
+      {"is": "wall", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "from": [10.5, -11.5], "to": [-10.5, -11.5], "foot": 11, "tall": 3.8, "thick": 1.2},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.85, 3.2, 0.85], "at": [-1.9, 11, 10.8]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.85, 3.2, 0.85], "at": [1.9, 11, 10.8]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, 5], "times": {"n": 5, "step": [3.75, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, 0], "times": {"n": 5, "step": [3.75, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.62, 2.4, 0.62], "at": [-7.5, 11, -5], "times": {"n": 5, "step": [3.75, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [1.6, 0.9, 0.8], "at": [0, 11, 13.2]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.6, 0.6, 0.7], "at": [0.65, 11.8, 13.2]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [46, 1.0, 17], "at": [0, -0.2, 36]},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 30], "times": {"n": 11, "step": [4.1, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 33.6], "times": {"n": 11, "step": [4.1, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 37.2], "times": {"n": 11, "step": [4.1, 0, 0]}},
+      {"is": "block", "of": "weathered", "colour": "#a59d8b", "stones": 0.34, "size": [0.78, 2.75, 0.78], "at": [-20.5, 0.8, 40.8], "times": {"n": 11, "step": [4.1, 0, 0]}}
     ]}
   ]
 }
