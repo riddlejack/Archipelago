@@ -54,7 +54,7 @@ class Checks {
     let y: number | null = null;
     this.sheet.plumb(x, z, (q) => { if (y === null || q > y) y = q; });
     const sea = (this.a.doc.water as { sea?: { level: number } } | undefined)?.sea;
-    return y ?? (sea && this.a.water.near0?.wet(x, z) ? sea.level : null);
+    return y ?? (sea && (this.a.water as unknown as { owns?: unknown[] }).owns?.[0] !== 0 && this.a.water.near0?.wet(x, z) ? sea.level : null); // (0: no sea near by, only its ponds)
   }
   /** how much of it stands over a height */
   deep(x: number, z: number, y: number): number { return Math.max(0, (this.top(x, z) ?? y) - y); }
@@ -341,13 +341,15 @@ class Checks {
       }
       // and one whose side jumps in or out from one metre to the next: half of it is missing
       if (!/foot|path|cycle|track|pedes/.test(s.c)) continue;
+      // (where another way comes in, or runs beside it, its side is that one's)
+      const meets = (x: number, z: number): boolean => a.doc.streets!.some((o) => { if (o === s) return false; const p = o.p, near = 3 + (o.w ?? 2) / 2; for (let i = 0; i + 5 < p.length; i += 3) { const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * f - x, p[i + 2] + dz * f - z) < near) return true; } return false; });
       let was: [number, number] | null = null;
       for (let i = 1; i + 1 < L.length; i += 2) {
         const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
         if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0) { was = null; continue; }
         // (grass grows between the wheels' tracks)
         const edge = (g: number): number => { let last = 0; for (let u = 0; u < reach + 1.5 && u - last < (/track|path|bridleway/.test(s.c) ? 1.3 : 0.3); u += 0.25) if (LAID.has(a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g))) last = u; return last; }, now: [number, number] = [edge(1), edge(-1)];
-        if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
+        if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25 && !meets(m.x, m.z)) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
         was = now;
       }
     }
@@ -443,9 +445,10 @@ class Checks {
       await new Promise((f) => requestAnimationFrame(f)); a.draw();
       for (const p of a.street.about) {
         const id = `${p.seed},${Math.round(p.x)},${Math.round(p.z)}`;
-        if (seen.has(id)) continue;
+        if (seen.has(id) || a.street.trams?.spots.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5.5)) continue; // (or rides on the running board of a cable car)
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
+        if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
         if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);

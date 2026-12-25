@@ -884,7 +884,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // which kind of front it has goes by country (openings.ts `fronts`)
             const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => (b > a ? step(a, sortF).mul(step(sortF, b)).mul(oneMinus(lobby)).toVar() : float(0));
             const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
-            const pierF = walledF.mul(min(w_.mul(0.13), 0.75)).add(0.2).toVar(); // (a wall of stone has to carry the house)
+            const pierF = walledF.mul(w_.sub(2.9).mul(0.5).clamp(0.25, 1.5)).add(0.2).toVar(); // (a wall of stone has to carry the house: openings of two to three metres, and as much wall between them)
+            mid.assign(mix(mid, mid.clamp(pierF.add(0.62), max(w_.sub(pierF).sub(0.62), pierF.add(0.63))), walledF));
             const span = cover(sx, pierF, w_.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
             const dr = cover(gq, mid.sub(0.52), mid.add(0.52), du).toVar(), plate = cover(yq, riser, headY.sub(0.06), dv).mul(oneMinus(dr)).add(dr.mul(max(max(cover(yq, float(0.12), float(2.2), dv), openF), cover(yq, float(2.36), headY.sub(0.06), dv)))).toVar();
             const cellW = w_.div(max(floor(w_.div(1.7)), 1));
@@ -1063,7 +1064,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // (how far the picture of the street taken at the eye can be trusted here: not where the eye stands close to this very wall, and there the sky came in for it, like milk)
             const backS = view.sub(n.mul(dot(view, n).mul(2))).toVar(), shareS = paneShare(p, n, yg.max(0), backS).toVar();
             const f = facing.mul(0.86).add(0.14).mul(mix(oneMinus(day.mul(0.62)).mul(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), shareS))).mul(oneMinus(openF)).toVar(); // across the street stand houses, not sky, and by day they are told below
-            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, float(0.06), w_.sub(0.06), du)).mul(oneMinus(lobby));
+            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, mix(float(0.06), pierF.sub(0.3).max(0.06), walledF), w_.sub(mix(float(0.06), pierF.sub(0.3).max(0.06), walledF)), du)).mul(oneMinus(lobby)); // (on a wall with openings no wider than the opening, a hand over at each end)
             const body = mix(skinC, mix(skinC, hue, 0.7), board).mul(mix(float(0.85), float(1), grime)).toVar();
             // under the glass: panelled wood, glazed tiles, brick or stone
             const under2 = span.mul(behind).mul(oneMinus(dr)).mul(cover(yq, float(-1), riser, dv)).mul(oneMinus(lobby)).toVar(), sortU = h1(sr.add(37)), pX = abs(fract(sx.div(0.85)).sub(0.5)).mul(0.85), frameU = cover(pX, float(-1), float(0.34), du).mul(cover(yg, float(0.09), riser.sub(0.09), dv));

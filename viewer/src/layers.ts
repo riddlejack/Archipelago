@@ -4,6 +4,10 @@
 // second. Here only the layer that changed gets its smaller copies again, nine passes. They are drawn straight away and not kept as render bundles,
 // which now and then hang the card in Safari's engine (mips.ts).
 //
+// And where the page itself has what is in the layers, a byte a spot, as with those names, it makes the copies: while a place opens all the names of a
+// street came in one frame, and their two thousand passes kept GitHub's Mac at it for 6.7 seconds, with a dozen frames waiting behind them, until the
+// browser gave the card up (Times Square, 2026-12-25). A name's copies are a tenth of a millisecond's reckoning.
+//
 // `texture.userData.blank`: nothing is in it yet but zeros, which is what the card gives by itself; so it is neither sent nor made smaller.
 //
 // Switch: ?layers=all makes them all, as three.js does.
@@ -11,6 +15,18 @@ import type * as THREE from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
+
+/** The next smaller copy of `layers` pictures of w by h, one after another: each spot the mean of what it covers, as the card reads it between spots. */
+export function halved(from: Uint8Array, w: number, h: number, layers: number): Uint8Array<ArrayBuffer> {
+  const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), out = new Uint8Array(W * H * layers), even = w === 2 * W && h === 2 * H;
+  const side = (n: number, N: number) => Array.from({ length: N }, (_, i) => { const at = ((i + 0.5) * n) / N - 0.5, k = Math.max(0, Math.floor(at)); return [k, Math.min(n - 1, k + 1), at - Math.floor(at)] as const; }), across = side(w, W), down = side(h, H);
+  for (let l = 0, o = 0; l < layers; l++) for (let j = 0; j < H; j++) {
+    const base = l * w * h, r0 = base + down[j][0] * w, r1 = base + down[j][1] * w, v = down[j][2];
+    if (even) for (let i = 0, a = r0, b = r1; i < W; i++, a += 2, b += 2) out[o++] = (from[a] + from[a + 1] + from[b] + from[b + 1] + 2) >> 2;
+    else for (let i = 0; i < W; i++) { const [a, b, u] = across[i]; out[o++] = Math.round((from[r0 + a] * (1 - u) + from[r0 + b] * u) * (1 - v) + (from[r1 + a] * (1 - u) + from[r1 + b] * u) * v); }
+  }
+  return out;
+}
 
 export function layerByLayer(renderer: THREE.WebGPURenderer): void {
   const b = renderer.backend as N, device = b.device as N, pass = b.isWebGPUBackend ? b.textureUtils?._getPassUtils?.() : null;
@@ -47,6 +63,19 @@ export function layerByLayer(renderer: THREE.WebGPURenderer): void {
     const some = part.get(t), on = b.get(t).texture as N;
     if (!some || !on || (on.textureBindingViewDimension ?? '2d-array') !== '2d-array') return mips.call(this, t, ...more);
     if (!some.length) return;
+    const { data, width: w, height: h } = (t.image ?? {}) as { data?: Uint8Array; width: number; height: number };
+    if (on.format === 'r8unorm' && data instanceof Uint8Array && on.width === w && on.height === h) {
+      some.sort((p, q) => p - q);
+      for (let i = 0, j = 0; i < some.length; i = j) { // (layers beside one another go together)
+        for (j = i + 1; j < some.length && some[j] === some[j - 1] + 1; ) j++;
+        let of: Uint8Array = data.subarray(some[i] * w * h, (some[j - 1] + 1) * w * h);
+        for (let level = 1, a = w, b = h; level < on.mipLevelCount; level++) {
+          of = halved(of, a, b, j - i); a = Math.max(1, a >> 1); b = Math.max(1, b >> 1);
+          device.queue.writeTexture({ texture: on, mipLevel: level, origin: [0, 0, some[i]] }, of, { bytesPerRow: a, rowsPerImage: b }, [a, b, j - i]);
+        }
+      }
+      return;
+    }
     const e = device.createCommandEncoder({ label: 'smaller copies of a layer' });
     for (const layer of some) for (const p of passes(on, layer)) {
       const r = e.beginRenderPass(p.descriptor);

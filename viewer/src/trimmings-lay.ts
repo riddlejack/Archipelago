@@ -977,7 +977,10 @@ export class Layout {
       if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
         // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
         const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(cheeks ? 0.85 : 0.5, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
-        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, (cheeks ? 0.95 : 1.15) + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+        const reach = (cheeks ? 0.95 : 1.15) + r(10) * 0.45;
+        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, reach, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+        // (from under it nobody can read the board above, so most have the name along the front edge too)
+        if (it.n && W > 2.2 && r(17) < 0.75) this.put('board', u, y0 - 0.055 - drop, 0.02 + reach, W - 0.54, 0.19, 0.008, [pack(c), pack(light(c) > 0.22 ? [0.03, 0.03, 0.035] : [0.82, 0.79, 0.7]), SIGN.painted], 0, 60, { code: 0.15, extra: shop });
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it

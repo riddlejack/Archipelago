@@ -737,6 +737,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") in ("rose", "roses"))
             if known.get("stone"):
                 f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
+            if known.get("vaulted"):  # domes and roofs of the stone of the walls
+                f, l = replace(f, roof=f.walls, accent=f.walls, roof_skin=fa.ASHLAR), replace(l, arch=2, buttress=False, pins=False, grand=False, portico=False, statues=False, order=False, strips=False)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f

@@ -107,7 +107,7 @@ export class Marks {
       else { m.e.toggleAttribute('data-on', false); m.drawn = -1; }
     });
     list.sort((a, b) => b.s - a.s);
-    if (n % 9 === 0 && this.drawn) this.look(list, this.drawn);
+    if (n % 9 === 0 && this.drawn) this.look(list, this.drawn, (m) => { const [x, y] = toScreen(new V(m.at.x, m.at.y - 0.3 * this.tall(m), m.at.z)); return [x, y]; });
     let shown = 0;
     for (const { n: m, x, y } of list) {
       if (this.drawn && m.drawn < 1) { m.e.toggleAttribute('data-on', false); continue; }
@@ -123,10 +123,10 @@ export class Marks {
 
   /** Whatever was drawn at a name's own spot and is far nearer than what it names hides it: a rock in one's face, a bush, a bus. A bit of sky between leaves is not the
    *  thing either: some of it has to be there. */
-  private look(list: { n: Name; x: number; y: number; z: number }[], ask: NonNullable<Marks['drawn']>): void {
+  private look(list: { n: Name; x: number; y: number; z: number }[], ask: NonNullable<Marks['drawn']>, low: (m: Name) => [number, number]): void {
     // (a church's front stands far before its middle, where its name is; a name for a spot on the ground floats over it, with whatever lies behind)
-    const some = list.slice(0, 64).map(({ n, x, y, z }) => ({ n, x, y, z, from: n.kind === 'building' ? 0.45 : 0.7, to: n.kind === 'spot' ? 1e9 : 1.5 }));
-    void ask(some)?.then((all) => all?.forEach((s, i) => { const { n: m } = some[i]; m.said = s; m.drawn = s.open > 0.55 && s.there > 0.05 ? 1 : 0; }));
+    const some = list.slice(0, 64).map(({ n, x, y, z }) => ({ n, x, y, z, from: n.kind === 'building' ? 0.45 : 0.7, to: n.kind === 'spot' ? 1e9 : 1.5, low: n.kind === 'building' ? low(n) : ([x, y] as const) }));
+    void ask(some)?.then((all) => all?.forEach((s, i) => { const { n: m } = some[i]; m.said = s; m.drawn = s.open > 0.55 && s.there > 0 ? 1 : 0; }));
   }
 
   private tall(m: Name): number {

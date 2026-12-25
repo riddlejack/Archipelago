@@ -79,10 +79,15 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
     drift = sum(a * ndimage.zoom(rng.standard_normal((int(2 * g.half / q) + 4,) * 2), q / (g.cell * s), order=1)[:len(thick), :len(thick)] for a, q in ((.12, 60.0), (.09, 22.0)))
     want = thick - drift - .3
     if green is not None:  # bushes and grass have a hold on what has long lain still
-        want -= (.4 + .8 * steepwood.much(w)) * np.clip(green[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)), 0, 1)
+        leaf = np.clip(green[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)), 0, 1)
+        want -= (.4 + .8 * steepwood.much(w)) * leaf + .45 * np.clip((leaf - .8) / .2, 0, 1)  # (and what is as green as a meadow from above is overgrown but for the thickest of it)
     if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # and trees that stand on it hide it
         want = np.where(ndimage.uniform_filter(held.astype(np.float32), 2 * s + 1)[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)) > .3, -1, want)
     want = ndimage.zoom(want, f, order=1, grid_mode=True, mode="nearest")
+    if r == 0:  # it thins out into the grass over a few steps, stones and tufts by turns: a clean edge was a strip of rubble cut out with scissors (Skogafoss)
+        cell = 2 * g.half / k.shape[0]
+        ragged = sum(a * ndimage.zoom(rng.standard_normal((int(2 * g.half / q) + 4,) * 2), q / cell, order=1)[:len(want), :len(want)] for a, q in ((.16, 5.0), (.16, 1.6)))
+        want = want - np.abs(ragged) * np.clip(1.4 - 2.5 * want, .15, 1)
     full = np.zeros(k.shape, bool)
     m = min(len(want), len(k))
     full[:m, :m] = want[:m, :m] > 0
