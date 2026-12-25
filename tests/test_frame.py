@@ -159,3 +159,19 @@ def test_no_lamp_post_stands_before_what_one_came_for():
     for q in (post(), post((4.0, -9.0)), post((0.0, -40.0)), post((0.0, 6.0))):  # none, one at the edge, one far off, one behind
         assert frame.past_the_post(w, V, q, free) == V
     assert frame.past_the_post(w, V, post(*[(x, -9.0) for x in range(-9, 10, 2)]), free) == V  # a row of them right across
+
+
+def test_from_a_rim_one_looks_down_into_the_canyon():
+    g = Grid(500.0, 1000, 0, 0)
+
+    def canyon(X, Z, what="ground"):
+        X, Z = np.atleast_1d(np.asarray(X, float)), np.atleast_1d(np.asarray(Z, float))
+        floor = np.where((Z < -4) & (Z > -2500), np.maximum((Z + 4) * 1.2, -160), 0)
+        return np.where((X > 3) & (Z > -60), 0, floor)  # and a shelf of the rim to the right
+    w = SimpleNamespace(grids=[g], height=canyon, data=dict(classes=[np.full((1000, 1000), surface.SOIL, np.uint8)]))
+    v = frame.over_the_brink(w, V)
+    assert -14 <= v["pitch"] < -8 and v["yaw"] > 340  # turned a little away from the shelf
+    sky = frame.Look(w, (0, 1.65, 0), v["yaw"]).seen(v["yaw"], v["pitch"]).sky
+    assert .18 < sky < .35
+    assert frame.over_the_brink(w, V, turn=False)["yaw"] == V["yaw"]
+    assert frame.over_the_brink(_world(), V) == V  # a plain with hills behind it
