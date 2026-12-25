@@ -35,7 +35,7 @@ export async function pixels(b: ArrayBuffer, type: string): Promise<ImageData> {
 }
 
 const kept = new Map<string, Promise<Float32Array | null>>();
-function tile(z: number, x: number, y: number): Promise<Float32Array | null> {
+export function tile(z: number, x: number, y: number): Promise<Float32Array | null> {
   const key = `${z}/${x}/${y}`;
   let p = kept.get(key);
   if (!p) kept.set(key, (p = load(z, x, y).catch((e) => { kept.delete(key); throw e; })));
