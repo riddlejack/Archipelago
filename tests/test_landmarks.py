@@ -303,12 +303,17 @@ def test_orleans_keeps_its_front_from_the_map_to_the_doors():
     p = {"height": 40.0, "class": "cathedral", "subtype": "religious", "names": {"primary": "Cathédrale Sainte-Croix"}}
     p["parts"] = [(dict(height=h, roof_shape=r, roof_height=up), shapely.Polygon(g)) for h, r, up, g in d["parts"]]
     look, family = landmarks.look("church", p, "france", whole.area, 5, "FR", 47.9018, 1.9103)
-    M = B.Mesh()
-    top = landmarks.build(B.Job(poly=whole, base=0.0, ground=0.0, height=40.0, min_height=0.0, floors=None, shape=None, family=family, seed=5, near=True, where="france", tags=p | {"look": look, "cc": "FR"}), M, np.random.default_rng(5))[0]
-    P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
-    z = np.sort(np.unique(P[(K == B.TIMBER) & (P[:, 0] < -40)][:, 2].round(1)))
-    assert 78 < P[:, 1].max() < 86 and 1 + (np.diff(z) > 1.2).sum() >= 5, "two towers, five doors"
-    assert np.ptp(P[P[:, 1] > 60][:, 2]) > 20
+    x, z = (q.ravel() for q in np.meshgrid(np.arange(-68.0, 62), np.arange(-40.0, 40)))
+    on = shapely.contains_xy(whole, x, z)
+    nave = shapely.contains_xy(shapely.Polygon(d["parts"][0][3]), x, z)
+    laser = (x[on], z[on], np.where(nave, 44.0, 18.0)[on], 1.0)
+    for seen in (None, laser):  # and as well where a laser has measured the town: from its points alone the front was a bare wall again
+        M = B.Mesh()
+        landmarks.build(B.Job(poly=whole, base=0.0, ground=0.0, height=36.0 if seen else 40.0, min_height=0.0, floors=None, shape=None, family=family, seed=5, near=True, where="france", tags=p | {"look": look, "cc": "FR"}, laser=seen), M, np.random.default_rng(5))
+        P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
+        at = np.sort(np.unique(P[(K == B.TIMBER) & (P[:, 0] < -40)][:, 2].round(1)))
+        assert 78 < P[:, 1].max() < 86 and 1 + (np.diff(at) > 1.2).sum() >= 5, "two towers, five doors"
+        assert np.ptp(P[P[:, 1] > 60][:, 2]) > 20
 
 
 def test_a_dome_of_unknown_height_stands_over_the_roof():
