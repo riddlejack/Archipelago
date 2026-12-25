@@ -788,6 +788,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     for (const r of l.rings) { const n = r.length / 2; for (let q = 0; q < n; q++) edges[o + q].gb = edges[o + ((q + 1) % n)].ga; o += n; }
     g.sort((a, b) => a - b);
     let ground = g[g.length >> 1];
+    // (a hut or a small house on a steep meadow stands on a base of stone, its floor hardly under the ground at the uphill wall: two of Wengen's lay in the slope up to their eaves)
+    if (!l.part && l.area < 220 && plot.living !== 'city') ground = Math.max(ground, Math.min(ground + 2, g[g.length - 1] - 0.8));
     // (parts of one building have one floor, but a block of the town mapped as one goes down the hill, and each of its houses has a door at its own street)
     let off = 0;
     if (l.part) { const was = grounds.get(l.group); if (was === undefined) grounds.set(l.group, ground); else if (l.from >= 1 || Math.abs(was - ground) < 0.8) ground = was; else off = was - ground; }
