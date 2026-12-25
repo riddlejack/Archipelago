@@ -250,7 +250,7 @@ export class Rocks {
   /** the usual colour of the rock that the country is made of, where that is known */
   private kind: readonly number[] | null = null;
   /** the feet of waterfalls: what the water has pulled down lies round the pool it dug */
-  private feet: { x: number; z: number; in: number; out: number; much: number }[] = [];
+  private feet: { x: number; z: number; dug: number; in: number; out: number; much: number }[] = [];
 
   static load(doc: WorldDoc, plants: Plants, layers: Layers, grain: Grain | null = null, growth: Grain | null = null): Rocks {
     const R = new Rocks(), ground = plants['ground'] as PlantGround | undefined;
@@ -265,7 +265,7 @@ export class Rocks {
       // where the river tumbles on from there it is among blocks; one that comes out on a plain has long buried its own in gravel
       let low = f.foot[1];
       for (let i = 0; i < 24; i++) low = Math.min(low, ground.height(f.foot[0] + Math.cos(i * 0.2618) * 90, f.foot[2] + Math.sin(i * 0.2618) * 90));
-      return { x: f.foot[0], z: f.foot[2], in: f.wide * 0.55, out: f.wide * 0.5 + f.high * 0.45 + 14, much: 0.12 + 0.88 * smooth(2.5, 10, f.foot[1] - low) };
+      return { x: f.foot[0], z: f.foot[2], dug: f.high * 0.16, in: f.wide * 0.55, out: f.wide * 0.5 + f.high * 0.45 + 14, much: 0.12 + 0.88 * smooth(2.5, 10, f.foot[1] - low) };
     });
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
     for (const lot of R.lots) for (const l of lot.levels) {
@@ -300,6 +300,7 @@ export class Rocks {
     if (c < 0 || c === ASPHALT || c === PAVING || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     if (this.heaped(x, z)) return null; // `guard` lays these
+    for (const f of this.feet) if (w < 0 && Math.hypot(x - f.x, z - f.z) < f.in + f.dug) return null; // where a fall strikes it has dug its pool deeper than any block stands
     const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && (g.quay(x, z) || this.paved(x, z))) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
