@@ -10,27 +10,33 @@ import { bytes, json } from './ask';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
-  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen seam').split(' ');
+  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen seam cloth2 cloth3').split(' ');
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m, i])) as Record<string, number>;
 const CLEAR = new Set([MAT.glass, MAT.tinted, MAT.lens]);
 
 export interface Design {
-  kind: string; /** when it was new */ year: number; /** the countries it is made for, if not all */ where?: string; /** how common beside others of its kind and age */ share: number;
+  kind: string; /** when it was new */ year: number; /** and when the last of them was, if it was made for long */ till?: number; /** the countries it is made for, if not all */ where?: string; /** how common beside others of its kind and age */ share: number;
   zf: number; zr: number; half: number; high: number; floor: number;
   axles: number[]; wheelR: number; wheelW: number; wheelX: number; wheels: string[];
   /** x, y, z of a lamp on the left */
   head: number[]; tail: number[];
   /** height, place along the car and lean of the number plates */
-  plates: number[][];
+  plates: (number[] | null)[];
   /** the driver's hip; where a roof sign stands [z, y] */
   seat: number[]; roof: number[] | null;
-  /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** and behind, with how far off the middle */ routeBack?: number[]; /** one wheel ahead and two behind */ three?: boolean; /** fleets of cabs were bought of it */ cab?: boolean;
+  /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** and behind, with how far off the middle */ routeBack?: number[]; /** one wheel ahead and two behind */ three?: boolean; /** where each of its wheels stands, if not in pairs: x of its outer face, and z */ rolls?: number[][]; /** fleets of cabs were bought of it */ cab?: boolean;
 }
 interface Block { lod: 0 | 1 | 2 | 3; half: boolean; verts: number; tris: number; pos: number; nor: number; mat: number; idx: number; wide: boolean }
 
 /** Points of one level: place, normal and light, material and place on a picture; and the triangles, see-through ones apart. */
 export interface Mould { at: Float32Array; nor: Int16Array; part: Uint8Array; solid: number[]; clear: number[] }
 export interface Model { name: string; info: Design; levels: [far: Mould, middle: Mould, near: Mould, speck: Mould] }
+
+/** Its wheels: x of the outer face, z, which side that faces, and which axle's it is. */
+export function wheels(d: Design, other = false): [x: number, z: number, out: 1 | -1, axle: number][] {
+  if (d.rolls) return d.rolls.map(([x, z]) => { const s = other ? -1 : 1, X = x * s; return [X, z, X > 0 ? 1 : -1, z === d.axles[0] ? 0 : 1]; });
+  return d.axles.flatMap((z, i): ReturnType<typeof wheels> => (d.three && !i ? [[d.wheelW / 2, z, 1, 0]] : [[d.wheelX, z, 1, i], [-d.wheelX, z, -1, i]]));
+}
 
 const mould = (n: number): Mould => ({ at: new Float32Array(n * 3), nor: new Int16Array(n * 4), part: new Uint8Array(n * 4), solid: [], clear: [] });
 
@@ -64,7 +70,8 @@ export class Kit {
       if (easy) await between(function* () { yield; }());
     }
     const board = Object.keys(BOARDS).indexOf(name) + 1; // it may bear a firm's name: which of the places for one is told in the last number of its paint
-    if (board) for (const m of levels) for (let i = 0; i < m.part.length; i += 4) if (m.part[i] === MAT.paint || m.part[i] === MAT.box || m.part[i] === MAT.white) m.part[i + 3] = board;
+    const front = Object.keys(BOARDS).indexOf(`${name}/front`) + 1;
+    if (board) for (const m of levels) for (let i = 0; i < m.part.length; i += 4) if (m.part[i] === MAT.paint || m.part[i] === MAT.box || m.part[i] === MAT.white) m.part[i + 3] = front && m.nor[i + 2] > 16000 ? front : board;
     return { name, info, levels: levels as Model['levels'] };
   }
 

@@ -82,7 +82,7 @@ def sharpen(w) -> None:
             continue
         upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
         if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
-            h, new = crags.stand(h, blur, *seen, g.cell)
+            h, new = crags.stand(h, blur, *seen, g.cell, crags.told(w, g))
             if new.any():
                 mapped += int(new.sum()) * g.cell**2 if r == WIDE else 0
                 upright = np.clip(ndimage.gaussian_filter(new.astype(np.float32), blur / 2 / g.cell) * 2, 0, 1)

@@ -172,6 +172,11 @@ export class Signs {
     // all of New York City, since November 2014
     const { doc } = this.f, { rc, county } = doc.place as { rc?: string; county?: string };
     if (town && rc === 'US-NY' && /^(New York|Kings|Queens|Bronx|Richmond) County/.test(county ?? '') && Date.parse(doc.time.utc) > Date.UTC(2014, 10, 7)) return 'speed:25';
+    // what stands there by the map, which knows it as it is these years
+    if (r.limit >= 20 && Date.parse(doc.time.utc) > Date.UTC(2012, 0)) {
+      const n = mph ? Math.round(r.limit / 8.045) * 5 : Math.round(r.limit / 10) * 10;
+      return (cc === 'GB' || cc === 'IM') && n >= 60 ? 'national' : `speed:${n}`;
+    }
     // Britain knows only the round tens, 30 wherever there are lamps and 20 among houses; past the last ones a plain white ring with a bar
     if (cc === 'GB' || cc === 'IM') return town ? `speed:${r.rank >= 3 ? 30 : 20}` : 'national';
     if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;

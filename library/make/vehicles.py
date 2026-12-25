@@ -314,12 +314,16 @@ def octa(n):
     return np.round(np.stack([u, v], 1) * 2047).astype(np.int32)
 
 
-def finish(b: Build, rays=48, seen=None):
-    """Both halves of a level, with their light."""
+def finish(b: Build, rays=48, seen=None, right: Build | None = None, shift=0.):
+    """Both halves of a level, with their light. `right`: the other half, where it is not the left one's mirror image. `shift`: how far to the left it is all moved in the end."""
     p, n, k = b.corners(True)
     q, m, j = b.corners(False)
-    glass = np.isin(k, [ID[g] for g in ("glass", "tinted", "lens")])
-    sc = [p[~glass], (p * [-1, 1, 1])[~glass][:, ::-1], q] + ([seen] if seen is not None else [])
+    if right:
+        c, e, g = right.corners(True)
+        q, m, j = np.concatenate([p, (c * [-1, 1, 1])[:, ::-1], q]), np.concatenate([n, (e * [-1, 1, 1])[:, ::-1], m]), np.concatenate([k, g, j])
+        p, n, k = p[:0], n[:0], k[:0]
+    solid = lambda t: ~np.isin(t, [ID[g] for g in ("glass", "tinted", "lens")])
+    sc = [p[solid(k)], (p * [-1, 1, 1])[solid(k)][:, ::-1], q[solid(j)] if right else q] + ([seen] if seen is not None else [])
     sc = np.concatenate([s for s in sc if len(s)])
     B = b.b
     foot = (B.w0 - 0.02, B.zf - 0.1, B.zr + 0.1)
@@ -333,18 +337,19 @@ def finish(b: Build, rays=48, seen=None):
         ao = occlusion(a.reshape(-1, 3), c.reshape(-1, 3), sc, rays, foot, np.repeat(np.where(np.isin(g, [ID["paint"], ID["paint2"]]), .012, .003), 3)[:, None])
         # a corner that lies under a rail would darken the whole sheet
         ao = np.maximum(ao, np.where(np.repeat(np.isin(g, [ID["box"], ID["white"]]), 3), .45, 0))
-        out.append((SPECK if b.speck else b.lod, half, weld(a, c, g, ao)))
+        out.append((SPECK if b.speck else b.lod, half, weld(a + [shift, 0, 0], c, g, ao)))
     return out
 
 
 def main(argv):
     import vehicles_cars as K
     import vehicles_kinds as D
+    import vehicles_local
     import vehicles_new
     import vehicles_old
     import vehicles_wheels as W
     import vehicles_work
-    K.KINDS.update(vehicles_new.KINDS | vehicles_old.KINDS | vehicles_work.KINDS)
+    K.KINDS.update(vehicles_new.KINDS | vehicles_old.KINDS | vehicles_work.KINDS | vehicles_local.KINDS)
     names = argv or [*K.KINDS, *W.WHEELS]
     for name in names:
         t0 = time.time()

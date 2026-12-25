@@ -24,6 +24,7 @@ WHEELS = {
     "w_cover": dict(rim=.63, n=9, w0=.036, w1=.062, hub=.010, tint="alloy", cover=True),
     "w_steel": dict(rim=.62, dish=.055, tint="steel"),
     "w_hub": dict(rim=.575, dish=.045, tint="alloy"),
+    "w_wire": dict(rim=.79, n=36, tint="chrome", wire=True),
     "w_truck": dict(rim=.60, dish=-.09, tint="white", truck=True),
 }
 
@@ -86,6 +87,42 @@ def spokes(s, rr, near):
     return m, []
 
 
+def wired(rr, w, near):
+    """A motorcycle's: a bright rim, a drum of a hub, spokes laced from its two flanges. Made as wide as a car's; the page draws it in to a third of that."""
+    seg, mid = 56 if near else 28, -w / 2
+    rim = lathe([(rr + .003, -.010), (rr + .003, -.002), (rr - .006, -.006), (rr - .013, mid + .04), (rr - .013, mid - .04), (rr - .006, -w + .006), (rr + .003, -w + .002), (rr + .003, -w + .010)], seg)
+    hub = lathe([(0, .10), (.030, .10), (.030, .05), (.062, .04), (.062, -.02), (.050, -.04), (.050, -w + .04), (.075, -w + .02), (.075, -w - .10), (.030, -w - .12), (0, -w - .12)], 24 if near else 10)
+    bars, n = [], 36 if near else 18
+    for i in range(n):
+        a = 2 * np.pi * i / n; e = 1 if i % 2 else -1; c = a + (.55 if i % 4 < 2 else -.55)  # they cross on the way
+        p = np.array([mid + e * .11, .058 * np.cos(a), .058 * np.sin(a)]); q = np.array([mid, (rr - .010) * np.cos(a + (c - a) * .55), (rr - .010) * np.sin(a + (c - a) * .55)])
+        t = np.cross(q - p, [1, 0, 0]); t = t / np.linalg.norm(t) * .0019; x = np.array([.005, 0, 0])
+        bars.append(M.hull_points(np.array([v + s for v in (p, q) for s in (t, -t, x, -x)])))
+    return [(rim, "chrome"), (hub, "alloy"), (M.batch_boolean(bars, ADD), "chrome")]
+
+
+def wrought(parts, s):
+    """All its parts as triangles, their normals and what light reaches them."""
+    import vehicles as V
+    P, N, K = [], [], []
+    for m, mat in parts:
+        q = m.to_mesh(); v = np.asarray(q.vert_properties, float)[:, :3]; p = v[np.asarray(q.tri_verts)]
+        e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); a = np.linalg.norm(e, axis=1); ok = a > 1e-11
+        if mat not in ("rubber", "under"):  # nobody sees the back of a wheel but from under the car
+            ok &= (e[:, 0] > -.2 * a) | bool(s.get("wire"))
+        p, e, a = p[ok], e[ok], a[ok]
+        n = V.creased(p, e / a[:, None], a, limit=.80)
+        k = np.full(len(p), V.ID[mat])
+        if s.get("cut") and mat == "gloss":
+            k[e[:, 0] > .93 * a] = V.ID["alloy"]
+        P.append(p); N.append(n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)); K.append(k)
+    p, n, k = np.concatenate(P), np.concatenate(N), np.concatenate(K)
+    o = V.near_order(p, k, [])
+    p, n, k = p[o], n[o], k[o]
+    ao = V.occlusion(p.reshape(-1, 3), n.reshape(-1, 3), p, 48)
+    return p, n, k, ao
+
+
 def make(name):
     import vehicles as V
     s = WHEELS[name]; w = .215 * s.get("wide", 1); levels = []
@@ -93,6 +130,9 @@ def make(name):
         near = lod == 2; seg = 56 if near else 32; fine = 40 if near else 24; rr = s["rim"] * R
         parts = [(tyre(s["rim"], w, seg, near), "rubber")]
         tint = s["tint"]
+        if s.get("wire"):
+            levels.append((lod, False, V.weld(*wrought(parts + wired(rr, w, near), s))))
+            continue
         # the flange is bright and the barrel behind it, full of brake dust, is not
         flange = [(rr + .003, -.008), (rr + .003, -.004), (rr - .003, -.002), (rr - .009, -.0045), (rr - .012, -.016), (rr - .006, -.018)] if near else [(rr + .003, -.008), (rr - .001, -.002), (rr - .011, -.010), (rr - .006, -.018)]
         parts.append((lathe(flange, seg), "alloy" if s.get("cut") or name == "w_aero" else tint))
@@ -125,21 +165,5 @@ def make(name):
             c = lathe([(rr * .55, -.062), (rr * .88, -.062), (rr * .88, -.115), (rr * .55, -.115)], 24) ^ box(.4, .14, .5, at=(0, 0, .25)).rotate((20, 0, 0))
             parts.append((c, "steel"))
         parts.append((lathe([(0, -.14), (rr - .02, -.14), (rr - .02, -.15), (0, -.15)], 18), "under"))
-        P, N, K = [], [], []
-        for m, mat in parts:
-            q = m.to_mesh(); v = np.asarray(q.vert_properties, float)[:, :3]; p = v[np.asarray(q.tri_verts)]
-            e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); a = np.linalg.norm(e, axis=1); ok = a > 1e-11
-            if mat not in ("rubber", "under"):  # nobody sees the back of a wheel but from under the car
-                ok &= e[:, 0] > -.2 * a
-            p, e, a = p[ok], e[ok], a[ok]
-            n = V.creased(p, e / a[:, None], a, limit=.80)
-            k = np.full(len(p), V.ID[mat])
-            if s.get("cut") and mat == "gloss":
-                k[e[:, 0] > .93 * a] = V.ID["alloy"]
-            P.append(p); N.append(n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)); K.append(k)
-        p, n, k = np.concatenate(P), np.concatenate(N), np.concatenate(K)
-        o = V.near_order(p, k, [])
-        p, n, k = p[o], n[o], k[o]
-        ao = V.occlusion(p.reshape(-1, 3), n.reshape(-1, 3), p, 48)
-        levels.append((lod, False, V.weld(p, n, k, ao)))
+        levels.append((lod, False, V.weld(*wrought(parts, s))))
     return dict(wheel=True, radius=R, width=w), levels
