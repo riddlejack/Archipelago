@@ -282,14 +282,34 @@ def _streets(w, g: Grid) -> np.ndarray:
 
 def _basin(q) -> bool:
     """Standing water that people walled in: it has a rim, and its edge is laid, not strewn with pebbles."""
-    return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
+    return q.get("works", False) or q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
+
+
+def _waterworks(out: list) -> None:
+    """A small pool with no word on what it is, right beside a basin in a town, belongs to it: laid by the same masons."""
+    great = [q["poly"] for q in out if _basin(q) and q["poly"].area > 300]
+    for q in out:
+        if q["cls"] in (None, "water") and q["kind"] not in RUNS and not q["name"] and q["poly"].area < 1500 and any(p.distance(q["poly"]) < 30 for p in great):
+            q["works"] = True
+
+
+def _flat(h: np.ndarray) -> bool:
+    """Whether a laser saw the level face of a pool among the heights of its cells, though at its edges it met walls."""
+    return float((abs(h - np.median(h)) < .2).mean()) > .5
+
+
+BRIM = .2  # how high the ground lies over the water of a basin with a stone edge; at .12 every ripple ran out over it
 
 
 def _edged(w, g, G: np.ndarray, L: np.ndarray, both: np.ndarray) -> np.ndarray:
-    """The ground round basins with a stone edge: a hand over the water at the stone, and nowhere under it for some metres behind. (There the survey often has the water itself, a step beside the
+    """The ground round basins with a stone edge: a hand's length over the water at the stone, and nowhere lower for some metres behind. (There the survey often has the water itself, a step beside the
     map's outline, and that ditch filled from the basin.) `L`: the height of the nearest water."""
     near, about = (surface.rasterize([(q.buffer(m), 1) for q in w.data["masoned"]], g, all_touched=True) > 0 for m in (max(.7, g.cell), 6))
-    return np.where(~both & (abs(G - L) < 1) & (near | about & (G < L + .12)), L + .12, G)
+    out = np.where(~both & (abs(G - L) < 1) & (near | about & (G < L + BRIM)), L + BRIM, G)
+    if (sunk := ~both & (surface.rasterize([(q.buffer(2.5), 1) for q in w.data["masoned"]], g, all_touched=True) > 0)).any():  # one that lies below its lawn has the lawn come up to its wall, where the survey has a slope
+        up = ndimage.maximum_filter(np.where(both, -1e4, G), max(3, 2 * round(2 / g.cell) + 1))
+        out = np.where(sunk & (up > L + 1.2) & (up < L + 5), np.maximum(out, up), out)
+    return out
 
 
 def _masoned(q, town=False) -> bool:
@@ -813,7 +833,11 @@ def fill(w) -> None:
         for q in out:
             q["poly"] = ships.moored(w, q["poly"], town)
         ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
-    w.data["basins"], w.data["masoned"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
+    if town:
+        _waterworks(out)
+    for q in out:
+        q["stone"] = _masoned(q, town)
+    w.data["basins"], w.data["masoned"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if q["stone"]]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
@@ -936,7 +960,7 @@ def fill(w) -> None:
                     q["level"] = None
                 elif "far" in q:
                     q["level"] = q["far"]
-                elif fall < 1.5:
+                elif fall < 1.5 or r == 0 and scan is not None and q["poly"].area < 3000 and _flat(h):
                     q["level"] = float(np.median(h))
                 else:
                     e = q["poly"].boundary.segmentize(25)
@@ -946,7 +970,7 @@ def fill(w) -> None:
                 pass
             elif q["level"] is not None and r < 2 and _basin(q):  # it was laid level, and on a slope the coarse survey knows nothing of it
                 q["level"] = float(np.median(h))
-            elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
+            elif q["level"] is not None and r < 2 and (fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area) or r == 0 and scan is not None and q["poly"].area < 3000 and _flat(h)):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
                 runs[box] |= m
@@ -1000,6 +1024,8 @@ def fill(w) -> None:
                 piece, many = ndimage.label(dry & ndimage.binary_dilation(still, iterations=2))
                 ashore = np.unique(piece[ndimage.binary_dilation(~still, iterations=1) & (piece > 0) & (G > L + .6)])
                 dry &= ~still | np.isin(piece, ashore) & (not town)
+            if small := [i + 1 for i, q in enumerate(out) if q.get("stone") and q["poly"].area < 1500]:  # nor is there an island in a pool that masons laid: its walls blurred the survey
+                dry &= ~np.isin(lab, small)
             if town and not w.data.get("tidal"):
                 dry &= ~_boats(lab > 0, (w.data.get("covers") or [None] * 3)[r], g.cell)
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
@@ -1008,7 +1034,13 @@ def fill(w) -> None:
                 low &= surface.rasterize([(ocean, 1)], g) == 0
             basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q) or q.get("hot")])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
-            more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
+            free = wet & ~basin
+            if (wet & basin).any() and free.any():  # (nor does it run over into the hollow that a pond beside it may fill: the great basin of the Trocadero, a tank, stood round itself in two wings)
+                low &= ~basin & (G < _spread(lev, free) + .06)
+                more = ndimage.binary_propagation(free & ~dry, mask=(free & ~dry) | (low & reach)) | wet & basin & ~dry
+                L = np.where(more & ~wet, _spread(lev, free), L)
+            else:
+                more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
         elif r < 2 and wet.any():
@@ -2141,6 +2173,8 @@ def pack(w, out) -> dict | None:
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
                     p = p.difference(boxes[r - 1])  # (edge to edge: where two sheets lie over each other the upper one finds the lower at once and shows a bare bed)
+                if r == 0 and qs[0].get("stone"):  # a basin ends at its stone, not under a bank: that of the Trocadero stands over lower ground, and its sheet hung in the air beside it
+                    p = p.intersection(shapely.union_all([q["poly"].buffer(.1, join_style="mitre") for q in qs]))
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
             mine.append((r, sl, m))
