@@ -182,10 +182,19 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
       }
     }
   }
+  const goal = new Float32Array(n * n).fill(NaN), left: number[] = [];
   for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
-    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, h_ = h[o], more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
     h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
+    if (t > 0.98) { goal[o] = h_ + more; if (Math.abs(goal[o] - h[o]) > 0.4) left.push(o); }
   }
+  // (a street does not leave its own level for a few steps: where the survey has a heap too high to be cut, or two streets lie in one bank, a ridge stood across the tar)
+  const lone = left.filter((o) => {
+    const i = o % n, j = (o / n) | 0; let m = 0, bad = 0;
+    for (let b = Math.max(0, j - 4); b <= Math.min(n - 1, j + 4); b++) for (let a = Math.max(0, i - 4); a <= Math.min(n - 1, i + 4); a++) { const e = b * n + a; if (goal[e] === goal[e]) { m++; if (Math.abs(goal[e] - h[e]) > 0.4) bad++; } }
+    return bad < 0.35 * m;
+  });
+  for (const o of lone) h[o] = goal[o];
   if (!houses.length) return new Uint8Array(0);
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
   const thick = roof.slice(), even = h.slice() as Float32Array;
@@ -234,10 +243,12 @@ export function even(lanes: number[][][], land: Land, ground: Plot['ground'], sa
   for (const [k, p] of lanes.entries()) {
     const raw = p.map(([x, z, ox, oz, w]) => { const y = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => ground(x + ox * w * t, z + oz * w * t)).sort((a, b) => a - b); return (y[1] + y[2] + y[3]) / 3; });
     const up = raw.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (raw[i + d] !== undefined) { const f = 3 - Math.abs(d); a += raw[i + d] * f; b += f; } return a / b; });
+    // (where it comes into a street it goes over into that one's slope: level to its last stone, it stood across it as a step)
+    const mid = p.map(([x, z, ox, oz, w]) => [x + (ox * w) / 2, z + (oz * w) / 2]), run = [0]; for (let i = 1; i < p.length; i++) run.push(run[i - 1] + Math.hypot(mid[i][0] - mid[i - 1][0], mid[i][1] - mid[i - 1][1]));
     for (let i = 0; i + 1 < p.length; i++) {
-      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, far = Math.max(q[4], r[4]) / 2 + rim + soft;
+      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, len = run[i + 1] - run[i], far = Math.max(q[4], r[4]) / 2 + rim + soft;
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - far + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + far + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - far + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + far + half) / cell); c++) {
-        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, o = j * n + c, t = Math.min(1, (wide + rim + soft - d) / soft) * say(o, mights[k]);
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = Math.min(1, Math.max(0, f)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, o = j * n + c, in_ = Math.min(run[i] + f * len, run[p.length - 1] - run[i] - f * len), t = Math.min(1, (wide + rim + soft - d) / soft) * Math.min(1, Math.max(0, (in_ + 1) / 3)) * say(o, mights[k]);
         if (t <= 0.001) continue;
         const w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
         if (e) { e[0] += y * w; e[1] += w; if (t > e[2]) e[2] = t; } else sum.set(o, [y * w, w, t]);

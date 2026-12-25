@@ -1,4 +1,4 @@
-"""A rough draft's kerbs don't run into a bite and out again, and what is paved round a bend doesn't fold over itself."""
+"""A rough draft's kerbs don't run into a bite and out again, what is paved round a bend doesn't fold over itself, and quays leave room for streets."""
 import json
 import pathlib
 import shutil
@@ -40,3 +40,29 @@ def test_a_bite_is_closed_and_stones_wait_in_the_corner_of_a_bend():
     for side in (0, 1):  # neither edge ever turns back
         e = [p[side] for p in out["stones"]]
         assert all(b[0] >= a[0] - .2 and b[1] >= a[1] - .2 for a, b in zip(e, e[1:]))
+
+
+BANK = """
+import { buildSync } from 'esbuild';
+import { mkdtempSync } from 'fs';
+const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/bank-');
+buildSync({ stdin: { contents: "export { yielding } from './draft/roads-decks';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs', logLevel: 'error' });
+const { yielding } = await import(dir + '/b.mjs');
+// water from z = 0 on, twenty metres of it; a street eight metres wide along its bank, and one that leads down to it
+const n = 128, half = 64, go = (road) => {
+  const h = new Float32Array(n * n).fill(3), wet = new Uint8Array(n * n), level = new Float32Array(n * n).fill(NaN);
+  for (let j = 64; j < 84; j++) for (let i = 0; i < n; i++) { wet[j * n + i] = 1; h[j * n + i] = -2; level[j * n + i] = 0; }
+  const p = Array.from({ length: 41 }, (_, i) => [i - 20, 0]), walls = [{ p, n: p.map(() => [0, -1]), low: p.map(() => 0), top: p.map(() => 3) }];
+  yielding([{ cls: 'residential', w: 8, p: road, up: false, deep: false, rail: false }], { shore: { wet, level, walls, firm: null }, lands: [{ half, n, h }] });
+  return { wall: walls[0].p[20][1], dry: !wet[64 * n + 64], h: h[64 * n + 64], beyond: wet[68 * n + 64] };
+};
+console.log(JSON.stringify({ along: go([-50, -4.5, 50, -4.5]), away: go([-50, -20, 50, -20]), down: go([0, -50, 0, -1]) }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (ROOT / "viewer/node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_a_quay_gives_way_to_the_street_along_it():
+    out = json.loads(subprocess.run(["node", "--input-type=module", "-e", BANK, str(ROOT / "viewer")], cwd=ROOT / "viewer", capture_output=True, text=True, check=True).stdout)
+    assert 1.8 < out["along"]["wall"] < 2.4 and out["along"]["dry"] and out["along"]["h"] == 3 and out["along"]["beyond"]
+    for other in ("away", "down"):  # one that keeps its distance, or ends at the water, moves nothing
+        assert out[other]["wall"] == 0 and not out[other]["dry"]

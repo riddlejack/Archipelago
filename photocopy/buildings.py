@@ -652,6 +652,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if level is not None and j.floor is None and max(g0, g1) - level > .9:  # a floor the street would half bury on this side is a cellar
                     each = storeys(f, ground, eave, crown, None).storey
                     ground = max(level, min(level + each * math.floor((max(g0, g1) - level - .9) / each + 1), eave - 2.2))
+                elif level is not None and j.floor is None and max(g0, g1) - level > f.sill - .5:  # its windows stand clear of the grass
+                    ground = max(level, min(max(g0, g1) - f.sill + .6, eave - 2.2))
                 style["gevel"] = "" if party else gevels.wanted(j, ts, ys, L, int(face) == FRONT and near, rng)
                 out.append(0.0 if party or not near or style["gevel"] else f.eaves)
                 if party:
@@ -2216,6 +2218,12 @@ def raise_all(w, log) -> None:
             hi = float(np.quantile(g, .8))  # (one corner may lie against the rock) floors are counted from the low side, on the map as in the valley: three of them, or one saw five
             most = _dug(fam, float(g.min()), hi) + fam.gh + (min(p.get("num_floors") or 3, 9) - 1) * fam.fh + .3 + fam.knee
             guess = float(np.clip(guess, 2.4, max(most, hi + 2.5) - mean))
+        if near and home and not what and not laser and stilts is None and fam.wall == fa.PUNCHED and 34 < poly.area < 1200 and not any(p.get(k) for k in ("min_height", "part", "stands")) and not read.get("height") and float(g.max() - g.min()) > .9:
+            # (a height that is guessed, or told of a satellite's picture, is counted from the middle of its ground. On the high side one whole floor stands clear of the
+            # slope as well: houses in Reine lay in it to their sills, and in Hallstatt to their ridges. But nobody built five floors against a cliff for that)
+            told_h = bool(p.get("height"))
+            clear = float(np.quantile(g, .8 if told_h else .9)) + .12 + max(fam.fh, 2.5) + .3
+            guess = max(float(guess), min(clear, float(g.min()) + fam.gh + 3 * fam.fh + .3) - mean)
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:
