@@ -50,6 +50,25 @@ def test_the_part_in_a_tunnel_is_left_to_the_ground():
     assert el._levels(f) == [(0, .6)]
 
 
+def _seg(name, c, level, **p):
+    from photocopy.sources.overture import Feature
+    return Feature(shapely.LineString(c), dict(id=name, level_rules=[dict(value=level, between=None)], road_flags=[dict(values=["is_bridge"], between=None)], **p))
+
+
+def test_trains_on_the_deck_of_a_street_bridge_are_the_bridges():
+    """New York's subway over the Manhattan Bridge lay on the river, on steel legs of its own."""
+    from photocopy.sources.overture import Feature
+    river = Feature(shapely.box(-100, -10, 100, 10), dict(id="b", subtype="bridge", **{"class": "bridge"}))
+    for train, on in ((1, True), (2, False)):  # (a level over the street, as in Chicago)
+        w = SimpleNamespace(place=dict(cc="us"), data=dict(mid={}, near=dict(infrastructure=[river], segment=[
+            _seg("street", [(-300, 4), (300, 4)], 1, subtype="road", **{"class": "primary"}), _seg("train", [(-300, 0), (300, 0)], train, subtype="rail", **{"class": "subway"})])))
+        el.find(w)
+        steel = shapely.union_all([g for g, _ in w.data["elevated"]["lines"]])
+        rides = [f for f in w.data["near"]["segment"] if f.props["id"] not in ("street", "train")]
+        assert bool(rides) == on and abs(steel.length - (600 - 202 * on)) < 1
+        assert all(f.props["id"] not in w.data["elevated_own"] and f.props["road_flags"] for f in rides)
+
+
 def test_a_great_bridge_carries_the_tracks_itself():
     """New York's trains cross on the Manhattan Bridge: no low trestle a second time below its deck, across the park and into the river."""
     s = np.arange(0, 1001, 10.0)

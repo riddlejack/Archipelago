@@ -134,7 +134,7 @@ export class Walks {
       const na = roads.nodes[r.a].arms.find((a) => a.road === r && a.end === 0)!, nb = roads.nodes[r.b].arms.find((a) => a.road === r && a.end === 1)!;
       const s0 = Math.max(0.5, na.cut), s1 = r.line.len - Math.max(0.5, nb.cut);
       if (s1 - s0 < 6) continue;
-      // a lane too narrow for pavements is walked down the middle
+      // a lane too narrow for pavements is walked down the middle, tar or not
       const lane = r.walls < 1.9, kerb = roads.kerb(r, side), room = r.deck ? kerb + 2.2 : Math.min(r.walls - 0.3, kerb + 2.5), strip = [Math.min(kerb + 0.85, kerb + 0.25 + Math.max(0, room - kerb - 0.25) * 0.3), room];
       if (lane && side < 0) continue;
       const p = beside(r.line, s0, s1, lane ? 0 : (side * (strip[0] + strip[1])) / 2);
@@ -146,7 +146,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (stony(c) || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (stony(c) || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && (r.w < r.drawn || (lane && r.town && r.w < 3.3)))) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;

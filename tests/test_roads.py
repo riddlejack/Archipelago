@@ -36,6 +36,16 @@ def test_roads_move_onto_the_ones_seen_from_the_air():
         assert np.median(off) < .5 and max(off) < 1.3
 
 
+def test_a_line_that_lies_inside_a_broad_street_is_not_drawn_out_to_its_kerb():
+    """Chicago's avenues are twice as broad as their class says, and each half was laid along the kerb, or over it."""
+    g = Grid(200, 800, 0, 0)
+    said = _road([(-180, 0), (180, 8)], "secondary")
+    was = said.geom
+    w = SimpleNamespace(data=dict(aerial=_picture(g, [was.buffer(13)], np.random.default_rng(3)), near=dict(segment=[said], building=[])), grids=[g])
+    roads.settle(w)
+    assert was.hausdorff_distance(said.geom) < 1.5
+
+
 def test_a_road_nobody_sees_from_the_air_stays_where_the_map_has_it():
     g = Grid(200, 800, 0, 0)
     s = _road([(-180, -40), (180, 10)])

@@ -4,7 +4,7 @@ import more from './fonts/libre-franklin-latin-ext-wght-normal.woff2?url';
 import type { MapTile, Theme } from './map-worker';
 import { Plan, type View } from './plan';
 
-export interface Drawn { id: number; picture: ImageBitmap | null; /** something is still coming up */ moving: boolean }
+export interface Drawn { id: number; picture: ImageBitmap | null; /** something is still coming up */ moving: boolean; /** there is land and water all over it */ whole: boolean }
 export type PlanAsk = { add: string; theme: Theme; z: number; x: number; y: number; tile: MapTile | null } | { drop: string[] } | { id: number; view: View; r: number; calm: boolean };
 
 const plan = new Plan(), fonts = (self as unknown as { fonts?: FontFaceSet }).fonts;
@@ -18,5 +18,5 @@ self.onmessage = (e: MessageEvent<PlanAsk>) => {
   if (!cv || cv.width !== w || cv.height !== h) { cv = new OffscreenCanvas(w, h); g = cv.getContext('2d', { willReadFrequently: true }); } // (put down by this worker itself: the graphics card has the globe to draw)
   let moving = false, picture: ImageBitmap | null = null;
   if (g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); moving = plan.draw(g, q.r, q.view, q.calm); picture = cv.transferToImageBitmap(); }
-  (self as unknown as Worker).postMessage({ id: q.id, picture, moving } satisfies Drawn, picture ? [picture] : []);
+  (self as unknown as Worker).postMessage({ id: q.id, picture, moving, whole: plan.ready(q.view) } satisfies Drawn, picture ? [picture] : []);
 };

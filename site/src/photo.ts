@@ -104,3 +104,18 @@ export function print(s: Shot, hold?: () => { x: number; y: number; w: number } 
   b.append(im);
   return b;
 }
+
+/** Whether a photo was taken by day, going by the light in its upper third: where the sky is, mostly. */
+export async function byDay(url: string): Promise<boolean> {
+  const im = new Image();
+  im.src = url;
+  await im.decode();
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = c.height = 24;
+  if (!g) return false;
+  g.drawImage(im, 0, 0, 24, 24);
+  const d = g.getImageData(0, 0, 24, 8).data;
+  let light = 0;
+  for (let i = 0; i < d.length; i += 4) light += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+  return light / (d.length / 4) > 125;
+}
