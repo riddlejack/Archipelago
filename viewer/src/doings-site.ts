@@ -17,14 +17,16 @@ const ELBOW = 15;
 const STRIDE = 16;
 /** The first picture of a place has a clear foreground: strangers begin where they are a part of the scene and nobody studies a face or a hand. */
 const FIRST = 25;
+/** Behind and beside whoever arrives, too: turning round one meets nobody's face within arm's reach. */
+const ROUND = 8;
 /** `more`: so much further than usual. */
 export type Clear = (x: number, z: number, r?: number, more?: number) => boolean;
-/** The first `far` metres before each of these eyes (or as many as it says itself), and the spot. */
-const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number }[], far: number): Clear => {
+/** The first `far` metres before each of these eyes (or as many as it says itself), and the spot, `round` metres to all sides. */
+const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number }[], far: number, round = 1.2): Clear => {
   const all = eyes.map((e) => ({ ...e, dx: Math.sin((e.yaw * Math.PI) / 180), dz: -Math.cos((e.yaw * Math.PI) / 180) }));
   return (x, z, r = 0, more = 0) => all.some((e) => {
     const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-    return d < 1.2 + r || (d < (e.clear ?? far) + r + more && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+    return d < round + r || (d < (e.clear ?? far) + r + more && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
   });
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
@@ -46,11 +48,11 @@ export const beside = (doc: WorldDoc): ((x: number, z: number) => boolean) => {
   return (x, z) => { const on = (x - v.x) * p + (z - v.z) * q, off = Math.abs((z - v.z) * p - (x - v.x) * q); return on > -1 && Math.hypot(Math.max(0, on - 2.3), Math.max(0, off - 0.9)) < 6.5 - 2.3 * Math.min(1, Math.max(0, on) / 6); };
 };
 /** Whoever walks by comes nearer than whoever stands about: a main street with nobody on it is no street. */
-export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), STRIDE);
+export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), STRIDE, ROUND);
 /** The same for people, who keep further off from the view that is seen first. */
 export const company = (doc: WorldDoc): Clear => {
-  const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null;
-  return (x, z, r, more) => near(x, z, r, more) || !!far?.(x, z, r, more);
+  const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null, about = before(eyes(doc).map((e) => ({ ...e, half: 0, clear: 0 })), 0, ROUND);
+  return (x, z, r, more) => near(x, z, r, more) || !!far?.(x, z, r, more) || about(x, z, r);
 };
 /** The middle of the place's own views: a post there cuts the first picture in two. */
 export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
