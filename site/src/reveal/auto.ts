@@ -41,12 +41,17 @@ export class Known {
   }
   /** houses close enough to tell a street by */
   near = 0;
+  private close = false;
+  private afar = false;
   /** nothing more will come */
   whole = false;
   add(p: Paper): void {
     for (const b of [p.houses, p.far]) if (b) this.build(b);
     for (const { half, cell, n, h } of p.ground?.lands ?? []) this.ground.push({ x0: cell / 2 - half, z0: cell / 2 - half, step: cell, w: n, h: n, height: h });
-    this.whole = this.ground.length > 2 && (this.whole || !!p.far);
+    // (the towers far off may come before the houses close by: without those there is no street to know)
+    this.close ||= !!p.houses;
+    this.afar ||= !!p.far;
+    this.whole = this.ground.length > 2 && this.close && this.afar;
   }
   private build(b: Blocks): void {
     for (const h of apart(b)) { this.houses.push(h); if (Math.hypot(h.ring[0], h.ring[1]) < 200) this.near++; }
@@ -94,6 +99,6 @@ export const camera = ({ position: [x, y, z], yaw, pitch, roll, vfov }: Placed):
 export async function look(picture: HTMLImageElement, known: Known, guess: Guess, signal: AbortSignal, onGuess: (c: Camera) => void): Promise<Lined> {
   await Promise.all([known.years(3000), known.streets(new URLSearchParams(location.search).has('patient') ? 60000 : 2500)]);
   const t0 = performance.now(), r = await (await finder()).lineUp({ picture, scene: known.scene, guess, net: NET, signal, onGuess: (p) => onGuess(camera(p)), onStep: (s, part) => { if (part === 1) console.debug('camera:', s, Math.round(performance.now() - t0)); } });
-  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), JSON.stringify(r.seconds));
+  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), 'loose', r.loose, JSON.stringify(r.seconds));
   return r;
 }

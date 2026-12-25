@@ -11,7 +11,7 @@ const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
-export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean }
+export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean; /** what of it can be seen, where a house next door stands farther out and covers an end of it: from and to, and who covers which */ seen?: [number, number, number, number] }
 export interface House {
   rings: number[][]; edges: Edge[]; x: number; z: number; area: number;
   /** the lowest ground at its corners and what it counts its height from; where its walls end over that, and how much roof there is at most */
@@ -169,7 +169,9 @@ export function raise(M: Mesh, h: House): boolean {
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors || (Math.abs(ground - h.ground) < 1.1 ? levels : 0)), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
-    let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
+    // (where the house next door stands farther out it hides an end of this wall: its windows, its shops and their boards share what is left)
+    const [seen0, seen1] = e.seen && punched && near ? e.seen : [0, e.L], seenL = seen1 - seen0;
+    let n = e.L > 1.5 ? Math.max(1, Math.round(seenL / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
@@ -214,11 +216,17 @@ export function raise(M: Mesh, h: House): boolean {
       walkway(M, e, g, walk.deep, walk.beam, units || Math.round(e.L / 4), h.walk!.arched, u0, u1);
     } else if (low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask) {
       // on a slope every shop has its own floor, so far down as the street is before it
-      const w = e.L / units, m = Math.max(1, Math.round(n / units));
+      const w = seenL / units, m = Math.max(1, Math.round(n / units));
       for (let q = 0; q < units; q++) {
-        const at = (u: number): number => e.ga + ((e.gb - e.ga) * u) / units, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
-        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * w * q, az + e.dz * w * q, e.dx, e.dz), h.foot, w * q, w * (q + 1));
+        const at = (u: number): number => e.ga + ((e.gb - e.ga) * (seen0 + u * w)) / e.L, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
+        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * (seen0 + w * q), az + e.dz * (seen0 + w * q), e.dx, e.dz), h.foot, seen0 + w * q, seen0 + w * (q + 1));
       }
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
+    } else if (seenL < e.L && !line && !mask) {
+      put(WALL, M.row(seenL, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, 0, shop, ax + e.dx * seen0, az + e.dz * seen0, e.dx, e.dz), h.foot, seen0, seen1);
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
     } else {
       const row = M.row(e.L, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, mask, shop, ax, az, e.dx, e.dz);
       put(WALL, row, h.foot);

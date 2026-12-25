@@ -190,6 +190,9 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     const flat = opened(wide, closed);
     for (let i = 0; i < n; i++) { wide[i] = Math.min(wide[i], flat[i] + 0.15); if (wide[i] <= 0.45) good[i] = false; }
     if (good.filter(Boolean).length < 4) continue;
+    // (nor does a broad one end within a step: its last slab leaned from the broad edge to the narrow one, over whatever slope lay between. Before a house the corner is hidden, but not by the edge of a quay or a shelf)
+    const edge = wide.map((v, i) => good[i] && houses.ray(x[i], z[i], ox[i], oz[i], v + 0.6) > v + 0.6);
+    for (const e of [1, -1]) for (let k = 0, m = closed ? 2 * n : n; k < m; k++) { const i = w(e > 0 ? k % n : n - 1 - (k % n)), o = w(i - e); if (o !== i && good[i] && good[o] && (!wall[i] || edge[o])) { if (wide[o] + step < wide[i]) { wide[i] = wide[o] + step; edge[i] = edge[o]; } } }
     // a promenade down the middle: paved from here to its axis, and from the other side as well, and at its end so far in that no gap is left between the three
     const under = new Uint8Array(n);
     if (malls.length) {
