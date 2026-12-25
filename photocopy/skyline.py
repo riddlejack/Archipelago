@@ -140,19 +140,33 @@ def _levels(w, parts: list, at: float) -> list[float]:
 
 
 def _upheld(parts: list) -> list:
-    """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn."""
-    out = []
-    for i, (q, g) in enumerate(parts):
-        low = number(q.get("min_height"))
-        if low > 2.5:
-            others = [(r, h) for k, (r, h) in enumerate(parts) if k != i and h.distance(g) < .4]
-            under = [r["height"] for r, h in others if number(r.get("min_height")) < low and h.intersection(g).area > .12 * g.area]
-            beside = any(min(r["height"], q["height"]) - max(number(r.get("min_height")), low) > 1 and h.buffer(.4).intersection(g.exterior).length > 1.5 for r, h in others)
-            beside |= any(low - .6 < r["height"] < low + .6 and number(r.get("min_height")) < low for r, h in others)  # (the piers of a gate, however thin)
-            if not beside and max(under, default=0.0) < low - .5:
-                q = {**q, "min_height": max(under, default=0.0)}
-        out.append((q, g))
-    return out
+    """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn, and two halves of a tower's crown in
+    New York that touch only each other hung 15 m over its roof."""
+    parts = list(parts)
+    low = [number(q.get("min_height")) for q, _ in parts]
+    held = {i for i, v in enumerate(low) if v <= 2.5}
+    near = {i: [k for k, (_, h) in enumerate(parts) if k != i and h.distance(g) < .4] for i, (_, g) in enumerate(parts) if i not in held}
+
+    def rests(i, k):  # on it, or against it, or on a pier of it (of a gate, however thin)
+        (q, g), (r, h) = parts[i], parts[k]
+        if low[k] < low[i] and (low[i] - .6 < r["height"] < low[i] + .6 or r["height"] >= low[i] - .5 and h.intersection(g).area > .12 * g.area):
+            return True
+        return min(r["height"], q["height"]) - max(low[k], low[i]) > 1 and h.buffer(.4).intersection(g.exterior).length > 1.5
+    while near:
+        if on := [i for i, ks in near.items() if any(k in held and rests(i, k) for k in ks)]:
+            for i in on:
+                held.add(i)
+                del near[i]
+            continue
+        foot = min(low[i] for i in near)  # nothing that stands carries the rest: the lowest come down together, and what stood on them stands
+        for i in [i for i in near if low[i] < foot + 1]:
+            q, g = parts[i]
+            under = max((parts[k][0]["height"] for k in near.pop(i) if k in held and low[k] < foot and parts[k][1].intersection(g).area > .12 * g.area), default=0.0)
+            if under < low[i] - .5:
+                parts[i] = ({**q, "min_height": under}, g)
+                low[i] = under
+            held.add(i)
+    return parts
 
 
 def _open(g, over: list):
