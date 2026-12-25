@@ -29,7 +29,7 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 # bridges that people walk over for their own sake, so that they are full where another of their length is nearly empty (walks.ts)
 SIGHTS = re.compile(r"golden gate|brooklyn bridge|^tower bridge|westminster bridge|millennium (foot)?bridge|clifton suspension|pulteney bridge|carrick-a-rede|ha.?penny|sydney harbour|galata"
                     r"|kar(l[ůu]v most|lsbr[üu]cke)|charles bridge|ponte (vecchio|di rialto|dell.accademia|dei sospiri|sant.angelo|(de )?((dom|d\.?) )?lu[íi][sz]\b)|sz[ée]chenyi|szabads[áa]g h[íi]d"
-                    r"|pont (des arts|neuf|alexandre|du gard|saint-b[ée]n[ée]zet)|stari most|kapellbr[üu]cke|hohenzollernbr[üu]cke|alte br[üu]cke|magere brug|puente (nuevo|romano)|錦帯橋|渡月橋|howrah")
+                    r"|pont (des arts|neuf|alexandre|du gard|saint-b[ée]n[ée]zet)|stari most|kapellbr[üu]cke|hohenzollernbr[üu]cke|alte br[üu]cke|basteibr[üu]cke|magere brug|puente (nuevo|romano)|錦帯橋|渡月橋|howrah")
 
 
 # Where the towers of the great suspension bridges stand, latitude and longitude of the middle of each one's top: read off the laser surveys
@@ -79,6 +79,7 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"25 de abril", "PT", dict(kind="suspension", tower=120, main=1013, side=483, paint="#b0412c")),
     (r"ponte vecchio", "IT", dict(kind="arch", spans=3)),
     (r"ponte di rialto", "IT", dict(kind="arch", build="rialto", stone="#d2cdc2")),
+    (r"basteibr[üu]cke|bastei bridge", "DE", dict(kind="arch", build="bastei", stone="#b0a288")),
     (r"puente nuevo", "ES", dict(kind="arch", build="ronda", stone="#b4a68b")),  # Ronda's: the only one of that name over a gorge (ronda.settle)
     (r"stari most", "BA", dict(kind="arch", spans=1, rail="parapet", stone="#c9bfa9")),
     (r"sydney harbour bridge", "AU", dict(kind="through", spans=1, high=.2, paint="#7f868a")),
@@ -654,11 +655,12 @@ def lay(w) -> None:
     _beside(B)
     _once(B)
     _grounded(w, B)
-    from . import bascule, galata, greats, ironarch, meets, rialto, ronda
+    from . import bascule, bastei, galata, greats, ironarch, meets, rialto, ronda
     bascule.settle(w, B)
     rialto.settle(w, B)
     ronda.settle(w, B)
     ironarch.settle(w, B)
+    bastei.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
             galata.profile(b)
