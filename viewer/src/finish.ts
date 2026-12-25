@@ -149,6 +149,8 @@ export interface Finish {
   readonly thrift: { value: number };
   /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. `sun`: how much of it has the sun on it, 0 to 1. */
   meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number; sun: number }>;
+  /** Draw the passes now, and not when they are next asked for (pieces.ts). */
+  ahead: (renderer: WebGPURenderer) => void;
   dispose: () => void;
 }
 
@@ -158,12 +160,15 @@ class FinishPasses extends TempNode {
     return 'FinishPasses';
   }
   readonly draw: (renderer: WebGPURenderer) => void;
+  /** drawn already, by itself (pieces.ts): the next asking finds them there */
+  done = false;
   constructor(draw: (renderer: WebGPURenderer) => void) {
     super('float');
     this.draw = draw;
     (this as unknown as { updateBeforeType: string }).updateBeforeType = NodeUpdateType.FRAME;
   }
   override updateBefore(frame: NodeFrame): undefined {
+    if (this.done) { this.done = false; return; }
     this.draw((frame as unknown as { renderer: WebGPURenderer }).renderer);
   }
   override setup(): N {
@@ -607,6 +612,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const at = (q: number): number => all[Math.floor(q * (all.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
       return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)), lost: mean(less), sun: mean(sun) };
     },
+    ahead: (renderer) => { draw(renderer); passes.done = true; },
     dispose: () => {
       for (const t of targets) t.dispose();
       for (const q of quads) (q.material as NodeMaterial).dispose();
