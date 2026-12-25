@@ -1,7 +1,8 @@
 // PAVEMENTS AND WHATEVER IS LAID IN STONE: photocopy/paving.py and squares.py, for the draft. Kerbs run along the edge of the tar,
 // lanes in old towns are paved from wall to wall, squares from edge to edge.
-import { clipped, fill, type Field } from './roads-field';
-import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type Road, type Way } from './roads-net';
+import { Field, clipped, fill } from './roads-field';
+import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type Knot, type Road, type Way } from './roads-net';
+import { turn } from './turn';
 import { within, type Plot, type Shape } from './plot';
 
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6, /** stones as they were found */ COBBLES = 8, /** hewn ones on a street, where a pavement's are a mosaic */ ROWS = 9;
@@ -54,11 +55,78 @@ export function bitten(x: number[], z: number[], ox: number[], oz: number[], clo
   return over;
 }
 
+/** A line along which the tar ends as the kerb is to run on it: a point every step, and which way the pavement lies from each. */
+export type Drawn = [x: ArrayLike<number>, z: ArrayLike<number>, ox: ArrayLike<number>, oz: ArrayLike<number>];
+/** Most of the work on a kerb, and all of it hangs on the streets' own edges alone: so it can be done by several at once. Null for a line too short for one. */
+export function drawn(line: ArrayLike<number>, field: Field): Drawn | null {
+  const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
+  if (L < 14) return null;
+  const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
+  for (let i = 0; i < n; i++) { const q = path.at(i * step); x.push(q[0]); z.push(q[1]); }
+  const w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
+  // the grid's own small steps are taken out
+  for (let k = 0; k < 2; k++) { const a = [...x], b = [...z]; for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; } }
+  const ox: number[] = [], oz: number[] = [];
+  for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox.push(dz / l); oz.push(-dx / l); }
+  let turned = 0;
+  for (let i = 0; i < n; i += 7) turned += field.read(x[i] + ox[i] * 0.4, z[i] + oz[i] * 0.4) > field.read(x[i] - ox[i] * 0.4, z[i] - oz[i] * 0.4) ? 1 : -1;
+  if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
+  // (and smoothing has cut the corners: back to where the tar ends)
+  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
+  const over = bitten(x, z, ox, oz, closed, step, (a, b) => field.read(a, b));
+  // where a street is a hand broader from one piece of the map to the next, or a crossing leaves a nick in its edge, its kerb would jump: drawn out like
+  // a string that may leave the edge towards the tar, never more than a step, and never towards the pavement
+  if (n > 12) {
+    const out = (): void => { for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; } };
+    // (the row with two more at each end, so that nobody asks who comes after the last)
+    const a = new Float64Array(n + 4), b = new Float64Array(n + 4), first = closed ? 0 : 2, last = closed ? n : n - 2, copy = (): void => { for (let i = 0; i < n; i++) { a[i + 2] = x[i]; b[i + 2] = z[i]; } for (const e of [-2, -1, n, n + 1]) { a[e + 2] = x[w(e)]; b[e + 2] = z[w(e)]; } };
+    for (let k = 0; k < 24; k++) {
+      copy();
+      for (let i = first; i < last; i++) {
+        x[i] = (a[i] + 2 * a[i + 1] + 2 * a[i + 2] + 2 * a[i + 3] + a[i + 4]) / 8;
+        z[i] = (b[i] + 2 * b[i + 1] + 2 * b[i + 2] + 2 * b[i + 3] + b[i + 4]) / 8;
+      }
+      copy();
+      for (let i = 0; i < n; i++) { const dx = a[i + 3] - a[i + 1], dz = b[i + 3] - b[i + 1], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
+      for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -over[i] ? Math.max(e + over[i], -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
+    }
+    copy();
+    for (let i = 0; i < n; i++) { x[i] = (a[i + 1] + 2 * a[i + 2] + a[i + 3]) / 4; z[i] = (b[i + 1] + 2 * b[i + 2] + b[i + 3]) / 4; }
+    out();
+  }
+  return [x, z, ox, oz];
+}
+
+/** What it takes to draw some of the lines somewhere else: the streets, no more of them than a field asks for (roads-field.ts), and the lines. */
+export interface EdgesAsk { ways: { p: Float64Array; half: number; out: [number, number] }[]; knots: { x: number; z: number }[]; lines: Float64Array[] }
+export const edgesAsk = (ways: Way[], knots: Knot[]): Omit<EdgesAsk, 'lines'> => ({ ways: ways.map(({ line, half, out }) => ({ p: line.points(), half, out })), knots: knots.filter((k) => k.arms.length > 2).map(({ x, z }) => ({ x, z })) });
+export const edgesOf = async ({ ways, knots, lines }: EdgesAsk): Promise<(Drawn | null)[]> => {
+  const field = new Field(ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), knots.map((k) => ({ ...k, arms: [0, 0, 0] }) as unknown as Knot));
+  return lines.map((l) => drawn(l, field)?.map((v) => Float64Array.from(v)) as Drawn | undefined ?? null);
+};
+/** The same with whoever is free: this one begins with the first of them, the others with the last, and what has not come back when it gets there it does itself. */
+export async function shared(lines: number[][], field: Field, ask: Omit<EdgesAsk, 'lines'>, free: () => number, lend: (o: EdgesAsk) => Promise<(Drawn | null)[]>): Promise<(Drawn | null)[]> {
+  const size = lines.map(lengthOf), all = size.reduce((a, v) => a + v, 0), parts: number[][] = [[]], out: (Drawn | null)[] = [], there = new Set<number>(), hands = all > 4000 ? Math.min(3, free()) : 0;
+  for (let l = 0, sum = 0; l < lines.length; l++) { parts[parts.length - 1].push(l); if ((sum += size[l]) > all / (4 * hands + 4)) { parts.push([]); sum = 0; } }
+  let from = 0, to = parts.length;
+  const give = (): void => {
+    if (from >= to - 1) return;
+    const k = --to;
+    void lend({ ...ask, lines: parts[k].map((l) => Float64Array.from(lines[l])) }).then((got) => { if (there.has(k)) return; there.add(k); parts[k].forEach((l, i) => { out[l] = got[i]; }); give(); }, () => undefined);
+  };
+  for (let i = 0; i < hands; i++) give();
+  for (; from < parts.length; from++) {
+    if (!there.has(from)) { there.add(from); for (const l of parts[from]) out[l] = drawn(lines[l], field); }
+    if (hands) await turn();
+  }
+  return out;
+}
+
 /** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
  *  `malls`: streets for people on foot; one that runs down the middle between two carriageways is one pavement with those beside it.
  *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside.
  *  Hands back at which point and with which run each line's begin: no line asks after another. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): [points: number, runs: number][] {
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = [], ready?: readonly (Drawn | null)[]): [points: number, runs: number][] {
   const mall = new Files<Way>(16);
   for (const q of malls) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); mall.put(q, x - 14, z - 14, x + 14, z + 14); }
   const axis = (x: number, z: number, ox: number, oz: number): number => {
@@ -85,43 +153,11 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     return false;
   };
   const from: [number, number][] = [];
-  for (const line of lines) {
+  for (const [l, line] of lines.entries()) {
     from.push([out.p.length / POINT, out.runs.length]);
-    const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
-    if (L < 14) continue;
-    const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
-    for (let i = 0; i < n; i++) { const q = path.at(i * step); x.push(q[0]); z.push(q[1]); }
-    const w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
-    // the grid's own small steps are taken out
-    for (let k = 0; k < 2; k++) { const a = [...x], b = [...z]; for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; } }
-    const ox: number[] = [], oz: number[] = [];
-    for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox.push(dz / l); oz.push(-dx / l); }
-    let turned = 0;
-    for (let i = 0; i < n; i += 7) turned += field.read(x[i] + ox[i] * 0.4, z[i] + oz[i] * 0.4) > field.read(x[i] - ox[i] * 0.4, z[i] - oz[i] * 0.4) ? 1 : -1;
-    if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
-    // (and smoothing has cut the corners: back to where the tar ends)
-    for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
-    const over = bitten(x, z, ox, oz, closed, step, (a, b) => field.read(a, b));
-    // where a street is a hand broader from one piece of the map to the next, or a crossing leaves a nick in its edge, its kerb would jump: drawn out like
-    // a string that may leave the edge towards the tar, never more than a step, and never towards the pavement
-    if (n > 12) {
-      const out = (): void => { for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; } };
-      // (the row with two more at each end, so that nobody asks who comes after the last)
-      const a = new Float64Array(n + 4), b = new Float64Array(n + 4), first = closed ? 0 : 2, last = closed ? n : n - 2, copy = (): void => { for (let i = 0; i < n; i++) { a[i + 2] = x[i]; b[i + 2] = z[i]; } for (const e of [-2, -1, n, n + 1]) { a[e + 2] = x[w(e)]; b[e + 2] = z[w(e)]; } };
-      for (let k = 0; k < 24; k++) {
-        copy();
-        for (let i = first; i < last; i++) {
-          x[i] = (a[i] + 2 * a[i + 1] + 2 * a[i + 2] + 2 * a[i + 3] + a[i + 4]) / 8;
-          z[i] = (b[i] + 2 * b[i + 1] + 2 * b[i + 2] + 2 * b[i + 3] + b[i + 4]) / 8;
-        }
-        copy();
-        for (let i = 0; i < n; i++) { const dx = a[i + 3] - a[i + 1], dz = b[i + 3] - b[i + 1], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
-        for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -over[i] ? Math.max(e + over[i], -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
-      }
-      copy();
-      for (let i = 0; i < n; i++) { x[i] = (a[i + 1] + 2 * a[i + 2] + a[i + 3]) / 4; z[i] = (b[i + 1] + 2 * b[i + 2] + b[i + 3]) / 4; }
-      out();
-    }
+    const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1], got = L < 14 ? null : ready?.[l] ?? drawn(line, field);
+    if (!got) continue;
+    const [x, z, ox, oz] = got.map((v) => Array.from(v)), n = x.length, step = closed ? L / n : L / (n - 1), w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
     for (const d of [-1, 1]) for (let i = 0; i < n; i++) {

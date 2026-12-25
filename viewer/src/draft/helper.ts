@@ -13,6 +13,7 @@ import { byNow, overland, survey, type Part, type Plot, type Shape } from './plo
 import { yardsOf, type YardsAsk } from './roads';
 import type { Trim } from './roads-rest';
 import { levelOf } from './roads-ground';
+import { edgesOf } from './roads-kerbs';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
@@ -130,6 +131,8 @@ export const JOBS = {
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
   /** the ground under the streets (roads-ground.ts) */
   level: levelOf,
+  /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
+  edges: edgesOf,
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the houses of the paper model a visitor watches meanwhile (paper.ts) */
