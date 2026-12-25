@@ -117,6 +117,10 @@ export class Rig {
   over: (x: number, z: number) => number = () => -Infinity;
   /** What stands in the way here is a hedge or a low wall, which one goes round, and no house. */
   low: (x: number, z: number) => boolean = () => false;
+  /** Whether something stands there that one can't step over: `y` is as high as one lifts one's foot. */
+  hurdle: (x: number, z: number, y: number) => boolean = () => true;
+  /** whether a railing runs there, as high as one's hips */
+  rail: (x: number, z: number, y: number) => boolean = () => false;
   /** Ground that nobody laid for feet: steep, it is climbed down by nobody. */
   wild: (x: number, z: number) => boolean = () => false;
   /** The finished part of the place, a square: feet come down only in it. */
@@ -127,6 +131,8 @@ export class Rig {
   /** the way one looked when that way round began, and for how long it has led nowhere */
   private detour = { yaw: 0, idle: 0 };
   /** how long one has gone on against a wall or a cliff, and the way one is turned to then, where there is something to see */
+  private waded = false;
+  private readonly last = new THREE.Vector3(1e9, 0, 0);
   private faced: { for: number; to: number | null } = { for: 0, to: null };
   /** One only looks about from where a view stands, high up or over water: nothing moves the eye or changes its lens until one sets off. */
   private looking = false;
@@ -609,10 +615,17 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, deep = this.depth(this.pos.x, this.pos.z, this.perch ? -1e5 : here) > PADDLE ? WADE : PADDLE; // (who stands in it already, for a picture, may wade out)
+      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, wet = this.depth(this.pos.x, this.pos.z, this.perch ? -1e5 : here);
+      // (who was set down in it, for a picture, may wade out)
+      if (Math.hypot(this.pos.x - this.last.x, this.pos.z - this.last.z) > 1.5) this.waded = wet > 0.05; else if (wet < 0.02) this.waded = false;
+      this.last.copy(this.pos);
+      const deep = this.waded || wet > PADDLE ? WADE : PADDLE;
       // a survey has the wall of a quay as a slope that one could walk down, also aslant, through the rail and under the paving: steep and close to water it is an edge
       const quay = (u: number, w: number, g: number): boolean => this.depth(u, w, -1e5) > 0 && Math.hypot(...[[0.5, 0], [0, 0.5]].map(([i, j]) => Math.max(0, g - this.foot(u + i, w + j, by), g - this.foot(u - i, w - j, by)) * 2)) > 0.85;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > (d > 0.5 && this.wild(u, w) ? 0.8 : 1.2) || (here - g > d * 0.15 && quay(u, w, g)) || this.depth(u, w, g) > deep; });
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > (d > 0.5 && this.wild(u, w) ? 0.8 : 1.2) || (here - g > d * 0.15 && quay(u, w, g)) || this.depth(u, w, g) > deep; }) || (() => { // (a railing at a drop is there to stop one)
+        const n = Math.hypot(x, z), to = (d: number): [number, number] => [this.pos.x + (x / n) * d, this.pos.z + (z / n) * d];
+        return [0.15, 0.4, 0.65].some((d) => this.rail(...to(d), here)) && [1.5, 2.5, 4].some((d) => here - this.foot(...to(d), by) > 1);
+      })();
       // nobody walks off a cliff, a quay or a bridge, or in over their waist, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
@@ -633,24 +646,20 @@ export class Rig {
         if (wide && [0.87, -0.87].some((a) => { const c = Math.cos(a), s = Math.sin(a); return bad(px + (x * c - z * s) * k, pz + (x * s + z * c) * k); })) return true;
         return (away ? [0, 0.87, -0.87] : [0]).some((a) => { const c = Math.cos(a), s = Math.sin(a); return crag(px + ((x * c - z * s) / n) * 2.5, pz + ((x * s + z * c) / n) * 2.5); });
       };
-      if (wish < 0.3 || !pace_ || this.down.size) this.faced = { for: 0, to: null };
+      let against = false;
       if (pace_ > 0.05 && this.room(this.pos.x, this.pos.z) && shut(v.x, v.z)) {
         if (this.walkTo) return this.hopOver(this.walkTo);
         const along = [20, -20, 40, -40, 60, -60, 80, -80].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !shut(x, z));
         const k = 0.8 / pace_, a = this.pos.x + v.x * k, b = this.pos.z + v.z * k;
-        // (nobody stays with their face to a cliff, nor for long to a wall: the head turns the shorter way to where one can see, and one goes on there)
-        if (wish > 0.3 && !this.walkTo && !this.trail.length && push.dot(F) > wish * 0.8 && !this.down.size) {
-          const f = this.faced, seen = f.to === null ? this.view(px, pz, this.yaw) : 0;
-          f.for = f.to !== null || seen < 4 ? f.for + dt : 0;
-          if (f.to === null && f.for > (crag(px + (v.x / pace_) * 2.5, pz + (v.z / pace_) * 2.5) ? 0.2 : 1.5)) {
-            const d = [30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180].find((d) => Math.min(this.view(px, pz, this.yaw + d), this.view(px, pz, this.yaw + d - 12) * 2, this.view(px, pz, this.yaw + d + 12) * 2) >= 8);
-            if (d === undefined) f.for = -2; else f.to = this.yaw + d;
-          }
-        }
+        against = true;
         // (creeping along a hedge that lies right across the way is no better than standing before it)
         if (wish > 0.3 && !(along && Math.hypot(...along) > pace_ * 0.6) && (this.stuck += dt) > 0.2) {
           this.stuck = -1.5;
-          if (this.outside(a, b)) this.onEdge(); else if (this.low(a, b)) { this.trail = this.past(push.clone().normalize()); this.detour = { yaw: this.yaw, idle: 0 }; }
+          const f = push.clone().normalize(), over = this.outside(a, b) ? null : this.stride(f, 0.25);
+          if (over) return this.vault(over);
+          if (this.outside(a, b)) this.onEdge(); else if (this.low(a, b)) { this.trail = this.past(f); this.detour = { yaw: this.yaw, idle: 0 }; }
+          const wall = this.trail.length || this.outside(a, b) ? null : this.stride(f, 0.4);
+          if (wall) return this.vault(wall);
         }
         // (who goes on along a wall soon looks along it too, down the street, and not at the wall; who goes straight at it wants to see it)
         if (along && this.faced.to === null && !this.down.size && !this.trail.length && wish > 0.3 && push.dot(F) > wish * 0.8) {
@@ -669,10 +678,32 @@ export class Rig {
       // (the plan knows a house to a quarter of a metre: closer than that to its wall and one may be behind it, in an empty house)
       const at = (u: number, w: number): boolean => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.house(u + Math.sin(i * 0.785) * 0.36, w + Math.cos(i * 0.785) * 0.36));
       if ((v.x || v.z) && !at(px, pz) && at(px + v.x * dt, pz + v.z * dt)) { if (!at(px + v.x * dt, pz)) v.z = 0; else if (!at(px, pz + v.z * dt)) v.x = 0; else v.set(0, 0, 0); }
-      if (this.faced.to !== null) {
-        const d = this.faced.to - this.yaw;
-        this.yaw += clamp(d * 3, -70, 70) * dt;
+      // (nobody stays with their face to a cliff, nor for long to a wall: the head turns the shorter way to where one can see, and one goes on there)
+      const f = this.faced;
+      if (this.down.size || this.walkTo || this.trail.length || (wish > 0.3 && push.dot(F) < wish * 0.8)) this.faced = { for: 0, to: null };
+      else if (wish < 0.3) { if (f.to === null) f.for = Math.max(0, f.for - dt * 0.5); } // (between two swipes)
+      else if (f.to !== null) {
+        const d = f.to - this.yaw;
+        this.yaw += clamp(d * 3, -90, 90) * dt;
         if (Math.abs(d) < 3) this.faced = { for: 0, to: null };
+      } else {
+        // (with something to see one stands a little longer: at a railing, at the water)
+        const slow = Math.hypot(v.x, v.z) < 0.8;
+        f.for = (against || slow) && this.view(px, pz, this.yaw) < 4 ? f.for + dt : slow ? f.for + dt * 0.24 : Math.min(f.for, 0);
+        if (f.for > (crag(px + F.x * 2.5, pz + F.z * 2.5) ? 0.2 : 0.6)) {
+          const goes = (d: number, far: number): boolean => {
+            const p = Math.sin((this.yaw + d) * D), q = -Math.cos((this.yaw + d) * D);
+            for (let k = 0.5, y = here; k <= far; k += 0.5) {
+              const x = px + p * k, z = pz + q * k, g = this.foot(x, z, y);
+              if (Math.abs(g - y) > 0.5 || bad(x, z) || crag(x, z) || this.rail(x, z, y) || this.depth(x, z, g) > deep) return false;
+              y = g;
+            }
+            return true;
+          };
+          const free = (d: number, far: number): boolean => Math.min(this.view(px, pz, this.yaw + d), this.view(px, pz, this.yaw + d - 12) * 2, this.view(px, pz, this.yaw + d + 12) * 2) >= far, ways = [30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180].filter((d) => goes(d, 4));
+          const d = ways.find((d) => free(d, 10)) ?? ways.find((d) => free(d, 5)) ?? ways[0];
+          if (d === undefined) f.for = -2; else f.to = this.yaw + d;
+        }
       }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
       if (here - next > 1.2 || this.depth(u, w, next) > deep) v.set(0, 0, 0);
@@ -717,6 +748,24 @@ export class Rig {
     let here = new THREE.Vector3(o.x, 0, o.z);
     for (let i = 0; i < way.length; i++) if (i === way.length - 1 || !clear(here, way[i + 1])) { out.push(way[i]); here = way[i]; }
     return out;
+  }
+
+  /** Where one stands again after a step over the kerb or the low wall ahead, if nothing of it is higher than `lift` over one's knees and there is ground behind it. */
+  private stride(f: THREE.Vector3, lift: number): THREE.Vector3 | null {
+    const { x, z, y } = this.pos, here = this.foot(x, z, y - EYE), wade = this.waded ? WADE : PADDLE;
+    for (let d = 0.2, free = 0; d < 2.4; d += 0.2) {
+      const u = x + f.x * d, w = z + f.z * d, g = this.floor(u, w, here + lift);
+      if (this.hurdle(u, w, here + lift) || this.rail(u, w, here)) return null;
+      free = this.room(u, w) && Math.abs(g - here) < 0.7 && this.depth(u, w, g) <= wade && !this.taken(u, w, g) ? free + 1 : 0;
+      if (free === 3 && d > 0.7) return new THREE.Vector3(u, g + EYE, w);
+    }
+    return null;
+  }
+
+  private vault(to: THREE.Vector3): void {
+    const { glide } = this;
+    void this.fly({ position: [to.x, to.y, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk', 0.8, 0.25);
+    this.glide = glide; // (the swipe goes on)
   }
 
   /** On foot to what a house stands before. */

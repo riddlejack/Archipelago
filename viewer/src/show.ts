@@ -57,7 +57,7 @@ export class Show {
     this.taken = Date.parse(doc.time.utc);
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
-    app.street.slabs = new Slabs(app.bridges.parts);
+    app.street.slabs = new Slabs(app.bridges.parts, app.bridges.bars);
     app.street.deep = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = app.street.deep;
@@ -67,6 +67,8 @@ export class Show {
     this.rig.leafy = (x, z, y) => { const l = app.street.laid(x, z) ? app.trees?.foliage(x, z, 0.8) : null; return !!l && l[0] < y + 2 && l[1] > y + 1; };
     this.rig.rock = (x, z, y) => app.cliffs?.rock(x, z, y) ?? false;
     this.rig.house = (x, z) => (app.street.plan?.top(x, z) ?? -Infinity) > this.rig.pos.y;
+    this.rig.rail = (x, z, y) => app.street.slabs?.rail(x, z, y) ?? false;
+    this.rig.hurdle = (x, z, y) => this.ride.wood(x, z) || (app.street.plan?.solid(x, z) && app.street.plan.top(x, z) > y + 0.6) || (app.street.slabs?.low(x, z, y) ?? false);
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
     // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
     let young: Map<number, number[]> | null = null;

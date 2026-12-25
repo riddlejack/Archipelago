@@ -130,12 +130,22 @@ export class Ride {
    *  canal of the Taj Mahal or in the stream under a waterfall has neither). Who is to be taken along must get somewhere from there. */
   private spot(x: number, z: number, led: boolean): { x: number; z: number; yaw: number } | null {
     const near = this.kerb(x, z, 120);
-    if (near) return near;
-    const { street, terrain } = this.app, to = this.sight!;
+    const { street, terrain } = this.app, first = this.app.doc.views?.[0];
+    if (near && !(led && first && Math.hypot(near.x - x, near.z - z) > 40 && Math.hypot(first.x - x, first.z - z) < 250 && !this.kerb(first.x, first.z, 120))) return near;
+    let to = this.sight!;
     // (with a wall right in front there is nowhere to go to over open ground)
     // (nor down a mountainside, where no road is)
     const h = (i: number, j: number): number => terrain.height(x + i, z + j), hill = Math.hypot(h(6, 0) - h(-6, 0), h(0, 6) - h(0, -6)) / 12;
-    const far = led && (to.d < 45 || hill > 0.15) ? this.kerb(x, z, 1500) : null;
+    // (nor out of a walled garden to the road behind it: there it stays on the garden's paths)
+    const paths = (x: number, z: number): boolean => Array.from({ length: 32 }, (_, i) => i * 2).some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.laid(x + Math.sin(i * 0.785) * r, z + Math.cos(i * 0.785) * r)));
+    const garden = hill < 0.15 && paths(x, z);
+    // (and there it sets out from the place's first view, toward what one has come for)
+    if (garden && led && first && Math.hypot(first.x - x, first.z - z) < 250 && paths(first.x, first.z)) {
+      ({ x, z } = first);
+      to = this.sight = this.facing(x, z, street.upper(x, z) + 1.65, Math.PI - first.yaw * D);
+    }
+    if (near && !garden) return near;
+    const far = led && !garden && (to.d < 45 || hill > 0.15) ? this.kerb(x, z, 1500) : null;
     if (far) return far;
     let on: { x: number; z: number; yaw: number } | null = null;
     // (on a path rather than on the grass beside it)
@@ -146,7 +156,7 @@ export class Ride {
       on ??= { x: u, z: v, yaw };
       // (with a wheel down a bank it would not go)
       const y = street.footing(u, v, terrain.height(u, v)), level = (w: number): boolean => Math.abs(street.footing(u + Math.sin(w), v + Math.cos(w), y) - street.footing(u - Math.sin(w), v - Math.cos(w), y)) < 0.3;
-      const o = (led ? [0, 0.2, -0.2, 0.4, -0.4] : [0]).find((o) => level(yaw + o) && (!led || this.clear(u, v, y, yaw + o, false) > 25));
+      const o = (led ? [0, 0.2, -0.2, 0.4, -0.4, ...(to.d < 45 ? [0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, 3.1] : [])] : [0]).find((o) => level(yaw + o) && (!led || this.clear(u, v, y, yaw + o, false) > 25));
       if (o !== undefined) return { x: u, z: v, yaw: yaw + o };
     }
     return this.kerb(x, z, 1500) ?? on;
@@ -604,7 +614,7 @@ export class Ride {
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // there: on from the nearest street if there is one, else it is for the visitor to say
     w.idle = this.v < 0.15 && !spin && !this.rest ? w.idle + dt : 0;
-    if (w.idle > 15 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
+    if (w.idle > 7 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
       const l = this.track, on = !l && left > 6 ? this.elsewhere() : null;
       this.roaming = this.sight = null;
       if (l) this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) }; else if (on) this.sight = on; else { this.led = false; this.onEnd(); }
