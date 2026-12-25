@@ -82,17 +82,20 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     // a string that may leave the edge towards the tar, never more than a step, and never towards the pavement
     if (n > 12) {
       const out = (): void => { for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; } };
+      // (the row with two more at each end, so that nobody asks who comes after the last)
+      const a = new Float64Array(n + 4), b = new Float64Array(n + 4), first = closed ? 0 : 2, last = closed ? n : n - 2, copy = (): void => { for (let i = 0; i < n; i++) { a[i + 2] = x[i]; b[i + 2] = z[i]; } for (const e of [-2, -1, n, n + 1]) { a[e + 2] = x[w(e)]; b[e + 2] = z[w(e)]; } };
       for (let k = 0; k < 24; k++) {
-        const a = [...x], b = [...z];
-        for (let i = 0; i < n; i++) if (closed || (i > 1 && i < n - 2)) {
-          x[i] = (a[w(i - 2)] + 2 * a[w(i - 1)] + 2 * a[i] + 2 * a[w(i + 1)] + a[w(i + 2)]) / 8;
-          z[i] = (b[w(i - 2)] + 2 * b[w(i - 1)] + 2 * b[i] + 2 * b[w(i + 1)] + b[w(i + 2)]) / 8;
+        copy();
+        for (let i = first; i < last; i++) {
+          x[i] = (a[i] + 2 * a[i + 1] + 2 * a[i + 2] + 2 * a[i + 3] + a[i + 4]) / 8;
+          z[i] = (b[i] + 2 * b[i + 1] + 2 * b[i + 2] + 2 * b[i + 3] + b[i + 4]) / 8;
         }
-        out();
+        copy();
+        for (let i = 0; i < n; i++) { const dx = a[i + 3] - a[i + 1], dz = b[i + 3] - b[i + 1], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
         for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -1.1 ? Math.max(e + 1.1, -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
       }
-      const a = [...x], b = [...z];
-      for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; }
+      copy();
+      for (let i = 0; i < n; i++) { x[i] = (a[i + 1] + 2 * a[i + 2] + a[i + 3]) / 4; z[i] = (b[i + 1] + 2 * b[i + 2] + b[i + 3]) / 4; }
       out();
     }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
