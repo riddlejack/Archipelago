@@ -79,3 +79,48 @@ def test_whoever_stops_it_stops_its_browser(tmp_path: Path):
     assert run.wait(15) == 143
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid.read_text()), 0)
+
+
+STAYS = f'''#!{sys.executable}
+import json, pathlib, sys
+from urllib.parse import parse_qsl, urlsplit
+from urllib.request import Request, urlopen
+u = urlsplit(sys.argv[-1])
+at = f"http://{{u.netloc}}/"
+times = pathlib.Path(__file__).with_name("times")
+q = dict(parse_qsl(u.query, keep_blank_values=True))
+assert q["still"] == "64x40x3" and "more" in q and "view" not in q
+while True:
+    times.write_text(times.read_text() + "." if times.exists() else ".")
+    world = urlopen(at + "world/world.json").read()
+    while True:
+        next = json.loads(urlopen(at + "still/more").read())
+        if next.get("again"):
+            break
+        for i, v in next["views"]:
+            if v == "gone":
+                times.write_text(times.read_text() + "x")
+                sys.exit()
+            urlopen(Request(at + f"still/{{i}}", b"no such view" if v == "view=9" else b"\\xff\\xd8" + world + v.encode(), method="POST"))
+'''
+
+
+def test_a_studio_keeps_its_page_and_opens_another_world_in_it(tmp_path: Path, monkeypatch):
+    for k in "ab":
+        (tmp_path / k).mkdir()
+        (tmp_path / k / "world.json").write_text(k)
+    b = tmp_path / "browser"
+    b.write_text(STAYS)
+    b.chmod(0o755)
+    monkeypatch.setenv("PHOTOCOPY_BROWSER", str(b))
+    s = still.Studio(tmp_path / "a", (64, 40), 3)
+    try:
+        assert list(s.take(["one", "view=9"], 20)) == [b"\xff\xd8aone", "no such view"]
+        assert list(s.take(["two"], 20)) == [b"\xff\xd8atwo"] and (tmp_path / "times").read_text() == "."
+        s.show(tmp_path / "b")
+        assert list(s.take(["three"], 20)) == [b"\xff\xd8bthree"] and (tmp_path / "times").read_text() == ".."
+        got = list(s.take(["four", "gone", "five"], 20))
+        assert got[0] == b"\xff\xd8bfour" and "died" in got[1] and len(got) == 2 and (tmp_path / "times").read_text().count("x") == 3  # opened anew twice
+        assert list(s.take(["six"], 1, going=lambda: False)) in ([b"\xff\xd8bsix"], ["nobody waits for it any more"])
+    finally:
+        s.close()
