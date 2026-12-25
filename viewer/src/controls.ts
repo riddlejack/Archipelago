@@ -691,18 +691,18 @@ export class Rig {
         const slow = Math.hypot(v.x, v.z) < 0.8;
         f.for = (against || slow) && this.view(px, pz, this.yaw) < 4 ? f.for + dt : slow ? f.for + dt * 0.24 : Math.min(f.for, 0);
         if (f.for > (crag(px + F.x * 2.5, pz + F.z * 2.5) ? 0.2 : 0.6)) {
-          const goes = (d: number, far: number): boolean => {
+          const goes = (d: number, far: number, leaves = false): boolean => {
             const p = Math.sin((this.yaw + d) * D), q = -Math.cos((this.yaw + d) * D);
             for (let k = 0.5, y = here; k <= far; k += 0.5) {
               const x = px + p * k, z = pz + q * k, g = this.foot(x, z, y);
-              if (Math.abs(g - y) > 0.5 || bad(x, z) || crag(x, z) || this.rail(x, z, y) || this.depth(x, z, g) > deep) return false;
+              if (Math.abs(g - y) > 0.5 || (leaves ? !this.room(x, z) : bad(x, z)) || this.rock(x, z, y) || this.rail(x, z, y) || this.depth(x, z, g) > deep) return false;
               y = g;
             }
             return true;
           };
-          const free = (d: number, far: number): boolean => Math.min(this.view(px, pz, this.yaw + d), this.view(px, pz, this.yaw + d - 12) * 2, this.view(px, pz, this.yaw + d + 12) * 2) >= far, ways = [30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180].filter((d) => goes(d, 4));
-          const d = ways.find((d) => free(d, 10)) ?? ways.find((d) => free(d, 5)) ?? ways[0];
-          if (d === undefined) f.for = -2; else f.to = this.yaw + d;
+          const free = (d: number, far: number): boolean => Math.min(this.view(px, pz, this.yaw + d), this.view(px, pz, this.yaw + d - 12) * 2, this.view(px, pz, this.yaw + d + 12) * 2) >= far, ways = [30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180], open = ways.filter((d) => goes(d, 4));
+          const d = open.find((d) => free(d, 10)) ?? open.find((d) => free(d, 5)) ?? open[0] ?? ways.find((d) => goes(d, 3, true)) ?? ways.find((d) => goes(d, 1.5, true));
+          if (d === undefined) f.for = -1; else f.to = this.yaw + d;
         }
       }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
