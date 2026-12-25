@@ -95,7 +95,7 @@ def test_what_people_wrote_down_outranks_the_table():
 
 
 def test_every_wild_kind_has_its_latin_name():
-    tame = {"sheep", "cow", "brown cow", "range cattle", "zebu cattle", "water buffalo", "horse", "steppe horse", "yak", "camel"}
+    tame = {"sheep", "cow", "brown cow", "spotted cow", "range cattle", "zebu cattle", "water buffalo", "horse", "steppe horse", "yak", "camel"}
     assert {s["name"] for s in life.SPECIES} == set(life.LATIN) | tame
 
 
