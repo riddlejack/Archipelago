@@ -2,6 +2,7 @@
 import type { WorldDoc } from './load';
 import { strips } from './axis';
 import { BARE, crushAt, sight, type CrushDoc } from './crush';
+import { STEP_ON } from './decks';
 import { ASPHALT, along, beside, hash, lengthOf, nearestOn, pathOf, shores, stony, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
@@ -384,13 +385,20 @@ export class Walks {
       const s = side[0].map((v, i) => Math.min(v, side[1][i])).sort((p, q) => p - q);
       w.half = Math.max(w.half, s[n >> 2]);
       for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
+      // (where the map's line goes on beside the bridge or past its end they would drop to the ground under it)
+      let was = NaN;
+      for (let i = 0; i < n; i++) { along(w, Math.min(w.len, i), at); const y = roads.decks.height(at.x, at.z) ?? ground.height(at.x, at.z); if (Math.abs(y - was) > 0.7) w.walled.add(i).add(i - 1); was = y; }
       return;
     }
     // behind the top of a quay wall the ground under the flagstones goes down in a ramp: whoever took its height would sink to the waist
     const falls = (x: number, z: number): boolean => w.c !== 'steps' && Math.hypot(ground.height(x + 0.3, z) - ground.height(x - 0.3, z), ground.height(x, z + 0.3) - ground.height(x, z - 0.3)) > 0.5;
+    // no head goes through a bridge that comes down to the street, and nobody climbs out of the side of it: there the way is shut
+    const { decks } = roads, low = (u: number, v: number): boolean => decks.any && decks.low(u, v, ground.height(u, v)), stood = (x: number, z: number): number => { const g = ground.height(x, z), d = decks.height(x, z); return d !== null && d - g < STEP_ON ? d : g; };
+    const climbs = (): boolean => { if (!decks.any || w.c === 'steps') return false; const e = 0.4, y = stood(at.x - at.dx * e, at.z - at.dz * e); return Math.abs(stood(at.x + at.dx * e, at.z + at.dz * e) - y) > 0.45 && decks.height(at.x, at.z) !== null; };
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };
+      if (low(at.x, at.z) || climbs()) { w.walled.add(i); continue; }
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || low(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };
       // where a line on the map clips a house, or the edge of a quay, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }

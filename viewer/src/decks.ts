@@ -18,6 +18,9 @@ function way(p: number[], at: number): [number, number] {
   return [0, 0];
 }
 
+/** metres over the ground: as low as this a deck is what one walks on there, and from HEAD on one walks under it, beams and all */
+export const STEP_ON = 1.1;
+const HEAD = 2.5;
 export class Decks {
   private readonly pieces = new Cells<Piece>(16);
   readonly any: boolean;
@@ -70,6 +73,14 @@ export class Decks {
       if (best === null || (by === undefined ? y > best : Math.abs(y - by) < Math.abs(best - by))) best = y;
     });
     return best;
+  }
+
+  /** Is there too little room between the ground at `g` and a deck for somebody to stand up in, and too much for them to be on it? A way under the low
+   *  end of a bridge had heads and shoulders come out of the road. */
+  low(x: number, z: number, g: number): boolean {
+    let on = false;
+    this.at(x, z, (q, _v, _t, y) => { if (y - g >= STEP_ON && y - g < HEAD) on = true; });
+    return on;
   }
 
   /** How far off the nearest deck is that p stands on, beside or over, if within `most` metres. (A walk round a tower lies outside the deck's own edges.) */

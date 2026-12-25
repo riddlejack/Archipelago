@@ -9,7 +9,7 @@ import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { ASPHALT, Cells, PAVING, Roads, along, hash, stony, type At } from './roads';
-import { Decks } from './decks';
+import { STEP_ON, type Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
@@ -328,7 +328,7 @@ export class Street {
   /** How high one stands here: on the bridge for those who are `up` on it, and for all where it has come down to the street; else on the ground, or its pavement. */
   private ground(x: number, z: number, up: boolean, foot = true, by?: number): number {
     const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot, by) : null;
-    return d !== null && (up || d - g < 1.1) ? d : g + this.stand(x, z, foot);
+    return d !== null && (up || d - g < STEP_ON) ? d : g + this.stand(x, z, foot);
   }
 
   /** How high wheels stand here that were at `by` a moment ago: on the deck they are on, not on one over them. */
@@ -372,6 +372,7 @@ export class Street {
   /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */
   private astray(x: number, z: number): boolean {
     const T = this.terrain, c = T.classAt(x, z);
+    if (this.decks?.any && this.decks.low(x, z, T.height(x, z))) return true; // (with their heads in a bridge)
     return c === BED || (c === PAVING && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => T.classAt(x + i, z + j) === BED && T.height(x, z) < T.height(x + i, z + j) + 0.5));
   }
 
