@@ -20,6 +20,7 @@ from .buildings import BLANK, TRIM
 
 NAME = re.compile(r"\bghats?\b|घाट", re.I)
 NOT = re.compile(r"hotel|hostel|guest|lodge|resort|rooms?\b|homestay|restaurant|cafe|police|road\b|marg\b|station|bank\b|school|parking|\bpass\b|western ghats|eastern ghats|railway|tours?\b|travel|stay\b|shop|store|\boyo\b", re.I)
+GREAT = re.compile(r"dashas\w+|har ki pauri|\bassi\b|manikarnika|triveni|\bram\b|vishram", re.I)  # those that everybody has heard of
 RISE, TREAD, UNDER = .19, .37, 7  # metres of a step, and how many of them go on under the water
 STONE = ("#b8a184", "#a8957c", "#c0a98c", "#ab9a84", "#b59c80", "#9f8f7a")
 PAINT = (("#9d4a38", "#d3c8b4"), ("#b0743a", "#d8cdb8"), ("#a65a45", "#cdb07a"), ("#c79684", "#d9d0c0"))
@@ -366,6 +367,6 @@ def views(w, reach: float = 260.0) -> list[dict]:
         last = run[-1] if far[-1] < 130 else min(run, key=lambda b: float(np.hypot(*(b["p"] - P[min(j, len(P) - 1)]).T).min()))
         a, b = P[min(j, len(P) - 1)] + last["n"][len(last["n"]) // 2] * .45 * last["deep"]
         spots = [tuple(map(float, q["p"][m] + q["n"][m] * q["deep"] * f)) for f in (.42, .3, .55) for m in (k, max(k - 3, 1), min(k + 3, len(q["p"]) - 2))]
-        named = min(_names(w), key=lambda t: math.hypot(t[0] - spots[0][0], t[1] - spots[0][1]))[2]
+        named = min(_names(w), key=lambda t: math.hypot(t[0] - spots[0][0], t[1] - spots[0][1]) - 70 * bool(GREAT.search(t[2])))[2]
         out.append((min(far[-1], 400), dict(name=named.split(",")[0].split(" (")[0], spots=spots, to=(float(a), float(b)), up=3.0, lens=52.0, at=float(q["water"]), away=float(np.hypot(*line.T).min()))))
     return [max(out, key=lambda t: t[0])[1]]
