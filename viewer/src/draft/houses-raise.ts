@@ -245,7 +245,7 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- the roof
   let peak = top;
-  if (roof) peak = roof.lay(M);
+  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); }
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
   else {
@@ -262,7 +262,6 @@ export function raise(M: Mesh, h: House): boolean {
   }
   if (near) {
     above(M, h, shape, top, upstand, sk, roof);
-    if (roof && shape !== 'mansard') crossed(M, h, roof);
     if (h.use === 'church' || h.use === 'mosque') towers(M, h, shape, top, peak);
   }
   // the table says where the wall ends: at a gable, at its peak
@@ -273,7 +272,7 @@ export function raise(M: Mesh, h: House): boolean {
 
 // ------------------------------------------------------------------------------------------------------------ slopes
 
-interface Slopes extends Roofed { /** what the gables on its fronts end in */ ends: Map<number, NonNullable<ReturnType<typeof gable>>>; lift(i: number): number; lay(M: Mesh): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
+interface Slopes extends Roofed { /** what the gables on its fronts end in */ ends: Map<number, NonNullable<ReturnType<typeof gable>>>; lift(i: number): number; lay(M: Mesh): number; /** how steep it is, and how deep the slope over an edge runs back at a spot along it before it meets another */ steep: number; back(i: number, u: number): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
 
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
@@ -384,7 +383,12 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     }
     return high;
   };
-  return { peak, over, ends, lift, lay, at };
+  const back = (i: number, u: number): number => {
+    let d = 0;
+    for (const j of sk.faces[i]) d = Math.max(d, N[j * 3 + 2]);
+    return Math.min(d, peak.has(prev[i]) ? Infinity : u, peak.has(next[i]) ? Infinity : edges[i].L - u);
+  };
+  return { peak, over, ends, lift, lay, at, steep, back };
 }
 
 export function inside(p: ArrayLike<number>, x: number, z: number): boolean {
@@ -545,37 +549,6 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
   }
 }
 
-/** An American house of the last hundred years has more than one roof: over a part of its front a gable looks at the street. (Whole streets lay under plain hips, like boxes with lids.) */
-const GABLED = /^(suburb house|suburb brick|texas brick|ranch stucco|us house|prairie brick|shingle cottage|new england house)$/;
-function crossed(M: Mesh, h: House, roof: Slopes): void {
-  if (!GABLED.test(h.kit.family) || h.use === 'shed' || h.area < 75 || roll(h.seed, 121) > 0.72) return;
-  let e: Edge | null = null;
-  for (const q of h.edges) if (q.face === FRONT && q.L > 7 && (!e || q.L > e.L)) e = q;
-  if (!e) return;
-  const f = e, nx = -f.dz, nz = f.dx, at = (u: number, o: number): Pt => [f.x + f.dx * u + nx * o, f.z + f.dz * u + nz * o], y = (u: number, o: number): number => { const p = at(u, o); return roof.at(p[0], p[1]); };
-  const pair = f.L > 15 && roll(h.seed, 122) < 0.55, left = roll(h.seed, 123) < 0.5;
-  for (const k of pair ? [0, 1] : [0]) {
-    const w = Math.min(6.4, Math.max(3.2, f.L * (0.3 + 0.12 * roll(h.seed, 124 + k)))) * (k ? 0.72 : 1), m = (k === 0) === left ? w / 2 + 0.75 : f.L - w / 2 - 0.75, eave = y(m, -0.05), climb = (y(m, -1.3) - y(m, -0.3)) / 1;
-    if (climb < 0.22 || climb > 1.3) continue; // (the roof does not rise from there: it is a gable's own end)
-    const steep = Math.min(1, Math.max(0.55, climb * 1.12)), high = (steep * w) / 2, back = high / climb, over = 0.28, out = 0.42;
-    // (its ridge runs into the big roof: where that is not as high there, or turns a corner first, there is none)
-    if (Math.abs(y(m, -back) - eave - high) > 0.22 || Math.abs(y(m - w / 2, -0.4) - y(m, -0.4)) > 0.1 || Math.abs(y(m + w / 2, -0.4) - y(m, -0.4)) > 0.1) continue;
-    const [a, c, b] = [at(m - w / 2, 0.03), at(m, 0.03), at(m + w / 2, 0.03)], tip = eave + high, foot = eave - 0.12;
-    M.upright(a[0], a[1], c[0], c[1], foot, eave, tip, BLANK);
-    M.upright(c[0], c[1], b[0], b[1], foot, tip, eave, BLANK);
-    const reach = Math.min(out, (over * steep) / climb);
-    for (const s of [-1, 1]) {
-      const A = -steep * s * f.dx, B = -steep * s * f.dz, C = tip - A * c[0] - B * c[1], side = m + s * (w / 2 + over), r = [at(m, out), at(m, -back), at(side, reach), at(side, out)], q = (p: Pt): number => A * p[0] + B * p[1] + C, P = s < 0 ? r[3] : r[0], Q = s < 0 ? r[0] : r[3];
-      M.slope((s < 0 ? r : [...r].reverse()).flat() as number[], A, B, C);
-      M.upright(P[0], P[1], Q[0], Q[1], q(P) - 0.2, q(P) + 0.01, q(Q) + 0.01, TRIM, 0, 0, q(Q) - 0.2);
-      const [i, j] = s < 0 ? [at(side, 0), at(m, 0)] : [at(m, 0), at(side, 0)];
-      M.flat4([[P[0], q(P) - 0.18, P[1]], [Q[0], q(Q) - 0.18, Q[1]], [j[0], q(j) - 0.18, j[1]], [i[0], q(i) - 0.18, i[1]]], 0, -1, 0, TRIM);
-    }
-    // (a louver under the peak lets the heat out)
-    if (high > 1.1 && roll(h.seed, 126 + k) < 0.6) { const l = at(m - 0.24, 0.07), t = at(m + 0.24, 0.07); M.upright(l[0], l[1], t[0], t[1], tip - 1.05, tip - 0.5, tip - 0.5, LOUVRE); }
-  }
-}
-
 /** A church's tower, a mosque's dome and minaret, where the map draws none. */
 function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
   // (a tower the map does know, or a storey of one: where its bells hang there are openings on every side, and narrow lights up the stair)
@@ -623,7 +596,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
-  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4 + 2.2 * roll(h.seed, 131) : 1.2)]], 4, PITCHED, t);
+  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4.6 + 1.4 * roll(h.seed, 53) : 1.1)]], 4, PITCHED, t);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
 function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {
@@ -645,6 +618,39 @@ function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number,
   const c = Math.max(0.5, r * 0.14), [dx, dz] = h.way;
   M.box(h.x, h.z, dx, dz, 0.07, 0.07, tip - 0.1, tip + c * 2.2, GILT);
   M.box(h.x, h.z, dx, dz, c * 0.7, 0.07, tip + c * 1.35, tip + c * 1.35 + 0.14, GILT);
+}
+/** Kinds of house with a small gable or two on the slope over the front, of a hundred: over the garage, over the room that stands out, over the door. American suburbs since
+ *  the fifties are full of them, and a roof without one is a tent over a box. */
+const GABLETS: Record<string, number> = { 'suburb house': 0.85, 'suburb brick': 0.8, 'texas brick': 0.85, 'prairie brick': 0.6, 'us house': 0.55, 'new england house': 0.3, 'shingle cottage': 0.4, 'ranch stucco': 0.6, 'florida block': 0.6 };
+function gablets(M: Mesh, h: House, roof: Slopes, top: number): void {
+  if (roll(h.seed, 81) > GABLETS[h.kit.family] || h.eave > 9 || h.hung) return;
+  const G = h.garage;
+  h.edges.forEach((e, i) => {
+    if (e.face !== FRONT || roof.peak.has(i) || e.L < 5.4 || e.beside > top - 2.2) return;
+    const inX = e.dz, inZ = -e.dx, oi = roof.over(i), spans: [number, number][] = [];
+    const gu = G && Math.abs((G.x - e.x) * -e.dz + (G.z - e.z) * e.dx) < 0.7 ? (G.x - e.x) * e.dx + (G.z - e.z) * e.dz : -1, garaged = !!G && gu > G.half && gu < e.L - G.half;
+    if (garaged && roll(h.seed, 82) < 0.7) spans.push([Math.max(0, gu + G!.a), Math.min(e.L, gu + G!.b)]);
+    const w = Math.min(e.L * 0.42, 3.4 + 2.6 * roll(h.seed, 83)), left = garaged ? gu > e.L / 2 : roll(h.seed, 84) < 0.5, u0 = left ? 0.25 + 0.12 * e.L * roll(h.seed, 85) : e.L - w - 0.25 - 0.12 * e.L * roll(h.seed, 85);
+    if (!spans.length || (e.L > 13 && roll(h.seed, 86) < 0.6)) if (!spans.some(([a, b]) => u0 < b + 0.6 && u0 + w > a - 0.6)) spans.push([u0, u0 + w]);
+    for (const [a, b] of spans) {
+      const half = (b - a) / 2, mid = (a + b) / 2, s = Math.min(1.1, Math.max(roof.steep, 0.55), (roof.steep * roof.back(i, mid) * 0.96) / half), up = s * half, far = up / roof.steep;
+      if (half < 1.2 || up < 0.75 || s < 0.38) continue;
+      const at = (u: number, o: number): Pt => [e.x + e.dx * u - inX * o, e.z + e.dz * u - inZ * o], out = Math.max(oi, 0.12), low = roof.steep * oi, reach = low / s, thick = 0.14;
+      const F = [at(a, 0.02), at(mid, 0.02), at(b, 0.02)];
+      M.upright(F[0][0], F[0][1], F[1][0], F[1][1], top - 0.05, top - 0.05, top + up, BLANK); M.upright(F[1][0], F[1][1], F[2][0], F[2][1], top - 0.05, top + up, top - 0.05, BLANK);
+      // its two slopes, from the edge of the big roof's eaves up to its ridge, and back to where that runs into the big roof
+      const R = at(mid, -far), P = at(mid, out);
+      for (const t of [-1, 1]) {
+        const E = at(t < 0 ? a - reach : b + reach, oi), A = -t * s * e.dx, B = -t * s * e.dz, C = top + up - A * P[0] - B * P[1], E1 = at(t < 0 ? a - reach : b + reach, out), y0 = top - low;
+        M.slope([...E, ...E1, ...P, ...R], A, B, C);
+        const [p, q, yp, yq] = t < 0 ? [E1, P, y0, top + up] : [P, E1, top + up, y0];
+        M.upright(p[0], p[1], q[0], q[1], yp - thick, yp + 0.01, yq + 0.01, TRIM, 0, 80, yq - thick);
+        const K = at(t < 0 ? a : b, 0), Q = at(mid, 0);
+        M.flat4([[E1[0], y0 - thick, E1[1]], [P[0], top + up - thick, P[1]], [Q[0], top + up - thick, Q[1]], [K[0], top - thick, K[1]]], 0, -1, 0, TRIM);
+      }
+      if (up > 1.3) { const c = at(mid, 0.04); M.box(c[0], c[1], e.dx, e.dz, 0.26, 0.03, top + up * 0.34, top + up * 0.34 + 0.55, TRIM); const l = at(mid - 0.2, 0.08), r = at(mid + 0.2, 0.08); M.upright(l[0], l[1], r[0], r[1], top + up * 0.34 + 0.06, top + up * 0.34 + 0.49, top + up * 0.34 + 0.49, LOUVRE); }
+    }
+  });
 }
 /** Steep where the snow is and roofs are; low where they are laid with round tiles. */
 const k0 = (h: House): boolean => h.kit.pitch > 0.62 || h.facts[7] !== 20;

@@ -34,6 +34,7 @@ const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
 /** and where a few people do; in Kanazawa or Nashik nobody hangs geraniums out of a window */
 const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA RO BG AL MK ME LT LV EE UA RU GE');
 /** where windows have a slab of concrete over them */
+const NO_TUBS = set('US CA AU NZ GB IE');
 const SLABBED = set('IN PK BD NP LK MV');
 /** where a lantern by the front door is usual */
 const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES PT MT CZ SK HU PL SI HR AU NZ ZA');
@@ -776,8 +777,10 @@ export class Layout {
       this.put('box', w.L / 2, y - 0.14, D - 0.04, b - a, 0.40, 0.05, c, SKIN.plain, 160); // the board along its edge
       return;
     }
-    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, chosen = lace ? CUT.filigree : w.balcony === 6 ? CUT.bars : pick(this.rails, s), kind = chosen === CUT.glass && f.skin === 16 ? CUT.bars : chosen; // (panes of glass before old brick are seen nowhere)
+    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, chosen = lace ? CUT.filigree : w.balcony === 6 || (w.balcony === 2 && this.house(74) < (this.cc === 'VN' ? 0.9 : 0.55)) ? CUT.bars : pick(this.rails, s), kind = chosen === CUT.glass && f.skin === 16 ? CUT.bars : chosen; // (panes of glass before old brick are seen nowhere)
     const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
+    // (nobody hangs a tub of concrete on an old brick front over a shop; and where it stands out alone from one window, there are bars round it, and the door is seen)
+    if (w.low === SHOPS && f.skin === 16 && !lace && NO_TUBS.has(this.cc)) return;
     // whole floors, or a stack of them up the front
     const runs: [number, number][] = [];
     if (w.balcony === 6) { // slabs along most of the front, or at one or two windows beside each other: the same on every floor, or nearly

@@ -304,7 +304,13 @@ function plots(all: Lot[], plot: Plot): Lot[] {
       doorsBy.near(((a0 + a1) / 2) * ux - ((b0 + b1) / 2) * uz, ((a0 + a1) / 2) * uz + ((b0 + b1) / 2) * ux, (long + deep) / 2 + 8, ({ 0: x, 1: z }) => { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; });
       if (n < (long > 40 && l.use !== 'flats' ? 1 : 2)) { out.push(l); continue; }
     }
-    const m = Math.max(2, Math.round(long / (Math.max(l.told, 3.2 * l.floors) > 14 && lively ? 13 + 8 * dice(l.group, 'plot') : 8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
+    const m = Math.max(2, Math.round(long / (Math.max(l.told, 3.2 * l.floors) > 14 && lively ? 9 + 6 * dice(l.group, 'plot') : 8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
+    // (what was seen from space of a row drawn as one is the height of its highest. Among them stand houses of two and three floors that nobody has built up yet)
+    const uneven = (l: Lot, q: number, long: number): number => {
+      const v = dice(l.group, 'high', q);
+      if (!lively || long < 26 || l.told < 9) return l.told * (0.92 + 0.2 * v);
+      return dice(l.group, 'small', q) < 0.4 ? Math.max(6.8, l.told * (0.36 + 0.3 * v)) : l.told * (0.78 + 0.32 * v);
+    };
     // (a whole block drawn as one: houses back to back, as deep as each has light for)
     const low = (q: number): boolean => dice(l.group, 'low', q) < 0.28;
     const rows = block ? Math.max(2, Math.round(deep / 17)) : 1;
@@ -314,7 +320,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
       if (area < 12) continue;
       let x = 0, z = 0, around = 0;
       for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
-      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', q) * 4294967296) | 0, floors: l.floors > 2 && low(q) ? l.floors - 1 : l.floors, told: l.floors ? l.told - (l.floors > 2 && low(q) ? l.told / (l.floors + 0.4) : 0) : l.told * (lively && long > 40 ? 0.78 + 0.36 * dice(l.group, 'high', q) : 0.92 + 0.2 * dice(l.group, 'high', q)), rise: 0, group: `${l.group}/p${q}` });
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', q) * 4294967296) | 0, floors: l.floors > 2 && low(q) ? l.floors - 1 : l.floors, told: l.floors ? l.told - (l.floors > 2 && low(q) ? l.told / (l.floors + 0.4) : 0) : uneven(l, q, long), rise: 0, group: `${l.group}/p${q}` });
     }
     out.push(...(got.length > 1 ? got : [l]));
   }
@@ -478,6 +484,8 @@ function chooser(plot: Plot) {
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
+      // (a kind of house that is built of brick is of brick in nine cases of ten, and rendered over in the tenth)
+      if (k.facts[3] === RENDER && / brick$/.test(k.family) && plot.living === 'suburb') s += 3;
       if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
       if (plaza && /^(office grid|office ribbon|modern infill)$/.test(k.family)) s -= 14;
       // (a plaza, a hotel or a block of offices is somebody's own: four in a row in Kampala wore the same balconies, and read as one house a hundred metres long)
@@ -684,6 +692,9 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
     const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use);
     let k: KitHouse = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0;
+    // (the counts of roof shapes come from houses that somebody drew one by one, which are the odd ones: in the suburbs of the North and the Midwest nearly every roof has gables)
+    const sided = plot.living === 'suburb' && /^(US|CA)$/.test(kit.cc) && k.roof === 'hipped' && l.far < 2 && (/^(us house|new england house|shingle cottage|suburb house)$/.test(k.family) ? roll(l.seed, 64) < 0.88 : /^(prairie|suburb) brick$/.test(k.family) && roll(l.seed, 64) < 0.5);
+    if (sided) k = { ...k, roof: 'gabled' };
     const roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church' && !tiled(l)) || barnish(l, k) ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
     // (where everybody builds for himself, whoever built next door had other windows and another balcony, or none. The carved boxes of Cusco and the bare walls of a medina are nobody's whim)

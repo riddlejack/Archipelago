@@ -519,8 +519,8 @@ SPECIES = [
     bird("porpoise", "porpoise", 1.5, "swim", "", needs="sea", group=(1, 3), rank=1.0, on="sea", back="#33363a", belly="#c4c5c2", head="#36393d", breast="#85898b", wing="#2a2d30", tail="#2a2d30"),
     bird("orca", "orca", 6.0, "swim", "", needs="sea", group=(3, 6), rank=2.0, on="sea", back="#17181b", belly="#e4e4e0", head="#17181b", mask="#e4e4e0", breast="#17181b", wing="#16171a", tail="#16171a"),
 
-    beast("grey squirrel", "squirrel", .105, "", needs="wood|open", on="grass", group=(2, 4), rank=1.4, slot="small", coat="#8a8176", belly="#dcd9d1", rump="#8a8074", neck="#8d8171", face="#8f7c64", leg="#94816a", muzzle="#33291f", tail="#a09a90"),
-    beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#734530", belly="#d3cabb", rump="#70452f", neck="#7a4a32", face="#7c4d35", leg="#85492b", muzzle="#33291f", tail="#6b3a26"),
+    beast("grey squirrel", "squirrel", .105, "", needs="wood|open", on="grass", group=(2, 4), rank=1.4, slot="small", coat="#8a8176", belly="#dcd9d1", rump="#8a8074", neck="#8b8073", face="#8d7d68", leg="#8c7f6e", muzzle="#33291f", tail="#a09a90"),
+    beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#734530", belly="#d3cabb", rump="#70452f", neck="#7a4a32", face="#7c4d35", leg="#77462f", muzzle="#33291f", tail="#6b3a26"),
     beast("Pallas's squirrel", "squirrel", .10, "", needs="wood|open", on="grass", group=(1, 3), rank=1.3, slot="small", coat="#75664a", belly="#94502f", rump="#75664a", neck="#77674b", face="#7d6b4e", leg="#6d5e44", muzzle="#33291f", tail="#7a6b50"),
     beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(1, 3), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
     beast("rabbit", "rabbit", .17, "", needs="open|farm", on="grass", group=(4, 8), rank=1.3, slot="small", coat="#6c6151", belly="#bdb5a5", rump="#6c6151", neck="#866a4a", face="#6f6453", leg="#7a6d5a", muzzle="#4a3b30", tail="#6d5c48", tag="#dfddd6"),
