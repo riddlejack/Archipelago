@@ -4,7 +4,7 @@ name: Faults
 run-name: Faults ${{ github.sha }}
 on:
   push:
-    branches: [claude/project-thread-ln7vdy] # (with every branch that took the list in by a merge, each held ten machines for an hour)
+    branches: [claude/project-thread-ln7vdy] # (this one alone: a merge brings the ask to other branches too, and each would start it again)
     paths: [tests/faults-ask.json]
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      max-parallel: 10 # (the others' checks need machines too)
+      max-parallel: 5 # (the others' checks need machines too)
       matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }
     steps:
       - uses: actions/checkout@v5
