@@ -125,7 +125,7 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     big = np.minimum(houses[q, 3] / 80, 3) / np.maximum(d[q] / 250, 1)  # one near counts for more than one far
     big *= 1 + np.clip((houses[q, 1] - f.eye[1]) / d[q] * 6 + .4, 0, 1)  # a village that climbs before one shows its fronts, one below only its roofs
     under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
-    big *= np.clip((under + 32) / 12, 0, 1)  # nor does a level look show what lies at the foot of the cliff one stands on (Geiranger)
+    big *= np.clip((under + 38) / 12, 0, 1)  # nor does a level look show what lies at the foot of the cliff one stands on (Geiranger)
     within = _between(to[None], f.az[:, None]) < WIDE * .42
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
@@ -137,7 +137,7 @@ def _down(f, houses: np.ndarray, yaw: float) -> float:
     q = (d > 70) & (d < 1500) & (_between(to, yaw) < 30)
     q[q] = f.sees(houses[q, :3], 0.25)
     under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
-    under = under[under > -32]
+    under = under[under > -38]
     return float(np.median(under)) if len(under) > 12 else 90.0
 
 
@@ -196,7 +196,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
         inside = g.contains(X.ravel(), Z.ravel(), g.cell).reshape(X.shape) & seen
         lap = np.zeros(X.shape)
         lap[inside] = g.sample(m.astype(np.float32), X[inside], Z[inside]) > .5
-        wet = np.maximum(wet, np.clip((lap * np.maximum(e - f.best, 0) * np.clip((e + 32) / 12, 0, 1)).sum(1) / 5, 0, 1))
+        wet = np.maximum(wet, np.clip((lap * np.maximum(e - f.best, 0) * np.clip((e + 38) / 12, 0, 1)).sum(1) / 5, 0, 1))
         reach = np.maximum(reach, (lap * f.d).max(1))
     n = int(round(WIDE / STEP)) | 1
     k = np.ones(n) / n
