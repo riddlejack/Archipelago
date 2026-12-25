@@ -292,6 +292,25 @@ def test_pinnacles_higher_than_the_top_of_a_tower_are_a_crown_without_a_spire():
     assert hat(pile) and not hat(pile + spikes)
 
 
+def test_orleans_keeps_its_front_from_the_map_to_the_doors():
+    """All the way from the outline the map has: a rule made for Bayeux had smoothed away the piers that tell its bays, and the front was a bare wall without towers."""
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace as N
+    from photocopy import buildings as B
+    d = json.loads((Path(__file__).parent / "orleans.json").read_text())
+    whole = shapely.Polygon(d["outline"])
+    p = {"height": 40.0, "class": "cathedral", "subtype": "religious", "names": {"primary": "Cathédrale Sainte-Croix"}}
+    p["parts"] = [(dict(height=h, roof_shape=r, roof_height=up), shapely.Polygon(g)) for h, r, up, g in d["parts"]]
+    look, family = landmarks.look("church", p, "france", whole.area, 5, "FR", 47.9018, 1.9103)
+    M = B.Mesh()
+    top = landmarks.build(B.Job(poly=whole, base=0.0, ground=0.0, height=40.0, min_height=0.0, floors=None, shape=None, family=family, seed=5, near=True, where="france", tags=p | {"look": look, "cc": "FR"}), M, np.random.default_rng(5))[0]
+    P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
+    z = np.sort(np.unique(P[(K == B.TIMBER) & (P[:, 0] < -40)][:, 2].round(1)))
+    assert 78 < P[:, 1].max() < 86 and 1 + (np.diff(z) > 1.2).sum() >= 5, "two towers, five doors"
+    assert np.ptp(P[P[:, 1] > 60][:, 2]) > 20
+
+
 def test_a_church_is_not_as_high_as_its_towers():
     """Bayeux: the map gives the whole the height of a tower, the towers and the nave theirs, and nothing to what is between. All of that had stood 65 m high."""
     from types import SimpleNamespace as N
