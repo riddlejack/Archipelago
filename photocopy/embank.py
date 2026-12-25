@@ -188,8 +188,7 @@ def _brim(w, g, dug: np.ndarray, town: np.ndarray) -> None:
         return
     level = w.data["water_level"][0][i, j]
     w.data["wet"][0] = wet | more
-    if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
-        w.data["water_wet"][0] = w.data["water_wet"][0] | more
+    _flooded(w, more)
     w.data["water_level"][0] = np.where(more, level, w.data["water_level"][0]).astype(np.float32)
     w.ground[0] = np.where(more, np.minimum(w.ground[0], level - 1.2), w.ground[0]).astype(np.float32)
 
@@ -372,6 +371,18 @@ def _flood(w, g):
     return w.data["water_level"][0][i, j]
 
 
+def _flooded(w, more) -> None:
+    """Take these cells into the water that lies beside them. By the sea, or a river the tide comes up, that is the sea: called a pond's they had no sheet of water over them, and one looked
+    down through a hole in the East River at its bed all along the quay (Dumbo)."""
+    fresh, salt = ((w.data.get(q) or [None])[0] for q in ("water_wet", "water_sea"))
+    if salt is not None and salt.any() and more.any():
+        far = lambda m: ndimage.distance_transform_edt(~m) if m is not None and m.any() else np.inf
+        by = more & (far(salt) <= far(fresh))
+        w.data["water_sea"][0], more = salt | by, more & ~by
+    if fresh is not None:
+        w.data["water_wet"][0] = fresh | more
+
+
 def _dry(w, land) -> None:
     """Take these cells out of the water."""
     w.data["wet"][0] = w.data["wet"][0] & ~land
@@ -486,9 +497,7 @@ def _deepen(w, g, k: dict, deep: np.ndarray, foot: np.ndarray, land: np.ndarray,
     wet = w.data["wet"][0]
     slot = foot & under & ~wet  # between the wall and where the map has the river begin
     w.data["wet"][0] = wet = wet | slot
-    for q in ("water_wet",):
-        if w.data.get(q) and w.data[q][0] is not None:
-            w.data[q][0] = w.data[q][0] | slot
+    _flooded(w, slot)
     if slot.any():
         w.data["water_level"][0] = np.where(slot, level, w.data["water_level"][0]).astype(np.float32)
     bed = under & wet & (far < 14)
@@ -520,8 +529,7 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
             slot |= pool | rim
     if slot.any():
         w.data["wet"][0] = now = now | slot
-        if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
-            w.data["water_wet"][0] = w.data["water_wet"][0] | slot
+        _flooded(w, slot)
         w.data["water_level"][0] = np.where(slot, level, w.data["water_level"][0]).astype(np.float32)
     if not back.any():
         return
