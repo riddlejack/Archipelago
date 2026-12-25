@@ -110,6 +110,21 @@ def test_a_river_miles_off_has_walls_too():
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
 
 
+def test_behind_them_the_fine_ground_is_level_out_to_the_near_squares_edge():
+    """Its own walls stop short of the edge, and the walk behind Tower Bridge's south parapet fell into a trough there."""
+    w, _ = river_miles_off(range(-2000, 2000, 50))
+    near = w.grids[0]
+    x, z = near.centres()
+    w.ground[0] = before = np.interp(abs(x), [54, 80], [-8, 0]).astype(np.float32)
+    w.ground[0] = before.copy()
+    embank.afar(w)
+    at = np.array([-66., -58., 58., 66.])
+    for rim in (near.half - 3, 3 - near.half):
+        assert near.sample(before, at, np.full(4, rim)).min() < -6
+        assert near.sample(w.ground[0], at, np.full(4, rim)).min() > -3.6
+    assert np.array_equal(w.ground[0][60:-60], before[60:-60])  # farther in the square's own walls hold it
+
+
 def test_no_bank_of_earth_lies_before_them():
     w, far = river_miles_off(range(-2000, 2000, 50), shelving=True)
     assert far.sample(w.ground[1], np.array([-52., 52.]), np.array([900., 900.])).max() < -6  # five is the water
