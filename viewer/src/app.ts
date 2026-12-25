@@ -33,6 +33,7 @@ import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { OuterStreets } from './outskirt-street';
+import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
@@ -109,6 +110,8 @@ export class App {
   rocks!: Rocks;
   paving!: Paving;
   private outer: OuterStreets | null = null;
+  private far: FarHouses | null = null;
+  private lamped = false;
   street!: Street;
   trimmings!: Trimmings;
   screens!: Screens;
@@ -318,6 +321,8 @@ export class App {
       this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky, (x, z) => lift(x, z) || crown(x, z));
       this.up.done('life');
       await breath();
+      this.far = await FarHouses.load(this.src, doc.far_houses);
+      add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
@@ -326,6 +331,8 @@ export class App {
       // the quarter of a minute it has been going on for before anybody looks; and what went by on the clock meanwhile
       for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock));
       this.street = street;
+      if (this.outer) await this.terrain.rings[1].streets?.there;
+      this.lampAfar();
       add(street, this.life);
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
@@ -991,6 +998,13 @@ export class App {
     try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z), draw); } finally { this.cliffs.hew?.let(); }
   }
 
+  /** Once it is dark, the lamps of the streets past the near ring: from the air a town by night is its streets. */
+  private lampAfar(): void {
+    if (this.lamped || !this.outer?.ready || !((this.sky.darkness.value as number) > 0.01)) return;
+    this.lamped = true;
+    this.street.afar(this.outer.lamps());
+  }
+
   prepare(c: THREE.PerspectiveCamera): void {
     this.aim();
     this.terrain.update(c);
@@ -1008,11 +1022,18 @@ export class App {
   /** metres round the eye where people have no head and chest: in the saddle, for one's own */
   set saddle(m: number) { blind.value = m; }
 
+  /** With one's shoulder at a house wall it stands nearer than anything else may: left out, one would look right through it into an empty house. */
+  private walled({ x, y, z }: THREE.Vector3): boolean {
+    const plan = this.street?.plan, slabs = this.street?.slabs;
+    for (let i = 0; i < 8; i++) { const u = x + Math.sin(i * 0.785) * 0.7, v = z + Math.cos(i * 0.785) * 0.7; if ((plan?.solid(u, v) && plan.top(u, v) > y - 0.7) || slabs?.low(u, v, y - 1.65)) return true; }
+    return false;
+  }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const least = (this.cliffs.near?.squares || blind.value > 0 || this.walled(c.position)) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -1270,8 +1291,10 @@ export class App {
     this.life.update(this.camera);
     yield;
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
+    this.far?.update(this.camera.position, this.metres(this.camera), Horizon.now);
     yield* this.street.steps(this.camera, this.clock);
     this.street.update(this.camera, this.clock, this.rows);
+    this.lampAfar();
     if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
     this.trimmings?.update(this.camera, this.clock);

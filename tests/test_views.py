@@ -117,8 +117,13 @@ def test_nobody_comes_for_a_footbridge(world):
         world.data["bridges"][0].name = "Basteibrücke"
         got["famous"] = views._bridges(world, stood, 380)[0][0]
         near = float(np.hypot(*c.T).min())
+        planks = deck("boardwalk")
+        planks.name, planks.s = None, s * 2.4  # a walk of planks along a quay, 190 m of it
+        world.data["bridges"] = [planks]
+        got["planks"] = views._bridges(world, stood, 380)
     finally:
         del world.data["bridges"]
+    assert not got["planks"]
     assert got["arch"] - got["covered"] > .9
     assert got["famous"] > got["arch"] + (.4 if near < 180 else -1e-9), "what the world comes to see is what one sees"
 
@@ -230,6 +235,11 @@ def test_one_stands_on_a_high_footbridge(world):
     try:
         world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
         (x, z, y), = views._decks(world, 350)
+        houses = world.data["near"].get("building", [])
+        world.data["near"]["building"] = [*houses, Bridge(geom=shapely.box(35, 25, 45, 35), props={"class": "bridge_structure"}, name="North Tower")]
+        inside = views._decks(world, 350)
+        world.data["near"]["building"] = houses
+        assert not inside  # not in the gateway of a tower that the walk goes through
         assert (x, z) == (40, 30) and y > world.height(40, 30)[0] + 59
         there = [v for v in views.find(world) if (v["x"], v["z"]) == (40, 30)]
         assert all(abs(v["y"] - y - views.EYE) < .02 for v in there)

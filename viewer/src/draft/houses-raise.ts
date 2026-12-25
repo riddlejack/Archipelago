@@ -185,10 +185,13 @@ export function raise(M: Mesh, h: House): boolean {
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if ((k.front[2] >= 32 || (/^(painted )?tenement$/.test(k.family) && roll(h.seed, 71) < 0.85)) && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
-      const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
+      const hall = GALLERIES[k.family], deep = hall && roll(h.seed, 67) < hall[2] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
       if (walk) dress &= 23;
       else if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
-      else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
+      else if (hall && low === 1 && close && e.room > 1.8 && roll(h.seed, 68) < 0.75) { // a slab of concrete cast with the floor over the shop, against sun and rain, held by nothing
+        const out = Math.min(1.3, e.room - 0.6), [cx, cz] = [ax + (e.dx * e.L + e.dz * -out) / 2, az + (e.dz * e.L + e.dx * out) / 2];
+        M.box(cx, cz, e.dx, e.dz, e.L / 2 - 0.03, out / 2, g.first - 0.04, g.first + 0.1, TRIM, TRIM, true);
+      } else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
     const lift = peak ? peak[1] - wallTop : 0;
     if (garaged) {

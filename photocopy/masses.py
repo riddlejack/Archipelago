@@ -262,6 +262,10 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if m.role == "tower":
             c = m.poly.centroid
             m.tags = {**m.tags, "carries": any(q is not m and q.role != "pole" and abs(q.foot - m.eave) < 1.2 + (m.peak - m.eave) and q.peak > m.peak + 1 and q.poly.area > .2 * m.poly.area and q.poly.distance(c) < .3 * math.sqrt(m.poly.area) for q in out)}
+    # ribs and rows of small windows that a mapper laid across a great dome from side to side are no walls (Copenhagen's Marble Church wore a crown of them)
+    for d in [m for m in out if m.role == "drum" and m.cap and m.poly.area > 300]:
+        ring = d.poly.buffer(1.0)
+        out = [m for m in out if m is d or not (m.role == "body" and m.foot < ground + 1 and m.poly.area < .12 * d.poly.area and d.eave < m.peak < d.peak + .3 and ring.contains(m.poly))]
     # posts in a row that carry something are columns, however thin the map draws them (St Paul's front had stood open like a barn)
     thin = [m for m in out if m.role == "pole" and m.poly.area > .12 and m.foot < ground + 1 and 8 < m.eave - ground < 40]
     thin += [m for m in out if m.role == "body" and m.kind == FLAT and .3 < m.poly.area < 4 and m.foot < ground + 1 and 8 < m.eave - ground < 40 and m.poly.area > .7 * shapely.oriented_envelope(m.poly).area and m.poly.length < 5 * math.sqrt(m.poly.area)]

@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
+  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -44,7 +44,11 @@ export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 1.0, 7.0, 6.0, 3.2, 3.0,
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
-type Square = Pick<Ring, 'half' | 'cx' | 'cz' | 'cell'>;
+type Square = Pick<Ring, 'half' | 'cx' | 'cz' | 'cell'> & { /** how many metres before its edge the ring round it takes over, if not only its last squares */ ends?: number };
+/** In a town the near ring's own tar, slabs and kerbs end so many metres before its edge (paving.py, `Plan.box`). From there the ring round it shows, whose streets
+ *  have clean lines (Streets): between the two lay a strip of bare squares, darker than either, with teeth where both grounds were drawn in one place. */
+const LAID = 6;
+const upto = (o: Square): number => o.half - (o.ends ?? o.cell * 1.5);
 
 /** A town's streets past the near ring (outskirt-sums.ts). They lie behind the ring's classes in one texture, whose rows are longer then: another texture would be one too many.
  *  Nothing waits for them: until they are laid there are none. */
@@ -52,13 +56,15 @@ export class Streets {
   readonly both: THREE.DataTexture;
   private readonly n: number;
   private laid = false;
+  /** when it is laid, or never will be */
+  readonly there: Promise<void>;
   get here(): boolean { return this.laid; }
   constructor(private readonly ring: Ring, classes: Uint8Array, readonly tar: readonly number[], sheet: Promise<Uint8Array>) {
     const cn = ring.classes.n, all = new Uint8Array(cn * cn * (1 + TIMES * TIMES)).fill(255);
     this.n = cn * TIMES;
     all.set(classes.subarray(0, cn * cn));
     this.both = new THREE.DataTexture(all, this.n, this.n + cn / TIMES, THREE.RedFormat, THREE.UnsignedByteType);
-    sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
+    this.there = sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
   }
   static lay(src: Source, ring: Ring, classes: Uint8Array, tar: readonly number[]): Streets | null {
     const s = ring.streets;
@@ -158,7 +164,7 @@ class RingMesh {
         const much = grain.near(vec3(w.x, h, w.y)).toVar();
         If(much.greaterThan(0), () => {
           const s = Math.max(1, ring.cell), up = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([a, b]) => this.heightNode(w.add(vec2(a * s, b * s)))).reduce((a, b) => max(a, b)).sub(h).div(s).toVar();
-          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(grain.most));
+          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(uniform(grain.most)));
         });
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
@@ -237,7 +243,7 @@ class RingMesh {
     const visit = (x: number, z: number, s: number, level: number): void => {
       if (full) return;
       for (const o of inner) {
-        const m = o.half - o.cell * 3;
+        const m = upto(o) - o.cell * 1.5;
         if (x > o.cx - m && z > o.cz - m && x + s < o.cx + m && z + s < o.cz + m) return;
       }
       if (view || maps) {
@@ -322,14 +328,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   // the colour is worked out first and leaves the rest for the lighting to pick up
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pM = property('float', 'gM'), pC = property('vec3', 'gC');
   // (not where a finer ring lies in it: the same is asked in the colour, which has the place at hand)
-  solid(mat, g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).greaterThanEqual(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.and(b) : b), null));
+  const { cx, cz, ends } = g.ring as Square, over: N = ends ? max(abs(positionWorld.x.sub(cx)), abs(positionWorld.z.sub(cz))).greaterThan(upto(g.ring) + 0.1) : null;
+  solid(mat, g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).greaterThanEqual(upto(o))).concat(over ? [over.not()] : []).reduce<N>((a, b) => (a ? a.and(b) : b), null));
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
     for (const o of g.inner) {
-      const m = o.half - o.cell * 1.5;
-      If(max(abs(p.x.sub(o.cx)), abs(p.z.sub(o.cz))).lessThan(m), () => { Discard(); });
+      If(max(abs(p.x.sub(o.cx)), abs(p.z.sub(o.cz))).lessThan(upto(o)), () => { Discard(); });
     }
+    if (ends) If(max(abs(p.x.sub(cx)), abs(p.z.sub(cz))).greaterThan(upto(g.ring) + 0.1), () => { Discard(); });
     const lies = g.skin === g.ring ? uv : own(p.xz).toVar(), nt = texture(normal, lies).toVar();
     const nx = nt.x.mul(2).sub(1), nz = nt.y.mul(2).sub(1);
     const flat = normalize(vec3(nx, max(oneMinus(nx.mul(nx)).sub(nz.mul(nz)), 0.02).sqrt(), nz)).toVar();
@@ -391,7 +398,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (g.index === 0) { const trod = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(7)), 0.5)); walked.assign(mix(trod(main), trod(other), k)); } // tar, paving and gravel, where there is a path at all
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
-    const over_ = smoothstep(0.08, 0.42, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
+    const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
@@ -415,7 +422,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
-        const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+        const q = select(abs(cls.sub(11)).lessThan(0.5), uniform(bed), cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
           if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
@@ -532,7 +539,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // too far off for tufts it has their colour all the same
     if (lying) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).max(lying.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
@@ -656,7 +663,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.brush, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, vec3(...wild.brush.colour).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, (uniform(new THREE.Vector3(...wild.brush.colour)) as N).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
@@ -671,10 +678,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(fresh).mul(0.7)));
     });
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
+    // (each runs nearly level, for some paces, and gives out: when they rose and fell by a man's height and never ended, the bank was sand with ripples in it)
     const turfy = same(float(1)).add(same(float(10)).mul(0.6)).min(1).mul(smoothstep(0.95, 0.84, n.y)).mul(smoothstep(0.42, 0.6, n.y)).toVar();
     If(turfy.greaterThan(0.01), () => {
-      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(2.6)).add(n3.g.mul(0.7)).div(0.62).toVar(), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
-      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(turfy).toVar();
+      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(0.7)).add(n3.g.mul(0.25)).div(0.62).toVar(), ends = smoothstep(0.4, 0.62, texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)).div(6.7), at.floor().mul(0.381966).add(p.z.sub(p.x.mul(0.6)).div(13)))).level(1).g), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
+      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(ends).mul(turfy).toVar();
       col.mulAssign(tread.mul(0.34).add(1));
       up.assign(normalize(up.add(vec3(0, tread.mul(0.5), 0))));
       col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(fresh).mul(0.75)));
@@ -696,7 +704,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.metalnessNode = float(0);
   mat.setupLightingModel = () => new GroundLight(pM) as never;
   if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
-  const within = g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).lessThan(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.or(b) : b), null);
+  const within = g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).lessThan(upto(o))).concat(over ? [over] : []).reduce<N>((a, b) => (a ? a.or(b) : b), null);
   reuse(mat, { colour: pC, facing: pN, rough: pR, open: pS, light: pM }, within);
 }
 
@@ -776,6 +784,7 @@ export class Terrain {
       t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_));
     }
     const inside: Square[] = fine ? [fine] : [], outer = parts[1] ? Streets.lay(src, parts[1].r, parts[1].cls, doc.roads?.tar ?? [0.125, 0.122, 0.118]) : null;
+    if (outer) parts[0].r = Object.assign({}, parts[0].r, { ends: LAID });
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {

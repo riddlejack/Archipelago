@@ -187,6 +187,23 @@ def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
         things.said, things._spot = things_said, spot
 
 
+def test_no_trench_runs_along_a_house_whose_base_goes_deep_into_a_slope(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    x, z = g.centres()
+    w.ground[0] = before = (10 + .7 * np.clip(z, -8, 8)).astype(np.float32)
+    w.height = lambda x, z: np.array([10.0])
+    base = {"is": "block", "of": "plaster", "colour": "#999999", "size": [16, 3, 6], "at": [0, -2.7, 0]}
+    sill = {"is": "block", "of": "metal", "colour": "#999999", "size": [16, .06, .4], "at": [0, 1.7, -2.9]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Pavilion", "at": "0,0", "turn": 0, "instead": True, "parts": [base, sill]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    near = (abs(x) < 7) & (abs(z) < 9)
+    assert (w.ground[0] - before)[near & (z < 0)].min() > -.05  # its floor is cut into the hill behind, and nothing before it
+
+
 def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     from photocopy import things
     w = quay(2.0)
@@ -784,3 +801,95 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     embank.lay(w)
     got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
+
+
+def test_a_bank_in_wide_cells_meets_the_water_along_a_line_and_not_in_teeth():
+    n = 80
+    i, j = np.mgrid[:n, :n].astype(float)
+    off = (i - n / 2) * np.cos(.35) - (j - n / 2) * np.sin(.35)  # cells from the shore: a river along a slanting line
+    wet = off < 0
+    rng = np.random.default_rng(3)
+    G = np.where(wet, -4.0, 4.0 + rng.uniform(-1.5, 1.5, wet.shape)).astype(np.float32)
+    level = np.zeros_like(G)
+
+    def shore(G):  # how far the line where the ground crosses the water's level strays from a straight one
+        got = []
+        for k in range(20, 60):
+            c = G[:, k]
+            a = np.flatnonzero((c[:-1] < 0) & (c[1:] >= 0))[0]
+            got.append(a - c[a] / (c[a + 1] - c[a]))
+        k = np.arange(20, 60)
+        return np.abs(np.array(got) - np.polyval(np.polyfit(k, got, 1), k)).max()
+
+    a, b = np.meshgrid(np.arange(n * 4) / 4 - 3 / 8, np.arange(n * 4) / 4 - 3 / 8, indexing="ij")
+    part = (((a - n / 2) * np.cos(.35) - (b - n / 2) * np.sin(.35)) < 0).reshape(n, 4, n, 4).mean((1, 3))
+    now = embank._shored(G, level, wet, part)
+    assert shore(G) > .4 and shore(embank._shored(G, level, wet)) < .3 and shore(now) < .1
+    far = np.abs(off) > 4
+    assert np.array_equal(now[far], G[far])  # beyond it all stays as it was
+
+
+def test_a_quay_newer_than_the_survey_does_not_fall_back_into_its_builders_pit():
+    """London's Tyburn Quay was told level in a place file, and lay in strips eight metres deep: the walls were found in a survey that had only the pit."""
+    w, new = quay(2.0), shapely.box(16, -60, 41, 60)
+    on, pit = (shapely.contains_xy(q, *w.grids[0].centres()) for q in (new, shapely.box(31, -50, 40, 50)))
+    w.data["survey"] = np.where(pit, -9, w.data["survey"]).astype(np.float32)
+    w.data["wet"][0] &= ~on
+    w.ground[0][on], w.data["told_level"] = 0, [new]  # as things.lands leaves it
+    embank.lay(w)
+    assert w.ground[0][shapely.contains_xy(new.buffer(-3), *w.grids[0].centres())].min() > -.5
+
+
+def test_the_fine_edge_of_a_wall_goes_where_the_ground_was_laid_anew():
+    """Lombard Street: a kerb climbed five feet over an edge reckoned from ground that was no longer there."""
+    g, f = Grid(64, 64), Grid(16, 64)
+    was, now = np.zeros((g.n, g.n), np.float32), np.zeros((g.n, g.n), np.float32)
+    x, z = g.centres()
+    now[x < -2] = 1
+    q = {"grid": f, "edge": np.full((f.n, f.n), .8, np.float32), "quiet": np.ones((f.n, f.n), bool)}
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={"close": q}), was)
+    fx, _ = f.centres()
+    assert not q["edge"][fx < -3].any() and not q["quiet"][fx < -3].any()
+    assert (q["edge"][fx > 0] == np.float32(.8)).all() and q["quiet"][fx > 0].all()
+    embank.eased(SimpleNamespace(grids=[g], ground=[now], data={}), was)
+
+
+def test_a_builders_dam_in_the_survey_is_no_wall_out_in_the_stream():
+    """By Westminster the map's bank is newer than the survey, which still had a wall swinging out into the Thames: a slab of masonry stood in the water."""
+    w = quay(2.0)
+    z = np.arange(-20, 20, .5)
+    x = np.interp(z, [-5, 5], [29, 21])  # along the bank, and from its corner out into the river
+    k = {"p": np.stack([x, z], 1), "up": np.tile([1.0, 0.0], (len(z), 1)), "at": [0, len(z)]}
+    out = embank._adrift(w.grids[0], k, w.data["wet"][0])
+    assert not out[z < -4].any() and out[z > 4].all()
+
+
+def test_a_landing_that_lay_awash_is_no_broken_ring_in_the_river():
+    """The ground inside a small mapped landing had been dug out under water, and its rim stood in the Thames round a hole with no water in it."""
+    w = quay(2.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    rim, hole = (abs(x) < 6) & (abs(z) < 6), (abs(x) < 4) & (abs(z) < 4)
+    ground = np.where(rim & ~hole, -4.6, np.where(hole, -8, w.ground[0])).astype(np.float32)
+    wet = w.data["wet"][0] & ~rim
+    w.data["wet"][0], w.data["water_wet"][0], w.ground = wet, wet, [ground.copy()]
+    level = np.full_like(ground, -5.)
+    embank._unwalled(w, g, {"p": np.zeros((0, 2))}, [], ground, wet, level, np.zeros_like(wet))
+    assert w.data["wet"][0][rim].all() and w.data["water_wet"][0][rim].all() and w.ground[0][rim].max() < -5.5
+    island = np.where(rim, -3, ground).astype(np.float32)  # one that stands clear of the water stays
+    w.data["wet"][0], w.data["water_wet"][0], w.ground = wet, wet, [island.copy()]
+    embank._unwalled(w, g, {"p": np.zeros((0, 2))}, [], island, wet, level, np.zeros_like(wet))
+    assert not w.data["wet"][0][rim].any() and np.allclose(w.ground[0][rim], -3)
+
+
+def test_two_streets_side_by_side_at_two_heights_have_a_wall_between_them_and_a_street_that_goes_down_has_none_across_it():
+    """The Quai Jacques Chirac runs three metres under the street beside it. By the map's round breadths the two overlap, and the tar hung down the bank between them like a cloth."""
+    w = quay(2.0)
+    w.data["wet"], w.data["water_wet"], w.data["water_level"] = {}, [None], [None]
+    street = lambda *c: Feature(shapely.LineString(c), {"id": str(c), "class": "primary", "subtype": "road", "road_surface": [{"value": "asphalt"}], "width_rules": [{"value": 14.0}]})
+    w.data["near"]["segment"] = [street((24.5, -220), (24.5, 220)), street((35.5, -220), (35.5, 220)), street((-60, 0), (0, 0))]
+    assert embank._driven(w, w.grids[0])[300, 285:288].all()  # the wall lies in what the map takes for a carriageway
+    embank.lay(w)
+    got = shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]])
+    assert got.intersection(shapely.box(27, -180, 33, 180)).length > 320
+    assert got.intersection(shapely.box(-33, -4, -27, 4)).length < 1

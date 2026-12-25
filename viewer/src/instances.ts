@@ -166,19 +166,20 @@ export const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh =>
 
 export interface Halo { x: number; y: number; z: number; r: number; power: number; tone: V3; /** where it shines, and how much of it shows from behind */ face: V3; back: number; glow: number; clock: number }
 
-/** Light spread in the eye and the air round a lamp. Far off it is all that is left of one: never smaller than a pixel or two. */
-export function halos(list: Halo[], g: Glow): THREE.Mesh {
+/** Light spread in the eye and the air round a lamp. Far off it is all that is left of one: never smaller than a pixel or two. `beyond`: none within so many metres of the eye, where no post stands under it. */
+export function halos(list: Halo[], g: Glow, beyond = 0): THREE.Mesh {
   const geo = quad(list.length, {
     at: [list.flatMap((h) => [h.x, h.y, h.z, h.r]), 4], tone: [list.flatMap((h) => [...h.tone, h.power]), 4], face: [list.flatMap((h) => [...h.face, h.back]), 4], code: [list.flatMap((h) => [h.glow, h.clock]), 2],
   });
   const m = adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
   const at = attribute('at', 'vec4') as N, tone = attribute('tone', 'vec4') as N, face = attribute('face', 'vec4') as N, code = attribute('code', 'vec2') as N;
   const to = cameraPosition.sub(at.xyz), d = length(to).toVar(), u = to.div(max(d, 0.01)), least = g.pixel.mul(d).mul(1.7), size = max(at.w, least);
-  const on = select(code.x.lessThan(1.5), float(1), g.lit(code.x, code.y));
+  const on = select(code.x.lessThan(1.5), beyond ? smoothstep(beyond, beyond * 2, d) : float(1), g.lit(code.x, code.y));
   m.positionNode = at.xyz.add(u.mul(min(0.45, d.mul(0.3)))).add(cameraWorldMatrix[0].xyz.mul(positionGeometry.x).add(cameraWorldMatrix[1].xyz.mul(positionGeometry.y)).mul(size).mul(on));
   const shown = mix(face.w, float(1), smoothstep(-0.12, 0.3, dot(face.xyz, u)));
   // what is smaller than its pixel is dimmer for it, but less than it ought to be: that is how lamps look down a long street
-  const thin = sqrt(clamp(at.w.div(size), 0, 1)).mul(smoothstep(4500, 1500, d));
+  // (ten thousand of them over a town at that rate are a carpet of white balls: there each is nearer to what it is, and the streets are strings of small warm lights)
+  const own = clamp(at.w.div(size), 0, 1), thin = (beyond ? own.pow(1.2).mul(0.85) : sqrt(own)).mul(smoothstep(4500, 1500, d));
   const light = varying(select(code.x.lessThan(1.5), tone.rgb, g.hue(code.x)).mul(tone.w).mul(shown).mul(thin).mul(on)).mul(g.sky.darkness).mul(g.screen);
   const far = varying(smoothstep(1, 2.5, least.div(at.w))), r = length(varying(positionGeometry.xy)), v = clamp(oneMinus(r), 0, 1);
   m.colorNode = vec4(light.mul(mix(v.mul(v).mul(v).mul(0.9).add(v.pow(12).mul(9)), v.mul(5), far)), 1);

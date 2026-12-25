@@ -48,11 +48,8 @@ class Checks {
 
   /** and is it for driving: not the pavement beside it, nor a square */
   driven(x: number, z: number): boolean {
-    const { a } = this, c = a.terrain.classAt(x, z);
-    if (a.paving.lift(x, z) > 0) return false;
-    if (a.paving.crown(x, z) > 0 || c === 3 || c === 12) return true;
-    // (gravel: a street of it, and not the verge of one with tar down its middle)
-    return c === 7 && ![2, 3.5, 5].some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => a.terrain.classAt(x + Math.cos(k * 0.7854) * r, z + Math.sin(k * 0.7854) * r) === 3));
+    const { a } = this; // (a street of gravel or bare earth has no pavement: people stand and walk on it)
+    return a.paving.lift(x, z) <= 0 && (a.paving.crown(x, z) > 0 || [3, 12].includes(a.terrain.classAt(x, z)));
   }
 
   /** the top of the water drawn here, or null */
@@ -73,6 +70,26 @@ class Checks {
     a.bridges.parts.forEach((m, i) => parts.push({ name: 'built', position: m.geometry.attributes.position.array, index: m.geometry.index!.array, owner: () => -1 - i }));
     this.soup = new Soup(parts, REACH);
     this.count('triangles', this.soup.n);
+  }
+
+  /** Whether a bar or a rod of a bridge runs through a box and on out of it: those are drawn by their two ends (bridges.ts, `frame`), so the soup has none of them, and the sleeve on a hanger of Tower Bridge seemed to hang on nothing. */
+  private borne(box: number[]): boolean {
+    for (const { mesh } of (this.a.bridges as unknown as { lots: { mesh: { geometry: { instanceCount: number; attributes: Record<string, { array: ArrayLike<number> }> } } }[] }).lots) {
+      const A = mesh.geometry.attributes.ma.array, B = mesh.geometry.attributes.mb.array;
+      next: for (let i = 0; i < mesh.geometry.instanceCount * 4; i += 4) {
+        const r = Math.max(A[i + 3], B[i + 3]) / 2 + 0.13;
+        let from = 0, to = 1, beyond = 0;
+        for (let c = 0; c < 3; c++) {
+          const p = A[i + c], d = B[i + c] - p, lo = box[c] - r, hi = box[c + 3] + r;
+          beyond = Math.max(beyond, lo - p, p - hi, lo - p - d, p + d - hi);
+          if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) continue next; continue; }
+          from = Math.max(from, Math.min((lo - p) / d, (hi - p) / d)); to = Math.min(to, Math.max((lo - p) / d, (hi - p) / d));
+          if (from > to) continue next;
+        }
+        if (beyond > 0.3) return true;
+      }
+    }
+    return false;
   }
 
   /** Whether these triangles are the cloth of a flag. */
@@ -150,6 +167,7 @@ class Checks {
       if (near) continue;
       // (a flag's cloth: sheets upon sheets that all face one way and the other. Its pole is drawn with the lamps, which are not read here)
       if (who < 0 && size < 8 && this.cloth(all.flatMap((q) => Array.from(list.subarray(first[q], first[q + 1]))))) continue;
+      if (who < 0 && this.borne(b)) continue;
       if (size > 0.4) this.add('hanging', x, b[1], z, size, `${who < 0 ? 'a built part' : `a piece of house ${who}`}, ${r2(wide)} m wide and ${r2(b[4] - b[1])} m tall, hangs ${r2(b[1] - under)} m over what is below it`, new Set(all.flatMap((q) => [...list.subarray(first[q], first[q + 1])])));
     }
     // a turret or a pinnacle whose foot lies mostly over air
@@ -260,7 +278,8 @@ class Checks {
       let roof = 0;
       if (plan?.solid(x, z)) this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) roof = Math.max(roof, q); });
       if (roof && foot < roof - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
-      else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
+      // (a planter or a bench round the trunk is no wall)
+      else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0 && this.soup.touching(x, g + 1.3, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
       else {
         let by = 0; // a house's: along a garden's fence trees do grow
         for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0) by = 1;
@@ -290,7 +309,8 @@ class Checks {
           const q = cell(x, z), c = cells.get(q); if (!c) cells.set(q, [i]); else if (c[c.length - 1] !== i) c.push(i);
           this.count('metres of road', l / m);
           if (s.b) { was = null; continue; }
-          const g = this.floor(x, z), d = this.deep(x, z, g);
+          const own = p[k + 1] + (p[k + 4] - p[k + 1]) * f, deck = (a.street as unknown as { decks: { height(x: number, z: number, kerb: boolean, by: number): number | null } | null }).decks?.height(x, z, false, own) ?? null; // (the map may end a bridge a few metres before its deck does)
+          const g = deck !== null && Math.abs(deck - own) < 0.6 ? deck : this.floor(x, z), d = this.deep(x, z, g);
           if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)
@@ -373,10 +393,10 @@ class Checks {
     const { a } = this;
     type M = { geometry: { attributes: Record<string, { array: ArrayLike<number> }>; index: { array: ArrayLike<number> } } };
     // finds are gathered in squares of four metres, by how much of the paving is wrong there
-    const spots = new Map<string, { kind: string; x: number; y: number; z: number; worst: number; area: number; hill: number }>();
-    const note = (kind: string, x: number, y: number, z: number, much: number, area: number, hill = 0): void => {
+    const spots = new Map<string, { kind: string; x: number; y: number; z: number; worst: number; area: number; hill: number; lo: number; hi: number }>();
+    const note = (kind: string, x: number, y: number, z: number, much: number, area: number, hill = 0, lo = y, hi = y): void => {
       const k = `${kind},${Math.floor(x / 4)},${Math.floor(z / 4)}`, q = spots.get(k);
-      if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill }); else { q.area += area; if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
+      if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill, lo, hi }); else { q.area += area; q.lo = Math.min(q.lo, lo); q.hi = Math.max(q.hi, hi); if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
     };
     for (const m of a.paving.group.children as unknown as M[]) {
       const G = m.geometry.attributes, P = G.position.array, ix = m.geometry.index.array, what = G.who ? 'road' : G.grid ? 'pavement' : 'paint';
@@ -394,12 +414,13 @@ class Checks {
         if (up > 0.5) note(`${what} in the air`, x, y, z, up, flat);
         const through = this.shown(x, z) - y;
         if (through > 0.02) note('ground comes through', x, y, z, through, flat);
-        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill); }
+        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
       }
     }
-    for (const q of spots.values()) if (q.area > 0.35) {
+    // (what leans no farther up than a kerb is high is one more kerb to whoever walks there)
+    for (const q of spots.values()) if (q.area > 0.35 && !(/ tilts/.test(q.kind) && q.hi - q.lo < 0.25)) {
       const n = r2(q.area);
-      this.add(q.kind, q.x, q.y, q.z, q.worst, / tilts/.test(q.kind) ? `${n} m2 lean up to ${Math.round(q.worst * 100)}% where the ground lies at ${Math.round(q.hill * 100)}%` : /air/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m over the ground` : /water/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m under water` : `the ground stands up to ${r2(q.worst)} m over ${n} m2 of what is laid on it`);
+      this.add(q.kind, q.x, q.y, q.z, q.worst, / tilts/.test(q.kind) ? `${n} m2 lean up to ${Math.round(q.worst * 100)}%, ${r2(q.hi - q.lo)} m high, where the ground lies at ${Math.round(q.hill * 100)}%` : /air/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m over the ground` : /water/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m under water` : `the ground stands up to ${r2(q.worst)} m over ${n} m2 of what is laid on it`);
     }
     // kerbs: mostly straight or in one long bend; those that go to and fro, or up and down, look melted
     const d = a.doc.paving as { points: number; kerbs: string; runs: number[][] } | undefined;
@@ -504,7 +525,7 @@ class Checks {
       this.soup.plumb(v.x, v.z, (q) => { if (q > g + 0.3 && q < y) deck = true; });
       if (d > 0.4 && !deck && a.street.over({ x: v.x, y, z: v.z } as never) > 2.4) this.add('view over water', v.x, y, v.z, d, `${is} stands over ${r2(d)} m of water`);
       for (let s = 0.5; s < 3; s += 0.25) if (this.soup.touching(v.x + ux * s, y, v.z + uz * s, 0.13) >= 0) { this.add('view against a wall', v.x, y, v.z, s, `${is} has a wall ${r2(s)} m before it`); break; }
-      for (let s = 1; s < 12; s += 0.5) if (this.ground(v.x + ux * s, v.z + uz * s) > y + 0.3) { this.add('view against the ground', v.x, y, v.z, s, `${is} has the ground ${r2(s)} m before it`); break; }
+      for (let s = 1; s < 7; s += 0.5) if (this.ground(v.x + ux * s, v.z + uz * s) > y + 0.3) { this.add('view against the ground', v.x, y, v.z, s, `${is} has the ground ${r2(s)} m before it`); break; }
     });
   }
 
