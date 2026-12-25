@@ -72,7 +72,7 @@ export class FarShore {
    *  where the eye has jumped (`?shore=whole` always). `sky` gives the light: sun, its direction, the air's take and the sky's table. */
   update(eye: THREE.Vector3, level: number, now: number, sky: { key: THREE.Vector3; dir: THREE.Vector3; ext: THREE.Vector3; table: { data: Uint16Array; w: number; h: number } }): void {
     if (this.under) { if (this.on(this.at.distanceTo(eye) > JUMP ? Infinity : 1)) return; }
-    if (!this.rings.length || now - this.when < 0.1) return;
+    if (!this.rings.length || now - this.when < (this.at.distanceTo(eye) > JUMP ? 0.1 : 0.4)) return;
     if (this.at.distanceTo(eye) < Math.max(1.5, Math.abs(eye.y - level) * 0.05, WHOLE ? 0 : Math.min(10, this.first * 0.02)) && this.sun.distanceToSquared(sky.dir) < (WHOLE ? 1e-6 : 1e-5)) return;
     const whole = WHOLE || this.at.distanceTo(eye) > JUMP;
     this.at.copy(eye); this.sun.copy(sky.dir); this.when = now;
