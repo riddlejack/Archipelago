@@ -416,6 +416,8 @@ export class App {
   private furnish: () => Promise<void> = () => Promise.resolve();
   /** when all of that is there; null before it is begun */
   furnished: Promise<void> | null = null;
+  /** Whoever uncovers the place with something that must not falter (the site's lamp): what is still to come waits until this is over. */
+  curtain: Promise<void> | null = null;
   /** Bring it in while the place is seen, in spells between its frames. */
   private bring(): void {
     if (this.furnished) return;
@@ -934,7 +936,7 @@ export class App {
     this.sky.street?.again(); // (what glass mirrors was drawn first of all, with half the town still missing)
     this.open = true;
     this.up.whole();
-    this.bring();
+    if (this.curtain && this.q.get('bring') !== 'now') void this.curtain.then(() => this.bring()); else this.bring();
   }
 
   /** How long the card and the page take over one frame, milliseconds: the quickest of a few, for a card that was idle is slow at first. */
