@@ -16,6 +16,7 @@ const ICON: Record<string, string> = {
   names: '<path d="M4 6h16M4 12h10M4 18h7"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
+  help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.700a2.500 2.500 0 1 1 3.700 2.200c-.9.500-1.300 1-1.300 2M12 16.600v.100"/>',
   still: '<path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
   shutter: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500l4 7M20 9.500h-8M18.500 17.500l-4-7M12 20.500l-4-7M4 14.500h8M5.500 6.500l4 7"/>',
   truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -81,9 +82,13 @@ export class Ui {
   private readonly speed = h('<div class="dash"><b></b><i></i><span></span></div>');
   private readonly sky = h(`<form class="sky" onsubmit="return false" aria-label="The real weather of any day"><b></b><p></p><div><input type="date" min="1940-01-10" aria-label="Day"><button type="button" class="now">Now</button><button type="button" class="own">As made</button></div></form>`);
   private readonly pick = this.sky.querySelector('input') as HTMLInputElement;
-  private when!: HTMLButtonElement;
   readonly miles: boolean;
   private readonly sheet: HTMLElement;
+  private readonly help: HTMLElement;
+  /** the good spots, and one panel for all else: the hour, the weather of a day, sound, pictures. Both open over the bar. */
+  private readonly views = h('<div class="list views" role="group" aria-label="Views"></div>');
+  private readonly tools = h('<div class="list tools" role="group" aria-label="More"></div>');
+  private readonly lists = new Map<HTMLElement, HTMLButtonElement>();
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
   private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
@@ -111,15 +116,15 @@ export class Ui {
       this.strip.append(b);
     }
     for (const v of doc.views ?? []) {
-      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg></button>') as HTMLButtonElement;
+      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg><span></span></button>') as HTMLButtonElement, n = doc.photos.length + this.spots.size + 1;
       b.querySelector('svg')!.style.transform = `rotate(${v.yaw}deg)`;
-      b.title = v.name;
-      b.setAttribute('aria-label', `Stand here: ${v.name}`);
-      b.addEventListener('click', () => on.view(v));
-      this.strip.append(b);
+      b.querySelector('span')!.textContent = v.name;
+      if (n < 10) b.setAttribute('aria-keyshortcuts', String(n));
+      b.addEventListener('click', () => { this.lay(null); on.view(v); });
+      this.views.append(b);
       this.spots.set(v, b);
     }
-    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass (T)" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="when" aria-expanded="false" title="The real weather of any day (O)" aria-label="The real weather of any day"></button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
+    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
     this.clock = day.querySelector('input')!;
     this.time = day.querySelector('output')!;
     this.clock.addEventListener('input', () => on.hour(Number(this.clock.value)));
@@ -127,42 +132,78 @@ export class Ui {
     const pass = day.querySelector('.pass') as HTMLButtonElement;
     pass.addEventListener('click', (e) => { e.preventDefault(); on.pass(pass.getAttribute('aria-pressed') !== 'true'); });
     this.buttons.set('pass', pass);
-    const when = this.when = day.querySelector('.when') as HTMLButtonElement;
-    when.addEventListener('click', (e) => { e.preventDefault(); const open = this.sky.toggleAttribute('open'); when.setAttribute('aria-expanded', String(open)); if (open) this.pick.focus({ preventScroll: true }); });
-    this.buttons.set('when', when);
     this.pick.max = new Date().toISOString().slice(0, 10);
     this.pick.addEventListener('change', () => { if (this.pick.value >= this.pick.min && this.pick.value <= this.pick.max) on.date(this.pick.value); });
     this.sky.querySelector('.now')!.addEventListener('click', () => on.date('now'));
     this.sky.querySelector('.own')!.addEventListener('click', () => on.date(null));
-    const tools = h('<div class="tools"></div>');
-    const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
-      const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
-      b.addEventListener('click', () => f(b));
-      b.dataset.k = k;
-      this.buttons.set(k, b);
-      tools.append(b);
+    const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
+    const tool = this.tool.bind(this);
+    this.tools.append(day, this.sky);
+    tool('sound', 'Sound', 'M', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('rain', 'Rain', 'K', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('names', 'Names on buildings and peaks', 'N', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car', 'B', () => { this.lay(null); on.board(); });
+    if (doc.photos.length) tool('photo', 'Keep the photo on the place', 'P', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
+    if (doc.photos.some((p) => p.people)) tool('people', 'The people in the photo', '', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows', 'U', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.length) tool('truth', 'The photo without its edit', 'C', (b) => on.truth(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('errand', 'Deliver something by bicycle', 'E', () => { this.lay(null); on.errand(); });
+    tool('still', 'Save a picture', '', () => { this.lay(null); on.still(); });
+    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip, or the ride', 'J', () => { this.lay(null); on.film(); });
+    tool('shutter', 'Long exposure', 'L', () => { this.lay(null); on.shutter(); });
+    tool('link', 'Copy a link to this exact view', '', () => { this.lay(null); on.link(); });
+    tool('receipt', 'What is real here', '', () => { this.lay(null); this.help.removeAttribute('open'); this.sheet.toggleAttribute('open'); });
+    tool('help', 'How to get around', '?', () => { this.lay(null); this.sheet.removeAttribute('open'); this.help.toggleAttribute('open'); });
+    const open = (word: string, list: HTMLElement): HTMLButtonElement => {
+      const b = h(`<button type="button" class="open" aria-expanded="false">${word}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`) as HTMLButtonElement;
+      b.addEventListener('click', () => this.lay(list.hasAttribute('open') ? null : list));
+      this.lists.set(list, b);
       return b;
     };
-    const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
-    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car (B)', () => on.board());
-    if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
-    if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
-    if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
-    tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
-    tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
-    if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
-    tool('rain', 'Rain (K)', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
-    tool('errand', 'Take something to somebody, by bicycle (E)', () => on.errand());
-    tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
-    tool('shutter', 'Long exposure (L)', () => on.shutter());
-    tool('still', 'Save a picture', () => on.still());
-    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip, or the ride (J)', () => on.film());
-    tool('link', 'Copy a link to this exact view', () => on.link());
-    this.dock.append(this.strip, day, tools);
+    const views = open('Views', this.views), more = open('More', this.tools);
+    // a click beside a list puts it away; but the panel stays at the side, so that one can look about while the light changes
+    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open') && !(this.tools.hasAttribute('open') && !this.touch && innerWidth > 1000)) this.lay(null); }, { capture: true });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.lay(null); this.help.removeAttribute('open'); this.sheet.removeAttribute('open'); } else if (e.key === '?') this.pressed('help'); });
+    if (doc.photos.length) this.views.prepend(this.strip);
+    this.dock.append(this.ways, ...(this.spots.size || doc.photos.length ? [views] : []), more);
     this.sheet = this.receipt();
+    this.help = this.howTo();
     this.hands();
-    this.root.append(head, this.dock, this.ways, this.stick, this.lift, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
-    if (!doc.photos.length && !doc.views?.length) this.strip.remove();
+    this.root.append(head, this.dock, this.stick, this.lift, this.knob, this.speed, this.hint, this.toast, this.card, this.views, this.tools, this.help, this.sheet);
+  }
+
+  /** A line of the panel behind "More": what it does in words; the key that does it too is told to nobody but a reader of screens. `first`: before the
+   *  other lines, under the hour and the day. */
+  tool(k: string, label: string, key: string, f: (b: HTMLButtonElement) => void, first = false): HTMLButtonElement {
+    const b = h(`<button type="button">${icon(k)}<span>${label}</span></button>`) as HTMLButtonElement;
+    b.addEventListener('click', () => f(b));
+    b.dataset.k = k;
+    if (key) b.setAttribute('aria-keyshortcuts', key);
+    this.buttons.set(k, b);
+    if (first) this.sky.after(b); else this.tools.append(b);
+    return b;
+  }
+
+  /** The panel behind "More", for a key that means something in it. */
+  open(): void { this.lay(this.tools.hasAttribute('open') ? null : this.tools); }
+
+  /** Open one of the lists over the bar, and put the other away. */
+  private lay(list: HTMLElement | null): void {
+    for (const [l, b] of this.lists) { l.toggleAttribute('open', l === list); b.setAttribute('aria-expanded', String(l === list)); }
+    if (!list) return;
+    if (list === this.tools && innerWidth > 1000) return void (list.style.left = ''); // (at the right, out of the picture's middle: style.css)
+    const r = this.lists.get(list)!.getBoundingClientRect(), wide = list.offsetWidth;
+    list.style.left = `${Math.max(8, Math.min(innerWidth - wide - 8, r.left + r.width / 2 - wide / 2))}px`;
+  }
+
+  /** How to get around, all of it, for whoever asks. */
+  private howTo(): HTMLElement {
+    const s = h(`<aside class="sheet help" aria-label="How to get around"><button type="button" class="shut" aria-label="Close">×</button><h2>How to get around</h2></aside>`);
+    s.querySelector('button')!.addEventListener('click', () => s.removeAttribute('open'));
+    const part = (kind: string, rows: [string, string][]): void => { const d = h(`<dl class="${kind}"></dl>`); for (const [a, b] of rows) d.append(h(`<dt>${a}</dt>`), h(`<dd>${b}</dd>`)); s.append(d); };
+    part('hand', [['Look around', 'Drag'], ['Go on, or back', 'Scroll, with a wheel or two fingers'], ['Closer, or back and up', 'Pinch'], ['Walk, ride or fly', 'The switch below'], ['Go to a spot', 'Double-click it'], ['With keys', 'W A S D go, Space and Q up and down, Shift faster']]);
+    part('thumb-ways', [['Look around', 'Drag'], ['Closer, or back and up', 'Pinch'], ['Go to a spot', 'Double-tap it'], ['Go on, or back', 'Push the stick'], ['Up and down', 'Tap Fly, then hold the arrows']]);
+    return s;
   }
 
   private receipt(): HTMLElement {
@@ -204,7 +245,7 @@ export class Ui {
     const { on, ways, stick, lift, root } = this, nub = stick.firstElementChild as HTMLElement;
     let tapped = -1e9;
     for (const [m, word, sign, key] of [['walk', 'Walk', 'walk', 'F'], ['ride', 'Ride', 'ride', 'R'], ['air', 'Fly', 'fly', 'F']] as const) {
-      const b = h(`<button type="button" data-way="${m === 'air' ? 'fly' : m}" title="${word} (${key})" aria-pressed="false">${icon(sign)}<span>${word}</span></button>`) as HTMLButtonElement;
+      const b = h(`<button type="button" data-way="${m === 'air' ? 'fly' : m}" aria-keyshortcuts="${key}" aria-pressed="false">${icon(sign)}<span>${word}</span></button>`) as HTMLButtonElement;
       // (a button that a mouse has pressed would keep the space bar to itself)
       b.addEventListener('click', (e) => { if (e.detail) b.blur(); if (performance.now() - tapped > 700) on.mode(m); });
       // (a second finger, beside the thumb on the stick, brings no click)
@@ -267,20 +308,18 @@ export class Ui {
     this.clock.value = String(v);
     const m = Math.round(v * 60) % 1440;
     this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-    this.dock.toggleAttribute('data-was', asItWas);
+    this.tools.toggleAttribute('data-was', asItWas);
   }
 
   /** The day it is there, "2020-12-17", and the weather that was recorded for the hour; null while the world shows the hour it was made for. */
   weather(day: string, w: { sky: string; degrees: string; wind: string } | null): void {
     const said = new Date(`${day}T12:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }), [head, line] = this.sky.children;
-    if (this.when.textContent !== said) this.when.textContent = said;
     if (document.activeElement !== this.pick) this.pick.value = day;
-    this.dock.toggleAttribute('data-real', !!w);
     head.textContent = w ? `${w.sky}, ${w.degrees}` : 'The day it was made for';
-    line.textContent = w ? `Wind ${w.wind}, as recorded.` : 'Pick any day since 1940 and see it as it was.';
+    line.textContent = w ? `${said}. Wind ${w.wind}, as recorded.` : `${said}. Pick any day since 1940 for its real weather.`;
   }
   /** While the record is fetched. */
-  reading(on: boolean): void { this.sky.toggleAttribute('data-busy', on); this.when.toggleAttribute('data-busy', on); }
+  reading(on: boolean): void { this.sky.toggleAttribute('data-busy', on); }
 
   /** In the saddle the bar goes away until a hand moves: the phone sits just behind it. */
   private wake(): void {

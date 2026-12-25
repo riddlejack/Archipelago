@@ -3,6 +3,7 @@ import { PMTiles } from '../../viewer/src/draft/pmtiles';
 import { read, type Raw } from '../../viewer/src/draft/mvt';
 import { pm, release } from '../../viewer/src/draft/plot';
 import { settle } from '../../viewer/src/sources';
+import { ashore } from './shore';
 
 export type Theme = 'streets' | 'land' | 'houses';
 /** Lines or outlines of one sort, in shares of the tile: x, y, x, y… with the index at which each of them begins. */
@@ -11,7 +12,9 @@ export interface Sort { name: string; xy: Float32Array; starts: Uint32Array; clo
 export interface Name { text: string; x: number; y: number; turn: number; long: number; rank: number }
 export interface MapTile { sorts: Sort[]; names: Name[]; count: number }
 export interface MapAsk { id: number; theme: Theme; z: number; x: number; y: number }
-export type MapAnswer = { id: number; tile: MapTile | null; error?: string };
+/** Where to stand for a name that lies in the water. */
+export interface ShoreAsk { id: number; shore: { lat: number; lon: number } }
+export type MapAnswer = { id: number; tile: MapTile | null; error?: string } | { id: number; shore: { lat: number; lon: number } | null };
 
 const FILE: Record<Theme, string> = { streets: 'transportation', land: 'base', houses: 'buildings' };
 const LAYERS: Record<Theme, Set<string>> = { streets: new Set(['segment']), land: new Set(['water', 'land_cover', 'land_use']), houses: new Set(['building']) };
@@ -65,9 +68,10 @@ async function tile({ theme, z, x, y }: MapAsk): Promise<MapTile | null> {
   return { count, names: [...named.values()].sort((a, c) => c.rank - a.rank || c.long - a.long).slice(0, 160), sorts: [...bag].map(([name, s]) => ({ name, closed: s.closed, xy: Float32Array.from(s.xy), starts: Uint32Array.from(s.starts) })) };
 }
 
-self.onmessage = (e: MessageEvent<MapAsk | { settle: string }>) => {
+self.onmessage = (e: MessageEvent<MapAsk | ShoreAsk | { settle: string }>) => {
   if ('settle' in e.data) return void settle(e.data.settle);
   const { id } = e.data;
-  const post = (a: MapAnswer) => (self as unknown as Worker).postMessage(a, a.tile ? a.tile.sorts.flatMap((s) => [s.xy.buffer, s.starts.buffer]) : []);
+  if ('shore' in e.data) return void ashore(e.data.shore.lat, e.data.shore.lon, (theme, z, x, y) => tile({ id, theme, z, x, y })).catch(() => null).then((shore) => (self as unknown as Worker).postMessage({ id, shore }));
+  const post = (a: { id: number; tile: MapTile | null; error?: string }) => (self as unknown as Worker).postMessage(a, a.tile ? a.tile.sorts.flatMap((s) => [s.xy.buffer, s.starts.buffer]) : []);
   tile(e.data).then((t) => post({ id, tile: t }), (err) => post({ id, tile: null, error: String(err) }));
 };

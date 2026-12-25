@@ -175,6 +175,8 @@ def heath(c: np.ndarray, soft: np.ndarray, h: np.ndarray, cell: float, seed: int
     # (a hillside goes over into a garden or the grass under trees within some steps, and not at a line)
     ease = np.clip((ndimage.distance_transform_edt(soft) * cell + 3 * grain.clip(-1.2, 1.2)) / 12, 0, 1)
     ease = np.maximum(ease * ease * (3 - 2 * ease), 0 if hard is None else hard)
+    # (these are the plants of wet hills. Where it was seen to be brown with thorn or straw, as at a summer's end in the Sierra Nevada, the colour it was seen in stays)
+    ease = ease * np.clip((blur(c[..., 1], 20) / np.maximum(blur(c[..., 0], 20), .004) - .94) / .1, 0, 1)
     return np.where(soft[..., None], c + (out - c) * ease[..., None], c).astype(np.float32)
 
 

@@ -7,10 +7,11 @@ import Maker from './maker?worker';
 import type { Coming } from '../load';
 import type { Made, Step } from './make';
 import type { Ask, Ready, Word } from './maker';
+import type { Paper } from './paper';
 import { lent } from './shelf';
 
 export type { Step };
-export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views, a second or more before the draft: files that make a world with `more` to come (load.ts). They are among those of the draft later on. */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
+export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views, a second or more before the draft: files that make a world with `more` to come (load.ts). They are among those of the draft later on. */ onStands?: (files: Record<string, string>) => void; /** a paper model of it, piece by piece, some seconds after the start (paper.ts) */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 
 /** A maker that has started and asked what every draft asks first, before anybody has chosen a place. */
 let spare: { w: Worker; since: number } | null = null;
@@ -44,8 +45,8 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
       if (o.signal?.aborted) return stop();
       o.signal?.addEventListener('abort', stop, { once: true });
       w.onerror = (e) => no(new Error(e.message || 'the maker of drafts did not start'));
-      w.onmessage = (e: MessageEvent<Word>) => { if ('step' in e.data) o.onStep?.(e.data.step); else if ('kit' in e.data) { const { lib, whole, ...kit } = e.data.kit; o.onKit?.({ ...kit, files: shared(JSON.stringify(kit), lib, whole) }); } else if ('stands' in e.data) { take(e.data.stands); o.onStands?.({ ...out }); } else if ('made' in e.data) done(e.data.made); else no(new Error(e.data.error)); };
-      w.postMessage({ lat, lon, data, half: o.half, name: o.name, stories: o.stories, stands: !!o.onStands } satisfies Ask);
+      w.onmessage = (e: MessageEvent<Word>) => { if ('step' in e.data) o.onStep?.(e.data.step); else if ('kit' in e.data) { const { lib, whole, ...kit } = e.data.kit; o.onKit?.({ ...kit, files: shared(JSON.stringify(kit), lib, whole) }); } else if ('paper' in e.data) o.onPaper?.(e.data.paper); else if ('stands' in e.data) { take(e.data.stands); o.onStands?.({ ...out }); } else if ('made' in e.data) done(e.data.made); else no(new Error(e.data.error)); };
+      w.postMessage({ lat, lon, data, half: o.half, name: o.name, stories: o.stories, stands: !!o.onStands, paper: !!o.onPaper } satisfies Ask);
     });
     console.info('draft made, ms from the start:', JSON.stringify(made.took));
     take(made);
