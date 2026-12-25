@@ -1710,8 +1710,9 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     stone, trim = next((q[1:] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN[cc])
     style = dict(stone=stone, trim=trim, lead="#7a8186", kings=-1, alike=False, wheel=cc in ROSES, **({"english": True} if cc == "GB" else {}))
     from .counts import counted
+    from .landmarks import georgian
     known = counted(lat, lon)
-    if known.get("kit") is False:
+    if known.get("kit") is False or cc == "GB" and georgian(p.get("name") or "", lat, lon):
         return None
     style["known"] = known
     if known.get("stone"):

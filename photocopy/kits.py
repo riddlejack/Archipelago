@@ -163,6 +163,19 @@ def _side(rows: np.ndarray, face: int) -> list | None:
     return [*(float(v) for v in r[7:11]), 1 if r[11] > 0 else 0]
 
 
+def _stood(poly, f: np.ndarray) -> np.ndarray:
+    """The row its longest wall would have, for a building that has none."""
+    q = np.asarray(poly.exterior.coords)[:, :2]
+    d = np.diff(q, axis=0)
+    long = np.hypot(*d.T)
+    i, high = int(long.argmax()), float(f[33] - f[32])
+    row = np.zeros((1, B.ROW), np.float32)
+    row[0, 1:6] = long[i], f[32], f[32], min(9.0, .6 * high), 1
+    row[0, 6:9] = max(1, round(long[i] / 5.4)), B.FRONT, -1
+    row[0, 14:16] = d[i] / long[i]
+    return row
+
+
 def _things(items: np.ndarray, front: np.ndarray, middle: np.ndarray, top: float, rng) -> list:
     """What stands on a roof, told from the roof's middle: first number what it is, then metres along the front (left to right as seen from
     the street), metres over the top of the wall, metres toward the street; its turn is counted from the front's own direction."""
@@ -209,7 +222,11 @@ def houses(w: Built, most: int = HOUSES) -> list[dict]:
         R = m["rows"][1:][r_at[i]:r_at[i + 1]]
         fronts = R[(R[:, 7].astype(int) % 4 == B.FRONT) & (R[:, 1] > 1.5)]
         if not len(fronts):
-            continue
+            # (a great building's walls are cut stone by stone and have no row in the table; without this no kit held a church, and churches took a dwelling's walls:
+            # Kraków's St. Mary's stood there as a red grid of house windows)
+            if f[15] not in (fa.CHURCH, fa.CLASSICAL) or not keys or not keys[i].startswith("kit/") or keys[i] not in feet:
+                continue
+            R = fronts = _stood(feet[keys[i]], f)
         front = fronts[fronts[:, 1].argmax()]
         V, K, T = slice(v_at[i], v_at[i + 1]), m["kind"], m["tri"][t_at[i]:t_at[i + 1]] - v_at[i]
         p, k, nor = P[V], K[V], m["N"][V]
@@ -983,7 +1000,7 @@ rs-belgrade 44.81 20.46 city; al-berat 40.70 19.95 town; bg-rhodope 41.70 24.70 
 gr-santorini 36.42 25.43 country; gr-crete 35.24 24.81 country; tr-istanbul 41.01 28.97 city; tr-anatolia 38.64 34.83 town; ge-tbilisi 41.692 44.80 city; am-yerevan 40.183 44.514 city; az-baku 40.377 49.853 city; uz-tashkent 41.311 69.28 city; ru-petersburg 59.932 30.345 city; ua-lviv 49.841 24.031 city; ru-moscow 55.755 37.617 city; ru-vologda 59.22 39.9 country; ru-novosibirsk 55.03 82.92 city
 ru-taiga 60.5 98.0 wild; ru-yakutsk 62.03 129.73 town; ru-tundra 68.9 86.0 wild; ru-vladivostok 43.115 131.89 city; kz-almaty 43.24 76.90 city; kz-steppe 50.2 68.5 wild; uz-samarkand 39.65 66.97 town; mn-steppe 47.0 104.0 wild
 mn-ulaanbaatar 47.92 106.92 city; ir-tehran 35.70 51.40 city; ir-yazd 31.90 54.37 town; iq-baghdad 33.31 44.37 city; sa-riyadh 24.69 46.70 city; sa-empty-quarter 21.0 50.0 wild; ae-dubai 25.20 55.27 city; ye-sanaa 15.355 44.21 town
-il-tel-aviv 32.07 34.78 city; jo-amman 31.95 35.92 city; eg-cairo 30.045 31.235 city; eg-luxor 25.70 32.64 country; ma-marrakesh 31.63 -7.99 town; ma-casablanca 33.59 -7.61 city; dz-sahara 23.3 5.6 wild; tn-tunis 36.80 10.18 city
+il-tel-aviv 32.07 34.78 city; jo-amman 31.95 35.92 city; eg-cairo 30.095 31.245 city; eg-luxor 25.70 32.64 country; ma-marrakesh 31.63 -7.99 town; ma-casablanca 33.59 -7.61 city; dz-sahara 23.3 5.6 wild; tn-tunis 36.80 10.18 city
 ml-djenne 13.905 -4.555 town; ng-lagos 6.52 3.38 city; ng-kano 12.0 8.52 city; sn-dakar 14.69 -17.45 city; gh-kumasi 6.69 -1.62 town; cd-kinshasa -4.32 15.31 city; cd-congo-forest 0.4 23.5 wild; cm-highlands 5.96 10.15 country
 et-addis 9.02 38.75 city; et-highlands 11.6 38.4 country; ke-nairobi -1.2921 36.8219 city; ke-mara -1.45 35.1 wild; tz-dar -6.80 39.27 city; ug-kampala 0.315 32.58 city; so-horn 5.0 46.0 wild; ao-luanda -8.84 13.23 city
 zm-miombo -13.0 28.6 country; zw-harare -17.83 31.05 town; na-namib -23.6 15.6 wild; za-johannesburg -26.20 28.04 city; za-capetown -33.93 18.42 city; za-karoo -32.25 22.6 wild; mg-antananarivo -18.91 47.53 city; mz-coast -19.83 34.84 town

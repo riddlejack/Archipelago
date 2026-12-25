@@ -422,7 +422,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
-        bushes.append(SPROUT)
+        # (not out on a green meadow, which is mown or grazed)
+        bushes.append(SPROUT if kind in ("tropic", "desert", "steppe") or straw > .4 else SPROUT | dict(per={str(GRAVEL): .55, str(SOIL): .02}))
     if snow:
         tall = next((b for b in bushes if b["form"] == "twigs" and b["h"][1] > .8), {})
         bushes += [TWIGS | {q: tall[q] for q in ("name", "latin") if tall}, STEMS]
@@ -481,6 +482,9 @@ def ground(w) -> tuple[np.ndarray, int]:
             thick = ndimage.gaussian_filter(rng.standard_normal(out.shape), 3 / g.cell)
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
+        if (p := w.data.get("plants")) and p["kind"] in ("temperate", "boreal", "heath") and p["straw"] < .45:
+            # that map is off by a metre here and there, and a green meadow was strewn with dark balls: sheep and scythes leave no lone bush in one, only thickets
+            out[(k == GRASS) & (ndimage.uniform_filter((out > 0).astype(np.float32), max(3, round(9 / g.cell))) < .25)] = 0
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
         out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
