@@ -24,7 +24,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, cloister, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
+from . import bagan, cloister, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -2088,6 +2088,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", *map(float, w.frame.latlon(c.x, c.y)))
             fam = landmarks.glazed(kin, fam, p, poly.area, w.place.get("cc") or "", lat, lon)
             fam = vernacular.quarried(home, fam)
+            fam = washes.over(fam, what, p, *map(float, w.frame.latlon(c.x, c.y)), seed)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin

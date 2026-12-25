@@ -1051,6 +1051,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             tall[i], tips[i] = high, at
     for i, k in _own_tower(near, tall):  # (the Westerkerk is thirty-five metres high, and the tower at its front, a house of its own on the map, seventy-eight)
         tall[i], tips[i] = tall[k], [mid[k]]
+    # the halls of a town with a great tower, their own or beside them
+    belfries = {i for i, f in enumerate(near) if f.name and f.props.get("subtype") == "civic" and f.geom.area > 400 and tall[i] > 45 and _above(w, f.geom) < .6 * tall[i]}
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
     lights = np.array([f.geom.area < 900 and landmarks.told(f.name) == "lighthouse" for f in near])  # low towers on great rocks, and what every photo of their coast is of
@@ -1070,6 +1072,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         if court is not None and i in halls:  # whoever gives the middle of a palace has not asked for the queen's bedroom, which happens to stand there
             asked = "chief" in halls[i]
         grand = mill or light or i in halls and (asked or halls[i]["great"]) or f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it
+        if f.props.get("class") in ("roof", "carport") and not (asked and f.geom.distance(Point(0, 0)) < 2):  # (over Siena's Campo one had looked at the loggia, with the back to its great tower)
+            continue
+        grand = grand or i in belfries
         if asked and f.name and f.geom.area > 150:  # the Potala is on the map as an outline with a name and nothing more, Notre-Dame as ten metres high, and Lübeck's old gate as a house of the town
             grand, h = grand or any(f.geom.distance(p.geom) < 12 for p in listed) or (f.geom.area > 1500 or f.geom.distance(Point(0, 0)) < 2 and h > 15) and f.props.get("subtype") in ("religious", "civic"), max(h, _above(w, f.geom))
         if not f.name or h < (7 if light else 10 if grand and asked else 18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
@@ -1150,7 +1155,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             if (gable := .54 * h / max(math.dist(edge, spot[:2]), 1)) > h / max(math.dist(tip, spot[:2]), 1) and f.geom.area > 1500:  # the front stands so near that its gable is what goes out of the picture, and not the spire far behind it (Milan)
                 top = np.array([edge[0], foot + .54 * h, edge[1]])
             top = top, *large
-            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + near_ + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name, top))
+            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.6 * math.exp(-(math.hypot(*c) / 150) ** 2) if i in belfries else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + near_ + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name, top))
     out = sorted(out, key=lambda r: -r[0])[:3]
     for r in out if tops is not None else ():  # (one may stand at one spot before two of them: the best is what is looked at from there. Prague's town hall lost its tower to a house behind it)
         tops.setdefault((r[1], r[2]), r[-1])

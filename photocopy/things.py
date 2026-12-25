@@ -1274,7 +1274,7 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], 0)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it
+        P[under, 2] = np.minimum(P[under, 2], .02)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
         deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
         deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
         w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])

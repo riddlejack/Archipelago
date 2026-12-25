@@ -66,7 +66,7 @@ export function piersOf(plot: Plot): Float64Array[][] {
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
 const english = (names: unknown): string | undefined => { try { return (JSON.parse(String(names)) as { common?: { en?: string } }).common?.en; } catch { return undefined; } };
-interface Body { name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
+interface Body { /** all of it lies in another water of the map: drawn once is enough */ twice?: boolean; name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
 
 /** `layers`: the map's water, near, middle and far. */
 /** The tools both steps work with: `gather` takes a ring's map in, `likeRivers` tells rivers from lakes, `ring` lays a ring's water. */
@@ -89,7 +89,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (ocean) S.sea = true;
       const id = ocean ? 'sea' : `${r}/${s.id}`;
       let b = known.get(id);
-      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
+      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: NaN })); bodies.push(b); }
       // (the hole a jetty or a bridge's foot makes in a river would be an islet of sand on the coarser ground)
       const least = [0, 1500, 4e4, 1e6][r], way = Math.sign(turn(s.p[0]));
       b.parts.push({ p: r ? s.p.filter((q, i) => !i || Math.sign(turn(q)) === way || Math.abs(turn(q)) / 2 > least) : s.p, ring: r });
@@ -128,7 +128,9 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (b.sea) own[o] = 1; else if (b.runs) { run[o] = 1; fresh[r] = true; } else { fresh[r] = true; const s = sums[k - 1], x = ((o % n) + 0.5) * l.cell - l.half, z = (Math.floor(o / n) + 0.5) * l.cell - l.half; if (s.length < 4000) s.push(l.h[o] + drop(x, z)); }
     }
     if (!any) return;
-    list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && !b.level) b.level = +quantile(sums[i], 0.25).toFixed(2); });
+    list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && Number.isNaN(b.level)) b.level = +quantile(sums[i], 0.25).toFixed(2); });
+    // (a basin the map has twice, or a pond told again inside its lake, gets no cell of its own)
+    for (const [b, k] of num) if (!b.runs && !b.sea && Number.isNaN(b.level)) { let own = 0, all = 0; for (const { p } of b.parts.filter((q) => q.ring <= r)) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { all++; if (!of[o] || of[o] === k) own++; } }); b.twice = all > 0 && !own; }
     if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (S.sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), S.sea ? seaAt : NaN);
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
@@ -210,7 +212,7 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
   for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
     const ring = strip(q, w / 2, over);
     if (ring && w > 3) brooks.push(ring);
-    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: 0 });
+    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: NaN });
   }
   if (sheer) held.doc.falls = sheer;
   // which cells are wet, whose they are, and at what level
@@ -242,6 +244,17 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
   wet[3] = out;
   if (sea) for (let o = 0; o < out.length; o++) if (out[o]) l3.h[o] = Math.min(l3.h[o], seaAt - drop(((o % l3.n) + 0.5) * l3.cell - l3.half, (Math.floor(o / l3.n) + 0.5) * l3.cell - l3.half) - 30);
 
+  // the lakes past the third square, and ponds too small for a cell: as high as the ground they lie in (left unsaid, they hung at the visitor's own height)
+  for (const b of still) if (!b.runs && Number.isNaN(b.level)) {
+    const s: number[] = [], far = b.parts.filter((q) => q.ring === 3), cells: number[] = [];
+    for (const { p } of far) fill(p, l3.half, l3.n, (j, a, e) => { for (let i = a; i <= e; i++) cells.push(j * l3.n + i); });
+    const x = (o: number): number => ((o % l3.n) + 0.5) * l3.cell - l3.half, z = (o: number): number => (Math.floor(o / l3.n) + 0.5) * l3.cell - l3.half;
+    for (const o of cells) s.push(l3.h[o] + drop(x(o), z(o)));
+    const [u, v] = b.parts[0].p[0];
+    b.level = +(s.length ? quantile(s, 0.25) : plot.ground(u, v) + drop(u, v)).toFixed(2);
+    for (const o of cells) l3.h[o] = Math.min(l3.h[o], b.level - drop(x(o), z(o)) - 6);
+  }
+
   // ---- a sheet for each, in pieces small enough to bend with a river
   const look = (b: Body, ...or: Body[]): { back: number[]; takes: number[] } => {
     if (b.kind === 'pool') return { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] };
@@ -259,7 +272,7 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
   };
   const running = still.filter((b) => b.runs), near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0)),
     // (there is room for so many: what lies before one's feet comes before the lakes of the next province)
-    lakes = still.filter((b) => !b.runs).sort((a, b) => near0(b) - near0(a) || b.area - a.area).slice(0, 230).sort((a, b) => b.area - a.area), sheet = (b: Body, k: number): void => {
+    lakes = still.filter((b) => !b.runs && !b.twice).sort((a, b) => near0(b) - near0(a) || b.area - a.area).slice(0, 230).sort((a, b) => b.area - a.area), sheet = (b: Body, k: number): void => {
     for (const { p, ring } of b.parts) {
       const l = lands[Math.min(2, ring)], side = b.runs ? (ring ? 160 : 24) : ring > 1 ? 4000 : 600;
       tiles(p, side, l.half, ring ? lands[ring - 1].half : 0, (tri) => {
