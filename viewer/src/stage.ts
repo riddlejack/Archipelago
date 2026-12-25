@@ -59,7 +59,7 @@ export class Stage {
   /** files for the frame that is being opened, taken by load.ts in there */
   giving: Files | null = null;
   /** a frame that is open already and waits to be told its world (`early`) */
-  private spare: { frame: HTMLIFrameElement; app: Next['app']; world: Promise<string | Files>; tell: (w: string | Files) => void } | null = null;
+  private spare: { frame: HTMLIFrameElement; app: Next['app']; world: Promise<string | Files>; tell: (w: string | Files) => void; /** when, for which card, and whether anybody has begun to tell it something */ since: number; less: boolean; used: boolean; due: () => void } | null = null;
   next: Next | null = null;
   /** the frame that is seen, once it is not the page itself */
   shown: HTMLIFrameElement | null = null;
@@ -122,6 +122,7 @@ export class Stage {
     const spare = this.spare;
     if (w && spare) {
       this.spare = null;
+      spare.due();
       spare.tell(w);
       // (THE VERY PROMISE THE FRAME WAS OPENED WITH: it began with the ground alone and may stand before the last of its files is here. A new one was never kept then, and the page waited
       // for good: the suburb on Jack's MacBook, four times of four, 2026-12-25)
@@ -147,16 +148,19 @@ export class Stage {
     return next;
   }
   private awaited(frame: HTMLIFrameElement, w: string | Files | null, at: string): Next {
-    return { frame, at, files: typeof w === 'string' ? null : w, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+    // (four minutes from when it knows its world: a frame may have waited for one much longer than that)
+    return { frame, at, files: typeof w === 'string' ? null : w, ready: null, app: new Promise((done) => { this.wait = done; this.due = () => { setTimeout(() => done(null as never), 240000); }; if (w) this.due(); }) };
   }
+  private due = (): void => undefined;
   /** A world is on its way and nobody knows yet which files it has: open its frame now, so that the program is read, the graphics card found and
    *  what all worlds share laid ready meanwhile. `first` then gives it its files. Not on a phone, which has no room for that beside the making of a draft. */
   early(): void {
+    if (this.fresh) return;
     if (this.spare || this.q.get('early') === 'off' || matchMedia('(pointer: coarse)').matches) return;
     let tell!: (w: string | Files) => void;
     const world = new Promise<string | Files>((f) => { tell = f; });
     const { frame, app } = this.frame(null, '');
-    this.spare = { frame, app, world, tell };
+    this.spare = { frame, app, world, tell, since: performance.now(), less: this.less, used: false, due: this.due };
     let soon!: (c: Coming) => void;
     this.sooner = { is: new Promise((f) => { soon = f; }), tell: soon };
     let ground!: (f: Files) => void;
@@ -164,16 +168,20 @@ export class Stage {
     this.pieces = []; this.fitting = null;
     this.telling = world;
   }
+  /** Whether a frame waits that nobody has told anything, opened before anybody chose a place. After half an hour, or on a card that is to have less since, it is opened anew. */
+  get fresh(): boolean { const s = this.spare; return !!s && !s.used && s.less === this.less && performance.now() - s.since < 1.8e6; }
+  /** Its card is gone, as after a computer's sleep: it is no use to anybody. */
+  stale(w: Window): void { if (this.spare?.frame.contentWindow === w && this.fresh) this.unspare(); }
   private telling: Promise<string | Files> | null = null;
   /** What is known of that world before it is there: it is told to the frame that waits, so that the pictures are open by then. */
   private sooner: { is: Promise<Coming>; tell: (c: Coming) => void } | null = null;
-  soon(c: Coming): void { this.sooner?.tell(c); }
+  soon(c: Coming): void { if (this.spare) this.spare.used = true; this.sooner?.tell(c); }
   coming(): Promise<Coming> { return this.sooner?.is ?? new Promise(() => undefined); }
   /** whether a frame waits for a world (none does on a phone) */
   get waits(): boolean { return !!this.spare; }
   /** That world with its ground, its water and its sky alone, while its houses and trees are being made (`lies` in its papers, load.ts): the frame that waits begins to put it up. */
   private ground: { is: Promise<Files>; tell: (f: Files) => void } | null = null;
-  lies(f: Files): void { this.ground?.tell(f); }
+  lies(f: Files): void { if (this.spare) this.spare.used = true; this.ground?.tell(f); }
   /** ... and what that lacks, as it comes: whoever puts it up is told of each, also of those that came before they asked. */
   private pieces: [Files, Partial<WorldDoc>][] = [];
   private fitting: ((f: Files, doc: Partial<WorldDoc>) => void) | null = null;
@@ -193,14 +201,16 @@ export class Stage {
     this.held = n.files;
     return n;
   }
-  /** Let go of every world. */
+  private unspare(): void {
+    if (!this.spare) return;
+    try { (this.spare.frame.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
+    this.spare.frame.remove();
+    this.spare = this.telling = this.sooner = this.ground = null;
+  }
+  /** Let go of every world; not of a frame that waits for its first one. */
   close(): void {
     this.drop();
-    if (this.spare) {
-      try { (this.spare.frame.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
-      this.spare.frame.remove();
-      this.spare = this.telling = this.sooner = this.ground = null;
-    }
+    if (!this.fresh) this.unspare();
     const f = this.shown;
     this.shown = null;
     if (!f) return;
