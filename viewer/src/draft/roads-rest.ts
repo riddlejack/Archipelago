@@ -107,7 +107,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     let rim = 0;
     for (const c of heap) for (const q of [c - 1, c + 1, c - n, c + n]) if (q >= 0 && q < n * n && !yard(q)) { rim++; const v = own[q]; if (v > 0 && v < 65535) by.set(v - 1, (by.get(v - 1) ?? 0) + 1); }
     const [sq_, touch] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], to = squares[sq_];
-    if (to?.tint && to.stone !== TAR && to.area > 150 && touch > 5 * cells && touch > 0.12 * rim && heap.length < 2500 * cells * cells) {
+    if (to?.tint && to.stone !== TAR && to.area > 150 && touch > 0.12 * rim && (touch > 5 * cells || touch > 0.22 * rim) && heap.length < 2500 * cells * cells) {
       let r = ofSquare.get(sq_);
       if (r === undefined) { ofSquare.set(sq_, (r = made.length)); made.push([to.stone, ...to.tint] as Laid); way.push(to.way ?? 0); like.push(r); }
       stoneOf.push(r);
