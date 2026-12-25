@@ -285,7 +285,7 @@ SPECIES = [
     beast("red deer", "elk", 1.18, "EU EA NZ", "heath temperate boreal alpine", needs="open", group=(5, 9), rank=.8, lat=(36, 64), male=dict(horns="elk", size=1.1),
           coat="#8a5634", belly="#a88b68", rump="#d2ae7c", neck="#7d5335", face="#7a5a40", leg="#6d4a31", muzzle="#241c17", mane="#5c3d28", tail="#b98a58", horn="#6d5942"),
     beast("roe deer", "roe", .70, "EU EA", "temperate boreal mediterranean steppe", needs="farm|open|wood", group=(2, 4), rank=.7, lat=(37, 64), male=dict(horns="spike"),
-          coat="#a5683a", belly="#c49a6d", rump="#eee4d0", neck="#a06a3e", face="#8a6243", leg="#a0703f", muzzle="#1d1816", mane="#99602f", tail="#eee4d0", horn="#5a4835"),
+          coat="#8c5d3b", belly="#b08c66", rump="#eee4d0", neck="#87603f", face="#7b5b42", leg="#8a6440", muzzle="#1d1816", mane="#99602f", tail="#eee4d0", horn="#5a4835"),
     beast("chamois", "goat", .80, "EU", "alpine boreal temperate", needs="crag", group=(4, 8), rank=1.2, slot="crag", on="crag", lat=(36, 50), horns="hook",
           coat="#8a6842", belly="#5c432c", rump="#dcc9a4", neck="#8a6a46", face="#e3d3b2", mask="#3a2a1e", leg="#3f2d20", muzzle="#2a211b", mane="#4d3826", tail="#33251b", horn="#1f1b18"),
     beast("ibex", "goat", .92, "EU ME EA", "alpine desert mediterranean", needs="crag", group=(3, 7), rank=.9, slot="crag", on="crag", lat=(12, 52), male=dict(horns="ibex", size=1.12), horns="nanny",
