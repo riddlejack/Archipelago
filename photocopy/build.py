@@ -838,7 +838,7 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
             i, j = ndimage.distance_transform_edt(~wild, return_distances=False, return_indices=True)
             k = np.where(lost, np.where(rough > .3, surface.ROCK if (k == surface.ROCK).mean() > .002 else k[i, j], k[i, j]), k).astype(k.dtype)
     slips = [(q.geom.buffer(surface.width_of(q) / 2), 1) for q in roads if q.props.get("class") == "service" and q.geom.length < 160
-             and min(float(g.sample(far.astype(np.float32), *p[:2])) for p in (q.geom.coords[0], q.geom.coords[-1])) < 22]
+             and any(float(g.sample(far.astype(np.float32), *p[:2])) < 16 and float(g.sample(high.astype(np.float32), *p[:2])) < 1.5 for p in (q.geom.coords[0], q.geom.coords[-1]))]  # (it comes down to the water: a lane that only passes near the sea is tar)
     if slips:
         k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
     return k
