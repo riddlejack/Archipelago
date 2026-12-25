@@ -64,6 +64,16 @@ class Checks {
     this.count('triangles', this.soup.n);
   }
 
+  /** Whether these triangles are the cloth of a flag. */
+  private cloth(tris: number[]): boolean {
+    if (tris.length < 40) return false;
+    const { P } = this.soup, N = tris.map((t) => { const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2]; return [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]; });
+    const big = N.reduce((a, b) => (Math.hypot(...a) > Math.hypot(...b) ? a : b)), sum = [0, 0, 0];
+    let all = 0;
+    for (const v of N) { const s = v[0] * big[0] + v[1] * big[1] + v[2] * big[2] < 0 ? -1 : 1; for (let i = 0; i < 3; i++) sum[i] += v[i] * s; all += Math.hypot(...v); }
+    return Math.hypot(...sum) > 0.85 * all && Math.abs(sum[1]) < 0.3 * all;
+  }
+
   /** Lumps that nothing carries, and tall ones that stand mostly over air. */
   hanging(): void {
     const afloat = (x: number, z: number): number | null => this.top(x, z); // boats are carried too
@@ -127,6 +137,8 @@ class Checks {
       const mine = new Set(all);
       for (let i = 0; i <= 12 && !near; i++) for (let j = 0; j <= 12 && !near; j++) for (const up of [-0.2, 0.2]) if (s.touching(b[0] + ((b[3] - b[0]) * i) / 12, b[1] + up, b[2] + ((b[5] - b[2]) * j) / 12, 0.29, (u) => !mine.has(of[u])) >= 0) near = true;
       if (near) continue;
+      // (a flag's cloth: sheets upon sheets that all face one way and the other. Its pole is drawn with the lamps, which are not read here)
+      if (who < 0 && size < 8 && this.cloth(all.flatMap((q) => Array.from(list.subarray(first[q], first[q + 1]))))) continue;
       if (size > 0.4) this.add('hanging', x, b[1], z, size, `${who < 0 ? 'a built part' : `a piece of house ${who}`}, ${r2(wide)} m wide and ${r2(b[4] - b[1])} m tall, hangs ${r2(b[1] - under)} m over what is below it`, new Set(all.flatMap((q) => [...list.subarray(first[q], first[q + 1])])));
     }
     // a turret or a pinnacle whose foot lies mostly over air
