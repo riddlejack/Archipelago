@@ -1998,6 +1998,7 @@ def raise_all(w, log) -> None:
     castles.cloisters(w, found)
     castles.on_walls(w, found)
     castles.old_town(w, found)
+    landmarks.town_halls(w, found)
     eastern.mark(w, found)
     dzong.mark(w, found)
     cloister.mark(w, found)
