@@ -1812,7 +1812,7 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: floa
     ground = w.height(X, Z)
     if ends == (None, None) and np.quantile(ground[0] - top, .9) > 1.1:
         return None
-    level = ground[0] + .07  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
+    level = np.maximum(_land(w, c, n, s, broad), top - 2) + .07  # (where there is nothing behind the wall it is no slide down to the bottom)
     down = np.clip((T - .7) / (broad - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
     Y = np.maximum(ground + .07, (top + .012) * (1 - down) + level * down)
     # between those points the ground goes on rising: each slab is lifted by as much as it comes up through it, and no more, or the walk's rear edge stood on a step over the paving
@@ -1826,6 +1826,21 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: floa
     Y += lift
     Y[0] = Y[1] - .19
     return np.stack([X, Y, Z], -1), s
+
+
+def _land(w, c: np.ndarray, n: np.ndarray, s: np.ndarray, broad: np.ndarray, reach: float = 3.0) -> np.ndarray:
+    """How high the land lies behind a wall, `broad` metres back. By the wall it is dug away down to the wall's foot (`again`), in places a pace farther than that: such pits of a few metres
+    are none of the land's, and the walk must not go down into them."""
+    d = np.arange(s[0] - reach, s[-1] + reach + .25, .5)
+    at = lambda v: np.interp(d, s, v)
+    out = d - np.clip(d, s[0], s[-1])  # (beyond its ends the line runs on straight)
+    way = np.where(out[:, None] < 0, c[1] - c[0], c[-1] - c[-2])
+    way = way / np.maximum(np.hypot(*way.T), 1e-6)[:, None] * out[:, None]
+    x, z = at(c[:, 0]) + way[:, 0], at(c[:, 1]) + way[:, 1]
+    near, far = (w.height(x - at(n[:, 0]) * (at(broad) + b), z - at(n[:, 1]) * (at(broad) + b)) for b in (0, .5))
+    g = np.where(far - near > .6, far, near)
+    k = 2 * int(reach / .5) + 1
+    return np.interp(s, d, ndimage.minimum_filter1d(ndimage.maximum_filter1d(g, k), k))
 
 
 def _joined(decks: list, lines: list) -> None:
