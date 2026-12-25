@@ -165,7 +165,8 @@ def test_a_look_toward_a_mountain_turns_to_the_highest_of_them():
     from types import SimpleNamespace
 
     from photocopy import views
-    f = SimpleNamespace(eye=(0.0, 0.0, 0.0), sees=lambda P, by: np.ones(len(P), bool))
+    az = np.arange(0.0, 360.0, 2.0)
+    f = SimpleNamespace(eye=(0.0, 0.0, 0.0), sees=lambda P, by: np.ones(len(P), bool), az=az, d=np.array([500.0, 3000.0]), elev=np.tile([-3.0, 2.0], (180, 1)), best=np.tile([-90.0, -3.0], (180, 1)))  # (open on all sides)
     peak = lambda name, bearing, d, y: dict(name=name, x=d * np.sin(np.radians(bearing)), z=-d * np.cos(np.radians(bearing)), y=y)
     w = SimpleNamespace(data=dict(peaks=[peak("Moraine Dome", 80, 6000, 200), peak("Half Dome", 63, 3900, 490), peak("Behind", 200, 3000, 900)]))
     name, yaw = views._highest(w, f, 81.0, "Towards Moraine Dome")
