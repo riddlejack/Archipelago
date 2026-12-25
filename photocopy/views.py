@@ -131,7 +131,7 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
-DEEP = 1.8  # what `_depth` is worth
+DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
 
 
 def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
@@ -142,8 +142,12 @@ def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
         return np.zeros(len(f.az))
     q[q] = f.sees(houses[q, :3], 0.25)
     to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
-    within = _between(to[None], f.az[:, None]) < WIDE * .42
-    town = 1 - np.exp(-np.maximum(within.sum(1) - 8, 0) / 18)
+    off = (to[None] - f.az[:, None] + 180) % 360 - 180
+    within = np.abs(off) < WIDE * .45
+    near = np.minimum((130 / d[q]) ** 1.5, 1)
+    many = within @ near
+    aside = np.abs((off * within) @ near) / np.maximum(many, 1)  # (the town belongs in the middle, not at the edge of the picture)
+    town = (1 - np.exp(-np.maximum(many - 5, 0) / 10)) * np.clip(1.15 - aside / (WIDE * .3), .2, 1)
     ridge = (f.skyline > .4) & (f.d[f.elev.argmax(1)] > 3000)
     far = np.array([ridge[_between(f.az, a) < WIDE / 2].mean() for a in f.az])
     return town * (.55 * np.clip(far / .5, 0, 1) + .45 * np.clip(3 * wet, 0, 1))
@@ -1312,7 +1316,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + .6
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
-        v = v + DEEP * _depth(f, houses, wet)
+        v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)

@@ -299,8 +299,8 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
                 line = along[max(by, key=by.get)]
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
-            if g.is_empty:
-                continue
+        if g.is_empty:  # (walls or other paving had all of it: Porto)
+            continue
         a, b, c, d = g.bounds
         xs, zs = np.arange(math.floor(a / CELL) * CELL, c, CELL), np.arange(math.floor(b / CELL) * CELL, d, CELL)
         cells = shapely.box(np.repeat(xs, len(zs)), np.tile(zs, len(xs)), np.repeat(xs, len(zs)) + CELL, np.tile(zs, len(xs)) + CELL)
