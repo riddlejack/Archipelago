@@ -172,7 +172,7 @@
       {"is": "bar", "of": "metal", "colour": "#e6e9e9", "from": [21.7, 7.6, 14.5], "to": [21.7, 7.6, 25.5], "wide": 0.4, "sort": "rod"}
     ]},
     {"thing": "London Eye, wheel", "at": "51.503323,-0.119392", "turn": 97.3, "why": "hub, rim, capsules and feet measured on the map (hub 69 m up, capsules 65.4 m out) and checked in a photo; 64 spokes, 16 driving ropes and a rim of three tubes as the magazine Ingenia tells; how thick the tubes are is read off photos", "parts": [
-      {"is": "wheel", "of": "metal", "colour": "#e6e9e9", "at": [0, 0, 20.0], "radius": 67.4, "capsules": 32, "tall": 136.4, "rim": "truss", "deep": 7.8, "ring": 6.6, "cells": 64, "spokes": 64, "legs": "back", "stance": [25.6, 38.5], "stays": 75.7, "cabin": [8, 4, 4], "glass": "#5b6c70", "belly": "#767b7d", "spin": 3},
+      {"is": "wheel", "of": "metal", "colour": "#e6e9e9", "at": [0, 0, 20.0], "radius": 67.4, "capsules": 32, "tall": 136.4, "rim": "truss", "deep": 7.8, "ring": 6.6, "cells": 64, "spokes": 64, "legs": "back", "stance": [25.6, 38.5], "stays": 75.7, "cabin": [8, 4, 4], "belly": "#767b7d", "spin": 3},
       {"is": "block", "of": "metal", "colour": "#4a4f52", "size": [2.4, 0.25, 12.6], "at": [0.0, 65.9, 7.4]},
       {"is": "girder", "of": "metal", "colour": "#c3c8c9", "corners": [[-1.2, 66.1, 13.6], [-1.2, 66.1, 1.2], [-1.2, 67.25, 1.2], [-1.2, 67.25, 13.6]], "fields": [9, 1], "rim": 0.09, "web": 0.06, "brace": "none"},
       {"is": "girder", "of": "metal", "colour": "#c3c8c9", "corners": [[1.2, 66.1, 13.6], [1.2, 66.1, 1.2], [1.2, 67.25, 1.2], [1.2, 67.25, 13.6]], "fields": [9, 1], "rim": 0.09, "web": 0.06, "brace": "none"},

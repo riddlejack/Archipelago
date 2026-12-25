@@ -147,7 +147,7 @@ def build(M: K.Kit, p: dict) -> tuple[float, float]:
     cells = int(p.get("cells", n * max(round(2 * math.pi * R / n / (6 if R > 40 else 4)), 1)))
     many = int(p.get("spokes", cells))
     spin = math.radians(float(p.get("spin", 0)))
-    M.wear.update({GLASS: (K.MIRROR, p.get("glass", "#5e7076"), 0), IRON: (K.METAL, p.get("belly", "#8d9396"), 0), SHEET: (K.METAL, "#dfe3e3", 0), ACCENT: (K.METAL, "#3a3f42", 0)})
+    M.wear.update({GLASS: (K.GLAZING, p.get("glass", "#c4d6de"), 3), IRON: (K.METAL, p.get("belly", "#8d9396"), 0), SHEET: (K.METAL, "#dfe3e3", 0), ACCENT: (K.METAL, "#3a3f42", 0)})
     k = max(min(R / 67, 1.6), .35)  # what is as thick as it has to be, for the size of the wheel
     C = np.array([x0, y0 + hub, z0])
     on = lambda a, r, z=0.0: C + np.array([math.sin(a) * r, math.cos(a) * r, z])

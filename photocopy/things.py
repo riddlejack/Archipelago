@@ -34,7 +34,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             Its mouldings and glass look away from the thing's own middle; `out` true: to the left of whoever goes `from` `to`, and it has no back
     clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; it tells the world's own hour, or "time" [hour, minute]
     figure  a carved statue `tall` from its feet up, on `at` [x, y, z], looking to the front; `who`: cross (a robed man with a cross), blessing (an arm raised, a book), scholar
-            (a book), keys (two great keys), praying (a woman, hands folded), coat (a man of the last centuries), rider, dog or lion. Nobody's likeness; its plinth is a block
+            (a book), keys (two great keys), praying (a woman, hands folded), coat (a man of the last centuries), rider, dog, lion or merlion (Singapore's, half lion and half fish). Nobody's likeness; its plinth is a block
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`.
             `kind` says what stands there: mum (the florist's chrysanthemum, a close dome in one colour; if not told) or fountain grass (arching tufts under feathery plumes);
@@ -153,7 +153,7 @@ KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the li
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp")} | {p.stem for p in (Path(__file__).parents[1] / "viewer" / "public" / "flags").glob("*.webp")}  # whose flags there are
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
-FIGURES = {"cross": "0", "blessing": "1", "scholar": "2", "keys": "3", "praying": "4", "coat": "m", "rider": "r", "dog": "d", "lion": "l"}  # whom a figure may show: its name in library/make/carved.py
+FIGURES = {"cross": "0", "blessing": "1", "scholar": "2", "keys": "3", "praying": "4", "coat": "m", "rider": "r", "dog": "d", "lion": "l", "merlion": "e"}  # whom a figure may show: its name in library/make/carved.py
 POTTED = {"mum": dict(form="mum", name="florist's chrysanthemum", latin="Chrysanthemum × morifolium", months=(8, 11), winter="gone", round=.7),
           "fountain grass": dict(form="fountain", name="fountain grass", latin="Cenchrus setaceus", months=(6, 11), winter="gone", round=.72)}  # what a bed may be told to hold: how the viewer grows it, and how far that spreads in its own heights
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high

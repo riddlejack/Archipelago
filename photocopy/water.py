@@ -369,7 +369,7 @@ def _tidal(w, out: list, ocean):
     the sea and lies as level with it as a tide goes is sea, and so is a cove or a harbour with a name and an outline of its own.
     Gives the sea with them in it, and takes them out of the list."""
     g, joined = w.grids[2], []
-    left = [q for q in out if "far" not in q and (q["poly"].area > 2000 if q["kind"] in RUNS else q["kind"] != "human_made" and q["cls"] not in ("swimming_pool", "pool"))]
+    left = [q for q in out if "far" not in q and q["kind"] != "reservoir" and (q["poly"].area > 2000 if q["kind"] in RUNS else q["kind"] != "human_made" and q["cls"] not in ("swimming_pool", "pool"))]
     edge = ocean.intersection(shapely.box(-g.half, -g.half, g.half, g.half).buffer(200))
     while True:
         more = []
@@ -725,7 +725,7 @@ def fill(w) -> None:
 
     if ocean is not None:  # a harbour the map calls a lake
         for q in list(out):
-            if q["poly"].area > 4e5 and "far" not in q and q["kind"] not in RUNS:
+            if q["poly"].area > 4e5 and "far" not in q and q["kind"] not in (*RUNS, "reservoir"):  # (a reservoir lies behind a dam: Singapore's Marina Bay)
                 m = surface.rasterize([(q["poly"], 1)], g2) > 0
                 if m.sum() > 20 and abs(np.median(abs2[m])) < 1.6:
                     out.remove(q)
