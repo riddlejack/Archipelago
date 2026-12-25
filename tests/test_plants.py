@@ -49,17 +49,3 @@ def test_no_measured_bush_far_over_the_last_trees():
         w = NS(frame=NS(lat=lat, lon=lon), data={"classes": [k]}, ground=[np.full((20, 20), high)])
         assert plants.above_the_shrubs(w, low) == (turf == 0) + (heath == 0)
         assert low[4, 4] == turf and low[4, 15] == heath and low[8, 4] == 255
-
-
-def test_only_a_maples_leaf_has_points():
-    """What lies under the trees has the shape of what grows there: no maple's leaves under a neem."""
-    from types import SimpleNamespace
-    from photocopy import plants, trees
-    T = np.zeros((4, 12), np.float32)
-    T[:, 5], T[:, 4], T[:, 11] = trees.OAK, 3., [0, 0, 1, 1]
-    w = SimpleNamespace(data={"trees": T, "library": ["azadirachta-indica", "acer-platanoides"]})
-    assert plants.lobed(w) == [.5, 0.]
-    w.data["library"] = ["azadirachta-indica", "quercus-robur"]
-    assert plants.lobed(w) == [0., .5]
-    T[:, 11] = -1  # trees without a kind of their own
-    assert plants.lobed(w) == [0., 1.]

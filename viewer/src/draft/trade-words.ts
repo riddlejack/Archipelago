@@ -164,13 +164,11 @@ const SPOKEN: Record<string, string> = {
 /** Whether it is known here what they speak in that country. */
 export const tongued = (cc: string): boolean => cc in SPOKEN;
 
-/** where no street has a bar or a pork butcher over its door, whatever language the board is in */
-const DRY = /^(MA|DZ|TN|LY|EG|MR|SN|ML|NE|SD|SO|DJ|KM|SA|YE|OM|QA|KW|BH|AE|IQ|IR|JO|PS|SY|AF|PK|BD|MV|BN)$/;
 /** The board of a shop without a name in that country: what is written there, its kind and the map's word for it. Null where the shop keeps its board blank. `r` gives chances from 0 to 1. */
 export function boardOf(cc: string, r: (k: number) => number): { name: string; kind: number; t: string } | null {
   const tongues = (SPOKEN[cc] ?? '').split(' ').filter((q) => WORDS[q]);
   if (!tongues.length) return null;
-  const words = WORDS[tongues[1] && r(0) < 0.33 ? tongues[1] : tongues[0]].split(';'), have = TRADES.map(([kind, t, n], i) => ({ kind, t, n: t === 'mobile_phone_store' && /US|CA|GB|IE|AU|NZ/.test(cc) ? 1 : n, w: DRY.test(cc) ? (t === 'bar' ? '-' : (words[i] ?? '-').replace(/\|?(Charcuterie|Brasserie)/, '')) : words[i] ?? '-' })).filter((q) => q.w !== '-');
+  const words = WORDS[tongues[1] && r(0) < 0.33 ? tongues[1] : tongues[0]].split(';'), have = TRADES.map(([kind, t, n], i) => ({ kind, t, n: t === 'mobile_phone_store' && /US|CA|GB|IE|AU|NZ/.test(cc) ? 1 : n, w: words[i] ?? '-' })).filter((q) => q.w !== '-');
   let left = r(1) * have.reduce((s, q) => s + q.n, 0);
   const got = have.find((q) => (left -= q.n) <= 0) ?? have[have.length - 1], of = got.w.split('|');
   return { name: of[Math.floor(r(2) * of.length) % of.length], kind: got.kind, t: got.t };

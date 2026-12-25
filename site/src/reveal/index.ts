@@ -295,7 +295,6 @@ export class Reveal {
       // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
-      this.loose = r.sure === 'yes' && r.loose > 25 ? Math.round(r.loose / 10) * 10 : 0;
       await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
       // (the network and its place on the graphics card are given back while the copy is made; whoever wants to look once more waits a second longer)
       if (r.sure === 'yes') cool();
@@ -402,7 +401,7 @@ export class Reveal {
     if (this.doing !== 'slide') return;
     this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. ${this.loose && !this.touched ? `You may have stood about ${this.loose} m from here.` : 'Step in and walk around.'}`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. Step in and walk around.`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -601,9 +600,6 @@ export class Reveal {
     this.draw();
   }
 
-  /** So many meters one may have stood from the camera that was found, though the view fits: where everything in a photo is far away, a few steps hardly show.
-   *  0 where the spot is told well enough. */
-  private loose = 0;
   /** How many cameras are left to be shown where it isn't sure of one; 0 once somebody has taken over. */
   private maybe = 0;
   /** A camera was found: the view goes there, unless a hand has been at it since. */
@@ -614,7 +610,7 @@ export class Reveal {
     await this.glide(c);
     if (this.touched || this.stop.signal.aborted) return;
     if (sure !== 'no') this.settle();
-    if (sure === 'yes') { this.does('line'); this.head.textContent = this.loose ? 'The view fits' : 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+    if (sure === 'yes') { this.does('line'); this.head.textContent = 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   /** What was found counts as known, and corners pulled from now on change it only a little. */
   private settle(): void {
