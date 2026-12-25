@@ -297,9 +297,10 @@ const FORMS: Record<string, Beast> = {
   goat: GOAT,
   // a coat a hand deep over a small beast: a round back that falls away behind, a full belly, wool down to the hocks and up to the ears, and thin legs below it
   sheep: { ...GOAT, len: 1.22, top: [[0, .70], [.03, .84], [.09, .93], [.20, .985], [.38, 1.005], [.60, 1.0], [.78, 1.01], [.90, .985], [.96, .91], [1, .78]], low: [[0, .60], [.05, .47], [.14, .39], [.28, .335], [.46, .30], [.64, .305], [.80, .335], [.91, .40], [.97, .50], [1, .60]],
-    wide: [[0, .10], [.04, .19], [.12, .245], [.25, .265], [.45, .285], [.64, .275], [.80, .24], [.92, .185], [1, .10]], box: 1, neck: { f: .84, y: .76, len: .43, a: [26, 50], deep: [.265, .148], wide: [.205, .118], ruff: .03 }, head: { len: .37, jaw: .108, nose: .064, wide: .086, a: -46, crown: .86 },
+    wide: [[0, .10], [.04, .19], [.12, .245], [.25, .265], [.45, .285], [.64, .275], [.80, .24], [.92, .185], [1, .10]], box: 1, neck: { f: .84, y: .76, len: .43, a: [30, 58], deep: [.265, .148], wide: [.205, .118], ruff: .03 }, head: { len: .335, jaw: .100, nose: .060, wide: .082, a: -42, crown: .86 },
     ear: { len: .17, wide: .040, out: 86, up: -14 }, fore: fore(1.02, .95, .62), hind: hind(1.05, 1.05, .70), stance: [.115, .13], tail: { len: .22, r: .046, tip: .034, a: -112, droop: 14 }, stride: .52 },
-  horse: HORSE,
+  // (its neck and head, and the sheep's, lie as those of the modelled ones do: life-near.ts, viewer/tools/life)
+  horse: { ...HORSE, neck: { ...HORSE.neck, len: .58, a: [36, 56] }, head: { ...HORSE.head, len: .405, a: -46 } },
   zebra: { ...HORSE, len: 1.10, low: swell(HORSE.low, -.03), neck: { ...HORSE.neck, len: .50, a: [32, 50], mane: .045 }, ear: { len: .15, wide: .034, out: 24, up: 56 }, tail: { len: .46, r: .018, tip: .030, a: -102, droop: 6 }, head: { ...HORSE.head, len: .40, jaw: .096 } },
   cattle: CATTLE,
   zebu: { ...CATTLE, top: swell(CATTLE.top, bump(.80, .075, .13)), low: swell(CATTLE.low, .04), neck: { ...CATTLE.neck, a: [22, 34], len: .40, ruff: .08 }, ear: { len: .22, wide: .040, out: 78, up: -26 } },

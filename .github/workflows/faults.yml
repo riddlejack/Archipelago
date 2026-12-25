@@ -1,0 +1,78 @@
+# Builds many finished places and looks for what is physically wrong with them (tests/faults.mjs). Asked for by pushing tests/faults-ask.json,
+# a list of {name, lat, lon}; the reports and a few sketches come back on a branch of their own, drawn/NUMBER, as in draw.yml. Places in it are public.
+name: Faults
+run-name: Faults ${{ github.sha }}
+on:
+  push:
+    branches: [claude/project-thread-ln7vdy] # (with every branch that took the list in by a merge, each held ten machines for an hour)
+    paths: [tests/faults-ask.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faults-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 10 # (the others' checks need machines too)
+      matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: viewer/package-lock.json }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: |
+          pip install -q -e . 2>&1 | tail -1 &
+          (cd viewer && npm ci --no-audit --no-fund && PHOTOCOPY_OUT="$PWD/../web" npx vite build --logLevel error)
+          npm install -g --no-audit --no-fund playwright-core@1.63.0 && playwright-core install --only-shell chromium
+          wait
+      - env: { PART: "${{ matrix.part }}", PHOTOCOPY_WEB: web }
+        run: |
+          python - <<'EOF'
+          import json, os, re, shutil, subprocess, sys, time
+          part, all_ = int(os.environ["PART"]), json.load(open("tests/faults-ask.json"))
+          for p in all_[part::10]:
+              assert re.fullmatch(r"[a-z0-9][a-z0-9-]*", p["name"]), "a name is small letters, digits and hyphens"
+              w, t = f"worlds/{p['name']}", time.time()
+              r = subprocess.run([sys.executable, "-m", "photocopy", "make", f"--at={p['lat']},{p['lon']}", "--no-others", *p.get("more", []), "--out", w], capture_output=True, text=True)
+              print(p["name"], "made" if not r.returncode else r.stdout[-1500:] + r.stderr[-1500:], round(time.time() - t), "s", flush=True)
+              if not r.returncode:
+                  subprocess.run(["node", "tests/faults.mjs", w, "--sketch", "found", "--each", "2", "--out", f"found/{p['name']}.json"], timeout=600)
+              shutil.rmtree(w, ignore_errors=True)
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "found-${{ matrix.part }}", path: found, retention-days: 3, if-no-files-found: ignore }
+
+  back:
+    name: Hand the reports back
+    needs: look
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: found-*, path: drawn, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          number=${GITHUB_SHA::6}
+          cd drawn
+          find . -mindepth 1 ! -name '*.jpg' ! -name '*.json' -delete
+          git init -q -b "drawn/$number"
+          git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Found $number"
+          git push -q "https://github.com/$GITHUB_REPOSITORY.git" "drawn/$number"

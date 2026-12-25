@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import shapely
 
-from photocopy import buildings, facades as fa, forecourt, geo, houses, kit, skyline
+from photocopy import buildings, facades as fa, forecourt, geo, houses, kit, raster, skyline
 
 
 class W:
@@ -187,3 +187,20 @@ def test_a_tower_whose_head_alone_is_drawn_in_parts_keeps_its_shaft():
     out = B._apart(NS(data={"scans": [None]}), [(p, tower, True)], {})
     shaft, = [q for q, *_ in out if not q.get("part")]
     assert len(out) == 3 and shaft["height"] == 41 and shaft["roof_shape"] == "flat"
+
+
+def test_a_part_without_a_height_is_as_high_as_the_laser_saw_it():
+    g = raster.Grid(64, 128)
+    x, z = g.centres()
+    seen = np.where((x > 0) & (x < 40) & (z > 0) & (z < 20), 60.0, np.where((x > 0) & (x < 40) & (z >= 20) & (z < 40), 172.0, 0.0)).astype(np.float32)
+    scan = NS(surface=seen, ground=np.zeros_like(seen), veg=np.zeros_like(seen), roof=np.zeros_like(seen), measured=np.ones(seen.shape, bool))
+    w = W()
+    w.grids, w.origin_elevation = [g, g], 0.0
+    w.data["scans"] = [scan, scan]
+    foot, wing = shapely.box(0, 0, 40, 40), shapely.box(0, 0, 40, 20)
+    tall = shapely.box(0, 20, 40, 40)
+    out, _ = skyline.sort(w, [(tower([({"num_floors": 4}, wing), ({"height": 170.0}, tall)], height=172.0), foot, True)], {})
+    assert sorted(round(q["height"]) for q, *_ in out) == [60, 170]  # the map's own word stays
+    # a foot wholly under its tower is not as high as the tower
+    out, _ = skyline.sort(w, [(tower([({"num_floors": 4}, tall), ({"height": 172.0, "min_height": 14.0}, tall.buffer(-1))], height=172.0), tall, True)], {})
+    assert sorted(round(q["height"]) for q, *_ in out) == [14, 172]

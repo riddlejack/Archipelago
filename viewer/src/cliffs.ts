@@ -9,7 +9,7 @@ import { RockLight, keeps } from './rock-light';
 import { reuse } from './reuse';
 import type { Source, WorldDoc } from './load';
 import { scree, scrub, type Afar, type ColumnDoc } from './afar';
-import type { CliffTile } from './cliff-sums';
+import { OUT, fine, type CliffTile } from './cliff-sums';
 import { aside, HANDS } from './aside';
 import { inSpells } from './breath';
 import type { BulgeAsk } from './bulge';
@@ -106,6 +106,42 @@ export class Cliffs {
       m.layers.set(land.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y) ? SHADE : 0);
     }
   }
+
+  /** where in a tile's list of triangles its coarser steps begin, for the eye that is far from it (coarser-sums.ts; ?coarser=off: none) */
+  private readonly spare: ({ g: THREE.BufferGeometry; from: number[]; step: number } | null)[] = [];
+  /** Have them made, once the tiles have their final shape. They lie behind the fine list in the same buffer: only the range that is drawn changes, and no new thing comes into a frame. */
+  private async thin(): Promise<void> {
+    if (new URLSearchParams(location.search).get('coarser') === 'off') return;
+    const FEW = 96, whole = this.tiles.map((m) => m.geometry); // (as they are before the ledges near the eye are cut into some of them: hewn.ts puts others in their place)
+    const of = <T>(g: THREE.BufferGeometry, name: string): T => (g.getAttribute(name) as THREE.BufferAttribute).array as T;
+    for (let at = 0; at < whole.length; at += FEW) {
+      const some = whole.slice(at, at + FEW);
+      const got = await aside('coarser', { tiles: some.map((g) => ({ xyz: of<Float32Array>(g, 'position'), nk: of<Int8Array>(g, 'nk'), rgba: of<Uint8Array>(g, 'paint'), idx: fine(g) })) });
+      got.forEach(({ idx, from }, k) => {
+        const g = some[k], own = fine(g), all = new Uint32Array(own.length + idx.length);
+        if (!idx.length) return;
+        all.set(own);
+        all.set(idx, own.length);
+        g.userData.fine = own;
+        g.setIndex(new THREE.BufferAttribute(all, 1));
+        g.setDrawRange(0, own.length);
+        this.spare[at + k] = { g, from: from.map((n) => n + own.length), step: -1 };
+      });
+    }
+  }
+  /** Each tile with as few corners as still keep its shape to within a pixel. */
+  private fewer(camera: THREE.PerspectiveCamera, tall: number): void {
+    const pixel = 2 / (camera.projectionMatrix.elements[5] * Math.max(tall, 1));
+    for (const s of this.spare) {
+      if (!s) continue;
+      const may = 0.8 * pixel * s.g.boundingBox!.distanceToPoint(camera.position);
+      let step = -1;
+      OUT.forEach((out, k) => { if (out <= may && s.from[k + 1] > s.from[k]) step = k; });
+      if (step === s.step) continue;
+      s.step = step;
+      s.g.setDrawRange(step < 0 ? 0 : s.from[step], step < 0 ? s.from[0] : s.from[step + 1] - s.from[step]);
+    }
+  }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
   /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
@@ -174,7 +210,7 @@ export class Cliffs {
       c.hew = new Hewn({ doc: plain(d), falls, seen: S?.ledges ? { stone: S, ledges: new Uint8Array(await src.bin(S.ledges.bin)) } : null }, (a, b) => near?.swap(a, b));
       await inSpells((function* () { for (const [i, m] of c.tiles.entries()) { c.hew!.add(m, made[i].far!); if (i % 8 === 7) yield; } })());
     } : null;
-    if (!wait) await hewn?.();
+    if (!wait) { void c.thin().catch((e) => console.warn(e)); await hewn?.(); }
     else {
       const now = shaped(false);
       now.catch(() => undefined);
@@ -190,6 +226,7 @@ export class Cliffs {
             if (i % 8 === 7) yield;
           }
         })());
+        void c.thin().catch((e) => console.warn(e));
         await hewn?.();
       };
     }
@@ -208,6 +245,7 @@ export class Cliffs {
     this.hew?.update(camera.position);
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
+    this.fewer(camera, tall);
   }
 }
 
@@ -275,7 +313,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }
     // (where the wall leans back, its picture is no longer one of it: beds come up there one after another as ledges, or the slope between two walls is smooth clay)
-    const inside = G && sun && !S && bedded(d.nature) ? d.nature : undefined, leans = inside ? smoothstep(0.48, 0.7, normalize(skin.bk.xyz).y).toVar() : undefined;
+    const inside = G && sun && !S && bedded(d.nature) ? d.nature : undefined, sod = d.coat && !d.coat.painted ? Math.min(1, Math.max(0, (d.coat.much - 0.25) / 0.35)) : 0;
+    // (and where turf covers all that leans back, or the picture from above saw it green, its beds are under that: they combed the grass in rows)
+    const seenAs = inside ? paint.rgb.mul(paint.rgb).toVar() : null, leans = seenAs ? smoothstep(0.48, 0.7, normalize(skin.bk.xyz).y).mul(1 - 0.9 * sod).mul(smoothstep(0.20, 0.05, seenAs.g.sub(max(seenAs.r, seenAs.b)).div(max(seenAs.g, 0.01)))).toVar() : undefined;
     const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, built: leans, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     if (inside) {
       const as = normalize(skin.bk.xyz).toVar(), B = body(now, as, max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)).toVar(), inside, sun, leans!);
@@ -366,7 +406,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
   keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
-  if (instead) reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, length(vec3(skin.at).sub(G!.eye)).lessThan(instead), () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
+  reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, instead ? length(vec3(skin.at).sub(G!.eye)).lessThan(instead) : null, () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
   return mat;
 }
 

@@ -239,6 +239,28 @@ export function bend(P: Float32Array, index: Uint32Array, C: number, ground: Gro
   return [all, new Uint32Array(out)];
 }
 
+/** steeper than this nobody lays slabs: a sheet of them that hangs over a bank looks melted */
+const STEEP = 0.7;
+
+/** A pavement ends where a bank begins, one that falls away behind it or one that climbs: its breadths (the fifth number of a point) cut to where the ground still lies about as the kerb does. */
+export function banked(P: Float32Array, C: number, first: number, count: number, ground: Ground): void {
+  const wide: number[] = [];
+  let cut = false;
+  for (let i = first; i < first + count; i++) {
+    const o = i * C, x = P[o], z = P[o + 1], nx = P[o + 2], nz = P[o + 3], w = P[o + 4], y = ground.height(x + nx * 0.25, z + nz * 0.25);
+    let last = y, s = 0.75;
+    for (; s < w; s += 0.5) { const g = ground.height(x + nx * s, z + nz * s); if (Math.abs(g - last) > STEEP / 2 || Math.abs(g - y) > 0.2 + 0.3 * s) break; last = g; }
+    wide.push(s < w ? Math.max(0.6, s - 0.6) : w);
+    cut ||= s < w;
+  }
+  if (!cut) return;
+  const least = wide.map((_, i) => Math.min(...wide.slice(Math.max(0, i - 2), i + 3)));
+  for (let i = 0; i < count; i++) {
+    const o = (first + i) * C, near = least.slice(Math.max(0, i - 2), i + 3), w = Math.min(wide[i], near.reduce((a, v) => a + v, 0) / near.length);
+    if (w < P[o + 4] - 0.05) { P[o + 4] = w; if (P[o + 7] !== LAWN) P[o + 7] = 0; }
+  }
+}
+
 class Laid {
   readonly up: Uint8Array;
   readonly stones: Piece[] = [];
@@ -264,6 +286,7 @@ class Laid {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
+      if (!flat) banked(P, POINT, first, count, ground);
       const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
       // a street is a hand's breadth higher in its middle, and comes down to what it opens into: a pavement alone falls to one side
       const from = P[first * POINT + 6], till = P[(first + count - 1) * POINT + 6];
@@ -347,6 +370,10 @@ class Laid {
     [P, index] = bend(P, index, C, ground);
     const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up;
     for (let i = 0; i < index.length; i += 3) {
+      { // (over the edge of a quay or down a bank the ground goes on without it)
+        const [o, p, q] = [0, 1, 2].map((k) => index[i + k] * C), y = ground.height(P[o], P[o + 1]), ux = P[p] - P[o], uz = P[p + 1] - P[o + 1], vx = P[q] - P[o], vz = P[q + 1] - P[o + 1], uy = ground.height(P[p], P[p + 1]) - y, vy = ground.height(P[q], P[q + 1]) - y;
+        if (Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) > STEEP * Math.abs(uz * vx - ux * vz)) continue;
+      }
       const t = tiles.at(P[index[i] * C], P[index[i] * C + 1]), [a, b, c] = [0, 1, 2].map((k) => {
         const o = index[i + k] * C, x = P[o], z = P[o + 1], key = `${index[i + k]} ${Math.floor(P[index[i] * C] / TILE)},${Math.floor(P[index[i] * C + 1] / TILE)}`;
         let n = had.get(key);
