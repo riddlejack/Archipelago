@@ -1,0 +1,388 @@
+[
+ {
+  "name": "levittown",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Levittown",
+    "country": "United States",
+    "cc": "US",
+    "rc": "US-NY"
+   },
+   "views": [
+    [
+     "Along Jerusalem Avenue",
+     4.7,
+     -153.52,
+     2.9,
+     2.537
+    ],
+    [
+     "Along Squirrel Lane",
+     -75.21,
+     -146.26,
+     95.3,
+     2.684
+    ],
+    [
+     "Along Abbey Lane",
+     21.1,
+     244.48,
+     180,
+     2.846
+    ],
+    [
+     "Along Hempstead Turnpike",
+     171.93,
+     -8.91,
+     274.4,
+     3.189
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json"
+  ],
+  "opened": 63.6,
+  "there": 82.6,
+  "stops": [
+   {
+    "at": 396,
+    "ms": 708,
+    "card": []
+   },
+   {
+    "at": 2072,
+    "ms": 450,
+    "card": []
+   },
+   {
+    "at": 4495,
+    "ms": 912,
+    "card": []
+   },
+   {
+    "at": 5609,
+    "ms": 846,
+    "card": []
+   },
+   {
+    "at": 6610,
+    "ms": 707,
+    "card": []
+   },
+   {
+    "at": 7716,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 10843,
+    "ms": 334,
+    "card": []
+   },
+   {
+    "at": 11411,
+    "ms": 572,
+    "card": []
+   },
+   {
+    "at": 27013,
+    "ms": 472,
+    "card": []
+   },
+   {
+    "at": 27486,
+    "ms": 1553,
+    "card": []
+   },
+   {
+    "at": 30655,
+    "ms": 686,
+    "card": []
+   },
+   {
+    "at": 31657,
+    "ms": 291,
+    "card": []
+   },
+   {
+    "at": 36462,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 36818,
+    "ms": 295,
+    "card": []
+   },
+   {
+    "at": 37712,
+    "ms": 878,
+    "card": [
+     "writeTexture 26 233"
+    ]
+   },
+   {
+    "at": 43804,
+    "ms": 7567,
+    "card": [
+     "writeTexture 81 3946",
+     "submit 299 121",
+     "createShaderModule 56 102",
+     "createBuffer 564 34",
+     "createBindGroup 688 26"
+    ]
+   },
+   {
+    "at": 51371,
+    "ms": 854,
+    "card": [
+     "writeTexture 17 170",
+     "submit 184 68"
+    ]
+   },
+   {
+    "at": 52224,
+    "ms": 4294,
+    "card": [
+     "writeTexture 67 3610",
+     "submit 97 156",
+     "createBuffer 691 19",
+     "getMappedRange 689 12",
+     "createBindGroup 747 10"
+    ]
+   },
+   {
+    "at": 56518,
+    "ms": 1069,
+    "card": [
+     "writeTexture 10 183",
+     "submit 41 15"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":4186,\"called\":5031,\"map\":5780,\"sat\":6699,\"close\":9210,\"heights\":10478,\"places\":11299,\"rise\":11332,\"water\":14073,\"roads\":22108,\"near\":23413,\"ground\":24988,\"trees\":29104,\"houses\":29108,\"views\":32870,\"afield\":33504,\"pictures\":35064,\"yards\":35065,\"all\":35080}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "camden",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Camden Town",
+    "country": "United Kingdom",
+    "cc": "GB",
+    "rc": "GB-ENG"
+   },
+   "views": [
+    [
+     "Along the road",
+     7.12,
+     11.83,
+     230.1,
+     4.18
+    ],
+    [
+     "Along Arlington Road",
+     -42.16,
+     83.87,
+     320.2,
+     3.657
+    ],
+    [
+     "Along Jamestown Road",
+     -87.7,
+     -188.74,
+     69.2,
+     3.936
+    ],
+    [
+     "Along Kentish Town Road",
+     38.19,
+     -46,
+     12.2,
+     4.067
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json"
+  ],
+  "opened": 54.1,
+  "there": 76.6,
+  "stops": [
+   {
+    "at": 4581,
+    "ms": 397,
+    "card": []
+   },
+   {
+    "at": 5327,
+    "ms": 353,
+    "card": []
+   },
+   {
+    "at": 5710,
+    "ms": 546,
+    "card": []
+   },
+   {
+    "at": 6339,
+    "ms": 573,
+    "card": []
+   },
+   {
+    "at": 7122,
+    "ms": 586,
+    "card": []
+   },
+   {
+    "at": 7942,
+    "ms": 372,
+    "card": []
+   },
+   {
+    "at": 9238,
+    "ms": 460,
+    "card": []
+   },
+   {
+    "at": 30852,
+    "ms": 1956,
+    "card": []
+   },
+   {
+    "at": 35316,
+    "ms": 1251,
+    "card": []
+   },
+   {
+    "at": 40238,
+    "ms": 2806,
+    "card": [
+     "writeTexture 24 1415",
+     "submit 68 85",
+     "createBuffer 117 16"
+    ]
+   },
+   {
+    "at": 45666,
+    "ms": 294,
+    "card": []
+   },
+   {
+    "at": 46024,
+    "ms": 470,
+    "card": []
+   },
+   {
+    "at": 46533,
+    "ms": 277,
+    "card": []
+   },
+   {
+    "at": 47058,
+    "ms": 2673,
+    "card": [
+     "writeTexture 56 570",
+     "createBindGroup 458 19",
+     "createShaderModule 52 18",
+     "copyExternalImageToTexture 1 10"
+    ]
+   },
+   {
+    "at": 49731,
+    "ms": 570,
+    "card": [
+     "writeTexture 26 207",
+     "submit 112 30",
+     "createBindGroup 285 12"
+    ]
+   },
+   {
+    "at": 50301,
+    "ms": 346,
+    "card": [
+     "writeTexture 15 113"
+    ]
+   },
+   {
+    "at": 50647,
+    "ms": 549,
+    "card": [
+     "writeTexture 12 153"
+    ]
+   },
+   {
+    "at": 51753,
+    "ms": 5678,
+    "card": [
+     "writeTexture 62 3728",
+     "submit 95 468",
+     "createBuffer 636 57",
+     "createBindGroup 685 35"
+    ]
+   },
+   {
+    "at": 57430,
+    "ms": 1354,
+    "card": [
+     "writeTexture 28 230",
+     "submit 127 48",
+     "copyExternalImageToTexture 3 46"
+    ]
+   },
+   {
+    "at": 70222,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 72504,
+    "ms": 390,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2743,\"called\":5972,\"map\":7241,\"sat\":8439,\"close\":10882,\"heights\":10926,\"places\":11358,\"rise\":11359,\"water\":14445,\"roads\":27651,\"near\":28797,\"ground\":28798,\"trees\":32409,\"houses\":34054,\"views\":35108,\"afield\":44282,\"pictures\":44283,\"yards\":44283,\"all\":44455}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
