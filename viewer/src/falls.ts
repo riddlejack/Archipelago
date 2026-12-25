@@ -26,7 +26,7 @@ const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
 const OUT = 45;
 
-export interface FallsDoc { full?: number /* how full its rivers run this month, about 1 */; verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number; n?: number /* how many of the points are its */; run?: number /* for a narrow one: how far it goes for each metre it falls */; flow?: number; heart?: number /* of a great fall: how near the middle of its curve, where all its spray gathers */ }[] }
+export interface FallsDoc { full?: number /* how full its rivers run this month, about 1 */; silt?: number /* how much red earth the greatest of them carries, 0 to 1 */; verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number; n?: number /* how many of the points are its */; run?: number /* for a narrow one: how far it goes for each metre it falls */; flow?: number; heart?: number /* of a great fall: how near the middle of its curve, where all its spray gathers */ }[] }
 
 /** How much of what a broad river throws up a stream so wide does: one of a few metres comes down as a thread, and what it scatters is gone in the wood. */
 const thin = (wide: number) => { const x = Math.max(0, Math.min(1, (wide - 1) / 8)); return 0.2 + 0.8 * x * x * (3 - 2 * x); };
@@ -41,6 +41,7 @@ export class Falls {
   private cloudy: THREE.Material | null = null;
   private damp: THREE.Object3D | null = null;
   private full = 1;
+  private silt = 0;
 
   constructor(private readonly sky: Sky, private readonly away: (at: N) => N, private readonly weave: Weave) {}
 
@@ -49,7 +50,7 @@ export class Falls {
 
   static async load(src: Source, d: FallsDoc, sky: Sky, viewZ: (at: N) => N): Promise<Falls> {
     const [v, i, w] = await Promise.all([src.bin(d.verts), src.bin(d.index), Weave.load(new Source(''))]), f = new Falls(sky, viewZ, w);
-    f.full = d.full ?? 1;
+    f.full = d.full ?? 1; f.silt = d.silt ?? 0;
     const g = new THREE.InstancedBufferGeometry(), b = new THREE.InterleavedBuffer(new Float32Array(v), 8);
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0));
     g.setAttribute('sheet', new THREE.InterleavedBufferAttribute(b, 4, 3)); // metres across, seconds, in the air, in from the side
@@ -91,6 +92,7 @@ export class Falls {
 
   private water(): THREE.Material {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), sky = this.sky;
+    const hue = (clear: number[], earth: number[]) => clear.map((v, i) => v + (earth[i] - v) * this.silt) as [number, number, number];
     const S = varying(attribute('sheet', 'vec4')) as N, down = varying(attribute('along', 'float')) as N, nor = varying(attribute('normal', 'vec3')) as N, sheet = varying(float(instanceIndex)) as N, zv = varying(float(0), 'vFallZ') as N;
     m.vertexNode = Fn(() => {
       const p = (attribute('position', 'vec3') as N).toVar(), s = attribute('sheet', 'vec4') as N, to = cameraPosition.sub(p).toVar(), d = length(to).toVar(), n = (attribute('normal', 'vec3') as N).toVar();
@@ -191,9 +193,9 @@ export class Falls {
       own.mulAssign(mix(mix(float(0.45), float(0.8), rim), float(1), smoothstep(0, float(0.85), t.sub(rim.mul(oneMinus(deep)).mul(0.35)).add(strand.mul(0.6)))));
       const hollow = mix(float(0.55), own, body.div(body.add(mist).max(0.01))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.4).add(0.6), 0).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).mul(own.min(1).pow(1.6).mul(0.7).add(0.3));
-      const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL).mul(vec3(1.0, 1, 0.99))).mul(hollow).mul(WHITE).mul(mix(vec3(1), mix(vec3(0.66, 1, 0.92), vec3(1), smoothstep(0.6, 1.05, own)), deep.mul(smoothstep(0.7, 0.2, down).mul(0.6).add(0.4)))).toVar(); // (between the ropes of a great river its green shows until far down)
+      const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL).mul(vec3(1.0, 1, 0.99))).mul(hollow).mul(WHITE).mul(mix(vec3(1), mix(vec3(...hue([0.66, 1, 0.92], [1, 0.9, 0.72])), vec3(1), smoothstep(0.6, 1.05, own)), deep.mul(smoothstep(0.7, 0.2, down).mul(0.6).add(0.4)))).toVar(); // (between the ropes of a great river its green shows until far down)
       // whole water at the brink is dark and shows the sky; only a great river is deep enough there to be green
-      const thin = sky.clear(vec3(0.01, 1, 0)).mul(mix(vec3(0.105, 0.125, 0.122), vec3(0.10, 0.17, 0.17), deep)), green = sky.key.mul(sunny).mul(max(nl.mul(0.5).add(0.5), 0)).div(Math.PI).add(this.round(n.y).mul(ALL)).mul(vec3(0.052, 0.185, 0.142)); // (and light that has been through metres of it comes out green)
+      const thin = sky.clear(vec3(0.01, 1, 0)).mul(mix(vec3(0.105, 0.125, 0.122), vec3(0.10, 0.17, 0.17), deep)), green = sky.key.mul(sunny).mul(max(nl.mul(0.5).add(0.5), 0)).div(Math.PI).add(this.round(n.y).mul(ALL)).mul(vec3(...hue([0.052, 0.185, 0.142], [0.25, 0.195, 0.095]))); // (and light that has been through metres of it comes out green, or the color of what it carries)
       const glass = mix(thin, green.mul(lump.mul(0.7).add(ropes.mul(0.3)).add(1)).add(thin.mul(0.35)), deep);
       return vec4(mix(glass, white, milky).mul(thick.div(alpha)), alpha);
     })();

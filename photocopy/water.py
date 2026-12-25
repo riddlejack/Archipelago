@@ -1967,10 +1967,13 @@ def pack(w, out) -> dict | None:
             return False
         g = w.grids[r]
         x0, z0, x1, z1 = p.bounds
-        if still is not None and max(x1 - x0, z1 - z0) > 1.5 * SPAN:
+        # A river falls as it goes, and is taken at every eighty cells of its survey: with corners along its banks alone one triangle ran from Iguazu's brink
+        # across a whole river, and where its corner hung over the brink that wedge of the river lay under its own bed.
+        span = SPAN if still is not None else 80 * g.cell
+        if max(x1 - x0, z1 - z0) > 1.5 * span:
             # A lake's sheet has corners along its shore alone, and one that is miles across bends with the Earth: flat from shore to shore it lay a metre and
             # a half too low in its midst, below what the mirror takes for its level, and ended on a line where the mountains in it stopped.
-            cells = [shapely.box(i * SPAN, j * SPAN, (i + 1) * SPAN, (j + 1) * SPAN) for i in range(math.floor(x0 / SPAN), math.ceil(x1 / SPAN)) for j in range(math.floor(z0 / SPAN), math.ceil(z1 / SPAN))]
+            cells = [shapely.box(i * span, j * span, (i + 1) * span, (j + 1) * span) for i in range(math.floor(x0 / span), math.ceil(x1 / span)) for j in range(math.floor(z0 / span), math.ceil(z1 / span))]
             return any([lay(q, r, still, body) for c in shapely.intersection(p, cells) for q in getattr(c, "geoms", [c])])
         try:
             tris = [t for t in shapely.constrained_delaunay_triangles(p.segmentize(g.cell * 14)).geoms]
@@ -2034,6 +2037,8 @@ def pack(w, out) -> dict | None:
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
+            if runs:  # but the river over a fall and the one under it do not reach for each other: a corner half way down would pull the upper one's sheet with it
+                f &= m | (ndimage.maximum_filter(spread[r][sl], 5) - ndimage.minimum_filter(spread[r][sl], 5) < 1.5)
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
@@ -2189,6 +2194,9 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         V = falls.whole(over, V)
-        doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
+        # what one sees in a great river's lip is metres of its own water: green at Niagara, tan where it brings red earth down (Iguazu)
+        lip = max((m for m in meta if m["kind"] == "river"), key=lambda m: m["area"], default=None)
+        silt = round(float(np.clip((lip["back"][0] / max(lip["back"][1], 1e-4) - .55) / .3, 0, 1)), 2) if lip and any(f.get("heart") is not None for f in over) else 0
+        doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), **({"silt": silt} if silt else {}), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
                             each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), n=len(f["verts"]), run=round(f.get("run", 0), 2), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc
