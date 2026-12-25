@@ -111,14 +111,16 @@ def lay(w) -> dict:
     seen = np.median(c[bare], 0) if c is not None and bare.sum() > 400 else np.array([.12, .10, .07])
     damp = kind in ("heath", "boreal", "coast") or kind == "temperate" and straw < .35 or kind == "tropic" and straw < .45
     earth = soil(kind, here.region.name, seen, elev, straw > .5)
-    under = wood(flora.trees(here, elev)["land"], kind, season, damp, drenched(here.region.name))
+    woods = flora.trees(here, elev)["land"]
+    d["young"] = round(1 - sum(m for t, m in woods if NEEDLE.match(t.latin)) / (sum(m for _, m in woods) or 1), 2)  # how many of its seedlings have broad leaves (plants.ts)
+    under = wood(woods, kind, season, damp, drenched(here.region.name))
     dry = straw > .5 or kind in ("desert", "steppe")
     grass = k[::k.shape[0] // len(d["low"]), ::k.shape[0] // len(d["low"])] == GRASS if "low" in d else None
     mown = float((d["low"][grass] == 254).mean()) if grass is not None and grass.any() else 0.  # (nobody rakes a meadow, and twigs lie in it)
     bald = shares(k).get(FOREST, 0.) < .005  # no wood far and wide, as over the last trees or on a moor: then no twigs and no oak leaves lie in the grass
     out = {
         FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
-        GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
+        GRASS: ["straw", earth, .25, .25] if dry else ["mown-turf", "mown-turf", 0., .10] if mown > .5 else ["mown-turf", "thin-turf" if bald else "turf", .25, .10] if straw < .4 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
         SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],

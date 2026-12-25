@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Bake the living ground for photocopy/library/ground/: soil, turf, moss and what falls from trees, from Poly Haven's scans (CC0).
+"""Bake the living ground for photocopy/library/ground/: soil, turf, moss and what falls from trees, from Poly Haven's scans, and a lawn from ambientCG's (both CC0).
 
     python library/make/ground.py CACHE [id ...]
 
 Each square is cut to a size at which one texel is about a millimetre, made to tile again, and freed of its own colour: what is
 kept is its share of the usual one. The pictures and their index are as stone.py's (docs/photocopy/MATERIALS.md), one size a kind.
 """
+import io
 import json
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +40,7 @@ KINDS = {
     "tilth": ("farm_soil", 1.50, .4, .034, .95, "worked soil", "field plough"),
     "turf": ("forrest_ground_01", 1.40, .3, .030, .92, "short grass with twigs and dead leaves in it", "grass pasture lawn"),
     "thin-turf": ("sparse_grass", 1.40, .4, .026, .92, "young grass with the soil between", "grass thin"),
+    "mown-turf": ("ambientCG/Grass005", 1.40, 0, .024, .90, "a closed lawn from above, blade by blade", "grass lawn pasture mown"),
     "straw": ("withered_grass", 1.40, .5, .030, .93, "last year's grass lying dead", "grass dry steppe savanna"),
 }
 
@@ -50,6 +53,16 @@ def scan(cache: Path, name: str, metres: float) -> tuple[dict[str, np.ndarray], 
     """The scan's pictures at the size that comes nearest to a texel a millimetre, and how many metres they cover."""
     d = cache / name
     d.mkdir(parents=True, exist_ok=True)
+    if name.startswith("ambientCG/"):  # (it tiles already; they do not say how wide it is: a blade in it is as long as a lawn's at that size)
+        kind = name.split("/")[1]
+        if not (d / "all.zip").exists():
+            (d / "all.zip").write_bytes(fetch(f"https://ambientcg.com/get?file={kind}_2K-JPG.zip"))
+        with zipfile.ZipFile(d / "all.zip") as z:
+            read = lambda part: np.asarray(Image.open(io.BytesIO(z.read(f"{kind}_2K-JPG_{part}.jpg")))).astype(np.float32) / 255
+            out = {k: read(part) for k, part in (("colour", "Color"), ("tilt", "NormalGL"), ("height", "Displacement"), ("open", "AmbientOcclusion"))}
+        out = {k: a[..., :3] if k in ("colour", "tilt") else a if a.ndim == 2 else a[..., 0] for k, a in out.items()}
+        out["colour"] = np.where(out["colour"] <= .04045, out["colour"] / 12.92, ((out["colour"] + .055) / 1.055) ** 2.4)
+        return out, metres
     for f, u in (("info.json", f"https://api.polyhaven.com/info/{name}"), ("files.json", f"https://api.polyhaven.com/files/{name}")):
         if not (d / f).exists():
             (d / f).write_bytes(fetch(u))
@@ -109,6 +122,7 @@ USUAL = {
     "laurel-litter": (.082, .060, .034), "needles": (.165, .108, .066), "moss-and-leaves": (.115, .108, .042), "dark-mould": (.045, .032, .019),
     "loam": (.150, .108, .068), "steppe-earth": (.225, .162, .108), "dust": (.30, .205, .125), "dry-earth": (.25, .185, .122), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
     "dark-grit": (.085, .072, .054), "tilth": (.105, .069, .043), "turf": (.120, .135, .050), "thin-turf": (.110, .102, .045), "straw": (.27, .212, .132),
+    "mown-turf": (.085, .125, .038),
 }
 CALM = {"leaf-mould": .3, "leaf-litter": .25, "moss-and-leaves": .15, "dry-earth": .6, "loam": .3}  # share of the difference in hue between leaf and leaf taken out
 SOFT = {"loam": .55, "dry-earth": .65}  # share of the difference between light and dark that is kept, where a scan of dug or rained-on ground is all black gaps and white chips
@@ -149,7 +163,8 @@ def bake(cache: Path, ident: str) -> dict:
     size = [(OUT / f).stat().st_size for f in files.values()]
     print(f"{ident}: {metres:.2f} m, scan {p['colour'].mean((0, 1)).round(3)}, slopes agree {np.corrcoef(x[m], y[m])[0, 1]:.2f}, {deep * (hi - lo) * 1000:.0f} mm deep, kept {depth * 1000:.0f}, {size[0] >> 10} + {size[1] >> 10} KB", flush=True)
     return dict(id=ident, name=what, **{"for": words.split()}, colour=[round(float(v), 4) for v in usual], rough=rough, turns=True,
-                sizes=[dict(metres=round(metres, 3), of=f"Poly Haven, {name}", by=list(json.loads((cache / name / "info.json").read_text())["authors"]),
+                sizes=[dict(metres=round(metres, 3), of=name.replace("/", ", ") if "/" in name else f"Poly Haven, {name}",
+                            by=["Lennart Demes"] if "/" in name else list(json.loads((cache / name / "info.json").read_text())["authors"]),
                             depth=round(depth, 4), level=round(float(np.median(h)), 4), files=files, bytes=sum(size))])
 
 
