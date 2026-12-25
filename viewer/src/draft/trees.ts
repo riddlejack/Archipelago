@@ -2,6 +2,7 @@
 // the kit says grow there.
 import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
 import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
+import { Files } from './roads-net';
 import { lumps } from './raster';
 import type { Seen } from './sat';
 
@@ -13,7 +14,7 @@ const CONES = new Set([1, 3, 14]);
 /** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
 const SHRUB = 4;
 
-export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -179,6 +180,20 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
   for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // Nobody builds a wall round a trunk: a tree whose foot is in one stands a step to the side it was on, or does not stand.
+  const files = new Files<number[]>(8);
+  for (const p of barred) for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; files.put([a, b, c, d], Math.min(a, c) - 1, Math.min(b, d) - 1, Math.max(a, c) + 1, Math.max(b, d) + 1); }
+  const aside = (x: number, z: number): [number, number, number] => { // how near the nearest runs, and the way off it
+    let near = 9, u = 0, v = 0;
+    for (const [a, b, c, d] of files.at(x, z)) { const dx = c - a, dz = d - b, l = Math.hypot(dx, dz) || 1, f = Math.min(1, Math.max(0, ((x - a) * dx + (z - b) * dz) / (l * l))), e = Math.hypot(x - a - dx * f, z - b - dz * f); if (e < near) { const s = (x - a) * dz - (z - b) * dx < 0 ? -1 : 1; near = e; u = (dz / l) * s; v = (-dx / l) * s; } }
+    return [near, u, v];
+  };
+  if (barred.length) for (let i = T.length - 1; i >= 0; i--) {
+    const t = T[i], foot = 0.4 + Math.min(0.5, t.h * 0.025), [d, u, v] = t.d < 420 * 420 ? aside(t.x, t.z) : [9, 0, 0];
+    if (d >= foot) continue;
+    const x = t.x + u * (foot + 0.15 - d), z = t.z + v * (foot + 0.15 - d);
+    if (aside(x, z)[0] >= foot && !tar(x, z) && !built(x, z)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
+  }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
   for (let i = 0; i < n; i++) {
