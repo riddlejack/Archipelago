@@ -22,17 +22,17 @@ NAME = re.compile(r"\bghats?\b|घाट", re.I)
 NOT = re.compile(r"hotel|hostel|guest|lodge|resort|rooms?\b|homestay|restaurant|cafe|police|road\b|marg\b|station|bank\b|school|parking|\bpass\b|western ghats|eastern ghats|railway|tours?\b|travel|stay\b|shop|store|\boyo\b", re.I)
 RISE, TREAD, UNDER = .19, .37, 7  # metres of a step, and how many of them go on under the water
 STONE = ("#b8a184", "#a8957c", "#c0a98c", "#ab9a84", "#b59c80", "#9f8f7a")
-PAINT = (("#a8432f", "#e6dfd0"), ("#c2782f", "#e6dfd0"), ("#b5533a", "#d9b25a"), ("#d8a08a", "#ece6da"))
+PAINT = (("#9d4a38", "#d3c8b4"), ("#b0743a", "#d8cdb8"), ("#a65a45", "#cdb07a"), ("#c79684", "#d9d0c0"))
 
 
-def _names(w) -> list[tuple[float, float]]:
+def _names(w) -> list[tuple[float, float, str]]:
     out = []
     for t in ("place", "land_use", "infrastructure", "building", "segment", "land"):
         for f in w.data["near"].get(t) or []:
             n = f.name or ""
             if NAME.search(n) and not NOT.search(n) and f.geom.area < 40000:
                 c = f.geom.centroid
-                out.append((c.x, c.y))
+                out.append((c.x, c.y, n))
     return out
 
 
@@ -73,7 +73,7 @@ def plan(w) -> None:
     houses = [f.geom for f in w.data["near"].get("building") or [] if f.geom.area > 30]
     tree = shapely.STRtree(houses) if houses else None
     ground, half = w.ground[0], g.half - 25
-    at = cKDTree(names)
+    at = cKDTree([q[:2] for q in names])
     bays, rng = [], np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)))
     for p in shore(w, g, wet):
         step = float(np.median(np.hypot(*np.diff(p, axis=0).T)))
@@ -179,13 +179,18 @@ def dig(w) -> None:
     for k, q in enumerate(B):
         m = (of == k) & (d > -UNDER * TREAD - .5) & (d <= q["deep"] + 1.5)
         at, y = np.array(q["steps"]).T
-        out[m] = np.interp(d[m], np.r_[at, q["deep"] + 1.6], np.r_[y[0] - .2, y]) - .10  # through the foot of every riser, and a hand lower
+        out[m] = np.interp(d[m], np.r_[at, q["deep"] + 1.6], np.r_[y[0] - .2, y]) - .24  # through the foot of every riser, and a hand lower
     bed = (of >= 0) & (d <= -UNDER * TREAD - .5) & (d > -26)
     out[bed] = np.minimum(h[bed], water[bed] - 1.7)
     t = np.clip((d - deep - 1.5) / 9, 0, 1)
     behind = (of >= 0) & (d > deep + 1.5) & (t < 1)
     out[behind] = ((top - .03) * (1 - t) + h * t)[behind]
     w.ground[0] = out.astype(h.dtype)
+    if (fine := w.data.get("close")) is not None:  # and what is made finer near the eye makes no lumps there: they came up through the treads
+        rest = 1 - np.clip(g.sample(band(w).astype(np.float32), *fine["grid"].centres()), 0, 1)
+        for k in ("more", "edge", "bank"):
+            if fine.get(k) is not None:
+                fine[k] = (fine[k] * rest).astype(np.asarray(fine[k]).dtype)
     dry = (of >= 0) & (d > .3) & (d < deep + 1) & w.data["wet"][0]
     if dry.any():
         from . import embank
@@ -303,7 +308,7 @@ def stand(w, out: K.Kit) -> None:
         stone = STONE[int(rng.integers(len(STONE)))]
         dim = tuple(int(stone[k:k + 2], 16) for k in (1, 3, 5))
         shade = lambda f: "#" + "".join(f"{int(min(v * f, 255)):02x}" for v in dim)
-        q["paint"] = PAINT[int(rng.integers(len(PAINT)))] if rng.random() < .3 else None
+        q["paint"] = PAINT[int(rng.integers(len(PAINT)))] if rng.random() < .16 else None
         coat = q["paint"] or (stone, stone)
         M = K.Kit({"riser": (K.STONE, shade(.93), .55), "tread": (K.STONE, shade(1.04), .8), "bastion": (K.STONE, shade(.97), .42), "coat0": (K.PLASTER, coat[0], 0), "coat1": (K.PLASTER, coat[1], 0),
                    "pole": (K.WOOD, "#8a6f4c", 0), "cane": (K.WOOD, "#c4a878", 0), "cloth0": (K.PLASTER, "#d98a2b", 0), "cloth1": (K.PLASTER, "#b8412c", 0)}, q["water"])
@@ -337,3 +342,30 @@ def moor(w) -> None:
                 d = .9 + long / 2 + rng.uniform(0, 1.2)
                 boats.append(dict(at=(float(x - n[0] * d), q["water"], float(z - n[1] * d)), way=(math.cos(turn), math.sin(turn)), long=long, ashore=False, look=int(rng.integers(1 << 30)), kind="south"))
             s += float(rng.uniform(2.4, 3.4))
+
+
+def views(w, reach: float = 260.0) -> list[dict]:
+    """Where to stand first of all (views.py `_told`): on the steps, not far over the water, looking along the shore the way more of it is to be seen."""
+    B = w.data.get("ghats") or []
+    line = np.concatenate([q["p"] for q in B]) if B else np.zeros((0, 2))
+    if not len(line) or np.hypot(*line.T).min() > reach:
+        return []
+    near = min(range(len(B)), key=lambda i: float(np.hypot(*B[i]["p"].T).min()))
+    out = []
+    for step in (1, -1):
+        run = []  # on from there while one length joins the next
+        i = near
+        while 0 <= i < len(B) and (not run or np.hypot(*np.subtract(B[i]["p"][0 if step > 0 else -1], run[-1]["p"][-1 if step > 0 else 0])) < 6):
+            run.append(B[i])
+            i += step
+        q = run[0]
+        k = len(q["p"]) // 2
+        P = np.concatenate([(b["p"] if step > 0 else b["p"][::-1])[(k if b is q else 0):] for b in run])
+        far = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+        j = int(np.searchsorted(far, min(far[-1], 130)))
+        last = run[-1] if far[-1] < 130 else min(run, key=lambda b: float(np.hypot(*(b["p"] - P[min(j, len(P) - 1)]).T).min()))
+        a, b = P[min(j, len(P) - 1)] + last["n"][len(last["n"]) // 2] * .45 * last["deep"]
+        spots = [tuple(map(float, q["p"][m] + q["n"][m] * q["deep"] * f)) for f in (.42, .3, .55) for m in (k, max(k - 3, 1), min(k + 3, len(q["p"]) - 2))]
+        named = min(_names(w), key=lambda t: math.hypot(t[0] - spots[0][0], t[1] - spots[0][1]))[2]
+        out.append((min(far[-1], 400), dict(name=named.split(",")[0].split(" (")[0], spots=spots, to=(float(a), float(b)), up=3.0, lens=52.0, at=float(q["water"]), away=float(np.hypot(*line.T).min()))))
+    return [max(out, key=lambda t: t[0])[1]]
