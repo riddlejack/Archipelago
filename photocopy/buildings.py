@@ -1298,6 +1298,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
+    if wall is not None and p.get("facade_material") in ("stone", "limestone", "sandstone", "granite", "travertine") and wall.min() > .74:  # "white" on a chart: the palest limestone, out of doors, is cream and gray (Burgos stood there as if of plaster of Paris)
+        wall = np.array(linear("#d6cfbf"))
     told_wall = wall is not None
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
