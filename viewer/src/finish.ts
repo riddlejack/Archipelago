@@ -534,7 +534,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const ambient: N = max(exp2(u.middle).mul(2), spec.hollow ? dot(spec.hollow.sky.add(spec.hollow.ground), LUMA).mul(0.5) : float(0));
           // the surface's own colour, near enough: its hue at a middling reflectance
           const own: N = min(was.div(lum), vec3(2.5)).mul(0.32);
-          const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
+          const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004)).toVar();
           // occlusion keeps a coloured surface's colour: light between two reds is red
           // (a cloud of spray writes no depth: the cracks of the rock behind it are no darker for being looked for through it,
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
@@ -549,6 +549,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
           // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge
           const hid: N = left.oneMinus().toVar(), sent: N = g.rgb.div(hid.max(0.6)).toVar(), sunny: N = smoothstep(1.6, 4, dot(sent, LUMA).div(lum));
+          // what lies beside it was read before its own shade was taken off: in a gorge that sees a third of the sky, rock and sand send a third as much, unless the sun is on them
+          if (spec.hollow) back.mulAssign(mix(left, float(1), sunny));
           const most: N = mix(was, max(was, own.mul(sent)), sunny).mul(hid.mul(0.6).oneMinus());
           c.rgb.assign(min(was.mul(kept).add(back.mul(shows)), most));
           // an eye that opened for a street in the shade holds back what stands in the sun beside it, as a phone does, or red brick there goes pink
