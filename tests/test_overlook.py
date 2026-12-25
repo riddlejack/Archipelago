@@ -164,3 +164,16 @@ def test_a_mountain_with_a_fall_at_its_foot_is_seen_from_below_the_fall():
     assert got and got[2][2] == "Foss" and 1560 < np.hypot(got[0], got[1]) < 1590
     # nor where a hill stands between them
     assert fallpeak.spot(g, h + 300 * np.exp(-((x - 60) ** 2 + (z - 1000) ** 2) / 200**2), (0.0, 0.0), 460.0, 0.0, [(100.0, 1500.0, "Foss")]) is None
+
+
+def test_a_car_park_named_for_a_lookout_means_the_lookout(monkeypatch):
+    f = lambda name, kind, x, z: SimpleNamespace(name=name, geom=shapely.Point(x, z), props={"class": kind})
+    feats = [f("Zion Canyon Overlook Parking", "parking", 4, 3), f("Canyon Overlook", "viewpoint", -485, -4), f("Pullout", "viewpoint", 600, 0), f(None, "viewpoint", 90, 0)]
+    monkeypatch.setattr(overlook.overture, "index", lambda: {})
+    monkeypatch.setattr(overlook.overture, "query", lambda ty, fr, half, idx, classes=None: [q for q in feats if classes is None or q.props["class"] in classes])
+    name, lat, lon = overlook.lot(37.2133, -112.9405)
+    assert name == "Canyon Overlook" and abs(Frame(37.2133, -112.9405).xz(lat, lon)[0] + 485) < 2
+    feats[1] = f("Observation Point", "viewpoint", -485, -4)  # another one's
+    assert overlook.lot(37.2133, -112.9405) is None
+    feats[0] = f("Zion Lodge", "hotel", 4, 3)
+    assert overlook.lot(37.2133, -112.9405) is None

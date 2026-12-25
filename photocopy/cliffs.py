@@ -1023,6 +1023,39 @@ def _bleached(w) -> None:
         c[on, :3] = ((v + (grey - v) * min(1, more - 1) * .8) * up).astype(c.dtype)
 
 
+GRANITE = np.array([.315, .272, .222], np.float32)  # fresh faces of it in the sun, as linear light
+
+
+def _towers(w) -> None:
+    """A tower of rock that the survey lost whole (summits.py) is lost to the satellite too, which has its shade and the ice behind it. What stands sheer for hundreds of metres stands in one mass:
+    granite, or a limestone as pale."""
+    for x, z, reach, top in w.data.get("towers_of_rock") or []:
+        for r, g in enumerate(w.grids[:3]):
+            c, k = w.data["colours"][r], w.data["classes"][r]
+            if c is None or not g.contains(x, z, -reach):
+                continue
+            n = c.shape[0]
+            cell = 2 * g.half / n
+            j, i = int((z - g.cz + g.half) / cell), int((x - g.cx + g.half) / cell)
+            m = int(1.2 * reach / cell) + 1
+            sl = slice(max(j - m, 0), min(j + m + 1, n)), slice(max(i - m, 0), min(i + m + 1, n))
+            if sl[0].start >= sl[0].stop or sl[1].start >= sl[1].stop:
+                continue
+            Z, X = np.mgrid[sl]
+            X, Z = g.cx - g.half + (X + .5) * cell, g.cz - g.half + (Z + .5) * cell
+            y = g.sample(w.ground[r], X.ravel(), Z.ravel()).reshape(X.shape) + w.origin_elevation
+            much = np.clip((1.15 * reach - np.hypot(X - x, Z - z)) / (.35 * reach), 0, 1) * np.clip((y - top + 1.15 * reach) / (.3 * reach), 0, 1)
+            was = c[sl]
+            lum = np.maximum(was @ np.array([.3, .6, .1], np.float32), 1e-3)
+            grain = np.clip(lum / np.median(lum), .8, 1.25)[..., None]  # what light and dark there was stays, faintly
+            c[sl] = (was + (GRANITE * grain ** .5 - was) * much[..., None]).astype(c.dtype)
+            s = max(k.shape[0] // n, 1)
+            on = np.kron(much > .4, np.ones((s, s), bool)) if k.shape[0] == s * n else None
+            if on is not None:
+                box = k[sl[0].start * s:sl[0].stop * s, sl[1].start * s:sl[1].stop * s]
+                box[on & (box != surface.SNOW)] = surface.ROCK
+
+
 def rusty(w) -> tuple[float, float]:
     """How far the loose ground of a red desert goes by the rock it came from (`_rusted`), and how far the rock itself does."""
     tint = w.data.get("tint")
@@ -1037,6 +1070,7 @@ def crumbs(w) -> None:
     tint = w.data.get("tint")
     if tint is None:
         return
+    _towers(w)
     _out_of_shade(w)
     _bleached(w)
     much, rock = rusty(w)
@@ -1124,7 +1158,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
         much *= 1 - .8 * dry
-        much = max(much, .8 * _chalk(w), .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
+        much = max(much, _chalk(w), .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
     return np.clip(out, .04, .62)
