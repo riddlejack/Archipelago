@@ -81,7 +81,8 @@ def _before(w, p: np.ndarray) -> float:
         e = (b - a) / run
         n = np.array([-e[1], e[0]])
         for q in w.data.get("embanked") or []:
-            u, v = (np.asarray(q[0], float)[:, :2] - mid) @ e, (np.asarray(q[0], float)[:, :2] - mid) @ n
+            r = shapely.get_coordinates(shapely.segmentize(shapely.LineString(np.asarray(q[0], float)[:, :2]), .5)) - mid
+            u, v = r @ e, r @ n
             if (k := np.abs(u) < run / 2 + 1).any():
                 best = min(best, 2 * float(np.abs(v[k]).min()) - .6)
     return best if best > 3 else 0.0
