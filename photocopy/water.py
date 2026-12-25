@@ -285,6 +285,13 @@ def _basin(q) -> bool:
     return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
 
 
+def _edged(w, g, G: np.ndarray, L: np.ndarray, both: np.ndarray) -> np.ndarray:
+    """The ground round basins with a stone edge: a hand over the water at the stone, and nowhere under it for some metres behind. (There the survey often has the water itself, a step beside the
+    map's outline, and that ditch filled from the basin.) `L`: the height of the nearest water."""
+    near, about = (surface.rasterize([(q.buffer(m), 1) for q in w.data["masoned"]], g, all_touched=True) > 0 for m in (max(.7, g.cell), 6))
+    return np.where(~both & (abs(G - L) < 1) & (near | about & (G < L + .12)), L + .12, G)
+
+
 def _masoned(q, town=False) -> bool:
     """A pool with a stone edge and a floor laid level: any in the middle of a town, and elsewhere one with a swimmer's or a mason's name, or whose outline somebody drew
     with a ruler or a pair of compasses. (An American subdivision's rain basin is a hollow in the grass.)"""
@@ -1097,8 +1104,7 @@ def fill(w) -> None:
                 flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
                 lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
         if r == 0 and w.data["masoned"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
-            edge = surface.rasterize([(q.buffer(max(.7, g.cell)), 1) for q in w.data["masoned"]], g, all_touched=True) > 0
-            G = np.where(edge & ~both & (abs(G - L) < 1), L + .12, G)
+            G = _edged(w, g, G, L, both)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea

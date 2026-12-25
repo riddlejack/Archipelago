@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import flora, surface, water
@@ -576,3 +577,17 @@ def test_nameless_water_between_two_pieces_of_a_river_is_the_river():
     reach, dock, lake = (dict(poly=shapely.box(*b), kind=k) for b, k in (((100, 0, 160, 60), "water"), ((20, 60, 50, 160), "water"), ((400, 0, 460, 60), "lake")))
     out = water._of_the_river([river(0, 100), river(160, 400), reach, dock, lake])
     assert [bool(q.get("reach")) for q in out] == [False, False, True, False, False] and out[2]["kind"] == "water"
+
+
+def test_no_ditch_full_of_water_lies_behind_a_basins_stone():
+    """The survey had the water of the basin by the Eiffel Tower a step beside the map's outline, and two metres of flagstones lay under water outside the kerb."""
+    from types import SimpleNamespace
+    g = Grid(64, 128)
+    x, z = g.centres()
+    pool = shapely.box(-10, -10, 10, 10)
+    both, L = shapely.contains_xy(pool, x, z), np.full(x.shape, 1.3, np.float32)
+    G = np.where(x > 14, 1.7, np.where(x > 11.5, .9, 1.35)).astype(np.float32)
+    G[z > 40] = .5  # farther off a lawn lies as low as it likes
+    H = water._edged(SimpleNamespace(data={"masoned": [pool]}), g, G, L, both)
+    by = ~both & (shapely.distance(pool, shapely.points(x, z)) < 5)
+    assert H[by].min() == pytest.approx(1.42) and H[by & (x > 14)].min() == pytest.approx(1.7) and np.array_equal(H[both], G[both]) and np.array_equal(H[z > 40], G[z > 40])
