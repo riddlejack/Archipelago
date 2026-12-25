@@ -9,5 +9,16 @@
    "--bearing=24",
    "--stand=41.888203,-87.625869"
   ]
+ },
+ {
+  "name": "front-taj-mahal",
+  "lat": 27.17345,
+  "lon": 78.042193,
+  "more": [
+   "--title=Taj Mahal",
+   "--when=2026-02-18T09:00",
+   "--bearing=0",
+   "--stand=27.173374,78.042193"
+  ]
  }
 ]
