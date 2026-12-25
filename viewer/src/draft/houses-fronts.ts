@@ -14,7 +14,7 @@ export function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
 }
 
 /** How often a house of these kinds shows the frame it is built on: the rest had it covered with render. */
-export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'thatched cottage': 0.4, 'basque house': 0.35, 'ottoman house': 0.3 };
+export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'alsatian house': 0.95, 'thatched cottage': 0.4, 'basque house': 0.35, 'ottoman house': 0.3 };
 
 /** The frame of a half-timbered wall: posts beside the windows, sills, heads and braces, and the timbers of its gable. `top`: the wall's height along it; `from`: where it begins, over the shops where there are some. As carpentry.py has it. */
 export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, sketch: boolean): void {
@@ -28,7 +28,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);
   // (a house of one row of windows has its ground floor at `first`)
   const levels = shops || (floors[0] ?? Infinity) - foot < 1 ? floors : [foot, ...floors];
-  if (!levels.length || L < 1.6) return;
+  if ((!levels.length && !shops) || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
   const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.53 + 0.09 : 9, posts = [0.1, L - 0.1];
   if (sketch) for (let i = 1; i < m; i++) posts.push(i * bw);
