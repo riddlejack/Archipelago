@@ -66,7 +66,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Whole, cardTime, type Look } from './pacing';
+import { Pacer, Tardy, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -84,10 +84,8 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
-/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (App.tardy); `auto`, from the start; a number, over so many frames always. */
-const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
-/** pictures a second under which a card is too slow for the whole world in each */
-const TARDY = 40;
+/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'when';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -640,18 +638,7 @@ export class App {
   private even: Whole | null = null;
   /** Is it used? `?pieces=when`: only once the card has shown itself too slow to draw the whole world in every frame, and from then on. Where it is not, all stays as it is without. */
   private apace = false;
-  /** seconds in a row that this has been so, and the frames of the one under way: how many, how long, and what the page did in them, ms */
-  private readonly lag = { for: 0, n: 0, s: 0, work: 0 };
-  /** The world has as few pixels as it may, or nearly, and still comes less than forty times a second (TARDY), and it isn't the page that takes so long. */
-  private tardy(dt: number): void {
-    const l = this.lag, sharp = this.asked_.look === 'sharp';
-    if (dt > 0.5) return;
-    l.n++; l.s += dt; l.work += this.work;
-    if (l.s < 1) return;
-    const slow = l.n / l.s < (sharp ? TARDY / 2 : TARDY) && this.ratio <= 0.66 && l.work < l.s * 600;
-    l.for = slow ? l.for + 1 : 0; l.n = l.s = l.work = 0;
-    if (l.for >= 2) { this.apace = true; this.rest.worlds = 0; }
-  }
+  private readonly tardy = new Tardy();
   private get apart(): boolean { return !!this.pieces && this.apace && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
@@ -803,7 +790,7 @@ export class App {
       const g = (this.even ??= new Whole(this.ratio, lo, hi));
       this.card ??= cardTime(queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look;
-      if (this.pieces && this.open) this.tardy(dt);
+      if (this.pieces && this.open && this.tardy.frame(dt, this.work, this.ratio, this.asked_.look === 'sharp')) { this.apace = true; this.rest.worlds = 0; }
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
