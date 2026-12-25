@@ -26,7 +26,7 @@ export function onto(w: number, h: number, q: [number, number][]): string | null
 }
 
 interface Print { d: PhotoDoc; img: HTMLImageElement; at: THREE.Vector3; q: THREE.Quaternion; hidden: number; shown: number }
-interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; w: number; /** how far it stands out of what lies round it, metres */ tall: number }
+interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; /** the picture shows it: 1 yes, 0 something stands before it, -1 not asked since it came into view */ drawn: number; w: number; /** how far it stands out of what lies round it, metres */ tall: number }
 
 export class Marks {
   readonly root: HTMLElement;
@@ -38,6 +38,8 @@ export class Marks {
   /** the photo being looked through, whose print would only be in the way */
   through: PhotoDoc | null = null;
   onOpen: (d: PhotoDoc) => void = () => {};
+  /** How far off, in metres, what the last picture shows at each of these spots is (in-sight.ts); null while it is busy. */
+  drawn: ((at: { x: number; y: number }[]) => Promise<number[] | null> | null) | null = null;
 
   constructor(doc: WorldDoc, private readonly land: Terrain, url: (f: string) => string, parent: HTMLElement) {
     this.root = el('div', 'marks', parent);
@@ -57,7 +59,7 @@ export class Marks {
     const add = (name: string, kind: string, x: number, y: number, z: number, weight: number) => {
       const e = el('div', `name of-${kind}`, this.root);
       e.textContent = name;
-      this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, w: name.length * 6.6 + 14, tall: -1 });
+      this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, drawn: -1, w: name.length * 6.6 + 14, tall: -1 });
     };
     for (const p of doc.peaks ?? []) add(p.name, 'peak', p.x, p.y, p.z, 3 + (p.elevation ?? 0) / 4000);
     for (const s of doc.stories ?? []) if (s.title) add(s.title, 'spot', s.x, s.y + 2.2, s.z, 1.5);
@@ -94,18 +96,20 @@ export class Marks {
 
     Horizon.roofs?.more();
     const boxes: [number, number, number, number][] = [];
-    const list: { n: Name; x: number; y: number; s: number }[] = [];
+    const list: { n: Name; x: number; y: number; s: number; z: number }[] = [];
     this.names.forEach((m, i) => {
       const s = toScreen(m.at), d = m.at.distanceTo(cam.position);
       const reach = m.kind === 'peak' ? 60000 : m.kind === 'building' ? 5000 : 160;
       const inside = this.labels && s[2] > 1 && d < reach && d > (m.kind === 'spot' ? 4 : 40) && s[0] > 20 && s[0] < w - 20 && s[1] > 30 && s[1] < h - 90 && (m.kind === 'spot' || (this.tall(m) / d) * h > 8 * 2 * Math.tan((cam.fov * Math.PI) / 360)); // (nor what is less than 8 pixels tall: a mound five kilometers off)
       if (inside && (n + i) % 10 === 0) m.clear = this.sees(cam.position, m.at) ? 1 : 0;
-      if (inside && m.clear) list.push({ n: m, x: s[0], y: s[1], s: m.weight - Math.log10(d) * 0.8 });
-      else m.e.style.opacity = '0';
+      if (inside && m.clear) list.push({ n: m, x: s[0], y: s[1], s: m.weight - Math.log10(d) * 0.8, z: s[2] });
+      else { m.e.style.opacity = '0'; m.drawn = -1; }
     });
     list.sort((a, b) => b.s - a.s);
+    if (n % 9 === 0 && this.drawn) this.look(list, this.drawn);
     let shown = 0;
     for (const { n: m, x, y } of list) {
+      if (this.drawn && m.drawn < 1) { m.e.style.opacity = '0'; continue; }
       const b: [number, number, number, number] = [x - m.w / 2, y - 34, x + m.w / 2, y - 10];
       const free = shown < 14 && !boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
       m.e.style.opacity = free ? '1' : '0';
@@ -114,6 +118,13 @@ export class Marks {
       boxes.push(b);
       m.e.style.transform = `translate(${x.toFixed(1)}px,${(y - 12).toFixed(1)}px) translate(-50%,-100%)`;
     }
+  }
+
+  /** Whatever was drawn at a name's own spot and is far nearer than what it names hides it: a rock in one's face, a bush, a bus. */
+  private look(list: { n: Name; x: number; y: number; z: number }[], ask: NonNullable<Marks['drawn']>): void {
+    const some = list.slice(0, 64);
+    // (a church's front stands far before its middle, where its name is)
+    void ask(some)?.then((far) => far?.forEach((d, i) => { const { n: m, z } = some[i]; m.drawn = d > z * (m.kind === 'building' ? 0.45 : 0.7) ? 1 : 0; }));
   }
 
   private tall(m: Name): number {
@@ -125,9 +136,10 @@ export class Marks {
   }
 
   private sees(a: THREE.Vector3, b: THREE.Vector3): boolean {
-    const n = 70;
-    for (let i = 1; i < n; i++) {
-      const t = (i / n) ** 1.6 * 0.985;
+    // step by step from the eye, short ones first: a wall in one's face is as high as a mountain
+    const all = a.distanceTo(b);
+    for (let d = 1.5; d < all * 0.985; d += Math.max(1.5, d * 0.05)) {
+      const t = d / all;
       if (a.y + (b.y - a.y) * t < this.land.height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) - 0.5) return false;
     }
     // Houses hide a name too, all but the one it belongs to: that is what lies under it without a gap, for 25 metres, or for 70 where it is no higher than the name.

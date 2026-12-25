@@ -65,7 +65,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (L < 14) continue;
     const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
     for (let i = 0; i < n; i++) { const q = path.at(i * step); x.push(q[0]); z.push(q[1]); }
-    const w = (i: number) => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+    const w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
     // the grid's own small steps are taken out
     for (let k = 0; k < 2; k++) { const a = [...x], b = [...z]; for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; } }
     const ox: number[] = [], oz: number[] = [];
@@ -75,22 +75,22 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
     // (and smoothing has cut the corners: back to where the tar ends)
     for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
-    // where a street is a hand broader from one piece of the map to the next, its kerb would jump: drawn out like a string between the two, on the tar's
-    // side of the line, never more than a step from it (a bay for cars stays a bay, and round a corner the string lies against the stones)
+    // where a street is a hand broader from one piece of the map to the next, or a crossing leaves a nick in its edge, its kerb would jump: drawn out like
+    // a string that may leave the edge towards the tar, never more than a step, and never towards the pavement
     if (n > 12) {
-      const x0 = [...x], z0 = [...z];
-      for (let k = 0; k < 14; k++) {
+      const out = (): void => { for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; } };
+      for (let k = 0; k < 24; k++) {
         const a = [...x], b = [...z];
-        for (let i = 0; i < n; i++) {
-          if (!closed && (i < 2 || i > n - 3)) continue;
-          let u = (a[w(i - 2)] + 2 * a[w(i - 1)] + 2 * a[i] + 2 * a[w(i + 1)] + a[w(i + 2)]) / 8, v = (b[w(i - 2)] + 2 * b[w(i - 1)] + 2 * b[i] + 2 * b[w(i + 1)] + b[w(i + 2)]) / 8;
-          let d = (u - x0[i]) * ox[i] + (v - z0[i]) * oz[i]; // how far out over the pavement it would lie
-          if (d > 0) { const e = field.read(u, v); d = e > 0 ? Math.min(d, e) : 0; } else d = Math.min(0, d + 0.6);
-          u -= ox[i] * d; v -= oz[i] * d;
-          x[i] = u; z[i] = v;
+        for (let i = 0; i < n; i++) if (closed || (i > 1 && i < n - 2)) {
+          x[i] = (a[w(i - 2)] + 2 * a[w(i - 1)] + 2 * a[i] + 2 * a[w(i + 1)] + a[w(i + 2)]) / 8;
+          z[i] = (b[w(i - 2)] + 2 * b[w(i - 1)] + 2 * b[i] + 2 * b[w(i + 1)] + b[w(i + 2)]) / 8;
         }
+        out();
+        for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -1.1 ? Math.max(e + 1.1, -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
       }
-      for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
+      const a = [...x], b = [...z];
+      for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; }
+      out();
     }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
@@ -191,7 +191,10 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       const hw = q.half, far = hw + (stone === TAR ? 2.2 : 7), good = at.map(([x, z]) => !solid(x, z)), sides: number[][] = [], walls: boolean[][] = [];
       for (const d of [-1, 1]) {
         const hit = at.map(([x, z], i) => houses.room(x, z, way[i][0] * d, way[i][1] * d, far)), wall = hit.map((v) => v < Infinity), some = hit.filter((v) => v < Infinity), rest = some.length > 0.15 * n ? median(some) : hw + 0.3, wide = hit.map((v) => (v < Infinity ? v : rest)), flat = opened(wide, false);
-        sides.push(wide.map((v, i) => Math.min(v, flat[i] + 0.1) + (wall[i] ? 0.2 : 0)));
+        // (between two walls its edge runs straight from one to the other, or the stones would end in a notch at each house's corner)
+        let edge = wide.map((v, i) => Math.min(v, flat[i] + 0.1));
+        for (let c = 0; c < 16; c++) edge = edge.map((v, i) => (wall[i] ? v : ((edge[i - 1] ?? edge[i + 1] ?? v) + (edge[i + 1] ?? edge[i - 1] ?? v)) / 2));
+        sides.push(edge.map((v, i) => v + (wall[i] ? 0.2 : 0)));
         walls.push(wall);
       }
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground

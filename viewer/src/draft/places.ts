@@ -6,7 +6,7 @@
 // A name is only ever put up that a shop paints over its own door. People's own names are left out: agents, doctors, whoever registered a firm at home.
 
 import { discreet } from './given-names';
-import { GONE, trade } from './trade-words';
+import { GONE, trade, untranslated } from './trade-words';
 import type { CalledDoc } from '../load';
 import { told, turn, within, type Shape } from './plot';
 
@@ -59,12 +59,16 @@ const FORM = /\b(inc|incorporated|llc|l l c|ltd|limited|corp|corporation|pvt|gmb
 /** How alike two names are to whoever stands before the shop: the same words but for what kind of shop it is. */
 const COMMON = new Set('the and of de la le du des der die das und et restaurant restauracja restaurante cafe caffe bar pub shop store salon hotel ltd inc llc gmbh co hair pizzeria bistro market supermarket bank'.split(' '));
 const ownWords = kept((s: string) => new Set(s.split(' ').filter((w) => w.length > 1 && !COMMON.has(w))));
-export function alike(a: string, b: string): boolean {
-  const p = loose(a), q = loose(b);
-  if (!p || !q) return false;
-  const P = p.replace(/ /g, ''), Q = q.replace(/ /g, '');
-  if (P === Q || (Math.min(P.length, Q.length) > 4 && (P.includes(Q) || Q.includes(P)))) return true;
-  const A = ownWords(p), B = ownWords(q);
+interface Heard { P: string; own: Set<string>; /** a bit for each letter and each word in it: where one has a letter that the other has not it can't be part of it, and where they share no word's bit they share no word */ letters: number; words: number }
+const bits = (all: Iterable<string>): number => { let m = 0; for (const w of all) { let h = 0; for (let i = 0; i < w.length; i++) h = (h * 31 + w.charCodeAt(i)) | 0; m |= 1 << (h & 31); } return m; };
+const heard = kept((s: string): Heard => { const p = loose(s), P = p.replace(/ /g, ''), own = ownWords(p); return { P, own, letters: bits(P), words: bits(own) }; });
+export function alike(a: string, b: string): boolean { return twins(heard(a), heard(b)); }
+function twins(a: Heard, b: Heard): boolean {
+  const both = a.letters & b.letters;
+  if (both !== a.letters && both !== b.letters && !(a.words & b.words)) return false; // (nearly all of a city's shops, a million pairs)
+  const { P, own: A } = a, { P: Q, own: B } = b;
+  if (!P || !Q) return false;
+  if (P === Q || (Math.min(P.length, Q.length) > 4 && (P.length > Q.length ? P.includes(Q) : Q.includes(P)))) return true;
   if (!A.size || !B.size) return false;
   let n = 0;
   for (const w of A) if (B.has(w)) n++;
@@ -78,11 +82,11 @@ class Grid<T> {
   near(x: number, z: number, r: number, f: (t: T) => void): void { for (let i = Math.floor((x - r) / this.s); i <= Math.floor((x + r) / this.s); i++) for (let j = Math.floor((z - r) / this.s); j <= Math.floor((z + r) / this.s); j++) this.m.get(i * 65536 + j)?.forEach(f); }
 }
 
-interface House { s: Shape; area: number }
+interface House { s: Shape; area: number; /** the box round it */ x0: number; z0: number; x1: number; z1: number }
 interface Way { name: string; ax: number; az: number; bx: number; bz: number }
 interface Door { x: number; z: number; words: string[]; core: string[]; number: string }
 interface Claim {
-  name: string; word: string; kind: number; x: number; z: number; /** the likelier, the higher */ worth: number; /** both maps have it, or one that a person stood there for */ sure: boolean;
+  name: string; heard: Heard; word: string; kind: number; x: number; z: number; /** the likelier, the higher */ worth: number; /** both maps have it, or one that a person stood there for */ sure: boolean;
   street: string[] | null; number: string; house: House | null; /** how it came by its house */ by: 'address' | 'second' | 'dot'; above: boolean; s: Shape | null; /** the ways it says it is open, or not */ open: boolean; /** hearsay: most such shops have long gone */ faint: boolean;
 }
 /** What is known of the houses' doors, and by which map. */
@@ -91,12 +95,12 @@ export interface Told { /** the same shapes, in their places */ places: Shape[];
 const far = (x: number, z: number, ax: number, az: number, bx: number, bz: number): [number, number] => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
 
 /** `given`: the first map's places. `doors`: its addresses. `second`: the places of another map, by its own words. */
-export function settle(given: Shape[], doors: Shape[], second: Shape[], buildings: Shape[], segments: Shape[], reach: number): Told {
+export function settle(given: Shape[], doors: Shape[], second: Shape[], buildings: Shape[], segments: Shape[], reach: number, cc = ''): Told {
   const houses = new Grid<House>(24), ways = new Grid<Way>(48), byCore = new Map<string, Door[]>();
   for (const s of buildings) if (s.layer === 'building' && s.kind === 3 && s.props.is_underground !== true) {
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9; const p = s.p[0];
     for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
-    if (c > -reach && a < reach && d > -reach && b < reach) houses.put({ s, area: Math.abs(turn(p)) / 2 }, a, b, c, d);
+    if (c > -reach && a < reach && d > -reach && b < reach) houses.put({ s, area: Math.abs(turn(p)) / 2, x0: a, z0: b, x1: c, z1: d }, a, b, c, d);
   }
   for (const s of segments) if (s.kind === 2 && (s.props.subtype ?? 'road') === 'road') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
     const w: Way = { name: core(streetWords(String(s.props['@name'] ?? ''))).join(' '), ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3] };
@@ -106,12 +110,17 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const words = streetWords(String(s.props.street)), c = core(words), key = `${c.join(' ')}`, d: Door = { x: s.p[0][0], z: s.p[0][1], words, core: c, number: loose(String(s.props.number)).replace(/ /g, '') };
     const l = byCore.get(key); if (l) l.push(d); else byCore.set(key, [d]);
   }
-  const streets = [...byCore.keys()].filter((k) => k.length > 1).sort((a, b) => b.length - a.length), tried = new Map<string, string | null>();
+  const streets = [...byCore.keys()].filter((k) => k.length > 1).sort((a, b) => b.length - a.length), rank = new Map(streets.map((k, i) => [k, i])), tried = new Map<string, string | null>();
   /** Which of the town's streets a line of writing names, and the number beside it. */
   const read = (line: string): { street: string[]; number: string; doors: Door[] } | null => {
     const w = streetWords(line), flat = ` ${core(w).filter((q) => !/^\d/.test(q)).join(' ')} `, numbers = [...line.normalize('NFKC').matchAll(/(\d+)\s?((?:bis|ter)\b|[a-z](?![\p{L}\d]))?/giu)].map((m) => (m[1] + (m[2] ?? '')).toLowerCase());
     let key = tried.get(flat);
-    if (key === undefined) { key = streets.find((k) => flat.includes(` ${k} `)) ?? null; tried.set(flat, key); }
+    if (key === undefined) { // (the longest that stands in it, word for word)
+      const say = flat.slice(1, -1).split(' ');
+      let least = Infinity;
+      for (let i = 0; i < say.length; i++) for (let j = i, run = ''; j < say.length; j++) { run += (j > i ? ' ' : '') + say[j]; least = Math.min(least, rank.get(run) ?? Infinity); }
+      key = streets[least] ?? null; tried.set(flat, key);
+    }
     if (!key) return numbers.length ? { street: core(w.filter((q) => !/^\d/.test(q))), number: numbers[0], doors: [] } : null;
     const all = byCore.get(key)!, get = (n: string) => all.filter((d) => d.number === n);
     for (const n of numbers) { const d = get(n); if (d.length) return { street: key.split(' '), number: n, doors: d }; }
@@ -127,18 +136,27 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     let got: House | null = null, least = r;
     houses.near(x, z, r, (h) => {
       if (got === h) return;
+      const off = Math.max(h.x0 - x, x - h.x1, h.z0 - z, z - h.z1);
+      if (off > 0 && off >= least) return;
       if (within(h.s.p, x, z)) { if (least > 0 || h.area < got!.area) { got = h; least = 0; } return; }
+      if (!least) return;
       for (const p of h.s.p) for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = far(x, z, p[i], p[i + 1], p[j], p[j + 1])[0]; if (d < least) { least = d; got = h; } }
     });
     return got;
   };
   /** The spot just before the wall of a house that looks on its street, nearest to where the house's own dot lies. */
   const before = (h: House, x: number, z: number, street: string | null): [number, number, number] => {
-    const p = h.s.p[0]; let best = 1e9, at: [number, number, number] = [x, z, 0];
+    const p = h.s.p[0], walls: { i: number; dx: number; dz: number; L: number; d: number; t: number }[] = []; let best = 1e9, which = -1, at: [number, number, number] = [x, z, 0];
     for (let i = 0; i < p.length; i += 2) {
       const j = (i + 2) % p.length, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], L = Math.hypot(dx, dz);
       if (L < 1.5) continue;
-      const [d, t] = far(x, z, p[i], p[i + 1], p[j], p[j + 1]), nx = dz / L, nz = -dx / L, mx = p[i] + dx * t, mz = p[i + 1] + dz * t;
+      const [d, t] = far(x, z, p[i], p[i + 1], p[j], p[j + 1]);
+      walls.push({ i, dx, dz, L, d, t });
+    }
+    // (the nearest first: a wall farther off than the best one's whole cost needs no look at the streets)
+    for (const { i, dx, dz, L, d, t } of walls.sort((a, b) => a.d - b.d)) {
+      if (d > best) break;
+      const nx = dz / L, nz = -dx / L, mx = p[i] + dx * t, mz = p[i + 1] + dz * t;
       let own = 60, any = 60;
       ways.near(mx + nx * 12, mz + nz * 12, 30, (w) => {
         const [q, u] = far(mx + nx * 2, mz + nz * 2, w.ax, w.az, w.bx, w.bz), ox = w.ax + (w.bx - w.ax) * u - mx, oz = w.az + (w.bz - w.az) * u - mz;
@@ -147,18 +165,18 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
         if (street && w.name === street) own = Math.min(own, q);
       });
       const cost = d + (street ? 0.8 * own : 0) + 0.8 * any + (L < 3 ? 6 : 0);
-      if (cost < best) { best = cost; const e = Math.min(0.5, 1 / L), s = Math.max(e, Math.min(1 - e, t)); at = [p[i] + dx * s + nx * 0.7, p[i + 1] + dz * s + nz * 0.7, Math.atan2(nx, nz)]; }
+      if (cost < best || (cost === best && i < which)) { best = cost; which = i; const e = Math.min(0.5, 1 / L), s = Math.max(e, Math.min(1 - e, t)); at = [p[i] + dx * s + nx * 0.7, p[i + 1] + dz * s + nz * 0.7, Math.atan2(nx, nz)]; }
     }
     return at;
   };
 
   // ---- the first map's own
-  const claims: Claim[] = [], towns = new Set<string>(), shut: { name: string; x: number; z: number }[] = [], ownName = new Set(segments.map((s) => loose(String(s.props['@name'] ?? ''))));
+  const claims: Claim[] = [], towns = new Set<string>(), shut: { heard: Heard; x: number; z: number }[] = [], ownName = new Set(segments.map((s) => loose(String(s.props['@name'] ?? ''))));
   for (const s of given) {
     if (s.kind !== 1 || !s.p[0]) continue;
-    const { props: q } = s, [x, z] = s.p[0], name = String(q['@name'] ?? '').replace(/\s+/g, ' ').trim(), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
+    const { props: q } = s, [x, z] = s.p[0], name = untranslated(cc, String(q['@name'] ?? '').replace(/\s+/g, ' ').trim()), conf = Number(q.confidence ?? 0), status = String(q.operating_status ?? '');
     if (Math.max(Math.abs(x), Math.abs(z)) > reach || !name || name.length > 60 || conf < 0.3) continue;
-    if (/closed/.test(status)) { shut.push({ name, x, z }); continue; }
+    if (/closed/.test(status)) { shut.push({ heard: heard(name), x, z }); continue; }
     if (GONE.test(name) || ownName.has(loose(name)) || /\bfestival\b|\b202\d\b/i.test(name)) continue;
     const taxon = told<{ primary?: string; hierarchy?: string[] }>(q, 'taxonomy'), word = (taxon?.primary ?? String(q.basic_category ?? q.category ?? '')).toLowerCase(), kind = kindOf(word, [...(taxon?.hierarchy ?? []), String(q.basic_category ?? '')].reverse().join('>').toLowerCase());
     const from = (told<{ dataset?: string }[]>(q, 'sources') ?? []).map((v) => String(v.dataset)), register = from.some((v) => v === 'BrightQuery') && !from.some((v) => /meta|Foursquare|Microsoft|AllThePlaces|Uberall/.test(v));
@@ -171,7 +189,7 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     let door: Door | null = null;
     for (const d of got?.doors ?? []) if (Math.hypot(d.x - x, d.z - z) < 260 && (!door || Math.hypot(d.x - x, d.z - z) < Math.hypot(door.x - x, door.z - z))) door = d;
     const house = door ? houseAt(door.x, door.z, 14) : null;
-    claims.push({ name, word, kind, x: house && door ? door.x : x, z: house && door ? door.z : z, worth, sure: false, street: got?.street ?? null, number: got?.number ?? '', house, by: house ? 'address' : 'dot', above, s, open, faint: !open && (conf < 0.7 || from.every((v) => v === 'Foursquare' || v === 'Overture')) });
+    claims.push({ name, heard: heard(name), word, kind, x: house && door ? door.x : x, z: house && door ? door.z : z, worth, sure: false, street: got?.street ?? null, number: got?.number ?? '', house, by: house ? 'address' : 'dot', above, s, open, faint: !open && (conf < 0.7 || from.every((v) => v === 'Foursquare' || v === 'Overture')) });
   }
   // ---- and the second's, whose dots were set in the right house by somebody who knows it
   const names: { name: string; word: string; x: number; z: number; house: House | null }[] = [], beside = new Grid<Claim>(48);
@@ -186,15 +204,16 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
     const word = SAID[shop] ?? (shop || other), house = houseAt(x, z, 5);
     if (kind === PUBLIC) names.push({ name, word, x, z, house });
     let same: Claim | null = null;
-    beside.near(x, z, 130, (c) => { if (c.by !== 'second' && Math.hypot(c.x - x, c.z - z) < 130 && alike(c.name, name) && (!same || c.worth > same.worth)) same = c; });
+    const me = heard(name);
+    beside.near(x, z, 130, (c) => { if (c.by !== 'second' && twins(c.heard, me) && Math.hypot(c.x - x, c.z - z) < 130 && (!same || c.worth > same.worth)) same = c; });
     const c = same as Claim | null;
     if (c) {
       if (house) { c.x = x; c.z = z; c.house = house; c.by = 'second'; }
       if (c.kind !== kind) { c.kind = kind; c.word = word; }
-      c.name = name.length <= c.name.length || name.length < 27 ? name : c.name; c.worth = Math.max(c.worth, 1.15); c.sure = true; c.above = false; c.faint = false;
+      c.name = name.length <= c.name.length || name.length < 27 ? name : c.name; c.heard = heard(c.name); c.worth = Math.max(c.worth, 1.15); c.sure = true; c.above = false; c.faint = false;
       if (q.housenumber) c.number = loose(String(q.housenumber)).replace(/ /g, '');
-    } else if (kind !== PUBLIC && !shut.some((q) => Math.hypot(q.x - x, q.z - z) < 130 && alike(q.name, name))) { // (one map still has the bank that the other knows has closed)
-      const n: Claim = { name, word, kind, x, z, worth: 0.85, sure: false, street: null, number: q.housenumber ? loose(String(q.housenumber)).replace(/ /g, '') : '', house, by: 'second', above: false, s: null, open: false, faint: false };
+    } else if (kind !== PUBLIC && !shut.some((q) => twins(q.heard, me) && Math.hypot(q.x - x, q.z - z) < 130)) { // (one map still has the bank that the other knows has closed)
+      const n: Claim = { name, heard: me, word, kind, x, z, worth: 0.85, sure: false, street: null, number: q.housenumber ? loose(String(q.housenumber)).replace(/ /g, '') : '', house, by: 'second', above: false, s: null, open: false, faint: false };
       claims.push(n); filled++;
     }
   }
@@ -206,9 +225,9 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
   for (const c of claims) {
     if (c.kind < 0) continue;
     let twice = false;
-    had.near(c.x, c.z, 90, (k) => { if (!twice && Math.hypot(k.x - c.x, k.z - c.z) < 90 && alike(k.name, c.name)) twice = true; });
+    had.near(c.x, c.z, 90, (k) => { if (!twice && twins(k.heard, c.heard) && Math.hypot(k.x - c.x, k.z - c.z) < 90) twice = true; });
     if (twice) continue;
-    if (c.kind === PUBLIC) { if (c.worth > 0.75 && !names.some((n) => alike(n.name, c.name) && Math.hypot(n.x - c.x, n.z - c.z) < 200)) names.push({ name: c.name, word: c.word, x: c.x, z: c.z, house: c.house }); continue; }
+    if (c.kind === PUBLIC) { if (c.worth > 0.75 && !names.some((n) => twins(heard(n.name), c.heard) && Math.hypot(n.x - c.x, n.z - c.z) < 200)) names.push({ name: c.name, word: c.word, x: c.x, z: c.z, house: c.house }); continue; }
     if (c.worth < (c.kind === OFFICE ? 0.8 : 0.52)) continue;
     // (a shop registered in somebody's home: a small house with no other trade by it)
     had.put(c, c.x, c.z); stay.push(c);
@@ -223,9 +242,11 @@ export function settle(given: Shape[], doors: Shape[], second: Shape[], building
   for (const c of stay) {
     const hearsay = mapped && c.faint;
     if (hearsay && (c.kind === OFFICE || !c.house || held.has(c.house.s.id))) continue;
-    let round = 0;
-    at.near(c.x, c.z, 70, (k) => { if (k !== c && k.kind < 9 && Math.hypot(k.x - c.x, k.z - c.z) < 70) round++; });
-    if (!c.sure && c.by !== 'second' && !round && c.house && c.house.area < 260 && (c.kind === OFFICE || c.kind > 3 && c.worth < 1.2)) continue;
+    if (!c.sure && c.by !== 'second' && c.house && c.house.area < 260 && (c.kind === OFFICE || c.kind > 3 && c.worth < 1.2)) {
+      let round = 0;
+      at.near(c.x, c.z, 70, (k) => { if (!round && k !== c && k.kind < 9 && Math.hypot(k.x - c.x, k.z - c.z) < 70) round++; });
+      if (!round) continue;
+    }
     const key = c.house && c.number ? `${c.house.s.id}/${c.number}` : '', first = key ? doorOf.get(key) : undefined;
     // (the likeliest has the door; the next one of another trade shares the front, if its map is sure of it, or else has the floor above)
     const under = !c.above && c.kind !== OFFICE && (!first || c.sure || (c.worth > 0.95 && c.open)) || (c.kind === OFFICE && !first && !c.above);

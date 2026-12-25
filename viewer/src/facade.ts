@@ -339,12 +339,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           });
         });
         // any plaster that has stood a few winters: the street splashed up its foot, damp gray-green with a ragged upper edge, and clouds where it dries slowly
+        // (where the ground falls away the wall goes down with it, and is no wetter for that: Manarola's houses had stood in five metres of tide mark)
         const coat6 = step(abs(f0.w.sub(18)), 0.5).mul(oneMinus(young1)).toVar();
         If(coat6.greaterThan(0.5), () => {
           const many6 = smoothstep(0.08, 0.30, rec(12).x).toVar(), a6 = texture(noiseTexture(), vec2(u.div(2.7).add(seed.mul(11)), p.y.div(3.1))).rgb.toVar(), b6 = texture(noiseTexture(), vec2(u.div(0.71).add(seed.mul(3)), p.y.div(1.9))).r;
-          const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(many6.mul(0.6).add(0.35)).toVar();
+          const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(smoothstep(-2.4, -0.7, y.add(a6.b))).mul(many6.mul(0.6).add(0.35)).toVar();
           col.mulAssign(mix(vec3(1), vec3(0.60, 0.585, 0.52), wet6.mul(b6.mul(0.6).add(0.62))));
-          col.mulAssign(a6.g.sub(0.5).mul(many6.mul(0.30).add(0.10)).add(1));
+          col.mulAssign(texture(noiseTexture(), vec2(u.div(5.7).add(seed.mul(7)), p.y.div(8.3))).g.sub(0.5).mul(many6.mul(0.26).add(0.08)).add(a6.g.sub(0.5).mul(many6.mul(0.10).add(0.03))).add(1)); // (broad clouds: small ones looked dabbed on with a sponge)
         });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
@@ -863,6 +864,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const lites = press.mul(step(h1(seed.add(43)), 0.38)).mul(step(leaf.mul(3), yq)).mul(inX).mul(inY).toVar(), rimF = press.mul(inX.mul(inY)).mul(oneMinus(cover(fieldX, float(-1), float(0.245), du).mul(cover(fieldY, float(-1), float(0.165), dv)))).mul(oneMinus(lites));
             col.mulAssign(oneMinus(rimF.mul(0.16)));
             col.assign(mix(col, vec3(0.035, 0.04, 0.045).mul(oneMinus(lamps.mul(0.5))), lites.mul(oneMinus(line(fract(gq.div(0.34)).sub(0.5).mul(0.34), 0.012, du)))));
+            // (the wall's boards or bricks end at the frame: their shade and their dents had run on across the door)
+            rough.assign(mix(rough, even, round)); ao.assign(mix(ao, smooth, round)); sunny.assign(mix(sunny, clear, round));
             rough.assign(mix(mix(rough, float(0.55), hole2), float(0.1), lites));
             sunny.mulAssign(oneMinus(hole2.mul(0.55)));
             ao.mulAssign(oneMinus(hole2.mul(0.25)));

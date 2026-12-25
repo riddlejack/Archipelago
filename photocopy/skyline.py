@@ -112,6 +112,48 @@ def _told(p: dict, whole: float) -> dict:
     return q
 
 
+def _level(w, poly) -> float:
+    """The ground a whole tower stands on: the middle of what lies round its walls. Under its own middle the survey has a cellar, a hump or a hole, and blocks in Warsaw and Moscow had been sunk to their windowsills."""
+    q = shapely.get_coordinates(shapely.segmentize(poly.exterior, 4.0))
+    return float(np.median(w.height(q[:, 0], q[:, 1])))
+
+
+def _levels(w, parts: list, at: float) -> list[float]:
+    """What each part stands on: `at`, the ground of the whole, or where the blocks of one address lie apart on a hill (Ramenki in Moscow), each on its own."""
+    own = [at] * len(parts)
+    if len(parts) < 2:
+        return own
+    a, b = shapely.STRtree([g for _, g in parts]).query([g for _, g in parts], "intersects")
+    group = list(range(len(parts)))
+    for i, k in zip(a, b):  # what lies over, or shares a wall with, another part is one with it
+        if i < k and parts[i][1].buffer(.1).intersection(parts[k][1]).area > .4:
+            old, new = group[k], group[i]
+            group = [new if v == old else v for v in group]
+    for v in set(group):
+        mine = [i for i, u in enumerate(group) if u == v]
+        base = max((parts[i][1] for i in mine), key=lambda g: g.area)
+        if len(mine) < len(parts) and any(number(parts[i][0].get("min_height")) < 3 for i in mine) and base.area > 60 and abs((level := _level(w, base)) - at) > 1.2:
+            for i in mine:
+                own[i] = level
+    return own
+
+
+def _upheld(parts: list) -> list:
+    """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn."""
+    out = []
+    for i, (q, g) in enumerate(parts):
+        low = number(q.get("min_height"))
+        if low > 2.5:
+            others = [(r, h) for k, (r, h) in enumerate(parts) if k != i and h.distance(g) < .4]
+            under = [r["height"] for r, h in others if number(r.get("min_height")) < low and h.intersection(g).area > .12 * g.area]
+            beside = any(min(r["height"], q["height"]) - max(number(r.get("min_height")), low) > 1 and h.buffer(.4).intersection(g.exterior).length > 1.5 for r, h in others)
+            beside |= any(low - .6 < r["height"] < low + .6 and number(r.get("min_height")) < low for r, h in others)  # (the piers of a gate, however thin)
+            if not beside and max(under, default=0.0) < low - .5:
+                q = {**q, "min_height": max(under, default=0.0)}
+        out.append((q, g))
+    return out
+
+
 def _open(g, over: list):
     """The largest piece of a part that no other part covers, or None: a survey sees the tower that stands on a foot, not the foot."""
     free = shapely.make_valid(g).difference(shapely.union_all(over)) if over else g
@@ -230,7 +272,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append((p, poly, near))
             continue
         whole = max(number(p.get("height")), *(number(q.get("height")) for q, _ in sub))
-        foot = p.get("stands") if p.get("stands") is not None else float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0])
+        foot = p.get("stands") if p.get("stands") is not None else _level(w, poly)
         sub = [({**q, "height": high} if not q.get("height") and number(q.get("min_height")) < 3 and (high := _measured(w, _open(g, [h for r, h in sub if h is not g and r.get("height")]), foot, near)) else q, g) for q, g in sub]
         parts = [(_told(q, whole), g) for q, g in sub if g.area > (1.5 if near else 5)]
         parts = [(q, g) for q, g in parts if q.get("height") and q["height"] - number(q.get("min_height")) > .4]
@@ -242,6 +284,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         if not ground:
             out.append((p, poly, near))
             continue
+        parts = _upheld(parts)
         cover = shapely.union_all(ground)
         if cover.area < .85 * poly.area and number(p.get("height")) > .9 * whole and all(number(q.get("min_height")) < 3 and q["height"] > .92 * whole and not number(q.get("roof_height")) > 2 for q, _ in parts):
             # somebody began to draw its parts and stopped: it is one building still, as high as the map says
@@ -249,7 +292,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append(({k: v for k, v in p.items() if k != "parts"} | {k: most[k] for k in ("facade_color", "facade_material", "roof_color", "roof_material", "num_floors") if most.get(k) and not p.get(k)}, poly, near))
             continue
         at = p.get("stands")
-        at = float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0]) if at is None else at
+        at = _level(w, poly) if at is None else at
         if p.get("roof_shape") in ("pyramidal", "cone") and number(p.get("roof_height")) > .8 * whole > 40:  # one great pyramid, however many slices somebody has put into it
             sheer.append(dict(is_="cap", g=shapely.make_valid(poly.simplify(.5)).convex_hull, low=0.0, high=whole, form="cone", of=K.STOREYS, colour=hue(p.get("facade_color")) or "#d8d4ca", at=at))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": whole, "height": 4.0, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-3), near))
@@ -287,7 +330,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="skin", rings=[(number(parts[k][0].get("min_height")), parts[k][0]["height"], parts[k][1]) for k in pile], dome=number(top.get("roof_height")) if top.get("roof_shape") in ("dome", "onion", "round") else 0,
                               of=K.GLAZING if glass else K.STONE, colour=tint, at=at))
             parts = [q for k, q in enumerate(parts) if k in pile[:1] or k not in pile and not (q[1].area < .1 * parts[pile[0]][1].area and q[1].distance(parts[pile[0]][1]) < 12)]
-        for q, g in parts:
+        whole_, kin_ = at, kin
+        for (q, g), at in zip(parts, _levels(w, parts, whole_)):
+            kin = {**kin_, "stands": at}
             low, high, up, form = number(q.get("min_height")), q["height"], number(q.get("roof_height")), q.get("roof_shape")
             if pile and g is parts[0][1]:
                 own.append(({**q, **kin, "height": min(high, 4.0), "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
@@ -314,6 +359,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                     own.append(({**q, **kin, "height": low + 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
             own.append(({**q, **kin, "stately": not glass and landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "")}, g))
+        at, kin = whole_, kin_
         rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
         bell = next((q for q, _ in own if q.get("stately")), None)
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
