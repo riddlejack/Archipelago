@@ -728,6 +728,14 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
 
 
+def _boats(drawn: np.ndarray, cover: np.ndarray | None, cell: float) -> np.ndarray:
+    """Where what stands in a town's river is a row of boats, whose place the survey filled with a mound: both the map and the picture from orbit have water there.
+    (Before the Eiffel Tower that was a green shoal in the middle of the Seine.)"""
+    if cover is None:
+        return np.zeros(drawn.shape, bool)
+    return drawn & (ndimage.uniform_filter((np.asarray(cover) == 80).astype(np.float32), int(12 / cell) | 1) > .9)
+
+
 def _one_level(w, out: list) -> None:
     """Every ring has a survey of its own, and one was two metres off the other over Crater Lake: a step ran across it, bare of all that the lake mirrored beyond.
     The finest that sees a good piece of a lake says how high it stands in all of them."""
@@ -931,6 +939,8 @@ def fill(w) -> None:
                 piece, many = ndimage.label(dry & ndimage.binary_dilation(still, iterations=2))
                 ashore = np.unique(piece[ndimage.binary_dilation(~still, iterations=1) & (piece > 0) & (G > L + .6)])
                 dry &= ~still | np.isin(piece, ashore) & (not town)
+            if town and not w.data.get("tidal"):
+                dry &= ~_boats(lab > 0, (w.data.get("covers") or [None] * 3)[r], g.cell)
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
