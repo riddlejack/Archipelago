@@ -162,6 +162,23 @@ def test_no_sheet_of_rock_lies_on_level_ground():
     assert len(Q) == 1 and np.allclose(at, wall)
 
 
+def test_a_rough_cap_goes_under_whole_and_leaves_no_slab_hanging():
+    from photocopy import cliffs
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    x, z = g.centres()
+    ground = np.full(x.shape, 20.0, np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(under={0: ground}, cliff_steep={0: np.zeros_like(ground)}))
+    rng, k = np.random.default_rng(1), 20
+    i, j = np.meshgrid(np.arange(k), np.arange(k), indexing="ij")
+    at = np.column_stack([i.ravel() - 10.0, 20 + rng.uniform(.1, 1.2, k * k), j.ravel() - 10.0])
+    n = (i * k + j)[:-1, :-1].ravel()
+    Q = np.column_stack([n, n + k, n + k + 1, n + 1])
+    N = np.column_stack([np.zeros(k * k), rng.uniform(.6, 1, k * k), np.zeros(k * k)])
+    left = cliffs._tucked(w, (at, N, np.zeros((k * k, 3)), np.zeros((k * k, 2)), Q))
+    assert left is None or len(left[4]) < .03 * len(Q)
+
+
 def test_moss_on_a_wall_is_told_from_midsummer(monkeypatch):
     """In September the grass on a wall has turned and the moss beside it has not: the visit's own picture is measured against one of July."""
     from photocopy import cliffs, surface

@@ -2346,7 +2346,9 @@ def _tucked(w, tile):
     lies = w.data["under"][0]
     over = y - g.sample(lies, x, z)
     ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
-    t = ramp(N[:, 1], .55, .75) * ramp(over, 1.3, .8) * ramp(g.sample(w.data["cliff_steep"][0], x, z), .2, .05) * ramp(g.sample(np.hypot(*np.gradient(f, g.cell)), x, z), 1.0, .8) * g.contains(x, z, 2)
+    # asked of each point by itself, a rough cap went under in every other place: holes, and single slabs that hung over the turf (Kilkee)
+    lean, high = (_evened(Q, q) for q in (N[:, 1], over))
+    t = ramp(lean, .55, .75) * ramp(high, 1.3, .8) * ramp(g.sample(w.data["cliff_steep"][0], x, z), .2, .05) * ramp(g.sample(np.hypot(*np.gradient(f, g.cell)), x, z), 1.0, .8) * g.contains(x, z, 2)
     if t.max() <= 0:
         return tile
     at = at.copy()
@@ -2356,6 +2358,16 @@ def _tucked(w, tile):
         return None
     use, inv = np.unique(Q, return_inverse=True)
     return at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
+
+
+def _evened(Q: np.ndarray, q: np.ndarray, rounds: int = 3) -> np.ndarray:
+    """What the points of a net say, each with its neighbours."""
+    a = Q[:, [0, 1, 2, 3]].ravel()
+    b = Q[:, [1, 2, 3, 0]].ravel()
+    n = np.bincount(a, minlength=len(q)) + np.bincount(b, minlength=len(q)) + 1.0
+    for _ in range(rounds):
+        q = (q + np.bincount(a, q[b], len(q)) + np.bincount(b, q[a], len(q))) / n
+    return q
 
 
 def _order(n: int, Q: np.ndarray) -> np.ndarray:
