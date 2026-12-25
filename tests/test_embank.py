@@ -1089,3 +1089,15 @@ def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
     assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
     street = shapely.box(-9, -9, 30, -2.4)
     assert 1.7 <= one(street) < 2.4 and room(street) == np.inf  # it lies behind the one, and before the other
+
+
+def test_a_mill_stream_between_houses_is_filled_from_wall_to_wall():
+    """Colmar's Lauch is mapped as a stream, and of its seven metres the survey knew three."""
+    g = Grid(64, 128)
+    X, _ = g.centres()
+    stream = lambda broad: SimpleNamespace(geom=shapely.box(-broad / 2, -60, broad / 2, 60), props={"subtype": "stream"})
+    w = lambda broad: SimpleNamespace(data={"near": {"water": [stream(broad)]}})
+    town, wild = np.abs(X) > 5, np.zeros(X.shape, bool)
+    lane = embank._dug(w(8.), g, town)
+    assert lane[30:-30][:, np.abs(X[0]) < 3.5].all() and not lane[np.abs(X) > 5].any()
+    assert embank._dug(w(8.), g, wild) is None and embank._dug(w(40.), g, town) is None  # not in a meadow, and no river with shores
