@@ -1212,3 +1212,37 @@ def test_a_walk_in_a_village_covers_the_ditch_behind_its_wall():
     broad = lambda rise: np.ptp(embank._walks(lies(rise), [(q, np.zeros(2), np.full(2, -9.0), False, False)], True, {}, {})[0][0][0][:, 0, 2]) + .2
     assert abs(broad(.1) - 2.8) < .01
     assert broad(.8) < 2.1  # but it climbs no bank
+
+
+def test_two_ends_of_one_wall_along_a_river_are_joined():
+    """Setenil: the survey lost the quay for four metres, and one looked through the gap at bare earth."""
+    g = Grid(64, 128, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = z > 1
+    line = lambda a, b, y=0.0: np.column_stack([np.linspace(a, b, 9), np.full(9, y)])
+    whole = embank._rejoined([line(4, 30), line(-30, 0), line(4, 30, -20), line(-30, 0, -20)], wet, g)
+    assert sorted(len(q) for q in whole) == [9, 9, 18]  # far from the water a gap between two walls is a gap
+    long = next(q for q in whole if len(q) == 18)
+    assert (np.diff(long[:, 0]) > 0).all() and long[0, 0] == -30 and long[-1, 0] == 30
+    assert len(embank._rejoined([line(-30, 0), line(12, 30)], wet, g)) == 2                       # too far apart
+    assert len(embank._rejoined([line(-30, 0), np.array([[3, -3.], [3, -12], [3, -30]])], wet, g)) == 2  # it turns away from the river
+
+
+def test_a_heap_before_a_river_wall_is_under_water_too():
+    n = 40
+    k = dict(at=[0, n], p=np.column_stack([np.arange(n) * .5, np.zeros(n)]), under=np.ones(n, bool), foot=np.full(n, -6.6))
+    k["under"][15:22], k["foot"][15:22] = False, -5.0
+    k["under"][36:] = False
+    embank._afloat(k, np.full(n, -5.5))
+    assert k["under"][:36].all() and np.allclose(k["foot"][:36], -6.6) and not k["under"][36:].any()  # where the wall runs up the bank it stands dry
+    k["under"][15:22], k["foot"][15:22] = False, -3.0
+    embank._afloat(k, np.full(n, -5.5))
+    assert not k["under"][15:22].any()                                                              # and on a landing well over the water
+
+
+def test_a_pavement_does_not_lift_the_rivers_bed():
+    from photocopy import paving
+    was = np.array([[-6.8, -6.8, 0.0, 0.0]], np.float32)
+    w = SimpleNamespace(ground=[np.array([[-3.8, -7.0, .4, -.2]], np.float32)], data=dict(wet={0: np.array([[True, True, False, False]])}))
+    paving._bed_kept(w, was)
+    assert np.allclose(w.ground[0], [[-6.8, -7.0, .4, -.2]])

@@ -1619,6 +1619,12 @@ def even(w, points: np.ndarray, runs: list) -> None:
     _grade(w, out, .9, 1.8, most=2.8, beside=BESIDE)
 
 
+def _bed_kept(w, was: np.ndarray) -> None:
+    """A street by a river is laid level on its own side of the wall: where its pavement reaches over the water, the river's bed came up with it as humps of gravel."""
+    if (wet := (w.data.get("wet") or {}).get(0)) is not None and wet.any():
+        w.ground[0] = np.where(wet, np.minimum(w.ground[0], was), w.ground[0]).astype(was.dtype)
+
+
 def _lonely(s, houses) -> bool:
     """Whether fewer than two houses stand by most of a road: a highway past a village has no pavement."""
     at = shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, max(3, int(s.geom.length / 10))))
@@ -2022,6 +2028,7 @@ def lay(w) -> None:
     plan = Plan(w)
     before = w.ground[0].copy()
     level(w, plan)
+    _bed_kept(w, before)
     if w.data.get("bridges"):  # the street comes up to the deck, and goes no farther
         bridges.dig(w, w.data["bridges"])
         joins.lay(w)
@@ -2053,7 +2060,9 @@ def lay(w) -> None:
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
+    was = w.ground[0].copy()
     even(w, w.data["kerbs"], runs)
+    _bed_kept(w, was)
     suburb.let_down(w, w.data["kerbs"])
     suburb.raise_(w, w.data["kerbs"], plan.asphalt)
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
