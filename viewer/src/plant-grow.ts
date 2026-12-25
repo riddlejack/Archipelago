@@ -10,6 +10,8 @@ import { fountain, mum } from './plant-mum';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
 import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
+import { flax } from './plant-flax';
+import { treefern } from './plant-treefern';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
 /** A knee-high clump of thin stems from one root, leaning apart: young willow; or, with no leaf, dwarf birch in winter. */
@@ -372,7 +374,10 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
   if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.0], [0.6, 1.35], [0.45, 2.0]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R, i === 3));
   if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
-  if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
+  // agaves and aloes are broad, yuccas and their like narrow. One in a few is in flower
+  if (form === 'rosette' || form === 'swords') return [0.25, 0.6, 0.8].map((t, i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), form === 'swords'));
+  if (form === 'flax') return [0.2, 0.55, 0.75, 0.9].map((t, i) => flax(seed + i * 7, leaf, extra, at(t), [0, 0, 3, 4][i], h[1] < 2));
+  if (form === 'treefern') return [0.1, 0.45, 0.85].map((t, i) => treefern(seed + i * 7, leaf, at(t)));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
   if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
   if (form === 'cholla') return [0.35, 0.8].map((t, i) => cholla(seed + i * 7, leaf, extra, at(t)));
