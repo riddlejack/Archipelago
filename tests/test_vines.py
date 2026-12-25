@@ -79,6 +79,19 @@ def test_a_mapped_vineyard_stands_in_rows_without_any_wall():
     assert len(vines.rows(w)) == len(A) and vines.kind(w)["form"] == "stock"  # they stand there all winter, bare
 
 
+def test_a_vineyard_and_its_own_fields_are_not_planted_twice():
+    from scipy.spatial import cKDTree
+    yard = lambda *b: SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(*b))
+    w = hill("FR", at=(44.89, -.16))
+    w.data["drywalls"], w.ground = [], [np.zeros_like(w.ground[0])]
+    w.data["mid"] = {"land_use": [yard(-60, -60, 60, 60)]}
+    once = len(vines.rows(w))
+    w.data["mid"] = {"land_use": [yard(-60, -60, 60, 60), yard(-60, -60, 0, 60), yard(0, -60, 60, 60)]}
+    A = vines.rows(w)
+    assert .85 * once < len(A) < 1.05 * once
+    assert np.percentile(cKDTree(A[:, 1:3]).query(A[:, 1:3], k=2)[0][:, 1], 1) > .8
+
+
 def test_the_garden_hands_them_on():
     got = garden.plant(hill())
     assert got["kinds"][int(got["stand"][0, 0])]["latin"] == "Vitis vinifera" and got["stand"].shape[1] == 8

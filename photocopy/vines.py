@@ -67,9 +67,13 @@ def fields(w, yards: list) -> list[np.ndarray]:
     g, k, out = w.grids[0], w.data["classes"][0], []
     n, rng, round_ = k.shape[0], np.random.default_rng(47), shapely.Point(0, 0).buffer(SEEN)
     leaf = (w.data.get("canopy") or [None])[0]
-    for yard in yards:
-        for f in getattr(yard, "geoms", [yard]):
-            if f.geom_type != "Polygon" or not (f := f.buffer(-1.5)).intersects(round_) or f.is_empty:
+    # a map may have a vineyard and each of its fields, one over the other: the fields come first, and the vineyard has what they leave
+    near = sorted((f for yard in yards for f in getattr(yard, "geoms", [yard]) if f.geom_type == "Polygon" and f.intersects(round_)), key=lambda f: f.area)
+    taken = shapely.Polygon()
+    for whole in near:
+        free, taken = shapely.difference(whole, taken), shapely.union(taken, whole)
+        for f in getattr(free, "geoms", [free]):
+            if f.geom_type != "Polygon" or (f := f.buffer(-1.5)).area < 40 or not f.intersects(round_):
                 continue
             q = shapely.get_coordinates(f.minimum_rotated_rectangle)
             along = max(q[1] - q[0], q[2] - q[1], key=lambda v: np.hypot(*v))

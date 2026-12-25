@@ -618,9 +618,9 @@ def _classes(w: World):
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
         taken = None
-        if r < 2 and cov is not None and (pool := (w.data.get("water_wet") or [None] * 2)[r]) is not None and pool.any():
-            was, cov = cov, surface.ashore(cov, pool)
-            taken = (was == 80) & (cov != 80)
+        if r < 2 and cov is not None:
+            was, cov = cov, surface.dried(cov, w.data.get("wet", {}).get(r))
+            taken = (was == 80) & (cov != 80) if cov is not was else None
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))

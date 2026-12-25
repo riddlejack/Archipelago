@@ -674,6 +674,12 @@ def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     return np.where(land | wet, wc, wc[tuple(near)])
 
 
+def dried(wc: np.ndarray, wet: np.ndarray | None) -> np.ndarray:
+    """`ashore`, where it is known what water there is: `wet` is all of it, the sea's as well as rivers' and ponds'. By a harbour without one pond in sight the squares were left, and a dry
+    hillside eight metres over the tide was laid with the sea's floor (Reine)."""
+    return wc if wet is None or not wet.any() else ashore(wc, wet)
+
+
 def unseen(k: np.ndarray, taken: np.ndarray, cell: float, reach: float = 45) -> np.ndarray:
     """By the sea, ground that the map of land cover had `taken` for water is not bare earth because the nearest square was: it is as what was seen beside it, turf, bushes or rock."""
     lost, known = taken & (k == SOIL), ~taken & np.isin(k, (GRASS, SCRUB, ROCK))

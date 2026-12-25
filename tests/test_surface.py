@@ -50,6 +50,15 @@ def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
     assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
 
 
+def test_squares_of_water_on_a_dry_hillside_go_by_the_sea_as_by_a_pond():
+    cover = np.full((40, 40), 30, np.uint8)
+    cover[:, 20:] = 80
+    sea = np.zeros((20, 20), bool)
+    sea[:, 13:] = True
+    assert (surface.dried(cover, sea) == 80).sum() == 40 * 14
+    assert surface.dried(cover, None) is cover and surface.dried(cover, np.zeros((20, 20), bool)) is cover
+
+
 def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_under_the_horizon():
     from types import SimpleNamespace as S
 
