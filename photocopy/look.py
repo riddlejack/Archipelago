@@ -37,7 +37,7 @@ def code() -> str:
     h = hashlib.sha256()
     here = Path(__file__).resolve().parent
     for p in sorted([*here.glob("*.py"), *(here / "sources").glob("*.py")]):
-        if p.name not in ("sketch.py", "look.py", "plan.py", "scout.py", "place.py", "referee.py", "review.py", "still.py", "export.py", "publish.py", "__main__.py"):
+        if p.name not in ("sketch.py", "look.py", "plan.py", "scout.py", "place.py", "referee.py", "review.py", "see.py", "still.py", "export.py", "publish.py", "__main__.py"):
             h.update(p.read_bytes())
     return h.hexdigest()[:16]
 
@@ -107,16 +107,22 @@ def ready(f: Path, out: Path, most: float = 0) -> Path:
         time.sleep(2)
     if not kept(out / "before", mark):
         referee.make(q, home, out / "before", referee.hour(q), out / "gathered.pkl")
+        laid(out / "before", q["at"], home)
         (out / "before" / "of.txt").write_text(mark)
     return out / "before"
+
+
+def laid(world: Path, at: list, home: Path) -> None:
+    """Leave word in a world of the touches it was built with, so that others can be laid over it (see.py)."""
+    (world / "laid.json").write_text(json.dumps(dict(code=code(), touches=earth.laid(*at, home=home)[0])))
 
 
 class Wait(RuntimeError):
     pass
 
 
-def lay(w, touches: list[dict]):
-    """A built world with other touches than it was built with."""
+def lay(w, touches: list[dict], whole: bool = False, green: list[dict] | None = None):
+    """A built world with other touches than it was built with. `whole`: every house to the edge, not only those a sketch shows. `green`: plant and clear only these."""
     from . import build, spans
     from . import touches as T
     for k in ("feet", "things_base", "touches_wrong", "lamps", "grounds"):
@@ -125,10 +131,12 @@ def lay(w, touches: list[dict]):
     w.data["touches"] = touches
     T.correct(w)
     T.houses(w)
-    w.data["sketched"] = 900
+    w.data["sketched"] = None if whole else 900
     build.restand(w)
     spans.raise_all(w)
+    w.data["touches"] = touches if green is None else green
     T.green(w)
+    w.data["touches"] = touches
     return w.data.pop("touches_wrong", [])
 
 

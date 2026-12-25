@@ -1,0 +1,19 @@
+{
+  "what": "Where the pictures are taken from that the worlds are judged by. Chosen by what visitors photograph, never told to the agents, and the same for every world. up is metres above the ground there, bearing is by the compass, tilt is degrees above the level, fov is how many degrees the picture is high.",
+  "cesky-krumlov": {"at": [48.8108, 14.3152], "within": 500, "when": "2026-05-14T16:00", "spots": [
+    {"name": "the castle terrace over the town", "lat": 48.812311, "lon": 14.312472, "up": 4, "bearing": 98, "tilt": 0, "fov": 50},
+    {"name": "the main square", "lat": 48.810632, "lon": 14.315246, "up": 1.7, "bearing": 325, "tilt": 6, "fov": 60},
+    {"name": "the river below the castle", "lat": 48.81178, "lon": 14.31566, "up": 2, "bearing": 330, "tilt": 10, "fov": 60},
+    {"name": "the bank under the castle rock", "lat": 48.811963, "lon": 14.314509, "up": 2, "bearing": 350, "tilt": 15, "fov": 60},
+    {"name": "over the old town from the southeast", "lat": 48.80880, "lon": 14.31740, "up": 90, "bearing": 330, "tilt": -20, "fov": 50},
+    {"name": "over the castle from the north", "lat": 48.81450, "lon": 14.31560, "up": 90, "bearing": 185, "tilt": -20, "fov": 50}
+  ]},
+  "santa-fe-plaza": {"at": [35.6872, -105.9382], "within": 400, "when": "2026-05-14T10:00", "spots": [
+    {"name": "the plaza and the Palace of the Governors", "lat": 35.687721, "lon": -105.938373, "up": 1.7, "bearing": 30, "tilt": 5, "fov": 60},
+    {"name": "San Francisco Street to the cathedral", "lat": 35.68692, "lon": -105.93790, "up": 1.7, "bearing": 106, "tilt": 5, "fov": 50},
+    {"name": "La Fonda from the corner of the plaza", "lat": 35.686931, "lon": -105.938056, "up": 1.7, "bearing": 132, "tilt": 6, "fov": 60},
+    {"name": "the Museum of Art from the corner of the plaza", "lat": 35.68778, "lon": -105.93872, "up": 1.7, "bearing": 322, "tilt": 5, "fov": 55},
+    {"name": "over the plaza from the southwest", "lat": 35.68560, "lon": -105.93990, "up": 70, "bearing": 45, "tilt": -20, "fov": 50},
+    {"name": "over the cathedral from the east", "lat": 35.68620, "lon": -105.93440, "up": 60, "bearing": 285, "tilt": -18, "fov": 50}
+  ]}
+}
