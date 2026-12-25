@@ -190,3 +190,10 @@ def test_a_hedge_between_fields_is_a_row_of_bushes_and_not_a_box():
     w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)])], "building": [HOUSE]})
     w.frame.lat = 63.5
     assert {k["form"] for k in garden.plant(w)["kinds"]} == {"shrub"}  # nor does anybody clip one in Iceland
+
+
+def test_nothing_grows_out_of_the_side_of_a_clipped_hedge():
+    boxes = np.array([[0, 0, np.pi / 2, .5, .25]])  # a metre of hedge that runs along z, half a metre thick
+    p = np.array([[0, 0], [.3, 0], [.6, 0], [0, .8], [.2, .3]], float)
+    assert garden._within(boxes, p, np.full(len(p), .1)).tolist() == [True, True, False, False, True]
+    assert not garden._within(np.zeros((0, 5)), p, np.full(len(p), .1)).any()

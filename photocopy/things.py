@@ -1584,6 +1584,8 @@ def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None 
     that the survey is too coarse to know. Its edge wanders by up to `wild` metres, as rock does; `only` up fills and never digs, down the reverse."""
     from . import surface
     inside = surface.rasterize([(line, 1)], g) > 0
+    if not inside.any():  # told beyond the edge of the finest survey: nothing to lay, and no distance to it either
+        return
     away = (ndimage.distance_transform_edt(~inside) - ndimage.distance_transform_edt(inside)) * g.cell + .5 * g.cell
     if wild:  # bays and noses of three sizes
         rng, sway = np.random.default_rng(seed + 11), 0
