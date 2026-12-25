@@ -277,6 +277,8 @@ export class Street {
       const cars = (s.cars = await Cars.load(sky, doc, (walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)))));
       s.group.add(cars.group);
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), standing: CarAt[] = [];
+      // (a car park the map draws over a basin's edge, a quay's lane under the river's level: nobody leaves a car where water stands over the ground)
+      const sunk = (c: CarAt): boolean => { if (!water || water.dry(c.x - 0.5, c.z - 0.5, c.x + 0.5, c.z + 0.5)) return false; const y = water.top(c.x, c.z); return y !== null && y > c.y + 0.25; };
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
         if (p.luck > Math.max(fullness(roads, home, plan.density(p.x, p.z)), p.road.trade * (hour > 8 && hour < 20 ? 1 : 0.5))) return;
@@ -284,14 +286,14 @@ export class Street {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
         s.settle(c);
         if (p.roll) { c.roll! += p.roll; c.y += (Math.abs(Math.sin(p.roll)) * p.wid) / 2; }
-        standing.push(c);
+        if (!sunk(c)) standing.push(c);
       });
       const kerbside = standing.length;
       for (const p of bays) {
         if (first(p.x, p.z, 2.2) || abreast(p.x, p.z)) continue;
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
         if (p.y === undefined) s.settle(c); else c.y = p.y;
-        standing.push(c);
+        if (!sunk(c)) standing.push(c);
       }
       await breath();
       cars.setParked(standing);

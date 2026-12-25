@@ -26,6 +26,15 @@ const bad = await page.evaluate(async () => {
   }
   const g = (x, z) => a.terrain.height(x, z);
   await broken('hanging', ['hanging'], sx, sz, built(box(sx, g(sx, sz) + 9, sz, 2, 2)));
+  { // a sleeve on a rod is carried by it, though rods are not among the triangles
+    const rod = { mesh: { geometry: { instanceCount: 1, attributes: { ma: { array: new Float32Array([sx, g(sx, sz), sz, 0.12]) }, mb: { array: new Float32Array([sx, g(sx, sz) + 20, sz, 0.12]) } } } } }, back = built(box(sx, g(sx, sz) + 9, sz, 0.22, 1.2))();
+    const alone = near(await photocopyFaults(a, ['hanging']), 'hanging', sx, sz);
+    a.bridges.lots.push(rod);
+    const borne = !near(await photocopyFaults(a, ['hanging']), 'hanging', sx, sz);
+    a.bridges.lots.pop(); back();
+    if (!alone || !borne) bad.push(`hanging: a sleeve ${alone ? 'on its rod is told as loose' : 'without a rod is not found'}`);
+    console.log('sleeve on a rod', alone, borne);
+  }
   await broken('overhanging', ['hanging'], sx, sz, built(box(sx, g(sx, sz) - 0.5, sz, 1.6, 9.5), box(sx + 1, g(sx, sz) + 9, sz, 4, 7)));
   const B = a.buildings.spans; let h = 0, best = 1e9;
   photocopyLast.gather();
