@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { PhotoDoc, WorldDoc } from './load';
 import { Horizon } from './horizon';
+import type { Asked, Seen } from './in-sight';
 import { OUT } from './roofs';
 import type { Terrain } from './terrain';
 
@@ -26,7 +27,7 @@ export function onto(w: number, h: number, q: [number, number][]): string | null
 }
 
 interface Print { d: PhotoDoc; img: HTMLImageElement; at: THREE.Vector3; q: THREE.Quaternion; hidden: number; shown: number }
-interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; /** the picture shows it: 1 yes, 0 something stands before it, -1 not asked since it came into view */ drawn: number; w: number; /** how far it stands out of what lies round it, metres */ tall: number }
+interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; /** the picture shows it: 1 yes, 0 something stands before it, -1 not asked since it came into view */ drawn: number; /** what the picture said of it last */ said?: Seen; w: number; /** how far it stands out of what lies round it, metres */ tall: number }
 
 export class Marks {
   readonly root: HTMLElement;
@@ -38,8 +39,8 @@ export class Marks {
   /** the photo being looked through, whose print would only be in the way */
   through: PhotoDoc | null = null;
   onOpen: (d: PhotoDoc) => void = () => {};
-  /** How far off, in metres, what the last picture shows at each of these spots is (in-sight.ts); null while it is busy. */
-  drawn: ((at: { x: number; y: number }[]) => Promise<number[] | null> | null) | null = null;
+  /** What the last picture shows at each of these spots (in-sight.ts); null while it is busy. */
+  drawn: ((at: Asked[]) => Promise<Seen[] | null> | null) | null = null;
 
   constructor(doc: WorldDoc, private readonly land: Terrain, url: (f: string) => string, parent: HTMLElement) {
     this.root = el('div', 'marks', parent);
@@ -103,16 +104,16 @@ export class Marks {
       const inside = this.labels && s[2] > 1 && d < reach && d > (m.kind === 'spot' ? 4 : 40) && s[0] > 20 && s[0] < w - 20 && s[1] > 30 && s[1] < h - 90 && (m.kind === 'spot' || (this.tall(m) / d) * h > 8 * 2 * Math.tan((cam.fov * Math.PI) / 360)); // (nor what is less than 8 pixels tall: a mound five kilometers off)
       if (inside && (n + i) % 10 === 0) m.clear = this.sees(cam.position, m.at) ? 1 : 0;
       if (inside && m.clear) list.push({ n: m, x: s[0], y: s[1], s: m.weight - Math.log10(d) * 0.8, z: s[2] });
-      else { m.e.style.opacity = '0'; m.drawn = -1; }
+      else { m.e.toggleAttribute('data-on', false); m.drawn = -1; }
     });
     list.sort((a, b) => b.s - a.s);
     if (n % 9 === 0 && this.drawn) this.look(list, this.drawn);
     let shown = 0;
     for (const { n: m, x, y } of list) {
-      if (this.drawn && m.drawn < 1) { m.e.style.opacity = '0'; continue; }
+      if (this.drawn && m.drawn < 1) { m.e.toggleAttribute('data-on', false); continue; }
       const b: [number, number, number, number] = [x - m.w / 2, y - 34, x + m.w / 2, y - 10];
       const free = shown < 14 && !boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
-      m.e.style.opacity = free ? '1' : '0';
+      m.e.toggleAttribute('data-on', free); // (it comes slowly and goes at once: one that lingers would lie over the next)
       if (!free) continue;
       shown++;
       boxes.push(b);
@@ -120,11 +121,12 @@ export class Marks {
     }
   }
 
-  /** Whatever was drawn at a name's own spot and is far nearer than what it names hides it: a rock in one's face, a bush, a bus. */
+  /** Whatever was drawn at a name's own spot and is far nearer than what it names hides it: a rock in one's face, a bush, a bus. A bit of sky between leaves is not the
+   *  thing either: some of it has to be there. */
   private look(list: { n: Name; x: number; y: number; z: number }[], ask: NonNullable<Marks['drawn']>): void {
-    const some = list.slice(0, 64);
-    // (a church's front stands far before its middle, where its name is)
-    void ask(some)?.then((far) => far?.forEach((d, i) => { const { n: m, z } = some[i]; m.drawn = d > z * (m.kind === 'building' ? 0.45 : 0.7) ? 1 : 0; }));
+    // (a church's front stands far before its middle, where its name is; a name for a spot on the ground floats over it, with whatever lies behind)
+    const some = list.slice(0, 64).map(({ n, x, y, z }) => ({ n, x, y, z, from: n.kind === 'building' ? 0.45 : 0.7, to: n.kind === 'spot' ? 1e9 : 1.5 }));
+    void ask(some)?.then((all) => all?.forEach((s, i) => { const { n: m } = some[i]; m.said = s; m.drawn = s.open > 0.55 && s.there > 0.05 ? 1 : 0; }));
   }
 
   private tall(m: Name): number {
