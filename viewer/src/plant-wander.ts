@@ -12,6 +12,8 @@ type N = any;
 /** What a sward asks of its ground (plant-sward.ts). */
 export interface Turf {
   readonly half: number; x0: number; z0: number; readonly gravelly: boolean;
+  /** from what height to what height grass comes up on the bare shores of the sea, if there is one: the tide keeps what is lower */
+  readonly tide: [number, number] | null;
   height(x: number, z: number): number; classAt(x: number, z: number): number; nearWater(x: number, z: number): number; bar(x: number, z: number): boolean;
   classNode(xz: N): N; frayed(xz: N, by: N): N; siteNode(xz: N): { water: N; free: N; feed: N }; colourNode(xz: N): N; groundNode(xz: N): { y: N; up: N };
 }
@@ -25,6 +27,7 @@ const ROWS_A_FRAME = 40;
 export class Wander implements Turf {
   readonly half = SIDE / 2;
   readonly gravelly = false;
+  get tide(): [number, number] | null { return this.near.tide; }
   x0 = 1e7;
   z0 = 1e7;
   /** counts up when it has been laid out anew */
