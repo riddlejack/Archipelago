@@ -188,19 +188,21 @@ STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "l
 
 
 def faces(w, poly) -> tuple[float, float] | None:
-    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this says nothing."""
-    if w.place.get("cc") in OLD_WORLD:
-        return None
+    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this
+    speaks only of a church that lies north and south with one end right on a square and the other far from it (Sant'Ignazio in Rome)."""
     from .roofs import principal
     ang, long, _ = principal(poly)
+    old = w.place.get("cc") in OLD_WORLD
+    if old and abs(math.cos(ang)) > .72:
+        return None
     ends = [shapely.Point(poly.centroid.x + s * math.cos(ang) * long / 2, poly.centroid.y + s * math.sin(ang) * long / 2) for s in (-1, 1)]
     near = w.data["near"]
-    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in ("plaza", "park", "pedestrian", "garden", "square") and 800 < f.geom.area < 4e4]
+    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in (("plaza", "pedestrian", "square") if old else ("plaza", "park", "pedestrian", "garden", "square")) and (300 if old else 800) < f.geom.area < 4e4]
     streets = [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in STREETS]
-    for kind, most in ((squares, 50), (streets, 60)):
+    for kind, most in ((squares, 9 if old else 50), *([] if old else [(streets, 60)])):
         if kind:
             a, b = (float(shapely.distance(kind, e).min()) for e in ends)
-            if min(a, b) < most and abs(a - b) > 5:
+            if min(a, b) < most and abs(a - b) > (20 if old else 5):
                 s = 1 if b < a else -1
                 return s * math.cos(ang), s * math.sin(ang)
     return None
@@ -321,7 +323,7 @@ def know(w, raw) -> dict[int, dict]:
         if paifang.known(p, A, h):
             k = "paifang"
         if k:
-            out[i] = dict(what=k, **(dict(faces=way) if k == "church" and (way := faces(w, poly)) else {}))
+            out[i] = dict(what=k, **(dict(faces=way, sure=w.place.get("cc") in OLD_WORLD) if k == "church" and (way := faces(w, poly)) else {}))
     for q in out.values():
         if q["what"] == "mosque":
             q["qibla"] = mosques.qibla(w.frame.lat, w.frame.lon)
@@ -655,7 +657,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             l = replace(l, arch=3, buttress=True, pins=True, strips=False, order=False, lace=not own, tower="front", cap="broach", pitch=max(l.pitch, 1.2), aisles=True, rose=True)
         if f.skin == fa.ASHLAR and where not in ("italy", "iberia", "greece", "levant", "arid", "latin"):  # (the south's is golden)
             if not p.get("facade_color") and 47.5 < lat < 50.1 and lon is not None and 7.3 < lon < 9.4:  # the red sandstone of the upper Rhine, the Palatinate and the Main (Freiburg, Speyer, Worms, Basel over the river)
-                f = replace(f, walls=("#92705f", "#876456", "#9d7b69"), trim=("#a48473", "#97766a"))
+                f = replace(f, walls=("#74503f", "#6b473a", "#7e5848"), trim=("#a48473", "#97766a"))
             f = replace(f, walls=tuple(map(_weathered, f.walls)), trim=tuple(map(_weathered, f.trim)))
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
@@ -837,6 +839,10 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         return Look("church", cap="stages" if lat < 38 else "broach" if lat > 41.9 and lat < 43 else "flat", slim=2.4, stem=1.2, tower="twin", pitch=.4, arch=3, buttress=True, pins=True, crown=False, bells=2, open=True, sheet=False, glass=.26, high=.5, tall=1.1, aisles=True, rose=True, clock=False), f
     if where in ("iberia", "latin") or where == "us_west" and u < .45 and not PLAIN.search(name):
         twin = big or where == "latin" and area > 520
+        if cc == "BR" or cc == "PT" and lat > 39.5 and u < .8:  # the Portuguese way, at home in the granite country and overseas: walls limed white between corners and cornices of gray or brown stone, a curved gable, bell towers with little round caps, and no dome
+            f = replace(F, walls=("#f0ede4", "#f4f1ea", "#ebe7da"), skin=fa.STUCCO, trim=("#94897a", "#8b8478", "#a3947f"), roof=("#a8623f", "#9a5a3c", "#8f5a44"), roof_skin=fa.TILE, accent=("#e9e5da", "#d8d2c4"), cornice=(.35, .5), eaves=.3)
+            two = area > 420 and u * 5.3 % 1 < .7
+            return Look("church", cap="dome", slim=.8, stem=.8, tower="twin" if two else "beside" if area > 130 else "", side=True, open=True, pitch=.55, shaped=not two, order=two, strips=True, quoins=True, glass=.2, high=.3, tall=1.05, old=False), f
         f = replace(F, walls=("#e9dcc0", "#e2c99a", "#efe9dc", "#d9b98a", "#e6cfae") if where != "iberia" or u < .5 else ("#cdb48a", "#c9b28e", "#c2a27e"), skin=fa.STUCCO if where != "iberia" or u < .5 else fa.ASHLAR, trim=("#efe6d2", "#dccba8"), roof=("#a8623f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c79a4a", "#4f7f8f", "#e0d2b0", "#8d979b"), cornice=(.35, .5), eaves=.35)
         return Look("church", cap="dome" if u < .7 else "pyramid", slim=1.05 if u < .7 else .8, stem=1.2 if twin else 1.4, tower="twin" if twin else "beside" if area > 170 else "", side=True, open=True, pitch=.5, shaped=not twin, order=twin, dome="dome" if area > 700 else "", ribs=True, sheet=True, glass=.2, high=.3, tall=1.05, old=where == "iberia", quoins=not twin and u < .4), f
     if where in ("greece", "balkans"):

@@ -12,7 +12,7 @@
 
 import type { App } from './app';
 import type { Pose } from './load';
-import { upright } from './photo';
+import { upright } from './upright';
 
 const RAD = Math.PI / 180;
 

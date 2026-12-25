@@ -134,6 +134,7 @@ def landmarks(w) -> list[dict]:
 def _depth(arr):
     """How near everything in the photo is, or None without the network: the solver does without, only less well."""
     from . import unfold
+    from .net import Unavailable
     try:
         return unfold.nearness(arr)
     except Unavailable as e:
@@ -143,6 +144,7 @@ def _depth(arr):
 def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
+    from .net import Unavailable
     try:
         v = None if close else parts.likely(arr, close=False)
         return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
@@ -229,7 +231,7 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
-    up = None
+    up = pixels = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import channel, unfold
         from .parts import BUSH, EARTH, GRASS, HILL, ROAD, ROCK, SAND, TREE, WATER
@@ -364,7 +366,7 @@ def _solve(w, path: Path, a):
     if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
         from . import lanes
         doc["roads"] = asdict(lanes.look(w))
-    if _clear(w, ident, up, a.old, pixels):
+    if _clear(w, ident, up, a.old, pixels, abs((then - w.when).days) < 25):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -397,7 +399,8 @@ def _solve(w, path: Path, a):
         got = calm.read(w, replace(fit.camera, k1=0.0), straight, above, people=who, named=named)
         if got:
             still[ident] = got
-            print(f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
+            print("  a breeze ripples the water, as it does in the photo" if got["slope"] is None else
+                  f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
     if still:
         calm.lay(w, doc)
     if still or had:
@@ -449,13 +452,13 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> bool:
-    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
+def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today: bool = False) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world. `today`: it was taken at the world's own time of the year."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
     if up is None:
         return had is not None
-    from . import needles, stipple, unfold
+    from . import library, needles, stipple, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     if old:
@@ -509,6 +512,9 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             if more is not None:
                 q["stood"] = told[len(T):]
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
+        if today and not old and (w.when.month - 1 + (6 if w.frame.lat < 0 else 0)) % 12 in (7, 8, 9, 10) and (far := needles.turned(up, told, image, w.data.get("library") or [], library.assets(), w.origin_elevation)):
+            q["turned"] = far
+            print(f"  the woods are {far[0]:.0%} into their autumn colours, as in the photo")
     if old and image is not None and len(T):
         q = gone[ident]
         more = unfold.thicket(up, w, told, w.data.get("library") or [])

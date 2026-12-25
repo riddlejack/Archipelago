@@ -127,3 +127,20 @@ def test_one_landmark_that_fails_costs_no_world(monkeypatch, capsys):
     monkeypatch.setenv("PYTEST_CURRENT_TEST", "here")
     with pytest.raises(ZeroDivisionError):
         B.build_one(j)
+
+
+def test_a_pointed_church_has_a_great_window_over_its_door():
+    """From the outline alone and from a mapper's parts; and two turrets on its corners do not close the front."""
+    from types import SimpleNamespace
+    from photocopy import buildings as B, churches
+    whole = shapely.box(-24, -9, 24, 9)
+    parts = [({"height": 24.0, "roof_height": 7.0, "roof_shape": "gabled"}, shapely.box(-24, -5, 24, 5)), ({"height": 26.0}, shapely.box(-24.5, -6.5, -22.5, -4)), ({"height": 26.0}, shapely.box(-24.5, 4, -22.5, 6.5))]
+    for p in ({}, {"parts": parts}):
+        look, fam = landmarks.look("church", p, "britain", whole.area, 5, "GB", 52.6)
+        look.arch, look.buttress, look.tower = 3, True, "beside"
+        M, spec = B.Mesh(), SimpleNamespace(poly=whole, family=fam, base=0.0, ground=0.0, height=16.0, laser=None, tags=p, near=True, edges=None)
+        churches.raise_church(spec, M, look, np.random.default_rng(3))
+        T, K = np.asarray(M.P)[np.asarray(M.T)], np.asarray([k if np.isscalar(k) else k[0] for k in M.K])[np.asarray(M.T)[:, 0]]
+        west = (T[:, :, 0].max(1) < -22) & (np.ptp(T[:, :, 0], axis=1) < .1) & (np.abs(T[:, :, 2]).max(1) < 5)
+        area = lambda kind: np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)[west & (K == kind)].sum() / 2
+        assert area(B.GLASS) > 9 and area(B.TIMBER) > 2, "glass and oak in the west wall"

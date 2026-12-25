@@ -169,3 +169,28 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
         out[rest[some], 6:9] *= by[like]
         new[there] = new[rest[some]] = True
     return out, new
+
+
+def turned(u: dict, trees: np.ndarray, image: np.ndarray, held: list, kinds: dict, ground: float) -> tuple[float, float] | None:
+    """How far along autumn is in the leaf trees a photo shows, 0 green to 1 all in their colours, and how high above the sea they stand on
+    average (the world's own nought lies at `ground`). Every tree is between its kind's own green and its own gold. A photo's tint is what its needle trees have too much of. None if too few can be told."""
+    if image.ndim < 3 or trees.shape[1] < 12 or not len(held):
+        return None
+    hues = [(kinds.get(q) or {}).get("leaf") for q in held], [(kinds.get(q) or {}).get("autumn") for q in held]
+    known, dark = trees[:, 11] >= 0, of(held)
+    kind = np.clip(trees[:, 11], 0, len(held) - 1).astype(int)
+    f = ((image.astype(np.float32) + 4) / 259) ** 2.2
+    there, r, n = seen(u, trees, image, f[..., 0])
+    red = r / np.maximum(seen(u, trees, image, f[..., 1])[1], 1e-4)  # (as light adds up: a shadow or a dark neighbour that covers a part of a tree hardly counts)
+    there &= known & (trees[:, 3] > LOW)
+    leafy = there & ~dark[kind] & np.array([bool(a) and bool(b) for a, b in zip(*hues)])[kind]
+    pine = there & dark[kind] & np.array([bool(a) for a in hues[0]])[kind]
+    if leafy.sum() < 40:
+        return None
+    tint = 1.0
+    if pine.sum() > 40:  # (those that stand clear of anything gold)
+        tint = float(np.clip(np.percentile(red[pine] * np.array([hues[0][k][1] / hues[0][k][0] for k in kind[pine]]), 20), .75, 1.35))
+    r = red[leafy] / tint
+    a, b = np.array([hues[0][k] for k in kind[leafy]]), np.array([np.mean(hues[1][k], 0) for k in kind[leafy]])
+    far = np.clip((r * a[:, 1] - a[:, 0]) / np.maximum((b - a)[:, 0] - r * (b - a)[:, 1], 1e-3), 0, 1)
+    return float(np.average(far, weights=n[leafy] ** .5)), float(np.average(trees[leafy, 1], weights=n[leafy] ** .5)) + ground

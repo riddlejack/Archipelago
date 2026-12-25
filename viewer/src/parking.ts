@@ -33,9 +33,9 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, q: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
   // nobody has parked right before the eyes of whoever arrives: a car door at arm's length hides the place
-  const lens = (x: number, z: number): boolean => (roads.doc.views ?? []).some((v) => {
+  const lens = (x: number, z: number): boolean => (roads.doc.views ?? []).some((v, i) => {
     const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180;
-    return d < 9 && (u * Math.sin(a) - w * Math.cos(a)) / (d || 1) > 0.2;
+    return d < (i ? 9 : 14) && (u * Math.sin(a) - w * Math.cos(a)) / (d || 1) > 0.2;
   });
 
   const row = (r: Road, [from, to, use]: Strip): void => {

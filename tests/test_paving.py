@@ -481,6 +481,14 @@ def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)
 
 
+def test_a_lawn_told_of_on_a_square_has_no_stone_over_it():
+    square, lawn = shapely.box(0, 0, 40, 40), shapely.box(10, 10, 30, 30)
+    laid = lambda what: paving._inlaid(SimpleNamespace(data={"grounds": [dict(geom=lawn, laid=what, colour=None, along=None)]}), [(square, paving.SETTS)])
+    for what in ("grass", "dirt", "sand", "gravel"):
+        assert [(round(g.area), k) for g, k in laid(what)] == [(1200, paving.SETTS)], what
+    assert sorted((round(g.area), k) for g, k in laid("bricks")) == [(400, paving.BLOCKS), (1200, paving.SETTS)]
+
+
 def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
     w = town("CA", [road([(-100, -110), (100, -110)], "secondary")])
     g = Grid(120, 240)
@@ -501,3 +509,25 @@ def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeyp
     pick, tint, _ = paving._stone(w, SimpleNamespace())
     kind = pick(shapely.box(0, 0, 9, 9))
     assert kind in paving.SKIN and len(tint(kind, 4, 4)) == 3
+
+
+def test_an_old_town_is_paved_with_the_stones_that_lay_about():
+    from types import SimpleNamespace as At
+    w = town("BR")
+    assert paving.said_to_be("sett", paving.habit(w)) == paving.ROWS and paving.said_to_be("paving_stones", paving.habit(w)) == paving.BLOCKS
+    w.frame = At(lat=-23.2203, lon=-44.7130)  # Paraty: the map folds its cobbles into "paving stones"
+    h = paving.habit(w)
+    assert paving.said_to_be("paving_stones", h) == paving.said_to_be("unhewn_cobblestone", h) == h.setts == paving.COBBLES
+    paving.lay(w)
+    laid = {r[2] for r in w.data["kerb_runs"]}
+    assert paving.COBBLES in laid and paving.laid_in(w)[paving.COBBLES] == "pave-cobbles"
+
+
+def test_drafts_know_the_same_cobbled_towns():
+    import re
+    from pathlib import Path
+    code = (Path(paving.__file__).parents[1] / "viewer/src/draft/roads-net.ts").read_text(encoding="utf-8")
+    block = code[code.index("const COBBLED"):]
+    block = block[block.index("= [\n"):block.index("\n];")]
+    drafts = sorted(tuple(float(v) for v in m) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", block) if abs(float(m[0])) > 1)
+    assert drafts == sorted((la, lo, km) for la, lo, km, _, _ in paving.COBBLED)
