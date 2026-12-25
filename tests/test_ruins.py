@@ -67,3 +67,13 @@ def test_walls_that_somebody_drew_are_no_house():
     ward = Feature(comb, {"id": "comb", "roof_seen": [.2, .16, .12, .6]})
     assert ruins.fallen({"building": [ward, HOUSE(60)]}, "IT") == [ward]
     assert ruins.fallen({"building": [Feature(comb, {"id": "a", "class": "greenhouse"}), Feature(shapely.box(0, 0, 30, 1), {"id": "b"})]}, "IT") == []
+
+
+def test_a_town_of_lanes_with_inns_and_shops_is_no_ruin():
+    """No car gets into Chefchaouen's old town, and it has five sights: 293 of its houses had lost their roofs."""
+    houses = [HOUSE(x, z) for x in range(-60, 60, 10) for z in range(-60, 60, 10)]
+    sights = [SITE(i * 9, 5) for i in range(5)]
+    inns = [Feature(shapely.Point(-i * 9, -5), {"basic_category": k}) for i, k in enumerate(("hotel", "restaurant", "cafe", "hotel", "fashion_and_apparel_store", "middle_school"))]
+    assert len(ruins.fallen({"building": houses, "place": sights})) == len(houses)
+    assert not ruins.fallen({"building": houses, "place": sights + inns})
+    assert len(ruins.fallen({"building": houses, "place": sights + inns[:2]})) == len(houses)  # Machu Picchu has its café

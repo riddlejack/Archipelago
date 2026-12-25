@@ -31,6 +31,16 @@ def test_what_is_bare_and_what_has_grown_over():
     assert cliffs.raw(w) is None
 
 
+def test_what_lies_on_a_wall_of_rock_by_the_sea_no_water_is_eating():
+    """Kilkee's turf between the cliff and the road was a slope of bare mud."""
+    g, h, wet, air = _river()
+    face = np.zeros_like(wet)
+    face[:, 98:102] = True
+    data = dict(bank={0: ~wet}, wet={0: wet}, aerial=air)
+    assert cliffs.raw(N(grids=[g], ground=[h], data=data | dict(cliff={0: face}))) is not None  # a river's bank may well have a steep foot
+    assert cliffs.raw(N(grids=[g], ground=[h], data=data | dict(cliff={0: face}, sea={0: wet}))) is None
+
+
 def test_the_lip_is_no_bush():
     g, h, wet, _ = _river()
     top = np.maximum(h, np.roll(h, -1, 1))  # the highest return in a cell is from the ground beside it, up the slope
@@ -146,3 +156,29 @@ def test_a_hillside_over_the_gorge_is_no_bank():
     h = np.clip((x - 5) * 1.1, 0, 15.4).astype(np.float32)
     w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None, "sats": [sat]})
     assert cliffs.raw(w) is None
+    # a low narrow one as well over a harbour's still water, which cuts into nothing; a river does
+    h = np.clip((x - 5) * 1.1, 0, 5.5).astype(np.float32)
+    for sea in (False, True):
+        w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: x < 3}, "sand": {}, "aerial": None, "sats": [sat]} | ({"sea": {0: x < 3}} if sea else {}))
+        assert (cliffs.raw(w) is None) == sea
+
+
+def test_the_level_skin_behind_a_brink_goes_only_where_the_ground_comes_up_for_it():
+    """At Mather Point the skin beside the rail was torn open, and one looked through it into the hollow behind the wall."""
+    g, sheet = Grid(64, 128), Grid(64, 64)
+    _, z = g.centres()
+    h = np.where(z < 0, 0, -np.clip(z * 3, 0, 30)).astype(np.float32) * np.ones((128, 128), np.float32)
+    near = np.asarray(h[::2, ::2])
+    hollow = {0: h - 4, "near": near - 4}
+    w = N(grids=[g], ground=[h], data=dict(sheet=dict(grid=sheet, ground=near), lands=dict(near=dict(ground=near)), under={k: v.copy() for k, v in hollow.items()}))
+    x, zz = np.meshgrid(np.arange(-20, 20.5, .5), np.arange(-12, .5, .5))  # level skin, up to the brink
+    at = np.column_stack([x.ravel(), np.zeros(x.size), zz.ravel()])
+    k = np.arange(x.size).reshape(x.shape)
+    Q = np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]], -1).reshape(-1, 4)
+    up = np.tile([0.0, 1.0, 0.0], (len(at), 1))
+    (left, _, _, _, quads), = cliffs._no_hem(w, [(at, up, np.ones_like(up), np.zeros((len(at), 2)), Q)])
+    mid = left[quads].mean(1)
+    assert mid[:, 2].min() > -5 and len(quads) >= 80 * 2  # what is far from the brink is ground, and the last steps are still skin
+    ground = lambda X, Z: g.sample(w.data["under"][0], X, Z)
+    gone = np.setdiff1d(np.round(at[Q].mean(1)[:, 2], 2), np.round(mid[:, 2], 2))
+    assert len(gone) and (ground(np.zeros(len(gone)), gone) > -.1).all()  # wherever none is left the ground is there

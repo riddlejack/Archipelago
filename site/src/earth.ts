@@ -17,6 +17,8 @@ interface Label { name: string; lat: number; lon: number; score: number }
 
 export class Earth extends Atlas {
   onPick: (s: { lat: number; lon: number; light?: Light }) => void = () => {};
+  /** told of the spot a mouse has come to rest on where a click would open it, and once more, `sure`, when it was clicked; null when it goes on */
+  onAim: (s: { lat: number; lon: number; light?: Light } | null, sure?: boolean) => void = () => {};
   /** somebody took hold of the globe */
   onTouch: () => void = () => {};
   private lights: Light[] = [];
@@ -283,7 +285,19 @@ export class Earth extends Atlas {
 
   protected override hands(): void {
     super.hands();
-    let down: { x: number; y: number; t: number; moved: boolean } | null = null, soon = 0;
+    let down: { x: number; y: number; t: number; moved: boolean } | null = null, soon = 0, still = 0, told = false;
+    const aim = (x: number, y: number, sure: boolean): void => {
+      if (this.bound || this.pinned) return;
+      const l = this.under(x, y), at = l ?? (this.close ? this.again(x, y) ?? this.place(x, y) : null);
+      if (!at) return;
+      told = true;
+      this.eyed = { x, y, at: { lat: at.lat, lon: at.lon }, from: this.view };
+      this.onAim({ lat: at.lat, lon: at.lon, ...(l ? { light: l } : {}) }, sure);
+    }, rests = (): void => {
+      clearTimeout(still);
+      if (told && !down) { told = false; this.onAim(null); }
+      if (this.pointer) still = window.setTimeout(() => { if (this.busy) rests(); else if (this.pointer) aim(...this.pointer, false); }, 250);
+    };
     const c = this.root;
     // (Safari tells of a pinch in its own way)
     let was = 1;
@@ -294,19 +308,21 @@ export class Earth extends Atlas {
     c.addEventListener('pointermove', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down.moved = true; this.held = performance.now(); }
       this.pointer = e.pointerType === 'mouse' && !down ? [e.clientX, e.clientY] : null;
+      rests();
       if (this.pointer && Math.hypot(e.clientX - this.w / 2 - this.shift[0], e.clientY - this.h / 2 - this.shift[1]) < this.R) this.held = performance.now(); // (it waits for somebody who takes aim)
       const n = this.pointer ? this.under(...this.pointer) : null;
       if (n !== this.near) { this.near = n; this.dirty = true; }
       c.style.cursor = this.near || (this.close && this.pointer) ? 'pointer' : '';
       if (this.close) this.dirty = true;
     });
-    c.addEventListener('pointerleave', () => { this.pointer = null; this.near = null; this.dirty = true; });
-    c.addEventListener('wheel', () => { this.held = performance.now(); this.onTouch(); }, { passive: true });
+    c.addEventListener('pointerleave', () => { clearTimeout(still); this.pointer = null; this.near = null; this.dirty = true; });
+    c.addEventListener('wheel', () => { this.held = performance.now(); this.onTouch(); rests(); }, { passive: true });
     c.addEventListener('pointerup', (e) => {
       const d = down;
       down = null;
       if (!d || d.moved || performance.now() - d.t > 500 || e.button) return;
-      clearTimeout(soon);
+      clearTimeout(soon); clearTimeout(still);
+      aim(e.clientX, e.clientY, true); // (while it is waited whether a second click makes it a wish to come nearer)
       soon = window.setTimeout(() => this.tap(e.clientX, e.clientY), 230);
     });
     this.cv.addEventListener('keydown', (e) => {
@@ -321,9 +337,20 @@ export class Earth extends Atlas {
   /** near enough that a click means one spot */
   private get close(): boolean { return this.px > 0.018 && !this.bound && !this.pinned; }
 
+  /** the spot last told to `onAim`, where in the window it was, and the view it was seen in */
+  private eyed: { x: number; y: number; at: { lat: number; lon: number }; from: Earth['view'] } | null = null;
+
+  /** THE SPOT A HAND RESTED ON IS THE ONE IT CLICKS, though it trembles and the globe has not quite come to rest: within four points of the window and 25 meters, or a point and a half or four
+   *  meters where that is more. A copy of it is being made by then, and one of the ground a meter beside it would have to begin anew. */
+  private again(x: number, y: number): { lat: number; lon: number } | null {
+    if (!this.eyed) return null;
+    const { at } = this.eyed, p = this.project(at.lat, at.lon);
+    return p[2] > 0.05 && Math.hypot(p[0] - x, p[1] - y) < Math.max(1.5, 4 * this.px, Math.min(4, 25 * this.px)) ? at : null;
+  }
+
   private tap(x: number, y: number): void {
     if (this.bound) return;
-    const l = this.under(x, y), at = this.place(x, y);
+    const l = this.under(x, y), e = this.eyed, v = this.view, same = !!e && Math.abs(e.x - x) < 1.5 && Math.abs(e.y - y) < 1.5 && e.from.lat === v.lat && e.from.lon === v.lon && e.from.px === v.px, at = same ? e.at : this.again(x, y) ?? this.place(x, y);
     if (this.pinned) { if (at) void this.fly(at.lat, at.lon, this.R, 0.4); return; }
     if (l) return this.onPick({ lat: l.lat, lon: l.lon, light: l });
     if (!at) return;

@@ -191,7 +191,7 @@ FAMILIES = {f.name: f for f in (
     F("tin roof house", "#f1efe8 #e9e2cc #cfe0e6 #8fc3cf #a9cfae #efd584 #e6b9bf #d9d5ca #c9a988", skin=STUCCO, trim="#f1efe8 #d8d4c8", sash="#6a4a36 #4f7a88 #d8d6ce #8d9194", accent="#4f7a88 #6a4a36 #4a7a58",
       fh=2.8, gh=2.9, bay=2.9, ww=1.2, wh=1.25, sill=.9, panes=(2, 2), surround=FRAME, reveal=.12, shutters=.25, cornice=(0, 0), pitched=1, pitch=.32, kind="hipped", eaves=.45, ac=.15, roof="#5b8198 #5d8a72 #94493c #a4a8ab #8f8a83 #7a5a48", roof_skin=SEAM),
     F("australian weatherboard", "#e9e6dd #d7dcd8 #c9d2d0 #e5dcc9 #b8c2ae #f0ece3 #a9b6bd", skin=CLAPBOARD, sash="#f2f0ea", fh=3.0, gh=3.1, bay=3.0, ww=1.0, wh=1.6, sill=.75, surround=FRAME, reveal=.07, cornice=(0, 0), pitched=1, pitch=.45, kind="hipped", eaves=.5, chimney=.6, roof="#8f9496 #6b7f78 #7a3f34 #a7a9a8", roof_skin=SEAM),
-    F("terrace lace", "#d8cbb2 #b9c0b6 #c9a988 #a4553d #e6dcc4 #9aa8ac", skin=STUCCO, trim="#efeadd", sash="#efeae0", accent="#1f2f28 #22303f #3a1c18", fh=3.4, gh=3.5, bay=2.3, ww=1.05, wh=2.05, sill=.3, arch=1, surround=FRAME, reveal=.15, cornice=(.35, .8), balcony=RUNNING, balconies=.85, chimney=.8, roof="#8f9496 #6b7f78", roof_skin=SEAM),
+    F("terrace lace", "#d8cbb2 #b9c0b6 #c9a988 #94685a #e6dcc4 #9aa8ac #cfc8ba", skin=STUCCO, trim="#efeadd", sash="#efeae0", accent="#1f2f28 #22303f #3a1c18", fh=3.4, gh=3.5, bay=2.3, ww=1.05, wh=2.05, sill=.3, arch=1, surround=FRAME, reveal=.15, cornice=(.35, .8), balcony=RUNNING, balconies=.85, chimney=.8, roof="#8f9496 #6b7f78", roof_skin=SEAM),
     # --- everywhere
     F("curtain wall", "#5f7480 #6d7f86 #54656f #7f8c8f #4a5a63 #3f5560 #788a90", skin=CONCRETE, proud=.12, pier=.035, every=(1, 1, 2), trim="#3d4245 #8f9498 #2a2d30", sash="#2f3336 #a4a8ab", wall=CURTAIN, fh=3.9, gh=5.2, bay=1.5, ww=1.44, wh=2.85, sill=.95, panes=(1, 1), surround=NONE, reveal=.03, cornice=(0, 0), roof="#8d8a84 #a8a59e"),
     F("office ribbon", "#a8a195 #b8b1a3 #8f8a83 #8d5c48 #a39c90 #a58f74 #7d6a5c", skin=CONCRETE, trim="#8f8a83 #b9b3a7", sash="#34383b #5a5f62", fh=3.7, gh=4.6, bay=2.9, ww=2.55, wh=1.75, sill=.95, panes=(2, 1), surround=NONE, reveal=.22, cornice=(0, 0), rhythm=(RIBBON,), stain=.4, roof="#8d8a84 #77746e"),
@@ -222,6 +222,8 @@ FAMILIES = {f.name: f for f in (
       rhythm=(EVEN, TURNS), loggia=(2, 3), loggias=.85, rail=(SOLID, BARS, OUTSIDE), ac=.1, stain=.4, roof="#6a6864 #8d8a84"),
     F("sunny tower", "#cdbf9f #d2c6ae #c2a57d #bf9a78 #d6cdb9 #b9a68a", skin=STUCCO, trim="#cfc7b6 #b8ab95", sash="#8d9194 #cfcdc6 #55483c", fh=2.95, gh=3.8, bay=3.2, ww=1.8, wh=2.1, sill=.1, panes=(2, 1), surround=NONE, reveal=.14, cornice=(0, 0),
       proud=.10, slab=.2, loggia=(1, 2, 2, 3), loggias=.97, rail=(SOLID, BARS, OUTSIDE, PANE), ac=.4, stain=.45, roof="#a08d76 #a86a4c #8d8a84"),
+    F("white tower", "#ebe8df #e4dfd3 #f0eee8 #dcd5c5 #e6e2d9 #d3ccbd", skin=STUCCO, trim="#e8e4da #cfcabf", sash="#8d9194 #cfcdc6 #55483c", fh=2.95, gh=3.8, bay=3.2, ww=1.8, wh=2.1, sill=.1, panes=(2, 1), surround=NONE, reveal=.14, cornice=(0, 0),
+      proud=.10, slab=.2, loggia=(1, 2, 2, 3), loggias=.97, rail=(SOLID, BARS, OUTSIDE, PANE), ac=.4, stain=.45, roof="#cfcabf #bdb8ad"),
     F("mansion tower", "#b3a593 #9a8b7a #c2b8a8 #8a7463 #aaa59b #7c6d60", skin=BRICK, trim="#c2bdb1 #aaa59b", sash="#8d9194 #55585a", fh=2.95, gh=3.8, bay=3.4, ww=2.4, wh=2.0, sill=.08, panes=(2, 1), surround=NONE, reveal=.1, cornice=(0, 0),
       proud=.06, pier=.13, slab=.16, loggia=(1, 1, 1, 2), loggias=.97, rail=(SOLID, PANE, BARS), ac=.2, stain=.2, roof="#6f8f7c #7a7f80 #8d8a84"),
     F("point block", "#c2ab97 #b4b9ab #c4b1a6 #c9c2b2 #ad9f8e #a9b4ba #c7a78f", skin=BRICK, trim="#b7b0a3 #c9c2b2", sash="#8d9194 #55585a #6f8a86", fh=2.8, gh=4.2, bay=2.3, ww=1.45, wh=1.45, sill=.8, panes=(2, 1), surround=NONE, reveal=.1, cornice=(0, 0),
@@ -285,7 +287,7 @@ TALL = {
     "north": (("rendered tower", 3), ("panel slab", 1), ("slab edge tower", 1), ("glass flats", 1.5)), "france": (("panel slab", 1), ("rendered tower", 2), ("concrete grid tower", 2), ("sunny tower", 1)),
     "germany": _EURO, "alps": _EURO, "east_europe": (("panel slab", 5), ("frame and brick tower", 1), ("rendered tower", 1.5), ("glass flats", 1)), "caucasus": (("panel slab", 4), ("rendered tower", 2), ("painted tower", 1), ("glass flats", 1.5)),
     "italy": (("sunny tower", 5), ("slab edge tower", 1)), "iberia": (("sunny tower", 4), ("slab edge tower", 2)), "balkans": (("sunny tower", 3), ("panel slab", 2)), "greece": (("sunny tower", 1),), "cyclades": (("sunny tower", 1),),
-    "arid": (("desert tower", 4), ("sunny tower", 1.5), ("painted tower", 1)), "levant": (("desert tower", 2), ("sunny tower", 2)), "japan": (("mansion tower", 5), ("point block", 1)), "china": (("point block", 5), ("mansion tower", 1.5), ("rendered tower", 1.5), ("glass flats", 1)),
+    "arid": (("desert tower", 4), ("sunny tower", 1.5), ("painted tower", 1)), "levant": (("sunny tower", 2), ("white tower", 2.5), ("desert tower", .8), ("glass flats", .7)), "japan": (("mansion tower", 5), ("point block", 1)), "china": (("point block", 5), ("mansion tower", 1.5), ("rendered tower", 1.5), ("glass flats", 1)),
     "se_asia": (("painted tower", 3), ("point block", 2), ("glass flats", 1.5)), "tropics": (("painted tower", 4), ("glass flats", 1)),
     "s_asia": (("painted tower", 5), ("painted concrete", 2), ("glass flats", .7)), "caribbean": (("painted tower", 3), ("sunny tower", 1), ("glass flats", 1)), "south_africa": (("slab edge tower", 2), ("frame and brick tower", 1.5), ("rendered tower", 1.5), ("glass flats", 1)),
     "latin": (("painted tower", 3), ("andean brick tower", 1), ("sunny tower", 2), ("rendered tower", 1), ("glass flats", 1.5)), "australia": (("slab edge tower", 2), ("glass flats", 2.5), ("rendered tower", 1.5)),
@@ -349,7 +351,7 @@ def pick(mix, r: float) -> str:
 
 # when what was built lately began: a world as an old photo shows it has none of these
 SINCE = {"modern infill": 2000, "glass flats": 2000, "window wall tower": 1992, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
-         "concrete grid tower": 1955, "slab edge tower": 1955, "sunny tower": 1955, "desert tower": 1965, "painted tower": 1960, "point block": 1960, "mansion tower": 1975, "aegean block": 1950, "stalinka": 1933, "fifties plaster": 1948, "stone pier tower": 1925, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
+         "concrete grid tower": 1955, "slab edge tower": 1955, "sunny tower": 1955, "white tower": 1955, "desert tower": 1965, "painted tower": 1960, "point block": 1960, "mansion tower": 1975, "aegean block": 1950, "stalinka": 1933, "fifties plaster": 1948, "stone pier tower": 1925, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 
 MASONRY = ("stone", "limestone", "sandstone", "granite", "marble", "terracotta")
@@ -388,7 +390,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
                 break
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
-    if f.name == "half timbered" and (area > 420 or height > 17) and p.get("facade_material") != "timber_framing" and not (p.get("class") in SHED or p.get("roof_shape") in SLOPED):
+    if f.name in ("half timbered", "alsatian house") and (area > 420 or height > 17) and p.get("facade_material") != "timber_framing" and not (p.get("class") in SHED or p.get("roof_shape") in SLOPED):
         # carpenters built a town house, not a block: five floors of beams under a flat roof stood in Strasbourg
         rest = [q for q in home.high if q[0] != f.name] if home else []
         f = FAMILIES[pick(rest or MIX[where + "+"], float(rng.random()))]

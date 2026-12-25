@@ -353,6 +353,40 @@ def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float =
     return T
 
 
+def off_walls(T: np.ndarray, alone: np.ndarray, houses: list, roads: list[tuple], most: float = 2.5) -> np.ndarray:
+    """No trunk stands in a house or leans on its wall: maps are a step off here and there, and what stepped out of the road may have stepped into a front.
+    It steps out by the nearest wall, or goes, where that is farther than `most`, or where there is another house or the road (`roads` as in `off_road`)."""
+    T = np.array(T, np.float32)
+    if not houses or not len(T):
+        return T
+    tree, room = shapely.STRtree(houses), np.clip(.022 * T[:, 2], .1, .8) + .45
+    at = shapely.points(T[:, 0].astype(float), T[:, 1].astype(float))
+    a, b = tree.query(at, predicate="dwithin", distance=1.25)
+    on = alone[a] & (T[a, 3] > 0) & (shapely.distance(at[a], tree.geometries[b]) < room[a])
+    a, first = np.unique(a[on], return_index=True)
+    b = b[on][first]
+    if not len(a):
+        return T
+    rim = shapely.boundary(tree.geometries[b])
+    foot = shapely.get_coordinates(shapely.get_point(shapely.shortest_line(rim, at[a]), 0))[:, :2]
+    p = T[a, :2].astype(float)
+    inside, out = shapely.contains(tree.geometries[b], at[a]), foot - p
+    d = np.hypot(*out.T)
+    way = np.where(inside, 1, -1)[:, None] * out / np.maximum(d, .02)[:, None]
+    to = foot + way * (room[a] + .05)[:, None]
+    there = shapely.points(to)
+    gone = (d < .02) | (np.hypot(*(to - p).T) > most)
+    k, q = tree.query(there, predicate="dwithin", distance=1.25)
+    gone[k[shapely.distance(there[k], tree.geometries[q]) < room[a[k]]]] = True
+    if roads:
+        lines, wide = np.asarray([r[0] for r in roads], object), np.array([r[1] for r in roads])
+        k, q = shapely.STRtree(lines).query(there, predicate="dwithin", distance=wide.max())
+        gone[k[shapely.distance(there[k], lines[q]) < wide[q]]] = True
+    T[a, :2] = np.where(gone[:, None], p, to)
+    T[a[gone], 3] = 0
+    return T
+
+
 def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
     """What stands in the shade of tall trees, where nothing flying over can see it: saplings and tall scrub, thick where the
     ground is fed by a river."""

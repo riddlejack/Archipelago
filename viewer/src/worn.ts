@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 type N = any;
 
 /** What a thing's piece is of, beside its color: told in the whole part of its metalness (props.ts `Kit`). */
-export const SKIN = { /** nothing told: painted metal in the street, and clean in somebody's hand */ plain: 0, /** painted cast iron */ iron: 1, /** boards, their grain along x, y or z */ boardX: 2, boardY: 3, boardZ: 4, cloth: 5, /** not to be touched: glass, lamps, fruit */ clean: 6, paint: 7 };
+export const SKIN = { /** nothing told: painted metal in the street, and clean in somebody's hand */ plain: 0, /** painted cast iron */ iron: 1, /** boards, their grain along x, y or z */ boardX: 2, boardY: 3, boardZ: 4, cloth: 5, /** not to be touched: glass, lamps, fruit */ clean: 6, paint: 7, /** a vehicle that somebody keeps: sprayed smooth, and washed now and then */ coach: 8 };
 
 /** Beyond this many metres nobody sees any of it. */
 const SEEN = 34;
@@ -18,7 +18,7 @@ const SEEN = 34;
 export function worn(p: N, n: N, own: N, skin: N, dist: N, col: N, rough: N): N {
   const out = vec3(n).toVar();
   If(dist.lessThan(SEEN).and(abs(skin.sub(6)).greaterThan(0.5)), () => {
-    const near = smoothstep(SEEN, SEEN * 0.55, dist).toVar(), a = abs(n).toVar(), top = step(0.7, a.y).toVar(), side = step(a.z, a.x).mul(oneMinus(top)).toVar();
+    const washed = step(7.5, skin).toVar(), near = smoothstep(SEEN, SEEN * 0.55, dist).mul(mix(float(1), float(0.16), washed)).toVar(), a = abs(n).toVar(), top = step(0.7, a.y).toVar(), side = step(a.z, a.x).mul(oneMinus(top)).toVar();
     const U = mix(vec3(1, 0, 0), vec3(0, 0, 1), side).toVar(), V = mix(vec3(0, 1, 0), vec3(0, 0, 1), top).toVar(), at = vec2(dot(p, U), dot(p, V)).add(side.mul(3.7)).toVar(), o = own.mul(0.137).toVar();
     const is = (k: number): N => step(abs(skin.sub(k)), 0.5), iron = is(SKIN.iron).toVar(), cloth = is(SKIN.cloth).toVar(), board = step(1.5, skin).mul(step(skin, 4.5)).toVar();
     const slow = texture(noiseTexture(), at.div(1.9).add(o)).rgb.toVar(), mid = texture(noiseTexture(), at.div(0.37).add(o.mul(3))).rgb.toVar(), fine = texture(noiseTexture(), at.div(0.060).add(o.mul(7))).rgb.toVar();
@@ -44,7 +44,7 @@ export function worn(p: N, n: N, own: N, skin: N, dist: N, col: N, rough: N): N 
     rough.assign(clamp(rough.add(mid.g.sub(0.5).mul(0.22).mul(near)).add(dust.mul(1.1)).add(chip.mul(0.35)).add(low.mul(0.2).mul(near)).add(board.mul(0.12)), 0.08, 1));
     // the lie of it: lumps of paint, the ridges of a grain, a weave
     const e = 0.0035, lump = (d: N): N => texture(noiseTexture(), at.add(d).div(0.060).add(o.mul(7))).r, close = smoothstep(9, 3, dist).toVar();
-    const slope = vec2(lump(vec2(e, 0)).sub(fine.r), lump(vec2(0, e)).sub(fine.r)).mul(max(iron.mul(0.34), max(cloth.mul(0.55), board.mul(0.45)).add(0.12))).mul(close).toVar();
+    const slope = vec2(lump(vec2(e, 0)).sub(fine.r), lump(vec2(0, e)).sub(fine.r)).mul(max(iron.mul(0.34), max(cloth.mul(0.55), board.mul(0.45)).add(0.12))).mul(close).mul(oneMinus(washed)).toVar();
     out.assign(normalize(n.sub(U.mul(slope.x)).sub(V.mul(slope.y))));
   });
   return select(dist.lessThan(SEEN), out, n);

@@ -59,6 +59,20 @@ def test_the_ground_behind_the_kerb_is_as_high_as_the_kerb_and_the_street_is_not
     assert abs(y(-62, 14)) < .03  # the garden comes down again to where it was
 
 
+def test_past_a_kerbs_end_the_ground_goes_on_climbing_with_the_street():
+    """Held at the height of the kerb's last stone for sixteen metres, a lawn stood 70 cm over the lane beside it (Bloomington)."""
+    g = Grid(60, 120)
+    x, _ = g.centres()
+    w = SimpleNamespace(grids=[g], ground=[(-.06 * x).astype(np.float32)], data={"near": {"segment": []}})
+    w.height = lambda a, b: g.sample(w.ground[0], np.atleast_1d(a), np.atleast_1d(b))
+    k = np.zeros((41, 11), np.float32)
+    k[:, 0], k[:, 3], k[:, 4], k[:, 5], k[:, 7], k[:, 10] = np.linspace(-40, 0, 41), 1, .2, .14, suburb.KERB, .14
+    suburb.raise_(w, k)
+    y = lambda a, b: float(w.height(a, b)[0]) + .06 * a
+    assert .08 < y(-20, 1.5) < .25 and .05 < y(1.5, 1.5) < .4  # behind it, and as far past it as a drive is broad
+    assert max(abs(y(a, b)) for a in (5.5, 9, 14) for b in (1.5, 3)) < .02
+
+
 def test_a_dead_end_widens_to_a_circle_that_the_kerb_goes_round():
     w = place()
     paving.lay(w)

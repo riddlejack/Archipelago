@@ -1,0 +1,1958 @@
+{
+ "photocopy": 1,
+ "name": "Naqsh-e Jahan Square, Isfahan",
+ "at": [
+  32.6572,
+  51.6777
+ ],
+ "within": 260,
+ "by": [
+  "riddlejack"
+ ],
+ "terms": "CC0-1.0",
+ "view": {
+  "at": [
+   32.657064,
+   51.67666
+  ],
+  "up": 14.82,
+  "bearing": 112,
+  "tilt": -4,
+  "lens": 19,
+  "when": "2026-06-14T16:40",
+  "clear": 2
+ },
+ "sources": [
+  {
+   "url": "https://en.wikipedia.org/wiki/Ali_Qapu",
+   "for": "the front building 20 by 19 m and 13 m high, six floors, eighteen columns of wood"
+  }
+ ],
+ "touches": [
+  {
+   "clear": "trees",
+   "at": "32.657083,51.676782",
+   "within": 24,
+   "why": "nothing but low clipped bushes stands before the palace in photos"
+  },
+  {
+   "thing": "Ali Qapu",
+   "at": "32.657098,51.676568",
+   "turn": 259,
+   "instead": true,
+   "why": "the palace's gate, a bare outline on the map: a gatehouse 13 m high, a terrace roofed on eighteen wooden columns, a tower of six floors behind. The tower's 33 m are judged from photos: the 48 m often written would be four gatehouses",
+   "parts": [
+    {
+     "is": "block",
+     "of": "plaster",
+     "colour": "#bda787",
+     "size": [
+      10.9,
+      12.9,
+      15.75
+     ],
+     "at": [
+      -9.2,
+      0.0,
+      -0.78
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -14.7,
+      8.4
+     ],
+     "to": [
+      -3.7,
+      8.4
+     ],
+     "foot": 0,
+     "tall": 6.4,
+     "thick": 0.6,
+     "holes": {
+      "wide": 2.75,
+      "tall": 4.9,
+      "every": 3.6,
+      "foot": 0,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -14.7,
+      8.4
+     ],
+     "to": [
+      -3.7,
+      8.4
+     ],
+     "foot": 6.4,
+     "tall": 6.799999999999999,
+     "thick": 0.6,
+     "holes": {
+      "wide": 2.75,
+      "tall": 4.7,
+      "every": 3.6,
+      "foot": 0.75,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.25,
+      2.5,
+      0.12
+     ],
+     "at": [
+      -5.6,
+      0.0,
+      7.18
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       -3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.15,
+      2.3,
+      0.12
+     ],
+     "at": [
+      -5.6,
+      7.2,
+      7.18
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       -3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "lattice",
+     "colour": "#bda787",
+     "size": [
+      2.75,
+      0.75,
+      0.14
+     ],
+     "at": [
+      -5.6,
+      7.15,
+      8.35
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       -3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -14.68,
+      -8.7
+     ],
+     "to": [
+      -14.68,
+      8.1
+     ],
+     "foot": 0,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.4,
+      "tall": 4.6,
+      "every": 4.1,
+      "foot": 0.4,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -14.68,
+      -8.7
+     ],
+     "to": [
+      -14.68,
+      8.1
+     ],
+     "foot": 6.4,
+     "tall": 6.799999999999999,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.4,
+      "tall": 4.4,
+      "every": 4.1,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "block",
+     "of": "plaster",
+     "colour": "#bda787",
+     "size": [
+      10.9,
+      12.9,
+      15.75
+     ],
+     "at": [
+      9.2,
+      0.0,
+      -0.78
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      3.7,
+      8.4
+     ],
+     "to": [
+      14.7,
+      8.4
+     ],
+     "foot": 0,
+     "tall": 6.4,
+     "thick": 0.6,
+     "holes": {
+      "wide": 2.75,
+      "tall": 4.9,
+      "every": 3.6,
+      "foot": 0,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      3.7,
+      8.4
+     ],
+     "to": [
+      14.7,
+      8.4
+     ],
+     "foot": 6.4,
+     "tall": 6.799999999999999,
+     "thick": 0.6,
+     "holes": {
+      "wide": 2.75,
+      "tall": 4.7,
+      "every": 3.6,
+      "foot": 0.75,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.25,
+      2.5,
+      0.12
+     ],
+     "at": [
+      5.6,
+      0.0,
+      7.18
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.15,
+      2.3,
+      0.12
+     ],
+     "at": [
+      5.6,
+      7.2,
+      7.18
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "lattice",
+     "colour": "#bda787",
+     "size": [
+      2.75,
+      0.75,
+      0.14
+     ],
+     "at": [
+      5.6,
+      7.15,
+      8.35
+     ],
+     "times": {
+      "n": 3,
+      "step": [
+       3.6,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      14.68,
+      -8.7
+     ],
+     "to": [
+      14.68,
+      8.1
+     ],
+     "foot": 0,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.4,
+      "tall": 4.6,
+      "every": 4.1,
+      "foot": 0.4,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      14.68,
+      -8.7
+     ],
+     "to": [
+      14.68,
+      8.1
+     ],
+     "foot": 6.4,
+     "tall": 6.799999999999999,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.4,
+      "tall": 4.4,
+      "every": 4.1,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -3.7,
+      8.45
+     ],
+     "to": [
+      3.7,
+      8.45
+     ],
+     "foot": 0,
+     "tall": 13.2,
+     "thick": 0.8,
+     "holes": {
+      "wide": 5.2,
+      "tall": 10.6,
+      "every": 9,
+      "foot": 0,
+      "head": "pointed",
+      "rise": 1.1,
+      "ring": [
+       0.35,
+       0.12
+      ]
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      -3.7,
+      3.5
+     ],
+     "to": [
+      3.7,
+      3.5
+     ],
+     "foot": 0,
+     "tall": 12.799999999999999,
+     "thick": 0.4,
+     "holes": {
+      "wide": 3.4,
+      "tall": 5.2,
+      "every": 9,
+      "foot": 0,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#2a211a",
+     "size": [
+      6.6,
+      0.12,
+      5.0
+     ],
+     "at": [
+      0.0,
+      5.6,
+      0.8
+     ]
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#2a211a",
+     "size": [
+      6.6,
+      5.2,
+      0.2
+     ],
+     "at": [
+      0.0,
+      0.0,
+      -0.8
+     ]
+    },
+    {
+     "is": "block",
+     "of": "lattice",
+     "colour": "#bda787",
+     "size": [
+      5.4,
+      0.9,
+      0.16
+     ],
+     "at": [
+      0.0,
+      6.6,
+      3.7
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      -3.65,
+      8.0
+     ],
+     "to": [
+      -3.65,
+      3.5
+     ],
+     "foot": 0,
+     "tall": 12.799999999999999,
+     "thick": 0.3
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      3.65,
+      8.0
+     ],
+     "to": [
+      3.65,
+      3.5
+     ],
+     "foot": 0,
+     "tall": 12.799999999999999,
+     "thick": 0.3
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      29.7,
+      0.35,
+      17.7
+     ],
+     "at": [
+      0.0,
+      12.85,
+      0.0
+     ]
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      29.56,
+      0.5,
+      0.5
+     ],
+     "at": [
+      0.0,
+      6.15,
+      8.5
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      -14.7,
+      8.55
+     ],
+     "to": [
+      14.7,
+      8.55
+     ],
+     "foot": 13.2,
+     "tall": 0.95,
+     "thick": 0.22,
+     "holes": {
+      "wide": 0.3,
+      "tall": 0.55,
+      "foot": 0.2,
+      "every": 0.46,
+      "head": "pointed"
+     }
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      29.5,
+      0.1,
+      0.34
+     ],
+     "at": [
+      0.0,
+      14.15,
+      8.55
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      -14.58,
+      -8.7
+     ],
+     "to": [
+      -14.58,
+      8.4
+     ],
+     "foot": 13.2,
+     "tall": 0.95,
+     "thick": 0.22,
+     "holes": {
+      "wide": 0.3,
+      "tall": 0.55,
+      "foot": 0.2,
+      "every": 0.46,
+      "head": "pointed"
+     }
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      0.34,
+      0.1,
+      17.4
+     ],
+     "at": [
+      -14.58,
+      14.15,
+      0.0
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#bda787",
+     "from": [
+      14.58,
+      -8.7
+     ],
+     "to": [
+      14.58,
+      8.4
+     ],
+     "foot": 13.2,
+     "tall": 0.95,
+     "thick": 0.22,
+     "holes": {
+      "wide": 0.3,
+      "tall": 0.55,
+      "foot": 0.2,
+      "every": 0.46,
+      "head": "pointed"
+     }
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      0.34,
+      0.1,
+      17.4
+     ],
+     "at": [
+      14.58,
+      14.15,
+      0.0
+     ]
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.5,
+       13.2
+      ],
+      [
+       0.5,
+       13.5
+      ],
+      [
+       0.4,
+       13.649999999999999
+      ],
+      [
+       0.3,
+       13.75
+      ]
+     ],
+     "at": [
+      -13.45,
+      7.45
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.29,
+       21.740000000000002
+      ],
+      [
+       0.35,
+       21.8
+      ],
+      [
+       0.3,
+       21.900000000000002
+      ],
+      [
+       0.46,
+       22.400000000000002
+      ],
+      [
+       0.72,
+       22.98
+      ],
+      [
+       0.72,
+       23.1
+      ]
+     ],
+     "at": [
+      -13.45,
+      7.45
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      7.45
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      7.45
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 0,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      7.45
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      7.45
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 45,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#7b5636",
+     "size": [
+      29.8,
+      0.42,
+      0.5
+     ],
+     "at": [
+      0.0,
+      23.1,
+      7.45
+     ]
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.5,
+       13.2
+      ],
+      [
+       0.5,
+       13.5
+      ],
+      [
+       0.4,
+       13.649999999999999
+      ],
+      [
+       0.3,
+       13.75
+      ]
+     ],
+     "at": [
+      -13.45,
+      1.15
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.29,
+       21.740000000000002
+      ],
+      [
+       0.35,
+       21.8
+      ],
+      [
+       0.3,
+       21.900000000000002
+      ],
+      [
+       0.46,
+       22.400000000000002
+      ],
+      [
+       0.72,
+       22.98
+      ],
+      [
+       0.72,
+       23.1
+      ]
+     ],
+     "at": [
+      -13.45,
+      1.15
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      1.15
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      1.15
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 0,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      1.15
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      1.15
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 45,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#7b5636",
+     "size": [
+      29.8,
+      0.42,
+      0.5
+     ],
+     "at": [
+      0.0,
+      23.1,
+      1.15
+     ]
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.5,
+       13.2
+      ],
+      [
+       0.5,
+       13.5
+      ],
+      [
+       0.4,
+       13.649999999999999
+      ],
+      [
+       0.3,
+       13.75
+      ]
+     ],
+     "at": [
+      -13.45,
+      -5.15
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "round",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "line": [
+      [
+       0.29,
+       21.740000000000002
+      ],
+      [
+       0.35,
+       21.8
+      ],
+      [
+       0.3,
+       21.900000000000002
+      ],
+      [
+       0.46,
+       22.400000000000002
+      ],
+      [
+       0.72,
+       22.98
+      ],
+      [
+       0.72,
+       23.1
+      ]
+     ],
+     "at": [
+      -13.45,
+      -5.15
+     ],
+     "lobes": 8,
+     "deep": 0.06,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      -5.15
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      -5.15
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 0,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "bar",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "from": [
+      -13.45,
+      13.7,
+      -5.15
+     ],
+     "to": [
+      -13.45,
+      21.8,
+      -5.15
+     ],
+     "wide": 0.5,
+     "deep": 0.5,
+     "turn": 45,
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#7b5636",
+     "size": [
+      29.8,
+      0.42,
+      0.5
+     ],
+     "at": [
+      0.0,
+      23.1,
+      -5.15
+     ]
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#7b5636",
+     "size": [
+      0.36,
+      0.4,
+      18.0
+     ],
+     "at": [
+      -13.45,
+      23.5,
+      0.0
+     ],
+     "times": {
+      "n": 6,
+      "step": [
+       5.38,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#7b5636",
+     "size": [
+      0.13,
+      0.16,
+      19.8
+     ],
+     "at": [
+      -15.6,
+      23.88,
+      0.0
+     ],
+     "times": {
+      "n": 50,
+      "step": [
+       0.64,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#8b6239",
+     "size": [
+      32.0,
+      0.16,
+      19.8
+     ],
+     "at": [
+      0.0,
+      24.04,
+      0.0
+     ]
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#8f6c48",
+     "size": [
+      32.1,
+      0.75,
+      19.9
+     ],
+     "at": [
+      0.0,
+      24.2,
+      0.0
+     ]
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      32.3,
+      0.16,
+      20.1
+     ],
+     "at": [
+      0.0,
+      24.94,
+      0.0
+     ]
+    },
+    {
+     "is": "block",
+     "of": "plaster",
+     "colour": "#a99a80",
+     "size": [
+      31.6,
+      0.2,
+      19.4
+     ],
+     "at": [
+      0.0,
+      25.1,
+      0.0
+     ]
+    },
+    {
+     "is": "people",
+     "line": [
+      [
+       -13.1,
+       13.2,
+       7.95
+      ],
+      [
+       -11.1,
+       13.2,
+       7.95
+      ]
+     ],
+     "apart": 3.4
+    },
+    {
+     "is": "people",
+     "line": [
+      [
+       0.2,
+       13.2,
+       7.95
+      ],
+      [
+       13.1,
+       13.2,
+       7.95
+      ]
+     ],
+     "apart": 3.4
+    },
+    {
+     "is": "block",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "size": [
+      18.8,
+      32.6,
+      17.4
+     ],
+     "at": [
+      0.0,
+      0.0,
+      -18.2
+     ]
+    },
+    {
+     "is": "wall",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "from": [
+      -10.2,
+      -8.9
+     ],
+     "to": [
+      -3.4,
+      -8.9
+     ],
+     "foot": 13.2,
+     "tall": 5.0,
+     "thick": 0.5,
+     "holes": {
+      "wide": 2.0,
+      "tall": 3.6,
+      "every": 3.2,
+      "foot": 0.1,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "from": [
+      3.4,
+      -8.9
+     ],
+     "to": [
+      10.2,
+      -8.9
+     ],
+     "foot": 13.2,
+     "tall": 5.0,
+     "thick": 0.5,
+     "holes": {
+      "wide": 2.0,
+      "tall": 3.6,
+      "every": 3.2,
+      "foot": 0.1,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "from": [
+      -10.2,
+      -8.9
+     ],
+     "to": [
+      -3.4,
+      -8.9
+     ],
+     "foot": 18.2,
+     "tall": 5.840000000000003,
+     "thick": 0.5,
+     "holes": {
+      "wide": 2.0,
+      "tall": 3.5,
+      "every": 3.2,
+      "foot": 0.7,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "from": [
+      3.4,
+      -8.9
+     ],
+     "to": [
+      10.2,
+      -8.9
+     ],
+     "foot": 18.2,
+     "tall": 5.840000000000003,
+     "thick": 0.5,
+     "holes": {
+      "wide": 2.0,
+      "tall": 3.5,
+      "every": 3.2,
+      "foot": 0.7,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "plaster",
+     "colour": "#c0a478",
+     "from": [
+      -3.4,
+      -8.85
+     ],
+     "to": [
+      3.4,
+      -8.85
+     ],
+     "foot": 13.2,
+     "tall": 10.840000000000003,
+     "thick": 0.7,
+     "holes": {
+      "wide": 4.6,
+      "tall": 8.6,
+      "every": 9,
+      "foot": 0.1,
+      "head": "pointed",
+      "rise": 1.1,
+      "ring": [
+       0.25,
+       0.08
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.6,
+      2.7,
+      0.1
+     ],
+     "at": [
+      0.0,
+      13.2,
+      -9.46
+     ]
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.2,
+      2.2,
+      0.1
+     ],
+     "at": [
+      -5.2,
+      13.2,
+      -9.46
+     ],
+     "times": {
+      "n": 2,
+      "step": [
+       -3.2,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "wood",
+     "colour": "#6a4c33",
+     "size": [
+      1.2,
+      2.2,
+      0.1
+     ],
+     "at": [
+      5.2,
+      13.2,
+      -9.46
+     ],
+     "times": {
+      "n": 2,
+      "step": [
+       3.2,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -8.9
+     ],
+     "to": [
+      10.2,
+      -8.9
+     ],
+     "foot": 25.040000000000003,
+     "tall": 7.959999999999997,
+     "thick": 0.6,
+     "holes": {
+      "wide": 2.2,
+      "tall": 4.0,
+      "every": 4.0,
+      "foot": 1.1,
+      "head": "pointed",
+      "rise": 1.1,
+      "panes": [
+       2,
+       3
+      ],
+      "bars": "#6a4c33",
+      "set": 0.35
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -8.7
+     ],
+     "foot": 0,
+     "tall": 7.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 5.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -8.7
+     ],
+     "foot": 7.4,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -8.7
+     ],
+     "foot": 13.8,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -8.7
+     ],
+     "foot": 20.2,
+     "tall": 6.2,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.300000000000001,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      -10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -8.7
+     ],
+     "foot": 26.4,
+     "tall": 6.600000000000001,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.2,
+      "tall": 4.0,
+      "every": 4.6,
+      "foot": 1.1,
+      "head": "pointed",
+      "rise": 1.1,
+      "panes": [
+       2,
+       3
+      ],
+      "bars": "#6a4c33",
+      "set": 0.35
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -8.7
+     ],
+     "to": [
+      10.2,
+      -27.7
+     ],
+     "foot": 0,
+     "tall": 7.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 5.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -8.7
+     ],
+     "to": [
+      10.2,
+      -27.7
+     ],
+     "foot": 7.4,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -8.7
+     ],
+     "to": [
+      10.2,
+      -27.7
+     ],
+     "foot": 13.8,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -8.7
+     ],
+     "to": [
+      10.2,
+      -27.7
+     ],
+     "foot": 20.2,
+     "tall": 6.2,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.300000000000001,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -8.7
+     ],
+     "to": [
+      10.2,
+      -27.7
+     ],
+     "foot": 26.4,
+     "tall": 6.600000000000001,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.2,
+      "tall": 4.0,
+      "every": 4.6,
+      "foot": 1.1,
+      "head": "pointed",
+      "rise": 1.1,
+      "panes": [
+       2,
+       3
+      ],
+      "bars": "#6a4c33",
+      "set": 0.35
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -27.7
+     ],
+     "foot": 0,
+     "tall": 7.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 5.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -27.7
+     ],
+     "foot": 7.4,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -27.7
+     ],
+     "foot": 13.8,
+     "tall": 6.4,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.5,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -27.7
+     ],
+     "foot": 20.2,
+     "tall": 6.2,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.5,
+      "tall": 4.300000000000001,
+      "every": 4.6,
+      "foot": 0.8,
+      "head": "pointed",
+      "rise": 1.1
+     }
+    },
+    {
+     "is": "wall",
+     "of": "brick",
+     "colour": "#ae9777",
+     "from": [
+      10.2,
+      -27.7
+     ],
+     "to": [
+      -10.2,
+      -27.7
+     ],
+     "foot": 26.4,
+     "tall": 6.600000000000001,
+     "thick": 0.7,
+     "holes": {
+      "wide": 2.2,
+      "tall": 4.0,
+      "every": 4.6,
+      "foot": 1.1,
+      "head": "pointed",
+      "rise": 1.1,
+      "panes": [
+       2,
+       3
+      ],
+      "bars": "#6a4c33",
+      "set": 0.35
+     }
+    },
+    {
+     "is": "block",
+     "of": "lattice",
+     "colour": "#2a211a",
+     "size": [
+      0.1,
+      1.7,
+      1.0
+     ],
+     "at": [
+      -9.42,
+      9.4,
+      -13.6
+     ],
+     "times": {
+      "n": 4,
+      "step": [
+       0,
+       0,
+       -4.6
+      ],
+      "rows": [
+       3,
+       6.4
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "lattice",
+     "colour": "#2a211a",
+     "size": [
+      0.1,
+      1.7,
+      1.0
+     ],
+     "at": [
+      9.42,
+      9.4,
+      -13.6
+     ],
+     "times": {
+      "n": 4,
+      "step": [
+       0,
+       0,
+       -4.6
+      ],
+      "rows": [
+       3,
+       6.4
+      ]
+     }
+    },
+    {
+     "is": "block",
+     "of": "stone",
+     "colour": "#a79c8a",
+     "size": [
+      20.9,
+      0.3,
+      19.5
+     ],
+     "at": [
+      0.0,
+      33.0,
+      -18.2
+     ]
+    },
+    {
+     "is": "block",
+     "of": "plaster",
+     "colour": "#a99a80",
+     "size": [
+      19.8,
+      0.5,
+      18.4
+     ],
+     "at": [
+      0.0,
+      33.3,
+      -18.2
+     ]
+    }
+   ]
+  }
+ ]
+}

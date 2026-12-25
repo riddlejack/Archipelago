@@ -12,6 +12,7 @@ import { FINE, PLAIN, beastForm, growBeast, type C3, type Dress } from './life-s
 import { FINE_BIRD, PLAIN_BIRD, birdForm, growBird } from './life-bird';
 import { growFin, swims } from './life-fin';
 import { Herd, type Marks } from './life-skin';
+import { footing, footingNode } from './life-footing';
 import { NEARBY, dressClose, loadSkin } from './life-near';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
@@ -27,6 +28,7 @@ export interface Species {
   /** the share of them that lie down, chewing */ lying?: number; /** the young of the year: how many, and their size beside the grown */ young?: { count: number; size: number };
   /** coats of other colours that run among them: what share, which */ coats?: [number, C3][];
 }
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- a node, as the other materials have it
 export interface LifeDoc { seed: number; species: Species[] }
 
 const NUM = 16, CLEAR = 27; // numbers an animal; metres nobody comes nearer to where the photographer stood
@@ -58,7 +60,7 @@ class Site {
   private bushes: [number, number, number, number, number][];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
-  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc) {
+  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc, /** how far a pavement or a road lies over the ground */ readonly step: (x: number, z: number) => number = () => 0) {
     const shot = doc.photos.find((p) => !p.old && Math.hypot(p.pose.position[0], p.pose.position[2]) < 60)?.pose;
     // with no photo, whoever comes is first set down at the best of the place's own views
     const first = shot ? undefined : doc.views?.[0], near = first && Math.max(Math.abs(first.x), Math.abs(first.z)) < ground.half * 0.7 ? first : undefined, x0 = near?.x ?? 0, z0 = near?.z ?? 0;
@@ -279,10 +281,10 @@ export class Life {
   private readonly began = performance.now();
   private last = { t: -1e9, x: 1e9, y: 0, z: 0, fov: 0 };
 
-  static async load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water, sky: Sky): Promise<Life> {
+  static async load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water, sky: Sky, step: (x: number, z: number) => number = () => 0): Promise<Life> {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
-    const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
+    const site = new Site(ground, terrain, trees, water, plants, doc, step), r = mulberry(d.seed + 11);
     const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [], modelled: { row: number; form: string; dress: Dress }[] = [];
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
     // the tallest first: it takes the near ground, where grass would hide a small one
@@ -314,7 +316,10 @@ export class Life {
       const n = Math.min(list[plan].length / NUM, MOST[plan][1]);
       if (!n) continue;
       await breath();
-      const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
+      // (x, z, which way, …, how far straight on, how wide it turns: `graze`)
+      const strolls = plan === 'beast' ? Array.from({ length: n }, (_, i) => i * NUM).map((o): [number, number, number] => { const q = list.beast, u = q[o + 8] / 2, v = q[o + 9], c = Math.cos(q[o + 2]), e = Math.sin(q[o + 2]); return [q[o] + u * c - v * e, q[o + 1] + u * e + v * c, u + Math.abs(v) + q[o + 4] * 1.5]; }) : [];
+      const patch = footing(strolls, site.eye, (x, z) => { const up = step(x, z), m = [terrain.close, terrain.rings[0]].find((q) => q?.holds(x, z)); return up && m ? terrain.height(x, z) + up - m.shown(x, z) : 0; }), over = patch && footingNode(patch);
+      const under = (xz: N) => { const g = ground.groundNode(xz); return over ? { y: g.y.add(over(xz)), up: g.up } : g; }, M = plan === 'beast' ? marks : [];
       const grown = async (fine: boolean) => { const all: ReturnType<typeof growBeast>[] = []; for (const b of bodies[plan]) { all.push(b(fine)); await breath(); } return all; };
       const fine = new Herd(await grown(true), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(await grown(false), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
@@ -420,7 +425,7 @@ export class Life {
         const hen = s.female && i % 5 > 2;
         out.push(x, y, z, row(hen ? 'hen' : 'sit'), a0, a0 * 0.45, drift, (0.16 + r() * 0.1) / a0, r() * 0.9 + drift, 0, 0, size, 0, 0, 2, r());
       } else {
-        const y = Math.max(site.ground.height(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9) + (small && site.ground.classAt(x, z) === GRAVEL ? 0.1 : 0); // on a river's bar it sits on top of the stones, not between them
+        const y = Math.max(site.ground.height(x, z) + site.step(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9) + (small && site.ground.classAt(x, z) === GRAVEL ? 0.1 : 0); // on a river's bar it sits on top of the stones, not between them
         out.push(x, y, z, row('sit'), pecks, 0, (S > 0.3 ? drift : 0) + (r() + r() - 1) * (n > 3 ? 1.6 : 3), 0, 0, on === 'edge' ? 0 : 1, 0, size, 0, 0, 1, r());
       }
       tall.push(size * (afloat ? 0.6 : 0.8));
@@ -428,7 +433,7 @@ export class Life {
       i++;
     }
     if (placed.length) site.taken.push([c[0], c[1], gap * 3 + 1]);
-    if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], still ?? site.ground.height(...placed[0]), placed[0][1]);
+    if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], still ?? site.ground.height(...placed[0]) + site.step(...placed[0]), placed[0][1]);
     return placed.length;
   }
 

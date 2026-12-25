@@ -18,9 +18,10 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import barges, facades, gothic, landmarks
+from . import barges, facades, floodlight, gothic, landmarks, marvels
 from . import ornament as o
 from . import platforms as station
+from . import plinths
 from . import ships
 from .buildings import BLANK, IRON, NAMED, TRIM
 
@@ -139,19 +140,33 @@ def _levels(w, parts: list, at: float) -> list[float]:
 
 
 def _upheld(parts: list) -> list:
-    """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn."""
-    out = []
-    for i, (q, g) in enumerate(parts):
-        low = number(q.get("min_height"))
-        if low > 2.5:
-            others = [(r, h) for k, (r, h) in enumerate(parts) if k != i and h.distance(g) < .4]
-            under = [r["height"] for r, h in others if number(r.get("min_height")) < low and h.intersection(g).area > .12 * g.area]
-            beside = any(min(r["height"], q["height"]) - max(number(r.get("min_height")), low) > 1 and h.buffer(.4).intersection(g.exterior).length > 1.5 for r, h in others)
-            beside |= any(low - .6 < r["height"] < low + .6 and number(r.get("min_height")) < low for r, h in others)  # (the piers of a gate, however thin)
-            if not beside and max(under, default=0.0) < low - .5:
-                q = {**q, "min_height": max(under, default=0.0)}
-        out.append((q, g))
-    return out
+    """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn, and two halves of a tower's crown in
+    New York that touch only each other hung 15 m over its roof."""
+    parts = list(parts)
+    low = [number(q.get("min_height")) for q, _ in parts]
+    held = {i for i, v in enumerate(low) if v <= 2.5}
+    near = {i: [k for k, (_, h) in enumerate(parts) if k != i and h.distance(g) < .4] for i, (_, g) in enumerate(parts) if i not in held}
+
+    def rests(i, k):  # on it, or against it, or on a pier of it (of a gate, however thin)
+        (q, g), (r, h) = parts[i], parts[k]
+        if low[k] < low[i] and (low[i] - .6 < r["height"] < low[i] + .6 or r["height"] >= low[i] - .5 and h.intersection(g).area > .12 * g.area):
+            return True
+        return min(r["height"], q["height"]) - max(low[k], low[i]) > 1 and h.buffer(.4).intersection(g.exterior).length > 1.5
+    while near:
+        if on := [i for i, ks in near.items() if any(k in held and rests(i, k) for k in ks)]:
+            for i in on:
+                held.add(i)
+                del near[i]
+            continue
+        foot = min(low[i] for i in near)  # nothing that stands carries the rest: the lowest come down together, and what stood on them stands
+        for i in [i for i in near if low[i] < foot + 1]:
+            q, g = parts[i]
+            under = max((parts[k][0]["height"] for k in near.pop(i) if k in held and low[k] < foot and parts[k][1].intersection(g).area > .12 * g.area), default=0.0)
+            if under < low[i] - .5:
+                parts[i] = ({**q, "min_height": under}, g)
+                low[i] = under
+            held.add(i)
+    return parts
 
 
 def _open(g, over: list):
@@ -239,28 +254,38 @@ def _belled(p: dict, poly, parts: list) -> list:
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
+    found = [*found, *marvels.alone(w)]
     for i, (p, poly, near) in enumerate(found):
+        p = marvels.yard(w, p, poly)
         sub = p.get("parts")
         if ships.afloat(p, poly) or ships.hull(p, poly) and _wet_round(w, poly) > .5:
             at = ships.water_at(w, poly)
             colour = hue(p.get("facade_color")) or next((c for q, _ in sub or [] if (c := hue(q.get("facade_color")))), None)
             sheer.append(dict(is_="ship", p=p, g=poly, parts=[(_told(q, 0), g) for q, g in sub or [] if g.geom_type == "Polygon" and _told(q, 0).get("height")], at=at, colour=colour))
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
             continue
         if (at := stages.get(i)) is not None:
             if p.get("class") == "houseboat" and barges.is_one(poly):
                 sheer.append(dict(is_="barge", g=poly, at=at, seed=sum(map(ord, p["id"])), venue=bool(p.get("venue")), bank=barges.quay(w, poly) if near else None, fine=near and math.hypot(poly.centroid.x, poly.centroid.y) < 600))
-                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
+                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
                 continue
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "min_height": None, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            continue
+        if marvels.gone(w, poly):
             continue
         if scheme := gothic.find(w, p, poly, sub, p.get("stands")):
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
             west = [scheme.w(*q) for q in ((4, -scheme.wide), (4, scheme.wide), (-14, scheme.wide), (-14, -scheme.wide))]
             w.data.setdefault("minster", []).extend([poly.buffer(4.5), shapely.Polygon(west)])  # no tree in its porches or before its doors
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "min_height": None, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
+            continue
+        if sub and marvels.grounds(w):  # what is part of a neighbor on the map: the bridge between the Petronas Towers
+            sub = [(q, g) for q, g in sub if number(q.get("min_height")) < 30 or not marvels.holds(w, g.centroid)]
+        if plinths.is_one(p, poly, sub):
+            rows = [(number(q.get("min_height")), number(q.get("height")), g) for q, g in sub or [] if number(q.get("height")) - number(q.get("min_height")) > .1] or [(0.0, max(number(p.get("height")), .3), poly)]
+            sheer.append(dict(is_="plinth", at=p.get("stands") if p.get("stands") is not None else _level(w, poly), colour=hue(p.get("facade_color")), parts=rows))
             continue
         platforms = tracks_between(p, sub)
         if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
@@ -373,6 +398,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             if q.pop("stately", False):  # the clock tower of a town hall or a college
                 kept[len(out)] = dict(what="civic tower")
             out += [(q, h, near) for h in getattr(g, "geoms", [g]) if h.geom_type == "Polygon" and h.area > 3]
+    if more := barges.tied(w, [q["g"] for q in sheer if q["is_"] in ("barge", "ship", "pontoon")]):
+        sheer += more
+        w.note("barges at the quays", "invented", "", f"{len(more)} tied up along the river's walls, where the map draws none")
     w.data["sheer"], w.data["taken apart"] = sheer, n
     return out, kept
 
@@ -560,16 +588,36 @@ def _stage(out: K.Kit, s: dict) -> None:
     out.join(M)
 
 
+def shell(w) -> tuple[np.ndarray, np.ndarray] | None:
+    """The cathedrals and monuments that are raised whole, as plain corners and triangles: for whoever asks what is in the way of a look, or where the sun falls (there had been
+    a flat floor where the Lincoln Memorial stands, and the hour that suits the paving before it)."""
+    P, T, n = [], [], 0
+    for s in w.data.get("sheer") or []:
+        if s["is_"] != "cathedral" or not s["near"] and np.hypot(*s["scheme"].c) > 1500:
+            continue
+        p, q, _ = K.solid(K.pack(gothic.raise_(s["scheme"], False)), .1)
+        if len(q):
+            P.append(p)
+            T.append(q + n)
+            n += len(p)
+    return (np.vstack(P), np.vstack(T)) if P else None
+
+
 def stand(w, out: K.Kit) -> int:
     """Everything `sort` left over, into the kit. How many pieces."""
-    made = 0
+    made, w.data["floodlit"] = 0, []
     for s in w.data.get("sheer") or []:
         if s["is_"] == "ship":
             out.join(ships.raise_ship(s))
             made += 1
             continue
         if s["is_"] == "cathedral":
-            out.join(gothic.raise_(s["scheme"], s["near"]))
+            out.join(M := gothic.raise_(s["scheme"], s["near"]))
+            floodlight.add(w, s["scheme"].style.get("name") or "", M, s["scheme"].y)
+            made += 1
+            continue
+        if s["is_"] == "plinth":
+            out.join(plinths.raise_(s))
             made += 1
             continue
         if s["is_"] == "barge":

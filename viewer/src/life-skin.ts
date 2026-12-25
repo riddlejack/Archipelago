@@ -23,7 +23,7 @@ export type Under = (xz: N) => { y: N; up: N };
 const pFeather = property('vec3', 'lifeFeather');
 const ROWS = 5, FACTS = 9; // texel rows a body: place, normal, colour, resting place, facts
 export interface Marks { kind?: string; colour?: readonly number[] }
-export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7, cape: 8 };
+export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7, cape: 8, tabby: 9 };
 
 /** One draw: every species of a plan at one fineness, `most` of them at once. */
 export class Herd {
@@ -405,7 +405,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   // a bison's cape: curls on all that stands before the ribs, brow and forelegs too, but not the muzzle, the ears or the horns
   const caped = smoothstep(0.0, 0.16, P.x.add(P.y.sub(0.6).mul(0.12))).mul(select(v.pos.w.greaterThan(HEAD + 0.5).and(v.pos.w.lessThan(TAIL + 0.5)), float(0), float(1))).mul(select(abs(v.pos.w.sub(HEAD)).lessThan(0.5), smoothstep(0.42, 0.62, P.y), smoothstep(0.10, 0.20, P.y)));
   const locks = fur ? Fn(() => {
-    const part = v.pos.w, on = step(6.5, kind).mul(oneMinus(eye)).mul(mix(select(part.greaterThan(HEAD - 0.5).and(part.lessThan(TAIL - 0.5)), float(0), float(1)).mul(smoothstep(0.36, 0.44, P.y)).mul(smoothstep(0.03, 0.17, length(vec2(P.z, P.y.sub(0.60))))), caped, step(7.5, kind))).toVar(); // (where they would all meet, at the tail, they are felted)
+    const part = v.pos.w, on = step(6.5, kind).mul(step(kind, 8.5)).mul(oneMinus(eye)).mul(mix(select(part.greaterThan(HEAD - 0.5).and(part.lessThan(TAIL - 0.5)), float(0), float(1)).mul(smoothstep(0.36, 0.44, P.y)).mul(smoothstep(0.03, 0.17, length(vec2(P.z, P.y.sub(0.60))))), caped, step(7.5, kind))).toVar(); // (where they would all meet, at the tail, they are felted)
     const g0 = unroll, wild = noise(P.xy.add(P.z).mul(1.3)).rg.sub(0.5).mul(3.4), g = g0.add(wild).toVar(), blur = max(length(dFdx(g0)), length(dFdy(g0))).toVar();
     const c = floor(g).toVar(), f = fract(g).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), who = float(0).toVar();
     lean.assign(vec2(0));
@@ -444,7 +444,8 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
               d2.assign(min(d2, max(d1, d))); d1.assign(min(d1, d));
             }
             on.assign(smoothstep(0.05, 0.13, d2.sub(d1)).mul(smoothstep(0.30, 0.48, P.y)));
-          }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); });
+          }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); })
+          .ElseIf(kind.greaterThan(8.5), () => { other.assign(col.mul(0.42)); on.assign(smoothstep(-0.5, 0.9, sin(t.mul(12.5664).add(hair.mul(2)))).mul(0.62).mul(mix(float(0.35), float(1), smoothstep(0.42, 0.62, P.y)))); }); // a tabby's, soft-edged and of its own coat's color, faint on the belly
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
       // wool: each sheep greyer or whiter than the next, each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind

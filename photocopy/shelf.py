@@ -100,8 +100,17 @@ def _coarse(w) -> list[int]:
 
 
 def _bring(w, at: np.ndarray, up: np.ndarray, reach: np.ndarray) -> None:
+    told = [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]
     for r in _coarse(w):
-        cliffs.put(w, r, lay(cliffs.ground(w, r), cliffs.grid(w, r), at, up, reach))
+        g, was = cliffs.grid(w, r), cliffs.ground(w, r)
+        now = lay(was, g, at, up, reach)
+        if told and (kept := surface.rasterize(told, g) > 0).any():  # a rock whose top somebody has told stands sheer beside its road (the one under Meteora's Rousanou was cut down to a slope)
+            i, j = np.nonzero(kept)
+            x, z = g.centres()
+            d, n = spatial.cKDTree(at).query(np.column_stack([x[i, j], z[i, j]]))
+            off = d > reach[n] + g.cell
+            now[i[off], j[off]] = was[i[off], j[off]]
+        cliffs.put(w, r, now)
 
 
 def cut(w) -> None:

@@ -144,3 +144,32 @@ def test_limestone_is_not_as_dark_as_the_brush_on_it():
     assert cliffs._unsoiled(w(karst=.6, limestone=.38), .34, 0) == pytest.approx(.34)  # what was seen pale stays as it was seen
     assert cliffs._unsoiled(w(granite=.9), .15, 0) == .15 and cliffs._unsoiled(w(karst=1.), .15, 1.) == pytest.approx(.15)
 
+
+
+@pytest.mark.parametrize("rock, bare", [("gneiss", True), ("chalk", False)])
+def test_turf_ends_some_steps_before_the_waves_of_a_hard_coast(rock, bare):
+    """Reine's islets were green down to the water, like pancakes."""
+    from photocopy import surface
+    g = Grid(512., 128)
+    x, z = g.centres()
+    sea = (x > 0) & (np.hypot(x - 200, z) > 40)
+    house = S(geom=shapely.box(-30, 95, -4, 105), props={})
+    w = S(grids=[None, g], data={"sea": {1: sea}, "mid": {"building": [house]}}, fact=lambda k: S(value=rock))
+    k = coast.washed(w, 1, np.where(sea, surface.BED, surface.GRASS).astype(np.uint8))
+    at = lambda px, pz: k[int((pz + 512) / 8), int((px + 512) / 8)]
+    assert (at(-4, -200) == surface.ROCK) == bare and at(-20, -200) == surface.GRASS
+    assert at(-4, 100) == surface.GRASS  # somebody's garden
+    islet = np.hypot(x - 200, z) < 40
+    assert ((k[islet] == surface.ROCK).mean() > .5) == bare and at(200, 0) == surface.GRASS and (k[sea] == surface.BED).all()
+
+
+def test_a_harbours_streets_and_its_yard_are_no_beach():
+    from photocopy.sources.overture import Feature
+    g = Grid(60, 120)
+    x, z = g.centres()
+    way = lambda pts, **p: Feature(shapely.LineString(pts), {"class": "service", "subtype": "road", **p})
+    near = {"segment": [way([(-20, a), (20, a)]) for a in (-10, 4)] + [way([(-20, 40), (20, 40)], road_surface=[{"value": "sand", "between": None}])]}
+    on = coast._trodden(S(data={"near": near}), g, x > 15)
+    at = lambda a, b: on[int(b + 60), int(a + 60)]
+    assert at(0, -10) and at(0, 4) and at(0, -3)  # the lanes, and the yard between them
+    assert not at(18, 4) and not at(0, 40) and not at(0, -30)  # not the sea, nor a track over the sand, nor the shore beside them

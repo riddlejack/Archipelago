@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { crowdOf, type FolkDoc, type Doing, type SpotDoc, type Weather } from './folk';
 import { Things } from './doings-gear';
-import { Cast, Hands, live, rest, type Party, type Role } from './doings-cast';
+import { Cast, Hands, footed, live, rest, type Party, type Role } from './doings-cast';
 import { games } from './doings-games';
 import { settle, type Ctx } from './doings-lay';
 import { travel } from './doings-lines';
@@ -12,7 +12,6 @@ import type { Site } from './doings-site';
 import type { Trimmings } from './trimmings';
 import type { Life } from './walkers';
 import type { People, PersonAt } from './people';
-import type { Doable } from './person-gait';
 import { hash } from './roads';
 import { byHour } from './traffic';
 
@@ -85,7 +84,7 @@ export class Doings {
       const m = party.people.length;
       this.all.push({ party, of: w, nth: at + m * hash(k, key), here: false, due: false, nerve: hash(k, key + 3), gone: false, d: 0, luck: Math.sqrt(hash(k, key + 2)), y: NaN, until: -Infinity });
       at += m;
-      if (!party.find) for (const p of party.people) p.brace = this.footing(p);
+      if (!party.find) for (const p of party.people) p.brace = footed((x, z) => this.site.height(x, z), p.x, p.z, p.yaw);
     });
     this.size += at - w.made;
     // as many as were asked for, though there be no room for all: they are not to be asked for again
@@ -104,14 +103,6 @@ export class Doings {
   /** Whether all are there who should be. */
   get settled(): boolean { return !this.short.length; }
   private more(): void { const c = this.short.shift(); if (c) this.make(c, c.want - c.made); }
-
-  /** How somebody stands who stands on a slope: by which way it climbs as they face. */
-  private footing(p: PersonAt): Doable | undefined {
-    const e = 0.35, h = (x: number, z: number): number => this.site.height(p.x + x, p.z + z), gx = (h(e, 0) - h(-e, 0)) / (2 * e), gz = (h(0, e) - h(0, -e)) / (2 * e);
-    if (gx * gx + gz * gz < 0.13 * 0.13) return undefined;
-    const ahead = gx * Math.sin(p.yaw) + gz * Math.cos(p.yaw), left = gx * Math.cos(p.yaw) - gz * Math.sin(p.yaw);
-    return Math.abs(ahead) > Math.abs(left) ? (ahead > 0 ? 'slopeUp' : 'slopeDown') : left > 0 ? 'slopeL' : 'slopeR';
-  }
 
   /** What people do (Street.life): all go about who would, or some of them, or nobody. */
   life: Life = 'still';
@@ -250,7 +241,7 @@ export class Doings {
       p.stays?.(time, hands);
       if (!k.here || !drawn(k)) continue;
       // (what those have in hand who would be on their way swings with their steps)
-      if (still) { if (!this.rest(k, time)) p.show?.(time, hands); }
+      if (still) { const stood = this.rest(k, time); if (!stood) p.show?.(time, hands); for (const q of p.people) q.held = !stood && !!p.show; }
       else { this.wake(k); p.move(time); p.show?.(time, hands); }
       for (const q of p.people) out.push(q);
     }

@@ -42,6 +42,8 @@ export class Horizon {
     const e = camera.matrixWorld.elements, L = this.looked;
     return this.told === (Horizon.roofs?.told ?? 0) && move <= this.move * 1.5 && Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) < this.move && Math.hypot(e[8] - L[0], e[9] - L[1], e[10] - L[2]) < 0.05 && Math.hypot(e[0] - L[3], e[1] - L[4], e[2] - L[5]) < 0.05 && Math.abs(camera.fov / L[6] - 1) < 0.02 && Math.abs(camera.aspect / L[7] - 1) < 0.01;
   }
+  /** Is an eye there still as near to the last look as that was made for? */
+  within(e: THREE.Vector3): boolean { return Math.hypot(e.x - this.x, e.y - this.y, e.z - this.z) < this.move; }
   private told = 0;
   private looked = [9, 9, 9, 9, 9, 9, 1, 1];
 
@@ -84,6 +86,8 @@ export class Horizon {
     const { row } = this, most = roofs.most - this.y - this.move;
     houses.fill(-Infinity);
     best.fill(-Infinity);
+    // (what the eye itself is under, an arcade or a house told wrong, hides nothing until a ray has left it)
+    within.fill(roofs.at(this.x, this.z) > this.y ? 1 : 0);
     for (let s = 0, t = 4, to = FROM; t < OUT; ) {
       const at = s * RAYS, from = t, w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart)), enough = Math.min(STEEP, most / from);
       // near by, where a step to the side turns the view, each stretch is taken by itself
@@ -96,7 +100,7 @@ export class Horizon {
       row.fill(-Infinity);
       for (; t < end; t += t < 250 ? Math.min(2.5, t * 0.2) : 5) for (let k = 0; k < on; k++) {
         const r = asked[k], up = roofs.at(this.x + sin[r] * t, this.z + cos[r] * t) - this.y - this.move;
-        if (up > -Infinity) { const v = up / (up > 0 ? t + this.move : from); if (v > row[r]) row[r] = v; }
+        if (within[r]) { if (!(up + this.move > 0)) within[r] = 0; } else if (up > -Infinity) { const v = up / (up > 0 ? t + this.move : from); if (v > row[r]) row[r] = v; }
       }
       for (let k = 0, q = 0; q < RAYS; q++) { if (k < on && asked[k] === q) k++; else if (until[q] === Infinity) until[q] = from; }
       for (let r = 0; r < RAYS; r++) {
@@ -140,7 +144,7 @@ export class Horizon {
 /** what `town` found, by look and ray: no two look at once */
 const houses = new Float32Array(STEPS * RAYS);
 /** each ray's way, how high it has met houses, from where on it need not look, and who is to look */
-const sin = new Float64Array(RAYS), cos = new Float64Array(RAYS), best = new Float32Array(RAYS), until = new Float64Array(RAYS), asked = new Uint16Array(RAYS);
+const sin = new Float64Array(RAYS), cos = new Float64Array(RAYS), best = new Float32Array(RAYS), until = new Float64Array(RAYS), asked = new Uint16Array(RAYS), within = new Uint8Array(RAYS);
 /** past a house that stands this steep over the eye (19 degrees) nearly all is hidden, and what stands higher is drawn */
 const STEEP = 0.35;
 

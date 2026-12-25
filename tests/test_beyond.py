@@ -24,7 +24,7 @@ const spans = (z, flags) => cut(crossings({ ground, frame, map: { segment: [road
 const S = 64, facts = new Float32Array(20 * S), near = new Float32Array(20 * 8);
 for (let i = 0; i < 20; i++) { facts.set([0.4, 0.2, 0.1, 0, 0.1, 0.1, 0.1], i * S); facts[i * S + 32] = 0; facts[i * S + 33] = 6 + i * 0.2; near.set([0, 0, 0, 0, 0, 12, 10, 12], i * 8); }
 const house = (id, x, p) => ({ id, kind: 3, p: [p.map((v, k) => v + (k % 2 ? 0 : x))], props: {} }), box = [0, 0, 10, 0, 10, 10, 0, 10], ell = [0, 0, 30, 0, 30, 10, 10, 10, 10, 30, 0, 30];
-const town = (seen, tall = []) => cut(afield({ ground, frame, map: {} }, seen, facts, S, near, tall, 1800, 4090) ?? []);
+const town = (seen, tall = []) => cut(afield({ ground, frame }, new Set(), seen, facts, S, near, tall, 1800, 4090) ?? []);
 // a house of 10 m between a street at 5 m and a park at 1 m: the survey's guess runs straight from the one to the other, from a step before the wall
 const n = 64, h = new Float32Array(n * n).map((_, o) => { const x = o % n; return x < 26 ? 5 : x > 41 ? 1 : 5 - (4 * (x - 26)) / 15; });
 doorsteps({ h, n, half: 32, cell: 1 }, [{ kind: 3, p: [[-4, -20, 8, -20, 8, 20, -4, 20]], props: {} }]);

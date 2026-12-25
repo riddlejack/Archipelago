@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, asin, atan, cameraPosition, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, asin, atan, cameraPosition, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture, smoothNoise } from './noise';
@@ -38,6 +38,9 @@ export class Afar {
   clings = false;
   private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean, readonly whole = false) {}
 
+  /** Another town of its region has other bushes between its houses: the same shader, with their numbers. */
+  grown(bushes: PlantsDoc['bushes'] | undefined): this { live(this.brush, brushOf(this.climate, bushes)); return this; }
+
   static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1, whole = false): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
@@ -50,7 +53,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole && climate === 'desert' }, sun, snow ?? null, !column && bedded < 0.5, whole);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...living(brushOf(climate, bushes)), bare: whole && climate === 'desert' }, sun, snow ?? null, !column && bedded < 0.5, whole);
   }
 
   /** What a full byte of `lay` is, in metres (ground-sums.ts). */
@@ -421,39 +424,54 @@ const STANDS: Record<string, readonly [number, number, readonly [number, number,
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
-export interface Brush { bare?: boolean; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
-export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
+interface Looks { /** the share of the bushes grass has elsewhere that this place's grass has: next to none where it is grazed or cut */ grazed?: number; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+/** `now`: the same as numbers a shader reads, which may still change. */
+export interface Brush extends Looks { bare?: boolean; now: Record<'square' | 'broad' | 'cover' | 'grazed', { value: number } & N> & { colour: N } }
+function living(b: Looks): Brush {
+  const now = { square: uniform(0), broad: uniform(0), cover: uniform(0), grazed: uniform(0), colour: uniform(new THREE.Vector3()) };
+  return live({ ...b, now }, b);
+}
+function live(b: Brush, { square, broad, cover, grazed = 1, colour }: Looks): Brush {
+  Object.assign(b, { square, broad, cover, grazed, colour });
+  for (const [k, v] of Object.entries({ square, broad, cover, grazed })) b.now[k as 'square'].value = v;
+  b.now.colour.value.set(...colour);
+  return b;
+}
+export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Looks {
   const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
-  let all = 0, wide = 0, much = 0;
+  let all = 0, wide = 0, much = 0, meadow = 0, rough = 0;
   for (const b of bushes) {
     if (b.h[1] < 0.45 || b.wet) continue;
     const r = 0.225 * (b.h[0] + b.h[1]) * (b.wide ?? 1), per = Math.max(b.per[10] ?? 0, b.per[0] ?? 0), w = per * r * r;
+    meadow += (b.per[1] ?? 0) * r * r; rough += (b.per[10] ?? 0) * r * r;
     all += w; wide += w * r; much += w * 1.9; b.leaf.forEach((v, i) => { sum[i] += w * v; });
   }
+  const grazed = rough > 0 ? Math.min(1, (8 * meadow) / rough) : 1;
   if (all < 1e-3) return { square, broad, colour, cover };
   // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
   const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
-  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
+  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover, grazed };
   const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
-  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
+  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full, grazed };
 }
 
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
-  const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
+export function scrub(climate: string, brush: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+  // (told, not written into the shader, which would be another one in each place: lets.ts `counted`)
+  const [bush, soil, rock, grass] = (SCRUBBY[climate] ?? SCRUBBY.temperate).map((v) => uniform(v) as N), { square: SQUARE, broad, cover, grazed } = brush.now, bare = brush.bare, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
-  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass).mul(mix(max(grazed, 0.4), grazed, smoothstep(0.86, 0.95, n.y)))).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
   const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye
-    const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(SQUARE * 0.3)).div(SQUARE).sub(0.5).toVar(), i0 = floor(q).toVar();
+    const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(SQUARE.mul(0.3))).div(SQUARE).sub(0.5).toVar(), i0 = floor(q).toVar();
     const down = dot(sight, n).negate().clamp(0.02, 1).toVar();
     // Looked at along the ground a bush would stand before squares farther behind it than are asked here, and lose its head: a flat dark
     // patch would be left. There they are drawn as a crowd only.
@@ -466,7 +484,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: B
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
       // (some stand together, large ones among small, and between such groups are a few small ones or none: evenly strewn they were a printed cloth)
       const group = sin(c.x.mul(0.93).add(sin(c.y.mul(0.53)).mul(2.1))).mul(sin(c.y.mul(0.79).add(sin(c.x.mul(0.41)).mul(1.9)))).mul(0.5).add(0.5).toVar();
-      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE.mul(0.62)).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick.mul(group.mul(1.7).add(0.12))).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {

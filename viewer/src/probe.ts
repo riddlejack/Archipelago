@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { pmremTexture } from 'three/tsl';
 import { acrossTown, townShare } from './across-town';
+import { alike } from './alike';
 import { across } from './lamplight';
 import { Fn, If, abs, asin, atan, dot, float, floor, length, max, min, mix, nodeObject, normalize, oneMinus, positionWorld, cameraPosition, renderGroup, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from './nodes';
 
@@ -189,7 +190,7 @@ export class Probe {
       r.setRenderTarget(t);
       r.setClearColor(0x000000, 0);
       if (f === 0) { t.scissorTest = false; r.clear(); t.scissorTest = true; } else r.clearDepth();
-      r.render(scene, c);
+      alike(r, t, () => r.render(scene, c));
       r.setRenderTarget(old);
       r.contextNode = context;
       r.autoClear = auto;

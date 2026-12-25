@@ -135,7 +135,10 @@ export class Sky {
   /** how much street lamps count beside what the sky still sends: they are lit long before that */
   lamplit = uniform(0).setGroup(renderGroup);
 
-  constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
+  /** the light a town throws at its own sky, by how many houses it has */
+  town(doc: WorldDoc): void { this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0; }
+
+  constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, public doc: WorldDoc) {
     (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
     this.table = new THREE.DataTexture(new Uint16Array(W * (H + A) * 4), W, H + A, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -144,7 +147,7 @@ export class Sky {
     const w = doc.weather;
     this.amount(null);
     this.blow();
-    this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0;
+    this.town(doc);
 
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
     // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage
@@ -172,6 +175,16 @@ export class Sky {
     this.dome.renderOrder = 1000; // last, so that only the sky one sees is worked out
     scene.add(this.dome, this.dark.stars);
     scene.fogNode = this.fog();
+  }
+
+  /** Go by these papers from now on, where it was begun with no more than the hour and the weather (App.dawn). */
+  of(doc: WorldDoc): void {
+    const other = JSON.stringify(doc.weather) !== JSON.stringify(this.doc.weather);
+    this.doc = this.dark.doc = doc;
+    if (other) { this.low.record(doc.weather); this.blow(); }
+    this.amount(null);
+    this.town(doc);
+    this.setFor = -1;
   }
 
   /** the weather of another hour than the world's own (weather.ts), while somebody has asked for it */
@@ -383,6 +396,16 @@ export class Sky {
   private worked: AirTables | null = null;
   private workedFor = NaN;
   private working = false;
+  private foreseen: { as: string; tables: AirTables } | null = null;
+  private readonly asking = (air: ConstructorParameters<typeof Atmosphere>[0], d: THREE.Vector3) => JSON.stringify([air, d.x, d.y, d.z]);
+  /** Have a worker do the sums for a sun and an air that `set` will be asked for next: on the page they held the paper model up for a third of a second. */
+  async foresee(sun: { alt: number; az: number }): Promise<void> {
+    const air = this.air(), d = dirOf(sun.alt, sun.az);
+    const tables = await aside('airTables', { air, sun: [d.x, d.y, d.z], w: W, h: H, a: A, far: FAR, all: true }).catch(() => null);
+    if (!tables?.air) return; // (then `set` does them itself)
+    this.kept = new Atmosphere(air, tables.air);
+    this.foreseen = { as: this.asking(air, d), tables };
+  }
   /** The same as `set` for a sun that goes its way by itself: the long sums, which hang on how high it stands and change slowly, are done aside
    *  and come a moment late, while the sun and the light it throws are where they are to be. False until the first of them are there. */
   glide(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): boolean {
@@ -418,6 +441,7 @@ export class Sky {
     this.moonLit.value = moon.lit;
     const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
     const air = this.atmosphere();
+    if (!worked && this.foreseen?.as === this.asking(air.air, d)) worked = this.foreseen.tables;
     const t = worked ? worked.sky.slice() : air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
     const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);

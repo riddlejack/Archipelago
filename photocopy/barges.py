@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 import shapely
+from . import nd as ndimage
 
 from . import kit as K
 from .buildings import ACCENT, BLANK, GILT, GLASS, IRON, LEVEL, SHEET, TIMBER, TRIM
@@ -52,6 +53,71 @@ def quay(w, poly) -> tuple | None:
                     best = (side, float(far), float(max(up, .3)))
                 break
     return best
+
+
+#: countries whose rivers carry them, tied up for good at the quays of the towns
+RIVERS = frozenset("FR BE NL LU DE CZ GB CH AT HU SK PL".split())
+#: most in one place, and the least breadth of river that is left free past them
+MOST, FREE = 14, 38.0
+
+
+def tied(w, had: list) -> list[dict]:
+    """More of them along the walled banks of a town's broad river, where the map has drawn few or none: one to three end to end, then a hundred metres of nothing, clear of the
+    bridges and of whatever else is mapped by the water. `had`: the outlines of what lies or stands there already."""
+    wet = (w.data.get("water_wet") or [None])[0]
+    if wet is None or not wet.any() or (w.place or {}).get("cc") not in RIVERS or (year := w.when.year) < 1960:
+        return []
+    salt = (w.data.get("water_sea") or [None])[0]
+    if salt is not None and (wet & salt).any():
+        return []
+    g, near = w.grids[0], w.data["near"]
+    walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if q[3] and len(q[0]) > 1]
+    if not walls:
+        return []
+    lines = shapely.line_merge(shapely.set_precision(shapely.union_all(walls), .05))
+    midst = ndimage.distance_transform_edt(wet) * g.cell > 6
+
+    def at(mask, px, pz) -> np.ndarray:
+        i, j = (np.rint(v).astype(int) for v in g.rc(np.asarray(px, float), np.asarray(pz, float)))
+        ok = (i >= 0) & (i < g.n) & (j >= 0) & (j < g.n)
+        return ok & mask[np.clip(i, 0, g.n - 1), np.clip(j, 0, g.n - 1)]
+
+    swims = lambda px, pz: at(wet, px, pz)
+    # (a street along the quay is no bridge: only what goes out over the water keeps them away)
+    over = [f.geom.buffer(14) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > 4
+            and at(midst, *shapely.get_coordinates(shapely.segmentize(f.geom, 2.0)).T).any()]
+    over += [f.geom.buffer(9) for f in near.get("infrastructure", []) if f.props.get("class") in ("pier", "ferry_terminal", "bridge", "breakwater", "lock_gate", "weir", "dam")]
+    full = shapely.union_all([*over, *(q.buffer(9) for q in had)]) if over or had else shapely.Point(1e7, 1e7)
+    shapely.prepare(full)
+
+    rng = np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)) + 11)
+    out = []
+    for line in sorted(getattr(lines, "geoms", [lines]), key=lambda q: -q.length):
+        s, left = rng.uniform(5, 40), int(rng.integers(1, 4))
+        while s < line.length - 20:
+            L, B = (38.5, 5.05) if rng.random() < .6 else (float(rng.uniform(22, 31)), float(rng.uniform(4.2, 5.05)))
+            a, b = (np.array(line.interpolate(v).coords[0]) for v in (s, s + L))
+            s += L + rng.uniform(3, 8)
+            d = b - a
+            if np.hypot(*d) < .985 * L:
+                s -= .6 * L
+                continue
+            d /= np.hypot(*d)
+            n, m = np.array([-d[1], d[0]]), (a + b) / 2
+            n = n if swims(*(m + 6 * n)[:, None])[0] else -n
+            bow = max(abs(float((np.array(line.interpolate(s - L + L * t).coords[0]) - a) @ n)) for t in (.0, .25, .5, .75))  # how far the quay bends out along it
+            m = m + n * (B / 2 + .9 + min(bow, 2.0))
+            q = np.array([m + d * u * L / 2 + n * v * (B / 2 + .3) for u in (-1, -.5, 0, .5, 1) for v in (-1, 1)])
+            room = m + n * np.arange(B / 2 + 2, B / 2 + FREE, 3.0)[:, None]
+            hull = shapely.Polygon([m + d * u * L / 2 + n * v * B / 2 for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            bank = None
+            if bow < 2.0 and swims(*q.T).all() and swims(*room.T).all() and not full.intersects(hull) and (bank := quay(w, hull)) is not None:
+                from .ships import water_at
+                out.append(dict(is_="barge", g=hull, at=water_at(w, hull), seed=int(rng.integers(1 << 20)), venue=bool(rng.random() < .25), bank=bank, fine=math.hypot(*m) < 300))
+                left -= 1
+            if bank is None or left <= 0:
+                s, left = s + rng.uniform(40, 130), int(rng.integers(1, 4))
+    return sorted(out, key=lambda q: math.hypot(q["g"].centroid.x, q["g"].centroid.y))[:max(MOST - len(had), 0)]
 
 
 def _hull(L: float, B: float, n: int = 41):

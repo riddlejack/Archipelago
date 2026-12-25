@@ -35,6 +35,8 @@ function boxed(p: ArrayLike<number>): { x: number; z: number; ex: number; ez: nu
   return best;
 }
 
+/** Whether it asks what the satellite saw (`plot.seen`): only where a downtown has gaps that the map says nothing of. */
+export const asksSky = (plot: Plot): boolean => STRIPS.test(plot.kit.cc) && plot.living === 'city';
 /** `sheet`: how far each cell is from the tar; `solid`: houses; `own`: squares. What it lays is written into `of`; the lines come back as rows of paint. */
 export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array, solid: Uint8Array, own: Uint16Array, of: Uint8Array, half: number, n: number): { bays: NonNullable<WorldDoc['bays']>; paint: number[]; /** ground a car stands on or drives over */ taken: (x: number, z: number) => boolean } {
   const cells = n / (2 * half), cc = plot.kit.cc, free = new Uint16Array(n * n), used = new Uint8Array(n * n), tarred = new Uint8Array(n * n), bays: NonNullable<WorldDoc['bays']> = [], paint: number[] = [], wide = AMPLE[cc] ?? 2.7;
@@ -51,6 +53,7 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   const open = (o: number): boolean => o >= 0 && !solid[o] && !walk[o] && !(own[o] && own[o] < 65535);
   /** Lays one bay where all of it is free; `k`: the car park it must lie in, or 0 for anywhere. */
   const lay = ([x, z, u, v]: Bay, k: number, w = wide): boolean => {
+    if (plot.kit.doc.traffic?.carless) return false;
     const got: number[] = [], h: number[] = [];
     for (let b = 0; b <= 10; b++) for (let a = -2; a <= 2; a++) {
       const s = (a / 2) * (w / 2 - 0.25), d = 0.2 + (b / 10) * (DEEP - 0.4), o = cell(x + u * d - v * s, z + v * d + u * s);
@@ -82,7 +85,7 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   const parks: { s: Shape; area: number; far: number }[] = [], lawns: Shape[] = [];
   // (and those it has not: gaps in a downtown of the countries that tear down for them)
   const missing: Shape[] = [];
-  if (STRIPS.test(cc) && plot.living === 'city') {
+  if (asksSky(plot)) {
     const known = new Uint8Array(n * n);
     for (const l of ['land_use', 'land', 'infrastructure', 'water']) for (const s of plot.map[l] ?? []) if (s.kind === 3 && !/^(residential|commercial|retail|industrial|developed|land|neighbou?rhood|landuse)$/.test(String(s.props.class ?? s.props.subtype ?? ''))) fill(s.p, half, n, (j, a, b) => { known.fill(1, j * n + a, j * n + b + 1); });
     missing.push(...gaps(plot, half, (x, z) => { const o = cell(x, z); return open(o) && !known[o] && of[o] === 255 && sheet[o] > 0.8; }, (x, z) => (plot.seen ? green(plot.seen, x, z) : 0)));

@@ -16,6 +16,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import lanes, surface
+from .raster import Grid
 from .sources.overture import Feature
 
 LANDS = {"US", "CA", "AU", "NZ"}
@@ -572,8 +573,12 @@ def let_down(w, k: np.ndarray) -> None:
             k[m, 5] = np.minimum(k[m, 5], .025 + (k[m, 10] - .025) * f)
 
 
-def raise_(w, k: np.ndarray) -> None:
-    """The ground behind such a kerb is as high as the kerb, and falls towards it a little: strip and sidewalk lie in one slope, and the gardens come down to it."""
+PAST = 2.5  # metres that a lawn goes on past the last stone of a kerb as if there were more of them
+
+
+def raise_(w, k: np.ndarray, tar=None) -> None:
+    """The ground behind such a kerb is as high as the kerb, and falls towards it a little: strip and sidewalk lie in one slope, and the gardens come down to it. `tar`: the streets, which stay as they
+    are. Past the end of a kerb, at a corner, the middle of the side street lies behind it too, and a hump went across Kirkwood Avenue."""
     from .paving import LOW
     stand = np.flatnonzero((k[:, 7] == KERB) & (k[:, 10] > .05) & (k[:, 10] < LOW))
     if len(stand) < 4:
@@ -599,6 +604,15 @@ def raise_(w, k: np.ndarray) -> None:
         far, base = (broad[j] * g).sum(1), (foot[j] * g).sum(1)
         t = np.clip(1 - (off - far) / reach, 0, 1)
         t = np.where(off < first, 0, t * t * (3 - 2 * t)) * ok
+        # Past the end of a kerb the street climbs on and that end's height says nothing: held for sixteen metres, a lawn stood 70 cm over the lane beside it and the lane was torn between the two.
+        # (as far as a drive is broad, where the kerb lies down, it goes on)
+        by = np.column_stack([x, z]) - at[j[:, 0]]
+        past = np.sqrt(np.maximum((by**2).sum(1) - (by * out[j[:, 0]]).sum(1) ** 2, 0))
+        t = t * np.clip(1 - (past - PAST) / 2, 0, 1)
+        if tar is not None:
+            on = np.flatnonzero(t > 0)
+            r, c = (np.clip(np.floor((q[on] - o + half.half) / half.cell).astype(int), 0, half.n - 1) for q, o in ((z, half.cz), (x, half.cx)))
+            t[on[tar[r, c]]] = 0
         lip = np.minimum((top[j] * g).sum(1) - .012, w._high)  # beside a drive, where the kerb comes down, the earth does too
         high = lip + (w._high - lip) * np.clip((off - .3) / 1.2, 0, 1)
         if aprons:  # the apron climbs from the gutter to the sidewalk, and the earth stays under the lip of the kerb
@@ -609,8 +623,11 @@ def raise_(w, k: np.ndarray) -> None:
             high = up
         return now + t * (base + high + ACROSS * np.maximum(off, 0) - now)
 
-    w._high = float(np.median(k[stand, 10])) - .012
     ring = w.grids[0]
+    if tar is not None:
+        half = Grid(ring.half, 2 * ring.n, ring.cx, ring.cz)
+        tar = ndimage.binary_erosion(surface.rasterize([(tar, 1)], half) > 0)
+    w._high = float(np.median(k[stand, 10])) - .012
     x, z = ring.centres()
     near = tree.query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=16, workers=-1)[0].reshape(x.shape) < 15
     full = w.height(x[near], z[near])

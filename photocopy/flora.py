@@ -30,7 +30,7 @@ GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, 
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
             rosette=.8, swords=.8, flax=.7, treefern=.9, rush=.4, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, hedgehog=.6, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
-FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
+FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy scabious".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 
 
@@ -269,6 +269,8 @@ def at(lat: float, lon: float) -> Place:
         if below and far < 80:
             line = floras()[below[0][0]].treeline(lat)
             homes = below + [(n, (0.0, 1.0, line - 700, line - 300)) for n, _ in homes]
+    if home.name == "Scandinavian coastal conifer forests" and lat > 65:  # (Lofoten: the spruce stays behind south of it, and birch scrub and willow of the fells come down to the sea)
+        homes = [(n, (.45, .45, 0, 1)) for n, _ in homes] + [("fell", (.75, .75, 0, 1))]
     return Place(region, km, tuple(homes), lat, lon, natives.lands(round(lat, 2), round(lon, 2)))
 
 

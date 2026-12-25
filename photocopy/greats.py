@@ -2295,16 +2295,16 @@ def _city_arms():
 def tower_bridge(M, b, where, rng):
     from . import spans as S
     L = b.length
-    a, z = .385 * L, .655 * L
-    if len(at := sorted(b.more.get("piers") or [])) == 2 and at[1] - at[0] > .15 * L:
-        a, z = at
+    from .bridges import pier_tops
+    tops = pier_tops(b)
+    a, z = (q for q, _ in tops)
     W = float(np.median(b.half))
     water = b.more.get("water", -1e4)
     stone, pale = (K.STONE, "#8b8377", .55), (K.STONE, "#938b7e", .55)  # nineteen courses from the weed to the top, on photographs
-    for q in (a, z):
+    for q, lid in tops:
         at = Place(b, q)
         low = S._bed(b, q) - at.y
-        lid = min(-.35, float(min(b.deck(q - 10.65), b.deck(q + 10.65))) - at.y - .3)  # the road runs downhill from the tower: the pier's top keeps under it
+        lid -= at.y
         # the pier: long and straight-sided with round ends up and down the river, bigger below
         turn = np.linspace(0, math.pi, 25)
         nose = lambda p, v: [(p * math.cos(t), e * (v + 7.6 * math.sin(t))) for e, way in ((1, turn), (-1, turn[::-1])) for t in way]
@@ -2656,4 +2656,4 @@ def _hungerford(M, b, where, rng):
     (hungerford.railway if b.more["build"] == "hungerford" else hungerford.footbridge)(M, b, where, rng)
 
 
-MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda, "ironarch": _ironarch, "hungerford": _hungerford, "jubilee": _hungerford, "ironlower": lambda M, b, where, rng: None}  # (the lower deck of Luís I hangs from what the upper one stands on)
+MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda, "ironarch": _ironarch, "hungerford": _hungerford, "jubilee": _hungerford, "ironlower": lambda M, b, where, rng: None, "flagstones": lambda M, b, where, rng: None}  # (the lower deck of Luís I hangs from what the upper one stands on, and the ways round Tower Bridge's towers lie on their piers)

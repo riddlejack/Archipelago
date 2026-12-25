@@ -3,11 +3,12 @@
 // Everything happens in the visitor's browser; the photo goes nowhere.
 import './reveal.css';
 import type { App } from '../../../viewer/src/app';
-import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
+import type { Blocks, Marks, Paper } from '../../../viewer/src/draft/paper';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
 import { Known, camera, cool, look } from './auto';
+import { deckAt, spans } from './bridges';
 import { Cone } from './cone';
 import { hills, street, type Hint } from './hills';
 import { Plan } from './plan';
@@ -215,6 +216,13 @@ export class Reveal {
     if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.parts.floor(60, 3, (x, z) => { const g = this.ground(x, z); return this.deck(x, z, g) ? this.ground(0, 0) : NaN; }); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.parts.add(p);
+    this.streets ??= p.marks?.find((m) => m.half < 600) ?? null;
+    if (this.streets && this.lands.length && !this.bridged) { // (either may come first)
+      this.bridged = true;
+      this.span = spans(this.streets, (x, z) => this.land(x, z));
+      this.parts.marked(this.span);
+      if (!this.touched && !this.pins.length && this.seeking === 'soon') { this.camera = { ...this.camera, y: this.ground(this.camera.x, this.camera.z) + this.eye }; this.first = { ...this.camera }; if (this.start) this.start = { ...this.camera }; }
+    }
     if (p.houses || p.far) this.fade();
     void this.search();
     this.plan.add(p);
@@ -287,7 +295,10 @@ export class Reveal {
       // in 18 of 19 photos of Chicago)
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
+      this.loose = r.sure === 'yes' && r.loose > 25 ? Math.round(r.loose / 10) * 10 : 0;
       await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
+      // (the network and its place on the graphics card are given back while the copy is made; whoever wants to look once more waits a second longer)
+      if (r.sure === 'yes') cool();
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
       this.missed = !best && !this.touched;
@@ -391,7 +402,7 @@ export class Reveal {
     if (this.doing !== 'slide') return;
     this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. Step in and walk around.`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. ${this.loose && !this.touched ? `You may have stood about ${this.loose} m from here.` : 'Step in and walk around.'}`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -405,7 +416,12 @@ export class Reveal {
 
   // -------------------------------------------------------------- lining it up
 
-  private ground(x: number, z: number): number {
+  /** What one stands on there: the land, or the bridge over the water. */
+  private ground(x: number, z: number): number { const y = this.span(x, z); return y === y ? y : this.land(x, z); }
+  private streets: Marks | null = null;
+  private bridged = false;
+  private span: (x: number, z: number) => number = () => NaN;
+  private land(x: number, z: number): number {
     for (const l of this.lands) {
       if (Math.max(Math.abs(x), Math.abs(z)) > l.half - 2 * l.cell) continue;
       const u = (x + l.half) / l.cell - 0.5, v = (z + l.half) / l.cell - 0.5, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * l.n + i;
@@ -585,6 +601,9 @@ export class Reveal {
     this.draw();
   }
 
+  /** So many meters one may have stood from the camera that was found, though the view fits: where everything in a photo is far away, a few steps hardly show.
+   *  0 where the spot is told well enough. */
+  private loose = 0;
   /** How many cameras are left to be shown where it isn't sure of one; 0 once somebody has taken over. */
   private maybe = 0;
   /** A camera was found: the view goes there, unless a hand has been at it since. */
@@ -595,7 +614,7 @@ export class Reveal {
     await this.glide(c);
     if (this.touched || this.stop.signal.aborted) return;
     if (sure !== 'no') this.settle();
-    if (sure === 'yes') { this.does('line'); this.head.textContent = 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+    if (sure === 'yes') { this.does('line'); this.head.textContent = this.loose ? 'The view fits' : 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   /** What was found counts as known, and corners pulled from now on change it only a little. */
   private settle(): void {
@@ -655,9 +674,8 @@ export class Reveal {
 
   /** The copy stands behind the glass, hidden still: it takes the paper's place in the very same view. Done when the visitor has stepped in. */
   async meet({ app, uncover }: Meeting): Promise<void> {
-    const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon);
     this.app = app;
-    this.off = [x, app.terrain.height(x, z) - this.ground(0, 0), z];
+    this.place(app);
     this.exactly();
     if (this.lined) this.prune();
     this.follow();
@@ -666,6 +684,7 @@ export class Reveal {
     await new Promise(requestAnimationFrame);
     uncover();
     document.body.dataset.reveal = 'copy';
+    if (this.seeking === 'done') cool();
     if (this.doing === 'wait') this.begin();
     this.along(1);
     this.sweep({ paper: 0 }, 900);
@@ -686,8 +705,30 @@ export class Reveal {
     this.camera = { x: x - off[0], y: y - off[1], z: z - off[2], yaw: p.yaw, pitch: p.pitch, roll: p.roll ?? 0, vfov: p.vfov };
     this.first = { ...this.camera };
   }
+  private place(app: App): void { const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon); this.off = [x, this.level(app, x, z), z]; }
+  /** The copy is there, but not all that is seen of it: it is turned to the photo's view, as far as that is known, so that this is what comes first. */
+  face(app: App): void {
+    if (!this.sheet || !app.show) return;
+    this.place(app);
+    this.exactly();
+    app.show.rig.set(posed(this.there(this.camera, app), this.rect, innerWidth, innerHeight), 'stand');
+  }
+  /** How much higher the copy's ground lies than the paper's. At the spot itself, unless the two disagree there: a copy digs its rivers out, and a photo from a
+   *  bridge would open from the river's bed. Land lies the same in both, so most of what is round about tells it, also at a shore. */
+  private level(app: App, x: number, z: number): number {
+    const here = app.terrain.height(x, z) - this.land(0, 0), all: number[] = [];
+    for (let i = -200; i <= 200; i += 25) for (let j = -200; j <= 200; j += 25) all.push(app.terrain.height(x + i, z + j) - this.land(i, j));
+    all.sort((a, b) => a - b);
+    const at = (k: number): number => all[Math.floor(all.length * k)];
+    return here < at(0.7) - 1.5 && at(0.85) - at(0.6) < 1 ? at(0.7) : here;
+  }
   /** What the copy calls the spot of a camera on the paper. */
-  private there(c: Camera): Camera { return { ...c, x: c.x + this.off[0], y: c.y + this.off[1], z: c.z + this.off[2] }; }
+  private there(c: Camera, app = this.app): Camera {
+    const x = c.x + this.off[0], z = c.z + this.off[2], span = this.span(c.x, c.z), up = c.y - span;
+    // (a bridge lies a little higher or lower in the copy, and one stands on it, not in it)
+    const y = c.y + this.off[1], deck = up > 0 && up < 4 ? deckAt(app?.doc.decks, x, z, y - up) : NaN;
+    return { ...c, x, y: Math.abs(deck - (y - up)) < 5 ? deck + up : y, z };
+  }
   /** The copy is seen from where the photo is. */
   private follow(): void { this.app?.show?.rig.set(posed(this.there(this.camera), this.rect, innerWidth, innerHeight), 'stand'); }
   private async enter(): Promise<void> {

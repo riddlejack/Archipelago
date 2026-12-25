@@ -9,28 +9,34 @@ export interface Prop { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /
 
 export type V3 = [number, number, number];
 const lin = new THREE.Color();
+/** What is thicker than this, metres from its middle, is seen from as far as it is drawn. */
+const THIN = 0.2;
 
 /** Collects painted pieces into one geometry. */
 export class Kit {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
-  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0; private of = 0;
-  constructor(readonly seg = 10) {}
+  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0; private of = 0; private all = 0;
+  /** `slim`: posts and bars say how thin they are, in the fraction of their glow, for whoever draws them to keep them whole from afar (instances.ts). */
+  constructor(readonly seg = 10, private readonly slim = false) {}
 
   paint(hex: number, rough = 0.6, metal = 0, glow = 0): this {
     lin.set(hex);
-    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = Math.min(metal, 0.95); this.glow = glow; this.of = 0;
+    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = Math.min(metal, 0.95); this.glow = glow; this.of = this.all;
     return this;
   }
   /** What the pieces after it are made of, until the next paint: it says how they wear (worn.ts). */
   made(of: keyof typeof SKIN): this { this.of = SKIN[of]; return this; }
+  /** What everything after it is made of, whatever it is painted. */
+  wears(of: keyof typeof SKIN): this { this.all = this.of = SKIN[of]; return this; }
   /** What follows turns round this axle as the thing rolls along, where whoever draws it can have it so (doings-props.ts). */
   turns(_y = 0, _z = 0, _rate = 0): this { return this; }
-  protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
+  /** `thin`: the radius at each corner of a round thing, metres. */
+  protected put(g: THREE.BufferGeometry, m: THREE.Matrix4, thin?: (i: number) => number): this {
     const P = g.attributes.position, N = g.attributes.normal, b = this.p.length / 3, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z);
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
-      this.c.push(...this.col); this.m.push(this.rough, this.metal + this.of, this.glow);
+      this.c.push(...this.col); const r = this.slim && thin ? thin(i) : 0; this.m.push(this.rough, this.metal + this.of, this.glow + (r > 0.004 && r < THIN ? r : 0));
     }
     const flip = m.determinant() < 0;
     const ix = g.index;
@@ -38,12 +44,21 @@ export class Kit {
     else for (let i = 0; i < P.count; i++) this.i.push(b + i);
     return this;
   }
+  /** A shape made elsewhere, as it lies. */
+  shape(g: THREE.BufferGeometry): this { return this.put(g, new THREE.Matrix4()); }
   box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
     return this.put(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
   }
+  /** A flat sheet that says at each of its corners, in place of a colour, where on it that corner lies: from the left, from the top. */
+  pane(w: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0): this {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, from = this.c.length;
+    this.put(g, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0)).setPosition(x, y, z));
+    for (let i = 0; i < 4; i++) { this.c[from + i * 3] = uv.getX(i); this.c[from + i * 3 + 1] = 1 - uv.getY(i); this.c[from + i * 3 + 2] = 0; }
+    return this;
+  }
   /** A turned shape: pairs of radius and height, bottom to top. */
   turned(profile: [number, number][], x = 0, z = 0, seg = this.seg, twist = 0): this {
-    return this.put(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg), new THREE.Matrix4().makeRotationY(twist).setPosition(x, 0, z));
+    return this.put(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), seg), new THREE.Matrix4().makeRotationY(twist).setPosition(x, 0, z), (i) => profile[i % profile.length][0]);
   }
   /** A round bar through points, thick to thin. */
   bar(pts: V3[], r0: number, r1 = r0, seg = this.seg): this {
@@ -63,7 +78,7 @@ export class Kit {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
-    return this.put(g, new THREE.Matrix4());
+    return this.put(g, new THREE.Matrix4(), (i) => r0 + ((r1 - r0) * Math.floor(i / (seg + 1))) / (n - 1));
   }
   ball(rx: number, ry: number, rz: number, x: number, y: number, z: number, seg = this.seg, from = 0, to = Math.PI): this {
     return this.put(new THREE.SphereGeometry(1, seg, Math.max(3, seg >> 1), 0, Math.PI * 2, from, to), new THREE.Matrix4().makeScale(rx, ry, rz).setPosition(x, y, z));
@@ -225,7 +240,7 @@ export class Kit {
 }
 
 export const both = (make: (k: Kit, near: boolean) => void, near: number, far: number, mid: number, r: number): Prop => {
-  const a = new Kit(10), b = new Kit(5);
+  const a = new Kit(10, true), b = new Kit(5, true);
   make(a, true); make(b, false);
   return { near: a.done(), far: b.done(), reach: [near, far], mid, r };
 };
@@ -479,12 +494,31 @@ export const bin = (cc: string): Prop => {
   if (cc === 'US' || cc === 'CA') return both((k, near) => { // a wire basket
     k.paint(GREEN, 0.5, 0.3);
     if (near) for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); k.box(0.022, 0.86, 0.006, s * 0.27, 0.45, c * 0.27, 0, a, 0); }
-    k.turned([[0.23, 0.02], [0.24, 0.06], [0.24, 0.1]], 0, 0, 14).turned([[0.285, 0.8], [0.305, 0.84], [0.3, 0.9], [0.27, 0.9]], 0, 0, 14);
+    k.turned([[0.23, 0], [0.24, 0.04], [0.24, 0.1]], 0, 0, 14).turned([[0.285, 0.8], [0.305, 0.84], [0.3, 0.9], [0.27, 0.9]], 0, 0, 14);
     k.paint(0x24292a, 0.9).turned([[0, 0.12], [0.225, 0.12], [0.245, 0.84], [0.2, 0.8], [0, 0.72]], 0, 0, near ? 12 : 6);
   }, 35, 130, 0.45, 0.6);
+  if (/^(FR|MA|TN|DZ|SN)$/.test(cc)) return both((k, near) => { // a clear bag hung in a ring, so that one sees what is in it
+    k.paint(0x5d6a60, 0.45, 0.4).bar([[0, 0, -0.2], [0, 1.02, -0.2]], 0.03, 0.03, near ? 8 : 4).turned([[0.2, 0.86], [0.225, 0.87], [0.225, 0.92], [0.2, 0.93]], 0, 0, near ? 16 : 7);
+    k.paint(0x8fae97, 0.3).turned([[0, 0.17], [0.13, 0.18], [0.19, 0.32], [0.2, 0.6], [0.205, 0.9]], 0, 0, near ? 13 : 6).paint(0x5f6358, 0.9).turned([[0.196, 0.34], [0.2, 0.5], [0, 0.55]], 0, 0, near ? 9 : 5);
+  }, 35, 130, 0.45, 0.6);
+  if (/^(DE|AT|CH|IT|PT|HR|SI|AR|UY|BR|CL|CO|PE|EC|BO|MX|PL|CZ|SK|HU|RO|BG|RS|TR|GR|IL)$/.test(cc)) return both((k, near) => { // a bucket on a post, in the town's color
+    const hue = cc === 'DE' ? 0xc9641a : /^(BR|CO|MX|PE|EC|BO)$/.test(cc) ? 0x55606a : /^(IT|PT|HR|SI|GR)$/.test(cc) ? 0x2e4a3a : /^(PL|CZ|SK|HU|RO|BG|RS)$/.test(cc) ? 0x4a4d50 : /^(AR|UY|CL)$/.test(cc) ? 0x3b3f43 : 0x7a8184;
+    k.paint(0x54595c, 0.45, 0.5).bar([[0, 0, -0.17], [0, 1.15, -0.17]], 0.028, 0.028, near ? 8 : 4);
+    k.paint(hue, 0.55).turned([[0, 0.42], [0.14, 0.42], [0.185, 0.92], [0.195, 0.93], [0.17, 0.94], [0.16, 0.8], [0, 0.78]], 0, 0, near ? 14 : 6);
+    if (near) k.box(0.05, 0.16, 0.05, 0, 0.62, -0.165).box(0.05, 0.05, 0.05, 0, 0.86, -0.165);
+  }, 35, 130, 0.45, 0.6);
+  if (/^(ES|NL|BE|DK|SE|NO|FI|LU|SG|HK|MO|CN|KR|TW|AU|NZ)$/.test(cc)) return both((k, near) => { // a box with a slot under its roof
+    const hue = /^(AU|NZ)$/.test(cc) ? 0x2f4a3c : /^(CN|SG|HK|MO|TW)$/.test(cc) ? 0x8b9093 : cc === 'ES' ? 0x6f7577 : 0x3b4043;
+    k.paint(hue, 0.42, 0.35).box(0.44, 0.8, 0.4, 0, 0.41, 0).box(0.44, 0.17, 0.05, 0, 0.9, -0.17).box(0.47, 0.05, 0.43, 0, 1.0, 0, 0.05).paint(0x101212, 0.9).box(0.36, 0.02, 0.32, 0, 0.822, 0);
+    if (near) k.paint(hue, 0.42, 0.35).box(0.03, 0.17, 0.35, -0.2, 0.9, 0).box(0.03, 0.17, 0.35, 0.2, 0.9, 0).paint(0xc9cdc8, 0.5).box(0.16, 0.16, 0.004, 0, 0.55, 0.202);
+  }, 35, 130, 0.5, 0.6);
+  if (/^(EG|JO|LB|KE|UG|TZ|RW|GH|NG|IN|LK|ID|TH|MY|PH|VN|LA|KH|ZA)$/.test(cc)) return both((k, near) => { // an oil drum, painted once
+    const hue = /^(IN|LK)$/.test(cc) ? 0x2f5f8a : /^(KE|UG|TZ|RW)$/.test(cc) ? 0x35613f : /^(ID|TH|MY|PH|VN|LA|KH)$/.test(cc) ? 0x2f6b56 : 0x5c6268;
+    k.paint(hue, 0.7, 0.1).turned([[0.27, 0], [0.275, 0.02], [0.27, 0.05], [0.27, 0.27], [0.28, 0.285], [0.27, 0.3], [0.27, 0.55], [0.28, 0.565], [0.27, 0.58], [0.27, 0.83], [0.28, 0.85], [0.262, 0.85], [0.26, 0.6]], 0, 0, near ? 18 : 7).paint(0x2b2a27, 0.95).turned([[0.262, 0.62], [0, 0.66]], 0, 0, near ? 12 : 6);
+  }, 35, 130, 0.5, 0.6);
   const hex = cc === 'GB' || cc === 'IE' ? 0x15181a : cc === 'FR' ? 0x4a6b52 : cc === 'DE' ? 0xc9641a : 0x3f4a47;
   return both((k, near) => {
-    k.paint(hex, 0.5, 0.2).turned([[0.2, 0.06], [0.235, 0.1], [0.24, 0.74], [0.2, 0.78]], 0, 0, near ? 14 : 6).paint(0x0b0c0c, 0.9).box(0.3, 0.11, 0.38, 0, 0.84, 0);
+    k.paint(hex, 0.5, 0.2).turned([[0.215, 0], [0.235, 0.05], [0.24, 0.74], [0.2, 0.78]], 0, 0, near ? 14 : 6).paint(0x0b0c0c, 0.9).box(0.3, 0.11, 0.38, 0, 0.84, 0);
     k.paint(hex, 0.5, 0.2).turned([[0.245, 0.9], [0.24, 0.96], [0.12, 1.04], [0, 1.06]], 0, 0, near ? 14 : 6);
     for (const x of [-0.2, 0.2]) k.box(0.05, 0.16, 0.08, x, 0.83, 0);
   }, 35, 130, 0.5, 0.6);

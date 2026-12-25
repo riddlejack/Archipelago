@@ -19,6 +19,8 @@ export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
 /** Where a lawn is walked on: from the noise `n1` over 7.3 m and `n2` over 1.1 m (WALKED says where they are read). The turf thins there and the earth shows. */
 export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
+/** `?turf=off`: a lawn seen from above as it was before, to see what the change does or costs */
+export const ABOVE = typeof location === 'undefined' || new URLSearchParams(location.search).get('turf') !== 'off' ? 1 : 0;
 export const WALKED = { wide: 7.3, on: 0.4, fine: 1.1 };
 
 /** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
@@ -49,7 +51,9 @@ export class Floor {
     this.grass = rows.map(() => new THREE.Vector4());
     this.under = rows.map(() => new THREE.Vector4());
     this.grown(sward);
-    this.known = uniformArray([...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
+    const all = [...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])];
+    while (all.length % 32) all.push(new THREE.Vector4()); // (so that a town with one kind of ground more has the same shader, made ahead: lets.ts `counted`)
+    this.known = uniformArray(all, 'vec4');
   }
 
   /** Which grass stands on each kind of ground (plants.py's swards), now or in another month. */
@@ -63,6 +67,9 @@ export class Floor {
 
   /** 1 where the grass on it closes: whoever looks down on that sees grass and nothing else. */
   closes(cls: N): N { return smoothstep(0.75, 0.95, this.known.element(int(cls).add(KINDS * 2)).y); }
+
+  /** 1 where the tufts of a closed sward are too low to be made out any more and stand no longer (plant-tuft.ts): a pixel covers `size` metres there. */
+  gone(cls: N, size: N): N { return smoothstep(4, 1.4, this.known.element(int(cls).add(KINDS * 2)).x.mul(1.2).div(max(size, 1e-4))).mul(this.closes(cls)); }
 
   /** 1 where this kind of ground is laid with these squares. */
   lies(cls: N): N { return step(0, this.known.element(int(cls)).x); }

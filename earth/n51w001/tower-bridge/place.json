@@ -5,7 +5,7 @@
   "within": 600,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [51.50591, -0.07313], "bearing": 253.6, "tilt": 13, "when": "2025-06-08T07:30"},
+  "view": {"at": [51.506092, -0.072707], "bearing": 250.4, "tilt": 10.5, "when": "2025-06-08T07:30"},
   "touches": [
     {"house": "51.50365,-0.07371", "family": "london stock", "wall": "#a88f64", "trim": "#b7a27a", "sash": "#2f3a40", "heads": "curved", "hoods": "plain", "bay": 3.0, "floor": 3.3, "window": [1.35, 1.9, 0.7], "band": 0, "belts": false, "cornice": [0.25, 0.6], "shop": false, "why": "Butlers Wharf: a long Victorian warehouse of yellow stock brick, seven floors of low arched windows"},
     {"house": "51.50396,-0.07471", "family": "london stock", "wall": "#a88f64", "trim": "#b7a27a", "sash": "#2f3a40", "heads": "curved", "hoods": "plain", "bay": 3.0, "floor": 3.3, "window": [1.35, 1.9, 0.7], "band": 0, "belts": false, "cornice": [0.25, 0.6], "shop": false, "why": "Butlers Wharf West: yellow stock brick, as its neighbour"},

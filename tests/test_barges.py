@@ -45,3 +45,24 @@ def test_a_long_narrow_building_in_the_river_is_marked():
     w = SimpleNamespace(data={r: {"building": [bar, house] if r == "near" else [], "water": [river] if r == "near" else []} for r in ("near", "mid")}, origin_elevation=0.0, height=lambda x, z: np.zeros(len(x)) + 9)
     quays.stand(w)
     assert bar.props["class"] == "houseboat" and bar.props["afloat"] and bar.props["venue"] and house.props["class"] == "house"
+
+
+def test_a_towns_river_gets_some_along_its_walls_and_none_by_its_bridge():
+    from datetime import datetime
+    from photocopy.raster import Grid
+    g = Grid(512, 512, 0, 0)
+    _, z = g.centres()
+    wet = abs(z) < 60
+    walls = [(np.array([[-250.0, s * 60.0], [250.0, s * 60.0]]), np.zeros(2) + 2, np.zeros(2) - 3, True, False) for s in (-1, 1)]
+    bridge = Feature(shapely.LineString([(0, -90), (0, 90)]), {"id": "b", "subtype": "road", "class": "primary"})
+    street = Feature(shapely.LineString([(-250, 66), (250, 66)]), {"id": "s", "subtype": "road", "class": "residential"})
+    ground = np.where(wet, -3.0, 2.0).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], when=datetime(2025, 5, 1), place={"cc": "FR"}, frame=SimpleNamespace(lat=48.8, lon=2.3), height=lambda x, z: np.where(abs(np.asarray(z)) < 60, -3.0, 2.0),
+                        data=dict(near={"segment": [bridge, street]}, embanked=walls, wet={0: wet}, water_wet=[wet, None], water_level=[np.zeros((512, 512), np.float32), None], water_sea=[None]))
+    got = barges.tied(w, [])
+    assert 4 <= len(got) <= barges.MOST
+    for b in got:
+        assert abs(b["g"].centroid.x) > 14 and 52 < abs(b["g"].centroid.y) < 58 and b["bank"] is not None and b["at"] == 0
+    assert all(p["g"].distance(q["g"]) > 2 for i, p in enumerate(got) for q in got[:i])
+    w.place["cc"] = "US"
+    assert not barges.tied(w, [])

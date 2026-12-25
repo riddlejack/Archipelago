@@ -41,6 +41,8 @@ export class FarShore {
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private readonly sun = new THREE.Vector3();
   private when = -1e9;
+  /** how high the land stands over the water, metres, by what makes the skyline that way: round the compass from the east, in 64 parts */
+  readonly tops: THREE.Vector4[] = Array.from({ length: 16 }, () => new THREE.Vector4());
 
   constructor() {
     const t = (this.texture = new THREE.DataTexture(new Uint16Array(AZ * EL * 4), AZ, EL, THREE.RGBAFormat, THREE.HalfFloatType));
@@ -91,6 +93,7 @@ export class FarShore {
   private *walk(eye: THREE.Vector3, level: number, sky: Parameters<FarShore['update']>[3]): Generator<undefined, void> {
     const d = this.next, y0 = 2 * level - eye.y, T = sky.table, one = half(1), lit = [0, 0, 0];
     d.fill(0);
+    const tops = new Float32Array(64);
     const key = [sky.key.x, sky.key.y, sky.key.z], ext = [sky.ext.x, sky.ext.y, sky.ext.z];
     // the table runs from the sun round to its far side, and up as the cube root
     const seen = (az: number, up: number, c: number) => 20 * from(T.data[(Math.min(T.h - 1, Math.floor((Math.cbrt(up) * 0.5 + 0.5) * T.h)) * T.w + Math.min(T.w - 1, Math.floor(az * T.w))) * 4 + c]);
@@ -99,6 +102,7 @@ export class FarShore {
       if (a && !(a & 7)) yield;
       const t0 = ((a + 0.5) / AZ) * Math.PI * 2, dx = Math.cos(t0), dz = Math.sin(t0), off = Math.abs(((t0 - sunAz + Math.PI * 5) % (Math.PI * 2)) - Math.PI) / Math.PI;
       const haze = [0, 1, 2].map((c) => seen(off ** (1 / 1.5), 0.012, c));
+      let steepest = 0, near = 0, crown = 0;
       let wet = false; // only what lies across the water
       for (let t = 25; t < 90000; t *= 1.045) {
         const x = eye.x + dx * t, z = eye.z + dz * t;
@@ -107,6 +111,8 @@ export class FarShore {
         if (!r) break;
         const u = (x - r.cx + r.half) / r.cell - 0.5, v = (z - r.cz + r.half) / r.cell - 0.5, i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, k = j * r.n + i, h = r.h;
         const y = (h[k] * (1 - p) + h[k + 1] * p) * (1 - q) + (h[k + r.n] * (1 - p) + h[k + r.n + 1] * p) * q;
+        // (the survey is thinned to a cell of many metres here, and a cliff in it is a slope: its height is what that slope climbs to)
+        if ((y - level) / t > steepest) { steepest = (y - level) / t; near = t; crown = y - level; } else if (t < near * 5 && (y - level) / t > steepest * 0.5) crown = Math.max(crown, y - level);
         if (y < level + 0.5) { wet ||= y < level; continue; }
         if (!wet) continue;
         // it stands from the water up: under its foot the mirror shows water again, and then whatever is farther out
@@ -128,7 +134,9 @@ export class FarShore {
           d[o + 3] = f >= 1 ? one : half(Math.max(was, f));
         }
       }
+      tops[a >> 2] += crown / 4;
     }
+    this.tops.forEach((v, i) => v.fromArray(tops, i * 4));
     (this.texture.image.data as unknown as Uint16Array).set(d);
     this.texture.needsUpdate = true;
   }

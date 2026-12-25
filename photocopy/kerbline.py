@@ -16,7 +16,8 @@ MOST = .7  # metres: a greater step is a wall that the street runs into, or a st
 LEAST = .015  # metres that nobody sees
 FULL, GONE = 1.2, 3.4  # metres beside it that go with it wholly, and from where on not at all
 DECK = 7.0  # metres from the end of a deck, which has been met already (joins.py)
-WALL = .6  # metres from one point to the next that no street climbs
+WALL = .3  # metres from one point to the next that no street climbs
+BRINK = .9  # metres that a street may lie over or under its own kerb, across its gutter
 STEP = .7  # metres between two points
 TURNS = 4  # the first point of a cell has a say in the next, so it takes a few
 
@@ -92,12 +93,22 @@ def parted(w) -> None:
     k, out, runs, n = w.data.get("kerbs"), [], [], 0
     if k is None or not len(k):
         return
-    y = w.height(*(k[:, :2] - k[:, 2:4] * .1).astype(float).T)
+    at_ = lambda by: w.height(*(k[:, :2] - k[:, 2:4] * by).astype(float).T)
+    y = at_(.1)
+    # nor does one lie on a wall's own face or at its foot while its street runs along the top, two paces away: there the wall is the street's edge
+    lost = (np.abs(at_(1.6) - y) > .6) & (np.abs(at_(2.5) - y) > BRINK)
     for first, count, *rest in w.data["kerb_runs"]:
         p, h = k[first:first + count], y[first:first + count]
-        over = np.abs(np.diff(h)) > np.maximum(WALL, np.hypot(*np.diff(p[:, :2], axis=0).T) * .7)
+        fall, far = np.diff(h), np.hypot(*np.diff(p[:, :2], axis=0).T)
+        over = np.abs(fall) > np.maximum(WALL, far * .7)
+        for way in (1, -1):  # (or over three points close together, each on the wall's own face)
+            steep = fall * way > np.maximum(.9 * far, .08)
+            at = np.cumsum(np.r_[True, steep[1:] != steep[:-1]]) if len(steep) else steep.astype(int)
+            over |= steep & (np.bincount(at, np.abs(fall) * steep)[at] > WALL) if len(steep) else over
+        gone = lost[first:first + count]
+        over |= gone[1:] != gone[:-1]
         for q in np.split(np.arange(count), np.flatnonzero(over) + 1):
-            if len(q) > 3 or not over.any():
+            if not gone[q[0]] and (len(q) > 3 or not over.any()):
                 runs.append([n, len(q), *rest])
                 out.append(p[q])
                 n += len(q)

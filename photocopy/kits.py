@@ -163,6 +163,19 @@ def _side(rows: np.ndarray, face: int) -> list | None:
     return [*(float(v) for v in r[7:11]), 1 if r[11] > 0 else 0]
 
 
+def _stood(poly, f: np.ndarray) -> np.ndarray:
+    """The row its longest wall would have, for a building that has none."""
+    q = np.asarray(poly.exterior.coords)[:, :2]
+    d = np.diff(q, axis=0)
+    long = np.hypot(*d.T)
+    i, high = int(long.argmax()), float(f[33] - f[32])
+    row = np.zeros((1, B.ROW), np.float32)
+    row[0, 1:6] = long[i], f[32], f[32], min(9.0, .6 * high), 1
+    row[0, 6:9] = max(1, round(long[i] / 5.4)), B.FRONT, -1
+    row[0, 14:16] = d[i] / long[i]
+    return row
+
+
 def _things(items: np.ndarray, front: np.ndarray, middle: np.ndarray, top: float, rng) -> list:
     """What stands on a roof, told from the roof's middle: first number what it is, then metres along the front (left to right as seen from
     the street), metres over the top of the wall, metres toward the street; its turn is counted from the front's own direction."""
@@ -209,7 +222,11 @@ def houses(w: Built, most: int = HOUSES) -> list[dict]:
         R = m["rows"][1:][r_at[i]:r_at[i + 1]]
         fronts = R[(R[:, 7].astype(int) % 4 == B.FRONT) & (R[:, 1] > 1.5)]
         if not len(fronts):
-            continue
+            # (a great building's walls are cut stone by stone and have no row in the table; without this no kit held a church, and churches took a dwelling's walls:
+            # Kraków's St. Mary's stood there as a red grid of house windows)
+            if f[15] not in (fa.CHURCH, fa.CLASSICAL) or not keys or not keys[i].startswith("kit/") or keys[i] not in feet:
+                continue
+            R = fronts = _stood(feet[keys[i]], f)
         front = fronts[fronts[:, 1].argmax()]
         V, K, T = slice(v_at[i], v_at[i + 1]), m["kind"], m["tri"][t_at[i]:t_at[i + 1]] - v_at[i]
         p, k, nor = P[V], K[V], m["N"][V]
@@ -458,7 +475,12 @@ def _drive(kit: dict) -> None:
     from dataclasses import asdict
 
     from . import traffic_tables
-    if kit.get("kind") != "city" or not kit.get("cc") or not kit["doc"].get("traffic"):
+    if not kit.get("cc") or not kit["doc"].get("traffic"):
+        return
+    here = (kit.get("place") or {}).get("locality")
+    if kit.get("kind") == "suburb" and here and (kit["cc"], traffic_tables._name(here)) not in traffic_tables._TOWNS:  # (Levittown had New York's yellow cabs and shared bicycles)
+        kit["doc"]["traffic"].update(json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"])))))
+    if kit.get("kind") != "city":
         return
     word = traffic_tables._name(kit["id"].split("-", 1)[1].replace("-", " "))
     flat = word.replace(" ", "")
@@ -975,15 +997,15 @@ PLACES = """
 is-reykjavik 64.145 -21.93 town; is-highlands 64.6 -19.0 wild; no-lofoten 68.15 13.61 country; no-oslo 59.915 10.75 city; no-sogn 61.0 6.6 country; se-stockholm 59.342 18.04 city; se-dalarna 60.75 14.9 country; fi-helsinki 60.17 24.94 city
 fi-lapland 68.42 27.4 wild; dk-copenhagen 55.68 12.57 city; gl-nuuk 64.18 -51.72 country; ee-tallinn 59.437 24.745 town; lv-riga 56.965 24.135 city; gb-london 51.545 -0.115 city; gb-cotswolds 51.93 -1.72 country; gb-manchester 53.48 -2.24 city
 gb-cornwall 50.21 -5.48 country; gb-edinburgh 55.95 -3.19 city; gb-highlands 57.27 -5.51 country; gb-norfolk 52.63 1.29 town; ie-dublin 53.345 -6.26 city; ie-galway 53.27 -9.05 country; fr-paris 48.857 2.352 city; fr-loire 47.41 0.69 town
-fr-brittany 48.10 -4.10 country; fr-alsace 48.08 7.36 town; fr-provence 43.53 5.45 town; fr-lyon 45.76 4.835 city; nl-amsterdam 52.37 4.89 city; be-ghent 51.05 3.72 town; de-berlin 52.52 13.405 city; de-frankfurt 50.11 8.68 city
-de-bavaria 48.14 11.58 city; de-odenwald 49.65 8.85 country; at-vienna 48.21 16.37 city; at-tyrol 47.33 11.19 country; ch-valais 46.09 7.78 country; ch-zurich 47.37 8.54 city; pl-warsaw 52.23 21.01 city; pl-mazury 53.8 21.57 country
+fr-brittany 48.10 -4.10 country; fr-alsace 48.08 7.36 town; fr-rouen 49.441 1.093 town; fr-provence 43.53 5.45 town; fr-lyon 45.76 4.835 city; nl-amsterdam 52.37 4.89 city; be-ghent 51.05 3.72 town; de-berlin 52.52 13.405 city; de-frankfurt 50.11 8.68 city
+de-bavaria 48.14 11.58 city; de-odenwald 49.65 8.85 country; at-vienna 48.21 16.37 city; at-tyrol 47.33 11.19 country; ch-valais 46.09 7.78 country; ch-oberland 46.605 7.921 country; gr-saronic 37.349 23.466 town; ch-zurich 47.37 8.54 city; pl-warsaw 52.23 21.01 city; pl-mazury 53.8 21.57 country
 cz-prague 50.087 14.42 city; hu-budapest 47.50 19.05 city; it-lazio 41.90 12.48 city; it-milano 45.4642 9.19 city; it-toscana 43.468 11.043 country; it-puglia 40.79 17.24 town; it-sicilia 38.12 13.36 city; it-dolomiti 46.54 11.96 country
 es-madrid 40.416 -3.703 city; es-barcelona 41.39 2.17 city; es-andalucia 36.74 -5.16 town; es-galicia 42.88 -8.54 town; es-mallorca 39.57 2.65 town; pt-lisboa 38.713 -9.14 city; pt-alentejo 38.57 -7.91 country; hr-dalmatia 43.51 16.44 town
 rs-belgrade 44.81 20.46 city; al-berat 40.70 19.95 town; bg-rhodope 41.70 24.70 country; ro-bucharest 44.43 26.10 city; ro-transylvania 46.22 24.79 country; ua-kyiv 50.45 30.52 city; ua-steppe 47.9 34.0 country; gr-athens 37.98 23.73 city
 gr-santorini 36.42 25.43 country; gr-crete 35.24 24.81 country; tr-istanbul 41.01 28.97 city; tr-anatolia 38.64 34.83 town; ge-tbilisi 41.692 44.80 city; am-yerevan 40.183 44.514 city; az-baku 40.377 49.853 city; uz-tashkent 41.311 69.28 city; ru-petersburg 59.932 30.345 city; ua-lviv 49.841 24.031 city; ru-moscow 55.755 37.617 city; ru-vologda 59.22 39.9 country; ru-novosibirsk 55.03 82.92 city
 ru-taiga 60.5 98.0 wild; ru-yakutsk 62.03 129.73 town; ru-tundra 68.9 86.0 wild; ru-vladivostok 43.115 131.89 city; kz-almaty 43.24 76.90 city; kz-steppe 50.2 68.5 wild; uz-samarkand 39.65 66.97 town; mn-steppe 47.0 104.0 wild
 mn-ulaanbaatar 47.92 106.92 city; ir-tehran 35.70 51.40 city; ir-yazd 31.90 54.37 town; iq-baghdad 33.31 44.37 city; sa-riyadh 24.69 46.70 city; sa-empty-quarter 21.0 50.0 wild; ae-dubai 25.20 55.27 city; ye-sanaa 15.355 44.21 town
-il-tel-aviv 32.07 34.78 city; jo-amman 31.95 35.92 city; eg-cairo 30.045 31.235 city; eg-luxor 25.70 32.64 country; ma-marrakesh 31.63 -7.99 town; ma-casablanca 33.59 -7.61 city; dz-sahara 23.3 5.6 wild; tn-tunis 36.80 10.18 city
+il-tel-aviv 32.07 34.78 city; jo-amman 31.95 35.92 city; eg-cairo 30.095 31.245 city; eg-luxor 25.70 32.64 country; ma-marrakesh 31.63 -7.99 town; ma-casablanca 33.59 -7.61 city; dz-sahara 23.3 5.6 wild; tn-tunis 36.80 10.18 city
 ml-djenne 13.905 -4.555 town; ng-lagos 6.52 3.38 city; ng-kano 12.0 8.52 city; sn-dakar 14.69 -17.45 city; gh-kumasi 6.69 -1.62 town; cd-kinshasa -4.32 15.31 city; cd-congo-forest 0.4 23.5 wild; cm-highlands 5.96 10.15 country
 et-addis 9.02 38.75 city; et-highlands 11.6 38.4 country; ke-nairobi -1.2921 36.8219 city; ke-mara -1.45 35.1 wild; tz-dar -6.80 39.27 city; ug-kampala 0.315 32.58 city; so-horn 5.0 46.0 wild; ao-luanda -8.84 13.23 city
 zm-miombo -13.0 28.6 country; zw-harare -17.83 31.05 town; na-namib -23.6 15.6 wild; za-johannesburg -26.20 28.04 city; za-capetown -33.93 18.42 city; za-karoo -32.25 22.6 wild; mg-antananarivo -18.91 47.53 city; mz-coast -19.83 34.84 town
@@ -1115,14 +1137,17 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
-    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old."""
+    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old. `most`: the files that at least half of the kits
+    name, which a page may fetch before anybody has chosen a place."""
     from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives, towns
-    held = []
+    held, used = [], Counter()
     for p in sorted((Path(out) / "kits").glob("*.json")):
         if p.name != "index.json":
-            k = json.loads(p.read_text())
+            text = p.read_text()
+            k = json.loads(text)
+            used.update(set(re.findall(r'"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"', text)))
             held.append({q: k.get(q) for q in ("id", "at", "cc", "rc", "eco", "biome", "kind", "month")} | dict(tz=str(zone(*k["at"]))))
     if not held:
         return {}
@@ -1163,10 +1188,15 @@ def index(out: Path) -> dict:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
+    # a suburb drawn after a place is that place's own, though the largest town in its quarter of a degree may be built otherwise: Levittown beside Hempstead
+    for i, k in sorted(enumerate(held), key=lambda q: -q[1]["at"][0]):
+        a, b = int((90 - k["at"][0]) / STEP), int((k["at"][1] + 180) / STEP)
+        if k["kind"] == "suburb" and k["id"] not in apart and habits[i][1] and (now := tables["suburb"][a][b]) >= 0 and held[now]["cc"] == k["cc"] and habits[now][1] != habits[i][1]:
+            tables["suburb"][a][b] = i
     from . import nd as ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
-    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
+    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text()), most=[n for n, k in used.most_common() if 2 * k >= len(held)]) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]

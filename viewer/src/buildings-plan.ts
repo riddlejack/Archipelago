@@ -17,7 +17,7 @@ export class Plan implements Built {
   /** of the houses with shops: x0, z0, x1, z1, where the floor over the shop is, the top */
   private readonly over: number[] = [];
 
-  constructor(private readonly ring: Ring, b: Buildings | null, decks: { p: number[] }[] = []) {
+  constructor(private readonly ring: Ring, b: Buildings | null, decks: { p: number[] }[] = [], rims: number[][] = []) {
     const n = (this.n = Math.ceil((ring.half * 2) / CELL)), m = (this.m = Math.ceil((ring.half * 2) / COARSE)), bits = (this.bits = new Uint8Array(n * n));
     this.tops = new Uint16Array(n * n);
     const count = new Float32Array(m * m), shops = new Float32Array(m * m), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
@@ -50,6 +50,13 @@ export class Plan implements Built {
       }
       const k = COARSE / CELL;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (bits[j * n + i]) count[Math.min(m - 1, Math.floor(j / k)) * m + Math.min(m - 1, Math.floor(i / k))] += 1 / (k * k);
+    }
+    // the stone round a basin: low, and for nobody to stand in
+    for (const p of rims) for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1, u = (dx / l) * 0.4, v = (dz / l) * 0.4;
+      const y = this.low, q = [p[i] - v, y, p[i + 1] + u, p[i + 2] - v, y, p[i + 3] + u, p[i + 2] + v, y, p[i + 3] - u, p[i] + v, y, p[i + 1] - u];
+      this.fill(q, 0, 3, 6, x0, z0);
+      this.fill(q, 0, 6, 9, x0, z0);
     }
     this.dense = blur(count, m, 2);
     this.shop = blur(shops, m, 1).map((v) => Math.min(1, v * 1.2));

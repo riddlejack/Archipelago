@@ -225,7 +225,56 @@ def _sources(w):
         elif f.geom.geom_type == "LineString" and f.geom.length > 3:
             extra.append((f.geom, f.name, {**t, "class": f.props.get("class")}))
     lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f) and f.props.get("id") not in own]
-    return outlines, extra, lines
+    return outlines, extra, lines + _afar(w)
+
+
+def _afar(w, least=50.0) -> list:
+    """The bridges over broad water past the streets that are built whole: from the air, and up a river, a town without its bridges is another town. The map is
+    asked for lines only out there, so a railway's bridge is the part of its line that lies over the water and is not in a tunnel."""
+    from shapely.ops import substring
+
+    from . import farspans
+    mid, reach = w.data.get("mid") or {}, w.grids[1].half - 100 if len(w.grids) > 1 else 0
+    pools = [shapely.make_valid(f.geom) for f in mid.get("water", []) if f.geom.geom_type.endswith("Polygon") and f.geom.area > least ** 2]
+    if not pools:
+        return []
+    wet = shapely.union_all(pools)
+    shapely.prepare(wet)
+    have, out, ways = {f.props.get("id") for f in w.data["near"].get("segment", [])}, [], {}
+    for f in mid.get("segment", []):
+        if f.geom.geom_type == "LineString" and f.props.get("id") not in have and (f.props.get("subtype") == "rail" or on_bridge(f)) and wet.intersects(f.geom):
+            ways.setdefault((f.name, f.props.get("class")) if f.name and f.props.get("subtype") != "rail" else id(f), []).append(f)
+    for f in mid.get("segment", []):  # under its towers the map often forgets that a street is on a bridge
+        if (k := (f.name, f.props.get("class"))) in ways and f.name and f.geom.length < 20 and not on_bridge(f):
+            ways[k].append(f)
+    whole = []
+    for l in ways.values():  # the map cuts a street wherever anything about it changes
+        joined = shapely.line_merge(shapely.union_all([f.geom for f in l], grid_size=.01)) if len(l) > 1 else l[0].geom
+        for g in getattr(joined, "geoms", [joined]):
+            whole.append(replace(max(l, key=lambda f: f.geom.intersection(g).length), geom=g))
+    known = farspans.lines(w)  # the great ones, whose towers and heights are known, stand on the horizon as they are: from the map alone Williamsburg's lay ten metres over the river
+    for f in whole:
+        g = f.geom
+        if g.length < least or any(q.buffer(60).intersection(g).length > .5 * min(g.length, q.length) for q in known):
+            continue
+        rail = f.props.get("subtype") == "rail"
+        over = [q for q in _straight(g.intersection(wet)) if q.length > .5]
+        if sum(q.length for q in over) < .6 * least:
+            continue
+        t = [g.project(shapely.Point(q.coords[e])) for q in over for e in (0, -1)]
+        a, b = max(min(t) - 8, 0), min(max(t) + 8, g.length)
+        if sum(q.length for q in over) < .5 * (b - a) or any(wet.contains(g.interpolate(q)) and wet.boundary.distance(g.interpolate(q)) > 6 for q in (a, b)):
+            continue  # two brooks far apart, or a landing stage, which has one end only
+        if rail:
+            high = [r.get("value") or 0 for r in f.props.get("level_rules") or [] if (u := r.get("between") or (0, 1)) and (u[0] or 0) * g.length <= (a + b) / 2 <= (1 if u[1] is None else u[1]) * g.length]
+            if not high or max(high) < 1:
+                continue
+            f = replace(f, geom=substring(g, a, b), props={**f.props, "level_rules": [dict(value=max(high), between=None)], "road_flags": [dict(values=["is_bridge"], between=None)]})
+        if max(abs(v) for v in f.geom.bounds) < reach:
+            out.append(f)
+    # the pavements and cycle tracks of a street that goes over are on its deck
+    streets = shapely.union_all([f.geom for f in out if f.props.get("class") in surface.CARRIAGE]).buffer(18, cap_style="flat")
+    return [f for f in out if f.props.get("class") in surface.CARRIAGE or f.props.get("subtype") == "rail" or f.geom.intersection(streets).length < .6 * f.geom.length]
 
 
 def _axis(poly, lines):
@@ -551,7 +600,7 @@ def lay(w) -> None:
         if on.any():
             b.more["on"] = on
         b.ends = ((i, 0) not in free, (i, 1) not in free)
-        if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and o.length > b.length and not o.more.get("rest") for o in B):
+        if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and (o.length > b.length or o is not b and not on.any() and _crosses(w, o)) and not o.more.get("rest") for o in B):
             b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
         refuges.tell(w, b)
         b.kind, b.more = _kind(b, where, b.more)
@@ -680,6 +729,7 @@ def lay(w) -> None:
         if b.more.get("build") == "galata":
             galata.profile(b)
         greats.layout(b)
+    _on_the_piers(B)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
     joins.decks(B)
@@ -1171,13 +1221,35 @@ def deck_height(w, x, z):
     return y
 
 
+def pier_tops(b) -> list[tuple[float, float]]:
+    """Where along Tower Bridge its two piers stand, and how high the flagstones on them lie: the road runs downhill from the towers, and a pier's top keeps under it."""
+    at = sorted(b.more.get("piers") or [])
+    return [(float(t), float(min(b.deck(t) - .35, b.deck(t - 10.65) - .3, b.deck(t + 10.65) - .3)))
+            for t in (at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length))]
+
+
+def _on_the_piers(B) -> None:
+    """Whoever crosses Tower Bridge on foot goes round its towers on the flagstones of their piers. The map has these ways as small bridges of their own, and they had a
+    beam and a railing two metres lower, inside the stone."""
+    for t in [b for b in B if b.more.get("build") == "tower bridge"]:
+        for (_, y), pier in zip(pier_tops(t), _piers(t)):
+            stone = shapely.Polygon(pier)
+            for b in B:
+                if b.road is not None or b.rail or b.length > 60 or not stone.contains(shapely.Point(b.at(b.length / 2))):
+                    continue
+                on = np.flatnonzero(shapely.contains_xy(stone.buffer(-.35), *b.c.T))
+                k = slice(on[0], on[-1] + 1)
+                b.s, b.c, b.n, b.half, b.y, b.low = b.s[k] - b.s[k][0], b.c[k], b.n[k], b.half[k], np.full(len(b.s[k]), y - .01), b.low[k]  # (a finger's breadth under the flags, which are the floor one sees)
+                b.outline = _band(b)
+                b.more["build"] = "flagstones"
+
+
 def _piers(b) -> list:
     """Outlines on the plan of the piers of Tower Bridge that stand in the river (greats.py builds them so)."""
-    at = sorted(b.more.get("piers") or [])
     if b.more.get("build") != "tower bridge" or b.more.get("water", -1e4) < -1e3:
         return []
     out, half = [], float(np.median(b.half)) + 11
-    for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+    for t, _ in pier_tops(b):
         turn = np.linspace(0, math.pi, 13)
         c, d = b.at(t, 0), (b.at(t + 1, 0) - b.at(t - 1, 0)) / 2
         n = b.at(t, 1) - c
@@ -1226,6 +1298,11 @@ def street_height(w, p):
     Y = np.array([q[0] for q in B] + [np.full(n, np.nan)])  # and last, nothing
     some = np.isfinite(Y).any(0)
     cost = np.vstack([np.where(np.isfinite(y), c, 1e9) for y, c in zip(Y, [q[1] for q in B])] + [np.where(some, 1.5, .5)])
+    if n > 1 and len(B) > 1:  # of two decks with one plan (Porto's Luís I) it lies on the one that comes out at its own ends: cars from the quay drove along the upper one, among the trams
+        for k, u in ((0, 1), (-1, -2)):
+            far = p[k] + (p[k] - p[u]) * 8 / max(np.hypot(*(p[k] - p[u])), 1e-6)
+            off = np.abs(Y[:-1, k] - float(w.height(*far)[0]))
+            cost[:-1, k] += .3 * np.clip(np.nan_to_num(off, nan=0), 0, 10) / 10
     best, back = cost[:, 0], np.zeros((n, len(Y)), int)
     for k in range(1, n):
         a, z = Y[:, k - 1][:, None], Y[:, k][None]
@@ -1317,10 +1394,8 @@ def pack(w) -> list[dict]:
                 out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
         if b.more.get("build") == "tower bridge":  # one walks round each tower on its pier
             half = float(np.median(b.half)) + 11
-            at = sorted(b.more.get("piers") or [])
-            for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+            for t, lid in pier_tops(b):
                 s = np.linspace(t - 10.6, t + 10.6, 3)
-                lid = min(float(b.deck(t)) - .35, float(np.min(b.deck(s[[0, 2]]))) - .3)
                 out.append(dict(p=np.round(np.column_stack([b.at(s, 0), np.full(3, lid), np.full(3, half)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
@@ -1351,6 +1426,15 @@ def _camber(b) -> float:
     if b.kind == "boardwalk":
         return 0.0
     return min(.008 * b.length, 1.4 if b.kind != "suspension" else 4)
+
+
+def _crosses(w, b) -> bool:
+    """Whether it goes over water. (Of Sydney's Harbour Bridge the map has 540 metres over the harbour and 570 over the streets that lead up to it, and there were two great arches.)"""
+    for r in (1, 0):
+        wet = (w.data.get("wet") or {}).get(r)
+        if wet is not None and (w.grids[r].contains(*b.c.T, w.grids[r].cell) & (w.grids[r].sample(wet.astype(np.float32), *b.c.T) > .5)).mean() > .2:
+            return True
+    return False
 
 
 def _known(name: str) -> int | None:
@@ -1399,7 +1483,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if t.get("material") in refuges.MASONRY and not b.rail and L < 400 and s.strip() in ("yes", "bridge", "yes bridge", "bridge yes", "", "arch", "yes viaduct", "viaduct"):
         return "arch", more  # what is built of stone stands on arches
     old = where in OLD
-    heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
+    if (begun := since(t)) and begun < 1780 and not wood and (not s.replace("yes", "").replace("bridge", "").replace("viaduct", "").strip() or "arch" in s):  # before the first of iron they were of stone or of wood: the Ponte Sant'Angelo had stood on ribs of steel, because feet alone cross it
+        return "arch", more | dict(span=17)
+    heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or begun and begun < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
         steel = any(q in str(t) for q in ("steel", "iron")) or t.get("surface") == "metal" or _wide_open(b) > 70  # no arch of stone from before 1900 spans as much
         began = re.match(r"\d{4}", str(t.get("start_date", "")))
@@ -1414,6 +1500,16 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if wood and b.road is None:
         return "timber", more
     return "beam", more
+
+
+def since(t: dict) -> int | None:
+    """The year it was begun, as the map writes it: 1882-05, 134, ~1450, C13."""
+    s = str(t.get("start_date") or "")
+    if m := re.match(r"\D{0,8}?(\d{3,4})(?!\d)", s):
+        return int(m[1])
+    if m := re.search(r"\bC(\d{1,2})\b", s):
+        return 100 * (int(m[1]) - 1)
+    return 100 if "roman" in str(t.get("historic:civilization") or "") else None
 
 
 def _wide_open(b) -> float:

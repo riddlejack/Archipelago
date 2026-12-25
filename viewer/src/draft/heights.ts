@@ -2,6 +2,7 @@
 // every thirty elsewhere, laid on the draft's four squares. Where they can't be had, the coarser terrain tiles on AWS.
 import { drop, merc, type Frame } from './frame';
 import { Missing, bytes } from '../ask';
+import { spiky, whole } from './raster';
 import { RINGS, pm, type Land } from './plot';
 
 const MAPTERHORN = 'https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/';
@@ -136,6 +137,7 @@ export async function heights(frame: Frame, step: (done: number, close?: Close) 
       for (let b = 0; b < fat; b++) for (let a = 0; a < fat; a++) s += all[Math.min(H - 1, Math.max(0, Math.round(y + b - (fat - 1) / 2))) * W + Math.min(W - 1, Math.max(0, Math.round(x + a - (fat - 1) / 2)))];
       h[o] = s / (fat * fat);
     }
+    if (cell < 3) whole(h, n, cell, spiky(h, n, cell));
     return { half, n, cell, h };
   }), above_ = rings[0].then(({ h: g, n }) => { const o = (n / 2) * n + n / 2; return (g[o] + g[o - 1] + g[o - n] + g[o - n - 1]) / 4; });
   // (each is laid level with the spot as soon as it is there)

@@ -6,7 +6,8 @@ import * as P from './props';
 import { Litter } from './litter';
 import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
-import { Rows, motorcycle, scooter } from './scooters';
+import { PARKED, Rows, type Put } from './scooters';
+import { platesOf } from './bike-plates';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
@@ -81,6 +82,7 @@ export class Furniture {
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
   glow!: Glow;
   private halo: THREE.Mesh | null = null;
+  private beyond: THREE.Mesh | null = null;
   private maps: Maps | null = null;
   private readonly posts: Post[] = [];
   private last = new THREE.Vector3(1e9, 0, 0);
@@ -133,7 +135,7 @@ export class Furniture {
     this.pits(trunks);
     yield;
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
-    const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
+    const mat = propMaterial(this.glow, false, this.plated), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
     this.scraps.build(mat, this.group);
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
@@ -215,13 +217,18 @@ export class Furniture {
   }
   /** only what stands low is being set down */
   private squat = false;
+  /** and stands no broader than a bin: from how many meters on it may */
+  private small = 0;
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
-      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
+      // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
+      if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > 0.8) continue;
+      // (a bicycle right beside one shows half a wheel in the corner of the picture)
+      if (d < (this.squat ? 3.2 : 1.2) || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
   }
@@ -271,7 +278,11 @@ export class Furniture {
       if (k === 'signal' || k === 'docks') return;
       if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
-      if (!this.open(at.x, at.z, b?.road ?? null)) { const q = this.aside(at.x, at.z, 3); if (!q) return; at.x = q.x; at.z = q.z; }
+      this.small = k === 'bin' ? 9 : k === 'racks' || k === 'bench' ? 7.5 : k === 'bollard' || k === 'hydrant' ? 5 : 0;
+      const free = this.open(at.x, at.z, b?.road ?? null), q = free ? at : k === 'bollard' && kerbside ? null : this.aside(at.x, at.z, 3); // (one of a row does not step out of it)
+      this.small = 0;
+      if (!q) return;
+      at.x = q.x; at.z = q.z;
       if (k === 'lamp') { this.lamp(this.style(at, kerbside ? b!.road : null), at, i); this.count.lamps++; return; }
       const y = this.ground.height(at.x, at.z);
       if (!this.clear(at.x, at.z, k === 'bollard' ? 0.1 : k === 'racks' || k === 'bench' ? 0.75 : 0.3)) return;
@@ -289,20 +300,32 @@ export class Furniture {
     for (const [i, at] of stops.entries()) this.stop(at, i, stops);
   }
 
+  private plated: THREE.DataTexture | null = null;
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint, road) => {
       // what stands on two wheels and a prop is not left on a slope
-      const y = this.ground.height(x, z);
-      if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
-      if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
+      // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
+      let y = this.ground.height(x, z);
+      const lift = this.ground.lift;
+      if (road && lift && lift(x, z) > 0.03) { // (the pavement is told in squares that reach over its kerb: what stands on the tar beside it hung at its height)
+        const by = [0, 1, 2, 3, 4, 5, 6, 7].map((k): [number, number] => [x + Math.sin((k * Math.PI) / 4) * 0.7, z + Math.cos((k * Math.PI) / 4) * 0.7]).find(([u, w]) => lift(u, w) < 0.03);
+        if (!by) return false;
+        y = this.ground.height(...by);
+      }
+      const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
+      if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
+      if (this.before(x, z)) return false;
+      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
+      return true;
     };
     this.squat = true;
+    this.plated = platesOf(this.doc);
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
+    rows.lanes(put, (x, z) => this.clear(x, z, 0.35) && this.open(x, z));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
     this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
@@ -310,6 +333,7 @@ export class Furniture {
 
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(at: Spot, y: number, i: number): void {
+    if (this.doc.views?.some((v) => Math.hypot(at.x - v.x, at.z - v.z) < 4.2)) return; // (half a wheel in the corner of the first picture)
     this.stock('racks', P.racks).add(at.x, y, at.z, at.yaw);
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw), town = Math.min(1, this.built.density(at.x, at.z) / 0.3);
     for (const u of [-0.9, 0.9]) this.take(at.x + c * u, at.z - s * u, 0.8);
@@ -413,6 +437,15 @@ export class Furniture {
     this.take(at.x, at.z, 0.35, true);
   }
   private readonly shapes: Record<string, P.LampShape> = {};
+
+  /** The lamps of the streets past these (outskirt-street.ts), as the lights they are from the air: x, y, z of each foot. In the colours of those that stand here. */
+  afar(at: Float32Array): void {
+    const own = this.glows.filter((h) => h.glow === P.GLOW.lamp), n = at.length / 3;
+    if (!own.length || !n) return;
+    this.beyond = halos(Array.from({ length: n }, (_, i) => { const like = own[Math.floor(hash(i, 71) * own.length)]; return { ...like, x: at[i * 3], y: at[i * 3 + 1] + 8.2, z: at[i * 3 + 2] }; }), this.glow, 70);
+    this.beyond.visible = this.sky.darkness.value > 0.01;
+    this.group.add(this.beyond);
+  }
 
   private lampNear(x: number, z: number, r: number): boolean {
     let near = false;
@@ -963,6 +996,7 @@ export class Furniture {
     g.pixel.value = (2 * tan) / height;
     lampPower(this.sky);
     this.scraps.update(camera.position);
+    if (this.beyond) this.beyond.visible = this.sky.darkness.value > 0.01;
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
     const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;

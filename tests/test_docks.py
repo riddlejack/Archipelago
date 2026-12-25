@@ -33,9 +33,10 @@ def test_stations_with_docks_and_nothing_else():
 
 RUN = """
 import { createRequire } from 'node:module';
-const [,, viewer, dir] = process.argv, { buildSync } = createRequire(viewer + '/x.js')('esbuild');
+const [,, viewer, dir] = process.argv, { build } = createRequire(viewer + '/x.js')('esbuild');
 globalThis.self = globalThis; globalThis.location = new URL('http://x/');
-buildSync({ stdin: { contents: "export { stations, paintOf } from './docks';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/d.mjs' });
+await build({ stdin: { contents: "export { stations, paintOf } from './docks';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/d.mjs',
+  plugins: [{ name: 'no workers', setup(b) { b.onResolve({ filter: /[?]worker/ }, (a) => ({ path: a.path, namespace: 'worker' })); b.onLoad({ filter: /./, namespace: 'worker' }, () => ({ contents: 'export default class {}' })); } }] });
 const { stations, paintOf } = await import(dir + '/d.mjs');
 // a street of 100 m to the east with a parking lane on its right, and cars in it but for a hydrant's gap at 40 to 52 m
 const line = { n: 101, step: 1, len: 100, x: Array.from({ length: 101 }, (_, i) => i), z: new Array(101).fill(0) }, road = { line, w: 10, walls: 12 };

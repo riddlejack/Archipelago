@@ -72,6 +72,8 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
     mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
+    lean    makes no stone but leans every part told before it `by` so many degrees over the foot of the thing, to the front, or with `way` so many degrees clockwise from there: Pisa's
+            and Bologna's towers
     stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
             [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
 
@@ -120,7 +122,7 @@ import shapely
 from . import nd as ndimage
 
 from . import arena
-from . import fountains
+from . import floodlight, fountains
 from . import hellas
 from . import standing
 from . import ironwork
@@ -148,7 +150,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs", "people", "stones")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "people", "stones", "lean")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -313,6 +315,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "car": ({"at": at3}, {"turn": number(-360, 360), "times": times}),
         "bulbs": ({"line": path, "apart": number(.04, 20), "wide": number(.01, 1)}, {"colour": colour}),
         "people": ({"line": path}, {"apart": number(1.4, 30)}),
+        "lean": ({"by": number(-20, 20)}, {"way": number(-360, 360)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
@@ -800,7 +803,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
     """Where in a bed each plant stands, how high and how broad it is, and which of its `n` colours it has: set out a little closer than they grow wide, as gardeners do it, the colours mixed."""
     bed, rng = shapely.Polygon(line), np.random.default_rng(int(abs(line[0][0] * 131 + line[1][1] * 977) * 100) % 2**31)
     x0, z0, x1, z1 = bed.bounds
-    step = wide * .94
+    step = wide * .82  # (by October no soil is left to be seen between them)
     P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .32, z1, step * .87)) for x in np.arange(x0 + step * .32, x1, step)]).reshape(-1, 2)
     P = P + rng.normal(0, .06 * wide, P.shape)
     inner = bed.buffer(-.3 * wide)
@@ -814,7 +817,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
         free = [c for c in range(n) if near.count(c) < 2] or list(range(n))  # hardly ever three of one colour side by side
         c = int(rng.choice(free))
         last.append((x, z, c))
-        out.append((float(x), float(z), tall * float(rng.uniform(.84, 1.12)), wide * float(rng.uniform(.88, 1.12)), c))
+        out.append((float(x), float(z), tall * float(rng.uniform(.76, 1.16)), wide * float(rng.uniform(.80, 1.26)), c))  # (some grow into their neighbours)
     return out
 
 
@@ -1062,9 +1065,25 @@ def _large(M: K.Kit, least: float) -> K.Kit:
     return M
 
 
+def _leaned(M: K.Kit, by: float, way: float) -> K.Kit:
+    """All of a thing turned about the ground at its foot, so that its top moves towards `way`."""
+    a, d = math.radians(way), math.radians(by)
+    to = np.array([-math.sin(a), 0, math.cos(a)])  # (clockwise from the front, seen from above)
+    side = np.cross([0, 1, 0], to)
+    R = np.column_stack([np.cross(to, side), to, side])  # its own axes: up, the way it leans, across
+    R = R @ np.array([[math.cos(d), -math.sin(d), 0], [math.sin(d), math.cos(d), 0], [0, 0, 1]]) @ R.T
+    if M.P:
+        M.P = [tuple(q) for q in np.asarray(M.P, float) @ R.T]
+        M.N = [tuple(q) for q in np.asarray(M.N, float) @ R.T]
+    M.members = [(*(R @ m[:3]), m[3], *(R @ m[4:7]), *m[7:]) for m in M.members]
+    return M
+
+
 def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
+        if p["is"] == "lean":
+            out = _leaned(out, float(p["by"]), float(p.get("way", 0)))
         if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`, `people`)
             continue
         one, t = _part(p, plain), p.get("times")
@@ -1157,6 +1176,9 @@ def drowned(w) -> list:
 LAID = .10  # metres: how far the ground stays under a floor it is raised to. The map's own path along it is laid up to 8 cm thick on that ground, and showed through as gray stains
 
 
+STOREY = 3.5  # metres: a floor lies farther below than this at the foot of a wall that holds the ground up. The top of that wall was taken for a stair of the floor, and the street's sidewalk behind it fell into the river's walk (Wacker Drive)
+
+
 def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
@@ -1200,16 +1222,22 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
+            crown = np.full((g.n, g.n), -1e4, np.float32)  # the highest top it has in each cell
             for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
             for y, at in _heights(under(cut(flat & ~slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 slabs[at] = np.maximum(slabs[at], y)
-            for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
+            crown = ndimage.maximum_filter(crown, 3)
+            for y, at, narrow, back in [(*q, k, b) for k in (False, True) for b in (True, False) for q in _heights(under(cut(flat & (slim == k) & ((n[:, 1] < 0) == b))), g, fine=2)]:
+                if back:  # nor is the underside of a block that is let into a slope: the ground went down to it before the wall, and that was a trench (Old Jaffa)
+                    at &= crown < y + .02
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
-                    over = at[here] & (walk < y - 1.4)
+                    over = at[here] & (walk < y - 1.4) & (walk > w.ground[0][here] - STOREY)
                     low[here] = np.where(over, walk, low[here])
                     at[here] &= ~over
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
@@ -1231,7 +1259,7 @@ def floors(w) -> None:
     if low is not None:
         # A cell is as broad as three steps: laid under the highest of them, or level with its neighbour, the ground came through those below
         foot = ndimage.minimum_filter(treads, 3)
-        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1)
+        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1) & (foot > w.ground[0] - STOREY)
         low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
         if up is not None:
             up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
@@ -1259,12 +1287,13 @@ def floors(w) -> None:
         low[at] = y
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
-        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
-        _unpaved(w)
+        was = w.ground[0]
+        w.ground[0] = np.where(low > -1e3, np.minimum(was, low), was).astype(was.dtype)
+        _unpaved(w, was - w.ground[0])
 
 
-def _unpaved(w) -> None:
-    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+def _unpaved(w, sunk: np.ndarray | None = None) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains. `sunk`: how much lower the ground is laid there."""
     if not w.data.get("squares"):
         return
     P, tri = w.data["squares"]
@@ -1274,7 +1303,8 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], 0)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it
+        rise = g.sample(sunk, P[under, 0], P[under, 1]).clip(0, .05) if sunk is not None else 0.  # (most of the way up to that floor again: all the way down, there was a dark slit along its whole edge)
+        P[under, 2] = np.minimum(P[under, 2], .02) + rise  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
         deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
         deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
         w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
@@ -1311,6 +1341,31 @@ def walks(w) -> np.ndarray:
     for y in sorted({y for q, y in floors if q.area > 20}):
         out |= _raster([(q, 1) for q, v in floors if v == y and q.area > 20], g) & (np.abs(w.ground[0] - y) < 1.8)
     return out
+
+
+def gutters(w, wide: float = 1.5) -> None:
+    """The tar runs up to a sidewalk that a thing brings. The street's own edge keeps off the wall such a sidewalk hangs on (`hems`), and between the
+    two a strip of the ground showed, paved in another stone and ragged (Wacker Drive). Where the street has a kerb of its own there is none."""
+    from . import surface
+    g, k, tar = w.data["fine"], w.data["classes"][0], w.data.get("tar")
+    walks = [q for (*_, y), faces in _levels(w).items() for q in [shapely.union_all(faces)] if q.area > 20 and _lies(w, q, y)]
+    if tar is None or tar.is_empty or not walks:
+        return
+    walks = shapely.union_all(walks)
+    gap = walks.buffer(wide).intersection(tar.buffer(wide)).difference(shapely.union_all([walks, tar]))
+    if len(kerbs := np.asarray(w.data.get("kerbs", np.zeros((0, 2))))):
+        at = shapely.points(kerbs[:, :2])
+        at = at[shapely.STRtree(at).query(gap, predicate="dwithin", distance=1.0)] if not gap.is_empty else at[:0]
+        gap = gap.difference(shapely.union_all(shapely.buffer(at, 1.5)))
+    if gap.area < 1:
+        return
+    k[(surface.rasterize([(gap.buffer(g.cell / 2), 1)], g) > 0) & np.isin(k, (surface.PAVING, surface.COBBLE))] = surface.ASPHALT
+
+
+def _lies(w, q, y: float) -> bool:
+    """Whether a floor lies on the ground, and not over a cellar or in a house."""
+    p = q.representative_point()
+    return abs(float(w.height(p.x, p.y)[0]) - y) < .5
 
 
 def hems(w) -> None:
@@ -1568,6 +1623,10 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
         from . import stairs
         climbs = stairs.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
         up = climbs if up is None else np.maximum(up, climbs)
+    if w.data.get("ghats"):
+        from . import ghats
+        climbs = ghats.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
+        up = climbs if up is None else np.maximum(up, climbs)
     if up is None:
         return None
     r, c = np.nonzero(up > -1e3)
@@ -1720,7 +1779,11 @@ def grounds(w) -> list[tuple]:
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
+        foot = _foot(M)
+        if t.get("_low"):  # a shaft with a pod over the roofs: it takes the ground its shaft stands on (teletowers.py)
+            foot = np.array([(q[0], q[2]) for q in [*M.P, *(e for m in M.members for e in (m[:3], m[4:7]))] if q[1] < t["_low"]], float).reshape(-1, 2)
+        if len(foot):
+            out.append((shapely.MultiPoint(foot).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
     w._grounds = said_, out
     return out
 
@@ -2088,6 +2151,8 @@ def stand(w, out: K.Kit) -> list[str]:
             told = [p for p in parts if p["is"] != "jet" and not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
+            if not any(p["is"] in ("bulbs", "jet") for p in parts):  # (one with lights of its own needs none)
+                floodlight.add(w, str(t["thing"]), M, spot[1])
             if w.grids[0].contains(x, z, 0):
                 beds = [p["line"] for p in parts if p["is"] == "flowers" and not p.get("turn") and not p.get("times")]
                 beds = [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q[:2], turn) for q in line)]) for line in beds]

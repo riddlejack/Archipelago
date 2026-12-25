@@ -11,9 +11,9 @@ FOLDER holds the pictures as ID.jpg. OUT gets plain files that any web host can 
   t/TILE.bin         a record a photo: fingerprint (128 signed bytes), where in the tile (two unsigned shorts, north and east)
   t/TILE.json        whose each is: [page, author, license], and where it was worked out which way it looked, how long its
                      lens is by the long side, and how wide the photo is when the long side is 640
-  p/TILE-N.bin       sixteen photos' points: for each photo x, y (shorts, a 64th of a pixel on a long side of 640), then the numbers of each, four bits apiece
+  p/TILE-N.bin       twenty photos' points: for each photo x, y (shorts, a 64th of a pixel on a long side of 640), then the numbers of each, four bits apiece
 
-A tile is a 200th of a degree. Alike photos lie side by side, so that the closest few need few files. Needs what locate.find needs and `pip install onnx`."""
+A tile is a hundredth of a degree. Alike photos lie side by side, so that the closest few need few files. Needs what locate.find needs and `pip install onnx`."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ from PIL import Image
 from .index import Index, metres
 from .nets import HOME, Nets
 
-PRINT, LOOKS, POINTS, TOGETHER, TILE, REACH = 128, 64, 256, 16, 200, 2.5  # REACH: 1/2.5 is the largest number four bits hold
+PRINT, LOOKS, POINTS, TOGETHER, TILE, REACH = 128, 64, 256, 20, 100, 2.5  # REACH: 1/2.5 is the largest number four bits hold
 EIGEN = "https://github.com/gmberton/EigenPlaces/releases/download/v1.0/ResNet50_512_eigenplaces.pth"
 SHA = "886a2fbd910e961d02e5c74ccc5e11cc1fe9a049a4fe290b9514878c691ce491"
 MEAN, SPREAD = torch.tensor([0.485, 0.456, 0.406])[:, None, None], torch.tensor([0.229, 0.224, 0.225])[:, None, None]
@@ -184,11 +184,11 @@ def axes(some: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return mean, np.linalg.svd(some - mean, full_matrices=False)[2][:n].T
 
 
-def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, xy: np.ndarray, looks: np.ndarray, look: np.ndarray | None = None, wide: list[int] | None = None) -> dict:
+def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, xy: np.ndarray, looks: np.ndarray, look: np.ndarray | None = None, wide: list[int] | None = None, tile: int = TILE, together: int = TOGETHER) -> dict:
     """The index as files. `xy` in pixels of a long side of 640, `looks` as long as one; both POINTS a photo."""
     (out / "t").mkdir(parents=True, exist_ok=True)
     (out / "p").mkdir(exist_ok=True)
-    at = np.floor(place * TILE).astype(int)
+    at = np.floor(place * tile).astype(int)
     held = {}
     for key in sorted({(int(a), int(b)) for a, b in at}):
         k = np.flatnonzero((at == key).all(1))
@@ -196,15 +196,15 @@ def tiles(out: Path, photos: list[dict], place: np.ndarray, prints: np.ndarray, 
         name = f"{key[0]}_{key[1]}"
         held[name] = len(k)
         r = np.zeros(len(k), [("print", "i1", PRINT), ("at", "<u2", 2)])
-        r["print"], r["at"] = np.round(prints[k] * 254).clip(-127, 127), np.clip((place[k] * TILE - key) * 65536, 0, 65535)
+        r["print"], r["at"] = np.round(prints[k] * 254).clip(-127, 127), np.clip((place[k] * tile - key) * 65536, 0, 65535)
         (out / "t" / f"{name}.bin").write_bytes(r.tobytes())
         (out / "t" / f"{name}.json").write_text(json.dumps([[photos[i].get(q) for q in ("page", "author", "license")] + ([round(float(look[i, 0]), 1), round(float(look[i, 2]), 3), wide[i]] if look is not None and np.isfinite(look[i, 0]) else []) for i in k], ensure_ascii=False, separators=(",", ":")))
-        for j in range(0, len(k), TOGETHER):
+        for j in range(0, len(k), together):
             b = b""
-            for i in k[j:j + TOGETHER]:
+            for i in k[j:j + together]:
                 q = np.round(looks[i] * 7 * REACH).clip(-7, 7).astype("i1") & 15
                 b += np.round(xy[i] * 64).clip(0, 65535).astype("<u2").tobytes() + (q[:, ::2] | q[:, 1::2] << 4).astype("u1").tobytes()
-            (out / "p" / f"{name}-{j // TOGETHER}.bin").write_bytes(b)
+            (out / "p" / f"{name}-{j // together}.bin").write_bytes(b)
     return held
 
 
@@ -311,9 +311,9 @@ def another(out: Path, photos: list[dict], folder: Path, keep: int | None = None
             photos, prints = [photos[i] for i in k], prints[k]
         xy, looks = map(np.stack, zip(*pool.map(points, photos)))
     known, place = json.loads((out / "street.json").read_text()), np.array([[p["lat"], p["lon"]] for p in photos])
-    if had := {"{}_{}".format(*k) for k in np.floor(place * TILE).astype(int).tolist()} & set(known["tiles"]):
+    if had := {"{}_{}".format(*k) for k in np.floor(place * known["tile"]).astype(int).tolist()} & set(known["tiles"]):
         raise ValueError(f"these tiles hold photos already: {sorted(had)[:4]}")
-    held = tiles(out, photos, place, prints, xy, looks)
+    held = tiles(out, photos, place, prints, xy, looks, tile=known["tile"], together=known["together"])
     return {**known, "tiles": {**known["tiles"], **held}}
 
 

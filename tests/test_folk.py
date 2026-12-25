@@ -327,6 +327,23 @@ def test_before_a_great_sight_they_sit_on_the_grass(town, monkeypatch):
     assert sitting() < before + 30  # nobody sits down to look at a shop
 
 
+def test_a_famous_sight_has_its_visitors(town):
+    view = dict(name="The great sight", x=10., z=20., y=1.7, yaw=200., pitch=2., clear=25)
+
+    def seen(**k):
+        w = copy.copy(town)
+        w.data = dict(town.data, views=[dict(view, **k)])
+        return [s for s in folk.gather(w).spots if s["hours"] == "famous"]
+
+    assert not seen()  # only where somebody chose the view
+    there = seen(told=True)
+    assert sum(s["n"] for s in there) >= 12
+    for s in there:
+        for x, z, _ in np.reshape(s["at"], (-1, 3)):
+            far, ahead = math.hypot(x - 10, z - 20), (x - 10) * math.sin(math.radians(200)) - (z - 20) * math.cos(math.radians(200))
+            assert 8 < far < 96 and (ahead < .8 * far or far > 25)
+
+
 def test_where_the_street_is_the_view_they_stand_in_the_road(town, monkeypatch):
     from photocopy import crush, folk_spots
     assert not [s for s in folk.gather(copy.copy(town)).spots if s.get("road")]

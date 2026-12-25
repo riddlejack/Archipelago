@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 import shapely
+import shapely.ops
 
 from . import masses as ms
 from . import ornament as o
@@ -44,6 +45,50 @@ def lay(poly, bearing: float | None):
         return mid, d, min(L, W), 0.0
     d = d if float(d @ to) > 0 else -d
     return mid + d * (L - W) / 2, d, W, L - W
+
+
+def naves(j, M, look):
+    """The mosques of Morocco: no dome to be seen from the street, but low plain walls, narrow aisles side by side, each under its own pitched roof of
+    tiles, a court open to the sky in the half away from Mecca, and one thick square minaret, five times as high as it is wide."""
+    from . import churches, towers
+    g, A = j.ground, j.poly.area
+    c, d, wide, court = lay(j.poly, j.tags.get("qibla"))
+    e = np.array([-d[1], d[0]])
+    u, v = ((np.array(j.poly.exterior.coords)[:, :2] - c) @ q for q in (d, e))
+    at = lambda a, b: (float(c[0] + d[0] * a + e[0] * b), float(c[1] + d[1] * a + e[1] * b))
+    told = towers.mapped(j)
+    H = float(np.clip(3.6 + .07 * math.sqrt(A), 4.0, 7.0))
+    n = max(1, round(float(np.ptp(v)) / 5.6))
+    w = float(np.ptp(v)) / n
+    ground = j.poly
+    if A > 500 and n >= 5:  # the court
+        k = max(1, round(n * .22))
+        mid = v.min() + w * n / 2 + (0 if n % 2 else w / 2)
+        half = w * (k + .5) if n % 2 else w * k
+        a0 = u.min() + .16 * np.ptp(u)
+        ground = ground.difference(shapely.Polygon([at(a0, mid - half), at(a0 + .34 * np.ptp(u), mid - half), at(a0 + .34 * np.ptp(u), mid + half), at(a0, mid + half)]))
+    T, turn = [], math.atan2(d[1], d[0])
+    for i in range(n):
+        y0, y1 = v.min() + i * w, v.min() + (i + 1) * w
+        strip = shapely.Polygon([at(u.min() - 1, y0), at(u.max() + 1, y0), at(u.max() + 1, y1), at(u.min() - 1, y1)])
+        for q in roofs._parts(ground.intersection(strip), 2):
+            T.append(ms.gable(q, j.base - .4, g + H, .27 * w, turn))
+    E = ms.outline_edges(j)
+    for m in T:
+        S = ms.sides(j, T, m, E, M, BLANK)
+        ms.roof(j, M, m, .12, j.near)
+        for q in S:
+            if j.near and not q.party and q.L > 2.2 and q.eave - q.low > 2.5:
+                churches.row_of(M, q, look, m)
+    top = max(m.peak for m in T)
+    if A > 90:
+        h = float(np.clip(told if told and told > 1.7 * H else .5 * math.sqrt(A) + 8, 11, 60))
+        r = float(np.clip(h * .1, 1.3, 6.2))
+        q = min(ms.corners(shapely.minimum_rotated_rectangle(j.poly)), key=lambda p: float((np.array(p) - c) @ d) + .1 * float((np.array(p) - c) @ e))
+        p = shapely.ops.nearest_points(j.poly.buffer(-r * 1.2) if A > 40 * r * r / 4 else j.poly.centroid, shapely.Point(q))[0]
+        towers.minaret(j, M, look, None, (p.x, p.y), h, r)
+        top = max(top, g + h)
+    return top, False, False
 
 
 def fits(j) -> bool:

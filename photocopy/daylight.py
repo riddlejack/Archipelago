@@ -13,6 +13,7 @@ import numpy as np
 from . import geo
 
 WIDE, RAYS = 30, 31  # degrees to either side at the most, and looks between them
+FLOOR = .25  # how much a piece of level ground counts beside one of a wall as large
 LOW, HIGH = 22, 40  # degrees: lower and the shadows fill the streets, higher and nothing has a shape
 
 
@@ -29,10 +30,18 @@ def _filled(w, v: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if w.data.get("ocean"):  # (nobody comes for the light on the water: it lies there as bright at noon, with the cliff over it black)
         much = np.where(y + geo.drop(x * x + z * z) < .5 - w.origin_elevation, .1 * much, much)
     seen = much > 1e-4
-    x, y, z, step = x[seen], y[seen], z[seen], np.clip(np.broadcast_to(d, up.shape)[seen] * .02, 1.5, 60)
-    e, s = [(w.height(x + i * step, z + j * step, "top") - w.height(x - i * step, z - j * step, "top")) / (2 * step) for i, j in ((1, 0), (0, 1))]
+    # between two looks along a ray lies the wall that one sees, not the flat roof behind it on which the second falls
+    gap = np.broadcast_to(np.diff(d, axis=1, prepend=d[:, :1] - 1), up.shape)
+    wall = (np.diff(y, axis=1, prepend=y[:, :1]) > gap)[seen]
+    back = np.where(wall, .5 * gap[seen], 0)
+    A = np.broadcast_to(a, up.shape)[seen]
+    x, y, z, step = x[seen], y[seen], z[seen], np.where(wall, .6 * gap[seen], np.clip(np.broadcast_to(d, up.shape)[seen] * .02, 1.5, 60))
+    px, pz = x - np.sin(A) * back, z + np.cos(A) * back
+    e, s = [(w.height(px + i * step, pz + j * step, "top") - w.height(px - i * step, pz - j * step, "top")) / (2 * step) for i, j in ((1, 0), (0, 1))]
     n = np.column_stack([-e, np.ones(len(x)), -s])
-    return np.column_stack([x, y, z]), n / np.linalg.norm(n, axis=1)[:, None], much[seen]
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    # one comes for what stands there and not for the paving before it, which is brightest at noon, when the sun only grazes the walls (the Lincoln Memorial stood gray over a white square)
+    return np.column_stack([x, y, z]), n, much[seen] * np.where(n[:, 1] > .9, FLOOR, 1)
 
 
 def _lit(w, p: np.ndarray, n: np.ndarray, much: np.ndarray, alt: float, az: float) -> float:

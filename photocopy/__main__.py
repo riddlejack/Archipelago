@@ -607,9 +607,9 @@ def _meant(at: tuple[float, float]) -> tuple[float, float]:
 
 def _overlook(at: tuple[float, float], alone: bool) -> dict | None:
     """Where one sees the mountain from whose own top was given; nobody has made a place of it yet."""
-    from . import earth, overlook
+    from . import earth, marvels, overlook
     from .net import Unavailable
-    if not alone and earth.near(*at):
+    if not alone and earth.near(*at) or marvels.by(*at):
         return None
     try:
         seen = overlook.find(*at) or overlook.bridge(*at) or overlook.stronghold(*at) or overlook.bay(*at)

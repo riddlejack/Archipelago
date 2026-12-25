@@ -60,6 +60,7 @@ def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
     parts = [(q.props, here(g)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"] for g in getattr(q.geom, "geoms", [q.geom])]
     if parts:
         p["parts"] = parts
+    p["name"] = b.name
     seed = int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16)
     look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat, lon)
     j = B.Job(poly=here(b.geom), base=0.0, ground=0.0, height=p.get("height") or 16.0, min_height=0.0, floors=None, shape=None, family=family, seed=seed, near=True, where=where, tags=p | {"look": look, "cc": cc})
@@ -72,7 +73,7 @@ def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
 def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
     """One of gothic.py's: its triangles and their colors, darker where soot lies."""
     f, idx = overture.Frame(lat, lon), overture.index()
-    b = max(overture.query("building", f, 60, idx), key=lambda q: q.geom.area)
+    b = max(overture.query("building", f, 60, idx), key=lambda q: (q.geom.contains(shapely.Point(0, 0)), q.geom.area))
     parts = [(q.props, q.geom) for q in overture.query("building_part", f, 120, idx) if q.props.get("building_id") == b.props["id"]]
     w = SimpleNamespace(frame=f, place={"cc": cc}, data={}, height=lambda x, z: np.zeros(np.shape(x)))
     S = gothic.find(w, b.props, b.geom, parts, 0.0)

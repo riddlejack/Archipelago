@@ -20,6 +20,8 @@ RUN, UNEVEN, BLUFF = 30, .25, 4  # metres: over how long a stretch a street keep
 STEP = .25  # metres: what a corner is rounded to
 EVEN = .12  # metres that a line may be off where it has fewer corners than the map
 MOST = 65535
+WALK = 3  # what `use` says of a path, which has slabs and no tar
+WALKED = {"footway": 2.2, "path": 1.8, "pedestrian": 5.0, "cycleway": 2.6}  # metres
 BUSY = dict(tertiary=1, secondary=2, primary=3, trunk=4, motorway=4)
 
 
@@ -37,6 +39,18 @@ def lines(w) -> list[tuple]:
         if p.get("subtype") != "road" or p.get("class") not in surface.CARRIAGE or p.get("country") or surface.raised(s):
             continue
         out += [(q, surface.width_of(s), use(s)) for q in getattr(s.geom, "geoms", [s.geom]) if q.geom_type == "LineString" and q.length > 2]
+    return out
+
+
+def paths(w) -> list[tuple]:
+    """The ways between the houses that are walked and not driven: among the towers of an estate in London there are more metres of those than of streets,
+    and without them all that ground was bare. A sidewalk or a crossing is told by its street."""
+    out = []
+    for s in (w.data.get("mid") or {}).get("segment", []):
+        p = s.props
+        if p.get("class") not in WALKED or p.get("subclass") in ("sidewalk", "crosswalk", "cycle_crossing") or p.get("country") or surface.raised(s):
+            continue
+        out += [(q, WALKED[p["class"]], WALK) for q in getattr(s.geom, "geoms", [s.geom]) if q.geom_type == "LineString" and q.length > 4]
     return out
 
 
@@ -146,6 +160,7 @@ def told(w, W) -> dict | None:
     from the ring's middle, and `uses`."""
     if not town(w) or not (roads := lines(w)):
         return None
+    roads += paths(w)
     g = w.grids[1]
     far = min(g.half + 40, 32767 * STEP)
     runs, corners, uses = [], [], []

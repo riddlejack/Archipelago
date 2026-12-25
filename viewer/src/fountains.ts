@@ -6,6 +6,8 @@ import {
   Discard, Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, fract, length, lights, max, mix, normalize, oneMinus,
   positionGeometry, positionWorld, pow, property, reflect, renderGroup, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { type Rope, ropeLook, ropeMesh, ropes, splash } from './fountain-rope';
+import { type Plume, patter, plumeLook, plumeMesh, plumeOf, stands } from './fountain-plume';
 import { type Light, lampLight } from './lamplight';
 import type { WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -15,6 +17,25 @@ import type { Sky } from './sky';
 type N = any;
 /** Each jet is x, y, z, its speed along x, y, z, its breadth and the height it lands at; each veil a radius, a height and where that lands. */
 export interface FountainDoc { at: [number, number, number]; r: number; jets: number[][]; veils: number[][]; pools: { y: number; r?: number; line?: [number, number][] }[] }
+
+/** Nobody stands in a fountain's basin or on its rim: whether a spot is in one, and whether any lies within a square round it. */
+export function basins(doc: { fountains?: FountainDoc[] }): { in: (x: number, z: number) => boolean; by: (x: number, z: number, r: number) => boolean } {
+  const RIM = 0.9, all = (doc.fountains ?? []).flatMap((f) => f.pools.map((p) => p.line ?? (p.r ? Array.from({ length: 12 }, (_, i): [number, number] => [f.at[0] + p.r! * Math.cos(i * Math.PI / 6), f.at[2] + p.r! * Math.sin(i * Math.PI / 6)]) : [])))
+    .filter((l) => l.length > 2).map((l) => ({ l, x0: Math.min(...l.map((q) => q[0])) - RIM, x1: Math.max(...l.map((q) => q[0])) + RIM, z0: Math.min(...l.map((q) => q[1])) - RIM, z1: Math.max(...l.map((q) => q[1])) + RIM }));
+  return {
+    in: (x, z) => all.some(({ l, x0, x1, z0, z1 }) => {
+      if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+      let on = false;
+      for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+        const [ax, az] = l[i], [bx, bz] = l[j], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < RIM * RIM) return true;
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) on = !on;
+      }
+      return on;
+    }),
+    by: (x, z, r) => all.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r),
+  };
+}
 
 const G = 9.81, SEEN = 260;
 
@@ -30,16 +51,22 @@ export class Fountains {
 
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     if (!doc.fountains?.length) return;
-    const drops = this.drops(), veil = this.veil(), pool = this.pool();
-    for (const f of doc.fountains) {
+    const drops = this.drops(), veil = this.veil(), pool = this.pool(), sheaf = doc.fountains.map((f) => ropes(f.jets));
+    const rope = sheaf.some((q) => q.ropes.length) ? ropeLook(this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), this.time, this.sky.sunDir, (P) => this.white(P)) : null;
+    const standing = doc.fountains.map((f, i) => f.jets.map((j, k): Plume | null => (!sheaf[i].bound.has(k) && stands(j) ? plumeOf(j) : null)));
+    const plume = standing.some((q) => q.some(Boolean)) ? plumeLook(this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), this.time, this.sky.sunDir, this.sky.wind, (P) => this.white(P)) : null;
+    doc.fountains.forEach((f, i) => {
       const g = new THREE.Group();
       this.pools(f, g, pool);
       if (f.veils.length) this.veils(f, g, veil);
-      if (f.jets.length) this.jets(f, g, drops);
+      if (f.jets.length) this.jets(f, g, drops, sheaf[i], standing[i]);
+      if (rope && sheaf[i].ropes.length) g.add(ropeMesh(sheaf[i].ropes, rope));
+      const up = standing[i].filter((p) => p !== null);
+      if (plume && up.length) g.add(plumeMesh(up, plume));
       for (const m of g.children) m.receiveShadow = true;
       this.group.add(g);
       this.each.push({ at: new THREE.Vector3(...f.at), r: f.r, group: g });
-    }
+    });
   }
 
   update(camera: THREE.Camera, time: number): void {
@@ -47,10 +74,12 @@ export class Fountains {
     for (const f of this.each) f.group.visible = f.at.distanceTo(camera.position) < SEEN + f.r * 20;
   }
 
-  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material): void {
+  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material, sheaf: { ropes: Rope[]; bound: Map<number, Rope> }, standing: (Plume | null)[]): void {
     const from: number[] = [], go: number[] = [], how: number[] = [];
-    f.jets.forEach(([x, y, z, vx, vy, vz, wide, land], j) => {
-      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7))));
+    // (of a sheaf that is drawn as one rope, and of a jet that stands, only a few fine drops are left, which fly beside it)
+    [...f.jets, ...sheaf.ropes.filter((r) => !r.lone).flatMap(splash), ...standing.flatMap((p) => (p ? patter(p) : []))].forEach(([x, y, z, ax, ay, az, whole, land], j) => {
+      const tied = sheaf.bound.get(j), fine = !!tied || !!standing[j], wide = fine ? whole * (standing[j] ? 0.12 : tied!.lone ? 0.3 : 0.22) : whole, [vx, vy, vz] = tied ? [ax, ay, az].map((v, c) => v + (tied.go[c] - v) * 0.6) : [ax, ay, az];
+      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7)) * (fine ? 0.35 : 1)));
       for (let k = 0; k < n; k++) { from.push(x, y, z, life); go.push(vx, vy, vz, wide); how.push((k + 0.5) / n, ((j * 0.618 + k * 0.7549) % 1), j); }
     });
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
@@ -109,7 +138,9 @@ export class Fountains {
     const sky = this.sky, all = sky.around(float(0.35)).toVar(), grey = vec3(dot(all, vec3(0.2126, 0.7152, 0.0722)));
     const on = dot(normalize(P.sub(cameraPosition)), sky.sunDir).toVar();
     const through = float(0.62).add(pow(clamp(on, 0, 1), 6).mul(1.9)).add(oneMinus(on.abs()).mul(0.12));
-    return { sun: through.mul(0.92), sky: mix(all, grey, 0.85).mul(1.25).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92) };
+    // light that has been through a hundred drops comes from all sides, so a low sun colors them less than it does a wall
+    const key = sky.key.toVar(), plain = mix(vec3(1), vec3(dot(key, vec3(0.2126, 0.7152, 0.0722))).div(max(key, 1e-4)).clamp(0.6, 1.6), 0.55);
+    return { sun: plain.mul(through).mul(0.92), sky: mix(all, grey, 0.85).mul(1.25).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92) };
   }
 
   private drops(): THREE.Material {

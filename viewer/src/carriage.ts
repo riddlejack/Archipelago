@@ -10,6 +10,7 @@ import {
 import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
+import { trodden } from './leaf-light';
 import { noiseTexture } from './noise';
 import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
@@ -237,6 +238,7 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
+  mat.setupLightingModel = () => trodden(pR) as never;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
   return mat;
 }
@@ -290,6 +292,7 @@ export function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;
+  mat.setupLightingModel = () => trodden(pR) as never;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(glints(positionWorld, vec3(0, 1, 0), float(0.35))).add(sheen(positionWorld, vec3(0, 1, 0), float(0.42)));
   return mat;
 }

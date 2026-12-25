@@ -85,6 +85,7 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
     river a way without a bridge is a ford, and one that goes on for long runs over the sands at low tide."""
     if not water_:
         return [], [], [], 0
+    from . import marvels
     seen, stands, floats, lines, planks, more, gone = set(), [], [], [], [], [], set()
     wet = shapely.STRtree(water_)
     for r in ("near", "mid"):
@@ -99,6 +100,10 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
                     planks.append(f.geom.buffer(2.5, cap_style="flat"))
             elif f.geom.area > 12 and f.geom.geom_type in ("Polygon", "MultiPolygon") and len(wet.query(f.geom, "intersects")):
                 q, floating = shapely.make_valid(f.geom), _tag(f, "floating") == "yes"
+                if marvels.gone(w, q):  # (the way to the Golden Temple is part of it)
+                    lines.append(q.buffer(4))
+                    gone.add(id(f))
+                    continue
                 wide = 2 * q.area / q.length
                 if c != "quay" and wide < (NARROW[1] if floating else NARROW[0]) and max(q.intersection(water_[i]).area for i in wet.query(q, "intersects")) > .5 * q.area:
                     if r == "near":
@@ -140,7 +145,7 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
             ln = f.geom if b.within(ends) else f.geom.reverse()
             more.append(replace(f, geom=ln, props={"id": f"{f.props.get('id')}/gangway", "class": "pier", "source_tags": [], "half": max(1.0, min(surface.width_of(f) / 2, 1.8)), "gangway": True}))
             gone.add(id(f))
-    if more:
+    if more or gone:
         w.data["near"]["segment"] = [f for f in w.data["near"].get("segment", []) if id(f) not in gone]
         w.data["near"]["infrastructure"] = [f for f in w.data["near"].get("infrastructure", []) if id(f) not in gone] + more
     if planks:
@@ -361,8 +366,15 @@ NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAV
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """The floor of a harbour, but for the lawn, the sand or the gravel that somebody has seen there and told of."""
     out = _floor(w, r, k)
-    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")] if r == 0 else []
-    return np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype) if told else out
+    if r:
+        return out
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")]
+    if told:
+        out = np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype)
+    # (nor are flagstones laid over a street that the map says is gravel: it runs on through the yards of a fishing village as it came)
+    grit = [(line.buffer(surface.width_of(f) / 2), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") in surface.CARRIAGE | {"track", "footway", "path", "cycleway"} and not surface.raised(f)
+            and {q.get("value") for q in f.props.get("road_surface") or [] if not q.get("guessed")} & {"gravel", "unpaved"} for line, laid in surface._surfaces(f) if laid == surface.GRAVEL]
+    return np.where((surface.rasterize(grit, w.data["fine"]) > 0) & (k == surface.GRAVEL), k, out).astype(k.dtype) if grit else out
 
 
 def _floor(w, r: int, k: np.ndarray) -> np.ndarray:

@@ -7,6 +7,8 @@ interface Piece { q: number; ax: number; az: number; ux: number; uz: number; l: 
 const REACH = 13;
 /** the radius of a street corner */
 const TURN = 4.5;
+/** a whole part of the 16 metres that the pieces are filed by */
+const FINE = 4;
 
 export class Field {
   private readonly pieces = new Files<Piece>(16);
@@ -15,13 +17,16 @@ export class Field {
   who = -1; along = 0;
   readonly ways: readonly Way[];
   private readonly d: Float64Array; private readonly nx: Float64Array; private readonly nz: Float64Array; private readonly side: Uint8Array; private readonly at: Float64Array;
-  private readonly met: number[] = [];
+  private readonly met: Int32Array;
   private i16 = NaN; private j16 = NaN; private list: readonly Piece[] = [];
+  /** for each square of `FINE` metres that somebody has read in, what of the list above can matter there */
+  private readonly few = new Map<number, readonly Piece[]>();
+  private i4 = NaN; private j4 = NaN; private short: readonly Piece[] = [];
 
   constructor(ways: readonly Way[], knots: readonly Knot[], drawn = true) {
     this.ways = ways;
     const n = ways.length;
-    this.d = new Float64Array(n).fill(99); this.nx = new Float64Array(n); this.nz = new Float64Array(n); this.side = new Uint8Array(n); this.at = new Float64Array(n);
+    this.d = new Float64Array(n).fill(99); this.nx = new Float64Array(n); this.nz = new Float64Array(n); this.side = new Uint8Array(n); this.at = new Float64Array(n); this.met = new Int32Array(n);
     ways.forEach((w, q) => {
       const { x, z, s, n } = w.line, r = w.half + REACH;
       for (let i = 0; i + 1 < n; i++) {
@@ -48,12 +53,18 @@ export class Field {
    *  the corners rounded, and as if a way did not stop where another takes over. */
   read(x: number, z: number, but = Infinity, round = true): number {
     const { d, nx, nz, side, at, met, ways } = this;
-    met.length = 0;
-    let best = 99;
+    let best = 99, many = 0;
     this.who = -1;
-    const i16 = Math.floor(x / 16), j16 = Math.floor(z / 16);
-    if (i16 !== this.i16 || j16 !== this.j16) { this.i16 = i16; this.j16 = j16; this.list = this.pieces.at(x, z); }
-    const list = this.list;
+    let list: readonly Piece[];
+    if (round && but === Infinity) {
+      const i4 = Math.floor(x / FINE), j4 = Math.floor(z / FINE);
+      if (i4 !== this.i4 || j4 !== this.j4) { this.i4 = i4; this.j4 = j4; this.short = this.within(i4, j4); }
+      list = this.short;
+    } else {
+      const i16 = Math.floor(x / 16), j16 = Math.floor(z / 16);
+      if (i16 !== this.i16 || j16 !== this.j16) { this.i16 = i16; this.j16 = j16; this.list = this.pieces.at(x, z); }
+      list = this.list;
+    }
     for (let h = 0; h < list.length; h++) {
       const p = list[h];
       if (p.q >= but) continue;
@@ -69,12 +80,12 @@ export class Field {
         const f = s < 0 ? 0 : p.l;
         if (s < 0 ? ox * p.px + oz * p.pz < 0 : (ox - p.ux * f) * p.nx + (oz - p.uz * f) * p.nz > 0) continue;
         ex = ox - p.ux * f; ez = oz - p.uz * f; const l = Math.sqrt(ex * ex + ez * ez) || 1; ex /= l; ez /= l; v = l - half; }
-      if (d[p.q] === 99) met.push(p.q);
+      if (d[p.q] === 99) met[many++] = p.q;
       if (v < d[p.q]) { d[p.q] = v; nx[p.q] = ex; nz[p.q] = ez; side[p.q] = flank; at[p.q] = p.s + Math.min(Math.max(s, 0), p.l); }
       if (v < best) { best = v; this.who = p.q; this.along = at[p.q]; }
     }
-    if (round && best > -0.01 && best < TURN && met.length > 1 && this.knots.at(x, z).length && this.close(x, z)) {
-      for (let i = 0; i < met.length; i++) for (let j = i + 1; j < met.length; j++) {
+    if (round && best > -0.01 && best < TURN && many > 1 && this.knots.at(x, z).length && this.close(x, z)) {
+      for (let i = 0; i < many; i++) for (let j = i + 1; j < many; j++) {
         const a = met[i], b = met[j];
         if (d[a] >= TURN || d[b] >= TURN || !side[a] || !side[b]) continue;
         const c = nx[a] * nx[b] + nz[a] * nz[b], k = 1 - c * c;
@@ -85,8 +96,30 @@ export class Field {
         if (v < best) best = v;
       }
     }
-    for (const q of met) d[q] = 99;
+    for (let i = 0; i < many; i++) d[met[i]] = 99;
     return best;
+  }
+  /** The pieces that a square of `FINE` metres has to ask: where a street runs past all of it, none that is farther everywhere than that one is anywhere, nor near enough to make a corner. */
+  private within(i: number, j: number): readonly Piece[] {
+    const key = (i + 4096) * 8192 + j + 4096, had = this.few.get(key); // (larger ones are no small whole numbers, and slow to look up)
+    if (had) return had;
+    const x0 = i * FINE, z0 = j * FINE, x = x0 + FINE / 2, z = z0 + FINE / 2, all = this.pieces.at(x, z);
+    let most = Infinity;
+    if (all.length > 2) for (const p of all) {
+      let t = 0, on = true;
+      for (let c = 0; c < 4 && on; c++) { const ox = x0 + (c & 1) * FINE - p.ax, oz = z0 + (c >> 1) * FINE - p.az, s = ox * p.ux + oz * p.uz; on = s >= 0 && s <= p.l; t = Math.max(t, Math.abs(oz * p.ux - ox * p.uz)); }
+      if (on) most = Math.min(most, t - this.ways[p.q].half);
+    }
+    let few = all;
+    if (most < Infinity) {
+      const v = Math.max(TURN, most) + 0.05;
+      few = all.filter((p) => {
+        const ox = x - p.ax, oz = z - p.az, s = Math.min(p.l, Math.max(0, ox * p.ux + oz * p.uz)), dx = ox - p.ux * s, dz = oz - p.uz * s;
+        return Math.sqrt(dx * dx + dz * dz) - FINE * 0.7072 - Math.max(0, p.a, p.b) < Math.sqrt((v + this.ways[p.q].half) ** 2 + v * v);
+      });
+    }
+    this.few.set(key, few);
+    return few;
   }
   private close(x: number, z: number): boolean { for (const k of this.knots.at(x, z)) if (Math.hypot(k.x - x, k.z - z) < 20) return true; return false; }
 
@@ -141,12 +174,17 @@ export function contours(g: Float32Array, half: number, n: number): number[][] {
   return out;
 }
 
+/** What `fill` writes on, kept from one area to the next: a town has fifty thousand. (Lists that are emptied and filled again would be laid out anew each time.) */
+interface Slate { first: Int32Array; at: Float64Array; next: Int32Array; cuts: Float64Array }
+const slates: Slate[] = [];
 /** Whether the spots of a sheet lie in an area: even and odd crossings, row by row. Calls back with each run of cells. */
 export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (row: number, from: number, to: number) => void): void {
-  const cell = (2 * half) / n, first = new Map<number, number>();
-  let top = n, end = -1;
+  // (whoever is called back may fill as well, on a slate of its own)
+  const cell = (2 * half) / n, own = slates.pop() ?? { first: new Int32Array(2048).fill(-1), at: new Float64Array(256), next: new Int32Array(256), cuts: new Float64Array(64) };
+  if (own.first.length < n) own.first = new Int32Array(n).fill(-1);
+  const first = own.first;
+  let { at, next, cuts } = own, many = 0, top = n, end = -1;
   // each side tells the rows it crosses where it does: `next` strings together those of one row, and `first` says where that begins
-  const at: number[] = [], next: number[] = [], cuts: number[] = [];
   for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) {
     const a = p[i + 1], b = p[k + 1], lo = a < b ? a : b, hi = a < b ? b : a;
     if (lo === hi) continue;
@@ -154,19 +192,27 @@ export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (
     for (let j = Math.max(0, Math.floor((lo + half) / cell - 0.5)), to = Math.min(n - 1, Math.ceil((hi + half) / cell - 0.5)); j <= to; j++) {
       const z = (j + 0.5) * cell - half;
       if (a > z === b > z) continue;
-      const was = first.get(j);
-      first.set(j, at.length); next.push(was ?? -1);
-      at.push(((p[k] - p[i]) * (z - a)) / (b - a) + p[i]);
+      if (many === at.length) { const w = new Float64Array(many * 4), v = new Int32Array(many * 4); w.set(at); v.set(next); own.at = at = w; own.next = next = v; }
+      next[many] = first[j]; first[j] = many;
+      at[many++] = ((p[k] - p[i]) * (z - a)) / (b - a) + p[i];
       if (j < top) top = j;
       if (j > end) end = j;
     }
   }
   for (let j = top; j <= end; j++) {
-    cuts.length = 0;
-    for (let q = first.get(j) ?? -1; q >= 0; q = next[q]) cuts.push(at[q]);
-    if (cuts.length === 2) { if (cuts[0] > cuts[1]) { const c = cuts[0]; cuts[0] = cuts[1]; cuts[1] = c; } } else if (cuts.length > 2) cuts.sort((a, b) => a - b);
-    for (let c = 0; c + 1 < cuts.length; c += 2) { const a = Math.max(0, Math.ceil((cuts[c] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[c + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
+    let c = 0;
+    // (in their order along the row)
+    for (let q = first[j]; q >= 0; q = next[q]) {
+      if (c === cuts.length) { const w = new Float64Array(c * 4); w.set(cuts); own.cuts = cuts = w; }
+      const v = at[q];
+      let k = c++;
+      for (; k > 0 && cuts[k - 1] > v; k--) cuts[k] = cuts[k - 1];
+      cuts[k] = v;
+    }
+    first[j] = -1;
+    for (let k = 0; k + 1 < c; k += 2) { const a = Math.max(0, Math.ceil((cuts[k] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[k + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
   }
+  slates.push(own);
 }
 
 /** The part of a triangle where f is more than nothing, f lying straight between its corners. Corners are rows of numbers. */

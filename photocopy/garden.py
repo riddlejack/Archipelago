@@ -234,14 +234,23 @@ def hedged(w) -> list:
 def _beds(w) -> list:
     """The map's beds, and those that `paving` walled in between the bends of a street, where the map has none."""
     beds, walled = _mapped(w)[1], w.data.get("walled") or []
+    banked = [(b, "walled", True) for b in w.data.get("banked") or []]  # and the banks beside a town's public steps (stairs.banks)
+    if banked and (own := [b for b, *_ in beds] + walled):
+        own = union_all([b.buffer(.3) for b in own])
+        banked = [(p, *rest) for b, *rest in banked for p in getattr(b.difference(own), "geoms", [b.difference(own)]) if p.geom_type == "Polygon" and p.area > 1.5]
     if not walled:
-        return beds
+        return beds + banked
     ground = union_all(walled)
     known = union_all([b for b, kind, full in beds if full and kind == "garden"])
     beds = [b for b in beds if b[1] != "garden" or not b[2] or b[0].intersection(ground).area < .6 * b[0].area]  # (the others are part of what is walled)
     told = union_all([b.buffer(.3) for b, _, full in beds if full])
     left = [q.buffer(-.15).difference(told).buffer(-.25).buffer(.25) for q in walled]
-    return beds + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+    return beds + banked + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+
+
+def planted(w) -> list:
+    """Where nobody can stand for what grows there: the beds that are full, and the hedges with an arm's length to either side."""
+    return [b for b, _, full in _beds(w) if full] + [a.buffer(.6) for a, _ in _on_the_wall(_mapped(w)[0], w.data.get("walled") or [])]
 
 
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
@@ -286,8 +295,8 @@ def plant(w) -> dict | None:
     how wide against how it was grown, how light, and the height of the soil it stands in where that was told (else -1e9). None where the map knows of nothing."""
     from . import things  # (which draws on much that draws on this)
     hedges, beds, told_beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w), things.potted(w)
-    vine = vines.rows(w)
-    if not hedges and not beds and not told_beds and not len(vine):
+    vine, trained = vines.trained(w)
+    if not hedges and not beds and not told_beds and not len(vine) and not len(trained):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -319,6 +328,8 @@ def plant(w) -> dict | None:
                     h = h and max(h, .6) if urban else h  # (what is narrower than its dots a laser sees too low)
             if h and h < .5 and bedded is not None and urban and bedded.intersection(geom).length > .5 * geom.length:
                 h = .5  # round shrubs that come to the hip
+            if _metres(high) is None and any(b.distance(geom) < 1 and b.area < 400 for b, _, _ in beds):
+                h = min(h or .6, .6)  # who lays an edge round flowers wants them seen over it: what a laser finds higher there is the flowers
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
             north = abs(w.frame.lat) > 61
@@ -377,9 +388,10 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    if len(vine):
-        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
-        kinds.append(dict(vines.KIND))
+    for A, sort in ((vine, vines.kind(w)), (trained, dict(vines.TRAINED))):
+        if len(A):
+            rows.append(np.column_stack([A[:, 0] + len(kinds), A[:, 1:]]))
+            kinds.append(sort)
     rows = [np.column_stack([r, np.full(len(r), -1e9)]) for r in rows]
     for q in told_beds:
         how, h, p = things.POTTED[q["kind"]], q["tall"], np.array(q["stand"])

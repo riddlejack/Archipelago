@@ -96,3 +96,21 @@ def test_florences_palaces_are_of_brown_stone_or_straw_plaster():
     assert home.name.startswith("Florence")
     pick = lambda area, home=home: fa.choose(dict(name="Palazzo Strozzi"), 24, area, "italy", np.random.default_rng(1), .4, home=home)
     assert pick(2300).skin == fa.ASHLAR and pick(300).skin == fa.STUCCO and pick(2300, vernacular.local(dict(cc="IT"), *ROME)).skin == fa.STUCCO
+
+
+def test_siena_lays_its_square_in_nine_fields_of_brick():
+    f = lambda g, **p: types.SimpleNamespace(geom=g, props=p)
+    fan = shapely.Point(0, 0).buffer(60).intersection(shapely.box(-90, -90, 90, 0))  # half a disc, with the palace along its straight side
+    hall = f(shapely.box(-30, 8, 30, 40), names=dict(primary="Palazzo Pubblico"))
+
+    def world(cc, at, said):
+        w = types.SimpleNamespace(frame=types.SimpleNamespace(lat=at[0], lon=at[1]), place=dict(cc=cc), data=dict(near=dict(building=[hall], land_use=[f(fan, **{"class": "pedestrian", "surface": said})])))
+        return w, communes.shell(w)
+    w, laid = world("IT", SIENA, "paving_stones")
+    assert abs(laid - fan.area) < 2
+    brick = [q["geom"] for q in w.data["grounds"] if q["laid"] == "herringbone"]
+    ribs = [q["geom"] for q in w.data["grounds"] if q["laid"] == "stone"]
+    assert len(ribs) == 8 and abs(sum(q.area for q in brick + ribs) - fan.area) < 2
+    ends = shapely.union_all(ribs).intersection(shapely.Point(0, 0).buffer(50).exterior)
+    assert len(ends.geoms) == 8  # all the way to the rim
+    assert not any(world(*q)[1] for q in (("IT", FLORENCE, "paving_stones"), ("FR", SIENA, "paving_stones"), ("IT", SIENA, "asphalt")))

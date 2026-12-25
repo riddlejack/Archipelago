@@ -3,6 +3,7 @@
 import type { Frame } from './frame';
 import { ask } from '../ask';
 import { door, piece } from './pmtiles';
+import { folder } from '../sources';
 
 const S2 = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/';
 /** What 255 stands for in its colour pictures: the share of light sent back. (Set against the bands themselves: 254 is 2,496 of their ten thousand.) */
@@ -20,7 +21,7 @@ export function utm(zone: number, south: boolean, lat: number, lon: number): [nu
 }
 
 /** The squares of the archive's own grid that may hold a place: its own first, and the one next door by the count of the zone beside, where a zone ends near by. */
-function squares(lat: number, lon: number): { zone: number; id: string }[] {
+export function squares(lat: number, lon: number): { zone: number; id: string }[] {
   if (lat > 83.5 || lat < -79.5) return [];
   const band = 'CDEFGHJKLMNPQRSTUVWXX'[Math.floor((lat + 80) / 8)], own = Math.min(60, Math.floor((lon + 180) / 6) + 1), left = (((lon + 180) % 6) + 6) % 6, edge = 1.3 / Math.cos(lat * RAD), out: { zone: number; id: string }[] = [];
   const zones = [own, ...(left < edge ? [((own + 58) % 60) + 1] : []), ...(6 - left < edge ? [(own % 60) + 1] : [])];
@@ -36,13 +37,29 @@ function squares(lat: number, lon: number): { zone: number; id: string }[] {
   return out;
 }
 
-interface Scene { base: string; bad: number; date: string; zone: number; south: boolean }
+export interface Scene { base: string; bad: number; date: string; zone: number; south: boolean }
 const scenes = new Map<string, Promise<Scene[]>>();
 /** So many papers are read at a time, and no more once one of them tells of a sky as clear as this: the longer one has looked, the less is asked. (A square has 20 to 45 pictures to look through; for the
  *  middle of London 245 papers were read, 22 kB each and six at a time, to choose two, and the whole draft waited two seconds for them.) */
 const PAPERS = [8, 16, 40], CLEAR = [4, 6, 6];
+/** WHICH PICTURES ARE THE CLEAREST IS KNOWN AHEAD for every square where people live, in the month its kit is of: site/tools/skies.mjs asked the archive once, so a visitor doesn't have to. Under a cloudy
+ *  sky that took a first visit three rounds of questions, 1.5 seconds over London, and the ground waited for its colours (2026-12-25). `data/skies/31.json`, for a zone:
+ *  { "U/CT/7": "A260708.0 3.2|B250713.0 5" }, each the satellite, the day, the count of that day, and how much of it is lost to clouds; "" where the archive has no such square. Null where nobody has looked. */
+const skies = new Map<number, Promise<Record<string, string> | null>>();
+async function known(id: string, zone: number, south: boolean, month: number): Promise<Scene[] | null> {
+  const at = folder();
+  if (!at) return null;
+  if (!skies.has(zone)) skies.set(zone, ask(`${at}skies/${zone}.json`, (r) => r.json() as Promise<Record<string, string>>).catch(() => null));
+  const said = (await skies.get(zone))?.[`${id.slice(id.indexOf('/') + 1)}/${month}`];
+  if (said === undefined) return null;
+  if (!said) return []; // (the archive has no such square)
+  return said.split('|').map((t) => {
+    const [, by, y, m, d, k, bad] = /^(\w)(\d\d)(\d\d)(\d\d)\.(\d+) ([\d.]+)$/.exec(t)!;
+    return { base: `${S2}sentinel-s2-l2a-cogs/${id}/20${y}/${Number(m)}/S2${by}_${id.replaceAll('/', '')}_20${y}${m}${d}_${k}_L2A/`, bad: Number(bad), date: `20${y}-${m}-${d}`, zone, south };
+  });
+}
 /** The pictures of a square in a month of the last years, the clearest first of those that were looked at. */
-function clear(id: string, zone: number, south: boolean, month: number): Promise<Scene[]> {
+export function clear(id: string, zone: number, south: boolean, month: number): Promise<Scene[]> {
   const key = `${id}/${month}`;
   let p = scenes.get(key);
   if (!p) scenes.set(key, (p = (async () => {
@@ -122,13 +139,14 @@ function veiled(rgb: Float32Array, n: number, half: number): boolean {
   return lum.length > 100 && hue / lum.length < 0.15 && lum.sort((p, q) => p - q)[Math.floor(lum.length / 10)] > 0.091;
 }
 
-/** The ground's colour on a square round the spot. `most`: how many of the archive's pictures to look at. `later`: what else a draft fetches comes first. */
-export async function seen(frame: Frame, half: number, n: number, month: number, fine: number, most: number, later = false): Promise<Seen | null> {
+/** The ground's colour on a square round the spot. `most`: how many of the archive's pictures to look at. `later`: what else a draft fetches comes first. `look`: ask the archive which are clear, whatever is known. */
+export async function seen(frame: Frame, half: number, n: number, month: number, fine: number, most: number, later: boolean | Promise<void> = false, look = false): Promise<Seen | null> {
   const rgb = new Float32Array(n * n * 3).fill(-1), from: string[] = [], south = frame.lat < 0;
   let left = n * n;
   const spots = half < 12000 ? [[0, 0]] : [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]], ids = new Map<string, { zone: number; id: string }>();
   for (const [x, z] of spots) for (const s of squares(...frame.spot(x * half, z * half))) if (!ids.has(s.id)) ids.set(s.id, s);
-  const lots = await Promise.all([...ids.values()].slice(0, most + 2).map((s) => clear(s.id, s.zone, south, month).catch(() => [])));
+  let ahead = false;
+  const lots = await Promise.all([...ids.values()].slice(0, most + 2).map(async (s) => { const had = look ? null : await known(s.id, s.zone, south, month); ahead ||= !!had; return had ?? clear(s.id, s.zone, south, month).catch(() => []); }));
   // the clearest of each square, then the second of each
   const order = [0, 1, 2].flatMap((k) => lots.map((l) => l[k]).filter((s) => s && s.bad < (k ? 40 : 90))).slice(0, most * 2);
   let used = 0, held = 0, spare: { rgb: Float32Array; got: number; date: string } | null = null; // (the clearest one with a cloud before the spot, for want of a better)
@@ -145,9 +163,10 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
     }
     const across = Math.ceil(l.w / l.side), cx0 = Math.max(0, Math.floor(x0)), cx1 = Math.min(l.w - 1, Math.ceil(x1) + 1), cy0 = Math.max(0, Math.floor(y0)), cy1 = Math.min(l.h - 1, Math.ceil(y1) + 1), W = cx1 - cx0 + 1, H = cy1 - cy0 + 1;
     if (W < 2 || H < 2) return null;
+    await later;
     const px = new Uint8Array(W * H * 3), jobs: Promise<void>[] = [];
     for (let b = Math.floor(cy0 / l.side); b <= Math.floor(cy1 / l.side); b++) for (let a = Math.floor(cx0 / l.side); a <= Math.floor(cx1 / l.side); a++) {
-      jobs.push(square(url, l, b * across + a, later).then((t) => {
+      jobs.push(square(url, l, b * across + a, !!later).then((t) => {
         if (!t) return;
         for (let y = Math.max(cy0, b * l.side); y <= Math.min(cy1, (b + 1) * l.side - 1); y++) {
           const i0 = Math.max(cx0, a * l.side), i1 = Math.min(cx1, (a + 1) * l.side - 1), o = ((y - b * l.side) * l.side + (i0 - a * l.side)) * 3;
@@ -163,7 +182,7 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
       if (over[c] < 0.03 * W * H) return;
       const from = `${s.base}B0${which}.tif`, m = (await head(from)).levels.find((q) => q.w === l.w && q.side === l.side), more: Promise<void>[] = [];
       if (!m) return;
-      for (let b = Math.floor(cy0 / m.side); b <= Math.floor(cy1 / m.side); b++) for (let a = Math.floor(cx0 / m.side); a <= Math.floor(cx1 / m.side); a++) more.push(band(from, m, b * across + a, later).then((t) => {
+      for (let b = Math.floor(cy0 / m.side); b <= Math.floor(cy1 / m.side); b++) for (let a = Math.floor(cx0 / m.side); a <= Math.floor(cx1 / m.side); a++) more.push(band(from, m, b * across + a, !!later).then((t) => {
         if (t) for (let y = Math.max(cy0, b * m.side); y <= Math.min(cy1, (b + 1) * m.side - 1); y++) for (let x = Math.max(cx0, a * m.side); x <= Math.min(cx1, (a + 1) * m.side - 1); x++) {
           const q = ((y - cy0) * W + x - cx0) * 3 + c;
           if (px[q] > 253) F[q] = Math.min(0.8, Math.max(FULL, t[(y - b * m.side) * m.side + x - a * m.side] / 1e4));
@@ -204,5 +223,6 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
     } catch (e) { console.warn('draft: a satellite picture could not be read', e); }
   }
   if (spare) { let got = 0; for (let o = 0; o < rgb.length; o += 3) if (rgb[o] < 0 && spare.rgb[o] >= 0) { for (let c = 0; c < 3; c++) rgb[o + c] = spare.rgb[o + c]; got++; } if (got > 0.02 * n * n) from.push(spare.date); left -= got; }
-  return left > n * n * 0.6 ? null : { half, n, rgb, from };
+  if (left > n * n * 0.6) return ahead ? seen(frame, half, n, month, fine, most, later, true) : null; // (what was known ahead is no longer there, or was too little)
+  return { half, n, rgb, from };
 }

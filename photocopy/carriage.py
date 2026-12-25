@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
+from scipy import spatial
 
 from . import lanes, suburb, surface
+from . import nd as ndimage
 
 # what a strip is for, as the viewer counts them
 USES = ("cars", "turn", "bus", "cycle", "park", "angled", "square", "half", "edge", "tram", "junction", "verge")
@@ -42,6 +44,7 @@ class Way:
     stops: list = field(default_factory=list)  # (metres along, 1 for who drives along the line and -1 for who comes against it)
     kind: int = TAR
     age: float = .5
+    from_: float = 0.0  # how much of the same road lies before it
 
     def __post_init__(self):
         c = self.c = np.asarray(self.c, float)[:, :2]
@@ -124,7 +127,7 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         much = suburb.poured(w) if s.props.get("lawn") else look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1)
-        if look.concrete < .05 and cls not in MINOR:  # where it is that rare it is some back street: the great road past the Colosseum came out of concrete
+        if look.concrete < .05 and (cls not in MINOR or at > 150):  # where it is that rare it is some short back street: the great road past the Colosseum came out of concrete, and Reine's harbour road
             much = 0
         kind = CONCRETE if town and luck(11) < much else TAR
         if town and s.props.get("subclass") == "driveway" and poured:
@@ -133,8 +136,49 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
             kind = CONCRETE if told == "concrete" else TAR
         x = s.props.get("section") or [[-half, half, "cars", surface.one_way(s)]]
         out.append(Way(c, x, cls, surface.one_way(s), town, round(u, 4), half, s.name, parts, kind=kind, age=round(.25 + .75 * luck(12) ** .7 if cls != "motorway" else .5 * luck(12), 3)))
+    _one_road(out)
     out.sort(key=lambda q: (RANK.get(q.cls, 9), -q.half, -q.length))
     return out
+
+
+def _one_road(ways: list[Way], turn: float = .8) -> None:
+    """Where a road only gets broader, or comes into a village, it is still the same road: laid in the same years, worn alike, with or without a line down its middle. Each piece had dice of
+    its own, and the tar changed its colour along a ruler laid across the road. The longest says how the rest of them look."""
+    ends = []
+    for i, q in enumerate(ways):
+        for e in (0, 1):
+            d = q.c[-1] - q.c[-2] if e else q.c[0] - q.c[1]
+            ends.append((i, e, q.c[-e], d / max(np.hypot(*d), 1e-9)))
+    if not ends:
+        return
+    tree, found = spatial.cKDTree([p for _, _, p, _ in ends]), []
+    for a, b in tree.query_pairs(.3):
+        (i, _, _, d), (j, _, _, u) = ends[a], ends[b]
+        p, q = ways[i], ways[j]
+        if i != j and p.kind == q.kind == TAR and (p.name == q.name or not (p.name and q.name)) and abs(RANK.get(p.cls, 9) - RANK.get(q.cls, 9)) < 2 and -(d @ u) > turn:
+            found.append((d @ u, a, b))
+    goes = {}
+    for _, a, b in sorted(found):  # the straightest first, and each end goes on into one road only
+        if a not in goes and b not in goes:
+            goes[a], goes[b] = b, a
+    seen = set()
+    for i in sorted(range(len(ways)), key=lambda i: -ways[i].length):
+        if i in seen:
+            continue
+        seen.add(i)
+        for e in (0, 1):
+            at, way, far = 2 * i + e, 1, ways[i].length if e else 0.0
+            while (to := goes.get(at)) is not None and to // 2 not in seen:
+                j, into = to // 2, to % 2
+                seen.add(j)
+                q = ways[j]
+                q.seed, q.age = ways[i].seed, ways[i].age
+                if into != at % 2 and way == 1:  # drawn the same way: how far along it lies goes on as well
+                    q.from_ = far if e else far - q.length
+                    far = far + q.length if e else q.from_
+                else:
+                    way = 0
+                at = 2 * j + 1 - into
 
 
 def over(w) -> list[Way]:
@@ -228,10 +272,34 @@ def _at(q: Way, s, t):
     return p + (r - p) * np.asarray(t)[..., None]
 
 
+def hung(w, steep: float = .85, least: float = 1.0):
+    """Where the ground falls away under the map's round breadths of streets: over a quay, down to an underpass, beside a bridge's landing. No street of the world climbs half as steeply as that,
+    and tar draped over such a brink hung there like a black cloth. Gives the outline of those banks that are `least` metres high, or None."""
+    from rasterio.features import shapes
+    from rasterio.transform import Affine
+    g, y = w.grids[0], w.ground[0].astype(np.float32)
+    # (from the middle of a cell to the middle of the next the ground is a ramp, and only that ramp is steep: a slope taken over a cell on either side would nibble at the street)
+    dx, dz = np.diff(y, axis=1), np.diff(y, axis=0)
+    on = np.hypot(dx[1:] + dx[:-1], dz[:, 1:] + dz[:, :-1]) / 2 > steep * g.cell
+    lab, n = ndimage.label(on, np.ones((3, 3)))
+    if not n:
+        return None
+    each, four = np.arange(1, n + 1), np.stack([y[:-1, :-1], y[1:, :-1], y[:-1, 1:], y[1:, 1:]])
+    high = ndimage.maximum(four.max(0), lab, each) - ndimage.minimum(four.min(0), lab, each)
+    on = np.r_[False, (high > least) & (ndimage.sum_labels(on, lab, each) * g.cell**2 >= 3)][lab]
+    if not on.any():
+        return None
+    at = Affine(g.cell, 0, g.cx - g.half + g.cell / 2, 0, g.cell, g.cz - g.half + g.cell / 2)
+    return shapely.union_all([shapely.geometry.shape(q).simplify(.75 * g.cell).buffer(0) for q, v in shapes(on.astype(np.uint8), mask=on, transform=at) if v])
+
+
 def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     """w.data gets `carriage`: the points, the triangles, and a row for every street."""
     bed = Bed()
     asphalt = plan.asphalt
+    if (off := hung(w)) is not None:
+        bank, asphalt = asphalt.intersection(off), shapely.union_all([q for q in shapely.get_parts(asphalt.difference(off)) if q.geom_type == "Polygon" and q.area > 1])
+        w.data.setdefault("laid", []).append((bank, surface.PAVING))  # and the bank under it is faced with stone
     brick = shapely.union_all(plan.brick) if getattr(plan, "brick", None) else None
     if brick is not None:  # the drives and side streets of a brick street stop at its bricks
         # nothing is left bare between the two, nor between bricks and gutter
@@ -264,9 +332,11 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
             gap = all_.difference(rest)
             _corners(bed, streets, own, gap, rim)
         # beside a road without kerbs lies a strip of whatever its edge crumbles into
-        for k, q in enumerate(streets):
-            if q.parts and id(q.parts[0][0]) not in kerbed and q.cls != "service" and look.shoulder_open != "none":
-                _verge(bed, q, k, .4 if look.shoulder_open == "grass" else look.shoulder_width, asphalt, box)
+        bare = [(k, q) for k, q in enumerate(streets) if q.parts and id(q.parts[0][0]) not in kerbed and q.cls != "service"] if look.shoulder_open != "none" else []
+        if bare:
+            shapely.prepare(keep := asphalt.buffer(-.02))
+        for k, q in bare:
+            _verge(bed, q, k, .4 if look.shoulder_open == "grass" else look.shoulder_width, keep, box)
     for k, q in enumerate(decks):
         st, xy, j = cells(q, len(streets) + k, 0.0)
         _emit(bed, q, len(streets) + k, st, xy, j, None)
@@ -275,6 +345,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         return
     rows = [[round(q.seed, 4), q.kind, q.age, int(q.town), round(2 * q.half, 2), RANK.get(q.cls, 9), int(q.bridge is not None)] for q in [*streets, *decks]]
     P, I = np.concatenate(bed.p), np.concatenate(bed.i)
+    P[:, 3] += np.array([q.from_ for q in [*streets, *decks]], np.float32)[P[:, 9].astype(int)]
     _, first, which = np.unique(np.round(P.astype(np.float64) * 200).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     P, I = P[first], which.ravel()[I].astype(I.dtype)
     a, b, c = (P[I[:, k], :2].astype(float) for k in range(3))
@@ -396,11 +467,10 @@ def _corners(bed, streets, own, gap, rim) -> None:
             bed.p[-1][:, 8] = CODE["junction"]
 
 
-def _verge(bed, q: Way, k: int, wide: float, asphalt, box) -> None:
+def _verge(bed, q: Way, k: int, wide: float, keep, box) -> None:
+    """`keep`: the tar, drawn in by a hair."""
     s = _stations(q)
     n = len(s)
-    keep = asphalt.buffer(-.02)
-    shapely.prepare(keep)
     for side in (-1, 1):
         a, b = side * (q.half - .36), side * (q.half + max(wide, .3))
         p0, p1 = _at(q, s, np.full(n, a)), _at(q, s, np.full(n, b))

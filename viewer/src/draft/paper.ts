@@ -3,6 +3,8 @@
 import type { Close } from './heights';
 import { cut } from './houses-mesh';
 import { drop } from './frame';
+import type { Lend } from './helper';
+import { pack, unpack, type Parcel } from './parcel';
 import { overland, turn, type Land, type Shape } from './plot';
 import type { Tower } from './towers';
 import { skyline } from './towers';
@@ -100,40 +102,65 @@ function raise(all: Block[], ground: (x: number, z: number) => number): Blocks {
 }
 
 const WIDE: Record<string, number> = { motorway: 13, trunk: 12, primary: 11, secondary: 10, tertiary: 9, residential: 7.5, unclassified: 6.5, living_street: 6, pedestrian: 6, service: 4, track: 3, footway: 1.8, path: 1.4, steps: 2, cycleway: 2.2 };
-/** Water and streets as one sees them on a plan, for one square. */
-function marks(half: number, n: number, shapes: Shape[]): Marks | null {
-  if (typeof OffscreenCanvas === 'undefined') return null;
-  const c = new OffscreenCanvas(n, n), g = c.getContext('2d', { willReadFrequently: true }), k = n / (2 * half);
-  if (!g) return null;
-  g.setTransform(k, 0, 0, k, n / 2, n / 2);
-  g.globalCompositeOperation = 'lighter';
-  g.lineCap = g.lineJoin = 'round';
-  const path = (s: Shape, shut: boolean): Path2D => { const p = new Path2D(); for (const r of s.p) { for (let i = 0; i < r.length; i += 2) if (i) p.lineTo(r[i], r[i + 1]); else p.moveTo(r[i], r[i + 1]); if (shut) p.closePath(); } return p; };
+/** Water and streets as one sees them on a plan, for one square. Drawn here point by point: a canvas in a worker waits for the page at each turn, two seconds of it while a globe is on the screen. */
+export function marks(half: number, n: number, shapes: Shape[]): Marks {
+  const px = new Uint8Array(n * n * 2), k = n / (2 * half), at = (v: number): number => (v + half) * k;
+  // a band `w` pixels wide round a line, its corners and ends round
+  const band = (r: ArrayLike<number>, w: number, c: number): void => {
+    const reach = w / 2 + 1; // (half a pixel more on each side: a path has to hang together on a plan as coarse as this)
+    for (let i = 2; i < r.length; i += 2) {
+      const x0 = at(r[i - 2]), y0 = at(r[i - 1]), dx = at(r[i]) - x0, dy = at(r[i + 1]) - y0, l2 = dx * dx + dy * dy || 1e-9;
+      const top = Math.max(0, Math.floor(Math.min(y0, y0 + dy) - reach)), low = Math.min(n - 1, Math.ceil(Math.max(y0, y0 + dy) + reach));
+      if (Math.max(x0, x0 + dx) + reach < 0 || Math.min(x0, x0 + dx) - reach > n) continue;
+      for (let y = top; y <= low; y++) {
+        // (where along the row it is near enough: a long street across the square is not asked for at every point of its box)
+        const Y = y + 0.5 - y0, a = Math.max(0, Math.min(1, dy ? (Y - reach) / dy : 0)), b = Math.max(0, Math.min(1, dy ? (Y + reach) / dy : 1)), slant = reach * Math.sqrt(1 + (dx * dx) / Math.max(dy * dy, 1e-9));
+        const mid = dy ? x0 + (Y / dy) * dx : 0, from = Math.max(Math.min(x0 + dx * a, x0 + dx * b) - reach, dy ? mid - slant : -1), to = Math.min(Math.max(x0 + dx * a, x0 + dx * b) + reach, dy ? mid + slant : n);
+        for (let x = Math.max(0, Math.floor(from - 0.5)), end = Math.min(n - 1, Math.ceil(to)); x <= end; x++) {
+          const X = x + 0.5 - x0, t = Math.max(0, Math.min(1, (X * dx + Y * dy) / l2)), v = 255 * Math.min(1, reach - Math.hypot(X - t * dx, Y - t * dy)), o = 2 * (y * n + x) + c;
+          if (v > px[o]) px[o] = v;
+        }
+      }
+    }
+  };
+  // an area with its holes: four lines to a row, each with the very length it covers
+  const area = (rings: ArrayLike<number>[]): void => {
+    const S = 4, hits = new Map<number, number[]>();
+    for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      let x0 = at(r[j]), y0 = at(r[j + 1]) * S - 0.5, x1 = at(r[i]), y1 = at(r[i + 1]) * S - 0.5;
+      if (y0 > y1) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+      for (let y = Math.max(0, Math.ceil(y0)), end = Math.min(n * S, y1); y < end; y++) { const x = x0 + ((y - y0) / (y1 - y0)) * (x1 - x0), l = hits.get(y); if (l) l.push(x); else hits.set(y, [x]); }
+    }
+    for (const [y, l] of hits) {
+      l.sort((p, q) => p - q);
+      const row = 2 * n * Math.floor(y / S);
+      for (let i = 0; i + 1 < l.length; i += 2) {
+        const from = Math.max(0, l[i]), to = Math.min(n, l[i + 1]);
+        for (let x = Math.floor(from); x < to; x++) px[row + 2 * x] = Math.min(255, px[row + 2 * x] + (255.9 / S) * (Math.min(to, x + 1) - Math.max(from, x)));
+      }
+    }
+  };
   for (const s of shapes) {
     const cls = String(s.props.class ?? ''), sub = String(s.props.subtype ?? '');
     if (s.layer === 'water') {
       if (cls === 'swimming_pool' || sub === 'physical' || s.props.is_intermittent === true) continue;
-      g.fillStyle = g.strokeStyle = '#f00';
-      if (s.kind === 3) g.fill(path(s, true), 'evenodd'); else if (s.kind === 2 && /river|stream|canal/.test(cls || sub)) { g.lineWidth = Math.max(cls === 'river' ? 9 : cls === 'canal' ? 7 : 1.6, 0.8 / k); g.stroke(path(s, false)); }
-    } else if (s.layer === 'segment' && s.kind === 2 && WIDE[cls] && !/tunnel/.test(JSON.stringify(s.props.road_flags ?? ''))) {
-      g.strokeStyle = '#0f0';
-      g.lineWidth = Math.max(WIDE[cls], 2.4 / k); // (thinner than that a path breaks up into beads)
-      if (WIDE[cls] * k > 0.7) g.stroke(path(s, false));
-    }
+      if (s.kind === 3) area(s.p); else if (s.kind === 2 && /river|stream|canal/.test(cls || sub)) for (const r of s.p) band(r, Math.max((cls === 'river' ? 9 : cls === 'canal' ? 7 : 1.6) * k, 0.8), 0);
+    } else if (s.layer === 'segment' && s.kind === 2 && WIDE[cls] && WIDE[cls] * k > 0.7 && !/tunnel/.test(JSON.stringify(s.props.road_flags ?? ''))) for (const r of s.p) band(r, Math.max(WIDE[cls] * k, 2.4), 1); // (thinner than that a path breaks up into beads)
   }
-  const { data } = g.getImageData(0, 0, n, n), px = new Uint8Array(n * n * 2);
-  for (let i = 0; i < n * n; i++) { px[2 * i] = data[4 * i]; px[2 * i + 1] = data[4 * i + 1]; }
   return { half, n, px };
 }
+/** What of a house the paper asks. */
+const TOLD = ['id', 'building_id', 'is_underground', 'level', 'class', '@far', 'num_floors', 'height', 'min_height', 'min_floor'];
+export const housed = ({ all, lands, reach }: { all: Parcel; lands: Land[]; reach: number }): Blocks => raise(blocks(unpack(all), reach), overland(lands));
 
 /** Hands over each part of the paper as soon as what it is made of is there. Whatever can't be had is left out: the draft tells of that itself. */
-export function paper(from: { /** the two near squares of it, some seconds before the rest */ close: Promise<Close>; ground: Promise<{ lands: Land[]; up: number }>; houses: Promise<Shape[]>; far: Promise<Tower[]>; map: Promise<{ near: Shape[]; mid: Shape[] }> }, reach: number, give: (p: Paper) => void): void {
+export function paper(from: { /** the two near squares of it, some seconds before the rest */ close: Promise<Close>; ground: Promise<{ lands: Land[]; up: number }>; houses: Promise<Shape[]>; far: Promise<Tower[]>; map: Promise<{ near: Shape[]; mid: Shape[] }> }, reach: number, lend: Lend, give: (p: Paper) => void): void {
   const nothing = (e: unknown): void => { console.warn('paper', e); };
   // (the draft goes on working on these heights: the paper keeps them as they were surveyed)
   const land = from.ground.then(({ lands, up }) => ({ up, lands: lands.map((l) => ({ ...l, h: l.h.slice() })) }));
   const lay = ({ lands, up }: Close): void => give({ ground: { lands: lands.map((l) => ({ ...l, h: l.h.slice() })), up } });
-  const near_ = Promise.race([from.close, land.then(({ lands, up }) => ({ lands: lands.slice(0, 2), up }))]), over = near_.then((c) => { lay(c); return overland(c.lands); }), whole = Promise.all([land, over]).then(([{ lands, up }]) => { lay({ lands: lands.slice(2), up }); return overland(lands); });
-  Promise.all([over, from.houses]).then(([g, all]) => give({ houses: raise(blocks(all, reach), g) })).catch(nothing);
+  const near_ = Promise.race([from.close, land.then(({ lands, up }) => ({ lands: lands.slice(0, 2), up }))]), over = near_.then((c) => { lay(c); return c.lands.map((l) => ({ ...l, h: l.h.slice() })); }), whole = Promise.all([land, over]).then(([{ lands, up }]) => { lay({ lands: lands.slice(2), up }); return overland(lands); });
+  Promise.all([over, from.houses]).then(async ([lands, all]) => give({ houses: await lend('blocks', { all: pack(all, TOLD), lands, reach }) })).catch(nothing);
   Promise.all([whole, from.far, from.houses]).then(([g, all, near]) => { give({ far: raise(blocks(skyline(all, near), reach), g) }); }).catch(nothing);
-  from.map.then(({ near, mid }) => give({ marks: [marks(512, 1024, near), marks(4096, 1024, [...mid, ...near])].filter((m): m is Marks => !!m) })).catch(nothing);
+  from.map.then(({ near, mid }) => give({ marks: [marks(512, 1024, near), marks(4096, 1024, [...mid, ...near])] })).catch(nothing);
 }

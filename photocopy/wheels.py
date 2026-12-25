@@ -5,7 +5,7 @@
             capsules outside it) or two flat rings with the cabins hung between them ("pair", the wheels of fairs and piers); `deep` how far apart its sides are,
             `ring` how thick it is, in so many `cells`. `spokes` are ropes. `legs` "back" lets it stand on one side alone, as at the London Eye, held by ropes to anchors
             `stays` metres behind it; "both" is an A on each side. `stance` [how far apart its feet are, how far behind the wheel]. `cabin` [long, tall, wide], in the
-            colours `glass` and `belly`. `spin` turns it by so many degrees, `colour` is that of its steel
+            colours `belly` and, for the cabins of a "pair", `glass`; those of a "truss" are clear, with people in them. `spin` turns it by so many degrees, `colour` is that of its steel
 
 Its rods and ropes are members (kit.py): no thinner than a pixel, and as faint as they are thin.
 
@@ -23,7 +23,7 @@ import shapely
 
 from . import kit as K
 from . import ornament as o
-from .buildings import ACCENT, BLANK, GLASS, IRON, SHEET, TRIM
+from .buildings import ACCENT, BLANK, GLASS, IRON, PITCHED as BASE, SHEET, TRIM
 
 WORDS = ("wheel",)
 MOST = 90_000  # triangles, of a wheel and what stands round it
@@ -68,8 +68,29 @@ def _bent(M: K.Kit, P: np.ndarray, N: np.ndarray, U: np.ndarray, kind) -> None:
     o.sheet(M, P, N, kind, U)
 
 
-def _pod(wear: dict, long: float, tall: float, wide: float, fine: int) -> K.Kit:
-    """A capsule like an egg lying across the wheel, its middle at nought: steel below, glass above with a white roof in its middle, two hoops round it."""
+CLOTHES = ("#23272f", "#3b4354", "#6d2f2c", "#8d8a82", "#1f3a5a", "#c9c4b6", "#4d5a45", "#2e2a28", "#a7783f", "#5d6d80")
+
+
+def _riders(M: K.Kit, long: float, wide: float, y: float, seed: int) -> None:
+    """Who stands in a capsule, most of them at the glass: a few rods each, for nobody comes nearer than from the ground or a passing drone."""
+    rng = np.random.default_rng(seed)
+    paint = lambda a, b, thick, colour: M.members.append((*a, thick, *b, thick, K.ROD, colour, 0.0, 0.0))
+    for a in np.linspace(0, 2 * math.pi, 9)[:-1] + rng.uniform(-.25, .25, 8):
+        if rng.random() < .25:
+            continue
+        x, z, tall = math.sin(a) * wide * .33, math.cos(a) * long * .34, rng.uniform(1.52, 1.86)
+        top, legs, skin = CLOTHES[rng.integers(len(CLOTHES))], CLOTHES[rng.integers(4)], ("#c79a7c", "#8a5a3c", "#d8b096", "#5b3b28")[rng.integers(4)]
+        for s in (-.09, .09):
+            paint((x + s, y, z), (x + s, y + .49 * tall, z), .15, legs)
+        paint((x, y + .47 * tall, z), (x, y + .83 * tall, z), .36, top)
+        paint((x, y + .82 * tall, z), (x, y + .87 * tall, z), .12, skin)
+        paint((x, y + .87 * tall, z), (x, y + tall, z), .19, skin if rng.random() < .3 else "#2b211b")
+
+
+def _pod(wear: dict, long: float, tall: float, wide: float, fine: int, seed: int = 0) -> K.Kit:
+    """A capsule like an egg lying across the wheel, its middle at nought: steel below, a white roof in its middle, two hoops round it, and between them glass so clear
+    that what one sees is the bars between its panes, the floor and who stands on it. (Told as a skin of glass, which here gives back the world and lets nothing through,
+    thirty-two black eggs hung in the sky.)"""
     M = K.Kit(wear)
     n, m = 3 + 2 * fine, 6 + 3 * fine
     s = np.sin(np.linspace(-math.pi / 2, math.pi / 2, 2 * n + 1))
@@ -87,12 +108,8 @@ def _pod(wear: dict, long: float, tall: float, wide: float, fine: int) -> K.Kit:
         N /= np.linalg.norm(N, axis=2, keepdims=True)
         U = np.stack([np.repeat(k[:, None] * long / 2, len(q), 1), np.repeat(q[None] * wide / 2, len(k), 0)], 2)
         _bent(M, P, N, U, kind)
-    third, low, roof = .36, math.radians(104), math.radians(24)
+    third, low, roof = .36, math.radians(106), math.radians(24)
     skin(low, 2 * math.pi - low, -1, 1, IRON)
-    for a, b in ((-1, -third), (third, 1)):
-        skin(-low, low, a, b, GLASS)
-    for a, b in ((-low, -roof), (roof, low)):
-        skin(a, b, -third, third, GLASS)
     skin(-roof, roof, -third, third, SHEET)
     for z in (-third, third):  # the hoops it turns in
         r, w = girth(np.array([z]))[0] * 1.04, .028 * long
@@ -104,15 +121,26 @@ def _pod(wear: dict, long: float, tall: float, wide: float, fine: int) -> K.Kit:
         _bent(M, np.stack([at(0, -1), at(0, 1)]), np.stack([way, way]), U, TRIM)
         for e in (-1, 1):
             _bent(M, np.stack([at(-.09, e), at(0, e)]), np.stack([flat * e, flat * e]), U, TRIM)
-    if fine > 1:  # the bars between its panes
-        for side in (-1, 1):
-            for z in (-.86, -.62, 0, .62, .86):
-                line = [np.array([side * math.sin(q) * girth(np.array([z]))[0] * wide / 2, math.cos(q) * girth(np.array([z]))[0] * tall / 2, z * long / 2]) * 1.01 for q in np.linspace(roof if not z else 0, low, 3)]
-                for a, b in zip(line, line[1:]):
-                    M.bar(a, b, .09, .09, K.ROD, TRIM)
-            for z0, z1 in ((-.97, -.62), (-.62, -third), (-third, third), (third, .62), (.62, .97)):
-                at = lambda z, q: np.array([side * math.sin(q) * girth(np.array([z]))[0] * wide / 2, math.cos(q) * girth(np.array([z]))[0] * tall / 2, z * long / 2]) * 1.01
-                M.bar(at(z0, low), at(z1, low), .12, .12, K.ROD, TRIM)
+    on = lambda z, q: np.array([math.sin(q) * girth(np.array([z]))[0] * wide / 2, math.cos(q) * girth(np.array([z]))[0] * tall / 2, z * long / 2]) * 1.01
+    k = np.linspace(-1, 1, 4 * n + 1)  # its floor lies in the rim of the steel below
+    rim = [on(z, low) for z in k] + [on(z, -low) for z in k[::-1][1:-1]]
+    o.pane(M, rim, TRIM, (0, -99, 0))
+    for side in (-1, 1):
+        for z in (-.86, -.62, 0, .62, .86) if fine > 1 else (-.7, .7):  # the bars between its panes
+            q = side * np.linspace(roof if not z else 0, low, 4)
+            for a, b in zip(q, q[1:]):
+                M.bar(on(z, a), on(z, b), .08, .08, K.ROD, TRIM)
+        ends = (-.985, -.86, -.62, -third, third, .62, .86, .985)
+        for z0, z1 in zip(ends, ends[1:]):
+            M.bar(on(z0, side * low), on(z1, side * low), .13, .13, K.ROD, TRIM)
+            if fine > 1:
+                M.bar(on(z0, side * roof), on(z1, side * roof), .06, .06, K.ROD, TRIM)
+    if fine > 1:
+        y = math.cos(low) * tall / 2
+        M.bar((0, y + .42, -.17 * long), (0, y + .42, .17 * long), .9, .1, K.PLANK, TRIM, up=(0, 1, 0))
+        M.bar((0, y, -.12 * long), (0, y + .4, -.12 * long), .3, .3, K.ROD, TRIM)
+        M.bar((0, y, .12 * long), (0, y + .4, .12 * long), .3, .3, K.ROD, TRIM)
+        _riders(M, long, wide, y, seed)
     return M
 
 
@@ -147,7 +175,7 @@ def build(M: K.Kit, p: dict) -> tuple[float, float]:
     cells = int(p.get("cells", n * max(round(2 * math.pi * R / n / (6 if R > 40 else 4)), 1)))
     many = int(p.get("spokes", cells))
     spin = math.radians(float(p.get("spin", 0)))
-    M.wear.update({GLASS: (K.GLAZING, p.get("glass", "#c4d6de"), 3), IRON: (K.METAL, p.get("belly", "#8d9396"), 0), SHEET: (K.METAL, "#dfe3e3", 0), ACCENT: (K.METAL, "#3a3f42", 0)})
+    M.wear.update({GLASS: (K.GLAZING, p.get("glass", "#c4d6de"), 3), IRON: (K.METAL, p.get("belly", "#d3d7d8"), 0), SHEET: (K.METAL, "#dfe3e3", 0), ACCENT: (K.METAL, "#3a3f42", 0), BASE: (K.CONCRETE, "#a7a49c", 0)})
     k = max(min(R / 67, 1.6), .35)  # what is as thick as it has to be, for the size of the wheel
     C = np.array([x0, y0 + hub, z0])
     on = lambda a, r, z=0.0: C + np.array([math.sin(a) * r, math.cos(a) * r, z])
@@ -215,14 +243,23 @@ def build(M: K.Kit, p: dict) -> tuple[float, float]:
         top = C + np.array([0, -axle * .6, side * (wide + thick * 1.1)])
         for x in (-1, 1):
             foot = np.array([x0 + x * apart / 2, y0, z0 + side * behind])
-            knee, low = foot + (top - foot) * (.10 if back else .0), foot - (top - foot) * 3 / (top - foot)[1]  # into the ground, which is no floor: a foot of the London Eye hung over the paving
             at = top + np.array([x * thick * .55, 0, 0])
-            if back:  # it swells in its middle and stands on a pin
+            if back:  # it swells in its middle, narrows again and stands on a pin between two plates, on a round block that comes out of the paving
+                lift = max(.6 * thick, .4)
+                pin = foot + np.array([0, lift + .75 * thick, 0])
+                way, knee = (at - pin) / np.linalg.norm(at - pin), pin + (at - pin) * .10
+                tube(M, foot - np.array([0, 3, 0]), foot + np.array([0, lift, 0]), thick * 1.5, thick * 1.42, sides=28, kind=BASE)
+                tube(M, foot + np.array([0, lift, 0]), foot + np.array([0, lift + .12, 0]), thick * 1.05, kind=IRON)
+                tube(M, pin - np.array([.62 * thick, 0, 0]), pin + np.array([.62 * thick, 0, 0]), .2 * thick, sides=14, kind=IRON)
+                for u in (-.42, .42):
+                    M.bar(pin + np.array([u * thick, -.78 * thick, 0]), pin + np.array([u * thick, .28 * thick, 0]), .16 * thick, .85 * thick, K.BOX, IRON, up=(0, 0, 1))
+                M.bar(pin - way * .1 * thick, pin + way * .8 * thick, .5 * thick, .7 * thick, K.BOX, BLANK, up=(0, 0, 1))
                 mid = knee + (at - knee) * .45
                 tube(M, knee, mid, thick * .82, thick * 1.05, cap=False)
                 tube(M, mid, at, thick * 1.05, thick * .62)
-                tube(M, low, knee, thick * 1.45, thick * .82)
+                tube(M, pin + way * .7 * thick, knee, thick * .5, thick * .82)
             else:
+                low = foot - (top - foot) * 3 / (top - foot)[1]  # into the ground, which is no floor: a foot of the London Eye hung over the paving
                 tube(M, low, at, thick, thick * .8)
         if not back:  # what ties the two legs of an A
             for h in (.35, .68):
@@ -238,11 +275,12 @@ def build(M: K.Kit, p: dict) -> tuple[float, float]:
             tube(M, hold - np.array([0, .8, 0]), hold + np.array([0, .5, 0]), .012 * R, sides=10)
 
     # and what people sit or stand in, which hangs level all the way round
-    one = _cabin(M.wear, *cabin) if pair else _pod(M.wear, *cabin, 1 if n > 40 or R < 45 else 2)
+    fine = 1 if n > 40 or R < 45 else 2
+    some = [_cabin(M.wear, *cabin)] if pair else [_pod(M.wear, *cabin, fine, i) for i in range(5 if fine > 1 else 1)]
     for i in range(n):
         a = spin + 2 * math.pi * i / n
         c = on(a, r1 - .1 * k if pair else seat)
-        _set(M, one, c)
+        _set(M, some[i % len(some)], c)
         if pair:
             rod(on(a, r1, -half), on(a, r1, half), .10 * k + .03)
         else:  # the frame that holds its two hoops, from the outer tubes

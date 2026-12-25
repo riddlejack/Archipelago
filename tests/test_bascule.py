@@ -4,6 +4,8 @@ import pytest
 import shapely
 
 from photocopy import bascule, boats, kit
+from photocopy.buildings import GLASS
+from photocopy.facades import FAMILIES
 from photocopy.sources.overture import Feature
 from test_bridges import BRIDGE, laid, road, valley
 
@@ -56,3 +58,24 @@ def test_no_boat_goes_under_what_is_too_low():
     assert whole["clear"] < 99
     b.y[:] = -5.5
     assert not boats.lanes(w)
+
+
+@pytest.mark.parametrize("style", bascule.HOUSES)
+def test_the_windows_of_a_bridge_house_lie_on_its_walls(style):
+    """Four of Chicago's had panes on two sides that stuck half a metre deep in the stone, where nobody saw them."""
+    M = kit.Kit(kit.skins(FAMILIES["church"]) | {GLASS: (kit.PANE, "#20282c", 0)})
+    bascule.HOUSES[style](M, bascule._spot((0, 0), (1, 0), 0.0), 2.2, 3.1, -5.0)
+    P, T, S = np.asarray(M.P, float), np.asarray(M.T), np.asarray(M.S)
+    N, glass = np.asarray(M.N, float)[T[:, 0]], S[T[:, 0]] == kit.PANE
+    A, B, C = (P[T[:, i]] for i in range(3))
+    assert glass.sum() >= 8
+    for t in np.flatnonzero(glass & (np.abs(N[:, 1]) < .3)):
+        d, q = N[t], P[T[t]].mean(0)
+        h = np.cross(d, C - A)
+        a = ((B - A) * h).sum(1)
+        with np.errstate(all="ignore"):
+            u = ((q - A) * h).sum(1) / a
+            c = np.cross(q - A, B - A)
+            v, out = c @ d / a, ((C - A) * c).sum(1) / a
+            before = (np.abs(a) > 1e-9) & (u >= 0) & (v >= 0) & (u + v <= 1) & (out > .002)
+        assert not before.any(), "nothing stands before the glass"

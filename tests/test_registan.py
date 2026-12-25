@@ -99,3 +99,45 @@ def test_many_small_portals_far_off_are_no_view():
         assert isinstance(R.views(w, 60), list)
     finally:
         R._outward = real
+
+
+def test_no_roof_lies_across_a_portal_s_niche():
+    w = SimpleNamespace(data={"near": {"building": [Feature(shapely.box(-40, -30, 40, 30), {"names": {"primary": "Miri Arab madrasasi"}, "id": "a"})]}}, frame=SimpleNamespace(lat=39.77, lon=64.41), note=lambda *a: None)
+    R.take(w, "UZ", [])
+    q = w.data["tombs"][0]
+    M = K.Kit()
+    R.build(M, q, 0.0)
+    p, roof = max(q["plan"]["portals"], key=lambda p: p["top"]), q["plan"]["wings"][0][2] - .05
+    m = (p["a"] + p["b"]) / 2 - p["way"] * 2
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    flat = T[(np.abs(P[T][:, :, 1] - roof) < 1e-3).all(1)]
+    assert len(flat) and not any(shapely.Polygon(P[t][:, [0, 2]]).buffer(1e-6).contains(shapely.Point(*m)) for t in flat)
+
+
+TWO = {"height": 13.0, "num_floors": 2}
+ROUND = [(_box(-60, -120, -48, 120), "", TWO), (_box(48, -120, 60, -6), "", TWO), (_box(48, 7, 60, 120), "", TWO)]  # a square 96 m wide between arcades, with one gap on its east side
+DOMED = (_box(60, -20, 100, 20), "مسجد شیخ لطف الله", {"height": 32.0, "has_parts": True})
+
+
+def test_the_arcades_of_a_great_square():
+    w, _ = _world([DOMED, *ROUND, (_box(-200, -30, -188, 90), "", {"height": 13.0, "num_floors": 4}), (_box(-160, -8, -150, 4), "", TWO)], cc="IR", lat=32.66, lon=51.68)
+    rows = [q for q in w.data["tombs"] if q["sort"] == "row"]
+    assert len(rows) == 3 and all(q["tall"] == 13 for q in rows) and len(w.data["near"]["building"]) == 2  # flats of four floors and a house stay what they are
+    M = K.Kit()
+    R.build(M, rows[0], 0.0)
+    x = np.asarray(M.P)[np.asarray(M.T)][:, :, 0]
+    square, lane = (x.min(1) > -52).sum(), (x.max(1) < -57).sum()
+    assert square > 20_000 and lane < square / 8  # the deep arches with their doors and rails look at the square; to the lane behind goes a plain wall
+
+
+def test_one_row_makes_no_square():
+    w, _ = _world([DOMED, ROUND[0]], cc="IR", lat=32.66, lon=51.68)
+    assert [q["sort"] for q in w.data["tombs"]] == ["mosque"]
+
+
+def test_the_way_in_lies_between_the_arcades():
+    w, _ = _world([DOMED, *ROUND], [(_disc(82, 0, 11), None, {})], cc="IR", lat=32.66, lon=51.68)
+    q = next(q for q in w.data["tombs"] if q["sort"] == "mosque")
+    p, = q["plan"]["portals"]  # and under so wide a dome there is no court, with niches of its own
+    m = (p["a"] + p["b"]) / 2
+    assert p["way"][0] < -.99 and -6 < m[1] < 7 and np.hypot(*(p["b"] - p["a"])) < 13

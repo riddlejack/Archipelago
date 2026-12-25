@@ -14,6 +14,8 @@ export function warm(): void { if (!(navigator as Navigator & { connection?: { s
 /** Nothing more is looked for: the network makes room for the copy. */
 export const cool = (): void => { void finder().then((f) => f.release()).catch(() => undefined); };
 
+/** No camera is looked for farther out than this, meters. */
+const FAR = 330;
 /** The paper as it came so far, in the finder's terms. */
 export class Known {
   private readonly houses: House[] = [];
@@ -39,16 +41,36 @@ export class Known {
   }
   /** houses close enough to tell a street by */
   near = 0;
+  private close = false;
+  private afar = false;
   /** nothing more will come */
   whole = false;
   add(p: Paper): void {
     for (const b of [p.houses, p.far]) if (b) this.build(b);
     for (const { half, cell, n, h } of p.ground?.lands ?? []) this.ground.push({ x0: cell / 2 - half, z0: cell / 2 - half, step: cell, w: n, h: n, height: h });
-    this.whole = this.ground.length > 2 && (this.whole || !!p.far);
+    // (the towers far off may come before the houses close by: without those there is no street to know)
+    this.close ||= !!p.houses;
+    this.afar ||= !!p.far;
+    this.whole = this.ground.length > 2 && this.close && this.afar;
   }
   private build(b: Blocks): void {
     for (const h of apart(b)) { this.houses.push(h); if (Math.hypot(h.ring[0], h.ring[1]) < 200) this.near++; }
   }
+  /** The streets and the water have come, and with them the bridges: `span` is how high they lie. Whoever stands where one runs over the water stands on it:
+   *  a photo with nothing near in it can't tell that from the view of a boat, and there are few boats. */
+  marked(span: (x: number, z: number) => number): void {
+    for (const [i, g] of this.ground.entries()) {
+      if (g.step > 8) continue;
+      let height: Float32Array | null = null;
+      const from = (o: number): number => Math.max(0, Math.ceil((-FAR - o) / g.step)), to = (o: number, n: number): number => Math.min(n, (FAR - o) / g.step);
+      for (let v = from(g.z0); v < to(g.z0, g.h); v++) for (let u = from(g.x0); u < to(g.x0, g.w); u++) { const y = span(g.x0 + u * g.step, g.z0 + v * g.step); if (y === y) (height ??= Float32Array.from(g.height))[v * g.w + u] = y; }
+      if (height) this.ground[i] = { ...g, height };
+    }
+    this.come();
+  }
+  private come: () => void = () => undefined;
+  private readonly drawn = new Promise<void>((f) => { this.come = f; });
+  streets(ms: number): Promise<unknown> { return Promise.race([this.drawn, new Promise((f) => setTimeout(f, ms))]); }
   /** Another level one may stand on, meters: `h` over the squares of a grid round the spot, NaN where there is none. */
   floor(half: number, step: number, h: (x: number, z: number) => number): void {
     const n = Math.round((2 * half) / step), height = new Float32Array(n * n), at = (i: number) => step / 2 - half + i * step;
@@ -75,8 +97,8 @@ function thin(g: Grid, by: number): Grid {
 
 export const camera = ({ position: [x, y, z], yaw, pitch, roll, vfov }: Placed): Camera => ({ x, y, z, yaw, pitch, roll, vfov });
 export async function look(picture: HTMLImageElement, known: Known, guess: Guess, signal: AbortSignal, onGuess: (c: Camera) => void): Promise<Lined> {
-  await known.years(3000);
+  await Promise.all([known.years(3000), known.streets(new URLSearchParams(location.search).has('patient') ? 60000 : 2500)]);
   const t0 = performance.now(), r = await (await finder()).lineUp({ picture, scene: known.scene, guess, net: NET, signal, onGuess: (p) => onGuess(camera(p)), onStep: (s, part) => { if (part === 1) console.debug('camera:', s, Math.round(performance.now() - t0)); } });
-  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), JSON.stringify(r.seconds));
+  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), 'loose', r.loose, JSON.stringify(r.seconds));
   return r;
 }

@@ -72,3 +72,30 @@ def test_a_kerb_ends_at_a_wall_across_the_street():
     assert [r[0] for r in runs] == list(np.cumsum([0] + [r[1] for r in runs])[:-1])
     for r in runs:
         assert np.abs(np.diff(w.height(*k[r[0]:r[0] + r[1], :2].T.astype(float)))).max() < 1.5
+
+
+def test_a_wall_that_leans_over_three_points_ends_a_kerb_too():
+    w = world(lambda x, z: hill(x, z) - np.where(z > 0, np.clip((x - 10) / .6, 0, 1) * 1.8, 0))
+    k = w.data["kerbs"]
+    first, count, *_ = w.data["kerb_runs"][0]
+    p = k[first:first + count]
+    x = np.r_[np.arange(p[0, 0], 9, 1), np.arange(9, 12, .25), np.arange(12, p[-1, 0], 1)]
+    q = np.repeat(p[:1], len(x), 0)
+    q[:, 0], q[:, 1] = x, 4
+    w.data["kerbs"], w.data["kerb_runs"] = q, [[0, len(q), 0]]
+    kerbline.parted(w)
+    assert len(w.data["kerb_runs"]) == 2
+    for a, n, _ in w.data["kerb_runs"]:
+        assert np.abs(np.diff(w.height(*w.data["kerbs"][a:a + n, :2].T.astype(float)))).max() < .45
+
+
+def test_no_kerb_lies_down_the_face_of_the_wall_its_street_runs_along():
+    w = world(hill)
+    k = w.data["kerbs"]
+    first, count, *_ = w.data["kerb_runs"][0]
+    q = np.repeat(k[first:first + 1], 60, 0)
+    q[:, 0], q[:, 1], q[:, 2], q[:, 3] = np.arange(60) * .25, 4, 0, 1  # the street lies north of it
+    w.height = lambda x, z: np.where(np.asarray(x) < 8, 0., -4 * np.clip(np.asarray(z) - 3, 0, 1))
+    w.data["kerbs"], w.data["kerb_runs"] = q, [[0, len(q), 0]]
+    kerbline.parted(w)
+    assert len(w.data["kerb_runs"]) == 1 and w.data["kerb_runs"][0][1] == len(w.data["kerbs"]) and 7 < w.data["kerbs"][:, 0].max() < 8.3

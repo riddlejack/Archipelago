@@ -83,8 +83,15 @@ export class Cast {
 
 export interface Role { p: PersonAt; seed: number; /** what they do when nothing is up, and what they do when it is their turn to speak */ calm: readonly Doable[]; say?: readonly Doable[] }
 const FADE = 1.0;
+/** How somebody stands who stands on a slope: by which way it climbs as they face. */
+export const footed = (height: (x: number, z: number) => number, x: number, z: number, yaw: number): Doable | undefined => {
+  const e = 0.35, gx = (height(x + e, z) - height(x - e, z)) / (2 * e), gz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+  if (gx * gx + gz * gz < 0.13 * 0.13) return undefined;
+  const ahead = gx * Math.sin(yaw) + gz * Math.cos(yaw), left = gx * Math.cos(yaw) - gz * Math.sin(yaw);
+  return Math.abs(ahead) > Math.abs(left) ? (ahead > 0 ? 'slopeUp' : 'slopeDown') : left > 0 ? 'slopeL' : 'slopeR';
+};
 /** ways of standing that want level ground */
-const UPRIGHT = new Set<Doable>(['left', 'right', 'pockets', 'crossed', 'clasped', 'hip', 'behind']);
+export const UPRIGHT = new Set<Doable>(['left', 'right', 'pockets', 'crossed', 'clasped', 'hip', 'behind']);
 
 /** What somebody does in the k-th while. */
 function doing(l: readonly Role[], i: number, k: number, key: number): Doable {

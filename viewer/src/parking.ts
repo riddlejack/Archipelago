@@ -17,6 +17,13 @@ const KERB = 0.12;
 /** Two paints nobody would tell apart in passing. */
 export const alike = (a: number, b: number): boolean => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 70;
 
+/** Whether a car can stand there on its four wheels: no wall runs through it, and it hangs over no brink. */
+export function stands(ground: { height(x: number, z: number): number }, x: number, z: number, yaw: number, len: number, wid: number): boolean {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), h = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => ground.height(x + (fx * u * len - fz * v * wid) / 2, z + (fz * u * len + fx * v * wid) / 2));
+  const [a, b, c, d] = h, mean = (a + b + c + d) / 4;
+  return Math.abs(a + c - b - d) / 2 < 0.35 && Math.abs(a + d - b - c) / 2 < 0.3 * wid && Math.abs(a + b - c - d) / 2 < 0.45 * len && Math.abs(mean - ground.height(x, z)) < 0.3;
+}
+
 /** where every house has its drive, only who calls stands in the street */
 const GUESTS = 0.12, ALLEYS = 0.55; // (and where garages lie on an alley behind, many leave the car before the house)
 export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
@@ -83,10 +90,12 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       // nose to the kerb: turned from the way the street runs by the slant, toward its side
       const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (ok) {
+      // (between its corners too: a house may stand out into the street with one of its own)
+      for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [0.33, 1], [0.33, -1], [-0.33, 1], [-0.33, -1]]) if (ok) {
         const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
         if (roads.built.solid(a, b) || (how !== 'half' && ![ASPHALT, COBBLE].includes(ground.classAt(a, b)))) ok = false;
       }
+      if (ok && !stands(ground, x, z, yaw, len, wid)) ok = false;
       if (ok && Math.abs(ground.height(x, z) - roads.level(r, m)) > 1.2) ok = false; // the street runs along the top of a wall, and this is the foot of it
       if (ok) track.near(x, z, 6, (t) => {
         // room for whoever drives by
@@ -109,7 +118,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   // and on their own drives, before the house
   (roads.doc.drives?.cars ?? []).forEach(([x, z, yaw], i) => {
     const by = roads.beside(x, z, 60), id = 700001 + i * 7, { kind, colour } = pick(id, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && SIZE[k][0] < 5.6, true), [len, wid] = SIZE[kind] ?? SIZE.sedan;
-    if (by) out.push({ x, z, yaw: yaw + (hash(id, 92) - 0.5) * 0.06, road: by.road, side: 0, kind, colour, seed: id, len, wid, how: 'square', steer: 0, roll: 0, luck: 0.7 * hash(id, 90) });
+    if (by && stands(ground, x, z, yaw, len, wid)) out.push({ x, z, yaw: yaw + (hash(id, 92) - 0.5) * 0.06, road: by.road, side: 0, kind, colour, seed: id, len, wid, how: 'square', steer: 0, roll: 0, luck: 0.7 * hash(id, 90) });
   });
   return out;
 }

@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { BIKE } from './person-acts';
 import { Kit } from './props';
-import { motorcycleOn, scooterOn } from './scooters';
+import { twoWheeler, type Model } from './two-wheels';
 
 type V3 = [number, number, number];
 /** Whose colour a painted piece takes: its own, or the first or second colour of the one drawn, darkened by its own. */
@@ -340,6 +340,7 @@ const bike = (race: boolean) => () => gear((k, near) => {
   k.turns();
   if (near) for (const y of [0.088, -0.088]) k.own(0x3a3c3c, 0.5, 0.6).bar([[-0.05, crankY + y, crankZ], [-0.05, r + y * 0.35, -ax]], 0.0035, 0.0035, 4);
 }, 30, 160, 0.5, 1, 45);
+const motor = (model: Model) => (): Gear => gear((k, near) => twoWheeler(k, model, { near, tint: A, lamp: LAMP, stood: false }), 17, 240, 0.6, 1.1, 60);
 const wheeled = {
   bicycle: bike(false), racer: bike(true),
   /** what is on the bars of the one that a visitor rides, seen from its saddle: brakes, their cables, a bell and a phone in its holder (cockpit.ts lights it) */
@@ -362,7 +363,7 @@ const wheeled = {
     k.own(0x0c0d0f, 0.35, 0.1).soft(SCREEN.w + 0.009, 0.0095, SCREEN.h + 0.009, ...on(0, 0, -0.0056), 0.0042, -SCREEN.tilt);
     k.own(0x1b1d1f, 0.6); for (const a of [-1, 1]) for (const b of [-1, 1]) k.bar([on(a * 0.03, b * 0.02, -0.014), on(a * 0.060, b * (SCREEN.h / 2 + 0.008), -0.012), on(a * 0.060, b * (SCREEN.h / 2 + 0.008), 0.002), on(a * 0.060, b * (SCREEN.h / 2 + 0.002), 0.004)], 0.0036, 0.0034, 7);
   }, 6, 6, 1, 0.5, 0),
-  scooter: () => gear((k, near) => scooterOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60), motorcycle: () => gear((k, near) => motorcycleOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60),
+  scooter: motor('scooter'), classic: motor('classic'), cub: motor('cub'), motorcycle: motor('motorcycle'),
   /** its handle is over the origin; who pushes it stands behind */
   stroller: () => gear((k, near) => {
     const t = near ? 7 : 4;

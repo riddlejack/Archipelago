@@ -37,13 +37,13 @@ def _streams(w):
     return lines, points
 
 
-def _running(w) -> float:
+def _running(w, over: float = 0.0) -> float:
     """How much of its water a stream that dries up for part of the year has now, 0 to 1: the rain and snow of this month and the
-    last, against what the warmth takes."""
+    last, against what the warmth takes; `over`: metres over the middle of the place, for down in a canyon it is hotter than on its rim."""
     if not getattr(w, "when", None) or not getattr(w, "frame", None):
         return .5
     from .sources import climate
-    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation), w.when.month - 1
+    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation + over), w.when.month - 1
     w.credits["climate"] = climate.CREDIT
     dry = float(m["warm"][now]) / 25 - 3.2 * float((m["wet"][now] + m["wet"][now - 1]) / 2)
     return float(np.clip((.7 - dry) / .5, 0, 1))
@@ -387,7 +387,7 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         wide *= 1 if part else min(season, 1)  # the map has its brink as broad as it gets
     else:
         season = 1.0
-    cols = int(np.clip(round(wide / (1.2 if ring == 0 else 3)), 3, 40)) + 1
+    cols = int(np.clip(round(wide / ((.6 if wide < 24 and wide > 1.1 * high and high < 16 and not part else 1.2) if ring == 0 else 3)), 3, 40)) + 1
     c = np.linspace(-wide / 2, wide / 2, cols)
     run = float(np.dot(down, way))
     s = np.arange(-18 - 2 * g.cell, max(run, 0) + 30 + 2 * g.cell, STEP)
@@ -535,6 +535,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         side = np.minimum(cols if part["joined"][0] else far, cols if part["joined"][1] else far[::-1])
     V[..., 3] = ((part["start"] + wide / 2 - c) * (.62 if part["long"] > 300 else 1) if part else c + r.uniform(0, 50))[:, None]  # (the deeper the river, the broader its folds)
     V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None]
+    if ring == 0 and not part and drop < 16 and wide > 1.1 * drop and wet.sum() > 6:
+        V[..., 6] = np.minimum(V[..., 6], _strands(c, wet, drop, V.shape[1]))
     if part and part["long"] > 300:  # (up to 2 where a great river goes over metres deep, which it does not at its shores: it takes a seventh of its brink to get there)
         far = part["start"] + wide / 2 - c
         far = np.minimum(far, part["long"] - far).clip(0)
@@ -544,6 +546,18 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()), rows=rows)
+
+
+def _strands(c: np.ndarray, wet: np.ndarray, drop: float, rows: int) -> np.ndarray:
+    """A low fall broader than it is high goes over in strands, with rock standing dry between them: Kirkjufellsfoss in three. 0 in the midst of such a gap, by strip and
+    by height, and 1 where nothing of it is felt; a gap closes a little toward the pool, as the strands spread. Where the gaps lie is made up."""
+    a, b, r = c[wet].min(), c[wet].max(), np.random.default_rng(int(np.ptp(c[wet]) * 10 + drop) + 5)
+    n = int(np.clip(round((b - a) / (.42 * drop + 1)), 2, 5))
+    at = a + (b - a) * (np.arange(1, n) + r.uniform(-.16, .16, n - 1)) / n
+    broad = r.uniform(.25, .6, n - 1)  # half of each, metres
+    t = np.linspace(0, 1, rows)
+    off = np.min([(np.abs(c - q)[:, None] - g * (1 - .7 * t)[None]) for q, g in zip(at, broad)], 0)
+    return np.clip(off / (.2 * (b - a) / n), 0, 1)
 
 
 def _edges(c: np.ndarray, wet: np.ndarray, rows: int, wide: float, drop: float, r: np.random.Generator) -> np.ndarray:

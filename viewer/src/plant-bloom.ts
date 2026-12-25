@@ -8,7 +8,7 @@ import { ARROW, BRACTS, CORYMB, DAISY, FROND, HEADS, HEATH, LANCE, LUPINE, PALMA
 
 type P3 = THREE.Vector3;
 /** how large one flower of each is, metres, where the builder says nothing sensible */
-const SIZE: Record<string, number> = { lupine: 0.016, paintbrush: 0.05, balsamroot: 0.085, foxglove: 0.045, bell: 0.022, cotton: 0.038, iris: 0.085, lily: 0.095, aster: 0.030, tulip: 0.058, everlasting: 0.012, fireweed: 0.028, goldenrod: 0.007, clover: 0.022, mossy: 0.03 };
+const SIZE: Record<string, number> = { lupine: 0.016, paintbrush: 0.05, balsamroot: 0.085, foxglove: 0.045, bell: 0.022, cotton: 0.038, iris: 0.085, lily: 0.095, aster: 0.030, tulip: 0.058, everlasting: 0.012, fireweed: 0.028, goldenrod: 0.007, clover: 0.022, mossy: 0.03, scabious: 0.024 };
 export const FLOWERS = Object.keys(SIZE);
 const GREEN: C3 = [.062, .098, .030], GREY: C3 = [.135, .150, .100], DEEP: C3 = [.040, .075, .022];
 
@@ -153,7 +153,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'bell': { // stalks no thicker than a thread, nodding; or, tall enough, a bluebell's arch hung along one side
-      const blue = H > 0.22, n = blue ? 5 : 6;
+      const blue = /bluebell|Christmas bells|copihue/i.test(b.name ?? 'bluebell') && H > 0.12, n = blue ? 5 : 6;
       for (let i = 0; i < n; i++) {
         const f = spot(i, n, 0.12), a = r() * 6.283, d = flat(a), h = H * (0.72 + r() * 0.28), at = (t: number) => f.clone().addScaledVector(d, h * 0.30 * t ** 3).add(new V(0, h * (t - 0.10 * t ** 5), 0)), p = [0, 0.3, 0.6, 0.82, 1].map(at), many = blue ? 6 : 3;
         g.group(i * 0.06, f); g.limb(p, [0.0018, 0.0017, 0.0015, 0.0012, 0.0008], 3, [.085, .10, .05], -0.8, SOLID);
@@ -216,22 +216,42 @@ export function wildflower(b: Bloom, seed: number): Grown {
     }
     case 'fireweed': { // tall, one stem to a foot, willow leaves in a spiral up it, a loose spire of magenta
       const n = 5;
-      for (let i = 0; i < n; i++) { const f = spot(i, n, 0.26), h = H * (0.74 + r() * 0.30), top = f.clone().add(new V(gauss(r) * 0.06, h, gauss(r) * 0.06)), p = stem(f, top, 0.0036, [.13, .075, .050], i * 0.06, 0.012), L = h * 0.36, ax = p[4].clone().sub(p[3]).normalize(), base = top.clone().addScaledVector(ax, -L); {
+      for (let i = 0; i < n; i++) { const f = spot(i, n, 0.26), h = H * (0.74 + r() * 0.30), top = f.clone().add(new V(gauss(r) * 0.06, h, gauss(r) * 0.06)), p = stem(f, top, 0.0030, [.088, .058, .034], i * 0.06, 0.012), L = h * 0.36, ax = p[4].clone().sub(p[3]).normalize(), base = top.clone().addScaledVector(ax, -L); {
         const own = tint(hue, 0.16), x = new V(1, 0, 0.01).cross(ax).normalize(), z = ax.clone().cross(x);
         crossed(base.clone().addScaledVector(ax, L * 0.5), ax.clone().multiplyScalar(L * 0.54), Math.min(L * 0.14, S), RACEME, scale(own, 0.8), 2, 0.005 + i * 0.03, scale(own, 0.7));
-        for (let k = 0; k < 24; k++) { // four petals to a flower on a stalk of its own; above them the buds hang, below them the pods stand off
-          const t = k / 24, a = k * GOLDEN + i, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), at = base.clone().addScaledVector(ax, L * t), out = d.clone().addScaledVector(ax, t > 0.72 ? -0.5 : 0.25).normalize(), e = at.clone().addScaledVector(out, S * (1.25 - t * 0.75));
+        for (let k = 0; k < 34; k++) { // four petals to a flower on a stalk of its own; above them the buds hang, below them the pods stand off
+          const t = k / 34, a = k * GOLDEN + i, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), at = base.clone().addScaledVector(ax, L * t), out = d.clone().addScaledVector(ax, t > 0.72 ? -0.5 : 0.25).normalize(), e = at.clone().addScaledVector(out, S * (1.25 - t * 0.75));
           g.group(0.02 + ((k * 0.37) % 1) * 0.4, at); g.strap([at, e], () => 0.0009, new V(-d.z, 0, d.x).normalize(), () => scale(own, 0.55), () => -0.8);
           if (t > 0.72) { g.card(e, out.clone().multiplyScalar(S * 0.5), x.clone().cross(out).normalize().multiplyScalar(S * 0.13), LANCE, d, scale(own, 0.5), 0.9, scale(own, 0.65), 1); continue; }
           const u = new V(0, 1, 0.01).cross(out).normalize(), v = out.clone().cross(u);
           for (let q = 0; q < 4; q++) { const b2 = 0.6 + q * 1.571 + (r() - 0.5) * 0.3, w = u.clone().multiplyScalar(Math.cos(b2)).addScaledVector(v, Math.sin(b2)); g.group(0.02 + ((k * 0.37) % 1) * 0.4, e); g.card(e, w.clone().addScaledVector(out, 0.25).multiplyScalar(S * 0.52), out.clone().cross(w).normalize().multiplyScalar(S * 0.26), LANCE, out.clone().addScaledVector(UP, 0.3).normalize(), scale(own, 0.75), 0.95, tint(own, 0.1), 1); }
         }
-      } for (let k = 0; k < 26; k++) { const t = 0.10 + (k / 26) * 0.54; leaf(along(p, t), k * GOLDEN + i, h * (0.115 - Math.abs(t - 0.4) * 0.07), 0.0082, 0.45 + t * 0.3, 0.28, r() < 0.06 ? [.26, .08, .03] : tint([.058, .095, .034]), 0.12 + r() * 0.8); } }
+      } for (let k = 0; k < 44; k++) { const t = 0.03 + (k / 44) * 0.64; leaf(along(p, t), k * GOLDEN + i, h * (0.150 - Math.abs(t - 0.36) * 0.13), 0.0118, 0.55 + t * 0.35, 0.40, r() < 0.06 ? [.26, .08, .03] : tint([.080, .135, .042]), 0.03 + ((k * 0.618) % 1) * 0.55); } }
       break;
     }
     case 'goldenrod': {
       const n = 4;
       for (let i = 0; i < n; i++) { const f = spot(i, n, 0.14), h = H * (0.76 + r() * 0.24), top = f.clone().add(new V(gauss(r) * 0.06, h, gauss(r) * 0.06)), p = stem(f, top, 0.0028, [.105, .10, .045], i * 0.06, 0.012); for (let k = 0; k < 22; k++) leaf(along(p, 0.06 + (k / 22) * 0.64), k * GOLDEN, h * 0.085, 0.0068, 0.6, 0.3, tint(GREEN), 0.2 + r() * 0.75); crossed(along(p, 0.64), top.clone().sub(along(p, 0.64)).multiplyScalar(1.03), h * 0.085, PANICLE, tint(hue, 0.12), 2, i * 0.02, scale(hue, 0.8)); for (let k = 0; k < 15; k++) { const t = 0.68 + (k / 15) * 0.31, at = along(p, t), l = h * 0.19 * (1.08 - (t - 0.68) * 2.7), a = k * GOLDEN; leaf(at, a, l, l * 0.30, 0.95, 0.42, tint(hue, 0.14), 0.01 + r() * 0.4, PANICLE, 3); g.group(0.02 + r() * 0.5, at); const e = at.clone().addScaledVector(flat(a), l * 0.36).add(new V(0, l * 0.40, 0)), w = l * 0.30; g.card(e.clone().addScaledVector(flat(a), -w), flat(a).multiplyScalar(2 * w).add(new V(0, -w * 0.4, 0)), flat(a + 1.57).multiplyScalar(w * 0.62), HEADS, UP, scale(hue, 0.9 + r() * 0.3), 0.95, undefined, 1); } }
+      break;
+    }
+    case 'scabious': { // a thin stem to each round head, forking once or twice near its top; the leaves lie at the foot
+      const n = 4, oval = /burnet/.test(b.name ?? '') ? 1.7 : 0.85;
+      const head = (at: P3, up: P3, k: number, rank: number) => { // a dome of small florets, their threads standing out of it
+        const x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x), R = S * 0.5 * k, own = tint(hue, 0.14);
+        for (let q = 0; q < 34; q++) {
+          const t = (q + 0.5) / 34, y = 1 - 1.5 * t, w = Math.sqrt(1 - y * y), a = q * GOLDEN, d = x.clone().multiplyScalar(Math.cos(a) * w).addScaledVector(z, Math.sin(a) * w).addScaledVector(up, y), e = at.clone().addScaledVector(up, R * oval).addScaledVector(d, R * 0.72).addScaledVector(up, y * R * 0.72 * (oval - 1)), u = new V(0.1, 1, 0.02).cross(d).normalize(), v = d.clone().cross(u), l = R * (0.46 + r() * 0.14);
+          g.group(rank + ((q * 0.618) % 1) * 0.35, at);
+          g.card(e.clone().addScaledVector(u, -l), u.clone().multiplyScalar(2 * l).addScaledVector(d, l * 0.5), v.clone().multiplyScalar(l), HEADS, d, scale(own, 0.62 + 0.3 * Math.max(0, y)), 0.9, scale(own, 0.95 + r() * 0.3), 1);
+        }
+        wide = Math.max(wide, Math.hypot(at.x, at.z));
+      };
+      for (let i = 0; i < n; i++) {
+        const f = spot(i, n, 0.12), top = f.clone().add(new V(gauss(r) * 0.05, H * (0.70 + r() * 0.30), gauss(r) * 0.05)), p = stem(f, top, 0.0014, [.072, .092, .036], i * 0.05, 0.03);
+        head(top, p[4].clone().sub(p[3]).normalize(), 1, 0.01 + i * 0.03);
+        for (let k = 0; k < (r() < 0.6 ? 2 : 1); k++) { const a = r() * 6.283, q = along(p, 0.62 + r() * 0.12), e = q.clone().addScaledVector(flat(a), H * 0.10).add(new V(0, H * (0.13 + r() * 0.09), 0)), arm = stem(q, e, 0.0010, [.072, .092, .036], 0.04 + i * 0.05, 0.04); head(e, arm[4].clone().sub(arm[3]).normalize(), 0.55 + r() * 0.35, 0.06 + i * 0.03); }
+        for (let k = 0; k < 6; k++) leaf(f, r() * 6.283, 0.07 + r() * 0.05, 0.010, 0.55, 0.45, tint(GREEN), 0.1 + r() * 0.7);
+        for (const t of [0.34, 0.62]) for (const s of [0, 3.14]) leaf(along(p, t), i * 1.7 + t * 5 + s, 0.045 * (1.3 - t), 0.0045, 0.6, 0.3, tint(GREEN), 0.2 + r() * 0.5);
+      }
       break;
     }
     case 'mossy': { // a cushion as low as moss, and its flowers sitting on it side by side: moss campion, thyme, saxifrage

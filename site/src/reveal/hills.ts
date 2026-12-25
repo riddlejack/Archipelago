@@ -19,8 +19,9 @@ export async function hills(picture: HTMLImageElement, at: { lat: number; lon: n
   return r.sure === 'no' || !r.spots.length ? null : { by: 'hills', spots: r.spots.slice(0, 3), sure: r.sure };
 }
 
-/** So far round what was typed a street is looked for, kilometers: "Chicago" is a point in the middle of it. */
-const TOWN = 4;
+/** So far round what was typed a street is looked for, kilometers: "Chicago" is a point in the middle of it, and "Singapore" one in the woods north of it. Only the
+ *  middle of a town has photos to hold against, so farther costs hardly more. */
+const TOWN = 15;
 /** IN A TOWN: the photo is held against openly licensed photos of the same streets (viewer/src/street/). Null where nobody has laid out such photos, which one small file tells. */
 export async function street(picture: HTMLImageElement, at: { lat: number; lon: number }, signal: AbortSignal): Promise<Hint | null> {
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return null;

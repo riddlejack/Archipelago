@@ -71,6 +71,7 @@ jobs:
         run: |
           node tests/faults.mjs worlds/town --tell 20 --allow 3
           node tests/faults-found.mjs worlds/town
+          node tests/laid.mjs worlds/town --through 0.1 --crooked 2 --jumps 0
 
   tests:
     name: ${{ matrix.name }}
@@ -104,11 +105,12 @@ jobs:
           OMP_NUM_THREADS: 1
 
   visitor:
-    name: Robot visitor, photo ${{ matrix.photo }}
+    name: Robot visitor, photo ${{ matrix.photo }}, ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
         photo: [1, 2]
+        part: [front, side]
     if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m')) || github.event.pull_request.head.repo.full_name != github.repository && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -141,11 +143,11 @@ jobs:
           CHROME: /usr/bin/google-chrome
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.56.1
-          node tests/visit.mjs valley.html worlds/valley/expected.json --photo ${{ matrix.photo }} --out stills
+          node tests/visit.mjs valley.html worlds/valley/expected.json --photo ${{ matrix.photo }} --part ${{ matrix.part }} --out stills
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-robot-saw-${{ matrix.photo }}
+          name: what-the-robot-saw-${{ matrix.photo }}-${{ matrix.part }}
           path: stills
           if-no-files-found: ignore
 
@@ -188,6 +190,7 @@ jobs:
         run: |
           node tests/faults.mjs worlds/town --tell 20 --allow 3
           node tests/faults-found.mjs worlds/town
+          node tests/laid.mjs worlds/town --through 0.1 --crooked 2 --jumps 0
       - name: The smaller copies of a picture are what three.js would make
         if: matrix.world == 'valley'
         run: node tests/pictures.mjs
@@ -239,17 +242,23 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/clip.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/layers.mjs
+      - run: node --experimental-strip-types --no-warnings tests/alike.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: node --experimental-strip-types --no-warnings tests/slabs.mjs
+      - run: node --experimental-strip-types --no-warnings tests/pits.mjs
       - run: node --experimental-strip-types --no-warnings tests/axis.mjs
       - run: node --experimental-strip-types --no-warnings tests/whereabouts.mjs
       - run: node --experimental-strip-types --no-warnings tests/street.mjs
       - run: node --experimental-strip-types --no-warnings tests/years.mjs
+      - run: node --experimental-strip-types --no-warnings tests/spans.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: node tests/rig.mjs
       - run: node tests/shops.mjs
       - run: node --experimental-strip-types --no-warnings tests/copies.mjs
+      - run: node --experimental-transform-types --no-warnings tests/bikes.mjs
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
         working-directory: site
+      - run: node --experimental-strip-types --no-warnings tests/pieces.mjs

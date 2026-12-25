@@ -4,12 +4,14 @@
 import * as THREE from 'three/webgpu';
 import type { CarAt, CarKind } from './cars';
 import type { Source, WorldDoc } from './load';
-import type { StreetsDoc } from './outskirt-sums';
+import { WALK, type StreetsDoc } from './outskirt-sums';
 import type { Terrain } from './terrain';
 import type { Pick as Choose } from './parking';
 import { layPaint } from './paving-sums';
 import { drivesLeft } from './left';
 import { hash } from './roads';
+import { rest } from './doings-cast';
+import type { Stander } from './walkers';
 import { BIG, PLAIN, SIZE, TWO } from './vehicles';
 
 /** One street: its corners, how far along each lies, its width, how it is driven (0 both ways, 1 along the line, 2 against it) and how busy it is, 0 a back street to 4 a motorway. */
@@ -19,8 +21,12 @@ export interface Outer { id: number; x: Float64Array; z: Float64Array; s: Float6
 const SQUARE = 128, REACH = 170, GONE = 330;
 /** cars: how far off they stand, and how far one walks before they are chosen again */
 const CARS = 230, STEP = 50, MOST = 900;
+/** metres from one street lamp to the next */
+const LAMPS = 34;
 /** a car parked along the kerb, metres of the street's width; and what must stay free to drive on, on a back street and on others by one way or both */
 const BAY = 2.1, FREE = [3, 3.4, 6.2];
+/** how many are on foot along a street, by how busy it is, against an ordinary one; how far off they stand */
+const BUSY = [0.6, 1, 1.4, 1.4, 0], FOLK = 170;
 const WHITE = 0, YELLOW = 1, NOT_OWN = -1e4;
 
 export function outerLines(d: StreetsDoc, runs: Uint16Array, corners: Int16Array, uses: Uint8Array | null, cx: number, cz: number): Outer[] {
@@ -31,6 +37,7 @@ export function outerLines(d: StreetsDoc, runs: Uint16Array, corners: Int16Array
       x[i] = cx + corners[2 * (at + i)] * d.step; z[i] = cz + corners[2 * (at + i) + 1] * d.step;
       if (i) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
     }
+    if (use === WALK) continue;
     // (a number of its own that does not hang on what else is on the map)
     out.push({ id: Math.floor(hash(corners[2 * at] * 7919 + corners[2 * at + 1], corners[2 * (at + n) - 2] * 7919 + corners[2 * (at + n) - 1]) * 1e6), x, z, s, wide: runs[r + 1] * d.step, oneway: use & 3, busy: use >> 2 });
   }
@@ -159,6 +166,26 @@ export function kerbside(o: Outer, doc: WorldDoc, pick: Choose, full: number, ed
   return out;
 }
 
+/** Who is standing along a street, `per` to 100 m of each pavement where it is an ordinary one: alone or by twos, as on the streets of the near ring (`pause` in walkers.ts). */
+export function onFoot(o: Outer, per: number, edge: (x: number, z: number) => number): Stander[] {
+  const out: Stander[] = [], p: Spot = { x: 0, z: 0, dx: 0, dz: 0 };
+  for (const { a, b } of stretches(o, edge)) for (const e of [1, -1]) {
+    const n = Math.floor(((b - a) / 145) * per * (BUSY[o.busy] ?? 0) + hash(o.id + e + Math.round(a), 101));
+    for (let k = 0; k < n; k++) {
+      const i = o.id * 7 + Math.round(a) * 131 + (e > 0 ? 0 : 65) + k, two = hash(i, 102) < 0.36, back = hash(i, 104) < 0.5, off = o.wide / 2 + 1.15 + hash(i, 105) * 1.1;
+      // (each has a stretch to themselves, so that nobody stands in anybody)
+      spot(o, a + ((k + 0.2 + 0.6 * hash(i, 103)) / n) * (b - a), p);
+      const way = Math.atan2(back ? -p.dx : p.dx, back ? -p.dz : p.dz), looks = !two && hash(i, 106) < 0.25;
+      for (let m = 0; m < (two ? 2 : 1); m++) {
+        const v = off + m * 0.72, x = p.x - p.dz * e * v, z = p.z + p.dx * e * v, goes = !looks && hash(i * 2 + m, 107) < 0.62;
+        if (edge(x, z) < 0.7) continue;
+        out.push({ x, z, yaw: way + (looks ? (hash(i, 108) < 0.5 ? 1.57 : -1.57) : 0) + (hash(i * 2 + m, 109) - 0.5) * 0.5, seed: 900000 + i * 2 + m, luck: Math.sqrt(hash(i, 110)), up: false, act: goes || two ? undefined : rest(i, false), clan: two ? 900000 + i : undefined, of: two ? 2 : 1, nth: m, go: goes ? (hash(i * 2 + m, 111) < 0.5 ? 0 : 0.5) + 0.03 + 0.07 * hash(i * 2 + m, 112) : undefined });
+      }
+    }
+  }
+  return out;
+}
+
 export class OuterStreets {
   /** which streets come through each square */
   private readonly squares = new Map<string, Outer[]>();
@@ -179,6 +206,21 @@ export class OuterStreets {
     if (!d || !doc.roads || !terrain.rings[1]?.streets) return null;
     const [runs, corners, uses] = await Promise.all([src.bin(d.runs), src.bin(d.corners), d.uses ? src.bin(d.uses) : null]);
     return new OuterStreets(doc, terrain, outerLines(d, new Uint16Array(runs), new Int16Array(corners), uses && new Uint8Array(uses), r.cx, r.cz));
+  }
+
+  /** Where street lamps stand out there: feet, x, y and z of each. Not on a back lane, on alternate sides, on both of a broad street. */
+  lamps(): Float32Array {
+    const out: number[] = [], p: Spot = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const o of new Set([...this.squares.values()].flat())) {
+      const L = o.s[o.s.length - 1], n = Math.max(1, Math.round(L / LAMPS));
+      if (L < 12) continue;
+      for (let i = 0; i < n; i++) for (const e of o.wide > 15 ? [1, -1] : [i % 2 ? 1 : -1]) {
+        spot(o, ((i + 0.5 + (e < 0 && o.wide > 15 ? 0.25 : 0)) / n) * L, p);
+        const x = p.x - p.dz * e * (o.wide / 2 + 0.55), z = p.z + p.dx * e * (o.wide / 2 + 0.55);
+        if (!this.own(x, z) && this.edge(x, z) > 0.2) out.push(x, this.terrain.height(x, z), z);
+      }
+    }
+    return new Float32Array(out);
   }
 
   private key(x: number, z: number): string { return `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`; }
@@ -225,6 +267,23 @@ export class OuterStreets {
       if (m) { group.remove(m); m.geometry.dispose(); }
       this.painted.delete(k);
     }
+  }
+
+  private people = new Map<Outer, Stander[]>();
+  private per = 0;
+  private readonly stood = { x: 1e9, z: 0, l: [] as Stander[] };
+  /** Those standing on the pavements round about, `per` to 100 m. */
+  folk(eye: { x: number; z: number }, per: number): Stander[] {
+    if (!this.ready || per <= 0) return [];
+    if (per !== this.per) { this.per = per; this.people = new Map(); this.stood.x = 1e9; }
+    if (Math.hypot(eye.x - this.stood.x, eye.z - this.stood.z) < STEP / 2) return this.stood.l;
+    this.stood.x = eye.x; this.stood.z = eye.z; this.stood.l = [];
+    for (const o of new Set(this.about(eye, FOLK).flatMap((k) => this.squares.get(k) ?? []))) {
+      let l = this.people.get(o);
+      if (!l) this.people.set(o, (l = onFoot(o, per, this.edge).filter((q) => !this.own(q.x, q.z, 1))));
+      this.stood.l.push(...l);
+    }
+    return this.stood.l;
   }
 
   /** The cars round about, when they have to be chosen again; else null. */

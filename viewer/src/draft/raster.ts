@@ -66,3 +66,50 @@ export function lumps(x: number, z: number, size: number, seed = 1): number {
   const h = (p: number, q: number) => { let k = Math.imul(p, 374761393) + Math.imul(q, 668265263) + Math.imul(seed, 1442695041); k = Math.imul(k ^ (k >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
   return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b;
 }
+
+/** metres by which a spot may lie under all that is two metres round it, or stand over it; and what no hoodoo of a country of needles does */
+const TOOTH = 1.5, NEEDLE = 4.5, HOLE = 2;
+/** Whether narrow spikes stand here in numbers, and are no slips of the survey: Bryce Canyon. */
+export function spiky(h: Float32Array, n: number, cell: number): boolean {
+  const k = Math.max(1, Math.round(2 / cell)), round = [k, -k, k * n, -k * n, k * n + k, k * n - k, -k * n + k, -k * n - k];
+  let teeth = 0;
+  for (let j = k; j < n - k; j++) for (let i = k, o = j * n + k; i < n - k; i++, o++) if (round.every((q) => h[o] > h[o + q] + TOOTH)) teeth++;
+  return teeth > 6;
+}
+
+/** The survey without its slips: a laser that found nothing under a wood or on a wet rock left holes up to 17 m deep and a metre wide (Neuschwanstein's gorge, Formentor's cliff),
+ *  and a mast or a bird is a spike. Banks and walls go on for some way, so none of them is one. As relief.py's `combed`.
+ *  In a country of `needles` the small spikes are real. Leaves what is `kept` as it is; returns how many spots it mended. */
+export function whole(h: Float32Array, n: number, cell: number, needles: boolean, kept?: Uint8Array | null): number {
+  const k = Math.max(1, Math.round(2 / cell)), round = [k, -k, k * n, -k * n, k * n + k, k * n - k, -k * n + k, -k * n - k];
+  const high = needles ? NEEDLE : TOOTH;
+  let mended = 0;
+  for (let t = 0; t < 3; t++) {
+    const at: number[] = [], to: number[] = [], by: number[] = [];
+    for (let j = k; j < n - k; j++) for (let i = k, o = j * n + k; i < n - k; i++, o++) {
+      const y = h[o];
+      // (nearly every spot is done with after two looks)
+      const a = h[o + k] - y, b = h[o - k] - y;
+      if ((!(a > TOOTH && b > TOOTH) && !(a < -TOOTH && b < -TOOTH)) || kept?.[o]) continue;
+      let low = Infinity, top = -Infinity;
+      for (const q of round) { const v = h[o + q]; if (v < low) low = v; if (v > top) top = v; }
+      if (y < low - TOOTH) { at.push(o); to.push(low); by.push(0); } else if (y > top + TOOTH) { at.push(o); to.push(top); by.push(y - top); }
+    }
+    let did = 0;
+    at.forEach((o, q) => { if (!by[q] || by[q] > high) { h[o] = to[q]; did++; } });
+    mended += did;
+    if (!did) break;
+  }
+  // (and a hole five steps wide with a level rim, which a laser sees into a well or under a pavilion: sixteen ways, so that no brook or lane is one)
+  const w = Math.max(3, Math.round(6 / cell)), rim: number[] = [], at: number[] = [], to: number[] = [];
+  for (let a = 0; a < 16; a++) rim.push(Math.round(Math.sin((a * Math.PI) / 8) * w) * n + Math.round(Math.cos((a * Math.PI) / 8) * w));
+  for (let j = w + 1; j < n - w - 1; j++) for (let i = w + 1, o = j * n + w + 1; i < n - w - 1; i++, o++) {
+    const y = h[o] + HOLE;
+    if (h[o + rim[0]] < y || h[o + rim[8]] < y || h[o + rim[4]] < y || h[o + rim[12]] < y || kept?.[o]) continue;
+    let low = Infinity, top = -Infinity;
+    for (const q of rim) { const v = h[o + q]; if (v < low) low = v; if (v > top) top = v; }
+    if (low > y && top - low < 1) { at.push(o); to.push(low); }
+  }
+  at.forEach((o, q) => { h[o] = to[q]; });
+  return mended + at.length;
+}

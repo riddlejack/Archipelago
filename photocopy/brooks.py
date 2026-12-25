@@ -108,7 +108,7 @@ def bodies(w, out: list, ocean, seen, town: float) -> list[dict]:
              if f.geom.geom_type == "LineString" and f.props.get("class") not in ("path", "steps", "footway", "track") and not bridges._flags(f)]
     roads = shapely.STRtree(roads) if roads else None
     fine = [w.data["scans"][r] is not None for r in (0, 1)]
-    more, known, running = [], set(), None
+    more, known = [], set()
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             kind, i = f.props.get("class"), f.props["id"]
@@ -116,8 +116,8 @@ def bodies(w, out: list, ocean, seen, town: float) -> list[dict]:
                 continue
             known.add(i)
             if f.props.get("is_intermittent"):
-                running = falls._running(w) if running is None else running
-                if running < .35:
+                c = f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else f.geom.representative_point()
+                if falls._running(w, float(w.height(np.array([c.x]), np.array([c.y]))[0])) < .35:
                     continue  # a dry bed at this time of the year
             geom = f.geom if f.geom.geom_type == "LineString" else shapely.line_merge(f.geom)
             geom = shapely.MultiLineString([_on(q, have, w.height) for q in getattr(geom, "geoms", [geom])]).intersection(box[kind])

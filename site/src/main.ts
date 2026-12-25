@@ -9,7 +9,7 @@ import { compare, pairs } from './compare';
 import { known, said as written } from './day';
 import { calm, el, icon, wait } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
-import { draft, forget, from, ready, Rest, type Step } from './draft';
+import { draft, forget, from, ready, Rest, type Step, type Told } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
@@ -47,6 +47,17 @@ const early = (): void => {
   void fetch('view.html').then((r) => r.text()).then((t) => { for (const [, tag, to] of t.matchAll(/<(script|link)[^>]*?(?:src|href)="([^"]+\.(?:js|css))"/g)) document.head.append(el('link', { rel: tag === 'script' ? 'modulepreload' : 'prefetch', href: to, as: tag === 'script' ? 'script' : 'style', crossorigin: '' })); }).catch(() => {});
 };
 early.done = false;
+/** And with nobody in a hurry: the frame the next place will open in, with its program read, the graphics card found and what all places share laid ready (stage.ts, `early`). It takes the page a
+ *  quarter of a second, so not while somebody turns the globe. A small computer keeps its memory until somebody has chosen. Switch: ?waiting=off. */
+async function beforehand(): Promise<void> {
+  const { connection: line, deviceMemory: gb = 8 } = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+  if (line?.saveData || gb < 8 || (navigator.hardwareConcurrency || 2) < 4 || new URLSearchParams(location.search).get('waiting') === 'off') return;
+  await tried;
+  for (let i = 0; i < 100 && !now; i++) {
+    if (earth.quiet && !document.hidden) { early(); stage.early(); return; }
+    await wait(300);
+  }
+}
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
 interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
@@ -79,7 +90,7 @@ function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: n
   return to;
 }
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
-function look(p: { lat: number; lon: number; kind?: string } | null): void {
+function look(p: { lat: number; lon: number; name?: string; kind?: string } | null): void {
   earth.look(p);
   clearTimeout(resting);
   if (!p) return;
@@ -88,9 +99,18 @@ function look(p: { lat: number; lon: number; kind?: string } | null): void {
   const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
   void at.then((s) => ready(s));
   // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
-  if (guesses < 4) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses < 4) { guesses++; void ready(s, true); } }), 600);
+  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
 }
-let resting = 0, guesses = 0;
+let resting = 0, had = 4, since = 0;
+/** Four guesses, and another every twelve seconds: whoever looks round the Earth for ten minutes finds the next place as well prepared as the first. */
+const guesses = {
+  get left(): number { const t = performance.now(), n = Math.floor((t - since) / 12000); if (n > 0) { had = Math.min(4, had + n); since += n * 12000; } return had; },
+  take(): void { if (this.left === 4) since = performance.now(); had--; },
+};
+/** Whether the globe goes on turning evenly beside a copy that is being made. */
+const strong = (navigator.hardwareConcurrency || 2) > 7;
+/** What a rough copy of a spot is asked for with; the same while it is only looked at as in the end. */
+const told = (s: Spot): Told => ({ name: s.name || plain(places.work(s)?.name ?? '') || undefined, stories: places.stories(s) });
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
@@ -194,6 +214,17 @@ void places.ready.then(() => {
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
+// (what a rough copy of that spot asks first is asked while the mouse rests there, and the copy is begun with the click, though the globe still waits for a second one; on a strong computer already
+// once the mouse has rested for half a second)
+earth.onAim = (s, sure) => {
+  clearTimeout(resting);
+  if (!s || now) return;
+  const p = { lat: at5(s.lat), lon: at5(s.lon) }, w = places.world(p);
+  if (w) { early(); if (w.picture) new Image().src = w.picture; return; }
+  const what = (): Told => told({ ...p, name: plain(s.light?.name ?? '') });
+  void ready(p, sure, sure ? what() : undefined);
+  if (!sure && guesses.left) resting = window.setTimeout(() => { if (!now && guesses.left) { guesses.take(); void ready(p, true, strong ? what() : undefined); } }, 250);
+};
 
 /** What is finished, and then everything people have begun to make better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */
 async function roll(): Promise<void> {
@@ -370,7 +401,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
-    const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
+    const shows = me.world?.picture ? plate.lay(me.world.picture, me.world.sharp).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
     const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
@@ -379,22 +410,26 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
-    const paper = rise ? await rise.hold() : null;
-    if (gone()) return;
-    if (rise && !paper) earth.asleep = false;
+    const held = rise?.hold() ?? null;
+    void held?.then((p) => { if (!p) earth.asleep = false; });
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
     Object.assign(next.frame.style, { opacity: '1', zIndex: '0', transition: 'transform .34s cubic-bezier(.2,.8,.2,1)' });
+    let stops!: (e: Error) => void, was = '', same = 0;
+    const stands = new Promise<never>((_, no) => { stops = no; });
     const watch = setInterval(() => {
       const a = (next.frame.contentWindow as unknown as { photocopy?: App & { /** how much of it is put up, 0 to 1 */ raised?: number } } | null)?.photocopy, src = a?.src, from = me.world ? 0 : 0.72;
       if (!src?.total) return;
+      // (nothing more has come, and nothing more was put up, for forty seconds in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short.
+      // A weak card makes its shaders for more than a minute while the page itself is idle: as long as it is at that, three minutes)
+      const card = a?.atWork ?? null, is = `${src.done} ${src.total} ${a?.raised} ${card}`;
+      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > (card === null ? 80 : 360)) stops(new Error('it came to a stop'));
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
     }, 500); // (each change of the page waits for a card that is busy with the place)
-    const a = await next.app;
-    clearInterval(watch);
+    const a = await Promise.race([next.app, stands]).finally(() => clearInterval(watch));
     if (gone()) return;
     if (!a?.show) throw new Error(stage.trouble || 'The place did not open.');
     app = a;
@@ -402,6 +437,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
+    reveal?.face(a);
+    const paper = await held;
+    if (gone()) return;
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
@@ -421,6 +459,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await a.whole();
     along_(1);
     await fall;
+    if (paper) await rise!.stands;
     if (gone()) return;
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
@@ -441,7 +480,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
   } catch (e) {
-    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me))) trouble(e, me);
+    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me)) && !(/came to a stop/.test(String(e)) && afresh(me))) trouble(e, me);
   }
 }
 
@@ -455,19 +494,23 @@ async function onPaper(me: Going): Promise<void> {
 async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
-  return draft(me.spot.lat, me.spot.lon, {
-    name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
-    onKit: (c) => { if (now === me) stage.soon(c); },
-    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
+  // (a maker of which nothing at all is heard for two minutes won't be done any more: begun once more, as a place that comes to a stop while it is put up, and counted like that)
+  let quiet = 0, stops!: (e: Error) => void;
+  const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
+  return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
+    ...told(me.spot), signal: me.stop.signal,
+    onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
+    onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
+    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
+      quiet = 0;
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
       along_(0.7 * ([...did.values()].reduce((a, b) => a + b, 0) / all));
       if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
       if (s.say) row(s.part, s.say, s.done >= 1);
     },
-  });
+  })]).finally(() => clearInterval(watch));
 }
 stage.draft = async (lat, lon) => {
   const s = { lat: at5(lat), lon: at5(lon) };
@@ -496,6 +539,16 @@ function lighter(me: Going): boolean {
   gaveUp = stage.less = true;
   console.warn('the graphics card was lost: the place is opened again with less on it');
   void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
+  return true;
+}
+
+/** Open a place that came to a stop once more, all of it at once and not piece by piece. */
+let stopped = false;
+function afresh(me: Going): boolean {
+  if (stopped) return false;
+  stopped = true;
+  console.warn('the place came to a stop: it is begun once more');
+  void open(me.spot, me.where, location.hash, me.shot, me.when, 'It got stuck. Starting over');
   return true;
 }
 
@@ -570,7 +623,7 @@ async function leave(): Promise<void> {
   app = null;
   stage.close();
   await earth.up();
-  if (!now) void ready();
+  if (!now) { void ready(); setTimeout(() => void beforehand(), 1500); }
 }
 
 // ---------------------------------------------------------------- in the place
@@ -662,6 +715,7 @@ else {
   const soon = (tries: number): void => { if (!now) { if (earth.quiet || !tries) void ready(); else setTimeout(() => soon(tries - 1), 300); } };
   setTimeout(() => soon(20), 1200);
   // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
+  setTimeout(() => void beforehand(), 2200);
   setTimeout(() => ahead(SHADERS), 2500);
   for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
 }

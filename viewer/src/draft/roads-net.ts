@@ -50,7 +50,10 @@ function stony(plot: Plot, plain: number): number {
   const share = (stone + 400 * (HEWN.test(plot.kit.cc) ? 0.75 : plain)) / (stone + tar + 400); // (a street or two prove little)
   return share > 0.55 ? 1 : share < 0.25 ? Math.min(0.1, plain) : share;
 }
-export const quarter = (plain: Habit, plot: Plot): Habit => {
+/** Nobody cut small granite there: what a lane has that is not tar was cast in blocks. (Jaipur and Ubud had the setts of Prague.) */
+export const CAST = /^(IN|PK|BD|LK|NP|MM|TH|VN|KH|LA|ID|PH|MY|NG|GH|BJ|TG|CI|SN|CM|KE|UG|TZ|RW|ET|MW|ZM|ZW|MZ|AO|CD|MG)$/;
+export const quarter = (told_: Habit, plot: Plot): Habit => {
+  const plain = CAST.test(plot.kit.cc) && told_.setts === 3 ? { ...told_, setts: 5, hewn: told_.hewn ?? 3, foot: told_.foot.map(([k, n]): [number, number] => [k === 3 ? 5 : k, n]) } : told_;
   const h = { ...plain, ...(plot.old ? { shared: stony(plot, plain.shared) } : {}), ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
   const kind = (plot.kit.rock as { kind?: string } | null)?.kind, c = h.cobble ?? FIELD[kind ?? ''] ?? GREYISH, share = found(plot);
   if (!share) return { ...h, cobble: c };
@@ -205,6 +208,24 @@ export class Files<T> {
     const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
     for (let j = Math.floor((z - r) / s); j <= j1; j++) for (let i = i0; i <= i1; i++) { const l = this.m.get(this.key(i, j)); if (l) for (let k = 0; k < l.length; k++) see(l[k]); }
   }
+  /** the same from the nearest square outwards; `see` says how far off the nearest thing is by now, and squares farther than that are passed over */
+  closing(x: number, z: number, r: number, see: (v: T) => number): void {
+    const s = this.size, i = Math.floor(x / s), j = Math.floor(z / s), n = Math.ceil(r / s);
+    let best = r;
+    for (let k = 0; k <= n; k++) { // (ring by ring; the k-th is k - 1 squares off and more)
+      if ((k - 1) * s > best) return;
+      for (let b = j - k; b <= j + k; b++) {
+        const dz = Math.max(0, b * s - z, z - (b + 1) * s);
+        if (dz > best) continue;
+        for (let a = i - k; a <= i + k; a += k && b > j - k && b < j + k ? 2 * k : 1) {
+          const dx = Math.max(0, a * s - x, x - (a + 1) * s);
+          if (dx * dx + dz * dz > best * best) continue;
+          const l = this.m.get(this.key(a, b));
+          if (l) for (let h = 0; h < l.length; h++) best = see(l[h]);
+        }
+      }
+    }
+  }
   /** whatever is filed within r; some of it twice */
   near(x: number, z: number, r: number): readonly T[] {
     const s = this.size, i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
@@ -262,9 +283,10 @@ export class Houses {
   /** how far it is to the nearest wall, up to `most` */
   wall(x: number, z: number, most: number): number {
     let best = most;
-    this.sides.each(x, z, most, (q) => {
+    this.sides.closing(x, z, most, (q) => {
       const ax = q[0], az = q[1], dx = q[2] - ax, dz = q[3] - az, f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
       best = Math.min(best, Math.hypot(ax + dx * f - x, az + dz * f - z));
+      return best;
     });
     return best;
   }
@@ -305,7 +327,7 @@ type Rule = { value?: string | number | { value: number }; values?: string[]; be
 
 /** Every road of the map that runs through the near square, in pieces that are one thing each: on a bridge or not, of one surface. */
 export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
-  const look = plot.kit.doc.roads as RoadLook & { width_open?: Record<string, number> }, cc = plot.kit.cc ?? '', out: Road[] = [], alike = new Map<string, Road[]>();
+  const look = plot.kit.doc.roads as RoadLook & { width_open?: Record<string, number> }, cc = plot.kit.cc ?? '', out: Road[] = [], alike = new Map<string, Road[]>(), guessed: [Road, string][] = [];
   for (const s of plot.map.segment ?? []) {
     if (s.kind !== 2 || (s.props.subtype !== 'road' && s.props.subtype !== 'rail')) continue;
     const cls = roadClass(s), rail = s.props.subtype === 'rail';
@@ -349,19 +371,29 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {}, plot.living === 'city');
         if (tight.some(([c, d]) => c <= m * L && m * L <= d)) r.w = Math.max(r.w, 4.6);
         out.push(r);
-        if (name && !own && !r.up && CARRIAGE.has(cls)) { const k = `${name}|${cls}|${one !== 0}|${r.sub}`, l = alike.get(k); if (l) l.push(r); else alike.set(k, [r]); }
+        if (!own && !r.up && CARRIAGE.has(cls)) { const k = `${name ?? ''}|${cls}|${one !== 0}|${r.sub}`; if (name) { const l = alike.get(k); if (l) l.push(r); else alike.set(k, [r]); } guessed.push([r, k]); }
       }
     }
   }
   abreast(out);
   unsaid(plot, out);
-  // one street is about as wide all along, and no wider than most of it can be
+  // one street is about as wide all along, and no wider than most of it can be (one without a name too, as far as its pieces follow each other)
+  const ends = new Map<string, { r: Road; u: readonly number[] }[]>(), next = new Map<Road, Road[]>(guessed.map(([r]) => [r, []]));
+  for (const [r, k] of guessed) {
+    const line = new Line(r.p), L = line.length;
+    for (const e of [1, -1]) { const w = line.way(e > 0 ? 0 : L, 4), [x, z] = line.at(e > 0 ? 0 : L), q = `${k}|${Math.round(x * 2)},${Math.round(z * 2)}`, l = ends.get(q), it = { r, u: [w[0] * e, w[1] * e] }; if (l) l.push(it); else ends.set(q, [it]); }
+  }
+  for (const l of ends.values()) for (const a of l) for (const b of l) if (a.r !== b.r && a.u[0] * b.u[0] + a.u[1] * b.u[1] < -0.85) next.get(a.r)!.push(b.r);
+  const met = new Set<Road>();
+  for (const [r] of guessed) if (!r.name && !met.has(r)) { const l = [r]; met.add(r); for (const a of l) for (const b of next.get(a)!) if (!met.has(b)) { met.add(b); l.push(b); } alike.set(`#${met.size}`, l); }
   for (const l of alike.values()) if (l.length > 1) {
     const by = l.map((r) => ({ w: r.w, l: lengthOf(r.p) })).sort((a, b) => a.w - b.w), all = by.reduce((a, q) => a + q.l, 0);
     let a = 0, w = 0;
     for (const q of by) { a += q.l; w = q.w; if (a >= 0.45 * all) break; }
     for (const r of l) r.w = Math.min(r.w, w);
   }
+  // (and nobody built it three metres broader for the length of two houses: its kerb went out and back in like a bite)
+  for (let k = 0; k < 4; k++) for (const [r] of guessed) if (lengthOf(r.p) < 45) for (const o of next.get(r)!) if (r.w > o.w + 3) r.w = o.w + 1.5;
   streetcars(out);
   return out;
 }
@@ -378,6 +410,9 @@ function streetcars(roads: Road[]): void {
     for (let s = 2; s <= l.length || !all; s += 8) { const [x, z] = l.at(Math.min(s, l.length)), w = l.way(Math.min(s, l.length), 1); all++; if (at.near(x, z, 14).some((q) => Math.hypot(q[0] - x, q[1] - z) < 14 && Math.abs(q[2] * w[0] + q[3] * w[1]) > 0.94)) in_++; }
     if (in_ > 0.6 * all) { r.cls = 'tram'; r.sub = 'median'; }
   }
+  // (a short piece between two of those that the map has a storey higher is a slip of whoever drew it: Mesa's track stood on loose sleepers for a block, among the lanes)
+  const ends = rails.filter((r) => r.sub === 'median').flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 2], r.p[r.p.length - 1]]]), joins = (x: number, z: number): boolean => ends.some((e) => Math.hypot(e[0] - x, e[1] - z) < 1);
+  for (const r of roads) if (r.rail && r.cls === 'light_rail' && r.up && !r.deep && lengthOf(r.p) < 220 && joins(r.p[0], r.p[1]) && joins(r.p[r.p.length - 2], r.p[r.p.length - 1])) { r.up = false; r.cls = 'tram'; r.sub = 'median'; }
 }
 
 /** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */

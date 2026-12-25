@@ -27,12 +27,14 @@ MOSQUE = re.compile(r"(?i)\bma[sz]?[cj][ih]?id|masjid|мечеть|масжид|
 TOMB = re.compile(r"(?i)maqbar|mavzoley|мавзоле|мақбара|кесене|kesene|mausole|maus[ao]l|k[uü]mbet|آرامگاه|امامزاده|امام\s?زاده|مقبره|زیارتگاه|حرم|بقعه")
 MARKET = re.compile(r"(?i)\bchor ?su|\btoqi\b|\btim\b|чорсу|\bток[иы]\b")
 NEW = re.compile(r"(?i)hotel|hostel|guest|restoran|restaurant|кафе|\bcafe|ресторан|гостиниц|مهمان|هتل|رستوران|museum of|parking|پارکینگ|maktabi\b|دبیرستان|دبستان|دانشکده|دانشگاه|метро|bekati")
+CREAM = re.compile(r"(?i)لطف ?الله|lot?f ?-?(ol|all)|lutfull")  # whose dome is known to be buff, with vines in it, and not blue
 RIBBED = re.compile(r"(?i)sh?er ?-?dor|amir maqbara|go.?r.?i ?-?amir|gur.?-?[ei]?.?amir|aqsaroy|xoja ahm|қожа ахмет")  # whose domes are known to be ribbed like melons
 TWINS = {"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i"}  # mappers write Uzbek with a letter or two from the other alphabet
 MAZE, LATTICE, FLOWERS, STARS, ANGULAR, CHAIN, SKIN, SCRIPT = range(8)
 EACH = (3.8, 1.9, 2.6, 2.4, 1, 1, 2.0, 1)  # metres to a square of each pattern, as in tiles.ts
 TONES = {"IR": "#a8957b"}
-TONE, PLINTH, WOOD, ROOF = "#ad9a80", "#b3aa9b", "#5f4430", "#aca08c"
+ROWS = {"IR": "#b19c7e"}
+TONE, PLINTH, WOOD, ROOF, LIME = "#ad9a80", "#b3aa9b", "#5f4430", "#aca08c", "#d3cbb9"
 DOWN = 3.0  # metres that walls go on under the ground, for it is seldom level
 
 
@@ -119,11 +121,12 @@ def _opening(W: Wall, mid: float, y: float, wide: float, tall: float, tone: str,
         W.plate(shapely.box(mid - .05, y, mid + .05, y + tall - rise), -deep + .05, (K.WOOD, _tint(WOOD, .7), 0), -deep)
     else:
         W.plate(hole, -deep, (K.JALI, "#c4b79c", .12))
+        W.plate(hole, -deep - .06, (K.SOIL, "#2b231c", 0))  # (and it is dark in there)
     return hole
 
 
-def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: float, arch: tuple[float, float] | None = None, field: int = FLOWERS, down: float = DOWN, behind: float = 0.0) -> None:
-    """The high wall with the niche. `way` is where it looks; `thick` how far it goes back, `deep` its niche, `behind` how high the wing at its back hides it."""
+def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: float, arch: tuple[float, float] | None = None, field: int = FLOWERS, down: float = DOWN, behind: float = 0.0, glazed: bool = False) -> None:
+    """The high wall with the niche. `way` is where it looks; `thick` how far it goes back, `deep` its niche, `behind` how high the wing at its back hides it; `glazed`, that its vault is tiled like its walls."""
     W = Wall(M, a, b, foot, 1.0)
     if float(W.n @ np.asarray(way, float)) < 0:
         W.n = -W.n
@@ -215,10 +218,10 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
             continue
         if 0 < i < 4 and l > 1.6:
             wide = min(.42 * l, 3.6 if i == 2 else 1.6)
-            holes.append(_opening(F, l / 2, 0, wide, min(1.75 * wide, .62 * springs) if i == 2 else min(2.2 * wide, .45 * springs), tone, .7))
+            holes.append(_opening(F, l / 2, 0, wide, min(1.75 * wide, .62 * springs) if i == 2 else min(2.2 * wide, .45 * springs), tone, float(np.clip(thick - deep - .06, .12, .7))))
             if springs > 7:
                 wide = min(.34 * l, 2.4)
-                holes.append(_opening(F, l / 2, .60 * springs, wide, min(1.5 * wide, .30 * springs), tone, .5, door=False))
+                holes.append(_opening(F, l / 2, .60 * springs, wide, min(1.5 * wide, .30 * springs), tone, float(np.clip(thick - deep - .12, .12, .5)), door=False))
         belt = snap(min(.075 * springs, .8))
         cut = shapely.union_all(holes) if holes else shapely.Polygon()
         lay(F, shapely.box(0, base, l, .55 * springs).difference(cut), 0, tone, STARS, 1.7 if w > 8 else 1.2, x0=l / 2)
@@ -227,7 +230,7 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
         F.plate(shapely.box(0, 0, l, base).difference(cut), .05, (K.STONE, PLINTH, .6), 0)
     body = brick(_tint(tone, 1.04))
     if w > 5:
-        _net(W, mid, half, rise, springs, deep, plan, body, brick(tone))
+        _net(W, mid, half, rise, springs, deep, plan, look(tone, FLOWERS, 1.3) if glazed else body, look(tone, SKIN, .5) if glazed else brick(tone))
     else:
         W.wear(body)
         rows = [(1.0, springs), *((x / half, springs + y) for x, y in arch_line(half, rise, 7)[1:])]
@@ -271,6 +274,53 @@ def cells(W: Wall, u0: float, u1: float, H: float, tone: str, rows: int, field: 
             F.plate(hole.difference(gap), 0, brick(_tint(tone, 1.03)))
     lay(W, shapely.box(u0, H - cap, u1, H), .10, tone, CHAIN, cap, x0=u0, y0=H - cap, back=-.3)
     W.plate(shapely.box(u0, H - cap - .15, u1, H - cap), .04, brick(tone), 0)
+    W.plate(shapely.box(u0, -DOWN, u1, base), .12, (K.STONE, PLINTH, .5), 0)
+
+
+def arcade(W: Wall, u0: float, u1: float, H: float, tone: str) -> None:
+    """The wall round a great square, as Isfahan's: shops in the deep arches below, and over each a balcony in a whitewashed niche."""
+    many = max(round((u1 - u0) / 5.1), 1)
+    each, base, cap = (u1 - u0) / many, .25, snap(.045 * H)
+    floor = .5 * (H - cap)
+    pale, frame = (K.PLASTER, LIME, 0), (K.WOOD, _tint(WOOD, .9), 0)
+    for r, (y0, y1, deep) in enumerate(((base, floor, 1.9), (floor, H - cap - .15, 1.5))):
+        wall = [shapely.box(u0, y0, u1, y1)]
+        F = Wall(W.M, W.a - W.n * deep, W.a + W.d * W.long - W.n * deep, W.foot, 1.0)
+        F.n = W.n
+        for i in range(many):
+            m, half = u0 + (i + .5) * each, .37 * each
+            head, rise, sill = y1 - .11 * (y1 - y0), min(1.08 * half, .45 * (y1 - y0)), y0 + (.12 if r else 0)
+            hole = arched(m, half, sill, head - rise, rise, 7)
+            eye = shapely.box(m - half - .2, head - rise, m + half + .2, head + .2)
+            lay(W, eye.difference(hole), .0, tone, LATTICE, 1.0 if r else 1.35, x0=m, y0=y0)
+            wall += [eye, hole]
+            c, heart = np.array(hole.exterior.coords), np.array([m, (sill + head) / 2])
+            W.wear(pale if r else brick(_tint(tone, 1.03)))
+            for e, f in zip(c, c[1:]):
+                k = (e + f) / 2
+                o.pane(W.M, [W.put(*e, 0), W.put(*f, 0), W.put(*f, -deep), W.put(*e, -deep)], BLANK, W.put(*(k + (k - heart) * .02), -deep / 2))
+            spring = head - rise
+            if r:  # a door out to the balcony between two blind niches, and a rail of turned wood before it
+                gap = _opening(F, m, sill, .82 * half, .62 * (head - sill), tone, .3)
+                blind = [arched(m + k * .71 * half, .17 * half, sill + .5, sill + .40 * (head - sill), .2 * half, 4) for k in (-1, 1)]
+                F.plate(hole.difference(shapely.union_all([gap, *blind])), 0, pale)
+                for q in blind:
+                    F.plate(q, -.14, (K.PLASTER, _tint(LIME, .92), 0))
+                W.plate(shapely.union_all([shapely.box(m - half, sill + .82, m + half, sill + .9), shapely.box(m - half, sill + .1, m + half, sill + .16),
+                                           *(shapely.box(m + x - .025, sill + .16, m + x + .025, sill + .82) for x in np.arange(-half + .12, half, .17))]), -.25, frame, -.29)
+            else:  # the shop: glass in a frame of wood up to a beam, a fan of small panes in the arch over it
+                F.plate(hole, -.06, (K.PANE, "#1c2226", 0))
+                bars = [shapely.box(m - half, spring - .09, m + half, spring + .09), shapely.box(m - half, sill, m + half, sill + .42)]
+                bars += [shapely.box(m + x - .05, sill, m + x + .05, spring) for x in (-half + .05, -.42 * half, .42 * half, half - .05)]
+                bars += [shapely.LineString([(m, spring), (m + 2 * half * math.cos(a), spring + 2 * half * math.sin(a))]).buffer(.035, cap_style="flat") for a in np.linspace(.18, .82, 4) * math.pi]
+                bars += [hole.difference(hole.buffer(-.1))]
+                F.plate(shapely.union_all(bars).intersection(hole), .06, frame, -.06)
+        W.plate(wall[0].difference(shapely.union_all(wall[1:])), .06, brick(tone), 0)
+        W.wear((K.STONE, PLINTH, .5))
+        o.pane(W.M, [W.put(u0, y0 + (.12 if r else 0), 0), W.put(u1, y0 + (.12 if r else 0), 0), W.put(u1, y0 + (.12 if r else 0), -deep), W.put(u0, y0 + (.12 if r else 0), -deep)], BLANK, W.put((u0 + u1) / 2, -99, -.5))
+    W.plate(shapely.box(u0, floor - .12, u1, floor + .12), .14, (K.STONE, PLINTH, .8), 0)
+    lay(W, shapely.box(u0, H - cap, u1, H), .12, tone, CHAIN, cap, x0=u0, y0=H - cap, back=-.3)
+    W.plate(shapely.box(u0, H - cap - .15, u1, H - cap), .06, brick(tone), 0)
     W.plate(shapely.box(u0, -DOWN, u1, base), .12, (K.STONE, PLINTH, .5), 0)
 
 
@@ -329,7 +379,7 @@ def minaret(M, c, r: float, H: float, foot: float, tone: str, tiles: bool = True
             turned(M, c, line(marks[0], marks[1]), tone, LATTICE, 1.35)
         else:
             turned(M, c, line(marks[0], marks[1]), tone, STARS, 1.4)
-            turned(M, c, line(marks[1], marks[2]), tone, MAZE if r > 1.4 else LATTICE, 2 * math.pi * r / 4)
+            turned(M, c, line(marks[1], marks[2]), tone, MAZE if r > 1.4 or tone == TONES["IR"] else LATTICE, 2 * math.pi * r / 4)
         for a, b, p in ((marks[-3], marks[-2], ANGULAR), (marks[-2], marks[-1], SCRIPT))[1 if domed else 0:]:
             tall = (b - a) * H
             turned(M, c, line(a, b), tone, p, tall)
@@ -389,7 +439,7 @@ def minaret(M, c, r: float, H: float, foot: float, tone: str, tiles: bool = True
     o.lathe(M, c, [(b * 1.03, y(1) - .03 * rise), (b * 1.0, y(1)), (0, y(1) + .16 * r)], n, BLANK, sweep=o.TAU, crease=.3)
 
 
-def dome(M, c, r: float, foot: float, top: float, tone: str, ribs: bool = False, blue: bool = True, low: bool = False, spike: bool = True) -> None:
+def dome(M, c, r: float, foot: float, top: float, tone: str, ribs: bool = False, blue: bool = True, low: bool = False, spike: bool = True, cream: bool = False) -> None:
     """A dome whose crown is at `top`, on as tall a drum as is left under it."""
     rise = top - foot
     if rise < 1.15 * r or not blue:  # low and of bare brick
@@ -430,7 +480,7 @@ def dome(M, c, r: float, foot: float, top: float, tone: str, ribs: bool = False,
             for s in (-1, 1):
                 o.pane(M, [tip, f(up + v * s, y1 + .02 * r), f(up * 1.015, y1 + .03 * r)], BLANK, (c[0], y1 + .2 * r, c[1]))
     since, deep = len(M.P), .085
-    turned(M, c, line, tone, SKIN, 2.0, sides=lobes * 6 if lobes else 56 if r > 4 else 32, lobes=lobes, depth=deep if lobes else 0, along=True)
+    turned(M, c, line, "#cdb48a" if cream else tone, STARS if cream else SKIN, 4.8 if cream else 2.0, sides=lobes * 6 if lobes else 56 if r > 4 else 32, lobes=lobes, depth=deep if lobes else 0, along=True)
     if lobes:  # which way the flank of each rib looks: a lathe knows only the round
         q, N = np.array(M.P[since:], float), np.array(M.N[since:], float)
         a = np.arctan2(q[:, 2] - c[1], q[:, 0] - c[0])
@@ -526,33 +576,55 @@ def sorted_out(parts: list[dict], outline) -> dict:
     return out
 
 
-def imagined(q, kind: str, room, mecca, H: float | None, great: bool, persian: bool = False) -> dict:
-    """The same for a bare outline. `room` says how much open ground lies a way off, `mecca` which way that is."""
+def _gap(past, corner, along, way, long: float) -> tuple[float, float] | None:
+    """The middle and the width of the widest gap between the arcades that stand before a side; none if the side is free, or shut."""
+    n = max(int(long), 2)
+    free = [past(corner + along * long * (i + .5) / n, way) for i in range(n)]
+    best, since = (0, 0), None
+    for i, f in enumerate([*free, False]):
+        since = i if f and since is None else since
+        if not f and since is not None:
+            best, since = max(best, (i - since, since)), None
+    wide = best[0] * long / n
+    return ((best[1] + best[0] / 2) * long / n, wide) if 6 < wide < .5 * long else None
+
+
+def imagined(q, kind: str, room, mecca, H: float | None, great: bool, persian: bool = False, under: float = 0.0, past=None) -> dict:
+    """The same for a bare outline; `under`, how wide a dome is known to stand on it, `past`, whether one gets past the arcades of a square from there. `room` says how much open ground lies a way off, `mecca` which way that is."""
     a0, a, b, la, lb = _rect(q)
     size = math.sqrt(q.area)
     sides = [(a0, a, -b, la, lb), (a0 + b * lb, a, b, la, lb), (a0, b, -a, lb, la), (a0 + a * la, b, a, lb, la)]  # corner, along, out, long, how far it goes back
     c = np.array(q.centroid.coords[0])
     lies = lambda s: s[0] + s[1] * s[3] / 2
-    front = max(sides, key=lambda s: room(lies(s), s[2]) + .25 * s[3] / la - ((1.2 if s[2] @ mecca > 0 else .5) * float(s[2] @ mecca) if kind == "mosque" else 0))
+    gaps = {id(s): _gap(past, *s[:4]) if past else None for s in sides}  # where the arcades of a square stand before one of them but for a gap, the way in lies in the gap
+    def worth(s) -> float:
+        if gaps[id(s)]:
+            at, wide = gaps[id(s)]
+            return 2 * room(s[0] + s[1] * at, s[2], min(6, wide / 3.2 - .6)) + .25 * s[3] / la
+        toward = float(s[2] @ mecca)
+        return room(lies(s), s[2]) + .25 * s[3] / la - ((1.2 if toward > 0 else .5) * toward if kind == "mosque" else 0)
+    front = max(sides, key=worth)
     H = H or (float(np.clip(3.6 + .085 * size, 4.5, 9)) if not great else float(np.clip(4 + .12 * size, 6, 13)))
     out = {"wings": [], "portals": [], "domes": [], "minarets": []}
     corner, along, way, long, far = front
     court = shapely.Polygon()
     if q.interiors:
         court = max((shapely.Polygon(i) for i in q.interiors), key=lambda g: g.area)
-    elif kind != "tomb" and min(la, lb) > 19 and q.area > 420:
+    elif kind != "tomb" and min(la, lb) > 19 and q.area > 420 and under < .27 * size:  # (a great dome over all of it leaves no room for a court)
         ring = float(np.clip(.23 * min(la, lb), 5.5, 15))
         court = shapely.minimum_rotated_rectangle(q).buffer(-ring, join_style="mitre").intersection(q.buffer(-4.5, join_style="mitre"))
         court = max(shapely.get_parts(court), key=lambda g: g.area, default=shapely.Polygon()) if court.area > 60 else shapely.Polygon()
     body = shapely.Polygon(q.exterior).difference(court) if court.area > 60 else shapely.Polygon(q.exterior)
     out["wings"].append((max(shapely.get_parts(body), key=lambda g: g.area), 0.0, H))
     wide = float(np.clip(.36 * long, 5.0, 26)) if kind != "tomb" else float(np.clip(.62 * long, 3.4, 20))
+    if gaps[id(front)]:
+        wide = min(wide, gaps[id(front)][1] - .4)
     top = min(H * 1.75, H + .55 * wide + 1.5)
 
     def stand(m, along, way, wide, top, thick):
         g = shapely.Polygon([m - along * wide / 2, m + along * wide / 2, m + along * wide / 2 - way * thick, m - along * wide / 2 - way * thick])
         out["portals"].append({"a": m - along * wide / 2, "b": m + along * wide / 2, "way": way, "top": top, "thick": thick, "poly": g})
-    m = corner + along * long / 2
+    m = corner + along * (gaps[id(front)][0] if gaps[id(front)] else long / 2)
     deep = [shapely.Point(*v).distance(line) for v in (m + along * k * wide for k in (-.5, -.3, -.1, .1, .3, .5)) if not (line := shapely.LineString([v + way, v - way * far]).intersection(shapely.Polygon(q.exterior))).is_empty] or [0.0]
     m = m + way * (.6 - min(deep))  # (the outline may lie behind its box there, and in steps: the portal stands before the foremost and reaches back to the last)
     stand(m, along, way, wide, top, float(np.clip(.22 * wide, 1.6, 5)) + min(max(deep) - min(deep), .4 * far))
@@ -627,10 +699,21 @@ def take(w, cc: str, gone: list) -> list:
     kind = {k: v for k, v in kind.items() if k not in porches}
     others = shapely.STRtree([one(f) for f in whole]) if whole else None
 
-    def room(at, way):
+    rows = []  # the arcades round a great square: long and narrow, two storeys as high as four of a house
+    for f in whole:
+        q, p = shapely.make_valid(one(f)), f.props
+        if id(f) not in kind and q.geom_type == "Polygon" and not _name(f) and p.get("num_floors") in (1, 2) and p.get("height"):
+            H, thin = float(p["height"]), 2 * q.area / q.length
+            if 4.6 < H / p["num_floors"] < 8 and 5 < thin < 22 and q.length / 2 > 4 * thin and q.area > 350:
+                rows.append((f, shapely.Polygon(q.exterior), H))
+    rows = rows if len(rows) > 1 else []
+    shut = shapely.union_all([q for _, q, _ in rows])
+    past = (lambda at, way: not shapely.LineString([at + way * 2, at + way * 45]).intersects(shut)) if rows else None
+
+    def room(at, way, half=6):
         """From 0 to 1: how far one can step back from there before a house stands in the way."""
         at = np.asarray(at, float)
-        lines = [shapely.LineString([at + way * 2 + s * np.array([-way[1], way[0]]), at + way * 60 + 1.6 * s * np.array([-way[1], way[0]])]) for s in (-6, 0, 6)]
+        lines = [shapely.LineString([at + way * 2 + s * np.array([-way[1], way[0]]), at + way * 60 + 1.6 * s * np.array([-way[1], way[0]])]) for s in (-half, 0, half)]
         free = []
         for q in lines:
             hit = [shapely.Point(*q.coords[0]).distance(q.intersection(one(whole[i]))) for i in others.query(q, predicate="intersects")]
@@ -675,14 +758,14 @@ def take(w, cc: str, gone: list) -> list:
             told += 1
         elif domes := [p for p in own if p.props.get("roof_shape") in ("dome", "onion") or one(p).area > 20 and roundness(one(p)) > .965]:  # where its domes are, but not how high
             H, r = float(f.props.get("height") or 0), max(math.sqrt(one(p).area / math.pi) for p in domes)
-            plan = imagined(q, k, room, mecca, H if 3.5 < H < 14 else max(H - 1.9 * r, 5.0) if H else None, q.area > 1100, cc == "IR" and q.area > 2200)
+            plan = imagined(q, k, room, mecca, H if 3.5 < H < 14 else max(H - 1.9 * r, 5.0) if H else None, q.area > 1100, cc == "IR" and q.area > 2200, r, past=past)
             y = plan["wings"][0][2]
             plan["domes"] = [(one(p).centroid.x, one(p).centroid.y, d, y, H if H > y + d else y + 2.2 * d, True) for p in domes for d in [math.sqrt(one(p).area / math.pi)]]
         if plan is None:
             if k == "market":
                 continue
             H = f.props.get("height")
-            plan = imagined(q, k, room, mecca, float(H) if H and 3.5 < H < 16 else None, q.area > 2200, cc == "IR")
+            plan = imagined(q, k, room, mecca, float(H) if H and 3.5 < H < 16 else None, q.area > 2200, cc == "IR", past=past)
         done.append({"kind": "registan", "sort": k, "poly": shapely.Polygon(q.exterior), "plan": plan, "tall": max([p[2] for p in plan["wings"]] + [p["top"] for p in plan["portals"]] + [d[4] for d in plan["domes"]] + [m[3] for m in plan["minarets"]]),
                      "name": name, "called": _called(f), "tone": TONES.get(cc, TONE), "measured": len(high) > 2, "blue": True,
                      "rich": cc == "IR" or w.frame.lon > 65.5})  # (in Bukhara and Khiva the walls between the niches are bare brick; Samarkand and Isfahan glazed them too)
@@ -700,6 +783,12 @@ def take(w, cc: str, gone: list) -> list:
         done.append({"kind": "registan", "sort": "tower", "poly": shapely.Polygon(q.exterior), "plan": {"wings": [], "portals": [], "domes": [], "minarets": [(q.centroid.x, q.centroid.y, min(r, H / 5), H, False, 0.0)]}, "tall": H,
                      "name": plain(_name(f)), "called": _called(f), "tone": TONES.get(cc, TONE), "measured": False, "blue": cc in ("UZ", "TM") and w.frame.lon < 61.5})  # (Khiva's towers are glazed from foot to head; Bukhara's are older, and bare)
         out |= {id(f), *(id(p) for p in own), *(id(p) for p in whole if q.buffer(1.5).contains(one(p)))}  # (some towers are drawn ring by ring, each a building)
+    if rows and any(q["poly"].area > 900 for q in done):  # the arcades of a great square: long and narrow, two storeys as high as four of a house
+        heart = np.array(shapely.union_all([q for _, q, _ in rows] + [q["poly"] for q in done if q["sort"] == "mosque" and any(q["poly"].distance(t) < 30 for _, t, _ in rows)]).convex_hull.centroid.coords[0])
+        for f, q, H in rows:
+            done.append({"kind": "registan", "sort": "row", "poly": q, "plan": {"wings": [(q, 0.0, H)], "portals": [], "domes": [], "minarets": []}, "tall": H, "name": "", "called": None, "tone": ROWS.get(cc, TONES.get(cc, TONE)),
+                         "measured": True, "blue": False, "rich": False, "heart": heart.tolist()})
+            out.add(id(f))
     if not done:
         return gone
     w.data["tombs"] = (w.data.get("tombs") or []) + done
@@ -720,7 +809,7 @@ def build(M, q: dict, foot: float) -> None:
     plan, tone = q["plan"], q["tone"]
     seed = int(hashlib.sha1((q["name"] or q["poly"].wkt).encode()).hexdigest()[:8], 16)
     portals, hull = sorted(plan["portals"], key=lambda p: -p["top"]), q["poly"].buffer(-.5)
-    hollow = []  # where a niche reaches back into the wing behind it: no roof lies across it there
+    hollow = []  # where a portal and its niche stand in a wing: no roof lies across them there
     for p in portals:
         long = float(np.hypot(*(p["b"] - p["a"])))
         wing = min([t for g, _, t in plan["wings"] if g.distance(p["poly"]) < 1], default=.6 * p["top"])
@@ -728,9 +817,9 @@ def build(M, q: dict, foot: float) -> None:
         inner = p["thick"] - .9 if p["thick"] > 2.6 else min(.30 * long, 5.5) if .78 * p["top"] < wing + .5 else p["thick"] - .5
         inner = float(np.clip(inner, 1.0, 8))
         c, d = p["a"] + p["way"] * .3, p["b"] + p["way"] * .3
-        if inner + .9 > p["thick"]:
-            hollow.append((shapely.Polygon([c, d, d - p["way"] * (inner + 1.1), c - p["way"] * (inner + 1.1)]), p["top"]))
-        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5))
+        back = max(inner + 1.1, p["thick"] + .1)
+        hollow.append((shapely.Polygon([c, d, d - p["way"] * back, c - p["way"] * back]), p["top"]))
+        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5), glazed=tone == TONES["IR"])  # (Persia's vaults over a portal are tiled, Samarkand's of plain brick)
     blocks = shapely.union_all([p["poly"].buffer(.35, join_style="mitre") for p in portals] + [shapely.Point(m[0], m[1]).buffer(m[2] * .8) for m in plan["minarets"]])
     face = next((p["way"] for p in portals if not hull.contains(shapely.Point(*((p["a"] + p["b"]) / 2 + p["way"] * 3)))), None)
     if small := [m[2] for m in plan["minarets"] if m[5] < 1]:  # the map draws a corner round where a tower stands on it: the tower is a thing of its own, and the corner sharp
@@ -769,7 +858,12 @@ def build(M, q: dict, foot: float) -> None:
                     u = sorted(float((np.array(c) - a) @ W.d) for c in (s.coords[0], s.coords[-1]))
                     front = face is not None and float(n @ face) > .9
                     tall = y1 - max(low, y0)
-                    if round_ or max(low, y0) > .5 or tall < 4.4 or s.length < 2.6:
+                    if q["sort"] == "row":
+                        if s.length > 9 and float(n @ (np.array(q["heart"]) - m)) > 12:
+                            arcade(W, *u, y1, tone)
+                        else:
+                            sheer(W, *u, y1, tone, tiles=False)
+                    elif round_ or max(low, y0) > .5 or tall < 4.4 or s.length < 2.6:
                         sheer(W, *u, y1, tone, max(low, y0), tiles=q["sort"] != "market" and q["measured"] and y1 > 4.4)
                     elif court or front and s.length > 13 and q["sort"] != "tomb":
                         cells(W, *u, y1, tone, 2 if y1 > 7.6 else 1, rich=q["rich"])
@@ -784,7 +878,7 @@ def build(M, q: dict, foot: float) -> None:
             pts = [(float(x), foot + y1 - .05, float(z)) for x, z in (t if s < 0 else t[::-1])]
             M.face(pts, (0.0, 1.0, 0.0), BLANK)
     for x, z, r, y0, y1, blue in plan["domes"]:
-        dome(M, (x, z), r, foot + y0, foot + y1, tone, ribs=bool(RIBBED.search(q["name"])), blue=q["sort"] != "market", low=blue)
+        dome(M, (x, z), r, foot + y0, foot + y1, tone, ribs=bool(RIBBED.search(q["name"])), blue=q["sort"] != "market", low=blue, cream=bool(CREAM.search(q["name"])))
     for x, z, r, top, small, y0 in plan["minarets"]:
         lean = q["sort"] == "tower" and r > 3 and not q["blue"]
         minaret(M, (x, z), r, top - y0, foot + y0, tone, tiles=not lean, down=DOWN if y0 < 1 else .2, domed=small or y0 < 1 and top < 2.4 * max([t for _, _, t in plan["wings"][:1]], default=0) and top < 26)

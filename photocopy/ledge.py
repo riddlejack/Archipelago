@@ -24,11 +24,16 @@ BUILT = {"italy", "iberia", "greece", "alps", "japan", "china"}  # ...but in cou
 ALP = 1500.0  # metres above the sea: a path over the pastures up there is a trodden line, and Seceda's hung on black walls
 
 
-def _water(level: np.ndarray, wet: np.ndarray, g, p: np.ndarray) -> np.ndarray:
-    """How high the water stands nearest to these points."""
-    i, j = ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True)
-    r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*p.T))
-    return level[i[r, c], j[r, c]]
+def _water(level: np.ndarray, wet: np.ndarray, g):
+    """How high the water stands nearest to given points."""
+    near = []  # (one map for all the paths of a town, and none where no path comes to the water)
+
+    def at(p: np.ndarray) -> np.ndarray:
+        if not near:
+            near.append(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))
+        r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*p.T))
+        return level[near[0][0][r, c], near[0][1][r, c]]
+    return at
 
 
 def lay(w, before: np.ndarray) -> None:
@@ -49,6 +54,7 @@ def lay(w, before: np.ndarray) -> None:
     guessed = "native" in w.data and "scans" in w.data and bool(shelf._coarse(w))  # (a survey with a point every ten metres has a cliff's path half way down its face)
     level = w.data["water_level"][0] if wet is not None and wet.any() and w.data.get("water_level") else None
     out = out if out is not None else []
+    stands = _water(level, wet, g) if level is not None else None
     for s in todo:
         half = surface.width_of(s) / 2 + 1  # (between two cells the ground is a ramp: that is under the flagstones along the wall, and not under who walks there)
         n = int(s.geom.length) + 1
@@ -80,7 +86,7 @@ def lay(w, before: np.ndarray) -> None:
                 sea = ndimage.binary_opening(ndimage.binary_closing(np.pad(sea, 4), iterations=3)[4:-4] | sea, iterations=2)
                 if sea.any():
                     low = ndimage.gaussian_filter1d(ndimage.percentile_filter(top, 25, size=31, mode="nearest"), 4, mode="nearest")
-                    low = np.maximum(low, np.minimum(top, _water(level, wet, g, edge) + 1.4))
+                    low = np.maximum(low, np.minimum(top, stands(edge) + 1.4))
                     much = ndimage.gaussian_filter1d(sea.astype(float), 3, mode="nearest")
                     top = top * (1 - much) + np.minimum(top, low) * much
             # down the slope as long as it is as steep as a wall is after the survey's blur
@@ -101,7 +107,7 @@ def lay(w, before: np.ndarray) -> None:
             lone = np.ones(n, bool)
             if houses is not None:
                 on[np.unique(houses.query(pts, predicate="dwithin", distance=.6)[0])] = False
-                lone[np.unique(houses.query(pts, predicate="dwithin", distance=WILD)[0])] = False
+                lone[houses.query_nearest(pts, max_distance=WILD, all_matches=False)[0]] = False
             if where is not None and (guessed or where not in BUILT or where != "china" and w.origin_elevation > ALP):  # the Cliffs of Moher wore a viaduct, and Etretat's chalk a row of arches
                 on &= ~(lone | (reach > 5.5) & ~sea & (where not in BUILT or w.origin_elevation > ALP))
             hit = others.query(pts, predicate="within")
@@ -137,7 +143,8 @@ def lay(w, before: np.ndarray) -> None:
     v, off = (e * U[i]).sum(1), np.abs(e[:, 0] * U[i, 1] - e[:, 1] * U[i, 0])
     was = h.ravel()[c]
     # a wall hides a metre of ramp behind it, no more: the path is level from there, and before the wall nothing is higher than its foot
-    to = np.where(v > .7, np.where(v < 2 * H[i], T[i], was), np.where(v > -R[i] - .5, np.minimum(was, F[i]), was))
+    # (level a step past the flagstones, or between that cell and the next the hillside comes up through them: Hallstatt)
+    to = np.where(v > .7, np.where(v < 2 * H[i] + .8, T[i], was), np.where(v > -R[i] - .5, np.minimum(was, F[i]), was))
     to = np.where(off < .9, to, was)
     y = h.ravel().copy()
     y[c] = to

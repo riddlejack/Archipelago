@@ -249,7 +249,7 @@ export class Grain {
   /** How broken rock without beds is, as `beds` says it of a layer: here it stands whole for some metres, and there it has come away in pieces. */
   private whole(p: N): N { return smoothstep(0.40, 0.60, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(23)).level(1).r).mul(0.8).add(0.35).toVar(); }
 
-  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(float(s.layer), float(s.other), step(1, at.x)).toVar()]; }
+  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(uniform(s.layer), uniform(s.other), step(1, at.x)).toVar()]; }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
    *  nothing was), `sun` is toward the sun: the shade of its own cracks comes back in `lit`. */
@@ -412,7 +412,7 @@ export class Grain {
         const cloud = (m: number, over: number) => texture(noiseTexture(), q.uv.div(vec2(m * long, m)).add(over)).grad(along(q, dx).div(vec2(m * long, m)), along(q, dy).div(vec2(m * long, m)));
         spots.addAssign(cloud(11.3, 0.21).r.sub(0.5).mul(2.6).add(cloud(2.9, 0.57).r.sub(0.5).mul(2.6)).add(cloud(0.83, 0.83).g.sub(0.5).mul(1.6)).mul(q.w));
       });
-      tint.mulAssign(exp(vec3(...this.stain).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
+      tint.mulAssign(exp((uniform(new Vector3(...this.stain)) as N).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
       if (this.turns) tint.mulAssign(mix(vec3(1), this.weathered(now, dx, dy), select(known.greaterThan(0), float(0), float(1))));
       if (this.veins) tint.mulAssign(this.grown(now, at.p, dx, dy, foot));
     }

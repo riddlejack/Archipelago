@@ -4,6 +4,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
 
 from photocopy import parts, treetops
 from photocopy.camera import Camera
@@ -53,3 +54,15 @@ def test_what_two_photos_say_is_not_added_up():
     out = treetops.lay(w, T)
     assert np.allclose(out[:, 3], 2 * T[:, 3]) and (out[:, 4] > T[:, 4]).all() and (out[:, 4] < 2 * T[:, 4]).all()
     assert treetops.lay(SimpleNamespace(data=dict(gone={})), T) is T
+
+
+def test_no_trunk_stands_in_a_house():
+    from photocopy import trees
+    house = shapely.box(0, 0, 10, 10).difference(shapely.box(4, 4, 7, 7))
+    #             in its wall, deep inside, leaning on it, in its yard, well clear, stepping into the road, a wood
+    T = np.array([[9.5, 5, 9, 3], [2, 2, 9, 3], [10.2, 2, 9, 3], [5.5, 5.5, 9, 3], [14, 5, 9, 3], [5, .2, 9, 3], [9.5, 8, 9, 3]], np.float32)
+    alone = np.array([1, 1, 1, 1, 1, 1, 0], bool)
+    out = trees.off_walls(T, alone, [house], [(shapely.LineString([(-20, -2), (30, -2)]), 2)])
+    assert list(out[:, 3] > 0) == [True, False, True, True, True, False, True]
+    d = shapely.distance(house, shapely.points(out[:, 0].astype(float), out[:, 1].astype(float)))
+    assert (d[[0, 2, 3, 4]] > .6).all() and (out[[3, 4, 6]] == T[[3, 4, 6]]).all()

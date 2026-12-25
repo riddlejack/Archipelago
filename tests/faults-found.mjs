@@ -26,6 +26,15 @@ const bad = await page.evaluate(async () => {
   }
   const g = (x, z) => a.terrain.height(x, z);
   await broken('hanging', ['hanging'], sx, sz, built(box(sx, g(sx, sz) + 9, sz, 2, 2)));
+  { // a sleeve on a rod is carried by it, though rods are not among the triangles
+    const rod = { mesh: { geometry: { instanceCount: 1, attributes: { ma: { array: new Float32Array([sx, g(sx, sz), sz, 0.12]) }, mb: { array: new Float32Array([sx, g(sx, sz) + 20, sz, 0.12]) } } } } }, back = built(box(sx, g(sx, sz) + 9, sz, 0.22, 1.2))();
+    const alone = near(await photocopyFaults(a, ['hanging']), 'hanging', sx, sz);
+    a.bridges.lots.push(rod);
+    const borne = !near(await photocopyFaults(a, ['hanging']), 'hanging', sx, sz);
+    a.bridges.lots.pop(); back();
+    if (!alone || !borne) bad.push(`hanging: a sleeve ${alone ? 'on its rod is told as loose' : 'without a rod is not found'}`);
+    console.log('sleeve on a rod', alone, borne);
+  }
   await broken('overhanging', ['hanging'], sx, sz, built(box(sx, g(sx, sz) - 0.5, sz, 1.6, 9.5), box(sx + 1, g(sx, sz) + 9, sz, 4, 7)));
   const B = a.buildings.spans; let h = 0, best = 1e9;
   photocopyLast.gather();
@@ -54,8 +63,18 @@ const bad = await page.evaluate(async () => {
   if (car) await broken('car in the air', ['goers'], car.x, car.z, () => { car.y += 1; return () => { car.y -= 1; }; }, 1);
   const grass = () => { const was = a.terrain.classAt, lift = a.paving.lift, r = (x, z) => Math.hypot(x - sx, z - sz) < 4; a.terrain.classAt = function (x, z) { return r(x, z) ? 1 : was.call(this, x, z); }; a.paving.lift = function (x, z) { return r(x, z) ? 0 : lift.call(this, x, z); }; return () => { delete a.terrain.classAt; delete a.paving.lift; }; };
   await broken('path breaks off', ['breaks'], sx, sz, grass, 6);
+  const scrap = () => { const was = a.terrain.classAt, lift = a.paving.lift, r = (x, z) => Math.hypot(x - sx, z - sz); a.terrain.classAt = function (x, z) { return r(x, z) < 2 ? 3 : r(x, z) < 5 ? 4 : was.call(this, x, z); }; a.paving.lift = function (x, z) { return r(x, z) < 5 ? 0 : lift.call(this, x, z); }; return () => { delete a.terrain.classAt; delete a.paving.lift; }; };
+  await broken('scrap of tar', ['scraps'], sx, sz, scrap, 3);
   const ring = a.terrain.rings[0], n = ring.ring.height.n, at = Math.floor((sz - ring.ring.cz + ring.ring.half) / ring.ring.cell) * n + Math.floor((sx - ring.ring.cx + ring.ring.half) / ring.ring.cell);
   await broken('spike in the land', ['land'], sx, sz, () => { ring.h[at] += 6; return () => { ring.h[at] -= 6; }; });
+  { // a block fourteen metres broad and four high, and before one side of it every other metre of the ground drawn a step higher
+    const m = a.terrain.all.find((q) => q.holds(sx, sz)), { cx, cz, half, cell, height: { n: N } } = m.ring, H = m.heightTex.image.data, col = (x) => Math.floor((x - cx + half) / cell), row = Math.floor((sz + 7 - cz + half) / cell);
+    await broken('teeth before a wall', ['teeth'], sx, sz + 7, () => {
+      const was = H.slice(), undo = built(box(sx, g(sx, sz) - 1, sz, 14, 5))();
+      for (let i = col(sx - 7); i <= col(sx + 7); i++) for (let j = row - 3; j <= row + 3; j++) H[j * N + i] = g(sx, sz) + (Math.floor((i - col(sx - 7)) * cell / 1.5) % 2 ? 1.5 : 0);
+      return () => { undo(); H.set(was); };
+    }, 9);
+  }
   const road = a.paving.group.children.find((m) => m.geometry.attributes.who && [...m.geometry.attributes.who.array].some((v, i) => i % 4 === 3 && v < 2)), Q = road?.geometry.attributes.position.array, I = road?.geometry.index.array;
   if (road) { const v = [...I.slice(0, 30)], x = Q[v[0] * 3], z = Q[v[0] * 3 + 2]; await broken('road in the air', ['paving'], x, z, () => { const was = Q.slice(); for (const k of new Set(v)) Q[k * 3 + 1] += 1; return () => Q.set(was); }, 14); }
   const d = a.doc.paving, K = new Float32Array(await home(d.kerbs)), of = K.length / d.points, run = d.runs.map(([f, n]) => { let s = 0; for (let i = f + 1; i < f + n; i++) s += Math.hypot(K[i * of] - K[(i - 1) * of], K[i * of + 1] - K[(i - 1) * of + 1]); return { f, n, s }; }).sort((p, q) => q.s - p.s)[0];

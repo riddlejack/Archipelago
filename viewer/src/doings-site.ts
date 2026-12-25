@@ -1,5 +1,6 @@
 // Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
 // somebody stood there and took a picture.
+import { basins } from './fountains';
 import { ASPHALT, COBBLE, Cells, PAVING, hash, type At, type Path, type Roads, along } from './roads';
 import { STEP_ON, type Decks } from './decks';
 import type { Plan } from './buildings-plan';
@@ -17,14 +18,17 @@ const ELBOW = 15;
 const STRIDE = 16;
 /** The first picture of a place has a clear foreground: strangers begin where they are a part of the scene and nobody studies a face or a hand. */
 const FIRST = 25;
+/** Behind and beside whoever arrives, too: turning round one meets nobody's face within arm's reach. A view that asks for less before it (`clear`) has less all round: on the platform
+ *  of a lookout there is no more room than that, and it is full of people. */
+const ROUND = 8;
 /** `more`: so much further than usual. */
 export type Clear = (x: number, z: number, r?: number, more?: number) => boolean;
-/** The first `far` metres before each of these eyes (or as many as it says itself), and the spot. */
-const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number }[], far: number): Clear => {
+/** The first `far` metres before each of these eyes (or as many as it says itself), and the spot, `round` metres to all sides. */
+const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number; round?: number }[], far: number, round = 1.2): Clear => {
   const all = eyes.map((e) => ({ ...e, dx: Math.sin((e.yaw * Math.PI) / 180), dz: -Math.cos((e.yaw * Math.PI) / 180) }));
   return (x, z, r = 0, more = 0) => all.some((e) => {
     const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-    return d < 1.2 + r || (d < (e.clear ?? far) + r + more && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+    return d < (e.round ?? round) + r || (d < (e.clear ?? far) + r + more && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
   });
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
@@ -35,16 +39,24 @@ export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?
   const wide = (v: ViewDoc): number => Math.max(0.8, Math.atan(Math.tan((upright({ position: [0, 0, 0], yaw: 0, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }).vfov * Math.PI) / 360) * 1.78) + 0.05);
   const v = new URLSearchParams(globalThis.location?.hash?.slice(1) ?? '').get('v')?.split(',').map(Number), link = v && v.length > 5 && v.every(Number.isFinite) ? [{ x: v[0], z: v[2], yaw: v[3] }] : [];
   if (doc.photos.length) return link;
-  return [...link, ...(doc.views ?? []).map((q) => ({ x: q.x, z: q.z, yaw: q.yaw, clear: q.clear, half: wide(q) })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
+  // (where one of them has no more room than that, whoever is set down a few steps beside it has not either)
+  const tight = (doc.views ?? []).filter((q) => (q.clear ?? ROUND) < ROUND), room = (x: number, z: number): number | undefined => tight.find((q) => Math.hypot(q.x - x, q.z - z) < 25)?.clear;
+  return [...link.map((q) => ({ ...q, clear: room(q.x, q.z) })), ...(doc.views ?? []).map((q) => ({ x: q.x, z: q.z, yaw: q.yaw, clear: q.clear ?? room(q.x, q.z), half: wide(q) })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw, clear: room(x, z) }]))];
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), ELBOW);
+/** Where nobody chose the first view, no car stands parked beside it with its flank across a quarter of the picture. */
+export const beside = (doc: WorldDoc): ((x: number, z: number) => boolean) => {
+  const v = doc.photos.length ? undefined : doc.views?.[0], a = ((v?.yaw ?? 0) * Math.PI) / 180, p = Math.sin(a), q = -Math.cos(a);
+  if (!v || v.score === undefined) return () => false;
+  return (x, z) => { const on = (x - v.x) * p + (z - v.z) * q, off = Math.abs((z - v.z) * p - (x - v.x) * q); return on > -1 && Math.hypot(Math.max(0, on - 2.3), Math.max(0, off - 0.9)) < 6.5 - 2.3 * Math.min(1, Math.max(0, on) / 6); };
+};
 /** Whoever walks by comes nearer than whoever stands about: a main street with nobody on it is no street. */
-export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), STRIDE);
+export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8, round: Math.min(ROUND, e.clear ?? ROUND) })), STRIDE);
 /** The same for people, who keep further off from the view that is seen first. */
 export const company = (doc: WorldDoc): Clear => {
-  const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null;
-  return (x, z, r, more) => near(x, z, r, more) || !!far?.(x, z, r, more);
+  const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null, about = before(eyes(doc).map((e) => ({ ...e, half: 0, clear: 0, round: Math.min(ROUND, e.clear ?? ROUND) })), 0);
+  return (x, z, r, more) => near(x, z, r, more) || !!far?.(x, z, r, more) || about(x, z, r);
 };
 /** The middle of the place's own views: a post there cuts the first picture in two. */
 export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
@@ -64,8 +76,10 @@ export class Site {
   readonly seen: (x: number, z: number, r?: number) => boolean;
   readonly benches: Seat[];
 
+  private readonly pools: ReturnType<typeof basins>;
   constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0, private readonly decks: Decks | null = null) {
     this.wetMap = water?.near0 ?? null;
+    this.pools = basins(doc);
     for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
     const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
@@ -89,7 +103,8 @@ export class Site {
     return d !== null && (d - g < STEP_ON || this.wet(x, z)) ? d : g + this.kerb(x, z);
   }
   /** Somewhere to put a foot without getting it wet. */
-  footing(x: number, z: number): boolean { return !this.wet(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
+  /** Dry stone or a deck under it, and no fountain's basin (a whole crowd had stood in the Trevi). */
+  footing(x: number, z: number): boolean { return !this.wet(x, z) && !this.pools.in(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
   /** How deep the water is, 0 on land. */
   depth(x: number, z: number): number {
     if (!this.wetMap?.wet(x, z)) return 0;

@@ -189,7 +189,7 @@ Texas prickly pear | Opuntia lindheimeri | pricklypear | #627448 | .5-1.4 | 1 | 
 spicebush | Lindera benzoin | shrub | #507030 | 1-2.6 | .9 | F.05 S.03 | eastern! appalachia:.6 | bloom=#cfc545@3-4 aut=#d0a428 bare e=0-1100
 mapleleaf viburnum | Viburnum acerifolium | shrub | #4d6a34 | .6-1.6 | .9 | F.07 S.03 | eastern:.8 appalachia:.6 northwoods:.4 | bloom=#dcdace@5-6 aut=#9a5a70 bare
 Christmas fern | Polystichum acrostichoides | fern | #37521f | .3-.6 | 1 | F.35 | eastern appalachia northwoods:.4 southeast:.3 | 
-hay-scented fern | Dennstaedtia punctilobula | bracken | #64803a | .4-.8 | .9 | F.4 S.2 G.01 | appalachia northwoods eastern:.4 | aut=#b89a50 bare
+hay-scented fern | Dennstaedtia punctilobula | fern | #64803a | .4-.8 | .9 | F.3 S.2 G.01 | appalachia northwoods eastern:.4 | aut=#b89a50 bare
 Allegheny blackberry | Rubus allegheniensis | shrub | #4a662e | .7-1.8 | 1.2 | S.15 F.03 G.003 | eastern:.8 appalachia:.7 northwoods:.4 | bloom=#dcdcd8@5-6 aut=#8f3a24 bare
 staghorn sumac | Rhus typhina | broad | #4d6c30 | 1.2-3 | 1 | S.06 F.005 | eastern:.6 northwoods:.6 appalachia:.4 | aut=#c0381a bare
 New England aster | Symphyotrichum novae-angliae | aster | #8a5cb0 | .6-1.4 | 1 | G.08 S.08 | eastern! northwoods:.8 tallgrass:.7 | m=8-10 size=.035 eye=#d0a01c
@@ -240,6 +240,7 @@ dwarf birch | Betula nana | dwarf | #4c6230 | .3-.9 | .8 | S.6 G.02 F.12 | fell!
 resin birch | Betula glandulosa | dwarf | #4a6132 | .4-1.3 | .7 | S.5 G.08 F.12 | borealna! tundra:.5 | aut=#b0481c bare lon=-180..-20
 downy willow | Salix lapponum | shrub | #78846c | .5-1.4 | 1 | S.12 G.035 F.02 | fell! taiga:.3 scotalp:.1 | aut=#a89a50 bare
 woolly willow | Salix lanata | dwarf | #868f7a | .3-1 | .8 | S.22 G.012 V.03 | iceland! fell:.4 | aut=#b5a040 bare
+downy birch scrub | Betula pubescens czerepanovii | shrub | #5d7434 | .7-2.4 | 1 | S.12 G.02 F.05 R.01 | fell! iceland:.5 taiga:.25 | aut=#c8962c bare t=-900..80
 tea-leaved willow | Salix phylicifolia | shrub | #5e7050 | .6-1.9 | 1 | S.09 G.02 V.012 F.02 | iceland fell:.6 taiga:.5 | aut=#c0a030 bare
 feltleaf willow | Salix alaxensis | wand | #7a8a68 | .4-1.8 | 1 | V.18 G.03 | borealna tundra:.5 aleutian:.5 | fed aut=#c4a434 lon=-180..-100
 diamond-leaf willow | Salix pulchra | dwarf | #52683a | .4-1.2 | .8 | S.30 G.10 | tundra! borealna:.3 aleutian | aut=#b88a2c bare
@@ -291,7 +292,7 @@ primrose | Primula vulgaris | clover | #dfd99a | .06-.16 | 1 | F.3 G.08 S.1 | ce
 tormentil | Potentilla erecta | clover | #dcb71c | .06-.2 | 1 | G.35 S.25 | heath! celtic! england:.6 scotalp taiga:.5 alps:.4 atlheath:.8 cantabria:.5 | m=5-9 size=.012
 heath bedstraw | Galium saxatile | clover | #dcdcd6 | .05-.15 | 1 | G.3 S.15 | heath celtic:.6 scotalp england:.3 | m=6-8 size=.018
 bog asphodel | Narthecium ossifragum | spike | #dba51e | .12-.35 | 1 | G.16 S.08 | heath! celtic:.2 england:.15 atlheath:.3 | m=7-8 size=.016
-devil's-bit scabious | Succisa pratensis | thistle | #6f62ae | .3-.7 | 1 | G.09 S.05 | heath celtic! england europe:.4 atlheath:.6 | m=7-10 size=.022
+devil's-bit scabious | Succisa pratensis | scabious | #6f62ae | .3-.7 | 1 | G.09 S.05 | heath celtic! england europe:.4 atlheath:.6 | m=7-10 size=.022
 sea thrift | Armeria maritima | clover | #cf83ab/#4a5f36 | .08-.22 | 1 | R.4 G.4 S.1 A.05 | celtic! heath! atlheath! england iceland! cantabria:.6 | sea m=4-8 size=.024
 meadow buttercup | Ranunculus acris | disc | #dfb813 | .3-.7 | 1 | G.35 | england! europe! celtic! alps! taiga caucasus:.8 balkans:.6 iceland! fell:.6 atlheath cantabria pnw:.3 northwoods:.3 siberia:.4 | m=5-8 size=.022 eye=#c09010
 creeping buttercup | Ranunculus repens | disc | #dfb813 | .3-.7 | 1 | G.35 | nznorth:.3 | m=5-8 size=.022 eye=#c09010
@@ -486,7 +487,7 @@ nitre bush | Nitraria sibirica | saltbush | #76836a | .3-1 | 1.2 | T.03 A.03 S.0
 Siberian ephedra | Ephedra przewalskii | broom | #7a8450 | .3-1 | 1 | S.05 V.04 T.02 A.02 | gobi tibet:.3 | 
 purple steppe onion | Allium polyrhizum | clover | #b390b8 | .1-.25 | 1 | T.12 G.14 S.08 V.05 | gobi! mongolia:.5 | m=6-8 size=.022
 tiger iris | Iris tigridia | iris | #7a6abc | .08-.25 | 1 | G.12 S.05 | mongolia pontic:.1 | m=4-6 size=.045
-great burnet | Sanguisorba officinalis | thistle | #6d2430 | .5-1 | 1 | G.09 | mongolia! siberia:.6 japan:.5 korea europe:.2 altaialp:.4 hengduan:.2 | m=6-9 size=.018
+great burnet | Sanguisorba officinalis | scabious | #6d2430 | .5-1 | 1 | G.09 | mongolia! siberia:.6 japan:.5 korea europe:.2 altaialp:.4 hengduan:.2 | m=6-9 size=.018
 stellera | Stellera chamaejasme | umbel | #dcc8cc | .15-.35 | 1 | G.09 S.05 | mongolia:.6 tibetmeadow! tibet:.4 hengduan:.6 himalp:.3 chinanorth:.1 | m=5-7 size=.04
 
 # ---- Himalaya, Tibet, China
@@ -706,7 +707,7 @@ mountain balsam | Impatiens balsamina | foxglove | #c674a4 | .25-.7 | 1 | F.14 G
 hairy smithia | Smithia hirsuta | clover | #dfb71e | .1-.35 | 1 | G.5 | indiawet! indiadry:.3 | m=8-10 size=.018
 pauciflora dayflower | Murdannia pauciflora | clover | #8c7ecc | .1-.3 | 1 | G.2 F.05 | indiawet indochina:.7 | m=7-11 size=.02
 flame of the forest scrub | Butea monosperma | broadshrub | #5c7842 | 1.2-3.2 | .8 | S.04 G.004 F.02 | indiadry! | bloom=#d65a1c@2-4 bare
-wild jujube | Ziziphus nummularia | gorse | #6f7f55 | .6-2 | 1 | S.10 G.012 T.02 R.02 | indiadry! thar! arabia:.05 | 
+wild jujube | Ziziphus nummularia | shrub | #6f7f55 | .6-2 | 1 | S.10 G.012 T.02 R.02 | indiadry! thar! arabia:.05 | 
 karonda | Carissa spinarum | sclero | #4a6632 | .8-2.4 | 1 | S.09 F.06 R.02 | indiadry! indiawet:.3 escarpment:.5 afmont:.3 indochina:.3 eastafrica:.4 | bloom=#dedede@3-6
 conkerberry | Carissa lanceolata | sclero | #4a6632 | .8-2.4 | 1 | S.09 F.06 R.02 | topend:.1 | bloom=#dedede@3-6
 Indian spurge tree | Euphorbia neriifolia | ocotillo | #5f7e42 | .9-2.8 | 1.3 | R.03 S.02 | indiadry | slope=70
@@ -807,8 +808,8 @@ red and green kangaroo paw | Anigozanthos manglesii | lily | #a83a2a/#5e7a40 | .
 pink everlasting | Rhodanthe chlorocephala | everlasting | #d8a4ba | .15-.4 | 1 | G.9 T.9 S.4 A.2 | kwongan! mulga! mallee:.3 | m=1-4 size=.045 eye=#5a3a24
 blue leschenaultia | Leschenaultia biloba | clover | #3f7fd0 | .2-.5 | 1 | F.12 S.14 G.06 | kwongan! | m=2-5 size=.03
 cowslip orchid | Caladenia flava | lily | #dfc636 | .1-.25 | 1 | F.12 S.08 | kwongan | m=1-5 size=.04
-soft spinifex | Triodia pungens | hummock | #8f9660 | .25-.7 | 1.2 | S.30 A.22 T.24 G.24 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
-lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.30 A.25 T.24 G.24 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
+soft spinifex | Triodia pungens | hummock | #8f9660 | .25-.7 | 1.2 | S.42 A.32 T.34 G.34 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
+lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.42 A.36 T.34 G.34 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
 curly spinifex | Triodia bitextura | hummock | #7f8a55 | .3-.9 | 1 | R.16 S.14 G.03 | topend:.6 | slope=62
 mulga scrub | Acacia aneura | shrub | #7c8162 | 1-3.4 | .8 | S.05 G.018 T.012 F.08 | mulga! spinifex:.9 mitchell:.1 | bloom=#d9b83a@1-12
 sandhill cane-grass | Zygochloa paradoxa | hummock | #8f9468 | .7-1.6 | 1 | A.09 | spinifex:.6 mulga! | lon=132..145

@@ -4,6 +4,7 @@
 // Seen from its middle a thing near by is not quite where it is seen from its skin. So a ray that leaves the skin is first followed to
 // where it lands, on the ground or on the houses round about, and that spot is what is looked up: paving meets its mirror image.
 import * as THREE from 'three/webgpu';
+import { alike } from './alike';
 import { MOVERS, NEARBY } from './sun-maps';
 import { If, abs, dFdx, dFdy, dot, float, length, log2, max, min, renderGroup, select, sqrt, texture, uniform, vec2, vec3 } from './nodes';
 
@@ -66,6 +67,8 @@ export class Shine {
   /** Draw the next `n` squares. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */
   draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, n: number, look: (c: THREE.PerspectiveCamera) => void, way: unknown): void {
     const c = this.camera, t = this.target, r = renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
+    // (the kind of target that the street's glass and the water's mirror draw on too, or every material is made ready a second time, for this one)
+    if (!t.depthTexture) (t.depthTexture = new THREE.DepthTexture(1, 1)).type = r.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
@@ -83,7 +86,7 @@ export class Shine {
       if (way) r.contextNode = way as typeof context;
       r.setRenderTarget(t);
       if (f === 0 && !this.on.value) { t.scissorTest = false; r.clear(); t.scissorTest = true; } else r.clearDepth();
-      r.render(scene, c);
+      alike(r, t, () => r.render(scene, c));
       r.setRenderTarget(old);
       r.contextNode = context;
       r.autoClear = auto;

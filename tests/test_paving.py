@@ -261,6 +261,46 @@ def test_a_path_across_a_steep_hillside_is_a_shelf():
         assert lean < less if less else lean > 2
 
 
+def test_a_hole_the_survey_has_in_a_sidewalk_is_filled_and_steps_down_are_not():
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "secondary", "width": 8})
+    steps = N(geom=shapely.LineString([(20, 7), (30, 7)]), props={"class": "steps"})
+    up = np.full(x.shape, 9.0)
+    up[(abs(x) < 4) & (z > 5) & (z < 8)] = 2  # it fell through the deck there
+    up[(x > 20) & (x < 30) & (z > 6) & (z < 8)] = 5
+    up[z > 20] = 0  # the river
+    w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, steps]}}, note=lambda *a: None)
+    paving._pits(w, N(kerbed=[street]))
+    now = w.ground[0]
+    assert now[(abs(x) < 4) & (z > 5) & (z < 8)].min() > 8.9
+    assert (now[(x > 20) & (x < 30) & (z > 6) & (z < 8)] == 5).all() and (now[z > 20] == 0).all()
+
+
+def test_a_walk_on_the_bank_beside_a_street_keeps_the_height_it_had(monkeypatch):
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "service", "width": 6})
+    up = np.clip(z - 3, 0, 4) * .45  # a street, a bank and a level park
+    for middle, left in ((9, True), (5.2, False)):  # and a walk in the park, or one that is the street's own pavement
+        walk = N(geom=shapely.LineString([(-30, middle), (30, middle)]), props={"class": "footway", "width": 2})
+        w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, walk], "building": []}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        was = w.ground[0].copy()
+        paving._grade(w, [(street, 3 + 5)])
+        now = w.ground[0].copy()
+        assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) > .15 or not left  # hung down over the bank
+        paving._shelved(w, was, [street])
+        assert np.abs(w.ground[0] - now)[np.abs(z) < 4].max() == 0  # nothing of it on the street
+        if left:
+            assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) < .06 and abs(w.height(0, middle) - 1.8) < .1
+        else:
+            assert not w.data["shelves"] and np.allclose(w.ground[0], now)
+
+
 def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
     line = np.array([[0., 0.], [10., 0.]])
     w = SimpleNamespace(data={"embanked": [(line, np.full(2, 3.), np.zeros(2), False, False)]})
@@ -427,6 +467,32 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
         return float(w.height(8, 0)[0])
     assert after([]) > -1  # the foot of a front comes up to its street
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
+
+
+def test_streets_that_cross_on_a_hill_lie_in_one_plane(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 256)
+    x, z = g.centres()
+    monkeypatch.setattr(things, "grounds", lambda w: [])
+    for broad, narrow in ((12, 5), (7, 7)):
+        ways = [Feature(shapely.LineString([(0, -55), (0, 55)]), {"class": "residential", "subtype": "road", "id": "a", "width": broad}),
+                Feature(shapely.LineString([(-55, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": narrow})]
+        w = SimpleNamespace(grids=[g], ground=[(.14 * x + .05 * z).astype(np.float32)], data={"near": {"building": [], "segment": ways}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+        paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+        along = np.arange(-30, 30.1, .5)
+        for off in (0, narrow / 2):  # the narrow one climbs on across the broad one, in its middle and along its kerb
+            assert np.abs(np.diff(w.height(along, np.full(len(along), off))) / .5 - .14).max() < .1
+    # a lane that comes in from one side only is brought to its height over some metres
+    ways[1] = Feature(shapely.LineString([(0, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": 5})
+    ways[0].props["width"] = 12
+    w.ground[0] = (.14 * x + .05 * z).astype(np.float32)
+    paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+    up = w.height(np.arange(0, 40.1, .5), np.zeros(81))
+    assert np.diff(up).max() / .5 < .3 and np.diff(up).min() > 0
 
 
 def test_a_village_has_no_sawn_slabs():
@@ -648,6 +714,26 @@ def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
 
 
+def test_no_way_runs_on_the_bottom_of_a_river():
+    """The map has a walk three metres out in the river, and a street that goes down into it: both end at the bank. A pier's walk stays, and so does a ford."""
+    walk, street = road([(-80, 36), (-10, 36), (10, 44), (30, 44), (50, 36), (80, 36)], "footway"), road([(70, 0), (70, 100)])
+    pier, ford = road([(-60, 36), (-60, 70)], "footway"), road([(-90, -60), (90, -60)], "track")
+    w = town(extra=[walk, street, pier, ford])
+    w.data["near"]["infrastructure"].append(Feature(shapely.LineString([(-60, 38), (-60, 70)]), {"class": "pier"}))
+    x, z = w.grids[0].centres()
+    x, z = np.meshgrid(x, z) if x.ndim == 1 else (x, z)
+    river, brook = z > 40, abs(x - 20) < 2
+    w.ground[0] = np.where(river, -4.0, np.where(brook & (z < -50), -.4, 0)).astype(np.float32)
+    w.data["wet"] = {0: river | (brook & (z < -50))}
+    w.data["water_level"] = [np.where(river, -1.0, 0).astype(np.float32)]
+    paving.out_of_water(w)
+    said = lambda c, at: [s.geom for s in w.data["near"]["segment"] if s.props["class"] == c and s.geom.distance(shapely.Point(at)) < .5]
+    assert len(said("footway", (-80, 36))) == 1 and len(said("footway", (80, 36))) == 1 and not said("footway", (20, 44))
+    assert said("residential", (70, 20)) and not said("residential", (70, 60))
+    assert said("footway", (-60, 65)) and said("track", (20, -60))
+    assert all(s.geom.length > 2 for s in w.data["near"]["segment"])
+
+
 def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
     ways = [road([(-100, 100), (0, 100)], "secondary"), road([(0, 100), (100, 100)], "secondary"), road([(0, 100), (90, 58)], "secondary")]
     w = town("IT", ways)
@@ -668,3 +754,61 @@ def test_a_lane_of_stones_ends_at_the_wall_of_its_quay():
     assert laid
     for q in laid:
         assert np.concatenate([q[:, 1], q[:, 1] + q[:, 3] * q[:, 4]]).max() < 33.1
+
+
+def test_the_kerbs_draw_together_where_a_street_goes_on_narrower():
+    """Kirkwood Avenue is 14 metres broad to a point and 9.3 from there: both its kerbs jumped sideways by two metres and a half."""
+    wide = lambda points, m: road(points, "tertiary", width_rules=[{"value": m, "between": None}])
+    two = [wide([(-60, 0), (0, 0)], 14.0), wide([(0, 0), (60, 0)], 9.0)]
+    got = shapely.union_all([*(s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in two), paving.tapers(two)])
+    half = [got.intersection(shapely.LineString([(x, 0), (x, 20)])).length for x in range(-10, 30)]
+    assert half[0] == pytest.approx(7, abs=.05) and half[-1] == pytest.approx(4.5, abs=.05)
+    assert min(np.diff(half)) > -.3  # and never more than a hand's length in a metre
+    assert paving.tapers([*two, wide([(0, 0), (0, 60)], 9.0)]) is None and paving.tapers([two[0], wide([(0, 0), (0, 60)], 9.0)]) is None  # not at a crossing, nor round a corner
+
+
+def test_two_streets_as_broad_as_each_other_meet_at_one_height_and_a_drive_gives_way():
+    """Two that forked lay a metre and a quarter apart with a heap between them, for each gives way only to what is broader."""
+    way = lambda z, y, half, kind: (np.column_stack([np.linspace(0, 60, 41), np.linspace(0, z, 41)]), np.tile([0., 1.], (41, 1)), np.full(41, y), half, kind)
+    (a, b), _ = paving._crossings([way(6, 0., 4.5, "tertiary"), way(-6, 1.2, 4., "residential")])
+    assert abs(a[0] - b[0]) < .1 and abs(a[0] - .6) < .15 and abs(a[-1]) < .01 and abs(b[-1] - 1.2) < .01
+    assert np.abs(np.diff(a)).max() < .2
+    assert paving._might(2.25, "service") < 3 - .8 < paving._might(3, "residential")  # it lifts none of the street's tar
+
+
+def test_a_lane_that_goes_straight_on_from_a_bend_does_not_climb_with_the_street():
+    """It was reckoned along the way the street has right in the bend, and so along the arm it doesn't touch: a hump two metres high (behind the Sample Gates)."""
+    down, on = np.column_stack([np.zeros(27), np.linspace(39, 0, 27)]), np.column_stack([np.linspace(1.5, 39, 26), np.zeros(26)])
+    p = np.concatenate([down, on])
+    t = np.gradient(p, axis=0)
+    t /= np.hypot(*t.T)[:, None]
+    lane = np.column_stack([np.zeros(41), np.linspace(0, -60, 41)])
+    (_, y), _ = paving._crossings([(p, np.column_stack([-t[:, 1], t[:, 0]]), np.maximum(0, np.arange(53) - 26) * .3, 3., "residential"), (lane, np.tile([1., 0.], (41, 1)), np.zeros(41), 1.4, "service")])
+    assert np.abs(y).max() < .3
+
+
+def test_a_few_paces_of_a_path_in_the_middle_of_a_paved_floor_are_that_floor():
+    g = Grid(32, 128)
+    x, z = g.centres()
+    k = np.where(z < 0, surface.COBBLE, surface.GRASS).astype(np.uint8)
+    lone, green, long_ = shapely.box(-1, -12, 1, -7), shapely.box(-1, 7, 1, 12), shapely.box(-30, -20, 30, -18)
+    P = np.array([[*q, .02] for b in (lone, green, long_) for q in list(b.exterior.coords)[:4]], np.float32)
+    tri = np.array([[a, a + 1, a + 2] for a in (0, 4, 8)] + [[a, a + 2, a + 3] for a in (0, 4, 8)], np.uint32)
+    w = SimpleNamespace(data={"walks": [lone, green, long_], "paved": [shapely.Polygon(), lone, green, long_], "squares": (P, tri.ravel())})
+    paving._one_floor(w, k, g)
+    assert w.data["walks"] == [green, long_] and len(w.data["paved"]) == 3
+    left = w.data["squares"][1]
+    assert left.ndim == 1 and left.reshape(-1, 3).min() == 4 and len(left) == 12
+
+
+def test_cells_within_reach_of_points():
+    """The same cells as circles round the points, and at the most a cell more; a point outside the map reaches in."""
+    from photocopy import paving
+    from photocopy.raster import Grid
+    g, r = Grid(60, 120, 10, -20), np.random.default_rng(2)
+    at = np.column_stack([r.uniform(-60, 80, 40), r.uniform(-90, 50, 40)])
+    far = r.choice([3.0, 7.2, 11.5], 40)
+    got = paving._within(g, at, far)
+    x, z = g.centres()
+    least = (np.hypot(x[..., None] - at[:, 0], z[..., None] - at[:, 1]) - far).min(-1)
+    assert got[least <= 0].all() and not got[least > 2.5].any() and got.shape == (120, 120)

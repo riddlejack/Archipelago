@@ -17,19 +17,25 @@ const SUNLIT = 0.80;
 /** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is a little lighter than that share alone;
  *  but only a little, for a leaf keeps nine tenths of what falls on it: between the boughs of a tree with the sun behind it, it is nearly black. */
 export const shaded = (open: N, leaf: N, least = 0.04): N => pow(open.clamp(least, 1), mix(float(0.50), float(0.68), leaf)).mul(mix(float(1.15), float(1.45), leaf));
-/** The share of a flat leaf's shine that a tuft of them keeps: each hides most of the bright sky from the next. */
+/** The share of a flat leaf's shine that a tuft of them keeps: each hides most of the bright sky from the next, and the sun too: with all of it a lawn against the light was white, not green. */
 const WAX = 0.35;
 
 /** Anything thin. `glow` is the colour it lets through. The sun falls on it as on any surface; the sky, on both faces. */
 export class LeafLight extends THREE.PhysicalLightingModel {
-  constructor(protected readonly sky: Sky, protected readonly glow: N) { super(); }
+  /** `keeps`: that share, where it is another. */
+  constructor(protected readonly sky: Sky, protected readonly glow: N, private readonly keeps = WAX) { super(); }
   override indirectDiffuse(builder: N): void {
     super.indirectDiffuse(builder);
     builder.context.reflectedLight.indirectDiffuse.addAssign(this.sky.around(normalWorld.y.negate()).mul(this.glow));
   }
+  override direct(data: N, builder: N): void {
+    const { directSpecular } = data.reflectedLight, was = directSpecular.toVar();
+    (super.direct as (d: N, b: N) => void)(data, builder);
+    directSpecular.assign(mix(was, directSpecular, this.keeps));
+  }
   override indirectSpecular(builder: N): void {
     super.indirectSpecular(builder);
-    builder.context.reflectedLight.indirectSpecular.mulAssign(WAX);
+    builder.context.reflectedLight.indirectSpecular.mulAssign(this.keeps);
   }
 }
 
@@ -65,6 +71,9 @@ export class GroundLight extends THREE.PhysicalLightingModel {
     builder.context.reflectedLight.directSpecular.mulAssign(this.keeps);
   }
 }
+
+/** Streets and squares. Dry stone and tar are rough down to the grain, and seen from low down each grain hides the lit side of the next: only what is wet or worn smooth throws a low sun, and the glare of the sky about it, on whole. (As if polished, Rome's squares were white against the sun, five times as light as from the side.) */
+export const trodden = (rough: N): GroundLight => new GroundLight(mix(float(1), float(0.3), smoothstep(0.12, 0.4, rough)));
 
 /** A tree's or a bush's crown. `front` and `back` are how much of the sun gets to the side facing it, and through to the other. */
 export class CrownLight extends LeafLight {

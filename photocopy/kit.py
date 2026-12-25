@@ -108,6 +108,27 @@ def _hue(c) -> int:
     return int(h[:6], 16)
 
 
+def lighter(kit: Kit, least: float) -> Kit:
+    """What is left of a great work seen from far off: its members that are `least` metres long, and of its body every face and curved sheet that measures as much."""
+    kit.members = [m for m in kit.members if math.dist(m[:3], m[4:7]) >= least]
+    if not kit.T:
+        return kit
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    P, T = np.asarray(kit.P, float), np.asarray(kit.T, np.int64)
+    k, of = connected_components(coo_matrix((np.ones(2 * len(T), np.int8), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), (len(P), len(P))), directed=False)
+    low, high = np.full((k, 3), np.inf), np.full((k, 3), -np.inf)
+    np.minimum.at(low, of, P)
+    np.maximum.at(high, of, P)
+    keep = (high - low).max(1)[of] >= least
+    new = np.cumsum(keep) - 1
+    kit.wound = [(int(new[a]), m) for a, m in kit.wound if keep[a]]
+    for name in ("P", "N", "U", "K", "R", "S", "C", "G", "F"):
+        setattr(kit, name, [v for v, stays in zip(getattr(kit, name), keep) if stays])
+    kit.T = [tuple(t) for t in new[T[keep[T[:, 0]]]].tolist()]
+    return kit
+
+
 def pack(kit: Kit) -> dict | None:
     """Arrays for the bundle: triangles and members, each sorted into squares of the plan so that what is out of sight costs nothing."""
     out: dict = {}
