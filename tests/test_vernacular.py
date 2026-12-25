@@ -76,6 +76,7 @@ def test_a_row_is_cut_into_houses_and_a_house_is_not():
     out = v.plots(raw, home, {"a": {}})
     assert [q[0]["id"] for q in out[:2]] == ["a", "b"]  # a photo has read the first, and the second is a church
     assert len(out) == 9 and len({q[0]["id"] for q in out}) == 9 and all(q[0]["row"] and 5 < q[0]["height"] < 13 for q in out[2:])
+    assert len(v.plots([({"id": "d", "subtype": "entertainment", "num_floors": 3}, row, True, None)], home, {})) == 1  # Pisa's Camposanto, a museum round a court, had been twenty small houses
 
 
 def job(name, poly, height=5.0, room=9.0, **k):

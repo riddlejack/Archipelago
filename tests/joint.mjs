@@ -22,7 +22,7 @@ const shape = (k) => { const n = 90 + (k * 37) % 110, g = k % 3 ? new THREE.Toru
 window.go = async (many) => {
   const R = new THREE.WebGPURenderer({ canvas: document.createElement('canvas') }); R.setSize(W, H, false); await R.init(); if (!R.backend.isWebGPUBackend) return { none: true }; jointly(R);
   const paint = () => { const m = new THREE.MeshBasicNodeMaterial(); m.positionNode = positionLocal.add(attribute('who', 'vec4').xyz); m.colorNode = normalize(attribute('nor', 'vec4').xyz).mul(0.25).add(attribute('part', 'vec4').xyz.mul(0.5)).add(0.25); return m; };
-  const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 100), one = new THREE.Scene(), all = new THREE.Scene(), target = new THREE.RenderTarget(W, H), shapes = new Shapes(1 << 19), herd = new Herd(['who'], paint(), null, (m) => all.add(m)), own = paint(), out = [];
+  const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 100), one = new THREE.Scene(), all = new THREE.Scene(), target = new THREE.RenderTarget(W, H), shapes = new Shapes(1 << 19), herd = new Herd(['who'], paint(), [], (m) => all.add(m)), own = paint(), out = [];
   cam.position.z = 13; one.background = all.background = new THREE.Color(0, 0, 0);
   const shot = async (s) => { R.setRenderTarget(target); R.render(s, cam); R.setRenderTarget(null); return new Uint8Array(await R.readRenderTargetPixelsAsync(target, 0, 0, W, H)); };
   for (let k = 0; k < many; k++) {
