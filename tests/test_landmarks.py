@@ -160,3 +160,16 @@ def test_a_long_wall_keeps_its_windows_beside_a_transept():
     south = (np.ptp(T[:, :, 2], axis=1) < .1) & (np.abs(T[:, :, 2].mean(1) - 8) < 1) & (T[:, :, 0].max(1) < 4) & (K == B.GLASS)
     glass = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)[south].sum() / 2
     assert glass > .2 * 34 * 17, f"{glass:.0f} square metres of glass in the wall left of the transept"
+
+
+def test_no_colored_dome_without_a_record():
+    """A judge took Cusco's churches for Greek ones: white towers under blue and golden domes, which no map had told of."""
+    def warm(c):
+        r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+        return r >= g >= b
+    for lat, lon, cc, where in ((-13.52, -71.97, "PE", "latin"), (20.91, -100.74, "MX", "latin"), (37.88, -4.78, "ES", "iberia")):
+        for seed in range(12):
+            l, f = landmarks.look("church", {"name": "San Blas"}, where, 900, seed, cc, lat, lon)
+            assert all(warm(c) for c in f.accent) or cc == "ES", (cc, f.accent)
+            assert "#4f7f8f" not in f.accent and "#c79a4a" not in f.accent
+    assert landmarks.look("church", {"name": "San Blas"}, "latin", 900, 1, "MX", 19.04, -98.2)[1].accent == ("#c79a4a", "#4f7f8f")  # Puebla's tiles
