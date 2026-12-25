@@ -16,12 +16,16 @@ LONG = np.arange(6, 91, 4.0)  # metres ahead at which a look is asked
 MOST = 160  # spots tried
 
 
+def _lane(w) -> np.ndarray:
+    """The water that is narrow."""
+    g, wet = w.grids[0], np.asarray(w.data["wet"][0], bool)
+    broad = ndimage.binary_opening(wet, np.ones((int(BROAD / g.cell),) * 2)) if wet.any() else wet  # (what a square of that size fits into)
+    return wet & ~ndimage.binary_dilation(broad, iterations=max(1, int(round(6 / g.cell))))
+
+
 def _spots(w, reach: float, stands) -> np.ndarray:
     """Where one can stand by a narrow water: at its rail, or on a low bridge over it."""
-    g, wet = w.grids[0], np.asarray(w.data["wet"][0], bool)
-    n = max(1, int(round(6 / g.cell)))
-    broad = ndimage.binary_opening(wet, np.ones((int(BROAD / g.cell),) * 2)) if wet.any() else wet  # (what a square of that size fits into)
-    lane = wet & ~ndimage.binary_dilation(broad, iterations=n)
+    g, wet, lane = w.grids[0], np.asarray(w.data["wet"][0], bool), _lane(w)
     if lane.sum() * g.cell**2 < 300:
         return np.zeros((0, 2))
     off = ndimage.distance_transform_edt(~lane) * g.cell
@@ -37,6 +41,21 @@ def _spots(w, reach: float, stands) -> np.ndarray:
         if not out or np.min(np.hypot(*(np.array(out) - p).T)) > 8:
             out.append(p)
     return np.array(out).reshape(-1, 2)
+
+
+def meant(w):
+    """Whoever names a spot at a canal of an old town means the canal. How much that counts, and whether a look from a place (x, z, yaw) goes out over such a water, for then it
+    is a look at the canal as well: Amsterdam's Westerkerk with the Prinsengracht at its foot."""
+    g = w.grids[0]
+    if (w.data.get("wet") or {}).get(0) is None or len(w.data["near"].get("building", [])) < 60 or not (lane := _lane(w)).any():
+        return 0.0, lambda *_: False
+    r, c = (int(np.clip(np.rint(q[0]), 0, g.n - 1)) for q in g.rc(np.zeros(1), np.zeros(1)))
+    lap, d = lane.astype(np.float32), np.arange(2, 40, 1.0)
+
+    def over(x: float, z: float, yaw: float) -> bool:
+        a = math.radians(yaw)
+        return float((g.sample(lap, x + math.sin(a) * d, z - math.cos(a) * d) > .5).mean()) > .2
+    return 1.6 * float(np.clip((90 - ndimage.distance_transform_edt(~lane)[r, c] * g.cell) / 50, 0, 1)), over
 
 
 def _called(w, x: float, z: float) -> str:
@@ -64,7 +83,8 @@ def views(w, reach: float, stands) -> list[tuple]:
     ahead = d[:, None] * LONG[:, None]
     side = np.arange(-.34, .35, .085)  # of the way ahead: some forty degrees
     fan = ahead[:, :, None] + r[:, None, None] * (LONG[:, None] * side)[..., None]
-    near = LONG < 60
+    near, close = LONG < 60, ahead[:, :, None][:, :3] + r[:, None, None] * np.arange(-9, 9.1, 3.0)[None, None, :, None]  # (what stands within a few steps, over the whole breadth of the picture)
+    wish = meant(w)[0]
     for x, z in P:
         clear = over(x + ahead[..., 0], z + ahead[..., 1]) < 2.5
         run = np.where(clear.all(1), LONG[-1], LONG[np.argmin(clear, 1)])
@@ -81,7 +101,8 @@ def views(w, reach: float, stands) -> list[tuple]:
                 fronts.append(float((over(x + at[..., 0], z + at[..., 1]).max(0) > 4.5).mean()))
             if min(fronts) < .4:
                 continue
-            v = 1.8 + .7 * lively + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
+            shut = float((over(x + close[i, ..., 0], z + close[i, ..., 1]) > 1.5).any(0).mean())
+            v = 1.8 + (.7 + wish) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
             out.append((float(v), float(x), float(z), math.degrees(A[i]), i))
     best = []
     for v, x, z, yaw, _ in sorted(out, reverse=True):  # the best of each stretch of quay
