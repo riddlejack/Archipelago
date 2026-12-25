@@ -59,6 +59,14 @@ is('what was given up comes back', e.fps > 57 && e.ratio >= 1.2 && e.world > 13,
 e = live('a page that is slow by itself', { page: 6, own: 30, fixed: 4, each: 3 });
 is('it does not get soft for nothing', e.ratio > 0.9, e);
 
+// GitHub's Mac riding by the Thames: 620 things in a picture, and next to nothing of what they cost goes by their pixels
+e = live('a card with too many things to draw', { page: 30, own: 20, fixed: 110, each: 8, last: 3, noise: 0.35, seconds: 70 });
+is('it is no blur where that brings nothing', e.ratio > 0.6, e);
+e = live('the same, the whole world in every frame', { page: 30, own: 20, fixed: 70, each: 6, last: 3, noise: 0.35, most: 1, seconds: 70 });
+is('nor while riding', e.ratio > 0.6, e);
+e = live('a card with too many pixels to draw', { page: 8, fixed: 20, each: 160, last: 3, seconds: 70, most: 1 });
+is('but it is where the pixels are what costs', e.ratio < 0.5, e);
+
 /** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
 function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1, slack = 0.3, look = 'auto' }) {
   let r = 7, t = 0, owed = 0, frames = 0, soft = 0, steps = 0, gone = null;

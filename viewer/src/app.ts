@@ -67,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Tardy, Whole, cardTime, due, strain, type Look } from './pacing';
+import { Pacer, Tardy, Tenth, Whole, cardTime, due, strain, type Look } from './pacing';
 import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
@@ -1392,7 +1392,8 @@ export class App {
   /** Draw what polished steel mirrors, if it is due (shine.ts), and set the world back to the eye's own view. */
   private polish(way: unknown): void {
     const s = this.bridges.shine, n = s ? s.due(this.camera.position, this.sky.sunDir.value, this.frames++, this.posing || this.q.has('still') || !this.open) : 0;
-    if (!s || !n) return;
+    if (!s || !n || (n === 1 && !this.posing && this.open && !this.q.has('still') && !this.steel.ready)) return;
+    const from = performance.now();
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
     this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c, 0.002); this.trees.update(c, true); this.plants.update(c, true); this.rocks?.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
@@ -1402,8 +1403,10 @@ export class App {
     this.terrain.update(this.camera);
     this.trees.update(this.camera, true); this.plants.update(this.camera, true); this.rocks?.update(this.camera, true);
     this.seen.land = -1;
+    this.steel.spent(from);
   }
   private frames = 0;
+  private readonly steel = new Tenth();
 
   /** Draw what the glass and metal of a street mirror, if it is due (probe.ts), and leave the world to be set right for the eye. */
   private reflect(way: unknown, open: boolean): void {
@@ -1411,8 +1414,8 @@ export class App {
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
     if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
-    if (!n) return;
-    const also = this.camera.userData.also, whole = still || n > 1;
+    if (!n || (n === 1 && !still && !this.panes.ready)) return;
+    const from = performance.now(), also = this.camera.userData.also, whole = still || n > 1;
     // (a square of it is 512 dots for a right angle, and is blurred: ground as fine as the eye's own was most of what it cost)
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v, 0.005); this.trees.update(v); this.plants.update(v); this.rocks?.update(v); } : null;
     if (whole) for (const q of [this.bridges, this.paving]) q.behind(null);
@@ -1430,7 +1433,9 @@ export class App {
     this.trees.apart.value = 0;
     this.camera.userData.also = also;
     if (whole) this.seen.land = -1;
+    this.panes.spent(from);
   }
+  private readonly panes = new Tenth();
 
   draw(): void { this.street.ridden = null; if (this.pieces) this.pieces.atOnce(() => atOnce(this.frame())); else atOnce(this.frame()); this.last = { clock: this.clock, dt: 0 }; this.beats.screen++; this.beats.world++; }
   /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as

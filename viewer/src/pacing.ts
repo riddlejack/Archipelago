@@ -14,6 +14,10 @@
 //   4  then the world takes as long as it takes, up to SLOWEST. The camera still goes at the screen's pace. `short` says how much too slow that is, for whoever
 //      can take something out of the world (App.shed)
 //
+// Under SOFT all is a blur, and that has to pay. By the Thames on GitHub's Mac a world took 55 to 75 ms at 0.65 a side and 55 to 170 at 0.4: what took so long there was how many things there
+// are, not their pixels (2026-12-25). So what a world costs below SOFT is held against what it cost above it, and where that is no less by a fifth (PAYS) it goes back to SOFT and
+// stays there for a while, longer each time.
+//
 // Frames that are late all the same, though the page had not much to do, make the plan more careful (`care`), but never by more than half: it may not be the world's fault.
 //
 // tests/pacing.mjs tries it on imitated computers. `?pieces=off` has govern.ts instead.
@@ -29,6 +33,8 @@ const LEAST = 0.5;
 const SPELL = 0.45, FEW = 6, FULL = 0.92;
 /** of what a world costs, what does not go by its pixels */
 const FIXED = 0.4;
+/** what the pixels under SOFT have to bring; how many spells it is watched for; seconds it is let be after they brought nothing, at first and at most */
+const PAYS = 0.8, WATCHED = 5, LET_BE = 30, LONGEST = 300;
 /** a frame is late from this many beats on, and so many may be */
 const LATE = 1.45, SOME = 0.06, MOST_CARE = 1.5;
 const LISTEN = 14, HUSH = 5;
@@ -125,12 +131,24 @@ export class Pacer {
     const full = c.length >= FEW / 2 ? mean(c) : late && !page ? ms : Math.min(ms, beat) * 0.8;
     const cost = Math.max(1, (full - this.show) * UNEVEN * this.every);
     this.cost += (cost - this.cost) * (this.cost ? (cost > this.cost ? 0.7 : 0.45) : 1);
+    this.weigh(cost);
     if (late && !page) this.care = Math.min(MOST_CARE, this.care * 1.12); else if (!late) this.care = Math.max(1, this.care * 0.985);
     return this.plan(ms);
   }
 
+  /** what a world cost with pixels enough, and what it has cost since without */
+  private above = 0;
+  private below: number[] = [];
+  private bare = { until: 0, wait: LET_BE };
+  private weigh(cost: number): void {
+    if (this.ratio >= SOFT * 0.85) { this.above += (cost - this.above) * (this.above ? 0.3 : 1); this.below.length = 0; return; }
+    if (!this.above || this.below.push(cost) < WATCHED) return;
+    const now = mean(this.below.splice(0).sort((a, b) => a - b).slice(1, -1));
+    if (now > this.above * PAYS) this.bare = { until: this.now + this.bare.wait, wait: Math.min(LONGEST, this.bare.wait * 2) };
+  }
+
   private plan(ms: number): boolean {
-    const { ratio, every, lo, hi, step: beat } = this, cost = this.cost * this.care, room = Math.max(beat * 0.3, beat * FULL - this.show), plain = hi > 1.4 ? PLAIN[0] : Math.min(hi, PLAIN[1]);
+    const { ratio, every, hi, step: beat } = this, lo = this.now < this.bare.until ? Math.max(this.lo, Math.min(this.hi, SOFT)) : this.lo, cost = this.cost * this.care, room = Math.max(beat * 0.3, beat * FULL - this.show), plain = hi > 1.4 ? PLAIN[0] : Math.min(hi, PLAIN[1]);
     const at = (r: number): number => cost * (FIXED + (1 - FIXED) * (r / ratio) ** 2), most = (budget: number): number => { const k = (budget / cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
     const frames = (x: number): number => Math.max(1, Math.round(x / beat - 0.1)), want = Math.max(frames(LOOKS[this.look]), this.least);
     let r = most(want * room);
@@ -255,6 +273,15 @@ export class Tardy {
     this.n = this.s = this.work = 0;
     return this.slow >= 2;
   }
+}
+
+/** For what is done now and then and nobody misses at once, a square of a mirror: a tenth of the page's time at most. As the sun went down in London one of six squares of polished steel was drawn
+ *  anew in every eighth picture of a ride: 85 ms each on GitHub's Mac, and a hitch each time. */
+export class Tenth {
+  private free = 0;
+  get ready(): boolean { return performance.now() >= this.free; }
+  /** it was at it since then */
+  spent(from: number): void { const now = performance.now(); this.free = now + 9 * (now - from); }
 }
 
 /** Tells `each` how many ms the card was at what one frame sent it: from when it could begin until it was done. `ask` after the frame's last job. */
