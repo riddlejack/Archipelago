@@ -61,3 +61,10 @@ def test_a_basin_below_its_lawn_has_a_wall_up_to_it():
     basins.stand(w, out)
     P = np.array(out.P)
     assert P[P[:, 0] > 9.5, 1].max() == pytest.approx(4.1) and P[P[:, 0] < -9.5, 1].max() < 2
+
+
+def test_the_page_is_told_where_the_stone_lies():
+    w = garden(shapely.box(-10, -20, 10, 20))
+    basins.stand(w, K.Kit({}))
+    (rim,) = w.data["rims"]
+    assert max(rim[::2]) == pytest.approx(9.9, abs=.05) and rim[:2] == rim[-2:]

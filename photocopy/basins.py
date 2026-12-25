@@ -48,6 +48,7 @@ def stand(w, out: K.Kit) -> None:
     from . import embank, facades, fences
     if not (found := kerbs(w)):
         return
+    w.data["rims"] = [np.round(p, 1).ravel().tolist() for p, *_ in found]  # (people do not stand in the stone)
     where = facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
     look = embank.stone(where, facades.FAMILIES["church"])
     M = K.Kit({"face": (K.STONE, look.walls[0], .9), "cap": (K.STONE, look.trim[0], 1.2)})
