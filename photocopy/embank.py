@@ -1665,7 +1665,9 @@ def _walks(w, walls: list, small: bool, comes: dict, goes: dict) -> list:
             broad, rear = room, None
         deck, slim, back = None, small or len(far) > 1, 0  # (a path's own ledge is as broad as the path, and no broader)
         full = min(BACK[0], room)  # beside the wall the ground is dug away, up to here: a narrower walk has holes under its rear edge (Hallstatt)
-        if slim and (len(far) > 1 or _climbs(w, q, y1, full) > .5):
+        if full < BACK[0] and _ditch(w, q, y1, full):
+            full = BACK[0]  # (better over a street's gutter than a row of holes beside it)
+        if slim and (len(far) > 1 or _climbs(w, q, y1, full)[0] > (1.1 if _ditch(w, q, y1, broad) else .5)):
             full = broad
         for back in (full, broad, 1.4, .9) if slim else (full,):  # (under a hillside a narrower one still finds level ground)
             if back <= full:
@@ -1758,16 +1760,29 @@ def _by(g, crag: np.ndarray, q: np.ndarray) -> bool:
     return any(crag[max(a * k - n, 0):a * k + n + 1, max(b * k - n, 0):b * k + n + 1].any() for a, b in zip(r, c) if 0 <= a < g.n and 0 <= b < g.n)
 
 
-def _climbs(w, q: np.ndarray, y1: np.ndarray, *backs: float):
-    """How far over a wall's top the ground lies so many metres behind it."""
+def _behind(w, q: np.ndarray, *backs: float) -> tuple[np.ndarray, np.ndarray]:
+    """How high the ground lies so many metres behind a wall, metre by metre along it; and how far along that is."""
     ln = shapely.LineString(q)
     s = np.linspace(0, ln.length, max(4, int(ln.length)))
     p = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
     t = np.gradient(p, axis=0)
     t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    return np.stack([w.height(p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back) for back in backs]), s
+
+
+def _climbs(w, q: np.ndarray, y1: np.ndarray, *backs: float) -> np.ndarray:
+    """How far over a wall's top the ground lies so many metres behind it."""
+    ln = shapely.LineString(q)
+    y, s = _behind(w, q, *backs)
+    return np.quantile(y - np.interp(s, [ln.project(shapely.Point(c)) for c in q], y1), .9, axis=1)
+
+
+def _ditch(w, q: np.ndarray, y1: np.ndarray, back: float) -> bool:
+    """Whether the ground dug away behind a wall is still open so many metres back."""
+    (by, *land), s = _behind(w, q, back + .15, 3.2, 3.8)
+    ln = shapely.LineString(q)
     top = np.interp(s, [ln.project(shapely.Point(c)) for c in q], y1)
-    over = [float(np.quantile(w.height(p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back) - top, .9)) for back in backs]
-    return over if len(over) > 1 else over[0]
+    return float(np.mean(by < np.minimum(np.max(land, 0), top) - .4)) > .1
 
 
 def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
