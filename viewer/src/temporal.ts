@@ -672,14 +672,23 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // what is to be seen now was behind something then: nobody knows what it looks like, and what lies beside that will do
       const before: N = now(u).toVar();
       If(before.lessThan(z.mul(0.88)), () => {
-        const side: N = length(way.mul(uOut)).clamp(2, 40).toVar();
-        const deep: N = before.mul(1.12).toVar();
+        // (a meadow seen along its length is an eighth farther off with the next row of pixels, and nothing stands before it: that row it is, and not the dark wood behind)
+        const deep: N = float(1e9).toVar();
         const next: N = u.toVar();
-        for (const [x, y, r] of BESIDE) {
-          const q: N = u.add(vec2(x, y).mul(side.mul(r)).div(uOut)).clamp(0, 1).toVar();
+        for (const [x, y] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+          const q: N = u.add(vec2(x, y).div(uDeep)).clamp(0, 1).toVar();
           const d: N = now(q).toVar();
-          If(d.greaterThan(deep), () => { deep.assign(d.mul(1.05)); next.assign(q); });
+          If(d.greaterThan(z.mul(0.88)).and(d.lessThan(deep)), () => { deep.assign(d); next.assign(q); });
         }
+        If(deep.greaterThan(1e8), () => {
+          const side: N = length(way.mul(uOut)).clamp(2, 40).toVar();
+          deep.assign(before.mul(1.12));
+          for (const [x, y, r] of BESIDE) {
+            const q: N = u.add(vec2(x, y).mul(side.mul(r)).div(uOut)).clamp(0, 1).toVar();
+            const d: N = now(q).toVar();
+            If(d.greaterThan(deep), () => { deep.assign(d.mul(1.05)); next.assign(q); });
+          }
+        });
         u.assign(next);
       });
       if (SAID) {

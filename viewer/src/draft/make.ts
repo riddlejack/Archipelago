@@ -21,7 +21,6 @@ import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
 import { roads } from './roads';
-import { settle as housedIn } from './places';
 import { enter, registers, REGISTERS, type Known } from './registers';
 import { second } from './second';
 import { skyline, towers } from './towers';
@@ -276,7 +275,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   const known = (v: { x: number; z: number; yaw: number }): number => {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180);
     let n = 0;
-    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(across, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
+    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(across, 0.9 * f + 3)) n += f < 32 ? 1 : 0.35; }
     return Math.min(1, n / (homes ? 2 : 4));
   };
   // (and a town on canals is known by them: Amsterdam, Bruges, Venice; in Manila and Lagos they are the backs of the houses)
@@ -434,8 +433,12 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
-  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), housedBy = housedIn(places, doors, twice, buildings, segments, trade(), kit.cc);
-  map.place = housedBy.places;
+  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), far = trade();
+  // (which shop is in which house is half a second's work in the middle of a city, and nobody asks before its yards are laid)
+  const housing = o.lend('shops', { places, doors, twice, far, cc: kit.cc, streets: segments.filter((s) => s.kind === 2 && (s.props.subtype ?? 'road') === 'road').map(({ layer, kind, id, p, props }) => ({ layer, kind, id, p, props: { '@name': props['@name'] } })),
+    buildings: buildings.filter((s) => s.layer === 'building' && s.kind === 3 && s.props.is_underground !== true && meets(s, far)).map(({ layer, kind, id, p }) => ({ layer, kind, id, p, props: {} })) });
+  housing.catch(() => null);
+  map.place = [];
   mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
@@ -455,7 +458,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, known: housedBy.known, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: false, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -465,6 +468,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
   centre(plot); // (before anything is laid beside a street)
+  const housedBy = await housing;
+  map.place = housedBy.places; plot.known = housedBy.known;
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
@@ -584,7 +589,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
-  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.views(), green.trunks, plot, frame_, busy, built.signs ?? []);
+  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.views(), green.trunks, plot, frame_, busy, [...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
   const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], others = best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];

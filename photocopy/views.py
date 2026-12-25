@@ -136,6 +136,7 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
 
 
 DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
+STEEPLES = 1.2  # the church towers in a look over an old town
 
 
 def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
@@ -335,6 +336,17 @@ def _masts(w) -> np.ndarray:
         if named and h >= 90 and all(h > 1.5 * q[2] for q in tall if 5 < math.hypot(q[0] - x, q[1] - z) < 400):
             out.append((x, float(w.height(x, z)[0]) + h, z, h))
     return np.array(out).reshape(-1, 4)
+
+
+def _steeples(w) -> np.ndarray:
+    """The church towers of an old town, one a church, as `_towers` has the rocks: over Tallinn's lower town people look for its steeples, and the first
+    view had its back to all of them, over a park to a row of offices. A town with one or two is known for something else."""
+    out = []
+    for some in (w.data.get("towers") or {}).values():
+        x, z, *_, peak = max(some, key=lambda q: q[-1])
+        if (high := peak - float(w.height(x, z)[0])) >= 22:
+            out.append((float(x), float(peak), float(z), high))
+    return np.array(out if len(out) > 2 else []).reshape(-1, 4)
 
 
 def _spires(w) -> np.ndarray:
@@ -1561,7 +1573,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
     decks |= {(float(x), float(z)): y for x, z in signs if (y := _on_deck(w, float(x), float(z))) is not None}
-    towers, spires, masts, perched = _towers(w), _spires(w), _masts(w), _perched(w)
+    towers, spires, masts, perched, steeples = _towers(w), _spires(w), _masts(w), _perched(w), _steeples(w)
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
@@ -1570,7 +1582,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.5 * _over_water(w.data.get("peaks") or [], f, wet) + 2.45 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 1.5 * _rocks(f, masts) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.5 * _over_water(w.data.get("peaks") or [], f, wet) + 2.45 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 1.5 * _rocks(f, masts) + STEEPLES * _rocks(f, steeples, 1.8) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
