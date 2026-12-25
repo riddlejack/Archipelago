@@ -1271,8 +1271,9 @@ def tower(j, M, A, m, look, front, rng):
         for y in lines:
             o.moulding(M, P, [(0, y - 0.22), (0.14, y - 0.12), (0.18, y), (0, y + 0.08)], closed=True) if not round_ else None
         if look.quoins and not round_ and not look.white:
+            held = max((q.eave for q in A if q is not m and q.role in ("nave", "body") and q.poly.area > 3 * m.poly.area and q.eave < y1 - 4 and q.poly.buffer(.4).intersection(m.poly).area > .8 * m.poly.area), default=ground)  # its corners show from the roof up (they had stood in the church's door)
             for a, d, L in faces:
-                quoins(M, ms.Side(tuple(a), tuple(d), L, ground, y1, y1, False, 0, 0), ground, y1 - 0.4, w=min(0.7, side * 0.16), h=max(0.42, H / 26))
+                quoins(M, ms.Side(tuple(a), tuple(d), L, held, y1, y1, False, 0, 0), held, y1 - 0.4, w=min(0.7, side * 0.16), h=max(0.42, H / 26))
         if look.buttress and side > 4 and not round_ and m.cap != "stages":
             for a, d, L in faces:
                 w = side * (0.15 if len(P) < 6 else .08)
