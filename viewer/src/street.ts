@@ -48,8 +48,6 @@ import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
-/** metres a second at which feet are half a stride apart: whoever has stopped on their way stands so, and goes nowhere */
-const STANCE = 0.24;
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
@@ -784,7 +782,7 @@ export class Street {
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false, name: number | object = seed, rests = false): PersonAt => {
       this.high[used] = up; this.names[used] = name; this.rests[used] = rests;
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
-      o.act = undefined; o.turn = undefined; o.over = 0;
+      o.act = undefined; o.turn = undefined; o.halted = undefined; o.over = 0;
       o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female; o.brolly = undefined;
       out.push(o);
       return o;
@@ -855,7 +853,7 @@ export class Street {
     if (s.foot === undefined) s.foot = (!s.up && footed((x, z) => this.ground(x, z, false), s.x, s.z, s.yaw)) || null;
     // (one foot higher than the other, or the lower one hangs in the air)
     if (s.foot && (!s.act || UPRIGHT.has(s.act))) { o.act = s.foot; return; }
-    if (s.go !== undefined) { o.turn = s.go; o.speed = STANCE; return; }
+    if (s.go !== undefined) { o.halted = s.go; return; }
     if (!(s.of! > 1) || s.act) return;
     const t = time / 7 + hash(s.clan!, 68) * 40, u = t % 1;
     if (Math.floor(t) % s.of! === s.nth) { o.next = 'talk'; o.nextTurn = time / this.people!.round('talk') + s.nth! * 0.31; o.over = smooth(0, 0.1, u) * (1 - smooth(0.9, 1, u)); }
