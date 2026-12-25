@@ -2013,7 +2013,7 @@ def _drawn_back(w) -> None:
             lean = np.hypot(*np.gradient(lies, g.cell))
             level = (lean < 1) & (sheer < .15)
             shown = w.data["under"][key]
-            gap = level & (~np.isfinite(low) | _open(g, tiles, level & np.isfinite(low) & (by | (shown < lies - .3))))
+            gap = level & (~np.isfinite(low) | _open(g, tiles, lies, level & np.isfinite(low) & (by | (shown < lies - .3))))
             over &= ~gap
             away = ndimage.binary_dilation(~np.isfinite(low) & (sheer > .3), np.ones((3, 3)), iterations=2)  # (not where the wall itself went further in)
             gap = ndimage.binary_dilation(gap & ~away, np.ones((3, 3))) & (lean < 1.6) & (sheer < .15)
@@ -2025,8 +2025,8 @@ def _drawn_back(w) -> None:
             w.data["under"][key] = np.where(inner & np.isfinite(low), np.minimum(a, low - .3), a).astype(a.dtype)
 
 
-def _open(g: Grid, tiles: list, ask: np.ndarray, m: int = 4) -> np.ndarray:
-    """Which of the cells that are asked about the skin leaves partly open to the sky."""
+def _open(g: Grid, tiles: list, lies: np.ndarray, ask: np.ndarray, m: int = 4) -> np.ndarray:
+    """Which of the cells that are asked about the skin leaves partly open to the sky, or goes through more than a metre under the ground."""
     r, c = np.nonzero(ask)
     if not len(r):
         return ask
@@ -2044,6 +2044,7 @@ def _open(g: Grid, tiles: list, ask: np.ndarray, m: int = 4) -> np.ndarray:
         for u in np.linspace(0, 1, k):
             for v in np.linspace(0, 1, k):
                 p = (q[:, 0] * (1 - u) + q[:, 1] * u) * (1 - v) + (q[:, 3] * (1 - u) + q[:, 2] * u) * v
+                p = p[p[:, 1] > lies[cell(p)] - 1]
                 i, (a, b) = nr[cell(p)], (((p[:, e] - o + g.half) / g.cell % 1 * m).astype(int) % m for e, o in ((2, g.cz), (0, g.cx)))
                 full[i[i >= 0], a[i >= 0], b[i >= 0]] = True
     out = np.zeros(ask.shape, bool)
