@@ -62,6 +62,8 @@ export class Pacer {
 
   constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
 
+  /** No more frames to a world than this. One: somebody goes so fast that a picture shown from anywhere but where it was drawn comes apart. Then fewer frames, and all of them whole. */
+  most = Infinity;
   /** ms from one world to the next as planned */
   get world(): number { return this.every * this.beat; }
 
@@ -131,6 +133,7 @@ export class Pacer {
     let r = most(want * room);
     if (r < plain) r = Math.min(plain, most(2 * want * room));
     if (r < SOFT) r = Math.min(SOFT, most(3 * want * room));
+    if (this.most === 1) r = Math.min(plain, Math.max(most(room), Math.min(SOFT, most(2 * room))));
     r = Math.max(lo, Math.min(hi, r));
     // (another size is not for a trifle; and up it goes in steps, for what the pixels cost is only guessed)
     let need = cost;
@@ -139,6 +142,7 @@ export class Pacer {
     // (one frame less only where that is sure to do)
     this.every = Math.min(frames(SLOWEST), Math.ceil(every * 1.6), Math.max(1, Math.ceil(k - 0.03) < every ? Math.ceil(k + 0.12) : Math.ceil(k - 0.03)));
     if (this.every > every && this.ratio === ratio && need / every < room * 1.03) this.every = every;
+    this.every = Math.min(this.every, this.most);
     this.short = this.ratio <= lo * 1.03 ? Math.max(1, (this.every * beat) / (2 * LOOKS.balanced)) : 1;
     if (this.every === every && this.ratio === ratio) return false;
     if (this.trail.push([Math.round(this.now), this.every, +this.ratio.toFixed(2), Math.round(ms), Math.round(this.cost)]) > 80) this.trail.shift();
