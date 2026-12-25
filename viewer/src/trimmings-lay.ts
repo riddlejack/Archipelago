@@ -55,6 +55,8 @@ const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ'), ANDES = set('PE BO
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], dim = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
+/** How long a line of writing comes out on a board, in heights of its letters. */
+const spread = (s: string): number => { let n = 0; for (const c of s) n += /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(c) ? 1.05 : /[\p{Lu}\d]/u.test(c) ? 0.72 : /[\s.,'’il]/.test(c) ? 0.34 : 0.58; return n; };
 const light = (c: Rgb): number => c[0] * 0.21 + c[1] * 0.72 + c[2] * 0.07;
 /** a colour in one number, square roots in 8 bits each */
 export const pack = (c: Rgb): number => c.reduce((s, v) => s * 256 + Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255), 0);
@@ -245,7 +247,7 @@ export class Layout {
         }
         if (bricked(w, i, k)) continue;
         // iron before the windows on the street, straight in one house and in scrolls in the next: Oaxaca, Ronda, Kampala, Tunis
-        if (front && !facet && !shed && there !== 1 && w.floors < 6 && CAGED.has(this.cc) && this.house(36) < (under ? 0.8 : CAGED_ALL.has(this.cc) ? 0.5 : 0))
+        if (front && !facet && !shed && there !== 1 && w.floors < 6 && CAGED.has(this.cc) && this.house(36) < (under ? 0.8 : CAGED_ALL.has(this.cc) ? (this.doc.old ? 0.85 : 0.5) : 0)) // (in a medina hardly a window is without)
           this.cut(this.house(37) < 0.6 ? CUT.bars : CUT.scroll, u, y - 0.03, under && this.house(38) < 0.4 ? 0.16 : 0.05, o.ww + 0.1, o.wh + 0.05, pick([IRON, IRON, [0.02, 0.035, 0.03], mix(f.sash, IRON, 0.4)], this.house(39)), 120);
         // a small roof of tiles on two arms over each window in the hills of Morocco
         if (front && !facet && this.cc === 'MA' && this.doc.old && this.house(33) < 0.55) this.put('box', u, top + 0.2, 0, o.ww + 0.5, 0.06, 0.42, pick([[0.30, 0.12, 0.06], [0.05, 0.16, 0.09], [0.26, 0.11, 0.06]], this.house(34)), SKIN.slats, 120, { pitch: 0.5 });
@@ -403,7 +405,7 @@ export class Layout {
     if (this.house(23) > (w.face === FRONT ? (us ? 0.05 : 0.65) : 0.6)) return;
     const right = this.house(24) < 0.5, last = Math.min(23, w.bays - 1), col = right ? last : 0;
     if (w.bays && ((w.mask >> col) & 1 || taken(0, col))) return;
-    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = w.low === SHOPS ? w.first + 0.25 : this.level(u, 0.3) + 0.12, zinc = LACE.has(this.cc) || this.house(25) < 0.4, dark = f.wall[0] * 0.3 + f.wall[1] * 0.6 + f.wall[2] * 0.1 < 0.09, c: Rgb = dark || (us && w.face === FRONT) ? mix([0.055, 0.036, 0.026], [0.16, 0.075, 0.04], this.house(26)) : zinc ? STEEL : mix(f.wall, f.trim, this.house(26)); // brown or copper on dark timber
+    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = this.level(u, 0.3) + 0.12 /* (past the shops too: one that stopped over them led the rain nowhere) */, zinc = LACE.has(this.cc) || this.house(25) < 0.4, dark = f.wall[0] * 0.3 + f.wall[1] * 0.6 + f.wall[2] * 0.1 < 0.09, c: Rgb = dark || (us && w.face === FRONT) ? mix([0.055, 0.036, 0.026], [0.16, 0.075, 0.04], this.house(26)) : zinc ? STEEL : mix(f.wall, f.trim, this.house(26)); // brown or copper on dark timber
     if (top - foot < 2) return;
     this.put('pole', u, foot, 0.10, 0.05, top - foot, 0.05, c, zinc ? SKIN.iron : SKIN.plain, 120);
     this.put('ledge', u, top - 0.02, 0.0, 0.22, 0.24, 0.2, c, zinc ? SKIN.iron : SKIN.plain, 90);
@@ -763,9 +765,9 @@ export class Layout {
             if (deep > 0.2) this.balcony(u - o.ww / 2 - 0.2, u + o.ww / 2 + 0.2, y + o.sill - 0.02, deep, iron, c, mix(f.wall, f.trim, 0.8), 0.06, false);
             else { this.cut(iron, u, y + o.sill, 0.1, o.ww + 0.1, 0.92, c, 130); this.put('ledge', u, y + o.sill + 0.9, 0.08, o.ww + 0.12, 0.04, 0.045, c, SKIN.iron, 70); }
             mark(k, i, i, 1);
-          } else if (k > 0 || (w.first - w.ground > 3.4 && w.low !== SHOPS)) {
+          } else if (k > 0 || w.first - w.ground > (w.low === SHOPS ? 3.8 : 3.4)) {
             // the middle of the front, and every other floor or all of them
-            const mid = n < 4 ? i === n >> 1 : Math.abs(i - (n - 1) / 2) < 0.6 || (this.house(63) < 0.4 && (i === 1 || i === n - 2));
+            const mid = n < 4 ? i === n >> 1 : Math.abs(i - (n - 1) / 2) < 0.6 || (this.house(63) < 0.4 && (i === 1 || i === n - 2)) || (n > 6 && i % 3 === 1); // (a long front has them all along)
             if (!mid || (this.house(64) < 0.4 && k % 2)) continue;
             if (!this.free(u - 1, u + 1, 1)) continue;
             const stone = this.house(65) < 0.35;
@@ -798,6 +800,13 @@ export class Layout {
       for (let i = from; i <= to; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
     } else if (w.balcony === 3) for (let i = 0; i < n; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
     else { const every = w.balcony === 5 ? 2 : s < 0.35 || n < 3 ? 2 : 3, from = n < 3 ? 0 : this.house(66) < 0.5 ? 0 : 1; for (let i = from; i < n; i += every) if (!covered(i)) runs.push([i, i]); }
+    // (one tree or lamp before a long front must not take the balconies off all of it: where the whole length has no room, by twos or one by one. Buenos Aires had
+    // forty meters of wall whose windows, seen along the street, sink into it)
+    const span = ([p, q]: [number, number]): boolean => this.free(Math.max(0.1, p * w.bw + 0.14), Math.min(w.L - 0.1, (q + 1) * w.bw - 0.14), depth);
+    if (w.balcony === 3 && !lace) for (const r of runs.splice(0)) {
+      if (r[1] - r[0] < 6 && span(r)) { runs.push(r); continue; }
+      for (let i = r[0]; i <= r[1];) { const m = ([3, 2, 1].find((q) => i + q - 1 <= r[1] && span([i, i + q - 1])) ?? 0); if (m) runs.push([i, i + m - 1]); i += Math.max(1, m); }
+    }
     for (const [i0, i1] of runs) {
       const a = Math.max(0.1, i0 * w.bw + 0.14), b = Math.min(w.L - 0.1, (i1 + 1) * w.bw - 0.14);
       if (b - a < 1 || !this.free(a, b, depth)) continue;
@@ -967,8 +976,11 @@ export class Layout {
       let along = 1;
       while (it.n && i + along < many && list[shop + along]?.n === it.n) along++;
       if (it.n && !again) {
-        const mid = u + ((along - 1) * W) / 2, long = wide + (along - 1) * W;
-        this.put('board', mid, y0, 0, Math.max(1, long), tall, depth, [pack(back), pack(ink), how], 0, 150, { code: Math.min(tall * 0.94, 0.72), extra: shop });
+        // (in an old center a board is no higher than 60 cm and ends soon after its name: right over the eye a longer one is a black plank with no word on it)
+        const old = !!this.doc.old, high = old ? Math.min(tall, 0.58) : tall, size = Math.min(high * 0.94, 0.72), mid = u + ((along - 1) * W) / 2, whole = wide + (along - 1) * W, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
+        // (and none is over the head of whoever arrives: its word would stand outside the picture)
+        if (old && this.lens(mid, 1.6 + long / 2)) continue;
+        this.put('board', mid, y0 + (tall - high) / 2, 0, Math.max(1, long), high, depth, [pack(back), pack(ink), how], 0, 150, { code: size, extra: shop });
         // at its ends, in smaller letters, what else it has to say, where the name leaves room for it
         const free = (long - Math.min(long, shown(it.n).length * Math.min(tall * 0.94, 0.72) * 0.62)) / 2 - 0.5;
         if (free > 1.3 && how !== SIGN.neon) (this.small.get(shop) ?? []).slice(0, 2).forEach((id, j) => {
@@ -987,13 +999,15 @@ export class Layout {
       // the top of an old shopfront is a cornice of its own
       if (it.n && lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
       const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
-      if (!roof && r(8) < awn && under > 2.62 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
+      if (!roof && r(8) < awn && under > 2.68 && it.t !== 'home' && !/museum|gallery|church|hotel|bank/i.test(`${it.n ?? ''} ${it.t ?? ''}`) && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
         // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
-        const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(0.85, under - 2.1) /* (a flatter one is a sliver to whoever stands on the pavement) */, c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
-        const reach = (cheeks ? 0.95 : 1.05) + r(10) * 0.4;
-        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, reach, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+        const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(0.85, under - 2.16) /* (a flatter one is a sliver to whoever stands on the pavement) */, c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
+        const old = !!this.doc.old, reach = (cheeks ? 0.95 : 1.05) * (old ? 0.75 : 1) + r(10) * (old ? 0.2 : 0.4), long = old ? Math.min(W - 0.9, 3.6) : W - 0.5;
+        // (in the board's own color its stripes were loose white squares under the board: Krakow)
+        const cloth = r(11) < 0.35 ? pick<Rgb>([[0.30, 0.025, 0.02], [0.03, 0.13, 0.07], [0.03, 0.07, 0.20], [0.48, 0.30, 0.05]].filter((q) => Math.abs(light(q as Rgb) - light(back)) + Math.abs(q[0] - back[0]) > 0.08) as Rgb[], r(9)) : c;
+        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.12 - drop, 0.02, long, drop, reach, cloth, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
         // (from under it nobody can read the board above, so most have the name along the front edge too)
-        if (it.n && W > 2.2 && r(17) < 0.75) this.put('board', u, y0 - 0.055 - drop, 0.02 + reach, W - 0.54, 0.19, 0.008, [pack(c), pack(light(c) > 0.22 ? [0.03, 0.03, 0.035] : [0.82, 0.79, 0.7]), SIGN.painted], 0, 60, { code: 0.15, extra: shop });
+        if (it.n && W > 2.2 && r(17) < 0.75) this.put('board', u, y0 - 0.115 - drop, 0.02 + reach, long - 0.04, 0.19, 0.008, [pack(cloth), pack(light(cloth) > 0.22 ? [0.03, 0.03, 0.035] : [0.82, 0.79, 0.7]), SIGN.painted], 0, 60, { code: 0.15, extra: shop });
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it
@@ -1005,8 +1019,9 @@ export class Layout {
       } else if (r(12) < (this.square(u) || w.escape >= 0 || w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
-        const v = !again && r(13) >= 0.5 ? u + (along - 0.5) * W - 0.16 : u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
-        if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
+        // (nor beside a house that stands farther out, which hides half of it)
+        const ends = [u - W / 2 + 0.16, u + (again ? 0.5 : along - 0.5) * W - 0.16], far = [0.6, 1.2, 2, 3, 4.2], hid = ends.map((q, j) => { const at = far.findIndex((d) => [0.6, 1.3].some((o) => this.solid(...this.at(q + (j ? d : -d), o)))); return at < 0 ? 9 : far[at]; }), v = ends[hid[0] === hid[1] ? (r(13) < 0.5 ? 0 : 1) : hid[0] < hid[1] ? 1 : 0], tallOne = !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
+        if (Math.max(...hid) > 1.2 && this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
           const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.8 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
           if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne) && !(roof && y < this.level(v, 0.7) + 2.2) && !this.screened(v, y, sy, sx)) {
             this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });

@@ -11,7 +11,7 @@ const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
-export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean }
+export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean; /** what of it can be seen, where a house next door stands farther out and covers an end of it: from and to, and who covers which */ seen?: [number, number, number, number] }
 export interface House {
   rings: number[][]; edges: Edge[]; x: number; z: number; area: number;
   /** the lowest ground at its corners and what it counts its height from; where its walls end over that, and how much roof there is at most */
@@ -136,6 +136,11 @@ export function raise(M: Mesh, h: House): boolean {
     // (both corners stand out from the house)
     return [p, q].every((o) => o.L > h.walk!.deep + 3 && Math.abs(o.dx * e.dx + o.dz * e.dz) < 0.4) && p.dx * e.dz - p.dz * e.dx < 0 && e.dx * q.dz - e.dz * q.dx < 0 ? { deep: h.walk.deep, beam: g.first - (h.walk.arched ? 0.3 : 0.5) } : null;
   });
+  let valley = -1;
+  if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family) && roll(h.seed, 72) < 0.66) {
+    let least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
+    edges.forEach((e, i) => { const g = (e.ga + e.gb) / 2; if (e.L > 5 && e.gap > 4 && e.beside < h.ground && g < least) { least = g; valley = i; } });
+  }
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
     if (e.L < 0.03) continue;
@@ -169,13 +174,17 @@ export function raise(M: Mesh, h: House): boolean {
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors || (Math.abs(ground - h.ground) < 1.1 ? levels : 0)), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
-    let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
+    // (where the house next door stands farther out it hides an end of this wall: its windows, its shops and their boards share what is left)
+    const [seen0, seen1] = e.seen && punched && near ? e.seen : [0, e.L], seenL = seen1 - seen0;
+    let n = e.L > 1.5 ? Math.max(1, Math.round(seenL / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
     let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
+    // (a chalet has its long balconies toward the valley, wherever the road runs)
+    if (i === valley && !street && n) dress = k.front[2] & 7;
     if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
       // (what hangs over the ground, the upper part of a great house, has neither door nor shop, or a flight of steps would climb four floors to it)
@@ -214,11 +223,17 @@ export function raise(M: Mesh, h: House): boolean {
       walkway(M, e, g, walk.deep, walk.beam, units || Math.round(e.L / 4), h.walk!.arched, u0, u1);
     } else if (low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask) {
       // on a slope every shop has its own floor, so far down as the street is before it
-      const w = e.L / units, m = Math.max(1, Math.round(n / units));
+      const w = seenL / units, m = Math.max(1, Math.round(n / units));
       for (let q = 0; q < units; q++) {
-        const at = (u: number): number => e.ga + ((e.gb - e.ga) * u) / units, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
-        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * w * q, az + e.dz * w * q, e.dx, e.dz), h.foot, w * q, w * (q + 1));
+        const at = (u: number): number => e.ga + ((e.gb - e.ga) * (seen0 + u * w)) / e.L, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
+        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * (seen0 + w * q), az + e.dz * (seen0 + w * q), e.dx, e.dz), h.foot, seen0 + w * q, seen0 + w * (q + 1));
       }
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
+    } else if (seenL < e.L && !line && !mask) {
+      put(WALL, M.row(seenL, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, 0, shop, ax + e.dx * seen0, az + e.dz * seen0, e.dx, e.dz), h.foot, seen0, seen1);
+      if (seen0) put(BLANK, 0, h.foot, 0, seen0);
+      if (seen1 < e.L) put(BLANK, 0, h.foot, seen1, e.L);
     } else {
       const row = M.row(e.L, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, mask, shop, ax, az, e.dx, e.dz);
       put(WALL, row, h.foot);
@@ -288,7 +303,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   const next: number[] = [], prev: number[] = [];
   let o = 0;
   for (const r of h.rings) { const m = r.length / 2; for (let i = 0; i < m; i++) { next[o + i] = o + (i + 1) % m; prev[o + (i + 1) % m] = o + i; } o += m; }
-  const eaves = near && shape !== 'mansard' ? Math.max(k.eaves, 0) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), over = (i: number): number => (ends.has(i) || edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? 0 : Math.min(eaves, edges[i].room - 0.25));
+  // (no roof hangs farther over than 1.1 m, nor so low that somebody on the ground under it would have to stoop: in Wengen one came down to a walker's head)
+  const clear = (e: Edge): number => Math.max(0.15, (top - Math.max(e.ga, e.gb) - 2.5) / steep);
+  const eaves = near && shape !== 'mansard' ? Math.min(Math.max(k.eaves, 0), 1.1) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), over = (i: number): number => (ends.has(i) || edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? 0 : Math.min(eaves, edges[i].room - 0.25, peak.has(i) ? Infinity : clear(edges[i])));
   // gables: an edge whose slope runs up to a single point can stand up straight to it instead
   const peak = new Map<number, [number, number]>(), apex = new Map<number, [number, number, number]>();
   if (shape === 'gabled') {
@@ -330,14 +347,17 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
       const past = (x: number, z: number, m: Edge, om: number): [number, number] => {
         const mx = -m.dz, mz = m.dx, det = nx * mz - nz * mx;
         if (Math.abs(det) < 0.15) return [x + nx * oi, z + nz * oi];
-        return [x + (oi * mz - om * nz) / det, z + (om * nx - oi * mx) / det];
+        // (at a keen corner the two edges meet far out, and what hung there stood in the sky like a blade)
+        const px = (oi * mz - om * nz) / det, pz = (om * nx - oi * mx) / det, s = Math.min(1, (1.5 * Math.max(oi, om)) / (Math.hypot(px, pz) || 1));
+        return [x + px * s, z + pz * s];
       };
       const A = past(e.x, e.z, edges[p], over(p)), B = past(ex, ez, edges[q], over(q));
-      add(e.x, e.z);
+      const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
+      // (past a gable the edge of the roof runs straight from its eaves to its ridge; by way of the wall's corner it had a black notch in it. Wengen)
+      if (!(H && over(p) > 0)) add(e.x, e.z);
       if (oi > 0 || over(p) > 0) add(A[0], A[1]);
       if (oi > 0 || over(q) > 0) add(B[0], B[1]);
-      add(ex, ez);
-      const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
+      if (!(G && over(q) > 0)) add(ex, ez);
       const verge = (g: [number, number, number], m: Edge, o_: number): [number, number] => [g[0] - m.dz * o_, g[1] + m.dx * o_];
       const V = G && verge(G, eq, over(q)), W = H && verge(H, ep, over(p));
       if (V) add(V[0], V[1]);

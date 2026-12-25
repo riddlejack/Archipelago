@@ -83,6 +83,17 @@ async function opened(src: Source, name: string): Promise<Uint8Array | null> {
 /** Open the pictures of all there is to sell before it is known who sells what. */
 export function goodsAhead(): void { const src = new Source(''); for (const k of Object.keys(GOODS)) for (const name of [k, `${k}-2`]) before(`goods ${name}`, () => opened(src, name)); }
 
+/** How such pictures are read, which is part of the shader that reads them: also of an empty one, until it is known what is sold (facade.ts, `Walls`). */
+export function shelved(t: THREE.DataArrayTexture): THREE.DataArrayTexture {
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** For the shops that are there; nothing if none of them sells goods. */
 export function goodsFor(shops: Shop[], year: number): Goods | null {
   // (flat screens and telephones to touch would be wrong in an old street)
@@ -97,12 +108,7 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   });
   const again = kinds.filter((k) => seen[k] >= 0), one = GOODS_W * GOODS_H * 4, layers = kinds.length * 2 + again.length;
   const data = new Uint8Array(one * layers), t = new THREE.DataArrayTexture(data, GOODS_W, GOODS_H, layers);
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.ClampToEdgeWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
+  shelved(t);
   const src = new Source(''); // (they lie beside the page, not in the world's folder)
   const bring = async (name: string, layer: number, many: number) => {
     const px = await once(`goods ${name}`, () => opened(src, name));

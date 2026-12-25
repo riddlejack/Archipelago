@@ -7,6 +7,7 @@ import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
 import { housed } from './paper';
+import { linesOf, type Lines } from './lines';
 import { unpack, unpacked, type Parcel } from './parcel';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
@@ -17,6 +18,7 @@ import { edgesOf } from './roads-kerbs';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
+import { trees, type Soil } from './trees';
 import { lidded, waterAfar, type Held } from './water';
 
 /** A plot without what can't be sent from one worker to another. */
@@ -129,10 +131,14 @@ export const JOBS = {
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
+  /** the map's streets and houses, set right beside each other (lines.ts) */
+  lines: async ({ plot }: { plot: Sent }): Promise<Lines> => linesOf(whole(plot), 512),
   /** the ground under the streets (roads-ground.ts) */
   level: levelOf,
   /** some of the lines along which it ends, as kerbs run on them (roads-kerbs.ts) */
   edges: edgesOf,
+  /** the trees (trees.ts); of the map it needs those that somebody drew and the streets */
+  trees: async ({ plot, on, sat, barred }: { plot: Sent; on: Soil; sat: Seen | null; barred: number[][][] }): Promise<ReturnType<typeof trees>> => trees(whole(plot), on, [sat], barred),
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the houses of the paper model a visitor watches meanwhile (paper.ts) */
