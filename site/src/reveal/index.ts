@@ -6,6 +6,7 @@ import type { App } from '../../../viewer/src/app';
 import type { Paper } from '../../../viewer/src/draft/paper';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
+import { where } from '../world';
 import { Cone } from './cone';
 import { Plan } from './plan';
 import { Sheet, type Look } from './sheet';
@@ -14,15 +15,35 @@ import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } fr
 
 const D = Math.PI / 180, EYE = 1.6;
 export interface Spot { lat: number; lon: number }
-/** The globe of the page, as far as this needs it: a map that can be moved about under the cone. */
+/** The globe of the page, as far as this needs it: held fast while a place is being made, and let go for as long as somebody moves the map about under the cone. */
 export interface Ground { pin(on: boolean): void; readonly view: Spot }
 export interface Ask {
-  shot: Shot; spot: Spot;
-  /** the place was typed or pointed at: it is asked where in it one stood */ typed: boolean;
-  /** what the place is called, once that is known */ name: () => string;
-  globe: Ground; signal: AbortSignal;
-  /** the visitor wants to be somewhere else */ away: () => void;
+  shot: Shot;
+  /** where the photo says it was taken, or the place that was typed for it */
+  spot: Spot;
+  /** an empty sheet over the whole window, above the glass and under the page's own words. It is emptied and taken away when the photo is done with */
+  layer: HTMLElement;
+  /** somebody went elsewhere */
+  signal: AbortSignal;
+  globe: Ground;
+  /** what the place is called, as soon as that is known */
+  name: () => string;
+  /** the visitor wants to be somewhere else: back to the globe */
+  home: () => void;
+  /** the photo is wrong about where it was taken; missing where the visitor said it */
+  elsewhere?: () => void;
 }
+export interface Meeting {
+  app: App;
+  /** the frame the place is drawn in, already standing behind the glass */
+  frame: HTMLIFrameElement;
+  /** takes the glass away, with the globe and the plan on it: from then on the place is seen wherever the layer is clear */
+  uncover: () => void;
+}
+
+/** A photo is to be stepped into. */
+export function begin(ask: Ask): Reveal { return new Reveal(ask); }
+
 type Doing = 'wait' | 'spot' | 'line' | 'slide' | 'in';
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -59,11 +80,13 @@ export class Reveal {
   private far = 0;
   private lined = false;
   private stepIn: () => void = () => undefined;
+  /** where the middle of the paper lies in the copy: a finished place has a middle of its own */
+  private off: [number, number, number] = [0, 0, 0];
   private readonly spotted: Promise<Spot>;
   private tell!: (s: Spot) => void;
   private cone: Cone | null = null;
 
-  /** The spot the place is to be made around: at once where the photo tells it, else when the visitor has shown it. */
+  /** The spot the place is to be made around: at once where the photo tells it, else when the visitor has shown it on the plan. */
   get spot(): Promise<Spot> { return this.spotted; }
 
   constructor(private readonly ask: Ask) {
@@ -75,27 +98,26 @@ export class Reveal {
       done: () => { this.first = { ...this.first, x: this.camera.x, z: this.camera.z }; this.free = true; },
     });
     const { signal } = this.stop;
-    this.root.append(this.pinned, ...this.tags, this.range, this.plan.root, el('button', { type: 'button', class: 'away', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => ask.away() }, icon('globe')), this.foot);
+    this.root.append(this.pinned, ...this.tags, this.range, this.plan.root, el('button', { type: 'button', class: 'away', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => ask.home() }, icon('globe')), this.foot);
     this.range.addEventListener('input', () => this.slid(Number(this.range.value) / 100), { signal });
     addEventListener('resize', () => this.lay(), { signal });
     addEventListener('keydown', (e) => this.key(e), { signal });
     ask.signal.addEventListener('abort', () => this.end(), { once: true, signal });
-    document.body.append(this.root);
+    ask.layer.replaceChildren(this.root);
     void this.open();
   }
 
   // -------------------------------------------------------------- the photo comes
 
   private async open(): Promise<void> {
-    const { shot, typed } = this.ask, im = el('img', { src: shot.url, alt: 'Your photo', draggable: 'false' });
+    const { shot } = this.ask, typed = !shot.placed, im = el('img', { src: shot.url, alt: 'Your photo', draggable: 'false' });
     const ok = await im.decode().then(() => true, () => false);
     if (this.stop.signal.aborted) return;
     this.aspect = ok ? im.naturalWidth / im.naturalHeight : 1.5;
     this.image = ok ? im : null;
-    const [short, long] = shot.fov ?? [2 * Math.atan(12 / 27) / D, 2 * Math.atan(18 / 27) / D]; // (what most phones take in)
+    const [, long] = shot.fov ?? [2 * Math.atan(12 / 27) / D, 2 * Math.atan(18 / 27) / D]; // (what most phones take in)
     // (the lens is told for the whole negative: a photo that is no 3 by 2 was cut, or has a sensor of another shape; the longer side is held to be right)
     const tall = this.aspect < 1, t = Math.tan((long * D) / 2), v = tall ? 2 * Math.atan(t) : 2 * Math.atan(t / this.aspect);
-    void short;
     this.first = this.camera = { ...this.camera, yaw: shot.bearing ?? 0, vfov: v / D };
     this.trust = { ground: typed ? 14 : 9, height: 0.5, yaw: shot.bearing === null ? 90 : 14, pitch: 14, roll: 2, lens: shot.fov ? 0.05 : 0.3 };
     if (ok) this.root.append(this.print = el('div', { class: 'print' }, im));
@@ -182,6 +204,7 @@ export class Reveal {
       this.go.textContent = 'It fits';
       this.go.onclick = () => this.fits();
       if (this.back.length) this.more.append(word('Undo', () => this.undo()), word('Start over', () => this.over()));
+      else if (this.ask.elsewhere) this.more.append(word('It wasn\u2019t taken here', this.ask.elsewhere));
       this.sweep({ split: 1, over: 1, lamp: 0 }, 350);
     } else if (d === 'slide') {
       this.words();
@@ -417,31 +440,32 @@ export class Reveal {
 
   // -------------------------------------------------------------- the copy comes
 
-  /** The copy stands, behind this page and still hidden: it takes the paper's place in the very same view. `into` is called when the visitor has stepped in. */
-  async meet(app: App, into: () => void): Promise<void> {
+  /** The copy stands behind the glass, hidden still: it takes the paper's place in the very same view. Done when the visitor has stepped in. */
+  async meet({ app, uncover }: Meeting): Promise<void> {
+    const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon);
     this.app = app;
-    this.stepIn = into;
+    this.off = [x, app.terrain.height(x, z) - this.ground(0, 0), z];
     this.follow();
-    await app.whole();
-    if (this.stop.signal.aborted) return;
-    app.run();
+    if (!this.sheet) { uncover(); return this.end(); } // (nothing to draw a photo with)
+    const done = new Promise<void>((f) => { this.stepIn = f; this.stop.signal.addEventListener('abort', () => f(), { once: true }); });
+    await new Promise(requestAnimationFrame);
+    uncover();
     document.body.dataset.reveal = 'copy';
-    if (!this.sheet) { this.lined = true; this.does('slide'); }
     if (this.doing === 'wait') this.begin();
-    this.sweep({ paper: 0 }, 900);
     this.along(1);
-    if (this.doing === 'slide') this.does('slide'); else this.does(this.doing);
+    this.sweep({ paper: 0 }, 900);
+    if (this.doing === 'slide') this.does('slide');
+    return done;
   }
+  /** What the copy calls the spot of a camera on the paper. */
+  private there(c: Camera): Camera { return { ...c, x: c.x + this.off[0], y: c.y + this.off[1], z: c.z + this.off[2] }; }
   /** The copy is seen from where the photo is. */
-  private follow(): void {
-    const rig = this.app?.show?.rig;
-    if (rig) rig.set(posed(this.camera, this.rect, innerWidth, innerHeight), 'stand');
-  }
+  private follow(): void { this.app?.show?.rig.set(posed(this.there(this.camera), this.rect, innerWidth, innerHeight), 'stand'); }
   private async enter(): Promise<void> {
     const app = this.app, show = app?.show;
     if (!app || !show) return;
     this.does('in');
-    const { x, y, z, yaw, pitch } = this.camera, w = posed(this.camera, this.rect, innerWidth, innerHeight);
+    const { x, y, z, yaw, pitch } = this.there(this.camera), w = posed(this.camera, this.rect, innerWidth, innerHeight);
     this.moving++;
     const from = { ...this.look };
     const gone = this.play(calm ? 1 : 1100, (t) => { this.look.split = from.split * (1 - t); this.look.lamp = 1 - t; this.look.photo = from.photo; });
@@ -449,14 +473,15 @@ export class Reveal {
     void show.rig.fly({ position: [x, y, z], yaw, pitch: pitch * 0.6, roll: 0, vfov: clamp(Math.max(w.vfov, 50), 40, 75) }, 'walk', calm ? 0.05 : 1.6);
     await gone;
     if (this.stop.signal.aborted) return;
-    this.end();
     this.stepIn();
+    this.end();
   }
 
   // -------------------------------------------------------------- drawing
 
   private lay(): void {
     const foot = this.foot.offsetHeight || 100, w = innerWidth, h = innerHeight;
+    document.body.style.setProperty('--foot', `${foot}px`);
     this.rect = laid(this.aspect, w, h, foot + (Math.min(w, h) < 600 ? 10 : 22));
     const r = this.rect;
     if (this.print) {
@@ -494,6 +519,7 @@ export class Reveal {
     this.sheet?.quit();
     this.sheet = null;
     this.lands = [];
+    document.body.style.removeProperty('--foot');
     this.root.remove();
     delete document.body.dataset.reveal;
   }

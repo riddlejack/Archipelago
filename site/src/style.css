@@ -33,6 +33,8 @@ a { color: inherit; }
 #laid { position: absolute; inset: 0; }
 #lamp { position: fixed; left: 0; right: 0; top: 0; height: 26px; margin-top: -13px; z-index: 26; background: linear-gradient(#d7ffe600, #eafff2 38%, #fff 50%, #eafff2 62%, #d7ffe600); box-shadow: 0 0 60px 18px #b6ffd08c, 0 0 200px 80px #b6ffd03d; visibility: hidden; pointer-events: none; }
 body[data-crossing] #lamp { visibility: visible; }
+#reveal { position: fixed; inset: 0; z-index: 26; } /* a photo being lined up: site/src/reveal */
+#reveal:empty { display: none; }
 /* a hair short of opaque, or Chrome leaves out what it takes to be covered, and turns that about when it draws without a graphics card */
 body[data-crossing] #glass { opacity: .998; }
 #page { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
@@ -44,20 +46,22 @@ body[data-crossing] #glass { opacity: .998; }
 body:not([data-at="globe"]) .front { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
 /* the name is printed on the paper and the globe lies on it: what is under the globe is cut out of it (main.ts, onHang) */
 #name { position: fixed; z-index: 28; inset: 0; padding: clamp(4px, 1.6vh, 18px) var(--edge) 0; pointer-events: none; }
-#name button { pointer-events: auto; display: block; font-weight: 800; font-size: min(19.85vw, 34vh); line-height: .92; letter-spacing: -.06em; margin-left: -.06em; padding-bottom: .1em; filter: url(#toner); cursor: copy; outline-offset: -8px; }
+#name button { pointer-events: auto; display: block; font-weight: 800; font-size: min(19.85vw, 30vh); line-height: .92; letter-spacing: -.06em; margin-left: -.06em; padding-bottom: .1em; filter: url(#toner); cursor: copy; outline-offset: -8px; }
 body:not([data-at="globe"]) #name, body[data-near] #name { opacity: 0; visibility: hidden; }
-.ask { position: absolute; left: var(--edge); top: calc(min(19.85vw, 34vh) + 5vh); width: min(520px, 40vw); pointer-events: auto; }
+.ask { position: absolute; left: var(--edge); top: calc(min(19.85vw, 30vh) + 3.4vh); width: min(clamp(460px, 30vw, 620px), 40vw); pointer-events: auto; }
 .near { display: none; }
 .finder .line { display: flex; align-items: stretch; background: var(--paper); border: 2px solid var(--ink); }
-.finder input { flex: 1; min-width: 0; font-weight: 450; font-size: clamp(20px, 1.7vw, 25px); line-height: 1.2; padding: 15px 14px 16px 16px; outline: none; caret-color: var(--go); text-overflow: ellipsis; }
+.finder input { flex: 1; width: 0; min-width: 0; font-weight: 450; font-size: clamp(20px, 1.7vw, 25px); line-height: 1.2; padding: 15px 14px 16px 16px; outline: none; caret-color: var(--go); text-overflow: ellipsis; }
 .finder .line:focus-within { border-color: var(--go); box-shadow: 0 0 0 1px var(--go); }
 ::placeholder { color: var(--dim); opacity: 1; }
 .enter, .main { background: var(--go); color: #fff; font-weight: 650; font-size: 18px; padding: 0 24px; }
 .enter:active, .main:active { background: var(--ink); }
+body:not([data-photo]):not([data-near]) .finder:not([data-full]) .enter { background: var(--ink); } /* (one green button at a time) */
 .finder { position: relative; }
 #found:empty { display: none; }
 .below { position: absolute; z-index: 2; left: 0; right: 0; top: 100%; margin-top: -2px; }
-#found { background: var(--paper); border: 2px solid var(--ink); max-height: max(200px, calc(100dvh - min(19.85vw, 34vh) - 5vh - 110px)); overflow-y: auto; scrollbar-width: none; }
+.finder[data-up] .below { top: auto; bottom: 100%; margin: 0 0 -2px; }
+#found { background: var(--paper); border: 2px solid var(--ink); max-height: var(--list, 300px); overflow-y: auto; scrollbar-width: none; }
 #found li { display: flex; align-items: baseline; gap: 12px; padding: 8px 16px 9px; cursor: pointer; }
 #found li + li { border-top: 1px solid var(--hair); }
 #found li[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -73,14 +77,44 @@ body:not([data-at="globe"]) #name, body[data-near] #name { opacity: 0; visibilit
 .how { margin-right: 12px; }
 .say + .say { margin-top: clamp(6px, 1.2vh, 12px); }
 
-/* a photo that doesn't say where it was taken, lying on the glass until somebody does */
+.corner { display: none; }
+@media (min-width: 1280px) and (min-aspect-ratio: 1.8), (min-width: 1500px) and (min-aspect-ratio: 1.7) {
+  .corner { position: absolute; right: var(--edge); top: clamp(20px, 3.4vh, 40px); display: grid; gap: 7px; justify-items: end; font-size: 16px; pointer-events: auto; }
+  .corner .word { margin: 0; }
+  .front .say .how, .front .more { display: none; }
+}
+/* where a photo is laid: a print in its frame, and the lamp that goes over it. The browser moves the lamp by itself */
+.photo { border: 2px solid var(--ink); margin-bottom: 12px; }
+.frame { position: relative; overflow: hidden; cursor: pointer; background: var(--tray); height: var(--frame, 160px); }
+.frame img, .sheet-over, .sheet-over > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frame img { object-fit: cover; object-position: 50% 26%; }
+.sheet-over { overflow: hidden; animation: lamp-in 9s ease-in-out infinite alternate; }
+.sheet-over > div { animation: lamp-out 9s ease-in-out infinite alternate; }
+.sheet-over::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 5px; background: var(--lamp); }
+@keyframes lamp-in { 0%, 8% { transform: translateX(-96%); } 92%, 100% { transform: translateX(-4%); } }
+@keyframes lamp-out { 0%, 8% { transform: translateX(96%); } 92%, 100% { transform: translateX(4%); } }
+.frame[data-held] .sheet-over, .frame[data-held] .sheet-over > div { animation: none; }
+.frame small { position: absolute; right: 0; bottom: 0; background: var(--paper); font-size: 13px; padding: 2px 8px 3px; }
+.frame[data-own] :is(.sheet-over, small) { display: none; }
+.frame[data-own] img { position: static; display: block; width: auto; height: auto; max-width: 100%; max-height: min(30dvh, 260px); }
+/* it lies beside the question */
+body[data-photo]:not([data-near]) .ask { display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 0 18px; align-items: start; }
+body[data-photo] .finder { grid-column: 1 / -1; }
+body[data-photo] .frame { height: auto; }
+.frame:not(:has(img[src])) { display: none; }
+.put { display: block; width: 100%; background: var(--go); color: #fff; font-weight: 650; font-size: clamp(18px, 1.5vw, 21px); padding: 13px 16px 14px; }
+.put:active { background: var(--ink); }
+body[data-photo] .put { display: none; }
+/* a phone's keyboard takes half of the window: the field goes up for the list to have room */
+@media (pointer: coarse) { body:not([data-photo]):has(.finder input:focus) .photo { display: none; } body[data-photo]:has(.finder input:focus) .frame img { max-height: 110px; } body[data-photo]:has(.finder input:focus) .lying :is(p, label) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet-over { animation: none; transform: translateX(-50%); } .sheet-over > div { animation: none; transform: translateX(50%); } }
 .lying:empty { display: none; }
-.lying { display: grid; grid-template-columns: min(46%, 230px) 1fr; gap: 20px; margin-top: 18px; align-items: start; font-size: 17px; line-height: 1.42; }
-.lying img { width: 100%; max-height: 300px; object-fit: contain; object-position: 0 0; }
-.lying > div:only-child { grid-column: 1 / -1; }
-.lying p + p { margin-top: 12px; }
-.lying .aside { color: var(--dim); font-size: 15px; }
-body[data-photo] .ask .say, body[data-photo][data-near] .lying { display: none; }
+.lying { margin-bottom: 14px; font-size: 17px; line-height: 1.42; }
+.lying h2 { font-weight: 800; font-size: clamp(26px, 2.2vw, 34px); line-height: 1.05; letter-spacing: -.03em; margin-bottom: 6px; }
+.lying label { display: flex; align-items: center; gap: 9px; margin-top: 8px; cursor: pointer; width: max-content; max-width: 100%; }
+.lying input { width: 19px; height: 19px; margin: 0; accent-color: var(--ink); }
+.lying .aside { color: var(--dim); font-size: 15px; margin-top: 6px; }
+body[data-photo] .ask .say, body[data-near] :is(.lying, .photo) { display: none; }
 
 /* the tear-off strips along its foot, one place on each */
 .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabs); display: flex; pointer-events: auto; background: var(--ink); }
@@ -107,7 +141,7 @@ body[data-photo] .ask .say, body[data-photo][data-near] .lying { display: none; 
 /* closer in, the map is what matters: the search goes up into the corner on a paper of its own */
 body[data-near] .ask { top: var(--edge); width: min(420px, 38vw); }
 body[data-near] .near { display: block; background: var(--paper); border: 2px solid var(--ink); border-top: 0; padding: 11px 16px 13px; font-size: 15px; }
-body[data-near] .say, body[data-near] .tabs { display: none; }
+body[data-near] .say, body[data-near] .tabs, body[data-near] .corner { display: none; }
 
 /* closer, farther, and the way back */
 .zoom { position: absolute; right: var(--edge); bottom: calc(var(--tabs) + 18px); display: flex; pointer-events: auto; background: var(--paper); border: 2px solid var(--ink); }
@@ -249,7 +283,7 @@ dialog::backdrop { background: #131313a6; }
 @media (hover: hover) {
   .word:hover, summary:hover, .about a:hover { text-decoration-thickness: 2px; }
   .tool:hover, .home:hover { background: var(--ink); color: var(--paper); }
-  .enter:hover, .main:hover { background: var(--over); }
+  .enter:hover, .main:hover, .put:hover { background: var(--over); }
   .tabs button:hover { transform: perspective(420px) rotateX(-24deg); }
 }
 /* a phone, or a window as narrow as one: the words above, the globe under them, fewer strips */
@@ -295,9 +329,8 @@ dialog::backdrop { background: #131313a6; }
   .original[data-large] { width: calc(100vw - 16px); }
   dialog { padding: 24px 20px 28px; }
 }
-body[data-tight] .daily { display: none; }
-@media (max-width: 760px) and (max-height: 780px) { .daily { display: none; } } /* (the globe has to be seen) */
-@media (max-height: 640px) and (min-width: 761px) { .receipt li { padding: 3px 0; } .say ~ .say:not(.finished) { display: none; } :root { --tabs: 104px; } .tabs button { padding-bottom: 9px; } .tabs span { font-size: 15px; max-height: calc(var(--tabs) - 18px); } }
+:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .daily, :is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .more, :is([data-tight="3"], [data-tight="4"]) .finished, [data-tight="4"] .say { display: none; }
+@media (max-height: 640px) and (min-width: 761px) { .receipt li { padding: 3px 0; } :root { --tabs: 104px; } .tabs button { padding-bottom: 9px; } .tabs span { font-size: 15px; max-height: calc(var(--tabs) - 18px); } }
 @media (max-height: 480px) { :root { --tabs: 0px; } .tabs { display: none; } } /* a phone on its side */
-@media (max-width: 760px) and (min-aspect-ratio: 1/1.15) { body:not([data-near]) .ask { width: 40vw; right: auto; } .say ~ .say { display: none; } .finder input { font-size: 17px; } .enter { padding: 0 12px; font-size: 16px; } }
+@media (max-width: 760px) and (min-aspect-ratio: 1/1.15) { body:not([data-near]) .ask { width: 40vw; right: auto; } .finder input { font-size: 17px; } .enter { padding: 0 12px; font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01s !important; } }

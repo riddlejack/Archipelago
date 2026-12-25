@@ -1,8 +1,8 @@
 /* stepping into a photo: the photo, its paper model behind it, and what is needed to bring the two together */
-.reveal { position: fixed; inset: 0; z-index: 32; }
-.reveal[hidden] { display: none; }
+#reveal { pointer-events: none; }
+.reveal { position: absolute; inset: 0; pointer-events: auto; }
 body[data-reveal] .going, body[data-reveal] .rule, body[data-reveal] .original { display: none; }
-body[data-reveal="paper"] .maps, body[data-reveal="copy"] .maps { display: none; }
+body[data-reveal="plan"] .maps, body[data-reveal="paper"] .maps { opacity: 1; bottom: calc(var(--foot, 92px) + 2px); }
 .reveal canvas.sheet { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; opacity: 0; transition: opacity .45s linear; outline-offset: -4px; }
 .reveal[data-sheet] canvas.sheet { opacity: 1; }
 .reveal[data-do="line"] canvas.sheet { cursor: grab; }
