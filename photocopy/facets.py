@@ -88,13 +88,19 @@ def _guts(u: np.ndarray, y: np.ndarray, size: float, salt: int) -> np.ndarray:
     i = np.floor(u / size).astype(np.int64)
     for k in (i - 1, i, i + 1):
         r = lambda n: chaos(k * 5 + n, salt)
-        d = u - (k + .15 + .7 * r(1)) * size
-        wide = size * (.055 + .06 * r(2))
+        # (it isn't one ruled slot: blocks have fallen and jammed in it, and at a bed it goes on a step to the side)
+        part = y / (size * (.2 + .2 * r(8))) + 9 * r(9)
+        n = np.floor(part).astype(np.int64)
+        piece = lambda e: chaos(k * 5 + n, salt + 31 + e)
+        ends = np.clip(np.minimum(part - n, 1 - (part - n)) * 5, 0, 1)
+        jam = np.where(piece(0) < .36, .12, .5 + .5 * piece(1)) * (.35 + .65 * ends)
+        d = u - (k + .15 + .7 * r(1) + .07 * (piece(2) - .5)) * size
+        wide = size * (.055 + .06 * r(2)) * (.6 + .8 * piece(3))
         # (one side stands steeper than the other: it opened along a joint, and the weather has eaten into the other lip)
         d = np.where((d > 0) == (r(3) > .5), d * 1.9, d) / wide
         run = size * (2 + 5 * r(4))
         up = (y / run + r(5)) % 1.12
-        best = np.maximum(best, np.where(r(6) < .85, np.clip(1 - np.abs(d), 0, 1) ** .8 * (.45 + .55 * r(7)) * np.clip(np.minimum(up, 1.03 - up) * 6, 0, 1), 0))
+        best = np.maximum(best, np.where(r(6) < .85, np.clip(1 - np.abs(d), 0, 1) ** .8 * (.45 + .55 * r(7)) * jam * np.clip(np.minimum(up, 1.03 - up) * 6, 0, 1), 0))
     return best
 
 
@@ -122,7 +128,7 @@ def gutted(tiles: list, tall, room=None) -> list:
         all_ += w
     move = _shared(P, move / np.maximum(all_, 1e-12) * much, np.minimum)
     out = _moved(tiles, P, N, first, D, move, np.abs(move))
-    dark = np.interp(-move, [.2, 2.2], [1, .3])  # it sees little of the sky in there
+    dark = np.interp(-move, [.2, 2.6], [1, .5])  # it sees less of the sky in there (and the light that is left is the viewer's to work out)
     for q, i, j in zip(out, first, first[1:]):
         q[3][:, 0] = q[3][:, 0] * dark[i:j]
     return out

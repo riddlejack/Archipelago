@@ -108,6 +108,20 @@ def test_a_street_keeps_its_pavements_over_a_bridge(half, way):
     assert [q[3] for q in big] == ["cars"]  # nobody walks there
 
 
+@pytest.mark.parametrize("walked", [False, True])
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_bridge_has_the_lanes_of_the_road_that_comes_to_it(turned, walked):
+    b = Deck(7, [(0, 11.0, "secondary", 0, 200)])
+    x = [[-5.5, -5, "half", 0], [-5, -1.5, "cars", -1], [-1.5, 1.5, "turn", 0], [1.5, 5, "cars", 1], [5, 5.5, "edge", 0]]
+    line = [(-80, 0), (0, 0)][::-1 if turned else 1]
+    w = world("CA", near={"segment": [SimpleNamespace(props={"subtype": "road", "class": "secondary", "section": x, "walked": walked}, geom=shapely.LineString(line), name=None)]})
+    got = lanes.strips_of(b, w)
+    drives = [q for q in got if q[3] in ("cars", "turn")]
+    assert in_order(got) and [q[:2] for q in drives] == [(-5, -1.5), (-1.5, 1.5), (1.5, 5)]
+    assert [q[4] for q in drives if q[3] == "cars"] == [(0, 1), (1, 0)]  # whichever way the road is drawn
+    assert got[0][3] == got[-1][3] == ("foot" if walked else "edge")  # a shoulder where there was one, a pavement where there was one
+
+
 def test_a_street_drawn_against_its_bridge_has_the_section_turned_round():
     b = Deck(7, [(0, 7.0, "residential", 0, 200)])
     b.strips = [(-6, -4, 0, "foot", (1, 1)), (-4, 5, 0, "cars", (2, 1)), (5, 6, 0, "foot", (1, 1))]

@@ -140,7 +140,7 @@ def find(w) -> None:
             a, b = tree.query(rays, predicate="intersects")
             own += list(np.unique(b))
             d = np.full(len(at), np.inf)
-            np.minimum.at(d, a, shapely.distance(shapely.points(at[a]), shapely.intersection(rays[a], fronts[b])))
+            np.fmin.at(d, a, shapely.distance(shapely.points(at[a]), shapely.intersection(rays[a], fronts[b])))
             hit = np.isfinite(d)
             back = float(np.quantile(d[hit], .25)) - half if hit.sum() > 1 else np.inf
             off = np.full(len(at), np.nan)

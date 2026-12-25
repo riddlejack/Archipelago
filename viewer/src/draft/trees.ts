@@ -153,7 +153,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     }
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : Math.min(3, r * 0.6))) continue; // (nobody lets a tall tree grow up against a shop)
+    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, r * 0.6))) continue; // (nobody lets a tall tree grow up against a shop)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }

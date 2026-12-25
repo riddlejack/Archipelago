@@ -163,3 +163,29 @@ def test_a_yard_the_map_has_no_name_for_meets_the_square_beside_it_along_the_squ
     yard = shapely.union_all(left)
     assert yard.intersection(mapped).area < .01  # neither over it, where the two came through one another in teeth
     assert shapely.box(-28, -28, 28, 28).difference(yard).difference(mapped).area < .01  # nor short of it
+
+
+def test_one_square_has_two_pavings_at_most():
+    side = [shapely.box(x, 0, x + 10, 10) for x in (0, 10, 20, 30)]
+    assert [k for _, k in squares.agreed([(g, None) for g in side], lambda g: 5)] == [5] * 4  # nobody says: one town, one stone
+    k = [k for _, k in squares.agreed(list(zip([*side[:3], shapely.box(30, 0, 60, 10)], (1, 2, None, 3))), lambda g: 5)]
+    assert len(set(k)) == 2 and 3 in k  # the greatest that the map names stay
+    k = [k for _, k in squares.agreed([(side[0], 1), (shapely.box(200, 0, 210, 10), None)], lambda g: 5)]
+    assert k == [1, 5]  # and the square across town is another town's guess
+
+
+def test_a_yard_goes_on_with_what_lies_beside_it():
+    left = [shapely.box(10, 0, 20, 10), shapely.box(20, 0, 30, 10), shapely.box(90, 0, 99, 9)]
+    manners = [(shapely.box(0, 0, 10, 10), 0, (0, 0), 6, None)]
+    assert squares.as_beside(left, manners, lambda i, g: 2) == [6, 6, 2]
+
+
+def test_where_two_pavings_meet_lies_one_row_of_edge_stones():
+    great, small = shapely.box(0, 0, 40, 30), shapely.box(40, 0, 52, 30)
+    found, manners = [(great, 3), (small, 5)], {}
+    rows = squares.hands(found, manners, lambda g, laid: (g, .1 * laid, (0, 0), laid, (.1, .1, .1)), [])
+    row = shapely.union_all([p for _, p in rows])
+    assert abs(row.area - 30 * squares.EDGE) < .3 and small.buffer(.01).contains(row)  # taken out of the smaller of the two
+    manners = {}
+    assert not squares.hands([(great, 3), (small, 3)], manners, lambda g, laid: (g, float(g.area), (0, 0), laid, (.1, .1, .1)), [])
+    assert manners[0][1:] == manners[1][1:]  # the same stone: its courses run on through both
