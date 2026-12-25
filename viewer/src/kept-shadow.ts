@@ -13,7 +13,7 @@
 // drawn whole is not fetched at all. Nor is the colour that three keeps beside the depth, which nobody looks at (`onlyDepth`).
 import * as THREE from 'three/webgpu';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
-import { If, abs, cross, dot, float, floor, int, ivec2, min, mix, normalWorld, normalize, oneMinus, positionGeometry, positionView, reference, renderGroup, select, shadowPositionWorld, smoothstep, sqrt, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
+import { If, abs, cameraPosition, cross, dFdx, dFdy, dot, float, floor, int, ivec2, min, mix, normalWorld, normalize, oneMinus, positionGeometry, positionView, reference, renderGroup, select, shadowPositionWorld, smoothstep, sqrt, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import type { Hollow } from './hollow';
 import { onlyDepth } from './casters';
 import { LIVE, MAPS, OVER, type SunMaps } from './sun-maps';
@@ -48,6 +48,9 @@ const soft = ({ depthTexture, shadowCoord, shadow, depthLayer }: N, slope: N): N
   };
   return look(0, 0).add(look(1, 0)).add(look(0, 1)).add(look(1, 1)).div(16);
 };
+
+/** Which way a surface truly lies, whatever is painted on it: the round nose drawn on a curb with its back to the sun sees the sun, and light fell down its face in a comb. */
+const facing = (at: N): N => { const g = normalize(cross(dFdx(at), dFdy(at)).add(vec3(0, 1e-12, 0))).toVar(); return g.mul(select(dot(g, (cameraPosition as N).sub(at)).lessThan(0), float(-1), float(1))); };
 
 /** What the shadow of three's SunLight keeps to itself. */
 interface Maps {
@@ -160,10 +163,10 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   _setupCascades(builder: N): N {
     builder.observer.hasNode = true;
     const { shadow, shadowMap } = this as unknown as { shadow: Maps; shadowMap: THREE.RenderTarget };
-    const at = (shadowPositionWorld as N).toVar(), n = (normalWorld as N).toVar(), deep = (positionView as N).z.negate().toVar(), sun = float(1).toVar('shadowValue');
+    const faced = !!builder.material.userData.faced, at = (shadowPositionWorld as N).toVar(), n = (faced ? facing(shadowPositionWorld) : (normalWorld as N)).toVar(), deep = (positionView as N).z.negate().toVar(), sun = float(1).toVar('shadowValue');
     // two ways along the surface, and how much of its slope to believe: edge on to the sun it has no end
     const t = normalize(cross(n, mix(vec3(0, 1, 0), vec3(1, 0, 0), step(0.9, abs(n.y))))).toVar(), u = cross(n, t).toVar();
-    const c0 = abs(dot(n, (uniform as N)(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate((_: N, self: N) => self.value.setFromMatrixColumn(shadow._cameras[0].matrixWorld, 2).normalize()))).max(1e-3).toVar();
+    const toward = dot(n, (uniform as N)(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate((_: N, self: N) => self.value.setFromMatrixColumn(shadow._cameras[0].matrixWorld, 2).normalize())).toVar(), c0 = abs(toward).max(1e-3).toVar();
     const trust = min(c0.mul(5).div(sqrt(oneMinus(c0.mul(c0)).max(1e-4))), 1).toVar();
     // from the back, so that each can blend with the one behind it
     for (let i = MAPS - 1; i >= 0; i--) {
@@ -177,6 +180,7 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
         sun.assign(mix(one, sun, smoothstep(c.z, c.y, deep)));
       });
     }
+    if (faced) sun.mulAssign(smoothstep(0, 0.06, toward)); // (it lies in its own shade, which the maps tell only by whole squares)
     return mix(float(1), sun, (uniform as N)(1).setGroup(renderGroup).onRenderUpdate(() => (shadow as unknown as THREE.LightShadow).intensity));
   }
 
