@@ -1458,6 +1458,8 @@ def canopy(j, M, look, rng):
         return TRIM, True, True
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
+    if shape is None and j.tags.get("class") in ("shelter", "bandstand"):
+        shape = "hipped" if 1.25 * j.poly.area > shapely.minimum_rotated_rectangle(j.poly).area and roofs.principal(p)[1] < 1.4 * roofs.principal(p)[2] else "gabled"
     if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)
         ang, L, W = roofs.principal(p)
         m = ms.gable(p, g + H - 0.25, g + H - 0.12, 0.28 * W, ang, hipped=shape == "hipped")
