@@ -335,7 +335,14 @@ def things(w):
             q = v[a:b + 1]
             shape = shapely.LineString(q[:, :2]).buffer(.6, cap_style="flat")
             if shape.geom_type == "Polygon" and shape.area > .5:
-                yield shape, {"line": q, "height": float(np.median(q[:, 5] - q[:, 4])), "paved": _paved(w, q[:, :2] - q[:, 2:4] * 2) or _paved(w, q[:, :2] - q[:, 2:4] * 4.5)}
+                yield shape, {"line": q, "height": float(np.median(q[:, 5] - q[:, 4])), "behind": _behind(w, q), "paved": _paved(w, q[:, :2] - q[:, 2:4] * 2) or _paved(w, q[:, :2] - q[:, 2:4] * 4.5)}
+
+
+def _behind(w, q: np.ndarray) -> np.ndarray:
+    """How high the ground stands at most where a wall's flagstones end, half the way to the next point on either side: a square's stones lie on that, and came through in flakes."""
+    side = np.column_stack([-q[:, 3], q[:, 2]])
+    at = [q[:, :2] - q[:, 2:4] * t + side * u for t in (1.5, 1.72) for u in (-.75, -.4, 0, .4, .75)]
+    return np.max([w.height(*v.T) for v in at], 0)
 
 
 def earth(w, line: np.ndarray) -> str | None:
@@ -363,6 +370,8 @@ def raise_wall(j, M, look, rng):
     paved = bool(j.tags.get("paved"))
     split, reach = (1.7, 1.72) if paved else (SPLIT, BACK)  # (before a square the ground is high from `BEHIND` on, and flags lie level to there)
     ends = high + (.03 if paved else -.02)  # (a finger above the square's own stones, with a straight edge to them: at one height with them the two came through each other in teeth)
+    if paved and (lies := j.tags.get("behind")) is not None:
+        ends = np.where(np.abs(lies - high) < .3, np.maximum(ends, lies + .035), ends)
     top = np.maximum(top, ends) if paved else top
     face, stone, last, back = p + d * out, p + d * (out - .35 * wide), p - d * (.2 + (split - .2) * wide), p - d * (.2 + (reach - .2) * wide)
     P = lambda q, y, i: (float(q[i, 0]), float(y[i]), float(q[i, 1]))

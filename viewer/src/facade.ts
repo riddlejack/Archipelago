@@ -1391,7 +1391,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const own1 = h1(seed.add(51)), wall1 = mix(mix(wall, trimC, step(0.4, own1)), mix(wall, rec(4).rgb.mul(1.5).add(0.03), 0.7), step(0.82, own1)), edge1 = max(cover(h, float(-1), float(0.01), w2), cover(h, float(1.0), float(1.1), w2).mul(paneR));
         const slab1 = trimC.mul(mix(float(0.8), float(1.04), grime)), dim1 = wall.mul(0.22).add(0.012);
         const front2 = wall1.mul(mix(float(0.84), float(1.05), grime)).mul(solidR).add(vec3(0.15, 0.20, 0.20).mul(paneR)).add(mix(dim1, vec3(0.05), wires).mul(barsR));
-        const slot = fract(p.y.div(0.09)), louvred = mix(vec3(0.20, 0.20, 0.195), vec3(0.035), step(0.55, slot).mul(near).add(oneMinus(near).mul(0.45)));
+        const slot = fract(p.y.div(0.09)), louvred = mix(mix(vec3(0.40, 0.40, 0.385), vec3(0.36, 0.325, 0.27), step(0.6, h1(seed.add(67)))), vec3(0.11, 0.11, 0.108), step(0.62, slot).mul(near).add(oneMinus(near).mul(0.3)));
         col.assign(mix(mix(front2, slab1, edge1), louvred, slats));
         rough.assign(mix(mix(float(0.86), float(0.10), paneR.mul(oneMinus(edge1))), float(0.6), slats)); metal.assign(0);
         emit.assign(vec3(0)); N0.assign(n);
