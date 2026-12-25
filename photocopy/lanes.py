@@ -13,6 +13,7 @@ The same list, with `foot`, `rail`, `tram` and `verge` besides, tells what is wh
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, replace
 from itertools import combinations
 
@@ -226,7 +227,7 @@ def strips_of(b, w) -> list[tuple]:
     known, keep = famous(b, w), -1 if traffic(w).left else 1
     lines = sorted((q[0], _CLASS.get(q[2], "cars"), q[3], q[1], q[2]) for q in b.lines if q[4] > .3 * b.length and abs(q[0]) < edge and (q[2] in _CLASS or q[2] in surface.CARRIAGE))
     if known is None:
-        return [] if _askew(b, w) else _drawn(b, edge, lines, keep)
+        return [] if _askew(b, w) else _goes_on(b, w, edge, lines) or _drawn(b, edge, lines, keep)
     mid = b.at(b.length / 2)
     right, to = b.at(b.length / 2, 1.0) - mid, _POINTS[known["start"]]
     from_right = right[0] * to[0] + right[1] * to[1] > 0
@@ -314,6 +315,48 @@ def _across(row, lines, edge, keep) -> list[tuple]:
     return out
 
 
+def _goes_on(b, w, edge, lines) -> list[tuple]:
+    """The road that comes to a bridge, carried on over it lane for lane: no line jumps where a deck begins, and what is a shoulder on the ground is one there. Nothing where
+    the bridge has more than one road, or not the room."""
+    if len(cars := [q for q in lines if q[1] == "cars"]) != 1 or any(q[1] == "tram" for q in lines):
+        return []
+    c, v, found = np.asarray(b.c, float), cars[0][0], None
+    for e in (0, -1):
+        tip, way = shapely.Point(c[e]), (c[1] - c[0]) if e == 0 else (c[-1] - c[-2])
+        for s in w.data.get("near", {}).get("segment", []):
+            g = s.geom
+            if not s.props.get("section") or s.props.get("class") != cars[0][4] or g.geom_type != "LineString" or surface.raised(s) or g.distance(tip) > abs(v) + 2.5:
+                continue
+            p = np.asarray(g.coords, float)[:, :2]
+            i = 0 if math.dist(p[0], c[e]) < math.dist(p[-1], c[e]) else -1
+            d = p[1] - p[0] if i == 0 else p[-1] - p[-2]
+            cos = float(d @ way) / max(float(np.hypot(*d) * np.hypot(*way)), 1e-9)
+            if math.dist(p[i], c[e]) < abs(v) + 3 and abs(cos) > .9 and (found is None or g.length > found[0]):
+                found = g.length, s, 1 if cos > 0 else -1
+    if found is None:
+        return []
+    s, same = found[1:]
+    x = [[q[0] + v, q[1] + v, "edge" if q[2] in ("park", "half", "angled", "square") else q[2], q[3]] for q in _turned(s.props["section"], same)]  # (nobody parks on a bridge)
+    lo, hi, out = -edge, edge, []
+    if s.props.get("walked"):
+        pave = min(3.0, .17 * 2 * edge)
+        drives = [q for q in x if q[2] != "edge"]
+        lo, hi = min(-edge + max(pave, .9), drives[0][0]), max(edge - max(pave, .9), drives[-1][1])
+        if min(lo + edge, edge - hi) < .7:
+            return []
+        out = [(round(-edge, 2), round(lo, 2), 0.0, "foot", (1, 1)), (round(hi, 2), round(edge, 2), 0.0, "foot", (1, 1))]
+    x = [[max(q[0], lo), min(q[1], hi), *q[2:]] for q in x if q[1] > lo + .05 and q[0] < hi - .05]
+    if not x or any(q[1] - q[0] < 2.5 for q in x if q[2] in ("cars", "bus", "turn")):
+        return []
+    for i, at, end in ((0, 0, lo), (-1, 1, hi)):  # what is left over by the parapet is shoulder
+        if abs(x[i][at] - end) > .05:
+            if x[i][2] == "edge":
+                x[i][at] = end
+            else:
+                x.insert(0 if i == 0 else len(x), [end, x[i][0], "edge", 0] if i == 0 else [x[i][1], end, "edge", 0])
+    return sorted(out + [(round(q[0], 2), round(q[1], 2), 0.0, q[2], (1, 0) if q[3] > 0 else (0, 1) if q[3] < 0 else (1, 1)) for q in x])
+
+
 def _drawn(b, edge, lines, keep) -> list[tuple]:
     """By the map alone: every line as broad as it is said to be, up to half way to the next. A street has its pavements on a bridge
     too, whether or not the map draws them."""
@@ -374,13 +417,13 @@ def on_bridge(w, s) -> list[list] | None:
     if across := strips_of(b, w):
         lines = [q[0] for q in b.lines if q[2] in surface.CARRIAGE and q[4] > .3 * b.length] or [v]
         me = min(lines, key=lambda q: abs(q - v))
-        mine = [q for q in across if q[3] in ("cars", "bus", "tram") and min(lines, key=lambda l: abs(l - (q[0] + q[1]) / 2)) == me]
+        mine = [q for q in across if q[3] in ("cars", "bus", "tram", "turn") and min(lines, key=lambda l: abs(l - (q[0] + q[1]) / 2)) == me]
         if mine and any(q[3] == "cars" for q in mine):
             out = []
             for a, z, _, use, (fwd, back) in mine:
-                n = max(1, fwd + back)
+                n = max(1, fwd + back) if use != "turn" and z - a > 4.6 or fwd * back == 0 else 1
                 for i in range(n):  # those who go back are on the left of those who go on, where one keeps right
-                    d = 1 if (i >= back if keep > 0 else i < fwd) else -1
+                    d = 0 if n < fwd + back else 1 if (i >= back if keep > 0 else i < fwd) else -1
                     out.append([a + (z - a) * i / n - v, a + (z - a) * (i + 1) / n - v, use, d])
             return _turned(out, same)
     # a deck no table knows: what room there is, to its edge and half way to whatever runs beside

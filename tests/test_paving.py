@@ -412,6 +412,61 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
 
 
+def test_a_village_has_no_sawn_slabs():
+    w = town("AT")
+    w.data["village"] = False
+    city = paving.habit(w)
+    w.data["village"] = True
+    h = paving.habit(w)
+    assert not {q[0] for q in h.walk} & {paving.SLABS, paving.STONE} or h.walk == city.walk
+    assert {q[0] for q in h.foot} <= {paving.SETTS, paving.BLOCKS}
+
+
+def test_bare_ground_that_no_house_stands_by_is_gravel():
+    w = town()
+    w.data.update(paved=(shapely.box(-90, -3, 90, 3), None), village=False)
+    g = Grid(120, 240)
+    lone, yard = shapely.box(90, 80, 104, 94), shapely.box(-18, 30, -12, 36)
+    k = np.full((g.n, g.n), surface.PAVING, np.uint8)
+    k, left = paving._loose(w, k, g, [lone, yard])
+    x, z = g.centres()
+    assert left == [yard] and (k[shapely.contains_xy(lone, x, z)] == surface.GRAVEL).all() and (k[shapely.contains_xy(yard, x, z)] == surface.PAVING).all()
+
+
+def test_gravel_lies_up_to_the_pavement_with_a_row_of_stones_between():
+    w = town()
+    band = shapely.box(-40, 0, 40, 8)
+    w.data.update(paved=[shapely.box(-90, -30, 90, -20), band], manners=[])
+    g = Grid(60, 240)
+    x, z = g.centres()
+    k = np.full((g.n, g.n), surface.GRASS, np.uint8)
+    k[(np.abs(x) < 40) & (z > 0) & (z < 30)] = surface.GRAVEL
+    sliver = shapely.box(-40, 8, 40, 11)  # what the picture from space could not tell from either
+    k[shapely.contains_xy(sliver, x, z)] = surface.PAVING
+    k, left, lines = paving._to_the_edge(w, k, g, [sliver])
+    assert not left and (k[shapely.contains_xy(sliver.buffer(-.3), x, z)] == surface.GRAVEL).all()
+    line, = lines
+    assert line.length > 76 and abs(line.centroid.y - 8 - squares.EDGE / 2) < .02
+
+
+def test_a_town_has_one_stone_for_those_on_foot():
+    w = town("FR", [road([(-45, 8), (-45, 80)], "pedestrian")])
+    _, tint, h = paving._stone(w)
+    assert len({tint(paving.STONE, x, z) for x in (-300, 0, 170) for z in (-90, 40, 210)}) == 1 and paving.town(w, h) in h.tint
+
+
+def test_a_kerb_goes_round_a_bend_and_not_from_corner_to_corner():
+    r, a = 9, np.radians(np.arange(0, 91, 15))
+    bend = shapely.LineString([*np.stack([r * np.cos(a), r * np.sin(a)], 1), (-40, r)]).buffer(3, cap_style="flat")
+    ring = paving._eased(bend).exterior
+    p = shapely.get_coordinates(shapely.line_interpolate_point(ring, paving._bent(ring)))
+    way = np.unwrap(np.arctan2(*np.diff(p, axis=0).T))
+    turn = np.degrees(np.abs(np.diff(way)))
+    round_ = (np.hypot(*p[1:-1].T) > 4) & (p[1:-1, 0] > .5) & (p[1:-1, 1] > 1)
+    assert turn[round_].max() < 8 and np.median(turn[round_]) < 3
+    assert abs(shapely.Polygon(ring).area - bend.area) < .01 * bend.area and (turn > 60).sum() >= 1  # what is a corner stays one
+
+
 def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     w = SimpleNamespace(data={"grounds": [dict(geom=shapely.box(-3, -40, 3, 10), laid="stone", colour="#b9b4a8", along=None), dict(geom=shapely.box(50, 50, 60, 60), laid="sand", colour=None, along=None)]})
     square = shapely.box(-20, -20, 20, 20)
@@ -419,3 +474,25 @@ def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     way = [g for g, k in out if k == paving.MAPPED["stone"]]
     assert len(way) == 1 and abs(way[0].area - 6 * 30) < 1e-6
     assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)
+
+
+def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
+    w = town("CA", [road([(-100, -110), (100, -110)], "secondary")])
+    g = Grid(120, 240)
+    x, z = g.centres()
+    w.data.update(paved=[shapely.box(-1, -1, 1, 1)], village=True)
+    k = np.where(np.abs(z + 110) < 7, surface.PAVING, surface.GRASS).astype(np.uint8)
+    assert (paving._bare(w, k, g)[(np.abs(z + 110) < 6) & (np.abs(x) < 100)] == surface.GRAVEL).all()
+    w.data["village"] = False
+    assert (paving._bare(w, k, g) == k).all()  # in a city it has its pavement, park or no park beside it
+
+
+@pytest.mark.parametrize("cc,rc", [(c, None) for c in sorted(paving.HABITS)] + [(c[:2], c) for c in sorted(paving.PART)])
+@pytest.mark.parametrize("small", [False, True])
+def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeypatch):
+    monkeypatch.setattr(paving, "_brick", lambda *_: False)  # the picture from the air shows no brick
+    w = town(cc)
+    w.place["rc"], w.data["village"] = rc, small
+    pick, tint, _ = paving._stone(w, SimpleNamespace())
+    kind = pick(shapely.box(0, 0, 9, 9))
+    assert kind in paving.SKIN and len(tint(kind, 4, 4)) == 3

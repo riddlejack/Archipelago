@@ -1,8 +1,11 @@
 """What the ground is made of, told from land cover, the picture from the air and the laser."""
 
 import numpy as np
+import pytest
+import shapely
 
 from photocopy import surface
+from photocopy.sources.overture import Feature
 
 
 def test_land_covers_lose_their_ten_metre_squares():
@@ -165,3 +168,11 @@ def test_rock_that_was_seen_in_shade_is_not_violet():
     rock, snow = c[:, :90].reshape(-1, 3), c[:, 104:].reshape(-1, 3)
     assert (rock[:, 2] <= rock[:, 1]).all() and rock[:, :2].min() > .04
     assert (snow[:, 2] > .98 * snow[:, 1]).all()  # (snow is, a little)
+
+
+def test_a_deck_is_as_wide_as_the_road_that_leads_to_it():
+    way = lambda p, **more: Feature(shapely.LineString(p), {"subtype": "road", "class": "secondary", **more})
+    land, deck = way([(0, 0), (100, 0)]), way([(100, 0), (150, 0)], road_flags=[{"values": ["is_bridge"], "between": None}])
+    surface.fit_decks([land, deck], "CA")
+    surface.fit_roads([land, deck], [], "CA")
+    assert surface.width_of(deck) == pytest.approx(surface.width_of(land), abs=.02)

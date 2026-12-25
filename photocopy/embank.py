@@ -1002,8 +1002,18 @@ def stone(where: str, plain, p: dict | None = None):
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
     trim = tuple(_worn(t, walls[0]) for t in trim)
     if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
-        return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#7d7a73",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
+        return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#656259",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))
+
+
+def village(w) -> bool:
+    """Whether so little is built for a few kilometres round that it is a village or less, whatever its square is called."""
+    if not hasattr(w, "data"):
+        return False
+    if "village" not in w.data:
+        mid = w.data.get("mid")  # (without it nobody knows)
+        w.data["village"] = mid is not None and sum(f.geom.area for f in mid.get("building", w.data["near"].get("building", [])) if f.geom.geom_type == "Polygon") < 4e5
+    return w.data["village"]
 
 
 def things(w):
@@ -1017,7 +1027,7 @@ def things(w):
     # a village builds with what it finds; cut blocks are for cities
     from . import facades, harbour
     canals = harbour._in_canals(facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation), w.frame.lat, w.frame.lon)
-    village = sum(f.geom.area for f in w.data["mid"].get("building", w.data["near"].get("building", [])) if f.geom.geom_type == "Polygon") < 4e5
+    small = village(w)
     spot = lambda v: tuple(np.round(np.asarray(v, float), 2))
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     for q, y1, y0, under, way, *far in w.data["embanked"]:
@@ -1025,12 +1035,12 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
-        deck = None if village or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
+        deck = None if small or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
-        kept = under and not village and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
+        kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "rear": rear, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and not port and (not way or bool(far)), "under": under, "port": port, "embankment": True, "arcade": len(far) > 1,
-                                                                      **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
+                                                                      **({"stone": own or "#8f897d"} if small or own and crag is not None and _by(w.grids[0], crag, q) else {}),
                                                                       "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **dressed_as(w, ln)}
 
 
