@@ -824,6 +824,7 @@ def still(a):
         sys.exit(f"{a.world} is not a world")
     views = a.view or ["photo" if json.loads((a.world / "world.json").read_text())["photos"] else "view=1"]
     out = a.out or Path(f"{a.world.resolve().name}.jpg")
+    out.parent.mkdir(parents=True, exist_ok=True)
     bad = 0
     for i, got in enumerate(st.take(a.world, views, a.size, a.samples, soft=a.soft)):
         f = out if len(views) == 1 else out.with_stem(f"{out.stem}-{i + 1}")

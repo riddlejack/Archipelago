@@ -18,6 +18,7 @@ import { TOP } from './brolly';
 import { Leaflets } from './leaflets';
 import { opens } from './person-dress';
 import { thicket } from './person-look';
+import { rest } from './doings-cast';
 import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
 import { PEOPLE_FULL } from './person-body';
@@ -67,7 +68,7 @@ const POSE: [number, number][] = ([['hip', 5], ['left', 4], ['wave', 2], ['clasp
 /** Patterns one notices from across a street: two alike side by side look like the same person twice. */
 const LOUD = new Set<number>([Weave.STRIPES, Weave.CHECK, Weave.DOTS, Weave.FLOWERS, Weave.LEAVES]);
 /** and how many of these companies are on the move */
-const ABOUT = 0.65;
+const ABOUT = { busy: 0.65, move: 0.2 };
 const smoothly = (a: number, b: number, v: number): number => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** One of the squares of ground and who is in it, those who come first first. */
 interface Cell {
@@ -253,7 +254,7 @@ export class Throng {
   /** how many of them are here for something, and how many only stand about */
   bidden = 0; loose = 0;
 
-  constructor(private readonly docs: ThrongDoc[], private readonly people: People, private readonly site: Site, private readonly sun?: THREE.Light & { shadow?: unknown }) {
+  constructor(private readonly docs: ThrongDoc[], private readonly people: People, private readonly site: Site, private readonly sun?: THREE.Light & { shadow?: unknown }, /** whether most of those in a square go about in it */ private readonly life: 'busy' | 'move' = 'move') {
     this.seats = docs.length > 0;
     this.leaflets = this.seats ? new Leaflets(people) : null;
     if (this.leaflets) this.group.add(this.leaflets.mesh);
@@ -455,6 +456,8 @@ export class Throng {
     return n;
   }
 
+  /** nobody goes about: those on their way stand where they are, turned to whoever they are with */
+  still = false;
   /** Those on their way are where the clock has them: up one way and down again, turning round at its ends. */
   private stroll(e: THREE.Vector3, far: number, time: number, out: PersonAt[]): void {
     const { ball, frustum } = this;
@@ -475,7 +478,8 @@ export class Throng {
       if (r > 6 && !frustum.intersectsSphere(ball)) continue;
       p.yaw = Math.atan2(back ? -dx : dx, back ? -dz : dz) + round;
       if (r > far) { this.drift.push(p.x, p.y, p.z, p.yaw, w.f.row); continue; }
-      p.phase = gone;
+      p.phase = gone; p.speed = w.goes; p.act = undefined;
+      if (this.still) { p.speed = 0; p.phase = 0; p.act = rest(p.seed, w.beside !== 0); if (w.beside) p.yaw = Math.atan2(-dz * w.beside, dx * w.beside) + (hash(p.seed, 49) - 0.5) * 0.9; else p.yaw += (hash(p.seed, 49) - 0.5) * 3; }
       out.push(p);
     }
   }
@@ -523,7 +527,7 @@ export class Throng {
         if (!alone) continue;
         stood.add(x, z, { x, z });
         const held = maps.get(c) ?? maps.set(c, { doc: { name: c.name, area: [], toward: [0, 0], from: 0, to: 24, n: 0, seated: 0 }, map: new Map(), n: 0 }).get(c)!;
-        if (hash(k, 44) < ABOUT && this.wander(held.doc, x, z, k, open)) continue;
+        if (hash(k, 44) < ABOUT[this.life] && this.wander(held.doc, x, z, k, open)) continue;
         held.n += this.company(c, x, z, k, held.map);
       }
     }
