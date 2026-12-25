@@ -246,7 +246,7 @@ def bed(p: Patch, laid: list[np.ndarray]) -> None:
             u, v = np.floor((s[:, 0] - p.cx + p.half) / p.cell).astype(int), np.floor((s[:, 2] - p.cz + p.half) / p.cell).astype(int)
             ok = (u >= 0) & (v >= 0) & (u < n) & (v < n)
             np.minimum.at(top, (v[ok], u[ok]), s[ok, 1])
-    from scipy import ndimage
+    from . import nd as ndimage
     whole = ndimage.binary_erosion(np.isfinite(top), np.ones((3, 3)))
     near = whole & (np.abs(top - p.h) < .6)
     low = ndimage.minimum_filter(np.where(np.isfinite(top), top, 1e9), 3)
@@ -683,7 +683,7 @@ def add_great(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float, tak
         k = 1 << math.ceil(math.log2(max(C, R) - 1))
         j, i = np.minimum(np.arange(k + 1), C - 1), np.minimum(np.arange(k + 1), R - 1)
         out = d["out"][0] + (O.astype(np.float32) - 1) * d["out"][1]
-        from scipy import ndimage
+        from . import nd as ndimage
         near = ndimage.distance_transform_edt(O == 0, return_distances=False, return_indices=True)
         out = out[tuple(near)][np.ix_(i, j)]
         on = np.zeros((k + 1, k + 1), bool)
@@ -836,7 +836,7 @@ def _filled(w: dict) -> tuple[np.ndarray, np.ndarray]:
     bare = colour[..., 3] < 128
     if bare.all():
         return colour, way
-    from scipy import ndimage
+    from . import nd as ndimage
     near = ndimage.distance_transform_edt(bare, return_distances=False, return_indices=True)
     return colour[tuple(near)], way[tuple(near)]
 
@@ -1125,7 +1125,7 @@ def _bleed(im: Image.Image) -> Image.Image:
     """Carry the leaves' colour out under the clear part, so shrinking the picture does not ring it with grey."""
     a = np.asarray(im).copy()
     seen = a[..., 3] > 128
-    from scipy import ndimage
+    from . import nd as ndimage
     i = ndimage.distance_transform_edt(~seen, return_distances=False, return_indices=True)
     a[..., :3] = a[..., :3][tuple(i)]
     return Image.fromarray(a)

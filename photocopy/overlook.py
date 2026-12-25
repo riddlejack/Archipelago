@@ -10,7 +10,7 @@ import math
 import re
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from .geo import Frame
 from .raster import Grid

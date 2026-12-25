@@ -9,7 +9,7 @@ import math
 from dataclasses import replace
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import parts
 from .camera import Camera

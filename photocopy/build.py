@@ -18,7 +18,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage, special
+from scipy import special
+from . import nd as ndimage
 
 from . import __version__, above, apron, armour, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B

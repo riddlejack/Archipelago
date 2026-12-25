@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from shapely import box
 
 from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water

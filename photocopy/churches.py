@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import buildings as B
 from . import classical

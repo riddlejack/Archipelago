@@ -7,7 +7,7 @@ found here, as lines on the map; the page (scar.ts) hangs the face from them."""
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import water
 

@@ -221,6 +221,6 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
         return None
     x, z = grid.centres()
     e, n = frame.to_crs("EPSG:3857").transform(x, -z)
-    from scipy import ndimage
+    from .. import nd as ndimage
     r_, c_ = (my + r - n) / (2 * r) * im.shape[0] - 0.5, (e - mx + r) / (2 * r) * im.shape[1] - 0.5
     return np.stack([ndimage.map_coordinates(im[..., b], [r_, c_], order=1, mode="nearest") for b in range(3)], -1)

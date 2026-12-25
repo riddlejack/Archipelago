@@ -55,7 +55,7 @@ def measured(w) -> dict:
 
 def ask(image: np.ndarray, named: tuple[np.ndarray, np.ndarray], own: dict) -> dict | None:
     """One photo's say: {kind: as dress.learn has it}, or None if it is no use (black and white, night, a sunset)."""
-    from scipy import ndimage
+    from . import nd as ndimage
     lin = dress.linear(image)
     v = image.astype(np.float32).max(-1) - image.min(-1)
     if np.percentile(v, 90) < 25 or np.median(image) < 45:
