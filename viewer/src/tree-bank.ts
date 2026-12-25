@@ -2,6 +2,7 @@
 // into the very texture that tree-grow.ts writes, so that a tree costs the same whichever of the two it came from. And the
 // one sheet of pictures all of a world's trees share: twigs from the library beside those drawn when the world opens.
 import * as THREE from 'three/webgpu';
+import { PHONE, LESS } from './less';
 import type { Sealed } from './lean';
 import type { Source } from './load';
 import { aside, before, later, once } from './aside';
@@ -124,7 +125,7 @@ export function leafTable(sheet: Sheet): THREE.DataTexture {
   return t;
 }
 
-const barks = (docs: BankDoc[]): { files: string[]; N: number } => { const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))]; return { files, N: files.length > (matchMedia('(pointer: coarse)').matches ? 5 : 14) ? 512 : 1024 }; };
+const barks = (docs: BankDoc[]): { files: string[]; N: number } => { const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))]; return { files, N: files.length > (PHONE || LESS ? 5 : 14) ? 512 : 1024 }; };
 async function bark(src: Source, file: string, N: number): Promise<Uint8Array> { return aside('barkPixels', { image: await src.sealed(file), N }); }
 /** Open them before the world is there. */
 export function barksAhead(src: Source, docs: BankDoc[]): void { const { files, N } = barks(docs); for (const f of files) before(`bark ${f} ${N}`, () => bark(src, f, N)); }

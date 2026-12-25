@@ -294,7 +294,7 @@ let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
 const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); };
 
-async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string): Promise<void> {
+async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string, again?: string): Promise<void> {
   now?.stop.abort();
   if (now?.shot && now.shot !== photo) URL.revokeObjectURL(now.shot.url);
   original?.remove();
@@ -310,7 +310,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   receipt.replaceChildren();
   acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
   kind.textContent = '';
-  state.textContent = '';
+  state.textContent = again ?? '';
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
@@ -325,6 +325,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
   document.body.toggleAttribute('data-reveal', !!reveal);
   try {
+    if (again) { await wait(1500); if (gone()) return; } // (the browser needs a moment to find the card again)
     await places.ready;
     if (reveal && !photo!.placed) {
       const at = await reveal.spot;
@@ -394,7 +395,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
   } catch (e) {
-    if (!gone()) trouble(e, me);
+    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me))) trouble(e, me);
   }
 }
 
@@ -434,7 +435,17 @@ stage.onOver = (a) => {
   better.clear();
 };
 
-/** The graphics card let go of the place one was in. Trying again leads back to the same view. */
+/** Open a place again with less on the card, if that has not been tried in this visit. */
+function lighter(me: Going): boolean {
+  if (stage.less) return false;
+  stage.less = true;
+  console.warn('the graphics card was lost: the place is opened again with less on it');
+  void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
+  return true;
+}
+
+/** The graphics card let go of the place one was in. The first time it is opened again by itself, at the same view and with less on the card; after that whoever
+ *  looks on decides. */
 function lost(a: App): void {
   if (app !== a || !now) return;
   const u = new URL(address(a));
@@ -442,6 +453,7 @@ function lost(a: App): void {
   history.replaceState(null, '', u);
   original?.remove();
   original = null;
+  if (lighter(now)) return;
   put(false);
   be('going');
   trouble(new Error('The graphics card was lost.'), now);

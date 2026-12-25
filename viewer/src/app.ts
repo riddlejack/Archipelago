@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { LESS } from './less';
 import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
@@ -127,7 +128,7 @@ export class App {
   /** has there been a whole picture */
   private open = false;
   /** pixels a CSS pixel, a side: what the world is drawn at (`temporal`), or without it the window */
-  private ratio = Math.min(devicePixelRatio, 2);
+  private ratio = Math.min(devicePixelRatio, LESS ? 1 : 2);
   /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
   private temporal: Temporal | null = null;
   /** what of the sky each place sees; null under ?hollow=off */
@@ -404,6 +405,9 @@ export class App {
     this.furnished = this.furnish().catch((e: unknown) => { console.error('not all of the place is there:', e); }).finally(() => livingIn(false));
   }
 
+  /** Once everything is there: for whoever needs the whole street (Ride), or looks at all there is (tests/shaders.mjs). */
+  all(): Promise<void> { this.bring(); return this.furnished!; }
+
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
     this.photo.sun.value = this.sunAt(d).alt;
@@ -581,7 +585,7 @@ export class App {
   }
 
   private govern(dt: number): void {
-    const lo = this.temporal ? 0.4 : 0.55, hi = Math.min(devicePixelRatio, 2), old = this.q.get('govern') === 'down', set = Number(this.q.get('pixels'));
+    const lo = this.temporal ? 0.4 : 0.55, hi = Math.min(devicePixelRatio, LESS ? 1 : 2), old = this.q.get('govern') === 'down', set = Number(this.q.get('pixels'));
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
     if (!old) {
       const g = (this.governor ??= new Governor(this.ratio, lo, hi));

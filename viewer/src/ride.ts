@@ -82,6 +82,7 @@ export class Ride {
 
   /** Get on, near where the eye is: on the closest street, facing about the way one looks. */
   async start(kind: Kind = usual(this.app), led = false): Promise<boolean> {
+    await this.app.all(); // (the street that stands there until then has no lanes)
     const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.ahead() : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
@@ -167,6 +168,7 @@ export class Ride {
   }
   async resume(s: Ride['state']): Promise<void> {
     this.kind = s.kind;
+    await this.app.all();
     this.mount = await this.app.street.mount(s.kind).catch(() => null);
     this.fit();
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, v: s.v, led: s.led, own: s.own, lean: s.lean, came: s.came });
