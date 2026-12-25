@@ -1840,6 +1840,9 @@ def build(w: World, log=None) -> World:
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     if n := doubt.clear(w):
         log(f"outlines on the map that are no buildings: {n}")
+    if n := infill.clinging(w):
+        log(f"houses on steep ground that no map has, seen by satellite: {n}")
+        w.note("houses on steep ground that no map has", "invented", "", f"{n:,}: that something is built there is measured, each outline is worked out")
     if n := ruins.fell(w):
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)

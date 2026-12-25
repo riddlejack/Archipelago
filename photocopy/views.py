@@ -136,6 +136,34 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
+def _steep(w, houses: np.ndarray, step: float = 14.0) -> np.ndarray:
+    """How steep the ground is that each house stands on, rise over run."""
+    x, z = houses[:, 0], houses[:, 2]
+    if not len(x):
+        return np.zeros(0)
+    return np.hypot(w.height(x + step, z) - w.height(x - step, z), w.height(x, z + step) - w.height(x, z - step)) / (2 * step)
+
+
+CASCADE = 3.0  # what a look is worth that is full of houses going down a slope into the water
+
+
+def _cascade(f, houses: np.ndarray, steep: np.ndarray) -> np.ndarray:
+    """How much of each look houses on a steep slope fill, one over the other, 0 to 1. Counted by the size they have in the picture: hundreds of flat roofs far off weigh nothing here.
+    Oia had been shown from the road behind it, over a dry field to a plain of roofs, with all its white houses above the crater at one's back."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 35) & (d < 400) & (steep > .15)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
+    size = np.minimum(np.minimum(np.sqrt(houses[q, 3]), 16) * 5 / d[q] ** 2 * 3283, 40)  # a front of two floors, in square degrees
+    size *= np.clip((steep[q] - .15) / .3, 0, 1) * np.clip((under + 32) / 10, 0, 1)
+    return 1 - np.exp(-((_between(to[None], f.az[:, None]) < WIDE * .42) @ size) / 250)
+
+
 DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
 STEEPLES = 1.2  # the church towers in a look over an old town
 
@@ -1614,6 +1642,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
 def _found(w, reach: float, many: int) -> list[dict]:
     P = _candidates(w, reach)
     rows, houses, stood = [], _houses(w, reach), []
+    steep = _steep(w, houses)
     walls, castle = _ruined(w), _castle(w)
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
@@ -1642,6 +1671,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
+        v = v + CASCADE * _cascade(f, houses, steep) * (.4 + .6 * np.sqrt(np.clip(wet, 0, 1)))  # (Setenil goes down into a gorge)
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)

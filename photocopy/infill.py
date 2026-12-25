@@ -175,3 +175,98 @@ def yield_to(told: list, *scopes: dict) -> int:
         gone += len(old) - len(kept)
         old[:] = kept
     return gone
+
+
+STEEP = .16  # rise over run: no square, car park, yard of a factory or pitch lies on such ground
+ROW = 8.5  # metres from one row of houses to the next, along the slope's fall
+
+
+def like_roofs(w, houses: list) -> np.ndarray | None:
+    """Where the satellite sees the colors of this town's own roofs and walls, on the nearest grid."""
+    g, seen = w.grids[0], np.asarray((w.data.get("sats") or [None])[0]) if (w.data.get("sats") or [None])[0] is not None else None
+    if seen is None or seen.shape[:2] != (g.n, g.n):
+        return None
+    on = surface.rasterize([(q, 1) for q in houses], g) > 0
+    if on.sum() < 1500:
+        return None
+    v = np.log(np.maximum(seen[..., :3].astype(np.float32), 1e-3))
+    mean, cov = v[on].mean(0), np.cov(v[on].T) + np.eye(3) * 4e-4
+    d = v - mean
+    if d.mean() < -.1:  # a town lighter than its land: where the houses stand closest it is lighter still
+        d -= np.maximum(d.mean(-1, keepdims=True), 0)
+    return np.einsum("ijk,kl,ijl->ij", d, np.linalg.inv(cov), d) < 4.0
+
+
+def clinging(w) -> int:
+    """Houses on a steep slope that no map has. Outlines are drawn from pictures taken from straight above, by people and programs who tell one house from the next by its
+    shadow and its street; where white houses climb over each other's roofs there is neither, and the map has a hole. Oia had one from the marble street down to the crater,
+    all of it that people come to see. The map of the land's cover knows the ground is built over, and the satellite sees the same colors there as on the town's own roofs.
+    That houses stand there is measured; where one ends and the next begins is worked out: in rows along the slope, a lane between them. Returns how many."""
+    near, g = w.data.get("near") or {}, w.grids[0]
+    cover = (w.data.get("covers") or [None])[0]
+    if g.cell > 1.01 or cover is None or cover.shape != (g.n, g.n) or any(f.props.get("plot") for f in near.get("building", [])):
+        return 0
+    walls = [q for f in near.get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and g.contains(q.centroid.x, q.centroid.y)]
+    if len(walls) < 40 or (alike := like_roofs(w, [q for q in walls if q.area < 600])) is None:
+        return 0
+    h = ndimage.gaussian_filter(w.ground[0].astype(np.float32), 6)
+    gz, gx = np.gradient(h, g.cell)
+    slope = np.hypot(gx, gz)
+    town = ndimage.uniform_filter((surface.rasterize([(q, 1) for q in walls], g) > 0).astype(np.float32), 161) > .05
+    shut = [(q.buffer(1.6), 1) for q in walls]
+    for f in near.get("segment", []):
+        if f.props.get("subtype") in (None, "road"):
+            shut.append((f.geom.buffer(1.4 if f.props.get("class") in ("footway", "path", "steps") else max(2.8, surface.width_of(f) / 2 + .8)), 1))
+    shut += [(f.geom, 1) for t in ("land_use", "land", "water", "infrastructure") for f in near.get(t, []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and (t in ("water", "infrastructure") or f.props.get("class") in OPEN | {"quarry", "construction", "cliff", "pier", "dam"})]
+    open_ = (cover == 50) & alike & (slope > STEEP) & town & ~(surface.rasterize(shut, g) > 0)
+    wet = (w.data.get("wet") or {}).get(0) if isinstance(w.data.get("wet"), dict) else None
+    if wet is not None:
+        open_ &= ~ndimage.binary_dilation(np.asarray(wet), iterations=8)
+    # a hole is broader than the yards between houses
+    lab, k = ndimage.label(ndimage.binary_opening(open_, np.ones((7, 7))))
+    if not k:
+        return 0
+    size = np.bincount(lab.ravel(), minlength=k + 1)
+    hole = (size > 400)[lab] & (lab > 0)
+    if not hole.any():
+        return 0
+    rng, out = np.random.default_rng(int(hole.sum())), []
+    taken = ~hole
+    x, z = g.centres()
+    # along each line of equal height, then the next one down: rows as the slope lays them
+    fall = np.clip(slope, STEEP, .9)
+    for tile in {(int(r) // 40, int(c) // 40) for r, c in np.argwhere(hole)[::25]}:
+        box = np.s_[tile[0] * 40:tile[0] * 40 + 40, tile[1] * 40:tile[1] * 40 + 40]
+        m = hole[box]
+        if m.sum() < 60:
+            continue
+        a = math.atan2(gz[box][m].mean(), gx[box][m].mean())  # uphill
+        e, n = np.array([-math.sin(a), math.cos(a)]), np.array([math.cos(a), math.sin(a)])
+        mid = np.array([x[box][m].mean(), z[box][m].mean()])
+        deep = float(ROW - 1.5 * np.clip((fall[box][m].mean() - .3) / .4, 0, 1))
+        for i in range(-5, 6):
+            u = -30 + rng.uniform(0, 5)
+            while u < 30:
+                wide, back = rng.uniform(4.6, 9.5), rng.uniform(4.8, deep - 1.3)
+                o = mid + e * u + n * (i * deep + rng.uniform(0, .8))
+                C = np.array([o, o + e * wide, o + e * wide + n * back, o + n * back])
+                u += wide + (rng.uniform(1.2, 2.6) if rng.random() < .35 else .04)
+                if not box[0].start <= (o[1] - g.cz + g.half) / g.cell < box[0].stop or not box[1].start <= (o[0] - g.cx + g.half) / g.cell < box[1].stop:
+                    continue
+                s, t = np.meshgrid(np.linspace(.08, .92, 6), np.linspace(.08, .92, 5))
+                p = o + e * (s.ravel()[:, None] * wide) + n * (t.ravel()[:, None] * back)
+                r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
+                if taken[r, c].mean() > .1:
+                    continue
+                poly = shapely.Polygon(C)
+                taken[r, c] = True
+                q = poly.centroid
+                out.append(Feature(poly, dict(id=f"plot/{q.x:.1f}/{q.y:.1f}", plot=True)))
+    # rows of two tiles that lie differently may cross
+    tree, gone = shapely.STRtree([f.geom for f in out]), set()
+    for i, j in tree.query([f.geom for f in out], predicate="intersects").T if out else ():
+        if i < j and i not in gone and j not in gone and out[i].geom.intersection(out[j].geom).area > .4:
+            gone.add(j)
+    out = [f for i, f in enumerate(out) if i not in gone]
+    near["building"] += out
+    return len(out)
