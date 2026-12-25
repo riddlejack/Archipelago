@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -1697,6 +1697,10 @@ def lay(w) -> None:
     if banks := ledges(w):
         found = squares.apart(found, banks)
     points, runs = seen(w, points, runs, tint)
+    points, yards_, steps = stairs.beside(w, points, runs, plan.houses)
+    if steps is not None:
+        found = [(p, k) for g, k in found for q in [g.difference(steps)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .6]
+        found += squares.apart(yards_, [g for g, _ in found])
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
