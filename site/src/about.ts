@@ -1,5 +1,6 @@
 // What this is, and whose work it stands on.
 import type { WorldDoc } from '../../viewer/src/load';
+import { inFull } from './cost';
 import { DATA } from './places';
 import { el, icon } from './dom';
 
@@ -13,20 +14,22 @@ const ALWAYS: [string, string, string][] = [
   ['Libre Franklin', 'https://github.com/impallari/Libre-Franklin', 'the typeface, by Impallari Type, SIL Open Font License'],
 ];
 
-export function about(doc: WorldDoc | null): void {
+export function about(doc: WorldDoc | null, to?: string): void {
   const from = document.activeElement as HTMLElement | null, a = (name: string, url: string) => (/^https:\/\//.test(url) ? el('a', { href: url, target: '_blank', rel: 'noopener' }, name) : name);
-  const search = el('pre', {}), own = doc?.credits.filter((c) => c.name) ?? [];
+  const cost = el('div', {}), search = el('pre', {}), own = doc?.credits.filter((c) => c.name) ?? [];
   const dialog = el('dialog', { class: 'about', 'aria-label': 'About Photocopy' },
     el('button', { type: 'button', class: 'shut', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('shut')),
     el('h2', {}, 'A copy of the world that anyone can correct'),
     el('p', {}, 'Choose a place, and your own browser builds a rough copy of it: the shape of the ground, every mapped street and building, the trees and houses that belong to that part of the world. All of it comes from open data. What nobody has measured or mapped is guessed, and each place says which is which. A rough copy stays in your browser and is gone when you leave it. It joins the shared world only if you work on it and choose to send it in.'),
     el('p', {}, 'People then make places better. They hand one to their coding agent, which looks at open photos and writes down what the program got wrong. An automatic review compares before and after with real photos, and if it’s better, everyone gets it.'),
+    cost,
     el('p', {}, 'Photocopy is open source. It also runs on your own computer, where it can stand you inside a photo of yours, on the spot where you took it. ', a('The code is on GitHub', 'https://github.com/riddlejack/Archipelago'), '.'),
     el('p', {}, 'Nothing here counts visitors or sets cookies. Your browser asks public servers for the pieces of map around the places you open, and asks Photon, a free address search by komoot, when you look for a street address.'),
     el('h3', {}, 'Whose data this is made of'),
     el('ul', {}, ...ALWAYS.map(([n, u, w]) => el('li', {}, a(n, u), `: ${w}`))),
     own.length > 0 && el('h3', {}, `And ${doc?.title ?? 'this place'}`), own.length > 0 && el('ul', {}, ...own.map((c) => el('li', {}, a(c.name, c.url)))),
     el('details', {}, el('summary', {}, 'The place search'), search));
+  void inFull().then((c) => { if (!c) return; cost.replaceWith(c); if (to) dialog.querySelector(`#${to}`)?.scrollIntoView(); });
   void fetch(`${DATA}places/CREDITS.txt`).then((r) => (r.ok ? r.text() : '')).then((t) => { search.textContent = t || 'Overture Maps and OpenStreetMap contributors, Open Database License.'; }, () => {});
   dialog.addEventListener('close', () => { dialog.remove(); from?.focus?.(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });

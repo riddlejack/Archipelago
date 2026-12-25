@@ -20,6 +20,7 @@ await cp(fileURLToPath(new URL('../host/sources.json', import.meta.url)), join(s
 for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(site, 'data', d), { recursive: true });
 if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('data'), 'half'), join(site, 'data', 'half'), { recursive: true }); // the library's pictures for phones and slow lines
 if (await stat(join(arg('data'), 'lineup')).catch(() => null)) await cp(join(arg('data'), 'lineup'), join(site, 'data', 'lineup'), { recursive: true }); // the network that helps to line up a photo (tools/network.mjs)
+if (await stat(join(arg('data'), 'cost')).catch(() => null)) await cp(join(arg('data'), 'cost'), join(site, 'data', 'cost'), { recursive: true }); // what a place costs, as measured (src/cost.ts)
 if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts
 for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
 // what `photocopy publish` laid out: worlds/, files/ and atlas.json beside each other, as they name one another
