@@ -1167,7 +1167,7 @@ def floors(w) -> None:
         level = np.abs(n[:, 1]) > 1.94 * area
         rim = np.linalg.norm(B - A, axis=1) + np.linalg.norm(C - B, axis=1) + np.linalg.norm(A - C, axis=1)
         flat = level & (area > 1.5) & (2 * area > .1 * rim)  # (the foot of a thin facing, however long, is no floor)
-        cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[which]]
+        cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in _parted(np.stack([A, B, C], 1)[which])]
         if flat.any():
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             near_by = level & (area > .05) & (np.abs(A[:, 1] - w.height(A[:, 0], A[:, 2])) < 4)
@@ -1652,6 +1652,22 @@ def _copings(M, w) -> list[tuple]:
         if wide > .3 and run > .5 and abs(qy - py) < .1 * run and abs(py - float(w.height(px, pz)[0])) < 4:
             out.append((shapely.LineString([(px, pz), (qx, qz)]).buffer(wide / 2, cap_style="flat"), (py + qy + high) / 2))
     return out
+
+
+def _parted(q: np.ndarray, most: float = .1) -> np.ndarray:
+    """Triangles cut in two until none goes up by more than `most`: a walk told in slabs of a dozen metres climbs by half a metre in each, and the ground
+    laid under the lowest corner of it was a trench beside it."""
+    done = []
+    for _ in range(14):
+        steep = np.ptp(q[:, :, 1], axis=1) > most
+        done.append(q[~steep])
+        if not (q := q[steep]).size:
+            break
+        k = np.argmax([((q[:, i] - q[:, (i + 1) % 3])**2).sum(1) for i in range(3)], axis=0)
+        a, b, c = (q[np.arange(len(q)), (k + i) % 3] for i in range(3))
+        m = (a + b) / 2
+        q = np.concatenate([np.stack([a, m, c], 1), np.stack([m, b, c], 1)])
+    return np.concatenate([*done, q])
 
 
 def _heights(shapes: list[tuple], g, whole: bool = False, fine: int = 1):

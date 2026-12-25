@@ -78,6 +78,16 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     assert len(left(run((-15, .9), (15, .9)), **ribbon(4))) == 1  # but not a whole house
 
 
+def test_a_walk_that_climbs_brings_the_ground_up_with_it():
+    g = Grid(80, 160)
+    x, z = g.centres()
+    parts = [{"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, .06 * a + 3, b] for b in (-2., 2.)] for a in (-30., -15., 0., 15., 30.)]}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": parts}]}, grids=[g], ground=[(.06 * x + 2.95).astype(np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+    things.floors(w)
+    off = w.ground[0] - (.06 * x + 3)
+    assert off[(abs(x) < 27) & (abs(z) < 2)].max() < 0 and off[(abs(x) < 27) & (abs(z) < 8)].min() > -.35
+
+
 def test_no_surveyed_wall_stands_up_through_a_walk_that_is_told():
     g = Grid(80, 160)
     walk = {"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, 5.2, b] for b in (-4., 0., 4.)] for a in np.arange(-20., 21., 5).tolist()]}
