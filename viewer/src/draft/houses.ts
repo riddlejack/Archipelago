@@ -832,7 +832,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       eave = l.told - (l.part || l.far > 1 ? 0 : Math.min(ground - lo, 0.35 * l.told)); // (heights are given over the lowest ground at a wall)
       if (roof !== 'flat') eave -= l.rise || (roof === 'dome' || roof === 'onion' || roof === 'pyramidal' ? Math.min(eave * 0.5, Math.sqrt(l.area / Math.PI) * (roof === 'onion' ? 1.8 : 0.9)) : roof === 'mansard' ? Math.min(2.8, eave * 0.25) : Math.min(0.22 * Math.sqrt(l.area) * (k.pitch || 0.4), eave * 0.35));
       eave = Math.max(eave, l.from + 0.3, 2.2);
-    } else if (l.floors) eave = gh + (Math.max(1, Math.round(l.floors)) - 1) * Math.max(k.storey, 2.5) + 0.35;
+    } else if (l.floors) eave = gh + (Math.max(1, Math.round(l.floors) - (l.floors > 2.5 && (MOTLEY.test(k.family) || TIMBERS.test(k.family)) ? (l.floors > 4.5 && little ? 2 : 1) : 0) /* (the rooms under so tall a roof were counted too) */) - 1) * Math.max(k.storey, 2.5) + 0.35;
     else {
       // whole floors, between what such a house has and what its neighbours have
       const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * (mixed ? 5.5 : 3.2);
@@ -843,6 +843,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       const low = k.use === 'church' || holy ? 0 : humble(plot, l);
       if (low) eave = Math.min(eave, gh + Math.round(low / 3.3 - 1) * k.storey + 0.35);
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
+      // (a wine village has two floors and a tall roof, whatever its one inn is counted as)
+      if (little && !holy && (MOTLEY.test(k.family) || TIMBERS.test(k.family))) eave = Math.min(eave, gh + (l.area > 420 || roll(l.seed, 19) < 0.24 ? 2 : l.area < 55 ? (roll(l.seed, 19) < 0.6 ? 0 : 1) : 1) * k.storey + 0.35);
       if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
@@ -881,6 +883,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     // (a great church the map calls red is of brick: nobody paints one crimson)
     if (painted && /^(church|civic)$/.test(k.use) && f[3] !== BOARDS && f[3] !== CLAPS && painted[0] > 2 * painted[1] && painted[0] > 2 * painted[2]) { f[3] = BRICK; const v = 0.85 + 0.3 * roll(l.seed, 59); painted[0] = 0.225 * v; painted[1] = 0.1 * v; painted[2] = 0.068 * v; }
     // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
+    // (where every sill has its geraniums the walls are washed and painted before the rain has written on them. Colmar)
+    if (MOTLEY.test(k.family)) f[48] *= roll(l.seed, 41) < 0.8 ? 0.3 : 0.75;
     if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.12 + 0.68 * roll(l.seed, 41) ** 2.8);
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
     if (f[3] === RENDER && f[58] > 0.006) f[58] *= 0.16 + 0.6 * roll(l.seed, 29) ** 4;

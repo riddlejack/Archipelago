@@ -2147,6 +2147,16 @@ def owned(w) -> None:
         flooded(w, lost)
 
 
+def _hung(w, r: int, level: np.ndarray, under: float = .4) -> np.ndarray:
+    """Where the ground beside water lies lower than the water: below a brook that runs across a hillside. A sheet of water is laid a little under its banks, and there it would hang in the air,
+    as a blue ribbon over the slope (the Grand Canyon's brooks, up to six metres). Not by a wall: the ground right behind one is dug away, and the sheet has to reach the wall."""
+    g = w.grids[r]
+    low = w.ground[r] < level - under
+    if (walls := [shapely.LineString(np.asarray(q[0], float)[:, :2]).buffer(3.5) for q in w.data.get("embanked") or [] if len(q[0]) > 1]):
+        low &= surface.rasterize([(q, 1) for q in walls], g) == 0
+    return low
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -2207,6 +2217,7 @@ def pack(w, out) -> dict | None:
     U10, _ = _wind(w)
     walled = shapely.union_all(w.data.get("masoned") or [])
     whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there
+    hung = [None if spread[r] is None else _hung(w, r, spread[r]) for r in range(3)]
     for key, qs in order:
         runs, laid, mine = key.startswith("runs"), False, []
         level = None if runs else qs[0]["level"]
@@ -2240,6 +2251,7 @@ def pack(w, out) -> dict | None:
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
             if runs:  # but the river over a fall and the one under it do not reach for each other: a corner half way down would pull the upper one's sheet with it
                 f &= m | (ndimage.maximum_filter(spread[r][sl], 5) - ndimage.minimum_filter(spread[r][sl], 5) < 1.5)
+            f &= m | ~hung[r][sl]
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:

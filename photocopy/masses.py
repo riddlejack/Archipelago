@@ -142,6 +142,43 @@ def _sliced(parts: list) -> list:
     return [(cut(q, g), g) for q, g in parts if id(g) not in gone and not (id(g) in less and less[id(g)] - (q.get("min_height") or 0) < .4)] + domes if domes else parts
 
 
+def ringed(parts: list) -> list:
+    """A dome that somebody has drawn as round blocks, one inside another and each higher than the one round it, made into a drum, a dome and its lantern (the Capitolio in Havana stood
+    there as a flight of round steps)."""
+    round_ = [(q, g) for q, g in parts if q.get("height") and g.area > 12 and compact(g) > .8 and q.get("roof_shape") in (None, "flat", "dome", "round")]
+    out, taken = parts, set()
+    for q, g in sorted(round_, key=lambda t: -t[1].area):
+        if id(g) in taken or g.area < 60:
+            continue
+        r, c, y = math.sqrt(g.area / math.pi), g.centroid, q["height"]
+        inside = sorted(((t, b, math.sqrt(b.area / math.pi)) for t, b in round_ if b.area < g.area and b.centroid.distance(c) < .08 * r + .3), key=lambda t: -t[2])
+        steps = [t for t in inside if t[2] > .42 * r]
+        if len(steps) < 3 or any(b["height"] <= a["height"] for (a, _, _), (b, _, _) in zip([(q, g, r), *steps], steps)) or any((t.get("roof_height") or 0) > .3 * r for t, _, _ in steps):
+            continue
+        rise = (steps[-1][0]["height"] - y) / math.sqrt(1 - min(.95, steps[-1][2] / r) ** 2)
+        # each of its edges lies on one round line, or near it: a tower that only steps back does not
+        if not .55 * r < rise < 1.6 * r or any(abs(y + rise * math.sqrt(1 - (k / r) ** 2) - t["height"]) > .4 * r for t, _, k in steps):
+            continue
+        top, drum = y + rise, max(y - .95 * r, 0)
+        foot = max([t["height"] for t, b in parts if t.get("height") and t["height"] < y - .5 * r and b.contains(g)], default=0)
+        taken |= {id(b) for _, b, _ in steps}
+        less = {id(b): (t, y + rise * math.sqrt(max(0, 1 - (k / r) ** 2)) - .4) for t, b, k in inside if id(b) not in taken}
+        lamp = [k for k in inside if id(k[1]) in less and k[0]["height"] > less[id(k[1])][1] + 1]
+        taken |= {id(b) for _, b, _ in inside}
+        out = [(t, b) for t, b in out if id(b) not in taken or b is g]
+        # the wall under it is a drum, about as high as the dome is wide by half; what is broader yet goes no higher than its foot
+        out = [({**t, "height": max(foot, drum)}, b) if t.get("height") and t["height"] > drum and b is not g and b.area < 1.7 * g.area and compact(b) > .8 and b.centroid.distance(c) < .08 * r + .3 and t["height"] < y else (t, b) for t, b in out]
+        out = [({**t, "height": top, "min_height": max(foot, drum), "roof_shape": "dome", "roof_height": rise}, b) if b is g else (t, b) for t, b in out]
+        if drum > foot + .5 and not any(t.get("height") and abs(t["height"] - drum) < .1 and b.contains(c) for t, b in out if b is not g):
+            out = [*out, ({"height": drum, "min_height": foot}, g.buffer(.04 * r))]  # its plain foot, from the roof up
+        # of the lantern's blocks the broadest carries the cap of the highest
+        if lamp:
+            tip = max(t["height"] for t, _, _ in lamp)
+            t, b, k = lamp[0]
+            out = [*out, ({**t, "height": tip, "min_height": less[id(b)][1], "roof_shape": "dome", "roof_height": min(k, .4 * (tip - less[id(b)][1]))}, b)]
+    return out
+
+
 def _standing(q: dict, poly, parts: list) -> dict:
     """A spire drawn from the ground up inside its own tower stands on that tower: two walls a hand apart cut each other's clocks and windows in half
     (St. Louis Cathedral in New Orleans)."""
@@ -159,7 +196,7 @@ def _standing(q: dict, poly, parts: list) -> dict:
 def from_parts(j, parts: list, guess: float) -> list[Mass]:
     """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
     out, lit, ground = [], [], j.ground
-    parts = _sliced(parts)
+    parts = ringed(_sliced(parts))
     parts = [(_standing(q, poly, parts), poly) for q, poly in parts]
     total = j.tags.get("height") or guess
     tallest = max([q.get("height") or 0 for q, _ in parts] + [total])

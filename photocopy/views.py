@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, waterlane, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, ghats, greatwall, islet, landmarks, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, waterlane, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1579,7 +1579,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
         elif r < 380:
             by.append(one)
     if w.look is None:
-        stood = [v for v in marvels.views(w) if v["away"] + 60 < about]  # (whoever asks for One World Trade Center gets the tower, and not all of Lower Manhattan from over the river)
+        stood = [v for v in marvels.views(w) + ghats.views(w) if v["away"] + 60 < about]  # (whoever asks for One World Trade Center gets the tower, and not all of Lower Manhattan from over the river)
         own, here = here, []
         for v in stood:
             free = [q for q in v["spots"] if w.grids[0].contains(*q, 10) and _open(w, np.array([q[0]]), np.array([q[1]]), by=1).all()]
