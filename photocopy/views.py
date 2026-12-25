@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, ledge, megaliths, mosques, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -809,7 +809,7 @@ def _ledge(w, reach: float) -> list[tuple]:
     """The rock over a drop that somebody typed in, from beside it."""
     here = shapely.Point(0, 0)
     known = [(q.geom.distance(here), q.name) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.geom.distance(here) < 160]
-    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in ledge.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
+    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
 
 
 def _own_tower(houses: list, tall: np.ndarray) -> list[tuple[int, int]]:

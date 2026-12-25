@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from photocopy import ledge
+from photocopy import pulpit
 
 
 def _world(nose=True, deep=600.0):
@@ -18,22 +18,22 @@ def _world(nose=True, deep=600.0):
 
 
 def test_the_edge_is_found_and_falls_the_right_way():
-    top, which, way = ledge.rim(_world())
+    top, which, way = pulpit.rim(_world())
     assert (np.abs(top[:, 1]) < 20).all() and way[:, 0].mean() > .2 and which.max() < len(top)
-    assert ledge.rim(_world(deep=30.0)) is None  # a bank is no edge
+    assert pulpit.rim(_world(deep=30.0)) is None  # a bank is no edge
 
 
 def test_one_stands_beside_the_rock_and_sees_its_face():
     w = _world()
-    [(v, x, z, yaw, pitch, _, _, down)] = ledge.views(w, 380)
+    [(v, x, z, yaw, pitch, _, _, down)] = pulpit.views(w, 380)
     assert v > 4 and down
     assert 40 < math.hypot(x, z) < 430 and w.height(x, z)[0] > -10
     a = math.degrees(math.atan2(-x, z))
     assert abs((a - yaw + 180) % 360 - 180) < 32  # the rock is in the picture, and not in its very middle
     assert -18 <= pitch < 2
-    eye = np.array([x, w.height(x, z)[0] + ledge.EYE, z])
-    assert ledge.sees(w, eye, ledge.face(w, *ledge.rim(w))).mean() > .1
+    eye = np.array([x, w.height(x, z)[0] + pulpit.EYE, z])
+    assert pulpit.sees(w, eye, pulpit.face(w, *pulpit.rim(w))).mean() > .1
 
 
 def test_nothing_is_said_of_level_ground():
-    assert ledge.views(SimpleNamespace(height=lambda x, z, what="ground": np.zeros(np.shape(np.atleast_1d(x)))), 380) == []
+    assert pulpit.views(SimpleNamespace(height=lambda x, z, what="ground": np.zeros(np.shape(np.atleast_1d(x)))), 380) == []
