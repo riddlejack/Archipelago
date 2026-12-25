@@ -501,6 +501,11 @@ def _deepen(w, g, k: dict, deep: np.ndarray, foot: np.ndarray, land: np.ndarray,
     under = (line[i, j] == 2) & ~land
     wet = w.data["wet"][0]
     slot = foot & under & ~wet  # between the wall and where the map has the river begin
+    lab, n = ndimage.label(~(wet | slot), np.ones((3, 3)))
+    if n:  # and what that leaves of the old bank, a heap of a few steps with water all round it
+        ids = np.arange(1, n + 1)
+        size, off, high = (np.asarray(f(q, lab, ids)) for f, q in ((ndimage.sum_labels, np.ones_like(far)), (ndimage.maximum, far), (ndimage.maximum, w.ground[0] - level)))
+        slot |= np.isin(lab, ids[(size * g.cell**2 < 40) & (off < 10) & (high < 1.6)]) & under
     w.data["wet"][0] = wet = wet | slot
     water.flooded(w, slot)
     if slot.any():

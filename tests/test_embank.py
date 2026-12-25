@@ -1246,3 +1246,20 @@ def test_a_pavement_does_not_lift_the_rivers_bed():
     w = SimpleNamespace(ground=[np.array([[-3.8, -7.0, .4, -.2]], np.float32)], data=dict(wet={0: np.array([[True, True, False, False]])}))
     paving._bed_kept(w, was)
     assert np.allclose(w.ground[0], [[-6.8, -7.0, .4, -.2]])
+
+
+def test_what_is_left_of_the_old_bank_before_a_wall_goes_under_water():
+    g = Grid(32, 64, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    heap = lambda a, b, y: (np.abs(x - a) < 2) & (np.abs(z - b) < 1.5)
+    wet = (z > 1) & ~heap(-15, 5, 0) & ~heap(10, 24, 0) & ~heap(12, 5, 0)
+    G = np.where(z > 1, -2.0, 1.5).astype(np.float32)
+    G[heap(-15, 5, 0)], G[heap(10, 24, 0)], G[heap(12, 5, 0)] = .4, .4, 3.0
+    n = 120
+    k = dict(p=np.column_stack([np.linspace(-30, 30, n), np.zeros(n)]))
+    level = np.zeros((g.n, g.n), np.float32)
+    w = SimpleNamespace(grids=[g], ground=[G], data=dict(wet={0: wet.copy()}, water_level=[level.copy()], water_wet=[wet.copy()], water_sea=[None]))
+    embank._deepen(w, g, k, np.ones(n, bool), np.zeros_like(wet), z < 0, level)
+    now = w.data["wet"][0]
+    assert now[heap(-15, 5, 0)].all() and w.ground[0][heap(-15, 5, 0)].max() < -1
+    assert not now[heap(10, 24, 0)].any() and not now[heap(12, 5, 0)].any() and not now[z < 0].any()  # an island far out stays, and a rock that stands high out of it
