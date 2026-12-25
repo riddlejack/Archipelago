@@ -475,7 +475,12 @@ def _drive(kit: dict) -> None:
     from dataclasses import asdict
 
     from . import traffic_tables
-    if kit.get("kind") != "city" or not kit.get("cc") or not kit["doc"].get("traffic"):
+    if not kit.get("cc") or not kit["doc"].get("traffic"):
+        return
+    here = (kit.get("place") or {}).get("locality")
+    if kit.get("kind") == "suburb" and here and (kit["cc"], traffic_tables._name(here)) not in traffic_tables._TOWNS:  # (Levittown had New York's yellow cabs and shared bicycles)
+        kit["doc"]["traffic"].update(json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"])))))
+    if kit.get("kind") != "city":
         return
     word = traffic_tables._name(kit["id"].split("-", 1)[1].replace("-", " "))
     flat = word.replace(" ", "")

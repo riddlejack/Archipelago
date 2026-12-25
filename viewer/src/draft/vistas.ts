@@ -93,7 +93,7 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
         const px = x + u * d, pz = z + v * d, c = cls(px, pz), on_ = roof(px, pz), sea = !on_ && water(px, pz), leaves = Math.max(crown(px, pz), c === FOREST ? 11 : 0), e = Math.atan2(plot.ground(px, pz) + Math.max(on_ ? tall : 0, leaves) - y - (d * d) / 14.7e6, d) * D, green = leaves > (on_ ? tall + 2 : 0);
         if (e <= top) continue;
         // (a wall close by hides things, a village across the bay is what one came for; open water is wide, but one glance has it all)
-        const w = (green && d < 150 ? 0.1 : on_ ? (d < 90 || kind === 'city' ? 0.1 : 1) : sea ? 0.2 : 1) * Math.min(1, Math.max(0, (d - 40) / 420)), g = (e - top) * w;
+        const w = (green && d < 150 ? 0.1 : on_ ? (d < 90 || kind === 'city' ? 0.1 : 1) : sea ? 0.2 : 1) * Math.min(1, Math.max(0, (d - 40) / 420)) * (green && e > 12 && kind !== 'wild' ? 0.35 : 1) /* (a wooded slope that fills half the sky says less than a skyline: Interlaken looked at one, the Jungfrau behind it) */, g = (e - top) * w;
         gain += g; sum += g * (e + top) * 0.5; far = d;
         if (d > 90 && sea) blue = Math.min(1, blue + 0.34);
         if (d > 70 && d < 520 && on_ && !green) home = Math.min(1, home + 0.34);
