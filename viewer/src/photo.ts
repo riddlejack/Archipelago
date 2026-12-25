@@ -213,7 +213,7 @@ export class PhotoLayer {
   }
 
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
-  async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
+  async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number, /** draws a frame, all at once or in steps */ draw: (frame: () => void) => void | Promise<void> = (frame) => frame()): Promise<void> {
     const u = d.unfold;
     const [pic, who, near, cut] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null, u?.cut ? this.src.texture(u.cut, false) : null]);
     if (this.cut.value !== this.solid) this.cut.value.dispose();
@@ -251,11 +251,13 @@ export class PhotoLayer {
     else this.shot.clearViewOffset();
     this.shot.layers.enable(NEARBY); // bushes stand before what is behind them; who only passes by does not
     before(this.shot);
-    const old = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.depth);
-    renderer.clear();
-    depthOnly(renderer, () => renderer.render(scene, this.shot));
-    renderer.setRenderTarget(old);
+    await draw(() => {
+      const old = renderer.getRenderTarget();
+      renderer.setRenderTarget(this.depth);
+      renderer.clear();
+      depthOnly(renderer, () => renderer.render(scene, this.shot));
+      renderer.setRenderTarget(old);
+    });
   }
 
   /** Call each frame, before drawing. */

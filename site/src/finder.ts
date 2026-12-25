@@ -23,13 +23,17 @@ export class Finder {
     this.field = el('input', {
       type: 'text', id: 'find', placeholder: 'Or any place on Earth', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
       'aria-expanded': 'false', 'aria-controls': 'found', 'aria-autocomplete': 'list',
-      oninput: () => void this.read(), onfocus: () => void this.search.warm(), onkeydown: (e: KeyboardEvent) => this.key(e),
+      oninput: () => { this.reading = this.read().catch(() => undefined); }, onfocus: () => void this.search.warm(), onkeydown: (e: KeyboardEvent) => this.key(e),
     });
     this.list = el('ul', { id: 'found', role: 'listbox', 'aria-label': 'Places found' });
     this.note = el('p', { class: 'found-note', role: 'status' });
     this.root = el('form', { class: 'finder', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); void this.enter(); } }, el('div', { class: 'line' }, this.field, el('button', { class: 'enter' }, 'Copy')), el('div', { class: 'below' }, this.note, this.list));
   }
 
+  /** what was typed last, being looked up */
+  private reading: Promise<void> = Promise.resolve();
+  /** the words the list belongs to */
+  private of = '';
   /** the day that was typed beside the place */
   private when: string | undefined;
 
@@ -40,6 +44,7 @@ export class Finder {
     if (!text.trim()) { this.show([]); this.note.textContent = ''; this.on.look(null); return; }
     const done = this.on.built(text), got = [...done, ...(await this.search.find(text)).filter((p) => !done.some((d) => d.name === p.name || (Math.abs(d.lat - p.lat) + Math.abs(d.lon - p.lon) < 0.004)))].slice(0, 7);
     if (n !== this.asked) return;
+    this.of = typed;
     this.show(got);
     this.note.textContent = got.length ? this.day(no) : text.trim() ? 'Press Enter to look for it as a street address.' : '';
     clearTimeout(this.turn);
@@ -85,7 +90,11 @@ export class Finder {
     const { place, day, no } = dayOf(this.field.value), text = place.trim();
     this.when = day ?? undefined;
     if (!text) return this.field.focus();
-    const p = this.found[this.at], numbered = /\d/.test(text) && /\p{L}{3}/u.test(text) && p?.kind !== 'point';
+    // (whoever types fast presses Enter before the names have come: the list still shows what was typed a moment ago, or nothing)
+    const was = this.asked;
+    await Promise.race([this.reading, new Promise((f) => setTimeout(f, 4000))]);
+    if (was !== this.asked) return;
+    const p = this.of === this.field.value ? this.found[this.at] : undefined, numbered = /\d/.test(text) && /\p{L}{3}/u.test(text) && p?.kind !== 'point';
     if (p && (!numbered || this.deep === text)) return this.choose(p);
     const n = ++this.asked;
     this.note.textContent = 'Looking for the address';
@@ -93,7 +102,11 @@ export class Finder {
     const got = await address(text);
     if (n !== this.asked) return;
     const near = got.length ? got : await this.search.find(text);
+    if (n !== this.asked) return;
+    // (a town by just that name, whose names were slow to come, is what was meant)
+    if (near[0] && !/\d/.test(text) && near[0].name.toLowerCase() === text.toLowerCase()) return this.choose(near[0]);
     this.note.textContent = got.length ? this.day(no) : near.length ? 'Couldn\u2019t find that address. These are the closest.' : 'Nothing by that name. Try the town, or paste a link from any map.';
+    this.of = this.field.value;
     this.show(near);
     if (near[0]) this.on.look(near[0]);
   }
@@ -105,7 +118,7 @@ export class Finder {
   /** What the field asks. */
   ask(what: string): void { this.field.placeholder = what; this.field.setAttribute('aria-label', what); }
   /** Type it for the visitor. */
-  say(text: string): void { this.field.value = text; this.field.focus(); void this.read(); }
+  say(text: string): void { this.field.value = text; this.field.focus(); this.reading = this.read().catch(() => undefined); }
   clear(): void {
     clearTimeout(this.turn);
     this.asked++;

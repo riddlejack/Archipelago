@@ -183,7 +183,8 @@ function witness() {
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
-    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    // (one that the page itself puts away, as the one it tries a card's strength with, is not lost: for a morning every opening in Safari's engine was called off for it)
+    void d.lost.then((l) => { if (l.reason !== 'destroyed') w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
     void d.lost.then((l) => { if (l.reason !== 'destroyed') console.warn(`THE CARD WAS LOST ${JSON.stringify({ ...w.lost, longest: w.long?.slice(0, 5) })}`); }); // (the page may open the place anew, and then nobody can ask this one)
     return d;
   };
@@ -719,10 +720,11 @@ function burden() {
 }
 
 async function stay(world, engine) {
+  const since = Date.now();
   const t0 = performance.now(), sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), nap = (ms) => sleep(ms / 1000), W = LAPTOP.viewport.width, H = LAPTOP.viewport.height;
   const other = world.loaded ? await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: false }) : null;
   if (other) { const q = await other.newPage({ viewport: { width: 300, height: 300 } }); await q.goto('about:blank'); await q.evaluate(burden); }
-  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [];
+  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [], names = [];
   try {
     await page.addInitScript(pace);
     await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
@@ -736,6 +738,8 @@ async function stay(world, engine) {
     const shot = async (what) => { // (taking one holds the page up: that is no fault of its own)
       await within(60, page.evaluate(() => { window.__pace.off = 1; }));
       const b = await within(60, page.screenshot({ type: 'jpeg', quality: 82 })).catch(() => null);
+      const seen = await is(() => { const { show, inSight: s } = window.photocopy, m = show.marks; return { asked: !!m.drawn, lost: s?.why || undefined, names: m.names.filter((n) => n.clear).map((n) => [n.e.textContent, n.kind, n.e.hasAttribute('data-on') ? 1 : 0, Math.round(n.at.distanceTo(window.photocopy.camera.position)), n.said ? [+n.said.open.toFixed(1), +n.said.there.toFixed(2), Math.round(n.said.far)] : null]) }; });
+      names.push([what, seen]);
       if (b) { const n = `${world.name}-stay-${String(shots.length + 1).padStart(2, '0')}-${what}.jpg`; await writeFile(join(out, n), b); shots.push(n); }
       await nap(300); await within(60, page.evaluate(() => { window.__pace.off = 0; }));
     };
@@ -763,9 +767,9 @@ async function stay(world, engine) {
       parts_[what] = { fps: +((1000 * q.length) / sum).toFixed(1), p95: Math.round(q[Math.floor(q.length * 0.95)]), worst: Math.round(q.at(-1)), stops: q.filter((x) => x > 250).length, worlds: rows.length ? rows.map((r) => r[11]).sort((x, y) => x - y)[rows.length >> 1] : undefined, sharp: rows.length ? rows.map((r) => r[10]).sort((x, y) => x - y)[rows.length >> 1] : undefined, metres: Math.round(way_), modes: [...new Set(rows.map((r) => r[2]))].join(' ') };
     }
     const under = got.rows.filter((r) => r[8] < -0.4).slice(0, 8), wet = got.rows.filter((r) => r[2] === 'walk' && r[9] > 1.2 && r[8] < 1).slice(0, 8);
-    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, card: c, trouble };
+    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, names, card: c, trouble, fell: c?.lost ? await fell(since) : undefined };
   } catch (e) {
-    return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble };
+    return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble, fell: await fell(since) };
   } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }
 }
 

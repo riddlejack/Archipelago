@@ -162,7 +162,7 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     let kind = g.lane ? (g.paved ? SLABS : TAR) : stone![0][0], v = u;
     if (!g.lane) for (const [s, n] of stone!) { v -= n; if (v < 0) { kind = s; break; } }
     const ex = g.x + g.nx * L, ez = g.z + g.nz * L, kerb = round(ex, ez).filter((o) => Math.hypot(P[o] - ex, P[o + 1] - ez) < w + 2.4), walk = kerb.length ? Math.max(...kerb.map((o) => P[o + 4])) : 0;
-    for (const o of kerb) { const off = Math.abs((P[o] - ex) * tx + (P[o + 1] - ez) * tz); P[o + 5] = Math.min(P[o + 5], 0.02 + (P[o + 10] - 0.02) * Math.min(1, Math.max(0, (off - w) / 1.1))); }
+    for (const o of kerb) { const off = Math.abs((P[o] - ex) * tx + (P[o + 1] - ez) * tz); P[o + 5] = Math.min(P[o + 5], 0.02 + (P[o + 10] - 0.02) * Math.min(1, Math.max(0, (off - w) / 1.1))); if (P[o + 4] <= 0.2) P[o + 10] = P[o + 5]; } // (a bare kerb stone has no pavement behind it to stay up: its back stood on alone as a fin)
     // behind a walk along the kerb it comes down from that; with grass there it runs on to the kerb itself
     const to = walk > 0.5 ? L - walk + 0.05 : L - (kerb.length ? 0.14 : -0.1), tone = 0.8 + 0.3 * dice(id, 'tone'), tint = kind === TAR ? [0.128 * tone, 0.126 * tone, 0.124 * tone] : kind === BLOCKS ? (u * 7 % 1 < 0.5 ? [0.24 * tone, 0.17 * tone, 0.14 * tone] : [0.26 * tone, 0.245 * tone, 0.225 * tone]) : [0.36 * tone, 0.345 * tone, 0.32 * tone];
     if (to < 2) continue;

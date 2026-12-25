@@ -1,13 +1,14 @@
 // The worker that finds a photo's street (index.ts asks it). It keeps its two networks until it is let go.
 import * as ort from 'onnxruntime-web';
-import { agree, alike, pointsOf, same, spotsOf, tilesIn, type Find, type Known, type Place, type Points } from './sums';
+import { agree, alike, facing, pointsOf, same, spotsOf, tilesIn, type Find, type Known, type Place, type Points } from './sums';
 
 export interface Look { data: Float32Array; w: number; h: number }
 export interface Ask { print: Look; points: Look; places: Place[]; /** the folder of the index, whole address */ from: string; machine: string }
 export interface Credit { page: string; author: string; license: string }
-export interface Raw { lat: number; lon: number; spread: number; weight: number; points: number; credit: Credit[] }
+export interface Raw { lat: number; lon: number; spread: number; weight: number; points: number; bearing?: number; credit: Credit[] }
 export type Word = { spots: Raw[]; took: Record<string, number>; bytes: number } | { error: string };
 
+type Row = [page: string, author: string, license: string, bearing?: number, focal?: number, wide?: number];
 /** Finds whose points are compared: more find no more. */
 const LOOK = 12;
 let bytes = 0;
@@ -39,14 +40,24 @@ async function find({ print, points, places, from, machine }: Ask): Promise<Word
   if (!all.length) return { spots: [], took, bytes };
   const names = all.map((f) => `${f.tile}-${Math.floor(f.row / known.together)}`), theirs = new Map([...new Set(names)].map((n) => [n, file(`${from}p/${n}.bin`)]));
   for (const f of theirs.values()) f.catch(() => undefined);
-  const [xy, score, looks] = await run(await hand, points), n = score.reduce((s, v) => s + (v > 0.01 ? 1 : 0), 0), mine: Points = { n, xy, looks };
+  const [xy, score, looks] = await run(await hand, points), n = score.reduce((s, v) => s + (v > 0.01 ? 1 : 0), 0), mine: Points = { n, xy, looks, wide: points.w };
   since('points');
-  const agreed: number[] = [];
-  for (const [i, f] of all.entries()) { const b = pointsOf(known, await theirs.get(names[i])!, f.row); agreed.push(agree(mine, b, same(mine, b, known.looks))); }
+  const agreed: number[] = [], shared: { b: Points; pairs: Uint16Array }[] = [];
+  for (const [i, f] of all.entries()) { const b = pointsOf(known, await theirs.get(names[i])!, f.row); const pairs = agree(mine, b, same(mine, b, known.looks)); agreed.push(pairs.length / 2); shared.push({ b, pairs }); }
   since('compared');
-  const best = spotsOf(all, agreed).slice(0, 3), whose = new Map(await Promise.all([...new Set(best.flatMap((s) => s.members.slice(0, 3).map((i) => all[i].tile)))].map(async (t) => [t, JSON.parse(new TextDecoder().decode(await file(`${from}t/${t}.json`))) as [string, string, string][]] as const)));
+  const best = spotsOf(all, agreed).slice(0, 3), whose = new Map(await Promise.all([...new Set(best.flatMap((s) => s.members.slice(0, 3).map((i) => all[i].tile)))].map(async (t) => [t, JSON.parse(new TextDecoder().decode(await file(`${from}t/${t}.json`))) as Row[]] as const)));
   since('done');
   const credit = (f: Find): Credit => { const [page, author, license] = whose.get(f.tile)![f.row]; return { page, author, license }; };
-  return { spots: best.map((s) => ({ lat: s.lat, lon: s.lon, spread: s.spread, weight: s.weight, points: agreed[s.members[0]], credit: s.members.slice(0, 3).map((i) => credit(all[i])) })), took, bytes };
+  // the photo of the spot that shares most with this one and whose own direction is known
+  const bearing = (s: { members: number[] }): { bearing?: number } => {
+    for (const i of s.members.slice(0, 3)) {
+      const [, , , theirs, focal, wide] = whose.get(all[i].tile)![all[i].row];
+      if (theirs === undefined || agreed[i] < 16) continue;
+      const f = facing(mine, { ...shared[i].b, wide }, shared[i].pairs, theirs, focal!);
+      if (f.loose < 4) return { bearing: f.bearing };
+    }
+    return {};
+  };
+  return { spots: best.map((s) => ({ ...bearing(s), lat: s.lat, lon: s.lon, spread: s.spread, weight: s.weight, points: agreed[s.members[0]], credit: s.members.slice(0, 3).map((i) => credit(all[i])) })), took, bytes };
 }
 self.onmessage = ({ data }: MessageEvent<Ask>) => { void find(data).catch((e) => ({ error: String(e) })).then((w) => (self as unknown as Worker).postMessage(w satisfies Word)); };

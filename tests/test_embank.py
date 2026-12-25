@@ -693,9 +693,73 @@ def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, m
     assert (made is not None and made[way].mean() > .9) == among_houses
 
 
+def test_a_promenade_under_the_maps_too_wide_river_lies_as_high_as_its_bank():
+    """The map had Tower Bridge's riverside walk in the water: it was laid a step over the Thames, two metres down in a ditch before its own pavement."""
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(33, -200), (33, 200)]), {"id": "walk", "class": "footway", "subtype": "road"}),
+                                 Feature(shapely.LineString([(-27, -200), (-27, 200)]), {"id": "berge", "class": "footway", "subtype": "road"})]
+    w.data["wet"][0] |= (x > 0) & (x < 36)  # five metres too wide on this side
+    w.data["water_wet"] = [w.data["wet"][0].copy()]
+    w.ground[0] = np.where(w.data["wet"][0], -6, w.ground[0]).astype(np.float32)  # as water.fill leaves it
+    embank.lay(w)
+    s = np.linspace(-150, 150, 60)
+    assert w.height(np.full(60, 33.), s) == pytest.approx(np.zeros(60), abs=.25)
+    assert w.height(np.full(60, -29.), s) == pytest.approx(np.full(60, -3.65), abs=.3)  # and one that does lie at the water's side stays there
+
+
+@pytest.mark.parametrize("cover,want", [(50, True), (30, False)])
+def test_paving_that_nobody_could_stand_on_is_a_wall_and_a_green_bank_stays(cover, want):
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.interp(x, [58, 63], [0, 2.6]).astype(np.float32) + np.where(abs(x) < 30, -6, 0)  # smeared over five metres
+    w.ground[0] = w.data["survey"].copy()
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if not 60 < f.geom.centroid.x < 76]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(69, -200), (69, 200)]), {"id": "street", "class": "residential", "subtype": "road"})]
+    w.data["covers"] = [np.full(x.shape, cover, np.uint8)]
+    embank.lay(w)
+    got = [q for q in w.data["embanked"] if 55 < np.mean(q[0][:, 0]) < 66 and q[1].mean() > 2]
+    assert (len(got) > 5) == want
+
+
 def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     q, feet = np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]), np.zeros(3)
     at = lambda y: SimpleNamespace(height=lambda x, z, *a: np.full(len(np.atleast_1d(x)), y))
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+
+
+def test_a_broad_river_has_walls_only_where_a_town_stands_at_its_edge():
+    """Luang Prabang: a coarse survey, houses well back from the Mekong, and eight metres of concrete along both its banks."""
+    from types import SimpleNamespace as N
+    from photocopy.raster import Grid
+    g = Grid(256, 256, 0, 0)
+    wet = np.zeros((256, 256), bool)
+    wet[:, 96:160] = True  # 128 m across, north to south
+    roofs = np.zeros_like(wet)
+    for i in range(0, 256, 8):  # a dense town at the east bank's very edge; on the west one houses from 40 m back
+        for j in range(161, 250, 8):
+            roofs[i:i + 6, j:j + 6] = True
+        for j in range(4, 74, 8):
+            roofs[i:i + 5, j:j + 5] = True
+    w = N(grids=[g], data=dict(near={}, wet={0: wet}))
+    f = embank._fronted(w, g, roofs)
+    assert f[100:150, 161].all() and not f[100:150, 94].any()
+    narrow = np.zeros_like(wet)
+    narrow[:, 120:130] = True
+    assert embank._fronted(w, g, roofs, wet=narrow).all()  # a canal keeps its walls
+
+
+@pytest.mark.parametrize("street,moved", [(57, True), (71, False)])
+def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved):
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.interp(x, [62, 64], [2.6, 0]).astype(np.float32) + np.where(abs(x) < 30, -8.6, 0) - np.where(x < 0, 2.6, 0)
+    w.ground[0] = w.data["survey"].copy()
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if not 60 < f.geom.centroid.x < 76]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(street, -200), (street, 200)]), {"id": "street", "class": "residential", "subtype": "road"}),
+                                 Feature(shapely.LineString([(64, -200), (64, 200)]), {"id": "walk", "class": "footway", "subclass": "sidewalk", "subtype": "road"})]
+    embank.lay(w)
+    got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
+    assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
