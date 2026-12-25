@@ -188,19 +188,21 @@ STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "l
 
 
 def faces(w, poly) -> tuple[float, float] | None:
-    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this says nothing."""
-    if w.place.get("cc") in OLD_WORLD:
-        return None
+    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this
+    speaks only of a church that lies north and south with one end right on a square and the other far from it (Sant'Ignazio in Rome)."""
     from .roofs import principal
     ang, long, _ = principal(poly)
+    old = w.place.get("cc") in OLD_WORLD
+    if old and abs(math.cos(ang)) > .72:
+        return None
     ends = [shapely.Point(poly.centroid.x + s * math.cos(ang) * long / 2, poly.centroid.y + s * math.sin(ang) * long / 2) for s in (-1, 1)]
     near = w.data["near"]
-    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in ("plaza", "park", "pedestrian", "garden", "square") and 800 < f.geom.area < 4e4]
+    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in (("plaza", "pedestrian", "square") if old else ("plaza", "park", "pedestrian", "garden", "square")) and (300 if old else 800) < f.geom.area < 4e4]
     streets = [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in STREETS]
-    for kind, most in ((squares, 50), (streets, 60)):
+    for kind, most in ((squares, 9 if old else 50), *([] if old else [(streets, 60)])):
         if kind:
             a, b = (float(shapely.distance(kind, e).min()) for e in ends)
-            if min(a, b) < most and abs(a - b) > 5:
+            if min(a, b) < most and abs(a - b) > (20 if old else 5):
                 s = 1 if b < a else -1
                 return s * math.cos(ang), s * math.sin(ang)
     return None
@@ -321,7 +323,7 @@ def know(w, raw) -> dict[int, dict]:
         if paifang.known(p, A, h):
             k = "paifang"
         if k:
-            out[i] = dict(what=k, **(dict(faces=way) if k == "church" and (way := faces(w, poly)) else {}))
+            out[i] = dict(what=k, **(dict(faces=way, sure=w.place.get("cc") in OLD_WORLD) if k == "church" and (way := faces(w, poly)) else {}))
     for q in out.values():
         if q["what"] == "mosque":
             q["qibla"] = mosques.qibla(w.frame.lat, w.frame.lon)
