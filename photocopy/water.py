@@ -763,12 +763,12 @@ def fill(w) -> None:
             lab[bars] = 0
             bared += float(bars.sum()) * g.cell**2 * (r == 0)
         runs = np.zeros_like(wet)
-        for i, q in enumerate(out):
-            m = lab == i + 1
-            if not m.any():
+        for i, (q, box) in enumerate(zip(out, ndimage.find_objects(lab, max_label=len(out)))):
+            if box is None:
                 continue
+            m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
+            h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
@@ -787,10 +787,10 @@ def fill(w) -> None:
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
-                runs |= m
+                runs[box] |= m
             else:
-                wet |= m
-                lev[m] = q["level"] - curve[m]
+                wet[box] |= m
+                lev[box][m] = q["level"] - curve[box][m]
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))

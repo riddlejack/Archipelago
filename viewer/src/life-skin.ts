@@ -152,7 +152,9 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     // it halts with its feet near under it, one side or the other a little ahead
     const own = mix(floor(seed.mul(2)).mul(0.5).add(0.02).add(fract(seed.mul(13)).mul(0.14)), duty.mul(0.5), hop).toVar(), air = clamp(fract(gait.add(own)).sub(duty).div(oneMinus(duty)), 0, 1).toVar(), leap = sin(air.mul(Math.PI)).mul(go).mul(hop).toVar();
     const rear = f4.w.mul(max(oneMinus(down).mul(oneMinus(go)), go.mul(0.42))).mul(hop).toVar(), lean = atan(rise.mul(0.85)).toVar(), pitch = lean.add(rear).add(sin(gait.mul(12.566)).mul(0.012).mul(go).mul(oneMinus(hop))).toVar();
-    const pivot = mix(vec2(0, 0.55), f1.xy, hop).toVar(), bob = sin(gait.mul(12.566).add(1)).mul(0.008).mul(go).mul(oneMinus(hop)).add(leap.mul(0.24)).sub(go.mul(0.008).mul(oneMinus(hop))).toVar();
+    // (a rabbit between its hops sits down on its feet, its belly in the grass; a kangaroo, whose tail rests on the ground, stands)
+    const crouch = hop.mul(oneMinus(go)).mul(step(-1.5, f6.w)).mul(0.15).toVar();
+    const pivot = mix(vec2(0, 0.55), f1.xy, hop).toVar(), bob = sin(gait.mul(12.566).add(1)).mul(0.008).mul(go).mul(oneMinus(hop)).add(leap.mul(0.24)).sub(go.mul(0.008).mul(oneMinus(hop))).sub(crouch).toVar();
     const trunk = (q: N) => spin(q.sub(pivot), pitch).add(pivot).add(vec2(0, bob));
 
     const p = vec3(rest.xyz).toVar(), n = vec3(nr.xyz).toVar();

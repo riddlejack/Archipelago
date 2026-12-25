@@ -90,6 +90,32 @@ def mark(w, raw) -> int:
     return n
 
 
+def _silhouette(p: dict) -> list:
+    """The parts of a castle of which the map tells the outlines and the roofs, but no height: a keep is known by the turrets round its edge and stands well over the ranges,
+    a round hat is a tower's and looks over the roof beside it. All at one height, Segovia's Alcázar was a box of brown stone."""
+    parts, H = p["parts"], max(p.get("height") or 0, 13.0)
+    if any((q.get("height") or q.get("num_floors")) for q, _ in parts):
+        return parts
+    tiny = [k for k, (q, g) in enumerate(parts) if g.area < 14 and q.get("roof_shape") not in TOWERS]
+    hats = [k for k, (q, g) in enumerate(parts) if g.area < 130 and q.get("roof_shape") in TOWERS]
+    if len(tiny) + len(hats) < 4:
+        return parts
+    ring = {k: [t for t in tiny if g.distance(parts[t][1]) < .8] for k, (_, g) in enumerate(parts) if g.area > 90 and k not in hats}
+    keeps = {k for k, on in ring.items() if len(on) >= 4}
+    of, high, out = {t: k for k in keeps for t in ring[k]}, max(1.8 * H, H + 13), []
+    for k, (q, g) in enumerate(parts):
+        wide = math.sqrt(4 * g.area / math.pi)
+        if k in keeps:
+            q = {**q, "height": high}
+        elif k in of:
+            q = {**q, "min_height": .74 * high, "height": high + 1.4}
+        elif k in hats:
+            eave = H + 1.5 + .35 * min(wide, 9)
+            q = {**q, "roof_shape": "cone", "roof_height": round(1.75 * wide, 1), "height": round(eave + 1.75 * wide, 1), **({"min_height": round(.45 * H, 1)} if g.area < 14 else {})}
+        out.append((q, g))
+    return out
+
+
 def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -> int:
     """Put the word on all outlines of one castle, and one coat of stone or plaster. `plain`: what it is when nobody has told."""
     plain_top = w.place.get("cc") in PLAIN and not any(ROMANTIC.search(raw[near[k]][0].get("name") or "") for k in ward)
@@ -104,6 +130,7 @@ def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -
         if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
             p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
         if p.get("parts"):
+            p["parts"] = _silhouette(p)
             p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
         if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
             p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
@@ -192,6 +219,9 @@ def _stand(w, raw, i: int) -> None:
 ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atia(?:le?|ux)|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
 
 
+SERVES = re.compile(r"bauh[uü]tte|sakristei|sacrist|sagrestia|schatzkammer|kapitel|chapter ?house|cloister|clo[iî]tre|claustro|chiostro|kreuzgang|kruisgang|tr[eé]sor\b|treasury", re.I)
+
+
 def cloisters(w, raw) -> int:
     """The ranges joined to an abbey's church (refectory, dormitory, the abbot's lodging) are one house with it: halls of its stone, whatever the town around has. How many."""
     from . import gothic
@@ -214,6 +244,9 @@ def cloisters(w, raw) -> int:
         else:
             ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
             todo = [near.index(i), *ward]
+        if i in minster:  # what serves it says so by its name, whatever class the map gives it (Cologne wore a white cottage at its feet: the masons' yard, "retail")
+            ward |= {k for k in range(len(near)) if near[k] != i and not raw[near[k]][0].get("castle") and 20 < G[k].area < 1500 and G[k].distance(raw[i][1]) < 6
+                     and (raw[near[k]][0].get("height") or 0) < 25 and SERVES.search(str((raw[near[k]][0].get("names") or {}).get("primary") or ""))}
         while todo:
             for k in b[a == todo.pop()]:
                 if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
