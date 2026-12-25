@@ -147,6 +147,8 @@ export interface WorldDoc {
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
+  /** how light the ground before the walls is (photocopy/thrown.py) */
+  thrown?: { map: string; half: number; cx: number; cz: number; full: number } | null;
   /** where snow lies in patches, if it does */
   snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */

@@ -7,7 +7,7 @@ import { arcade, pier, type Span } from './houses-spans';
 import type { Garage, KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
-const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9;
+const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
@@ -518,6 +518,7 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
   for (const q of [...k.items].sort((a, b) => a[2] - b[2])) {
     if (was !== (shape === 'flat')) break;
     if (shape === 'flat' && q[2] > 0.7 && !stood.some((p) => Math.hypot(p[1] - q[1], p[3] - q[3]) < Math.max(p[6], p[8]) / 2 + 0.1 && Math.abs(p[2] + p[7] - q[2]) < 0.25)) continue;
+    if (q[0] === PARASOL && upstand < 0.7) continue; // (nobody has lunch on a roof without a parapet)
     const u = q[1] * sx, v = q[3] * sz, x = h.x + u * dx - v * dz, z = h.z + u * dz + v * dx, size = Math.max(q[6], q[8]) / 2;
     if (!sound(x, z, Math.min(size, 2) + (upstand > 0.25 ? 0.35 : 0.2))) continue;
     if (q[0] === PANEL && shape !== 'flat') { // (sheets on a slope lie on the slope this roof has, and none reaches over its edge)

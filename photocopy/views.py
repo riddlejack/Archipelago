@@ -901,7 +901,11 @@ def _ledge(w, reach: float) -> list[tuple]:
     here = shapely.Point(0, 0)
     near = [(q.geom.distance(here), q) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.props.get("class") not in LANDS]
     known = [(d - 500 * (q.props.get("class") == "cliff"), q.name) for d, q in near if d < (600 if q.props.get("class") == "cliff" else 160)]  # (a wall with a name of its own before whatever stands on it)
-    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
+    found = pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    # a lookout is known for what one sees from it, and not for a wall some way behind it: Zion's Canyon Overlook looked into a side canyon from 380 m off
+    if any(d < 15 and q.props.get("class") == "viewpoint" for d, q in near) and not any(d < 40 and q.props.get("class") in ("cliff", "rock", "stone") for d, q in near):
+        found = [r for r in found if math.hypot(r[1], r[2]) < 120]
+    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in found]
 
 
 def _own_tower(houses: list, tall: np.ndarray) -> list[tuple[int, int]]:
@@ -1403,6 +1407,21 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
     return f"Across the water, {way}" if water > .25 else f"Looking {way}"
 
 
+def _highest(w, f, yaw: float, name: str) -> tuple[str, float]:
+    """A look toward a mountain is turned to the one that stands highest over it, when that is at the picture's side: from Glacier Point one had looked at Moraine Dome, with Half Dome half cut off."""
+    (x, y, z), seen = f.eye, []
+    for p in w.data.get("peaks") or []:
+        d, off = math.hypot(p["x"] - x, p["z"] - z), (math.degrees(math.atan2(p["x"] - x, z - p["z"])) - yaw + 180) % 360 - 180
+        if p.get("name") and 1500 < d < 40000 and abs(off) < 32 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
+            seen.append((math.degrees(math.atan2(p["y"] - y, d)), off, p["name"]))
+    if not seen:
+        return name, yaw
+    up, off, its = max(seen)
+    if f"Towards {its}" == name or up < 3 + max((q[0] for q in seen if f"Towards {q[2]}" == name), default=1e9):
+        return name, yaw
+    return f"Towards {its}", (yaw + off - float(np.clip(off, -7, 7))) % 360
+
+
 def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
     """How far one looks up from a spot where nobody has said: a little, or as far as takes in the top of a great building that stands before one."""
     up = 0.0
@@ -1502,7 +1521,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
             # and better still with its towers against the sky than laid out under one's feet like a model
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
-            v = v + .6
+            here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
+            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1)
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
@@ -1540,7 +1560,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < max((min(o["score"], 7.0) for o in out if o["name"] != home), default=v) - 1.6:
+        if out and v < max((min(o["score"], 7.0) - 1.8 * (math.hypot(o["x"], o["z"]) < 15) for o in out if o["name"] != home), default=v) - 1.6:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
@@ -1550,6 +1570,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         name = f"Along {f or 'the street'}" if road else f[0] if fall else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
         if castle and not road and not fall and (k := castle(x, z, f))[0] > .3 and _between(yaw, k[1]) < 30 and castle.name not in names:
             name = castle.name
+        if name.startswith("Towards ") and not road and not fall and w.look is None:
+            name, yaw = _highest(w, f, yaw, name)
         if name in names:
             continue
         names.add(name)
