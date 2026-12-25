@@ -380,3 +380,15 @@ def test_a_front_that_goes_into_its_doors_is_one_wall():
     T = shapely.Polygon([*west, (70, 30), (80, 22), (84, 15), (80, 8), (70, 0)])
     out = _planed(T)
     assert out.contains(shapely.box(.1, 1, 3, 29)) and out.intersection(shapely.box(60, -5, 90, 40)).equals(T.intersection(shapely.box(60, -5, 90, 40)))
+
+
+def test_a_great_dome_on_a_drum_means_columns_not_buttresses():
+    """St Paul's, the Invalides and the Pantheon had stood in pointed windows, and where a laser had measured the town the dome was gone too."""
+    import shapely
+    from photocopy import landmarks
+    drum = {"height": 72.0, "min_height": 48.0, "roof_shape": "dome", "roof_height": 17.0}
+    p = {"name": "Eglise du Dome", "class": "church", "parts": [(drum, shapely.Point(0, 0).buffer(14)), ({"height": 36.0}, shapely.box(-20, -20, 20, 20))]}
+    for cc, where in (("FR", "france"), ("GB", "britain"), ("DE", "germany")):
+        l, _ = landmarks.look("church", p, where, 3000, 5, cc, 48.85, 2.31)
+        assert l.grand and l.order and l.arch != 3 and not l.buttress
+        assert not landmarks.look("church", {**p, "parts": p["parts"][1:]}, where, 3000, 5, cc, 48.85, 2.31)[0].grand
