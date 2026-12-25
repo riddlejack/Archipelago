@@ -40,7 +40,7 @@ export function qualitySheet(app: Tunable, close: () => void): HTMLElement {
   root.setAttribute('aria-label', 'Quality');
   title.textContent = 'Quality';
   shut.type = 'button';
-  shut.className = 'shut';
+  shut.className = 'done';
   shut.textContent = 'Done';
   shut.addEventListener('click', close);
   pace.setAttribute('role', 'status');
