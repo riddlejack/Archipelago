@@ -48,6 +48,11 @@ import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
+/** Baldwin Street in Dunedin climbs 35 in a hundred. */
+const STEEPEST = 0.42;
+/** How high a car is put that is not to be seen. */
+const GONE = -4000;
+
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
@@ -291,14 +296,14 @@ export class Street {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
         s.settle(c);
         if (p.roll) { c.roll! += p.roll; c.y += (Math.abs(Math.sin(p.roll)) * p.wid) / 2; }
-        if (!sunk(c)) standing.push(c);
+        if (c.y > GONE / 2 && !sunk(c)) standing.push(c);
       });
       const kerbside = standing.length;
       for (const p of bays) {
         if (first(p.x, p.z, 2.2) || abreast(p.x, p.z)) continue;
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
         if (p.y === undefined) s.settle(c); else c.y = p.y;
-        if (!sunk(c)) standing.push(c);
+        if (c.y > GONE / 2 && !sunk(c)) standing.push(c);
       }
       await breath();
       cars.setParked(standing);
@@ -478,6 +483,8 @@ export class Street {
     const b = c.kind === 'bus' ? 3 : TWO.has(c.kind) ? 0.6 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = at(c.x + fx, c.z + fz), k = at(c.x - fx, c.z - fz);
     const l = at(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = at(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
     c.y = (h + k) / 2;
+    // no street is as steep as this: one axle is over the end of a deck, or a wall, and there a car hung in the air on its tail. Nor does one go on along the street under a bridge it has not come down from
+    if (Math.abs(h - k) > STEEPEST * 2 * b || (up && by !== undefined && c.y < by - 4 && (this.decks?.height(c.x, c.z, false, by) ?? null) === null)) { c.y = GONE; c.pitch = c.roll = 0; return; }
     c.pitch = Math.atan2(h - k, 2 * b); // nose up
     c.roll = Math.max(-0.2, Math.min(0.2, Math.atan2(l - r, 1.6))); // its left side up
   }
