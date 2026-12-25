@@ -63,7 +63,7 @@ def _colour(w: World, W: Writer, r: int) -> str:
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
     if r == 1 and w.data.get("aerial_round") is not None:
-        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell, w.ground[r])
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
     if r < 2 and (seen := w.data.get("rock_seen")) is not None and (walls := _walled(w, r)) is not None:  # what falls there has the colour of the rock
