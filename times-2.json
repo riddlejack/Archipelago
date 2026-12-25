@@ -1,0 +1,56 @@
+[
+ {
+  "name": "taj",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   40.3
+  ],
+  "pictures": [
+   93.3,
+   101.8
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "gates",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   33.8,
+   153.2
+  ],
+  "pictures": [
+   210.9,
+   221.4
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":102942,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"3248 83768 renderContext_11:   1536x1024 rgba16float (1)\",\"3307 84888 renderContext_15:  temporal picture b 1920x1200 rgba16float (1)\",\"3308 84888 renderContext_9:   1920x1200 bgra8unorm (1)\",\"3309 84889 :  (0)\",\"3310 84889 :  (0)\"],\"of\":5,\"last\":[\"83747 createRenderPipeline renderPipeline_ground1_46\",\"83748 createRenderPipeline renderPipeline_ground2sheet_49\",\"83749 createRenderPipeline renderPipeline_ground2_51\",\"83750 createRenderPipeline renderPipeline_ground3_53\",\"83751 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_100\",\"83765 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_141\",\"83766 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_136\",\"83766 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_136\",\"83767 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_152\",\"83767 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_138\",\"83767 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_65\",\"83768 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_68\",\"84807 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_186\",\"84824 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_190\"],\"textures\":1172,\"buffers\":320,\"most\":1758,\"longest\":[{\"n\":3249,\"at\":83904,\"sure\":17172,\"ms\":17177,\"what\":\"clear: draw  1536x1024 rgba16float (1)\"},{\"n\":2953,\"at\":74963,\"sure\":2822,\"ms\":2847,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":3126,\"at\":81812,\"sure\":1051,\"ms\":1062,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":3069,\"at\":80614,\"sure\":891,\"ms\":900,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":3234,\"at\":83122,\"sure\":816,\"ms\":826,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "lombard",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   51.2,
+   160.8
+  ],
+  "pictures": [
+   218.2
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":121385,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"4029 102104 renderContext_11:   1536x1024 rgba16float (1)\",\"4084 103360 renderContext_14:  finish wide blur 240x150 rgba16float (1)\",\"4085 103360 renderContext_14:  finish wide 240x150 rgba16float (1)\",\"4086 103360 renderContext_14:  finish wide blur 240x150 rgba16float (1)\",\"4087 103360 renderContext_14:   1x1 rgba16float (1)\",\"4088 103360 renderContext_10:  temporal lit b 1920x1200 rgba16float (1)\",\"4089 103361 renderContext_15:  temporal picture b 1920x1200 rgba16float (1)\",\"4090 103361 renderContext_9:   1920x1200 bgra8unorm (1)\",\"4091 103363 :  (0)\",\"4092 103363 :  (0)\"],\"of\":10,\"last\":[\"102009 createRenderPipeline renderPipeline_ground2sheet_53\",\"102012 createRenderPipeline renderPipeline_ground2_55\",\"102013 createRenderPipeline renderPipeline_ground3_57\",\"102015 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_101\",\"102030 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_141\",\"102030 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_154\",\"102030 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_138\",\"102031 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_166\",\"102097 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_63\",\"102101 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_66\",\"102207 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_96\",\"103288 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_191\",\"103305 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_195\",\"103359 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_63\"],\"textures\":1214,\"buffers\":557,\"most\":1772,\"longest\":[{\"n\":4030,\"at\":102203,\"sure\":15679,\"ms\":15701,\"what\":\"clear: draw  1536x1024 rgba16float (1)\"},{\"n\":4026,\"at\":101494,\"sure\":1521,\"ms\":1530,\"what\":\"mipmaps: draw  4096x1 rgba8unorm (12)\"},{\"n\":3688,\"at\":90418,\"sure\":1468,\"ms\":1473,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":3669,\"at\":88946,\"sure\":1380,\"ms\":1396,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":1274,\"at\":61673,\"sure\":957,\"ms\":980,\"what\":\"renderContext_11:  output 1920x1200 rgba16float (1)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]

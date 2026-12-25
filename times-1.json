@@ -1,0 +1,61 @@
+[
+ {
+  "name": "emilion-winter",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   32.5,
+   132.3,
+   202.9
+  ],
+  "pictures": [],
+  "missing": 2,
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":103823,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[],\"of\":0,\"last\":[\"87285 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_152\",\"87286 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"87286 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"87287 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_65\",\"88319 createTexture  {\\\"width\\\":4096,\\\"height\\\":1,\\\"depthOrArrayLayers\\\":1} rgba8unorm 13\",\"88320 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm 11\",\"88320 copyExternalImageToTexture ImageBitmap 1024x1024 rgba8unorm flip false from 1024x1024\",\"88328 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 11\",\"88328 createBuffer  1048576\",\"88336 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_52\",\"88456 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_66\",\"88493 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_68\",\"88502 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_178\",\"88515 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_182\"],\"textures\":1116,\"buffers\":150,\"most\":1570,\"longest\":[{\"n\":2534,\"at\":87287,\"sure\":9435,\"ms\":9448,\"what\":\"renderContext_11:   1536x1024 rgba16float (1)\"},{\"n\":2529,\"at\":86666,\"sure\":4557,\"ms\":4565,\"what\":\": compute, to texture 1024x1024 bc7-rgba-unorm (22)\"},{\"n\":2312,\"at\":81749,\"sure\":1785,\"ms\":1797,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2272,\"at\":79189,\"sure\":1242,\"ms\":1269,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":911,\"at\":48043,\"sure\":1235,\"ms\":2443,\"what\":\"renderContext_11:  output 1920x1200 rgba16float (1)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":65437,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"2442 49516 renderContext_11:   1536x1024 rgba16float (1)\",\"2443 49643 clear: draw  1536x1024 rgba16float (1)\",\"2444 49802 renderContext_11:   1536x1024 rgba16float (1)\",\"2445 49933 clear: draw  1536x1024 rgba16float (1)\",\"2446 49954 renderContext_11:   1536x1024 rgba16float (1)\",\"2447 49972 clear: draw  1536x1024 rgba16float (1)\",\"2448 49989 renderContext_11:   1536x1024 rgba16float (1)\",\"2449 50548 clear: draw  1536x1024 rgba16float (1)\",\"2450 50931 mipmaps: draw  4096x1 rgba8unorm (12)\",\"2451 50940 mipmaps: draw  1024x1024 rgba8unorm (10)\",\"2452 50940 : compute, to texture 1024x1024 bc7-rgba-unorm (22)\",\"2453 50955 renderContext_11:   1536x1024 rgba16float (1)\"],\"of\":67,\"last\":[\"49515 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_152\",\"49515 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"49515 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"49515 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_57\",\"50931 createTexture  {\\\"width\\\":4096,\\\"height\\\":1,\\\"depthOrArrayLayers\\\":1} rgba8unorm 13\",\"50931 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm 11\",\"50931 copyExternalImageToTexture ImageBitmap 1024x1024 rgba8unorm flip false from 1024x1024\",\"50940 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 11\",\"50940 createBuffer  1048576\",\"50943 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_52\",\"51563 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_58\",\"51613 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_60\",\"51630 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_178\",\"51671 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_182\"],\"textures\":1116,\"buffers\":150,\"most\":1716,\"longest\":[{\"n\":2220,\"at\":44548,\"sure\":1436,\"ms\":1451,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2182,\"at\":42548,\"sure\":987,\"ms\":1008,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2028,\"at\":37958,\"sure\":865,\"ms\":875,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2201,\"at\":43612,\"sure\":859,\"ms\":880,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2123,\"at\":40932,\"sure\":560,\"ms\":564,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":64520,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"2799 53472 renderContext_11:   1536x1024 rgba16float (1)\",\"2800 53517 clear: draw  1536x1024 rgba16float (1)\",\"2801 53558 renderContext_11:   1536x1024 rgba16float (1)\",\"2802 53561 clear: draw  1536x1024 rgba16float (1)\",\"2803 53564 renderContext_11:   1536x1024 rgba16float (1)\",\"2804 53567 clear: draw  1536x1024 rgba16float (1)\",\"2805 53570 renderContext_11:   1536x1024 rgba16float (1)\",\"2806 53749 clear: draw  1536x1024 rgba16float (1)\",\"2807 54488 mipmaps: draw  4096x1 rgba8unorm (12)\",\"2808 54500 mipmaps: draw  1024x1024 rgba8unorm (10)\",\"2809 54501 : compute, to texture 1024x1024 bc7-rgba-unorm (22)\",\"2860 54736 renderContext_14:   1x1 rgba16float (1)\"],\"of\":17,\"last\":[\"53472 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_152\",\"53472 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"53472 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_149\",\"53472 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_65\",\"54487 createTexture  {\\\"width\\\":4096,\\\"height\\\":1,\\\"depthOrArrayLayers\\\":1} rgba8unorm 13\",\"54488 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm 11\",\"54488 copyExternalImageToTexture ImageBitmap 1024x1024 rgba8unorm flip false from 1024x1024\",\"54500 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 11\",\"54500 createBuffer  1048576\",\"54507 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_52\",\"54633 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_66\",\"54660 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_68\",\"54667 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_178\",\"54681 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_182\"],\"textures\":1116,\"buffers\":150,\"most\":1716,\"longest\":[{\"n\":2810,\"at\":54521,\"sure\":9728,\"ms\":9769,\"what\":\"renderContext_11:   1536x1024 rgba16float (1)\"},{\"n\":2577,\"at\":46903,\"sure\":1844,\"ms\":1847,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2539,\"at\":44582,\"sure\":1192,\"ms\":1222,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2558,\"at\":45837,\"sure\":1011,\"ms\":1023,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2385,\"at\":40194,\"sure\":871,\"ms\":879,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "at=-99.65,9.26,48.76,225,-10,52: no picture",
+   "at=-20,25.7,-20,225,-12,46: no picture"
+  ]
+ },
+ {
+  "name": "skogafoss",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   18.1
+  ],
+  "pictures": [
+   91.3,
+   101.1
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "reine",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   16.1
+  ],
+  "pictures": [
+   76.8,
+   93.2,
+   101.6
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
