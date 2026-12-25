@@ -187,7 +187,8 @@ dialog::backdrop { background: #131313a6; }
 .roll dl { margin-top: 22px; border-top: 1px solid var(--ink); }
 .roll dt .word { font-weight: inherit; }
 .roll dt { font-weight: 650; font-size: 18px; margin-top: 14px; }
-.roll dd { margin: 4px 0 14px; line-height: 1.6; }
+.roll dd { margin: 4px 0 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.roll dd + dd { margin-top: -8px; }
 .roll dd .word { text-decoration-color: #a9a9a5; }
 @media (hover: hover) { .roll dd .word:hover { text-decoration-color: currentColor; } }
 .compare { width: min(1180px, calc(100vw - 32px)); max-width: none; padding: 24px 26px; }

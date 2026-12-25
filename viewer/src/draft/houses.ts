@@ -253,15 +253,24 @@ function plots(all: Lot[], plot: Plot): Lot[] {
   const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
   const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc); // (there hardly a shop is on the map)
   if (!doors.length && !plot.old && !lively) return all;
+  const ways = new Cells<Line>(32);
+  for (const q of plot.map.segment ?? []) if (q.kind === 2 && /^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$/.test(String(q.props.class))) for (const p of q.p) for (let i = 2; i < p.length; i += 2) if (Math.hypot(p[i], p[i + 1]) < 500) for (let t = 0, m = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 24); t < m; t++) ways.add(p[i - 2] + ((p[i] - p[i - 2]) * (t + 0.5)) / m, p[i - 1] + ((p[i + 1] - p[i - 1]) * (t + 0.5)) / m, { ax: p[i - 2], az: p[i - 1], bx: p[i], bz: p[i + 1], half: 0 });
+  /** Does a street run along the long side of it? (Hanoi's houses are as long, and stand with their narrow end to it.) */
+  const along = (x: number, z: number, ux: number, uz: number, deep: number): boolean => {
+    let is = false;
+    ways.near(x, z, deep / 2 + 26, (w) => { const L = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1; if (Math.abs(((w.bx - w.ax) * ux + (w.bz - w.az) * uz) / L) > 0.9 && offLine(w, x, z) < deep / 2 + 14) is = true; });
+    return is;
+  };
   for (const l of all) {
     const o = l.rings[0];
-    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (let i = 0; i < o.length; i += 2) { const a = o[i] * ux + o[i + 1] * uz, b = o[i + 1] * ux - o[i] * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     const long = a1 - a0, deep = b1 - b0, block = (lively || plot.old) && deep > 26;
-    if (long < 21 || (deep > 42 && !block) || long < 0.8 * deep || l.area < (block ? 0.6 : 0.78) * long * deep) { out.push(l); continue; }
+    const front = (plot.living === 'city' || plot.old) && long > 17 && deep > 5.5 && l.area > 0.55 * long * deep && along((a0 + a1) / 2 * ux - (b0 + b1) / 2 * uz, (a0 + a1) / 2 * uz + (b0 + b1) / 2 * ux, ux, uz, deep);
+    if ((deep > 42 && !block) || long < 0.8 * deep || (!front && (long < 21 || l.area < 200 || l.area < (block ? 0.6 : 0.78) * long * deep))) { out.push(l); continue; }
     if (!plot.old && !lively) {
       let n = 0;
       for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }

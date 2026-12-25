@@ -59,6 +59,8 @@ def scores(w, colour, bedded: float) -> dict[str, float]:
     if told and told.how == "told" and told.value in KINDS:
         return {k: float(k == told.value) for k in KINDS}
     maps = (told and told.shares) or {}
+    if maps.get("chalk", 0) > .5:  # where the map has chalk the eye above has no say: it sees the wall's shade and the wet strand at its foot, and calls it slate
+        seen = {**seen, "chalk": max(seen.values())}
     if maps.get("karst") and maps.get("limestone"):  # the world's map can't tell them apart, but the land can: hard limestone stands up in mountains, marl is worn down to a plain
         both, low = maps["karst"] + maps["limestone"], float(np.interp(_relief(w), [180, 450], [1, 0]))
         hard = maps["karst"] / both * (1 - .8 * low)

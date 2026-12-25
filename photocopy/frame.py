@@ -336,6 +336,23 @@ def past_the_post(w, v: dict, posts: np.ndarray, stand, far: float = 22.0, clear
     return dict(v, x=round(float(x[i]), 2), z=round(float(z[i]), 2), y=round(v["y"] + float(y[i]) - y0, 2))
 
 
+def off_the_wall(w, v: dict, most: float = 12.0) -> dict:
+    """A small turn away from the wall of the house one stands beside, where it takes the edge of a picture that else looks far (Vernazza from its upper path). Only if what comes in at the
+    other edge is no such wall."""
+    f, wide = Look(w, (v["x"], v["y"], v["z"]), v["yaw"]).f, math.degrees(math.atan(math.tan(math.radians((v.get("lens") or LENS) / 2)) * 16 / 9))
+    off = (f.az - v["yaw"] + 180) % 360 - 180
+    d = f.d[(f.d > 1) & (f.d < 14)]
+    e = f.elev[:, (f.d > 1) & (f.d < 14)]
+    up = e.max(1) > 6
+    for side in (1, -1):
+        t = np.sort(off[up & (side * off > 0) & (side * off < wide)] * side)
+        # (the heights know where a wall is to half a pace or so)
+        by = wide - float(t[0]) + .8 + math.degrees(math.atan(.5 / float(d[e[np.abs(off * side - t[0]).argmin()].argmax()]))) if len(t) else 0
+        if .8 < by <= most and not up[(side * off < 0) & (side * off > -wide - by - 1)].any():
+            return dict(v, yaw=round((v["yaw"] - side * by) % 360, 1))
+    return v
+
+
 def over_the_brink(w, v: dict, turn: bool = True) -> dict:
     """From the rim of a canyon the place lies below: a quarter of the picture is sky, and not half; and the slope at one's feet, which no survey tells to the pebble,
     fills as little of it as a small turn can help (Bryce)."""
@@ -383,13 +400,14 @@ def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
         d = math.hypot(p["x"] - v["x"], p["z"] - v["z"])
         up, to = math.degrees(math.atan2(p["y"] - v["y"], max(d, 1))), math.degrees(math.atan2(p["x"] - v["x"], v["z"] - p["z"])) % 360
         off = (to - v["yaw"] + 180) % 360 - 180
-        if abs(off) < 45 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
+        if abs(off) < 30 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
             tops.append((up, off))
     if not tops or max(u for u, _ in tops) + room <= v["pitch"] + lens / 2:
         return v
     high = max(u for u, _ in tops)
     offs = [o for u, o in tops if u > .72 * high]  # (what is much lower beside them is not what one looks up at)
     mid = (min(offs) + max(offs)) / 2 if max(offs) - min(offs) < 50 else max(tops)[1]
+    mid = float(np.clip(mid, -14, 14))  # (Lake Louise lies under its glacier, and looking up at the wall beside it turned one's back to both)
     lens = float(np.clip((high + room + 6) / .95, lens, 66))  # down to some of what lies at one's feet, if a lens can
     return dict(v, yaw=round((v["yaw"] + mid) % 360, 1), pitch=round(high + room - lens / 2, 1), lens=round(lens, 1))
 
