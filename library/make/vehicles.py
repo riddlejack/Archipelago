@@ -1,6 +1,7 @@
 """Cars, vans, buses and the rest, made once and kept in viewer/public/vehicles/.
 
   python library/make/vehicles.py [names]      needs numpy scipy scikit-image manifold3d fast-simplification embreex
+  node library/make/vehicles_lighter.mjs       afterwards: a third to a half of the triangles say nothing, and go
 
 vehicles_shape.py is how bodywork is worked out, vehicles_kinds.py how it is dressed,
 vehicles_cars.py, vehicles_new.py, vehicles_old.py and vehicles_work.py every design, vehicles_wheels.py the wheels. Everything is ours,

@@ -376,7 +376,19 @@ class Laid {
   /** The heights of a sheet let down where something else lies over it. */
   sunk({ cx, cz, half, cell, n, h: was }: Sheet, deep: number): Float32Array {
     const h = new Float32Array(was), round = Math.min(0.8, Math.max(0.3, cell * 1.2)); // (a fine one as far as the gutter, or the step up behind a kerb shows in it)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (this.under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell, round)) h[j * n + i] -= deep;
+    const tar = new Float32Array(n * n).fill(Infinity); // how high the road lies over the middle of each cell
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = cx - half + (i + 0.5) * cell, z = cz - half + (j + 0.5) * cell;
+      tar[j * n + i] = this.road?.height(x, z) ?? Infinity;
+      if (this.under(x, z, round)) h[j * n + i] -= deep;
+    }
+    // a road is evener than the ground across it. Where that climbs away from its edge, the last cells are cut down to it, or a tooth of the slope stands out of the tar in each of them
+    if (this.road) for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const at = j * n + i;
+      if (h[at] < was[at]) continue;
+      const beside = Math.min(tar[at], tar[at - 1], tar[at + 1], tar[at - n], tar[at + n]), top = beside < Infinity ? beside : Math.min(tar[at - n - 1], tar[at - n + 1], tar[at + n - 1], tar[at + n + 1]);
+      if (top < h[at] && h[at] - top < CUT) h[at] = top - (tar[at] < Infinity ? 0.02 : 0);
+    }
     for (let k = 0; k < this.brim.length; k += 4) for (const off of cell < 0.5 ? [0.06, 0.18, 0.3, 0.42] : [cell / 2]) {
       const i = Math.floor((this.brim[k] - this.brim[k + 2] * off - cx + half) / cell), j = Math.floor((this.brim[k + 1] - this.brim[k + 3] * off - cz + half) / cell);
       if (i >= 0 && j >= 0 && i < n && j < n) h[j * n + i] = was[j * n + i] - deep;
@@ -384,6 +396,9 @@ class Laid {
     return h;
   }
 }
+
+/** a step beside a road higher than this many metres is a wall and stays */
+const CUT = 0.6;
 
 /** How high the pavement stands, out of the picture of it that a world keeps. */
 export const lifted = (up: Uint8Array, n: number, { cx, cz, half }: { cx: number; cz: number; half: number }, x: number, z: number): number => {
