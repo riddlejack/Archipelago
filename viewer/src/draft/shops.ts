@@ -53,7 +53,7 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
       // (and where the shops are known, only what was built to have one, among them: its window is there, whosever it is)
-      if (known ? (h.kit.use !== 'shop' && !lot.main) || e.L < 3 || !stand.some(([x, z]) => Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 34 + e.L / 2) : !h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
+      if (known ? h.kit.use !== 'shop' || e.L < 3 || !stand.some(([x, z]) => Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 34 + e.L / 2) : !h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
     const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / (lively ? 3.7 : known ? 13 : 6)), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);

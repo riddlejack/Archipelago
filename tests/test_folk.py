@@ -153,6 +153,14 @@ def test_spots_are_where_people_can_be(town):
                     assert shapely.LineString([(x, z), (x + 12 * np.sin(yaw), z + 12 * np.cos(yaw))]).intersects(place.LAKE)
 
 
+def test_a_beach_is_dry_where_the_maps_coast_runs_behind_it(town):
+    from photocopy.folk_spots import Ground
+    w = copy.copy(town)
+    n = w.grids[0].n
+    w.data = {**town.data, "wet": {0: np.zeros((n, n), bool)}, "near": {**town.data["near"], "water": [Feature(shapely.box(-600, -600, 600, 600), {"subtype": "ocean", "class": "ocean"})]}}
+    assert Ground(w).wet.mean() < .5  # that polygon holds the sand and the town behind it
+
+
 def _moved(town, lat, lon, cc, when, **more):
     """The same ground somewhere else on Earth."""
     w = copy.copy(town)

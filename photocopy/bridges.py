@@ -18,7 +18,7 @@ from scipy import sparse
 from . import nd as ndimage
 from scipy.sparse.linalg import splu
 
-from . import lanes, surface
+from . import lanes, refuges, surface
 
 STEP = 2.0  # metres from one station of a deck to the next
 KERB = .15
@@ -52,6 +52,7 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"george washington bridge", "US", dict(kind="suspension", stand="george washington", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", stand="verrazzano", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
+    (r"lions[' ’]?s? gate bridge", "CA", dict(kind="suspension", tower=46, main=473, side=187, deck=65, paint="#5f7d6d", cables="#6d8a79")),
     (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", layout="towerbridge", road=(-5.33, 5.33), tower=54, paint="#4a96b4", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),
@@ -434,6 +435,12 @@ def _abreast(lines) -> list[list]:
 
 # ------------------------------------------------------------------------------------------------ how high
 
+def _ashore(b) -> bool:
+    """A walk of boards laid along a beach or through dunes, which maps call a bridge of wood too: the paths to the water cross it on the level (Main Beach,
+    Noosa Heads, whose half kilometre of boards climbed seven metres over them)."""
+    return b.kind == "boardwalk" and b.length > 60 and b.tags.get("wet", 0) < .1
+
+
 def _beneath(w, b, order):
     """What a deck passes over: (from, to, height to be clear of) along it."""
     near, got = w.data["near"], []
@@ -544,6 +551,7 @@ def lay(w) -> None:
         b.ends = ((i, 0) not in free, (i, 1) not in free)
         if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and o.length > b.length and not o.more.get("rest") for o in B):
             b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
+        refuges.tell(w, b)
         b.kind, b.more = _kind(b, where, b.more)
         b.more.pop("leads", None)
         _stand(w, b)
@@ -592,7 +600,7 @@ def lay(w) -> None:
                 if d < 600:
                     y = float(B[j].deck(shapely.LineString(B[j].c).project(p))) if B[j].more.get("seen") else float(Y[j].mean())
                     Y[i, e] = max(Y[i, e], y - .008 * d)
-    need = [_beneath(w, b, i) for i, b in enumerate(B)]
+    need = [[] if _ashore(b) else _beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
     chained = [k for k in free]
@@ -644,7 +652,7 @@ def lay(w) -> None:
                 lift = max(soft, lift - up)
         y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2 if steep > .05 else max(.012 * b.length - _camber(b), 0)) * (b.kind != "lookout")
         if b.kind == "boardwalk":
-            y = np.maximum(y, b.low + .45)
+            y = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(b.low, 3), 2, mode="nearest") + .22 if _ashore(b) else np.maximum(y, b.low + .45)
         b.y = y
     _raised(w, B)
     for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that
@@ -663,6 +671,7 @@ def lay(w) -> None:
     ronda.settle(w, B)
     ironarch.settle(w, B)
     bastei.settle(w, B)
+    refuges.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
             galata.profile(b)
@@ -1383,6 +1392,8 @@ def _kind(b, where, had) -> tuple[str, dict]:
         return "through", more | dict(spans=1)
     if "movable" in s or "swing" in s or "lift" in s:
         return "beam", more
+    if t.get("material") in refuges.MASONRY and not b.rail and L < 400 and s.strip() in ("yes", "bridge", "yes bridge", "bridge yes", "", "arch", "yes viaduct", "viaduct"):
+        return "arch", more  # what is built of stone stands on arches
     old = where in OLD
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
@@ -1410,6 +1421,8 @@ def _wide_open(b) -> float:
 def depth(b) -> float:
     """From the deck down to the underside in the middle of a span."""
     L = b.length
+    if b.kind == "arch" and "thick" in b.more:
+        return b.more["thick"]
     if b.kind == "arch":
         return .75 + .02 * min(L, 40)
     if b.kind == "ribs":

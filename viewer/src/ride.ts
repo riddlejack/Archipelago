@@ -86,6 +86,8 @@ export class Ride {
   onBump: (hard: number) => void = () => {};
   /** it knows no way on by itself */
   onEnd: () => void = () => {};
+  /** it has got off its street, or no further for a while: whoever listens has it put back (`again`) */
+  onStray: () => void = () => {};
 
   constructor(private readonly app: App, private readonly rig: Rig) {}
   /** The ground has changed, or what stands on it. */
@@ -112,7 +114,9 @@ export class Ride {
     const under = street.footing(this.x, this.z, p.y);
     this.y = far || this.rig.mode === 'air' || street.deep(this.x, this.z, under) > 0.35 ? street.upper(this.x, this.z) : under;
     this.loose = this.rest = this.was = false;
-    this.v = this.came = this.lean = this.steer = this.left = this.often = 0;
+    this.v = this.came = this.lean = this.steer = this.left = this.often = this.dodged = 0;
+    this.dodge = null;
+    this.stray = { on: false, off: 0, came: 0, idle: 0 };
     this.look.yaw = this.look.pitch = 0;
     this.back.set(NaN, 0, 0);
     this.on = true;
@@ -178,8 +182,10 @@ export class Ride {
   /** On the closest street, and where that is shut just there the next free spot along it, before or behind. */
   private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number } | null {
     const l = this.nearestLane(x, z, most, this.yaw, false, (l) => (this.reach(l) < 250 ? 80 : 0));
-    if (l) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
-      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z));
+    // (nor in a car or right behind one that is parked, if there is another spot)
+    const car = (q: At): boolean => { const y = this.app.street.upper(q.x, q.z); return [0, 2, 4].some((d) => this.car(q.x + q.dx * d, q.z + q.dz * d, y)); };
+    if (l) for (const empty of [true, false]) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z) && !(empty && car(q)));
       if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
     }
     return null;
@@ -202,6 +208,20 @@ export class Ride {
     this.cockpit?.hide();
     this.app.street.rider = null;
     this.app.saddle = 0;
+  }
+
+  /** Back onto the nearest street, from wherever it has got to. */
+  again(): boolean {
+    const at = this.kerb(this.x, this.z, 1500);
+    if (!at) return false;
+    this.x = at.x; this.z = at.z; this.yaw = at.yaw;
+    this.y = this.app.street.upper(at.x, at.z);
+    this.v = this.lean = this.steer = this.left = this.still = this.dodged = 0;
+    this.way = this.dodge = this.roaming = null;
+    this.stray = { on: false, off: 0, came: this.came, idle: 0 };
+    this.back.set(NaN, 0, 0);
+    this.show(0);
+    return true;
   }
 
   /** Where the eye will be once on it, to fly there. */
@@ -557,6 +577,8 @@ export class Ride {
   /** Steer along the streets: on at most junctions, round a corner now and then, back where the map ends; slower in bends, and behind whoever is ahead. */
   private lead(h: { go: number; stop: number; turn: number; fast: boolean }, dt: number, on: boolean): void {
     h.go = h.stop = h.turn = 0;
+    if (this.lost(dt)) return this.onStray();
+    if (this.dodge && this.sidestep(h, dt)) return;
     if (!this.way) {
       const l = this.roaming ? null : this.track;
       if (!l) return this.roam(h, dt, on);
@@ -607,12 +629,19 @@ export class Ride {
     // whoever waits for something is where it stops
     if (this.route && w.lane === this.route.lane) { const to = this.route.s - w.s; if (to > -4) want = Math.min(want, Math.sqrt(Math.max(0, to) * 3)); }
     if (this.rest) want = 0;
+    this.want = want;
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
     this.still = this.v < 0.15 && want > 0.5 ? this.still + dt : 0;
+    if (this.came > this.past) this.dodged = 0;
+    if (this.still > 1) {
+      // something stands right before the wheel, a parked car mostly: turned with a foot on the ground, and past it
+      const aim = Math.atan2(a.dx, a.dz), o = [0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI].find((o) => this.clear(this.x, this.z, this.y, aim + o) > 3.5);
+      if (o !== undefined && ++this.dodged < 4) { this.still = 0; this.dodge = { yaw: aim + o, until: this.came + 3, left: 6 }; this.past = this.came + 12; return; }
+    }
     if (this.still > 2.5) {
-      this.still = 0;
+      this.still = this.dodged = 0;
       const l = w.lane, back = l?.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus'), dead = [0.9, 1.8].some((d) => !this.open(this.x + fx * d, this.z + fz * d, this.y) && !this.car(this.x + fx * d, this.z + fz * d, this.y));
       this.way = null;
       if (l && dead) this.broken.set(l, true);
@@ -620,7 +649,34 @@ export class Ride {
       if (back && dead) { const s = nearestOn(back, this.x, this.z).s, on = along(back, s, { ...EMPTY }); this.yaw = Math.atan2(on.dx, on.dz); this.way = { p: back, lane: back, turn: null, s, off: this.edge(back) }; } else this.yaw += 0.7;
     }
   }
+  /** whether it has been on its street, how long it has been off it, and how long it has got no further than `came` */
+  private stray = { on: false, off: 0, came: 0, idle: 0 };
+  /** Down a bank or behind a wall; or no further for 6 seconds though nothing ahead holds it, a red light least of all. */
+  private lost(dt: number): boolean {
+    const w = this.stray, d = this.way ? nearestOn(this.way.p, this.x, this.z).d : 0;
+    if (!this.way || this.rest || this.route) { w.idle = w.off = 0; return false; }
+    if (d < 4) w.on = true;
+    w.off = w.on && d > 7 ? w.off + dt : 0;
+    if (this.came > w.came + 4) { w.came = this.came; w.idle = 0; } else if (this.want > 0.5) w.idle += dt;
+    if (w.off < 1.5 && w.idle < 6) return false;
+    this.stray = { on: false, off: 0, came: this.came, idle: 0 };
+    return true;
+  }
+  private want = 0;
   private still = 0;
+  private dodge: { yaw: number; until: number; left: number } | null = null;
+  /** how often it has stepped aside without getting on */
+  private dodged = 0;
+  private past = 0;
+  /** A few metres the way that is free; whether it is still at it. */
+  private sidestep(h: { go: number; stop: number; turn: number }, dt: number): boolean {
+    const w = this.dodge!, err = turnOf(w.yaw - this.yaw);
+    if (this.came >= w.until || (w.left -= dt) < 0 || this.rest) { this.dodge = null; return false; }
+    if (Math.abs(err) > 0.12 && Math.abs(this.v) < 0.6) { this.yaw += clamp(err, -1.8 * dt, 1.8 * dt); h.stop = 0.3; return true; }
+    h.turn = clamp(-err * 2, -1, 1);
+    if (this.v < 1.8) h.go = 0.6; else h.stop = 0.2;
+    return true;
+  }
   /** the piece of the way it is on, and how far it had ridden when it last got further along it */
   private gone: { p: Path | null; came: number } = { p: null, came: 0 };
 
