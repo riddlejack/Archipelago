@@ -264,6 +264,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             m.tags = {**m.tags, "carries": any(q is not m and q.role != "pole" and abs(q.foot - m.eave) < 1.2 + (m.peak - m.eave) and q.peak > m.peak + 1 and q.poly.area > .2 * m.poly.area and q.poly.distance(c) < .3 * math.sqrt(m.poly.area) for q in out)}
     # posts in a row that carry something are columns, however thin the map draws them (St Paul's front had stood open like a barn)
     thin = [m for m in out if m.role == "pole" and m.poly.area > .12 and m.foot < ground + 1 and 8 < m.eave - ground < 40]
+    thin += [m for m in out if m.role == "body" and m.kind == FLAT and .3 < m.poly.area < 4 and m.foot < ground + 1 and 8 < m.eave - ground < 40 and m.poly.area > .7 * shapely.oriented_envelope(m.poly).area and m.poly.length < 5 * math.sqrt(m.poly.area)]
     row = thin + [m for m in out if m.role == "column" and m.foot < ground + 1]
     for m in thin:
         if sum(abs(q.eave - m.eave) < .6 and q.poly.distance(m.poly) < 14 for q in row) > 3 and any(q.role not in ("pole", "column") and -1.6 < q.foot - m.eave < 1.6 and q.poly.distance(m.poly) < 1 for q in out):

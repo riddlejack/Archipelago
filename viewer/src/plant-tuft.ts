@@ -234,7 +234,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
   m.normalNode = transformNormalToView(pNor);
   m.roughnessNode = mix(float(0.74), float(0.92), pDead);
   m.metalnessNode = float(0);
-  m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6)) as never;
+  m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6), 0.15) as never; // (in a sward each blade has others before it wherever the light comes in low)
   m.aoNode = pAO;
   return m;
 }

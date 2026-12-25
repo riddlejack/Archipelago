@@ -197,10 +197,10 @@ class RingMesh {
     return mix(mix(at(0, 0), at(1, 0), t.x), mix(at(0, 1), at(1, 1), t.x), t.y);
   }
 
-  height(x: number, z: number): number {
+  height(x: number, z: number, h: ArrayLike<number> = this.h): number {
     const { cx, cz, half, cell } = this.ring, n = this.ring.height.n;
     const u = Math.min(n - 1.001, Math.max(0, (x - cx + half) / cell - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z - cz + half) / cell - 0.5));
-    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i, h = this.h;
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
 
@@ -209,6 +209,8 @@ class RingMesh {
     this.heightTex.image.data = h;
     this.heightTex.needsUpdate = true;
   }
+  /** Ground height at xz as it is shown, let down or not: what `heightNode` says on the card. */
+  shown(x: number, z: number): number { return this.height(x, z, this.heightTex.image.data as unknown as Float32Array); }
 
   holds(x: number, z: number): boolean {
     const m = this.ring.cell;
@@ -682,7 +684,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
-    pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
+    pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), mix(float(0.8), float(0.35), smoothstep(0.12, 0.4, pR))));
     // (a hollow that is more than a pixel wide from hundreds of metres off is lit by its own other side: it is dark, never black)
     pS.assign(max(open.mul(max(hides, buried)), smoothstep(80, 400, dist).mul(0.2)).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);

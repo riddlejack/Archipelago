@@ -429,6 +429,32 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
 
 
+def test_streets_that_cross_on_a_hill_lie_in_one_plane(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 256)
+    x, z = g.centres()
+    monkeypatch.setattr(things, "grounds", lambda w: [])
+    for broad, narrow in ((12, 5), (7, 7)):
+        ways = [Feature(shapely.LineString([(0, -55), (0, 55)]), {"class": "residential", "subtype": "road", "id": "a", "width": broad}),
+                Feature(shapely.LineString([(-55, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": narrow})]
+        w = SimpleNamespace(grids=[g], ground=[(.14 * x + .05 * z).astype(np.float32)], data={"near": {"building": [], "segment": ways}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+        paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+        along = np.arange(-30, 30.1, .5)
+        for off in (0, narrow / 2):  # the narrow one climbs on across the broad one, in its middle and along its kerb
+            assert np.abs(np.diff(w.height(along, np.full(len(along), off))) / .5 - .14).max() < .1
+    # a lane that comes in from one side only is brought to its height over some metres
+    ways[1] = Feature(shapely.LineString([(0, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": 5})
+    ways[0].props["width"] = 12
+    w.ground[0] = (.14 * x + .05 * z).astype(np.float32)
+    paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+    up = w.height(np.arange(0, 40.1, .5), np.zeros(81))
+    assert np.diff(up).max() / .5 < .3 and np.diff(up).min() > 0
+
+
 def test_a_village_has_no_sawn_slabs():
     w = town("AT")
     w.data["village"] = False
@@ -646,6 +672,26 @@ def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
     tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
     laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
+
+
+def test_no_way_runs_on_the_bottom_of_a_river():
+    """The map has a walk three metres out in the river, and a street that goes down into it: both end at the bank. A pier's walk stays, and so does a ford."""
+    walk, street = road([(-80, 36), (-10, 36), (10, 44), (30, 44), (50, 36), (80, 36)], "footway"), road([(70, 0), (70, 100)])
+    pier, ford = road([(-60, 36), (-60, 70)], "footway"), road([(-90, -60), (90, -60)], "track")
+    w = town(extra=[walk, street, pier, ford])
+    w.data["near"]["infrastructure"].append(Feature(shapely.LineString([(-60, 38), (-60, 70)]), {"class": "pier"}))
+    x, z = w.grids[0].centres()
+    x, z = np.meshgrid(x, z) if x.ndim == 1 else (x, z)
+    river, brook = z > 40, abs(x - 20) < 2
+    w.ground[0] = np.where(river, -4.0, np.where(brook & (z < -50), -.4, 0)).astype(np.float32)
+    w.data["wet"] = {0: river | (brook & (z < -50))}
+    w.data["water_level"] = [np.where(river, -1.0, 0).astype(np.float32)]
+    paving.out_of_water(w)
+    said = lambda c, at: [s.geom for s in w.data["near"]["segment"] if s.props["class"] == c and s.geom.distance(shapely.Point(at)) < .5]
+    assert len(said("footway", (-80, 36))) == 1 and len(said("footway", (80, 36))) == 1 and not said("footway", (20, 44))
+    assert said("residential", (70, 20)) and not said("residential", (70, 60))
+    assert said("footway", (-60, 65)) and said("track", (20, -60))
+    assert all(s.geom.length > 2 for s in w.data["near"]["segment"])
 
 
 def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
