@@ -19,6 +19,9 @@ const TOWNS: [lat: number, lon: number, km: number, way: Way][] = [
 ];
 const RIDDEN: Record<Way, TrafficLook['bodies']> = { carts: { van: 0.45, cargo_bike: 0.25, bicycle: 0.3 }, bicycles: { bicycle: 0.8, cargo_bike: 0.12, van: 0.08 }, feet: { bicycle: 1 } }, BUSY: Record<Way, number> = { carts: 0.12, bicycles: 0.3, feet: 0 };
 
+/** Where nobody needs a curb to be safe from cars: a way of tar some five meters broad, walked on from wall to wall (the islands of bicycles keep theirs: Main Street on Mackinac is as broad as any). */
+export const kerbless = (lat: number, lon: number): boolean => TOWNS.some(([a, o, km, way]) => way !== 'bicycles' && Math.hypot(a - lat, (o - lon) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km);
+
 /** What drives and stands there where a place has no cars, null nearly everywhere. */
 export function carless(lat: number, lon: number): Partial<TrafficLook> | null {
   const t = TOWNS.find(([a, o, km]) => Math.hypot(a - lat, (o - lon) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km);
