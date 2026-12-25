@@ -276,6 +276,8 @@ def settle(w) -> None:
             continue
         done = ring.sample(w.ground[r] - was, x, z).astype(np.float32)
         kept = np.clip((.6 - np.abs(done)) / .3, 0, 1)  # a road or a river's bed is as the ring has it
+        if told := [(q.buffer(ring.cell), 1) for q in w.data.get("told_land") or [] if not q.is_empty]:  # and so is land that somebody has told of
+            kept *= surface.rasterize(told, g) == 0
         edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
         kept *= np.clip((1 - edge) / RIM, 0, 1)
         w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))

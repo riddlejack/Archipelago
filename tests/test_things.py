@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
-from photocopy import things
+from photocopy import surface, things
 from photocopy.earth import No
 from photocopy.raster import Grid
 
@@ -202,3 +203,19 @@ def test_ground_told_under_the_sea_is_water_there():
     assert q.bounds == (240, 370, 360, 430)
     w.data["touches"] = []
     assert things.drowned(w) == []
+
+
+def test_a_finer_sheet_does_not_bring_back_land_that_was_told_away():
+    from photocopy import relief
+    ring, fine = Grid(400, 100), Grid(400, 400)
+    x, z = fine.centres()
+    old = 8 + 4 * np.sin(x / 9) * np.sin(z / 9)
+    flat = np.full((ring.n, ring.n), 8.0, np.float32)
+    line = shapely.box(-60, -60, 60, 60)
+    flat[surface.rasterize([(line, 1)], ring) > 0] = -11
+    w = SimpleNamespace(grids=[Grid(50, 100), ring], ground=[None, flat], data={"lay": {1: flat.copy()}, "told_land": [line]})
+    name, (r, key) = next((k, v) for k, v in relief.OVER.items() if v[0] == 1)
+    w.data[key] = dict(grid=fine, ground=old.astype(np.float32), native=np.full(old.shape, 1.0))
+    relief.settle(w)
+    a = w.data["lands"][name]["ground"]
+    assert a[200, 200] == -11 and np.ptp(a[60:120, 60:120]) > 6

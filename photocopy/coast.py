@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from . import nd as ndimage
 
-from . import cliffs, geo, strand, surface, water
+from . import cliffs, geo, strand, surface, things, water
 from .raster import Grid, closed, fill
 
 OUT = 260.0  # metres of beach to look for in front of the map's coast
@@ -232,6 +232,9 @@ def shape(w) -> None:
             rock |= _flanks(h, sea & ~stacks, g.cell) & sharp
         town, pier = _town(w, g, sea)
         rock |= pier
+        if sunk := [(q, 1) for q in things.drowned(w)]:  # somebody has told that there is water under it
+            sunk = surface.rasterize(sunk, g) > 0
+            rock, town, pier, h = rock & ~sunk, town & ~sunk, pier & ~sunk, np.where(sunk, np.minimum(h, 0), h)
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         if decks and sand.any():
             sand &= surface.rasterize([(d, 1) for d in decks], g) == 0
