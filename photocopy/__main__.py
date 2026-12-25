@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
@@ -358,6 +360,10 @@ def _solve(w, path: Path, a):
         if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
+        from . import posted
+        if fit.confidence not in ("low", "none") and not a.old and posted.lay(w, ident, replace(fit.camera, k1=0.0).scaled(straight.shape[1]), straight):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
@@ -630,15 +636,15 @@ def make(a):
         from . import earth
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
-            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
+            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t.day} {t:%B %Y, %H:%M}")
     if t is None and s and (t := _winter(Path(a.photo), at[0])):
-        print(f"  the photo has lost its date, and snow lies in it: {t:%-d %B %Y} (say --when if you know it)")
+        print(f"  the photo has lost its date, and snow lies in it: {t.day} {t:%B %Y} (say --when if you know it)")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather
         if day := weather.fair(*at, when):
             when, chosen = day, True
-            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+            print(f"  no hour was asked for: a fair day it really had, {when.day} {when:%B %Y}")
     stand = getattr(a, "stand", None)
     kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []], *([list(stand)] if stand else [])]
     if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:
@@ -963,6 +969,9 @@ def show_library(a):
 
 
 def main(argv=None):
+    if os.name == "nt" and argv is None and not sys.flags.utf8_mode:  # every file here is UTF-8, and Windows takes them for its own code page
+        os.environ["PYTHONUTF8"] = "1"
+        sys.exit(subprocess.run([sys.executable, "-m", "photocopy", *sys.argv[1:]]).returncode)
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)

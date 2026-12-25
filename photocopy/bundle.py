@@ -416,6 +416,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if held := _spans(w, W):  # bridges, and things told in parts
         doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
+    if up := [q for m in (w.data.get("posted") or {}).values() for q in m]:  # road signs that a photo shows
+        doc["posted"] = up
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     if rails := trams.find(w):
         doc["trams"] = rails

@@ -52,7 +52,8 @@ def false(some: list, water: list, land: list, points: list) -> np.ndarray:
         tall = _tall(some[k].props)
         out[k] = known[i] and bool(  # (water villas and fishermen's houses on piles are often known to no one but the program)
             wet[i] or held[i] > 1 or open_[i] or tall is None and area[i] > 25  # something else stands there; it is a garden; nobody measured a roof
-            or tall is not None and tall > 4 and tall > 1.6 * area[i] ** .5)  # as high as a tree, and no broader
+            or tall is not None and tall > 4 and tall > 1.6 * area[i] ** .5) \
+            or drawn[i] + found[i] < 6 and tall is not None and tall > 15 and bool(some[k].props.get("height"))  # as high as a tree, and no broader; or five floors high, alone in the wild: a rock and its shadow (dark boxes on Monument Valley's plain)
     return out
 
 

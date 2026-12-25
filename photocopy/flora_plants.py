@@ -317,7 +317,7 @@ marram | Ammophila arenaria | tussock | #808a66 | .5-1.0 | .8 | A.5 | celtic! en
 sea holly | Eryngium maritimum | thistle | #8b9cc0/#8f9d98 | .2-.5 | 1 | A.05 | celtic england atlheath medwest iberia aegean cantabria balkans espart | sea m=6-9 size=.03
 
 # ---- the Alps and the mountains of Europe
-alpenrose | Rhododendron ferrugineum | sclero | #42552c | .4-1.1 | 1.1 | S.4 F.12 R.07 G.02 | alpalp! alps:.5 | bloom=#b83e68@6-7 t=-700..350 slope=58
+alpenrose | Rhododendron ferrugineum | sclero | #42552c | .3-.9 | 1.1 | S.4 F.12 R.07 G.003 | alpalp! alps:.5 | bloom=#b83e68@6-7 t=-700..200 slope=58
 mountain pine | Pinus mugo | krummholz | #3b5228 | .8-2.4 | 1 | S.12 R.05 G.008 F.02 | alpalp! alps:.35 balkans:.3 | t=-600..250 slope=62
 spring heath | Erica carnea | heather | #45562c | .12-.3 | 1.2 | F.5 S.5 R.2 | alps! alpalp:.5 balkans:.4 | bloom=#c46a94@2-5 e=400-2500 slope=62
 February daphne | Daphne mezereum | shrub | #53702f | .4-1.1 | .8 | F.02 S.015 | alps:.4 europe:.15 caucasus:.15 | bloom=#bd6a9c@2-4 bare e=300-1900
@@ -435,7 +435,7 @@ Pallas's buckthorn | Rhamnus pallasii | shrub | #55643a | .5-1.6 | 1 | S.07 R.05
 yellow azalea | Rhododendron luteum | broadshrub | #557430 | 1-2.6 | .9 | F.05 S.07 | caucasus! | bloom=#dfb92a@5-6 aut=#b85a28 bare e=0-2200
 Pontic rhododendron | Rhododendron ponticum | broadshrub | #35502a | 1.2-3.2 | 1 | F.10 S.06 | caucasus! celtic:.12 | bloom=#a878bc@5-6 e=0-1900
 cherry laurel | Prunus laurocerasus | broadshrub | #3f6428 | 1-2.8 | .9 | F.05 | caucasus:.7 | bloom=#dcdccc@4-5 e=0-1900
-Caucasian rhododendron | Rhododendron caucasicum | sclero | #42552f | .4-1.1 | 1.2 | S.4 G.03 R.06 | caucalp! | bloom=#ddd6b8@6-7 slope=58
+Caucasian rhododendron | Rhododendron caucasicum | sclero | #42552f | .4-1.1 | 1.2 | S.4 G.01 R.06 | caucalp! | bloom=#ddd6b8@6-7 slope=58
 Sosnowsky's hogweed | Heracleum sosnowskyi | broad | #5a7c36 | .9-2.4 | .9 | G.02 S.05 F.015 | caucalp:.6 caucasus:.5 | bloom=#dadad0@6-8 bare
 big betony | Betonica macrantha | spike | #ab5ca8 | .25-.6 | 1 | G.18 | caucalp! caucasus:.6 | m=6-8 size=.035
 Caucasian scabious | Lomelosia caucasica | disc | #8f94d0 | .3-.7 | 1 | G.12 | caucalp caucasus:.6 anatolia:.2 | m=6-9 size=.055 eye=#c5c0d5
@@ -496,7 +496,7 @@ Tibetan peashrub | Caragana versicolor | gorse | #6c7556 | .2-.7 | 1.1 | S.14 R.
 winterfat | Krascheninnikovia ceratoides | cushion | #8b8f78 | .15-.5 | 1 | S.16 T.09 V.06 G.03 | tibet gobi:.4 anatolia:.2 tianshan:.3 mongolia:.15 | 
 cushion sandwort | Arenaria bryophylla | cushion | #66774c | .03-.09 | 1.8 | R.2 V.2 G.25 T.2 | tibet himalp:.4 | bloom=#dedede@6-8 e=4000-6000
 black juniper | Juniperus indica | krummholz | #40553a | .4-1.4 | 1 | S.09 R.04 G.008 | himalp! tibet:.3 hengduan:.3 | slope=60
-dwarf rhododendron | Rhododendron anthopogon | sclero | #4a5836 | .3-.9 | 1.2 | S.5 G.05 F.12 R.06 | himalp! | bloom=#d9c4bd@5-7 slope=60 e=3300-5000
+dwarf rhododendron | Rhododendron anthopogon | sclero | #4a5836 | .3-.9 | 1.2 | S.5 G.02 F.12 R.06 | himalp! | bloom=#d9c4bd@5-7 slope=60 e=3300-5000
 snowy rhododendron | Rhododendron nivale | dwarf | #575c46 | .15-.5 | 1 | S.7 G.09 R.08 | tibetmeadow! hengduan:.3 himalp:.5 | bloom=#9a72b8@5-7 slope=60 e=3400-5400
 tree rhododendron | Rhododendron arboreum | broadshrub | #3f5530 | 1.4-3.6 | .8 | F.05 S.03 | himwest! hengduan:.3 shola! | bloom=#b8283a@2-5 e=1200-3600
 bell rhododendron | Rhododendron campanulatum | broadshrub | #45593a | 1-2.8 | 1 | F.10 S.18 | himwest:.4 himalp! | bloom=#c9b4d2@5-7 e=2800-4300
