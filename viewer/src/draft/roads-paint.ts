@@ -61,7 +61,7 @@ function free(q: Way, shut: [number, number][]): [number, number][] {
 
 export interface Crossing { q: Way; at: number; how: string; lights: boolean }
 /** Lays it all. `mapped`: crossings of the map by the way they lie on; `lights`: where signals stand. Sets each way's stops, and hands back where people cross. */
-export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = []): { rows: Float32Array; cross: Crossing[] } {
+export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = [], /** laid in stone, whatever the map says of it */ stone: (q: Way) => boolean = () => false): { rows: Float32Array; cross: Crossing[] } {
   const look = look_ as Look, P = new Paint(), keep = t.left ? -1 : 1, shut = new Map<Way, [number, number][]>(ways.map((q) => [q, []])), luck = (q: Way, n: number) => (((q.seed * (5.13 + 2.91 * n) + 0.271 * n) % 1) + 1) % 1;
   type Arm = { q: Way; s: number; away: 1 | -1; mouth: number; length: number; signal: boolean; minor: boolean; n: number; cross: Crossing | null };
   const arms: Arm[] = [], knots = new Set(ways.flatMap((q) => q.knots.map((k) => k.k)));
@@ -151,7 +151,7 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   for (const q of ways) {
     const x = q.x, parked = x.some((r) => PARKED.has(r[2]));
     // (nobody paints dashes on setts: one lay by itself in a square of Trastevere)
-    if (!parked && !q.deck && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v))) continue;
+    if (!parked && !q.deck && (stone(q) || [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)))) continue;
     if ((['service', 'unknown', 'living_street'].includes(q.cls) || (['residential', 'unclassified'].includes(q.cls) && !q.town && 2 * q.half < look.middle_from)) && !parked) continue;
     const open = free(q, shut.get(q)!), old = 0.16 + 0.34 * q.age, a = x[0][0], z = x[x.length - 1][1], roadway = x.reduce((s, r) => s + (DRIVEN.has(r[2]) ? r[1] - r[0] : 0), 0), big = BIG.has(q.cls), deck = !!q.deck;
     // (in North America any street with shops on it has its yellow middle, and a line that keeps the parked cars to their side)

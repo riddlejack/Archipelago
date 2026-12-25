@@ -102,8 +102,8 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
     tint.mulAssign(vec3(1).add(vec3(old).mul(skin)).mul(vec3(1).sub(vec3(0.25, 0.32, 0.45).mul(dirt.mul(skin)))));
     facing.assign(normalize(facing.add(e1.mul(dented.x).add(e2.mul(dented.y)).mul(skin))));
     out.assign(facing);
-    // (three sizes of step each darken their own corners, and a crack in a corner in a step was a hole: light finds its way into all of them)
-    open.assign(open.mul(0.55).add(0.45)); tint.assign(max(tint, vec3(0.5)));
+    // (three sizes of step each darken their own corners, and a crack in a corner in a step was a hole: light finds its way into all of them. And before a small step that looks away from the sun lies bright ground: at less than this the ledges of Castlepoint were combs of black)
+    open.assign(open.mul(0.38).add(0.62)); tint.assign(max(tint, vec3(0.6)));
   });
   return { n: out, tint, open, lit, riser: risen };
 }

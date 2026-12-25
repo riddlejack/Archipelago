@@ -16,6 +16,7 @@ MOST = .7  # metres: a greater step is a wall that the street runs into, or a st
 LEAST = .015  # metres that nobody sees
 FULL, GONE = 1.2, 3.4  # metres beside it that go with it wholly, and from where on not at all
 DECK = 7.0  # metres from the end of a deck, which has been met already (joins.py)
+WALL = .6  # metres from one point to the next that no street climbs
 STEP = .7  # metres between two points
 TURNS = 4  # the first point of a cell has a say in the next, so it takes a few
 
@@ -84,3 +85,20 @@ def _near(at: np.ndarray, g) -> np.ndarray:
     good = (i >= 0) & (j >= 0) & (i < g.n) & (j < g.n)
     on[i[good], j[good]] = True
     return on
+
+
+def parted(w) -> None:
+    """Where the ground drops away under a kerb from one point to the next there is a wall, and the kerb and its slabs end there; they hung down its face like a carpet."""
+    k, out, runs, n = w.data.get("kerbs"), [], [], 0
+    if k is None or not len(k):
+        return
+    y = w.height(*(k[:, :2] - k[:, 2:4] * .1).astype(float).T)
+    for first, count, *rest in w.data["kerb_runs"]:
+        p, h = k[first:first + count], y[first:first + count]
+        over = np.abs(np.diff(h)) > np.maximum(WALL, np.hypot(*np.diff(p[:, :2], axis=0).T) * .7)
+        for q in np.split(np.arange(count), np.flatnonzero(over) + 1):
+            if len(q) > 3 or not over.any():
+                runs.append([n, len(q), *rest])
+                out.append(p[q])
+                n += len(q)
+    w.data["kerbs"], w.data["kerb_runs"] = np.concatenate(out) if out else k[:0], runs
