@@ -78,3 +78,23 @@ def test_a_town_walls_far_towers_have_their_roofs_too():
     w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))
     some = [(dict(name="Männliturm", height=33.0), shapely.box(0, 0, 7.5, 7.5), False), (dict(name="Turm Residenz", height=33.0, num_floors=10), shapely.box(0, 0, 9, 9), False), (dict(name="Haus", height=9.0), shapely.box(0, 0, 9, 9), False)]
     assert {i: q["what"] for i, q in landmarks._afar(w, some).items()} == {0: "castle tower"}
+
+
+def test_a_minster_drawn_in_storeys_gets_its_spire():
+    """A pointed church's tower told as outlines standing on each other: windows in each storey, and pierced stone at the top, not a hat of slates."""
+    import shapely
+    from photocopy import buildings as B, churches, landmarks as lm
+    box = lambda x, h: shapely.box(x - h, -h, x + h, h)
+    parts = [({"height": 34.0, "roof_shape": "gabled", "roof_height": 12.0}, shapely.box(0, -14, 80, 14)), ({"height": 40.0}, box(-8, 8.5)), ({"height": 64.0, "min_height": 40.0}, box(-8, 7)),
+             ({"height": 120.0, "min_height": 64.0, "roof_shape": "pyramidal", "roof_height": 42.0}, shapely.Point(-8, 0).buffer(5.5, 4))]
+    p = {"id": "x", "name": "Münster", "class": "cathedral", "parts": parts}
+    whole = shapely.union_all([g for _, g in parts])
+    look, fam = lm.look("church", p, "germany", 2600, 3, "DE", 48.0)
+    assert look.lace and look.arch == 3
+    j = B.Job(poly=whole, base=0.0, ground=0.0, height=20.0, min_height=0.0, floors=None, shape=None, family=fam, seed=3, near=True, tags=p | {"look": look, "cc": "DE"})
+    M = B.Mesh()
+    top, *_ = churches.raise_church(j, M, look, np.random.default_rng(3))
+    y = np.array(M.P)[:, 1]
+    assert abs(top - 120) < 1 and y.max() < 126
+    for lo, hi in ((10, 38), (42, 62), (66, 76), (80, 118)):
+        assert ((y > lo) & (y < hi)).sum() > 200, f"nothing between {lo} and {hi} m"

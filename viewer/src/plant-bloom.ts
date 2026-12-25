@@ -50,6 +50,26 @@ export function wildflower(b: Bloom, seed: number): Grown {
       last = row;
     }
   };
+  /** the bell of a foxglove on its short stalk: `d` is away from the stem, `nod` how far it hangs below the level. Open ones show their pale throat */
+  const glove = (at: P3, d: P3, len: number, rad: number, nod: number, c: C3, open: boolean, rank: number) => {
+    const side = new V(-d.z, 0, d.x), sides = open ? 8 : 5, N = open ? [[0, 0.34, 0.80], [0.16, 0.62, 1.12], [0.48, 1.0, 1.0], [0.84, 1.02, 0.94], [1, 1.32, 1.16]] : [[0, 0.4, 0.7], [0.45, 1, 1], [1, 0.35, 1.05]], q = at.clone(), way = new V(), up = new V(), last: number[][] = [];
+    const ring = (p: P3, R: number, col: C3, mouth: number, occ: number, inward = 1) => Array.from({ length: sides }, (_, s) => {
+      const a = (s / sides) * 6.283, x = Math.cos(a), y = Math.sin(a), nn = side.clone().multiplyScalar(x).addScaledVector(up, y), v = p.clone().addScaledVector(nn, R).addScaledVector(way, mouth * len * (0.09 * Math.max(0, -y) ** 2 - 0.05 * Math.max(0, y) + 0.035 * Math.cos(a * 4)));
+      return g.vert(v.x, v.y, v.z, nn.multiplyScalar(inward).addScaledVector(UP, 0.25).normalize(), ...onSheet(SOLID, 0, 0.5), scale(col, 1 + 0.16 * y - (inward < 0 ? 0.1 : 0)), occ);
+    });
+    const join = (A: number[], B: number[]) => { for (let s = 0; s < sides; s++) { const e = (s + 1) % sides; g.tri(A[s], A[e], B[s], A[e], B[e], B[s]); } };
+    g.group(rank, at);
+    N.forEach(([t, R, k], i) => {
+      const e = nod * (0.45 + 0.75 * t), step = i ? (t - N[i - 1][0]) * len : 0;
+      way.copy(d).multiplyScalar(Math.cos(e)).addScaledVector(UP, -Math.sin(e)); up.copy(d).multiplyScalar(Math.sin(e)).addScaledVector(UP, Math.cos(e));
+      q.addScaledVector(way, step);
+      last.push(ring(q, rad * R, i ? scale(c, k) : mixed(GREEN, c, 0.25), t === 1 && open ? 1 : 0, 0.8));
+      if (i) join(last[i - 1], last[i]);
+    });
+    if (!open) return;
+    const pale = mixed(c, [.66, .58, .62], 0.62), lip = ring(q, rad * 1.27, pale, 1, 0.7, -1), waist = ring(q.clone().addScaledVector(way, -len * 0.17), rad * 0.93, scale(pale, 0.85), 0, 0.45, -1), throat = ring(q.clone().addScaledVector(way, -len * 0.45), rad * 0.72, scale(mixed(c, [.10, .02, .06], 0.55), 0.6), 0, 0.15, -1);
+    join(throat, waist); join(waist, lip);
+  };
   /** petals of a cup or a trumpet: `n` straps that go up by `rise` and turn out at their ends by `curl` */
   const petals = (c: P3, up: P3, n: number, len: number, half: number, rise: number, curl: number, col: C3, rank: number, turn = 0, inner = scale(col, 0.7)) => {
     const x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x);
@@ -120,11 +140,16 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'foxglove': { // one leafy spire; its bells hang all to one side, the lowest open first
-      const a0 = r() * 6.283, top = new V(gauss(r) * 0.06, H, gauss(r) * 0.06), p = stem(new V(0, -0.01, 0), top, 0.0055, [.10, .125, .055], 0, 0.01), n = 36, low = along(p, 0.43).addScaledVector(flat(a0), S * 0.45);
-      crossed(low, top.clone().sub(low), S * 1.5, LUPINE, scale(hue, 0.75), 2, 0, scale(hue, 0.65), 0.6); // the bells behind the bells, and all there is of them from far away
+      const a0 = r() * 6.283, top = new V(gauss(r) * 0.06, H, gauss(r) * 0.06), p = stem(new V(0, -0.01, 0), top, 0.0046, [.10, .125, .055], 0, 0.01), n = 40, low = along(p, 0.45).addScaledVector(flat(a0), S * 0.30), PALE: C3 = [.60, .50, .56];
+      crossed(low, top.clone().sub(low).multiplyScalar(0.86), S * 0.85, LUPINE, mixed(scale(hue, 0.95), PALE, 0.12), 2, 0, scale(hue, 0.85), 0.6); // the bells behind the bells, and all there is of them from far away
       for (let i = 0; i < 11; i++) leaf(new V(0, 0.01, 0), i * GOLDEN, H * (0.17 + r() * 0.07), H * 0.034, 0.55 + r() * 0.35, 0.25, tint([.070, .098, .042]), 0.1 + r() * 0.6);
       for (let i = 0; i < 9; i++) leaf(along(p, 0.08 + i * 0.04), i * GOLDEN + 1, H * 0.12 * (1.1 - i * 0.07), H * 0.022, 0.7, 0.3, tint([.070, .098, .042]), 0.2 + r() * 0.7);
-      for (let i = 0; i < n; i++) { const t = 0.44 + (i / n) * 0.54, k = Math.min(1, (1.03 - t) * 2.9), a = a0 + [-1.25, 0.05, 1.3, -0.6, 0.7][i % 5] + gauss(r) * 0.2, d = flat(a); bell(along(p, t).addScaledVector(d, 0.012 * k + 0.004), d.addScaledVector(UP, -0.25 - k * 0.25).normalize(), S * (0.28 + 0.98 * k), S * 0.34 * (0.35 + 0.65 * k), k < 0.35 ? mixed(hue, GREEN, 0.55) : tint(hue, 0.12), 0.01 + r() * 0.35); }
+      const own = mixed(tint(hue, 0.08), PALE, 0.10 + r() * 0.12);
+      for (let i = 0; i < n; i++) {
+        const q = i / n, t = 0.44 + 0.55 * (1 - (1 - q) ** 1.35), k = Math.min(1, (1.0 - q) * 2.3), a = a0 + [-1.75, 0.05, 1.8, -0.85, 0.95][i % 5] + gauss(r) * 0.2, d = flat(a), at = along(p, t).addScaledVector(d, 0.010 * k + 0.003);
+        // a finger of a glove, not a tube: narrow at its neck, full below, bent over by its own weight, its mouth open with the lower lip longest, pale inside
+        glove(at, d, S * (0.20 + 0.98 * k), S * 0.30 * (0.30 + 0.70 * k), 0.15 + 0.75 * k + gauss(r) * 0.12, k < 0.30 ? mixed(own, GREEN, 0.80) : k < 0.5 ? mixed(own, [.42, .44, .30], 0.45) : tint(own, 0.10), k > 0.55, 0.01 + r() * 0.35);
+      }
       break;
     }
     case 'bell': { // stalks no thicker than a thread, nodding; or, tall enough, a bluebell's arch hung along one side

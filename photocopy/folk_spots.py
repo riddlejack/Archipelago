@@ -306,7 +306,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.locals_away = p.crowd
     p.clock = clock
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, terraces, parapets, served, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, terraces, parapets, rails, served, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1341,6 +1341,13 @@ def served(L, S, p, a, P):
     """Somebody behind each counter that is told, while such places are open."""
     for floor, at in counters(L.w):
         S.put("keep", len(at), "market", 3, at=at, road=True, kin="local", floor=round(float(floor), 2))
+
+
+def rails(L, S, p, a, P):
+    """At the rail of a stage or a balcony that a thing brings, two by two or alone, as many as stand there in the hours of the sights."""
+    for name, floor, at in things.rails(L.w):
+        p.clock["rail, sights"] = np.array(crush.CLOCKS["sights"])
+        S.put("rail", 1.7 * len(at), "rail, sights", 3, at=at, road=True, floor=round(float(floor), 2), name=name)
 
 
 def terraces(L, S, p, a, P):
