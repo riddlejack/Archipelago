@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from . import nd as ndimage
 
-from . import dress, relief, surface
+from . import cliffs, dress, relief, surface
 from .raster import Grid
 
 BIN = 2.0  # metres of height to a step of the pile
@@ -168,7 +168,7 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     on = c["on"] & lit & (sat[..., 1] < 1.05 * sat[..., 0])  # what is green there is no rock
     if on.sum() < 500:
         on = c["on"] & lit
-    usual = np.median(bare[on][::17], 0)
+    usual, q0 = np.median(bare[on][::17], 0), q
     count = np.stack([ndimage.gaussian_filter1d(np.bincount(q[on], w[on], n), 1) for w in (kind, 1 - kind)])
 
     def lay(what: np.ndarray) -> np.ndarray:  # the mean of a picture over each step of each pile
@@ -214,6 +214,12 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     # what lies under the beds has none of their dye: gneiss and schist are grey, and dark, and stained only where the lowest bed washes down over them. In ten metres of a gorge the
     # satellite saw as much of the dust on its ledges, and of the light that red walls above threw down there
     old = np.asarray(c.get("old", 0), np.float32) * np.ones(n, np.float32)
+    if old.max() > .5:  # (but a wall of dune sand three hundred metres high has no beds either, and is as red from orbit as what lies on it: Horseshoe Bend's was grey below a line)
+        m = on & (old[q0] > .9)
+        if m.sum() > 200:
+            v = bare[m]
+            v = v[(l := v @ np.array([.3, .6, .1], np.float32)) >= np.median(l)]
+            old = c["grey"] = old * float(np.interp(np.median(v[:, 0] / np.maximum(v[:, 1], 1e-3)), [1.45, 1.57], [1, 0]))
     if gay > .3 and old.any():
         o, L = old[None, :, None], out @ np.array([.3, .6, .1], np.float32)
         grey = np.array([1.06, .98, 1.0], np.float32) * L[..., None] * np.array([.55, .72], np.float32)[:, None, None]
@@ -274,6 +280,18 @@ def _ruddy(c: np.ndarray) -> np.ndarray:
     return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .3 * much))[..., None]).astype(np.float32)
 
 
+def _of_iron(red: np.ndarray, was: np.ndarray, dry: float) -> np.ndarray:
+    """In a desert all that lies about is one stone's crumbs: its slopes are as red as the sand at their foot (`cliffs._rusted`), and no wall is redder than sandstone is anywhere."""
+    w, out = np.array([.3, .6, .1], np.float32), red.copy()
+    rusted = cliffs._rusted(was[1]).astype(np.float32)
+    redder = (rusted[:, 0] / rusted[:, 1] > red[1][:, 0] / red[1][:, 1])[:, None]
+    out[1] = np.where(redder, red[1] + (rusted - red[1]) * dry, red[1])
+    iron = out[..., 0] / out[..., 1]
+    q = np.exp(np.log(np.minimum(3.0 / iron, 1)) * dry)
+    new = out * np.stack([q, np.ones_like(q), q ** -.6], -1)
+    return new * ((out @ w) / np.maximum(new @ w, 1e-6))[..., None]
+
+
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
     """How bright the sun and sky made each point beside level ground, as a pixel ten metres wide has it, and where it stood in the sun."""
     gy, gx = np.gradient(h, cell)
@@ -314,7 +332,7 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
     near = lambda v: (ndimage.gaussian_filter(v * w, s) + .02 * v) / (d + .02)
     turn = np.stack([near(np.minimum(bare[..., b], .6)) / np.maximum(near(mine[..., b]), .004) for b in range(3)], -1)
     much = turn @ lum
-    old = np.asarray(c.get("old", np.zeros(n)), np.float32)[i][..., None]
+    old = np.asarray(c.get("grey", c.get("old", np.zeros(n))), np.float32)[i][..., None]
     dye = 1 + (np.clip(turn / much[..., None], .8, 1.25) - 1) * (1 - .8 * old)
     out = mine * dye * np.clip(much, .72, 1.3 - .3 * old[..., 0])[..., None]
     # and what the satellite has to say of single places it saw in the sun
@@ -351,12 +369,12 @@ def find(w, log=None) -> None:
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
     if c["gay"] > 0:
         c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
-    c["colours"] = _ruddy(c["colours"])
+    c["colours"] = _of_iron(_ruddy(c["colours"]), c["colours"], cliffs._desert(w))
     if c["old"].max() > .5:  # it is all one rock, whatever bush or shade a satellite's square had in it at one height or another
         k = (c["old"] * (c["much"] + 1e-3))[:, None]
         for q in c["colours"]:
             q += ((q * k).sum(0) / k.sum() - q) * c["old"][:, None]
-    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("old", "dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
+    w.data["column"] = dict(grid=a["grid"], sun=sun, grey=c.get("grey", c["old"]), **{k: c[k] for k in ("old", "dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
     tall = (c["much"] > 40).sum() * BIN
     w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
     if log:

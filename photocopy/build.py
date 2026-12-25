@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -584,6 +584,7 @@ def _classes(w: World):
         if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
             dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
             k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
+        k = cliffs.bald(w, r, k, slope, grid.cell) if r < 2 else k
         if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # whatever the map calls it, a wood is where the trees are
             k[(np.kron(held, np.ones((2, 2), bool)) if r == 0 else held) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.ROCK, surface.GRAVEL))] = surface.FOREST
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
@@ -1801,6 +1802,7 @@ def build(w: World, log=None) -> World:
     apron.even(w)
     log("ground painted")
     column.find(w, log)
+    bands.find(w, log)
     blocks.crags(w)
     relief.cleave(w)
     rills.cut(w)
