@@ -207,7 +207,7 @@ export class Layout {
     const stone = f.skin === 16 || f.skin === 19 || f.surround >= 2 ? SKIN.stone : SKIN.plain, trim = f.surround ? f.trim : mix(f.wall, f.trim, 0.6), hoods = f.surround === 3, warm = SPLIT.has(this.cc) || Math.abs(this.doc.anchor.lat) < 33;
     if (curtain) return;
     const back0 = f.proud; // a tall building's windows lie behind its frame
-    const iron = front && f.type === 0 && f.band >= 0.9 && f.surround === 1 && w.bw < 2.6; // a front cast in iron
+    const iron = front && f.type === 0 && f.band >= 0.9 && f.band < 2 && f.surround === 1 && w.bw < 2.6; // a front cast in iron (from 2 up the band says where boards begin over a floor of stone)
     for (let k = w.low === HOUSE && w.first - w.ground > 1 ? -1 : 0; k < w.floors; k++) {
       const under = k < 0, y0 = under ? w.ground : w.first + k * w.storey, usual = opening(w, under);
       for (let i = 0; i < w.bays; i++) {
@@ -367,7 +367,7 @@ export class Layout {
     if (w.face === BACK || f.type === 1 || f.type === 2 || (w.face === SIDE && !w.bays)) return; // (a wall without windows was built against a neighbour, and nobody dresses that)
     if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
-    if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
+    if (f.band >= 0.3 && f.band < 2 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
     // brackets under the cornice, in pairs or one by one: they end where the wide mould begins, a third of the way down (buildings.py _wall), and stay behind its face
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
       // a tall one is built like an old temple's: at its foot three thin steps under a ledge, over them a frieze of sunk panels,
@@ -859,6 +859,8 @@ export class Layout {
 
   /** A floor standing out from the wall with a rail round it. */
   private balcony(a: number, b: number, y: number, deep: number, k: number, rail: Rgb, slab: Rgb, thick: number, brackets: boolean): void {
+    // (over a shop it is shallow and has no corbels: they came down over the letters of its board)
+    if (this.w.low === SHOPS && y < this.w.first + 0.7) { deep = Math.min(deep, 0.6); brackets = false; }
     const u = (a + b) / 2, W = b - a, R = 250 / this.reach, h = k === CUT.turned ? 0.86 : 0.98, stone = k === CUT.turned, skin = stone ? SKIN.stone : k === CUT.solid ? SKIN.stucco : k === CUT.glass ? SKIN.iron : SKIN.iron;
     this.put('box', u, y - thick, 0, W, thick, deep, slab, SKIN.stone, R);
     if (brackets) {
@@ -967,7 +969,7 @@ export class Layout {
   private shops(): void {
     const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
-    const lip = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = over - 0.95 + 0.09, y1 = over - lip;
+    const lip0 = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 && f.band < 2 ? 0.24 : w.mask ? 0.32 : 0.09, lip = w.balcony && w.floors > 0 && over > w.first - 0.4 ? Math.max(lip0, 0.42) : lip0 /* (what stands out over a board keeps clear of its letters: Brussels) */, y0 = over - 0.95 + 0.09, y1 = over - lip;
     const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) || (this.desert && this.house(86) < 0.6) ? this.canopy(y0) : null;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];

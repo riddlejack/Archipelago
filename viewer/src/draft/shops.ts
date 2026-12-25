@@ -55,7 +55,9 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
       // (and where the shops are known, only what was built to have one, among them: its window is there, whosever it is)
-      if (known ? h.kit.use !== 'shop' || e.L < 3 || !stand.some(([x, z]) => Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 34 + e.L / 2) : !h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
+      // (between shops the map does know, in such a town, stands no house with windows shut on the pavement but one in eight: Nashik's plain white ones did)
+      const mx = e.x + (e.dx * e.L) / 2, mz = e.z + (e.dz * e.L) / 2, amid = lively && e.L >= 3 && h.kit.use !== 'tower' && stand.reduce((n, [x, z]) => n + Number(Math.hypot(x - mx, z - mz) < 32 + e.L / 2), 0) > 1;
+      if (amid ? roll(f.seed, 1) > 0.88 : known ? h.kit.use !== 'shop' || e.L < 3 || !stand.some(([x, z]) => Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 34 + e.L / 2) : !h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
     const [from, to] = e.seen ?? [0, e.L], W = to - from; // (the rest of it stands behind the house next door)
