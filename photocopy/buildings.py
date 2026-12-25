@@ -1755,6 +1755,17 @@ def _bridges_own(w) -> list:
     return own
 
 
+def _beside_decks(poly, decks):
+    """A great house whose corner the map has under a famous deck ends beside it (a hotel of eleven floors stood up through Porto's)."""
+    for b in decks:
+        if b.more.get("build") and 2 < b.outline.intersection(poly).area < .08 * poly.area:
+            rest = poly.difference(b.outline.buffer(.8))
+            rest = max(getattr(rest, "geoms", [rest]), key=lambda q: q.area)
+            if rest.geom_type == "Polygon" and rest.area > .7 * poly.area:
+                poly = rest
+    return poly
+
+
 def _once_each(raw: list) -> list:
     """The map sometimes draws a cathedral's tower a second time, as a building of its own within the cathedral. The church has raised it already."""
     great = [r for r in raw if (r[0].get("what") == "church" or r[0].get("class") in ("cathedral", "basilica")) and r[1].area > 1200]
@@ -1843,6 +1854,7 @@ def raise_all(w, log) -> None:
             continue
         if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
+        poly = _beside_decks(poly, decks)
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
     raw = [q for q in raw if not (q[2] and _on_a_hump(w, *q[:2]))]

@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -530,7 +530,7 @@ def find(w) -> None:
             wide = np.hypot(*np.gradient(wide, g.cell))
             # (a survey from orbit irons a wall flat: what still leans over 45 degrees in it is rock with bushes on its ledges)
             flat = native(w, r) >= summits.COARSE
-            no |= (surface.greenness(sat, g.cell) > .5) & (wide < np.where(flat, 1.05, 1.35)) & (s < np.where(flat, 1.6, 2.4)) & ~rocks
+            no |= (not w.data.get("pillars")) & (surface.greenness(sat, g.cell) > .5) & (wide < np.where(flat, 1.05, 1.35)) & (s < np.where(flat, 1.6, 2.4)) & ~rocks
         if r == 0 and np.median(w.data["native"][0]) <= 1.2:
             walls, land = surface.terraces(h, g.cell, sat)
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
@@ -550,7 +550,7 @@ def find(w) -> None:
         if leaf is not None:
             if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
                 leaf = leaf & (surface.greenness(sat, g.cell) > .35)
-            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, steepwood.CLING if steepwood.much(w) > .5 else 2.4))
+            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, steepwood.CLING if steepwood.much(w) > .5 else 2.4) if not w.data.get("pillars") else s < 1.0)  # (from pillars.py come walls: what was seen green from above stands on their heads and between them)
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
@@ -845,6 +845,8 @@ def _bedded(w) -> float:
     """Whether the rock lies in flat beds: told by the mountainsides where there are any, or else by flat ground behind the brink."""
     if (told := w.fact("rock.beds")) and told.how == "told":
         return float(told.value)
+    if w.data.get("pillars"):  # level beds a man's height to a house's, one mass from joint to joint
+        return .55
     if "layered" not in w.data:
         column.find(w)
     if w.data["layered"] is not None:
@@ -1885,6 +1887,7 @@ def skin(w, log=None) -> None:
     elif rock.whole:  # (nor is it to be cut in blocks near by)
         w.data["blocks"] = True
     tiles += livingrock.tiles(w, rock, tint, _room(w), worn=True)
+    tiles += windowrock.tiles(w, rock, tint, looks[0])
     if w.data.get("bigwalls"):
         tiles = [(bigwall.tuck(w, at).astype(at.dtype), *rest) for at, *rest in tiles]
     if w.data.get("upright") and not w.data.get("column") and b >= .5:

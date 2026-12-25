@@ -178,7 +178,11 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     // (how light it was, for the most part: at ten metres a pixel its hue is half that of the dry grass and the paving beside the tree)
     const hues = [0, 1, 2].map((c) => rec.rgb[i * 3 + c] / usual[c]), lum = Math.max(1e-4, hues[0] * 0.3 + hues[1] * 0.55 + hues[2] * 0.15);
     for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.80 + grey * 0.20) * LEAF * Math.min(1.5, Math.max(0.65, lum)) ** 0.5 * Math.min(1.6, Math.max(0.6, hues[c] / lum)) ** 0.2 * light * (1 + warm * [1, 0.15, -0.6][c]);
-    if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
+    // the green goes first and leaves a leaf yellow; the copper of a beech and the red of a maple come after it
+    if (gold) {
+      const bright = (gold[0] * 0.3 + gold[1] * 0.6 + gold[2] * 0.1) * light * 0.72, first = Math.min(1, far / 0.6), then = Math.max(0, (far - 0.6) / 0.4);
+      for (let c = 0; c < 3; c++) { const yellow = [1.10, 1.08, 0.15][c] * bright, to = yellow + (gold[c] * light * 0.72 - yellow) * then; d[k + 8 + c] += (to - d[k + 8 + c]) * first; }
+    }
     // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
     const early = !bare && sp.turns ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
     if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
