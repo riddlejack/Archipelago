@@ -382,7 +382,7 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         for i, g in enumerate(out):
             if len(at := tree.query(g, "dwithin", 1.2)):
                 x0, z0, x1, z1 = g.bounds  # (only what lies by it: the pavements of a whole quarter are one piece with ten thousand corners)
-                laid = shapely.union_all([shapely.make_valid(q) for q in shapely.clip_by_rect([shapely.make_valid(known[j]) for j in at], x0 - 4, z0 - 4, x1 + 4, z1 + 4) if not q.is_empty])
+                laid = shapely.union_all([shapely.make_valid(q) for q in surface.cut([shapely.make_valid(known[j]) for j in at], x0 - 4, z0 - 4, x1 + 4, z1 + 4) if not q.is_empty])
                 out[i] = shapely.make_valid(g.union(g.buffer(1.2, join_style="mitre").intersection(laid.buffer(1.2, quad_segs=2))).difference(laid))
     if beds:
         soil = shapely.union_all(beds)
