@@ -12,7 +12,7 @@ import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
 import { beaches } from './beach';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, floored, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, bareRings, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { oneCourt } from './pitches';
@@ -476,7 +476,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
-      o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', life: { cc: k.kit.cc, folk: k.kit.doc.folk as WorldDoc['folk'], traffic: k.kit.doc.traffic as WorldDoc['traffic'] }, eve: { anchor: { lat, lon, elevation: 0, precise: true }, place: { country: '', cc: k.kit.cc }, weather: fairDay(k.kit), grows: [...new Set(k.kit.trees.kinds.map((q) => q.kind))].sort((p, q) => p - q), lies: RINGS.slice(1).map(({ half }) => ({ cx: 0, cz: 0, half })), ...afternoon(k.row, k.kit.month, lat, lon) }, lib, whole: halves ? whole : null });
+      o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', life: { cc: k.kit.cc, folk: k.kit.doc.folk as WorldDoc['folk'], traffic: k.kit.doc.traffic as WorldDoc['traffic'] }, eve: { anchor: { lat, lon, elevation: 0, precise: true }, place: { country: '', cc: k.kit.cc }, weather: fairDay(k.kit), grows: [...new Set(k.kit.trees.kinds.map((q) => q.kind))].sort((p, q) => p - q), lies: RINGS.slice(1).map(({ half }) => ({ cx: 0, cz: 0, half })), ground: { rings: bareRings(), cliffs: stoneOf(k.kit, {}), floor: floorOf(k.kit, k.how), plants: k.kit.doc.plants as WorldDoc['plants'] }, ...afternoon(k.row, k.kit.month, lat, lon) }, lib, whole: halves ? whole : null });
       mark('kit'); return k;
     }),
     surveyed.then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
@@ -609,10 +609,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
   const { flora: _, ...own } = kit.doc;
-  if (how === 'city' && EARTHEN.test(kit.cc)) { // nor is there turf in it where a town walks
-    const { floor, materials } = own as { floor?: Record<string, unknown[]>; materials?: { list: { id: string }[] } }, f = floor?.['0'], has = ['desert-ground', 'dry-earth', 'gravel'].find((q) => q !== f?.[0] && materials?.list.some((v) => v.id === q));
-    if (f?.[1] === 'thin-turf') own.floor = { ...floor, 0: [f[0], has ?? f[0], has ? 0.35 : 0, 0] } as typeof own.floor;
-  }
+  if (own.floor) own.floor = floorOf(kit, how) as unknown as typeof own.floor;
   // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
   const drive = own.traffic;
   if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
@@ -742,6 +739,13 @@ function low(rows: Float32Array, kinds: { form?: string }[], views: { x: number;
 }
 
 /** What the rock is, for wherever the ground stands bare: a wall has its cracks and its grain, near and miles off. No cliff is built of its own here. */
+/** What lies on its ground wherever nobody built. */
+function floorOf(kit: Kit, how: Living): WorldDoc['floor'] {
+  const { floor, materials } = kit.doc as unknown as WorldDoc, f = floor?.['0'];
+  if (how !== 'city' || !EARTHEN.test(kit.cc) || f?.[1] !== 'thin-turf') return floor;
+  const has = ['desert-ground', 'dry-earth', 'gravel'].find((q) => q !== f[0] && materials?.list.some((v) => v.id === q));
+  return { ...floor, 0: [f[0], has ?? f[0], has ? 0.35 : 0, 0] }; // (nor is there turf in it where a town walks)
+}
 function stoneOf(kit: Kit, files: Files): WorldDoc['cliffs'] {
   const { kind, bedded, weak } = (kit.rock ?? {}) as { kind?: string; bedded?: number; weak?: number[][] }, stones = kit.doc.materials as { list?: { id: string }[] } | undefined;
   if (!kind || !stones?.list?.some((q) => q.id === kind)) return undefined;
