@@ -36,6 +36,8 @@ import { SPELL, breath, inSpells } from './breath';
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
 const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
 const SLICE = 26, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
+/** milliseconds of a slice while the page has something else to show, the globe or the paper */
+const SPARED = 9;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
 /** on the move: milliseconds of a frame that make new things ready (or that share of the frame, up to so many, where frames are long: five in each were one square of houses to a
@@ -270,6 +272,22 @@ export class SideBySide {
     if (!this.missed || this.left || this.waits.size) return;
     this.missed = false;
     this.came();
+  }
+
+  /** Before all is there that the first picture shows: make ready what is, a slice to each of the screen's frames, until that is done or `enough` says so. */
+  async begin(frame: () => void, enough: () => boolean): Promise<void> {
+    const next = () => new Promise((r) => requestAnimationFrame(r));
+    for (let k = 0; this.on && k < 200 && !enough(); k++) {
+      this.left = false; this.fresh = this.making = 0; this.gather = true; this.made.frames++; this.slice_ = SPARED;
+      const from = performance.now();
+      this.as('whole', () => this.again(frame));
+      this.spent.frames += performance.now() - from;
+      this.sending(SENDING);
+      this.spoilt();
+      await next();
+      if (!this.left && !this.unsent.size) break;
+    }
+    this.gather = false; this.slice_ = SLICE;
   }
 
   async whole(frame: () => void): Promise<void> {

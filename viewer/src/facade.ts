@@ -20,7 +20,7 @@ import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
 import { cityLight, cityShare, paneShare } from './probe';
-import { goodsFor, type Goods } from './goods';
+import { goodsFor, shelved, type Goods } from './goods';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -72,6 +72,8 @@ function table(data: Float32Array, each: number, wide: number): THREE.DataTextur
 }
 
 export class Buildings {
+  /** what all of them are drawn with */
+  walls: Walls | null = null;
   readonly group = new THREE.Group();
   /** a record per building, a row per wall, and per building: first index, count, low corner, high corner */
   facts!: Float32Array;
@@ -87,7 +89,7 @@ export class Buildings {
   /** Which of them the sun's near maps are to be shown: called when it is settled where those lie, before they are drawn. */
   shade(maps: SunMaps): void { for (const { group, ball: { center: c, radius } } of this.near) group.visible = (maps.touches(c.x, c.y, c.z, radius) & 3) > 0; }
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null, walls: Walls | null = null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
     if (!b?.rows) return out;
     const [pos, org, nor, uv, kind, idx, bid, row, rows, facts, spans] = await Promise.all([b.position, b.origin, b.normal, b.uv, b.kind, b.index, b.building, b.row, b.rows, b.facts, b.spans].map((f) => src.bin(f)));
@@ -107,7 +109,8 @@ export class Buildings {
     // what each shop sells goes beside its colour, where a wall has its storeys
     const goods = goodsFor(b.shops, doc.era ?? new Date(doc.time.utc).getUTCFullYear());
     if (goods) b.shops.forEach((s, i) => out.rows.set(goods.of(s, i), (b.shop_row + i) * ROW + 4));
-    const mat = facadeMaterial(table(widened(out.facts, b.stride), FACTS, FACTS_WIDE), table(out.rows, ROW, ROWS_WIDE), layers, sky, lent, rollers(doc), fronts(doc), goods);
+    const own = walls?.as === Walls.as(lent, doc, !!goods) ? walls : new Walls(layers, sky, lent, doc, !!goods), mat = (out.walls = own).mat;
+    own.fit(table(widened(out.facts, b.stride), FACTS, FACTS_WIDE), table(out.rows, ROW, ROWS_WIDE), doc, goods);
 
     // tiles of the plan, so that what is off screen costs nothing
     const cells = new Map<string, number[]>(), S = out.spans, T = 8;
@@ -202,7 +205,43 @@ function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spa
   });
 }
 
-function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: Layers, sky: Sky, lent: Surfaces | null, [rollers, tags, shutAt, nights]: [number, number, number, number], [openBy, walledBy, smallBy, slideBy]: [number, number, number, number], store: Goods | null): THREE.MeshStandardNodeMaterial {
+/** THE WALLS OF ALL HOUSES ARE ONE MATERIAL, the longest shader there is, and it hangs on the kit alone: how people build there, and how they keep shop. So it can be made while the houses are
+ *  still being told (App.dawn); what is known of each house, `fit` hangs in later. */
+export class Walls {
+  readonly mat: THREE.MeshStandardNodeMaterial;
+  readonly as: string;
+  private readonly facts = texture(table(new Float32Array(FACTS), FACTS, FACTS_WIDE)) as N;
+  private readonly rows = texture(table(new Float32Array(ROW), ROW, ROWS_WIDE)) as N;
+  private readonly sheet: N | null;
+  private readonly rolled = uniform(0) as N;
+  constructor(layers: Layers, sky: Sky, lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean) {
+    this.as = Walls.as(lent, doc, stocked);
+    this.sheet = stocked ? texture(shelved(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1))) : null;
+    const [, ...kept] = rollers(doc as WorldDoc);
+    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, ...kept], fronts(doc as WorldDoc), this.sheet);
+  }
+  /** What the shader itself hangs on. */
+  static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(1), fronts(doc as WorldDoc), stocked]); }
+  /** One triangle of nothing with this on it, for whoever wants its shaders made before there are houses. */
+  blind(): THREE.Group {
+    const g = new THREE.BufferGeometry(), out = new THREE.Group();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute('nk', new THREE.BufferAttribute(new Int8Array(12), 4, true));
+    g.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(12), 4));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1));
+    const seen = new THREE.Mesh(g, this.mat);
+    seen.receiveShadow = true;
+    out.add(seen, caster(g, this.mat, FOR_KEPT), caster(g, this.mat, FOR_LIVE));
+    for (const m of out.children) { m.frustumCulled = false; m.renderOrder = -1000; }
+    return out;
+  }
+  fit(facts: THREE.DataTexture, rows: THREE.DataTexture, doc: WorldDoc, goods: Goods | null): void {
+    this.facts.value = facts; this.rows.value = rows; this.rolled.value = 1 - rollers(doc)[0];
+    if (this.sheet && goods) this.sheet.value = goods.sheet;
+  }
+}
+
+function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, tags, shutAt, nights]: [N, number, number, number], [openBy, walledBy, smallBy, slideBy]: [number, number, number, number], store: N | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
   const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW');
@@ -953,7 +992,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const zB = mix(float(1.7), float(2.6), h1(sr.add(23))).toVar(), B = at(zB).toVar(), cellB = floor(B.x.div(1.45)), bx = fract(B.x.div(1.45)).sub(0.5).mul(1.45).toVar(), idB = h2(cellB, sr.mul(53)).toVar(), inB = step(zB, tR);
             // real goods, where it is known what the shop sells (goods.ts): photographs of shelves and of what stands in a window, each a layer
             const sold = store ? rowAt(int(r2.w.add(si).add(0.5)), 1).toVar() : vec4(0), has = store ? step(0.5, sold.x).mul(oneMinus(lobby)).toVar() : float(0), shelves = store ? int(sold.x.sub(0.5)).toVar() : int(0), row1 = store ? int(max(sold.z.sub(0.5), 0)).toVar() : int(0), row2 = store ? int(max(sold.w.sub(0.5), 0)).toVar() : int(0), shows = step(0.5, sold.z).toVar();
-            const real = (uv: N, wide: N, high: N, of: N): N => { const c = texture(store!.sheet, uv).depth(of).grad(vec2(wide, 0), vec2(0, high)).toVar(); return vec4(c.rgb.mul(c.rgb), c.a); };
+            const real = (uv: N, wide: N, high: N, of: N): N => { const c = (texture as N)(store, uv).depth(of).grad(vec2(wide, 0), vec2(0, high)).toVar(); return vec4(c.rgb.mul(c.rgb), c.a); };
             // a pixel is so much larger on what lies z metres behind the glass
             const farther = (z: N): N => z.div(max(dist.mul(V.z), 0.3)).add(1);
             const boardsN = vec4(0).toVar(), rackN = vec4(0).toVar(), tallN = vec4(0).toVar(), lowN = vec4(0).toVar();
@@ -1055,7 +1094,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const sheetC = mix(mix(vec3(0.62, 0.60, 0.55), dyed, step(0.66, tone2)), mix(vec3(0.06, 0.07, 0.10), dyed.mul(0.8).add(0.06), step(tone2, 0.3)), max(step(abs(pv.div(big1).sub(tone3.mul(0.34).sub(0.12))), tone2.mul(0.13).add(0.035)).mul(step(abs(pu.div(big1)), tone3.mul(0.07).add(0.12))), step(0.5, fract(pv.mul(17))).mul(step(0.45, tone3)).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
             const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)).mul(step(h1(sr.add(51)), 0.3)) /* (on every door of a street it was one hand's mark) */, stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
             // a few are shut behind a roller by day, more by night
-            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(uniform(1 - rollers), nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
+            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(rolled, nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
             const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(uniform(1 - tags), h1(st.add(61)));
