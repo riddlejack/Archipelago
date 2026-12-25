@@ -307,6 +307,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
+    if (past := _past_walls(w, plan, asphalt)) is not None:
+        asphalt = shapely.union_all([q for q in shapely.get_parts(asphalt.difference(past)) if q.geom_type == "Polygon" and q.area > 12])
     asphalt = plan.asphalt = _eased(asphalt.simplify(.012))
     if not plan.kerbed:
         return empty
@@ -454,6 +456,30 @@ def _mouth(ways: list) -> float:
     """How far from where streets meet their corners are round."""
     a, b = sorted((surface.width_of(s) / 2 for s in ways), reverse=True)[:2]
     return math.hypot(a + 4.7, b) + 2
+
+
+def _past_walls(w, plan, asphalt):
+    """What of the tar lies beyond the wall that holds its street. A map draws a street by its middle and gives it a round breadth, and where that is a few
+    feet too much beside a quay, a strip of it with its kerb lay in the river. A street that runs down there, or goes over the wall, keeps its own."""
+    walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1 and np.median(np.asarray(q[1]) - np.asarray(q[2])) > .8]
+    if not walls or not plan.roads:
+        return None
+    walls = shapely.segmentize(walls, 2.0)
+    c = [shapely.get_coordinates(q) for q in walls]
+    a, b = np.concatenate([q[:-1] for q in c]), np.concatenate([q[1:] for q in c])
+    own = [s.geom.buffer(surface.width_of(s) / 2) for s in plan.roads]
+    lines, tree, past = np.array([s.geom for s in plan.roads], object), shapely.STRtree(own), []
+    for k, on in zip(*tree.query(shapely.linestrings(np.stack([a, b], 1)), predicate="intersects")):
+        away = [q - shapely.get_coordinates(lines[on].interpolate(lines[on].project(shapely.Point(q))))[0] for q in (a[k], b[k])]
+        far = [float(np.hypot(*q)) for q in away]
+        if min(far) > 1:  # nearer than that the street goes over the wall, or through it
+            past.append((shapely.Polygon([a[k], b[k], b[k] + away[1] / far[1] * 9, a[k] + away[0] / far[0] * 9]).buffer(.01).intersection(own[on]), on))
+    if not past:
+        return None
+    for on in {on for _, on in past}:
+        own[on] = own[on].difference(shapely.union_all([q for q, k in past if k == on]))
+    past = shapely.union_all([q for q, _ in past])
+    return past.difference(shapely.union_all([own[k] for k in tree.query(past)]))
 
 
 def _eased(area):
@@ -856,20 +882,22 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     P, runs, count = [], [], first
     plan.walled = set()  # those that were laid so; the rest get tar of their own breadth, as any street
     for k, (s, laid) in enumerate(pick):
-        line = _less(s.geom.intersection(plan.box), road)
+        line, before, whole, done = _less(s.geom.intersection(plan.box), road), (len(P), len(w.data["laid"]), count), 0.0, 0.0
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
                 continue
+            whole += piece.length
             n = max(5, round(piece.length / 1.4) + 1)
             at = shapely.get_coordinates(shapely.line_interpolate_point(piece, np.linspace(0, piece.length, n)))
             t = ndimage.gaussian_filter1d(np.gradient(at, axis=0), 1.2, axis=0, mode="nearest")
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
             pts = shapely.points(at)
-            if np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
+            if laid == TAR and np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
                 continue
             good = np.ones(n, bool)
             good[houses.query(pts, predicate="intersects")[0]] = False
+            whole -= (~good).mean() * piece.length  # (nobody sees what lies under a house)
             half = surface.width_of(s) / 2
             far, sides, walls = half + (2.2 if laid == TAR else 7), [], []
             for d in (-1, 1):
@@ -895,7 +923,12 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 ring = np.concatenate([at[q] - out[q] * sides[0][q, None], (at[q] + out[q] * sides[1][q, None])[::-1]])
                 w.data["laid"].append((shapely.Polygon(ring).buffer(0), surface.ASPHALT if laid == TAR else surface.PAVING))
                 count += b - a
-                plan.walled.add(id(s))
+                done += (b - a) / n * piece.length
+        if done > .7 * whole:
+            plan.walled.add(id(s))
+        else:  # a bit of it here and there: then it is tar from end to end, as any street
+            del P[before[0]:], runs[before[0]:], w.data["laid"][before[1]:]
+            count = before[2]
     # a carriageway between kerbs that is paved with stones, from under one kerb to under the other and round its corners
     knots = shapely.STRtree([shapely.Point(k) for k in plan.knots]) if plan.knots and setts else None
     alike: dict = {}
@@ -1000,6 +1033,9 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
+    if plan.brick:
+        under = shapely.union_all(plan.brick)
+        plan.walled |= {id(s) for s in setts if s.geom.intersection(under).length > .3 * s.geom.length}
     for ends, u in bands:
         P.append(ends)
         runs.append([count, 2, CONCRETE, *h.kerb, *h.kerb, *h.kerb, 0.0, round(u, 3)])
@@ -1366,6 +1402,12 @@ def walks(w, plan: Plan, found: list) -> list[tuple]:
     return squares.apart([(shapely.make_valid(g.intersection(plan.box)), k) for g, k in out], [plan.asphalt, *plan.houses, *(g for g, _ in found)])
 
 
+def trodden(w) -> list[tuple]:
+    """Lines no trunk stands on, as `trees.off_road` takes them: a park's walks went round the tree or the tree was felled, where the laser only saw a crown. The rows along a street have pits in its pavement."""
+    return [(s.geom, max(surface.width_of(s), 1.5) / 2 + .15) for s in w.data["near"].get("segment", []) if s.props.get("class") in ("footway", "cycleway") and s.props.get("subclass") not in ("sidewalk", "crosswalk")
+            and not s.props.get("country") and not surface.raised(s) and s.geom.geom_type == "LineString" and s.geom.length > 2]
+
+
 def town(w, h: Habit) -> tuple:
     """The colour of the stone that streets and squares for walking are laid with: a town buys it from one quarry, and a seam between two grays down the middle of a square is nobody's."""
     at = getattr(w, "frame", None)
@@ -1687,7 +1729,7 @@ def lay(w) -> None:
     w.data["walks"] = [g for g, _ in trodden]
     w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock", "asphalt")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
-    mine = {id(s) for s, laid in unkerbed(w, plan) if laid != TAR or id(s) in getattr(plan, "walled", ())} | {*stones(w, plan)}
+    mine = getattr(plan, "walled", set())  # (one that was to have stones and got none, among no houses or in too short a piece, was not there at all)
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
     parks, broad = carparks.lay(w, plan, [*w.data["open"], *w.data["walks"], *strips_])

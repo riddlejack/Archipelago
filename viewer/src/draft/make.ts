@@ -275,7 +275,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   const known = (v: { x: number; z: number; yaw: number }): number => {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180);
     let n = 0;
-    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(across, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
+    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(across, 0.9 * f + 3)) n += f < 32 ? 1 : 0.35; }
     return Math.min(1, n / (homes ? 2 : 4));
   };
   // (and a town on canals is known by them: Amsterdam, Bruges, Venice; in Manila and Lagos they are the backs of the houses)
@@ -589,7 +589,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
-  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.views(), green.trunks, plot, frame_, busy, built.signs ?? []);
+  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.views(), green.trunks, plot, frame_, busy, [...(built.signs ?? []), ...way.signs]);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
   const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], others = best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];

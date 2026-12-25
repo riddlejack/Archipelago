@@ -36,7 +36,7 @@ export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; ha
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares);
 type LayYards = typeof yardsOf;
-export type Roads = Part & { /** where walls, fences and hedges run, along gardens and along streets on a slope: no tree stands in one */ barred: number[][][]; /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes, some of it once `lay` has done its part */ rest: (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>) => { files: Files; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
+export type Roads = Part & { /** where walls, fences and hedges run, along gardens and along streets on a slope: no tree stands in one */ barred: number[][][]; /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes, some of it once `lay` has done its part */ rest: (classes: Uint8Array, lay: (o: YardsAsk) => ReturnType<LayYards>) => { files: Files; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; /** gates that only this part of the world has, x and z by turns */ signs: number[]; named: { name: string | null; p: number[] }[] };
 
 /** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
 function tops(w: Hold, k: number): Fronts['screens'] {
@@ -186,7 +186,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     for (const q of new Set(main.at(x, z))) { const v = q.line.near(x, z); if (v.d < d) { d = v.d; best = q; at = v.s; } }
     if (best) crossings.push({ q: best, at, how: m ? (['lines', 'dashes', 'dots', 'surface'].includes(m) ? 'lines' : /zebra|ladder/.test(m) ? 'zebra' : null) : null, lights: t.crossing === 'traffic_signals' });
   }
-  const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF, [...new Set(laid.filter((v) => v.stone === TAR).map((v) => walks[v.way])), ...tars.filter((q) => q.town && !q.kerbed)]);
+  const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF, [...new Set(laid.filter((v) => v.stone === TAR).map((v) => walks[v.way])), ...tars.filter((q) => q.town && !q.kerbed)], (q) => { const r = q.roads[0].r, laid = stoneOf.get(q) ?? bareStone(r, H, plot.kit.cc); return laid !== null && laid !== TAR; });
   ramps(K, cross.filter((c) => !c.q.deck).map((c) => [c.q, c.at]), H);
   const tar = layTar(decked, new Field(tars, knots), field, look, HALF, HALF, sheet, N);
 
@@ -301,7 +301,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   };
   const barred = [...(gardens?.lines ?? []), ...held.map((w) => { const t = middle(w); return w.p.map(([x, z], i) => [x + w.out[i][0] * t, z + w.out[i][1] * t]); })];
   if (doc.bays?.length && barred.length) doc.bays = doc.bays.filter(clear(barred));
-  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred, named: drive };
+  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred, signs: gardens?.signs ?? [], named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks
