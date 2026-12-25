@@ -210,6 +210,15 @@ def pave(w, k: np.ndarray) -> np.ndarray:
     return k
 
 
+def covers(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which places lie on the stairs or in the water right before them. A tree seen there from above hangs over from the street behind, and none grows out of the steps."""
+    if not w.data.get("ghats"):
+        return np.zeros(len(x), bool)
+    of, d = _where(w, x, z)
+    deep = np.array([q["deep"] for q in w.data["ghats"]])
+    return (of >= 0) & (d > -6) & (d < deep[np.maximum(of, 0)] + 1.2)
+
+
 def treads(w, X: np.ndarray, Z: np.ndarray) -> np.ndarray:
     """The height of the step at a place, far down where there is none."""
     out = np.full(X.shape, -1e4, np.float32)

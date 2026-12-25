@@ -199,6 +199,18 @@ def test_what_the_map_draws_twice_stands_once():
     assert parts["tower"][0].props["height"] == 9.0 and parts["tower"][1].props["roof_shape"] == "gabled"
 
 
+def test_a_house_inside_itself_stands_once():
+    """The map had the university's hall at Utrecht twice, once with its name: the ledges of the one ran across the windows of the other."""
+    from types import SimpleNamespace as N
+    import shapely
+    from photocopy import buildings
+    f = lambda i, b, name=None, **p: N(props={"id": i, **p}, geom=shapely.box(*b), name=name)
+    school, hall = f("school", (0, 0, 28, 28), height=15.5), f("hall", (0, 0, 28, 26.5), "Academiegebouw", num_floors=2)
+    others = [f("next", (28, 0, 56, 28)), f("shed", (2, 2, 8, 8)), f("bridge", (0, 0, 28, 28), min_height=20.0), school]
+    assert buildings._twice({}, [school, hall, *others]) == {"school"}
+    assert hall.props["height"] == 15.5
+
+
 def test_offices_about_yards_are_of_stone():
     import numpy as np
     from photocopy import facades as fa

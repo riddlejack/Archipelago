@@ -94,7 +94,7 @@ export interface Look {
   shoots?: readonly [number, number];
   feet: number; spread: number; crook: number; tip: number; swell: number; most: number; wood: C3; grey?: C3; twigs: number;
   /** light: foot of a spray against its tip */
-  foot: number; warm?: number; old?: readonly [number, C3];
+  foot: number; /** thin leaves let the sky through: how much lighter it is than its leaves lying flat */ light?: number; warm?: number; old?: readonly [number, C3];
   bloom?: { cell: number; share: number; len: number; aspect: number; up: number; above: number; tuft?: boolean; /** a picture of it from in front: it looks the way its twig grows */ face?: boolean; /** the flower is as round as a ball: its picture stands three times through its middle */ ball?: boolean; /** and it is a round head of many, seen as well from the side */ dome?: boolean; /** a great cup of stiff bracts round a pale cone */ cup?: boolean; /** built petal by petal (plant-blossom.ts) */ built?: Blossom };
   /** wands that stand above the crown, a square metre of it */
   wands?: { cell: number; n: number; len: readonly [number, number]; aspect: number; colours: readonly C3[]; /** how deep their feet stand in the leaves, share of their length; how far they stray from one another; the share of bushes that bear any */ sunk?: number; stray?: number; some?: number; /** they stand in bunches, and between those there are none: from -1, nearly everywhere, to 1, nowhere */ bunch?: number; /** they are its flowers, and stand out all round as far as this */ splay?: number; /** the colour of their stems, if the flowers stand at their ends alone */ stems?: C3 };
@@ -172,7 +172,12 @@ const BLADES: Record<string, Look['each']> = {
 };
 /** a juniper's needles are no longer than a fingernail is wide, and stand off shoots that all turn up at the end; it was drawn with a pine's */
 const JUNIPER: Partial<Look> = { cells: [HEATH], len: [.11, .19], aspect: .38, gap: .088, rough: .035, even: .60, up: .95, out: .55, stray: .24, gaps: .08, lead: .34, wood: [.120, .088, .068] };
-export const bladed = (form: string, latin = ''): Look | undefined => form === 'krummholz' && /^(Juniperus|Podocarpus)/.test(latin) ? { ...LOOKS[form], ...JUNIPER } : (form === 'broadshrub' && BLADES[latin.split(' ')[0]] ? { ...LOOKS[form], each: BLADES[latin.split(' ')[0]] } : undefined);
+/** Scrub of the north and of the tree line, by genus: birch, willow, alder and rowan on many thin stems that spread, small leaves one by one, and daylight between the twigs. In the build of any shrub, all upright tufts, they were taken for junipers. */
+const SCRUB: Partial<Look> = { light: 1.1, lobes: 12, low: [-.55, -.10], even: .50, rough: .075, inner: .16, gap: .118, cards: 3, len: [.12, .20], up: .30, out: .80, stray: .52, gaps: .28, dead: .03, lead: .05, shoots: [16, .26], feet: 9, spread: .12, crook: .30, vase: .15, foot: .86, old: [.02, YELLOW], wood: [.150, .122, .108] };
+const NORTH: Record<string, Partial<Look>> = {
+  Betula: { each: [1, .046, .42, 5] }, Salix: { each: [1, .068, .20, 5], up: .45, wood: [.150, .128, .085] }, Alnus: { each: [1, .066, .44, 5] }, Sorbus: { each: [7, .046, .20, 2], gaps: .32 },
+};
+export const bladed = (form: string, latin = ''): Look | undefined => form === 'shrub' && NORTH[latin.split(' ')[0]] ? { ...LOOKS[form], ...SCRUB, ...NORTH[latin.split(' ')[0]] } : form === 'krummholz' && /^(Juniperus|Podocarpus)/.test(latin) ? { ...LOOKS[form], ...JUNIPER } : (form === 'broadshrub' && BLADES[latin.split(' ')[0]] ? { ...LOOKS[form], each: BLADES[latin.split(' ')[0]] } : undefined);
 
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
@@ -186,7 +191,9 @@ export function dressed(form: string, d: BrushDoc, cells: number[], H: number): 
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
 export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null, H: number, R: number, own?: Look): Grown {
   const bloom = flower && petal(flower);
-  const o = own ?? LOOKS[form] ?? LOOKS.shrub ?? PLAIN, r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
+  const o = own ?? LOOKS[form] ?? LOOKS.shrub ?? PLAIN;
+  if (o.light) leaf = scale(leaf, o.light);
+  const r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
   // its masses: one in the middle, the rest round it, each as high as it likes
   const K = o.lobes || Math.round(4 + rad * 3), a0 = r() * 6.283, bald = r() * 6.283;
   for (let i = 0; i < K; i++) {
@@ -266,7 +273,8 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
       const q = c / Math.max(1, many - 1), dir = t.way.clone().add(dirOn(r).multiplyScalar(o.stray * (0.4 + q * 1.3))).normalize(), len = t.len * (1.12 - q * 0.34) * (0.86 + r() * 0.28), hue = (r() - 0.5) * 0.10 + (o.warm ?? 0);
       const lit = old ? scale(old, k) : scale(leaf, k * (0.90 + r() * 0.26), hue), foot = scale(old ?? leaf, k * o.foot, 0.05);
       const flowers = bloom && o.bloom && !o.bloom.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share;
-      if (o.each && !flowers && !t.inner) { // each leaf by itself, held out flat from its twig to one side and the other, so that none is cut off where two sprays cross
+      if (o.each && !flowers && !t.inner && (c || r() > 0.22)) { // each leaf by itself, held out flat from its twig to one side and the other, so that none is cut off where two sprays cross
+        // (one twig in some is a picture of a whole spray, and those are the last to go: far off a bush was the dark sprays from its inside, for its leaves had gone one by one)
         const [leaflets, long, half, leaves, cell = OVATE] = o.each, side = dirOn(r).cross(dir).normalize(), face = N[ti].clone().addScaledVector(UP, 0.7).normalize();
         for (let k = 0; k < leaves; k++) {
           const u = (k + 0.4 + r() * 0.4) / leaves, stem = t.p.clone().addScaledVector(dir, len * (u - 0.5)), out = side.clone().multiplyScalar(k & 1 ? -1 : 1).addScaledVector(dir, 0.35 + u * 0.8).addScaledVector(UP, -0.10 - r() * 0.30).add(dirOn(r).multiplyScalar(0.25)).normalize(), size = long * (0.72 + r() * 0.5) * Math.min(1.25, big), turned = r();
@@ -279,7 +287,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
         }
         continue;
       }
-      put(flowers ? o.bloom!.cell : o.cells[Math.floor(r() * o.cells.length)], len, o.aspect, dir, Math.min(0.999, (t.inner ? (o.each ? 0.02 : 0.35) : 0) + ((c + r()) / many) * (t.inner ? (o.each ? 0.25 : 0.64) : 0.999)), foot, flowers ? scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12 - (o.bloom!.cell === BELLS ? 0.16 : 0)) : lit, 0.12 + 0.88 * sky * (t.inner ? 0.6 : 1));
+      put(flowers ? o.bloom!.cell : o.cells[Math.floor(r() * o.cells.length)], len, o.aspect, dir, Math.min(0.999, t.inner ? (o.each ? 0.10 : 0.35) + ((c + r()) / many) * (o.each ? 0.85 : 0.64) : ((c + r()) / many) * (o.each && !flowers ? 0.05 : 0.999)), foot, flowers ? scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12 - (o.bloom!.cell === BELLS ? 0.16 : 0)) : lit, 0.12 + 0.88 * sky * (t.inner ? 0.6 : 1));
     }
     if (bloom && o.bloom?.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share) {
       const dir = t.way.clone().addScaledVector(UP, o.bloom.up).normalize(), len = o.bloom.len * (0.75 + r() * 0.5) * Math.min(1.4, big);
