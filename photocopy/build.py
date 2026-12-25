@@ -1913,7 +1913,7 @@ def build(w: World, log=None) -> World:
     elevated.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
-    w._fences = None  # (they stand on ground that is only now what it will be)
+    w._fences = w._vines = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     drywall.mapped(w)
     things.hems(w)
