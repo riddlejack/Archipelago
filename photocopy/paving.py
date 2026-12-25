@@ -1888,6 +1888,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     k, left = _loose(w, k, grid, left)
     k, left, hems = _to_the_edge(w, k, grid, left)
+    k = squares.scraps(k, grid, [q for q in w.data["paved"] if not q.is_empty] + left)
     if left:  # paviors laid these too
         g = w.grids[0]
         on = [surface.rasterize([(q, 1) for q in some if not q.is_empty], g) > 0 for some in (left, [*w.data["paved"], *left])]

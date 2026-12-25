@@ -439,6 +439,33 @@ def _unstepped(g, most: float = 4.5):
     return shapely.make_valid(shapely.Polygon(ring(g.exterior), [ring(q) for q in g.interiors]))
 
 
+def scraps(k: np.ndarray, grid, laid: list) -> np.ndarray:
+    """What the ground says is paved, beside a street or a yard and with green round the rest of it, but too little for anybody to have laid slabs there, is more of that green:
+    a few cells wide of the mark, drawn as bare ground with a picture of stones over all its lumps."""
+    stone = np.isin(k, (surface.PAVING, surface.COBBLE))
+    loose = stone & ~(surface.rasterize([(g, 1) for g in laid], grid) > 0) if laid else stone
+    whole, count = ndimage.label(ndimage.binary_opening(loose, iterations=max(1, round(.8 / grid.cell))))
+    if count:
+        big = np.bincount(whole.ravel()) * grid.cell ** 2 > 40
+        big[0] = False
+        loose &= ~ndimage.binary_dilation(big[whole], iterations=max(1, round(1.2 / grid.cell)))
+    at, count = ndimage.label(loose)
+    if not count:
+        return k
+    green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.BED, surface.GRAVEL))
+    rim = ndimage.grey_dilation(at, size=(3, 3)) * ~loose  # what each borders on, but for the paving it lies by
+    if laid:
+        rim *= ~(surface.rasterize([(g, 1) for g in laid], grid, all_touched=True) > 0)
+    all_, soft = np.bincount(rim.ravel(), minlength=count + 1), np.bincount((rim * green).ravel(), minlength=count + 1)
+    gone = (soft > .7 * np.maximum(all_, 1)) & (soft > 2)
+    gone[0] = False
+    if not gone.any() or not green.any():
+        return k
+    gone = gone[at]
+    near = ndimage.distance_transform_edt(~green, return_distances=False, return_indices=True)
+    return np.where(gone, k[tuple(near)], k).astype(k.dtype)
+
+
 def _seams(w, stone: np.ndarray, covered: np.ndarray, grid, wide: float = 2.4) -> np.ndarray:
     """What is paved in the gaps, up to so `wide`, between one thing that is laid and another, or a house. Left to the ground, that is told metre by metre, such a strip is a row of lumps between two
     clean edges: along the road over the Colosseum."""

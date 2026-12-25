@@ -178,6 +178,22 @@ def test_a_strip_between_two_pavings_is_laid_however_narrow_it_is():
     assert not left
 
 
+def test_a_few_paved_cells_in_the_green_beside_a_lane_are_more_of_the_green():
+    grid = Grid(32, 128)
+    x, z = grid.centres()
+    lane = shapely.box(-33, -6, 33, 0)
+    k = np.where((z > -6) & (z < 0), surface.PAVING, surface.GRASS).astype(np.uint8)
+    k[(abs(x) < 5) & (z > 0) & (z < 3)] = surface.COBBLE  # wide of the mark
+    k[(abs(x) < 10) & (z > 10) & (z < 20)] = surface.PAVING  # a yard, which may be too far off to be laid
+    k[(x > 20) & (z > 0) & (z < 3)] = surface.PAVING  # a forecourt, before a house
+    k[(x > 19) & (z > 3)] = surface.ROOFTOP
+    k[(x > 18) & (x < 20) & (z > 0)] = surface.ROOFTOP
+    got = squares.scraps(k, grid, [lane])
+    assert (got[(abs(x) < 5) & (z > 0) & (z < 3)] == surface.GRASS).all()
+    rest = ~((abs(x) < 5) & (z > 0) & (z < 3))
+    assert (got[rest] == k[rest]).all()
+
+
 def test_one_square_has_two_pavings_at_most():
     side = [shapely.box(x, 0, x + 10, 10) for x in (0, 10, 20, 30)]
     assert [k for _, k in squares.agreed([(g, None) for g in side], lambda g: 5)] == [5] * 4  # nobody says: one town, one stone
