@@ -255,7 +255,7 @@ def railing(M, b, style: str, base=0.0):
     elif style == "barrels":  # slabs between posts, low ones with a ridge and here and there a pair with a drum laid across the top (the Bastei's)
         from .greats import wearing
         dark = "#665f50"  # the rain has blackened them far more than the walls below
-        with wearing(M, BLANK=(K.STONE, dark, 1.9), TRIM=(K.STONE, _lighter(dark), 1.9)):
+        with wearing(M, BLANK=(K.STONE, dark, 5.1), TRIM=(K.STONE, _lighter(dark), 5.1)):
             for v0, v1, _ in both(b, .13, .24):
                 beam(M, b, s, v0, v1, foot - .05, foot + .93, BLANK, under=False)
             for v0, v1, _ in both(b, .03, .44):
@@ -424,7 +424,7 @@ def arch(M, b, where, rng):
         return _arches(M, b, where, rng)
     from .greats import wearing
     stone = b.more["stone"]
-    with wearing(M, BLANK=(K.ROCK, stone, high), TRIM=(K.STONE, "#857d6b", .9), ACCENT=(K.ROCK, _lighter(stone), 4.0)):  # its stones are of a height that is known
+    with wearing(M, BLANK=(K.ROCK, stone, high), TRIM=(K.STONE, "#857d6b", .9), ACCENT=(K.ROCK, _lighter(stone), 5.1), LEVEL=(K.CONCRETE, _dim(stone, .5), 0)):  # its stones are of a height that is known
         return _arches(M, b, where, rng)
 
 
@@ -469,7 +469,9 @@ def _arches(M, b, where, rng):
             P[:, e] = np.column_stack([q[:, 0], y, q[:, 1]])
             t = np.gradient(b.at(s), s, axis=0)
             N[:, e] = np.column_stack([-d[:, 0] * t[:, 0], -d[:, 1], -d[:, 0] * t[:, 1]])
-        o.sheet(M, P, N, BLANK)
+        o.sheet(M, P, N, LEVEL if own else BLANK)
+        if own:
+            _vault(M, b, c, R, u0, u1, rng)
         # the faces it springs from
         for q, flip in ((u0, True), (u1, False)):
             l, r = b.at(q, -b.wide(q)), b.at(q, b.wide(q))
@@ -488,11 +490,38 @@ def _arches(M, b, where, rng):
     railing(M, b, b.more.get("rail") or ("parapet" if "span" in b.more or where in ("britain", "north", "balkans", "caucasus") or b.length < 40 else "balusters"))
 
 
+def _joints(u0, u1, R):
+    """Where the stones of an arch part, as angles from its crown: an odd number of them, or there is no keystone."""
+    a = math.asin(min(1.0, (u1 - u0) / 2 / R))
+    return np.linspace(-a, a, (max(9, round(2 * a * R / .33)) | 1) + 1)
+
+
+def _vault(M, b, c, R, u0, u1, rng):
+    """What one sees from under an arch: its courses from side to side, stone by stone over dark mortar. In one sheet it looks like planks."""
+    from .greats import wearing
+    edge, w, gap = _joints(u0, u1, R), float(b.wide((u0 + u1) / 2)) + .04, .008
+    many = max(2, round(2 * w / .75))
+    tones = [_dim(b.more["stone"], k) for k in np.linspace(.62, .86, 7)]
+    put = lambda t, v: (lambda g: (float(g[0]), float(c[1] + (R - .015) * math.cos(t)), float(g[1])))(b.at(c[0] + (R - .015) * math.sin(t), v))
+    for i, (p, q) in enumerate(zip(edge, edge[1:])):
+        m = (p + q) / 2
+        d = b.at(c[0] + .5) - b.at(c[0] - .5)
+        n = (float(-math.sin(m) * d[0]), -math.cos(m), float(-math.sin(m) * d[1]))
+        cuts = np.r_[-w, np.sort(np.linspace(-w, w, many + 1)[1:-1] + (.17 if i % 2 else -.17) + rng.uniform(-.06, .06, many - 1)), w]
+        for v0, v1 in zip(cuts, cuts[1:]):
+            f = [np.array(put(t, v)) for t, v in ((p + gap / R, v0 + gap), (p + gap / R, v1 - gap), (q - gap / R, v1 - gap), (q - gap / R, v0 + gap))]
+            f = f if np.cross(f[1] - f[0], f[2] - f[0]) @ np.array(n) > 0 else f[::-1]
+            with wearing(M, ACCENT=(K.STONE, tones[int(rng.integers(len(tones)))], 5.1)):
+                M.face([tuple(k.tolist()) for k in f], n, ACCENT)
+
+
+def _dim(h: str, k: float) -> str:
+    return "#" + "".join(f"{round(int(h[i:i + 2], 16) * k):02x}" for i in (1, 3, 5))
+
+
 def _wedges(M, b, c, R, u0, u1, crown, lip, side, rng):
     """The ring of an arch in wedges a hand and a half broad: each a stone of its own length, a dark joint to the next."""
-    a = math.asin(min(1.0, (u1 - u0) / 2 / R))
-    many = max(9, round(2 * a * R / .33)) | 1  # a keystone in the middle
-    edge = np.linspace(-a, a, many + 1)
+    edge = _joints(u0, u1, R)
     long = np.clip(.055 * (u1 - u0) + .22, .45, .78)
     for k, (p, q) in enumerate(zip(edge, edge[1:])):
         e = float(long * rng.uniform(.9, 1.08))
