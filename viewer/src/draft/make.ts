@@ -33,6 +33,7 @@ import { trees } from './trees';
 import { bare, doorsteps } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
+import { spiky, whole } from './raster';
 import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
 import { yards } from './yards';
@@ -414,7 +415,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
   void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
@@ -424,6 +425,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     surveyed.then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
+  const soil = H.lands[0], needles = spiky(soil.h, soil.n, soil.cell);
   join(H.lands);
   // (a small country may have its houses from the one beside it; what is written there is in its own tongue)
   const { cc: within, rc: state } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
@@ -507,6 +509,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
   const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask) });
+  // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
+  whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
   join(H.lands, 0, 1.5); // (banks, quays and streets have changed the near square alone: at its edge it meets the next once more)
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
