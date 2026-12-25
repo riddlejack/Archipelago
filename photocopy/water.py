@@ -94,7 +94,7 @@ def _ends(wet: np.ndarray) -> list[tuple[int, int]]:
 
 
 def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | None = None):
-    """Level and flow of one connected piece of running water. `head` is the coarser ring's level, held where the piece leaves this one."""
+    """Level and flow of one connected piece of running water. `head` is the coarser ring's level, held where the piece leaves this one; nought is known where it is not a number."""
     step = 1 if wet.sum() < 60000 else 2
     if step > 1:
         n = wet.shape[0] // 2 * 2, wet.shape[1] // 2 * 2
@@ -111,7 +111,8 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
     rim[[0, -1]] = rim[:, [0, -1]] = True
     lab, k = ndimage.label(ndimage.binary_dilation(wet & rim, np.ones((3, 3))) & wet)
     low = ndimage.minimum_filter(np.where(wet, ground, np.inf), 5)
-    ends = [(m := lab == i, float(np.median(head[m]) if head is not None else np.percentile(low[m], 40)), head is not None) for i in range(1, k + 1)]
+    known = lambda m: head is not None and bool(np.isfinite(head[m]).any())
+    ends = [(m := lab == i, float(np.nanmedian(head[m]) if known(m) else np.percentile(low[m], 40)), known(m)) for i in range(1, k + 1)]
     if k < 2 or np.ptp([v for _, v, _ in ends]) < .02:
         y, x = np.ogrid[:wet.shape[0], :wet.shape[1]]
         for c in _ends(wet):
@@ -519,7 +520,14 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray |
     # Where the flight ended there are no returns either, and no water: past the border in the middle of Niagara the river is where the map has it.
     parts, k = ndimage.label(hole)
     n_ = np.arange(k + 1)
-    off = np.isin(parts, n_[1:][(ndimage.sum_labels(hole, parts, n_[1:]) * cell**2 > 3e5) & (ndimage.mean(lab > 0, parts, n_[1:]) < .6)]) if k else np.zeros_like(hole)
+    # A corner that no flight covered can be smaller than that. There the heights are another survey's, and steep: a brook of two metres in such a one became a pool on the wall of the Grand Canyon.
+    off = np.zeros_like(hole)
+    if k:
+        size, mapped = ndimage.sum_labels(hole, parts, n_[1:]) * cell**2, ndimage.mean(lab > 0, parts, n_[1:])
+        steep = np.zeros(k)
+        if (big := (size > 1e4) & (mapped < .6)).any():
+            steep[big] = ndimage.median(np.hypot(*np.gradient(ndimage.gaussian_filter(G, 3 / cell), cell)), parts, n_[1:][big])
+        off = np.isin(parts, n_[1:][(mapped < .6) & ((size > 3e5) | (steep > .4))])
     hole &= ~off
     near = ndimage.binary_dilation(lab > 0, iterations=max(1, int(12 / cell)))
     parts, k = ndimage.label(hole & near)
@@ -986,7 +994,10 @@ def fill(w) -> None:
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
-        above = w.grids[1].sample(_spread(levels[1], wets[1]), *g.centres()) if k and r == 0 and levels[1] is not None and wets[1].any() else None
+        above = None
+        if k and r == 0 and levels[1] is not None and wets[1].any():  # (only what lies there: the nearest water on the middle ring may be another brook, half a mile off and five hundred metres higher)
+            outer = w.grids[1].sample((ndimage.distance_transform_edt(~wets[1]) * w.grids[1].cell).astype(np.float32), *g.centres()) < 32
+            above = np.where(outer, w.grids[1].sample(_spread(levels[1], wets[1]), *g.centres()), np.nan)
         for sl, c, L, u, v in _pieces(lr, clear + curve, above if above is None else above + curve, g):  # a scrap of river with no fall to follow is left as ground
             lev[sl][c], fx[sl][c], fz[sl][c] = (L - curve[sl])[c], u[c], v[c]
             wet[sl] |= c
@@ -1004,11 +1015,10 @@ def fill(w) -> None:
         if r == 0 and levels[1] is not None and wets[1].any() and (runs & wet).any():
             # settle onto the middle ring's level toward the rim, so the two meshes meet
             x, z = g.centres()
-            far = g_sample(w.grids[1], _spread(levels[1], wets[1]), x, z)
             e = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
             t = np.clip((e - .8) / .18, 0, 1) ** 2
-            m = runs & wet
-            lev[m] = (lev * (1 - t) + far * t)[m]
+            m = runs & wet & outer
+            lev[m] = (lev * (1 - t) + above * t)[m]
         if scan is not None and wet.any():
             # the scan drew the true edge: bars stand out of the mapped river, and low ground beside it is under water
             L = _spread(lev, wet)
@@ -1268,10 +1278,6 @@ def _frozen(w) -> None:
 def fall_ok(h: np.ndarray, whole: bool = False) -> bool:
     """Whether these heights are one level surface, and enough of it: many cells, or the whole of a small pond."""
     return len(h) > (12 if whole else 200) and np.ptp(np.percentile(h, [10, 90])) < .6
-
-
-def g_sample(g: Grid, a: np.ndarray, x: np.ndarray, z: np.ndarray) -> np.ndarray:
-    return g.sample(a, x, z)
 
 
 def _pieces(lr: np.ndarray, G: np.ndarray, above: np.ndarray | None, g: Grid):
