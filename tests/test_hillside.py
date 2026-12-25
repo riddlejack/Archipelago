@@ -41,3 +41,11 @@ def test_a_motorway_has_no_doors():
         f.props["class"] = "motorway"
     hillside.seat(w)
     assert not w.data["seated"]
+
+
+def test_houses_in_rows_are_dug_in_from_the_lane_before_them():
+    w = slope()
+    w.data["near"]["building"] = [SimpleNamespace(geom=shapely.box(0, z, 7, z + 5.5), props={"num_floors": 1, "clinging": True}) for z in (0, 8)]
+    hillside.seat(w)
+    a, b = (hillside.floor_of(w, f.geom) for f in w.data["near"]["building"])
+    assert a[1] and b[1] and abs(a[0] - 14.75) < .8 and abs(a[0] - b[0] - 8) < .8
