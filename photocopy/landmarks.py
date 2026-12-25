@@ -420,6 +420,11 @@ def _spouts(w, found: list[Thing]) -> None:
                     t.props["pool"] = float(level[r, k])
 
 
+def _tallest(p: dict) -> float:
+    """How high the highest of a building's own parts stands."""
+    return max(float(q.get("height") or 0) for q in (p, *(q for q, _ in p.get("parts") or ())))
+
+
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
@@ -463,6 +468,8 @@ def things(w, raw) -> list[Thing]:
             hit = tree.query(f.geom if not spot else f.geom.buffer(0.5), predicate="intersects")
             if what != "city wall" and any(spot or raw[q][1].intersection(f.geom).area > 0.3 * f.geom.area for q in hit):
                 continue
+        if low >= 1 and tree is not None and what.endswith("tower") and any(_tallest(raw[q][0]) > .8 * (high or 0) for q in tree.query(c, predicate="intersects")):
+            continue  # the top of a tower that its building's own parts tell already (Ulm's stood in a white lighthouse)
         if what == "statue" and low < 1 and tree is not None and len(tree.query(f.geom, predicate="intersects")):
             continue  # indoors, or in a court nobody mapped
         if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):

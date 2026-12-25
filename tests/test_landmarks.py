@@ -80,3 +80,9 @@ def test_a_minster_drawn_in_storeys_gets_its_spire():
     assert abs(top - 120) < 1 and y.max() < 126
     for lo, hi in ((10, 38), (42, 62), (66, 76), (80, 118)):
         assert ((y > lo) & (y < hi)).sum() > 200, f"nothing between {lo} and {hi} m"
+
+
+def test_a_tower_told_twice_stands_once():
+    top = shapely.Point(0, 0).buffer(6)
+    church = {"height": 22.0, "parts": [({"height": 161.5, "min_height": 70.0}, top)]}
+    assert landmarks._tallest(church) == 161.5 and landmarks._tallest({"height": None}) == 0
