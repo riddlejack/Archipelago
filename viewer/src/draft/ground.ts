@@ -280,7 +280,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     }
     // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving (and in an old town without lawns so is a plot in the middle of a square: Marrakech)
     if (r === 0 && city) {
-      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o], heap: number[] = [];
+      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && (!told[o] || (earthen && plot.old && k[o] === SOIL)), heap: number[] = [];
       for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
         heap.length = 0; heap.push(o); seen[o] = 1;
         let rim = 0, hard = 0;
@@ -288,7 +288,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
           if (q < 0 || q >= n * n || seen[q]) continue;
           if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
         }
-        if (heap.length < (earthen ? (plot.old ? 2400 : 260) : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
+        if (heap.length < (earthen ? (plot.old ? 3600 : 260) : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
       }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it

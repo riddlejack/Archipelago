@@ -53,3 +53,32 @@ def under(seen: np.ndarray, low: np.ndarray, land: np.ndarray, cell: float) -> n
         y = plane(np.clip(y, lo, up), np.maximum(say, .02 * dry), WIDE / c)
     y = ndimage.zoom(np.clip(y, lo - 1, up + 1), f, order=1, grid_mode=True, mode="nearest")
     return np.pad(y, ((0, len(seen) - n),) * 2, mode="edge").astype(np.float32)
+
+
+SWELL = (.6, 1.2)  # metres off the ground round about: up to the first it is unevenness, from the second it is a bank, a cutting or a terrace that somebody built
+REACH = 3  # squares
+
+
+def calm(w) -> None:
+    """Past the near square the ground of a town is squares of eight metres, each with what is left there of a cellar, a parked truck or the edge of a house, and paving rolled over them like cloth
+    (Brooklyn's waterfront, where slabs rose and fell by two feet from square to square). People level the ground they pave: between water, banks and walls it runs smooth from street to street."""
+    if len(w.grids) < 2:
+        return
+    G, cover, wet = w.ground[1], w.data["covers"][1], (w.data.get("wet") or {}).get(1)
+    paved = cover == 50
+    if wet is not None:
+        paved &= ~ndimage.binary_dilation(wet, iterations=2)
+    if paved.mean() < .002:
+        return
+    a, dry = np.pad(G, REACH, mode="edge"), np.pad(paved, REACH)
+    at = lambda q, dz, dx: q[REACH + dz:len(q) - REACH + dz, REACH + dx:q.shape[1] - REACH + dx]
+    for _ in range(2):
+        by, all_ = np.zeros(G.shape, np.float32), 1.0
+        for dz, dx in ((i, j) for i in range(REACH + 1) for j in range(-REACH, REACH + 1) if i > 0 or j > 0):
+            share = 2 * float(np.exp(-(dz * dz + dx * dx) / 4))
+            # two squares facing each other across this one: a slope cancels out between them, and where a wall stands on one side they have no say
+            off = (at(a, dz, dx) + at(a, -dz, -dx)) / 2 - at(a, 0, 0)
+            by += share * off * np.clip((SWELL[1] - np.abs(off)) / (SWELL[1] - SWELL[0]), 0, 1) * (at(dry, dz, dx) & at(dry, -dz, -dx))
+            all_ += share
+        at(a, 0, 0)[:] += by / all_ * paved
+    G[:] = at(a, 0, 0)
