@@ -207,14 +207,17 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
 
   // ---- the ground's classes
   // (a pavement the map has as a line of its own lies along the kerb already; in a suburb so does any path that keeps beside a street)
-  const beside = (r: Road): boolean => { const said = r.sub === 'sidewalk' || r.sub === 'crosswalk'; if (!said && (r.sub || r.cls !== 'footway' || plot.living !== 'suburb')) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) { const [x, z] = l.at((l.length * (i + 0.5)) / 9); if (said ? field.read(x, z) < 9 && low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5)) n++; } return n > (said ? 2 : 7); };
+  // (past a broad verge it is a path of its own: with nine metres for that, the walks along Moscow's boulevards were not there at all)
+  const kerbside = (r: Road): boolean => r.sub === 'sidewalk' || r.sub === 'crosswalk', loner = (r: Road): boolean => !kerbside(r) && (!!r.sub || r.cls !== 'footway' || plot.living !== 'suburb');
+  const hugs = (r: Road, x: number, z: number): boolean => (kerbside(r) ? field.read(x, z) < 5.5 && !!low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5));
+  const beside = (r: Road): boolean => { if (loner(r)) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) if (hugs(r, ...l.at((l.length * (i + 0.5)) / 9))) n++; return n > 7 || (kerbside(r) && n > 2 && l.length < 24); };
   // (one that leaves the street farther on is laid from there)
   const parted = (r: Road): Road[] => {
-    if (r.sub || r.cls !== 'footway' || plot.living !== 'suburb') return [r];
-    const l = new Line(r.p), m = Math.max(1, Math.round(l.length / 4)), close = Array.from({ length: m + 1 }, (_, i) => { const [x, z] = l.at((l.length * i) / m); return main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5); });
-    const long = close.map((v, i) => { let a = i, b = i; while (close[a - 1]) a--; while (close[b + 1]) b++; return v && b - a >= 5; }), out: Road[] = [];
+    if (loner(r)) return [r];
+    const l = new Line(r.p), m = Math.max(1, Math.round(l.length / 4)), close = Array.from({ length: m + 1 }, (_, i) => hugs(r, ...l.at((l.length * i) / m)));
+    const long = close.map((v, i) => { let a = i, b = i; while (close[a - 1]) a--; while (close[b + 1]) b++; return v && b - a >= (kerbside(r) ? 2 : 5); }), out: Road[] = [];
     if (!long.includes(true)) return [r];
-    for (let a = 0; a <= m; a++) if (!long[a]) { let b = a; while (b < m && !long[b + 1]) b++; const p: number[] = []; for (let i = Math.max(0, a - 1); i <= Math.min(m, b + 1); i++) p.push(...l.at((l.length * i) / m)); if (p.length > 4) out.push({ ...r, p }); a = b; }
+    for (let a = 0; a <= m; a++) if (!long[a]) { let b = a; while (b < m && !long[b + 1]) b++; const p: number[] = []; for (let i = Math.max(0, a - 1); i <= Math.min(m, b + 1); i++) p.push(...l.at((l.length * i) / m)); if (p.length > (kerbside(r) ? 6 : 4)) out.push({ ...r, p }); a = b; }
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
