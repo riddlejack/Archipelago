@@ -40,7 +40,9 @@ Addresses: `/?at=LAT,LON&name=NAME`, with `#v=…` for an exact view and hour (S
 | `host/wrangler.public.jsonc` | the public site: files only, no code, so requests cost nothing |
 | `host/_headers` | how long browsers keep what |
 
-    npx wrangler dev -c host/wrangler.jsonc       # here, with KEY=… in host/.dev.vars (not in git)
-    npx wrangler deploy -c host/wrangler.jsonc    # needs CLOUDFLARE_API_TOKEN
+    npx wrangler@4 login                                            # once; press Allow on the page that opens
+    node host/up.mjs preview PACK                                   # sends it, looks whether the door is shut, prints the link
+    node host/up.mjs public PACK --name THE.NAME --go               # for everybody; without --go it only says what would happen
+    npx wrangler dev -c host/wrangler.jsonc                         # here, with KEY=… in host/.dev.vars (not in git)
 
-Finished worlds don't go along: `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).
+`PACK` is what `tools/pack.mjs` made. "Finished places" beside it goes along, and so does "Finished places for phones", the small pictures that a download leaves out. Only one run at a time: a second one stops at once. Files that are there already are not sent again. The free plan takes 20,000 files of up to 25 MiB each; `up.mjs` counts first. When the finished places outgrow that, `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).
