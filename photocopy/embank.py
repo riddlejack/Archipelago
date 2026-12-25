@@ -126,19 +126,21 @@ def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.nd
     return d.astype(np.float32), step
 
 
-def _fronted(w, g, roofs: np.ndarray) -> np.ndarray:
+def _fronted(w, g, roofs: np.ndarray, r: int = 0, wet: np.ndarray | None = None) -> np.ndarray:
     """Where a broad river's bank is a wall, as far as a map can tell: before a dense town whose houses or streets stand at the very edge of the water, or where a quay is
     mapped. Elsewhere the bank of a great river is earth, as steep as it must be, with gardens and trees on it. (Luang Prabang had eight metres of concrete along the Mekong
     and the Nam Khan. A coarse survey can't show which it is; a canal or a narrow river between houses has its walls all the same.)"""
-    near, wet = w.data["near"], (w.data.get("wet") or {}).get(0)
+    near, wet = w.data["near" if r == 0 else "mid"], (w.data.get("wet") or {}).get(r) if wet is None else wet
     if wet is None or not wet.any():
         return np.ones((g.n, g.n), bool)
+    if len(sea := w.data.get("water_sea") or []) > r and sea[r] is not None:  # (a sea front is another matter)
+        wet = wet & ~sea[r]
     broad = ndimage.distance_transform_edt(wet) * g.cell > 22
-    broad = ndimage.distance_transform_edt(~broad) * g.cell < 34 if broad.any() else broad
+    broad = ndimage.distance_transform_edt(~broad) * g.cell < 34 + g.cell if broad.any() else broad
     streets = [(f.geom.buffer(surface.width_of(f) / 2 + 1), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road" and not surface.raised(f) and f.props.get("class") not in ("track", "path", "footway", "steps", "cycleway", None)]
     laid = [(f.geom.buffer(8), 1) for k in ("infrastructure", "land_use") for f in near.get(k, []) if f.props.get("class") in ("quay", "retaining_wall", "pedestrian", "plaza")]
     edge = roofs | (surface.rasterize(streets, g) > 0) if streets else roofs
-    edge = ndimage.uniform_filter((ndimage.distance_transform_edt(~edge) * g.cell < 9).astype(np.float32), int(50 / g.cell) | 1) > .42 if edge.any() else edge
+    edge = ndimage.uniform_filter((ndimage.distance_transform_edt(~edge) * g.cell < max(9, 1.5 * g.cell)).astype(np.float32), int(50 / g.cell) | 1) > .42 if edge.any() else edge
     return ~broad | edge & (built(roofs, wet, g.cell) > .27) | (surface.rasterize(laid, g) > 0 if laid else np.zeros_like(broad))
 
 
@@ -775,6 +777,8 @@ def afar(w) -> None:
     n0 = w.grids[0]
     out = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) > n0.half - 14  # the near square has its own
     step = (np.abs(D) < .34) & (d > .02) & town & out & (ndimage.uniform_filter(soft.astype(np.float32), 5) < .4)
+    if float(np.median(w.data["native"][0])) > 2 and step.any():
+        step &= _fronted(w, g, roofs, 1)
     lines = _lines(D, step, g) if step.any() else []
     if not lines:
         return

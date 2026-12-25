@@ -556,3 +556,15 @@ def test_a_ship_on_its_mooring_is_no_island_in_the_river():
     assert got.contains(named.centroid) and got.contains(nameless.centroid)
     assert not got.intersects(eyot.buffer(-1)) and not got.intersects(pier.buffer(-1))
     assert not ships.moored(w, river, False).intersects(nameless.buffer(-1))  # out in the country it may well be a bar
+
+
+def test_no_tree_stands_in_the_stream():
+    from photocopy import build
+    g = Grid(32, 64, 0, 0)
+    wet = np.zeros((64, 64), bool)
+    wet[:, 20:40] = True
+    ground = np.where(wet, -1.2, 1.0).astype(np.float32)
+    ground[:, 38:40] = -.2  # shallow by the east bank
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet], water_level=[np.zeros((64, 64), np.float32)], covers=[None]))
+    T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9]], np.float32)
+    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False]

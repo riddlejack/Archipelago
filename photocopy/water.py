@@ -949,6 +949,8 @@ def fill(w) -> None:
             G = _dammed(g, G, wet, runs, lev, air)
         if r < 2 and scan is None and not town and (wet & ~runs).any():
             G = _eased(g, G, wet, runs, lev)
+        if r < 2 and scan is None and wet.any() and float(np.median(w.data["native"][r])) > 8:
+            G = _banked(w, g, G, wet, lev, r)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
             now, more, G = was
             lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
@@ -1247,6 +1249,21 @@ def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray)
     step = ndimage.gaussian_filter(np.where(edge, over, 0), s) / (ndimage.gaussian_filter(edge.astype(float), s) + 1e-6)
     t = 1 - np.exp(-off / np.clip(3 * _spread(step, edge), 7, 20)) * np.clip(1 - off / 60, 0, 1)  # (the higher it stood the longer the slope, or a path along it would need a wall)
     return np.where(~wet & ~runs[i, j] & (off < 60) & (over > 0), lev[i, j] + over * (t + (1 - t) * keep), G).astype(G.dtype)
+
+
+def _banked(w, g, G: np.ndarray, wet: np.ndarray, lev: np.ndarray, r: int) -> np.ndarray:
+    """Where a broad river passes a small town whose houses stand back from it, the bank is a slope of earth with gardens on it: down to the water over its last
+    fifteen metres or so, and not the sheer step that a coarse survey and the map leave between them (Luang Prabang)."""
+    from . import embank
+    roofs = surface.rasterize([(f.geom, 1) for f in w.data["near" if r == 0 else "mid"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+    if not roofs.any():
+        return G
+    shore = ~wet & ndimage.binary_dilation(wet)
+    soft = shore & ~embank._fronted(w, g, roofs, r, wet) & (embank.built(roofs, wet, g.cell) > .06)
+    if not soft.any():
+        return G
+    here = ndimage.gaussian_filter(_spread(soft.astype(np.float32), shore), 8 / g.cell)
+    return (G + (_eased(g, G, wet, np.zeros_like(wet), lev) - G) * here).astype(G.dtype)
 
 
 def cut_banks(w) -> None:

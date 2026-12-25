@@ -699,3 +699,24 @@ def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+
+
+def test_a_broad_river_has_walls_only_where_a_town_stands_at_its_edge():
+    """Luang Prabang: a coarse survey, houses well back from the Mekong, and eight metres of concrete along both its banks."""
+    from types import SimpleNamespace as N
+    from photocopy.raster import Grid
+    g = Grid(256, 256, 0, 0)
+    wet = np.zeros((256, 256), bool)
+    wet[:, 96:160] = True  # 128 m across, north to south
+    roofs = np.zeros_like(wet)
+    for i in range(0, 256, 8):  # a dense town at the east bank's very edge; on the west one houses from 40 m back
+        for j in range(161, 250, 8):
+            roofs[i:i + 6, j:j + 6] = True
+        for j in range(4, 74, 8):
+            roofs[i:i + 5, j:j + 5] = True
+    w = N(grids=[g], data=dict(near={}, wet={0: wet}))
+    f = embank._fronted(w, g, roofs)
+    assert f[100:150, 161].all() and not f[100:150, 94].any()
+    narrow = np.zeros_like(wet)
+    narrow[:, 120:130] = True
+    assert embank._fronted(w, g, roofs, wet=narrow).all()  # a canal keeps its walls
