@@ -25,7 +25,7 @@ WALK = 4.7  # how deep the walks behind the palace's arcades are
 PALACE = [(WALK, -36.9 + WALK), (WALK, 36.8), (20.5, 36.8), (20.5, 38.6), (63.9, 39.6), (101.8, 41.3), (141.9, 42.9), (142.5, 40), (136.7, 39.9), (136.3, 26.4), (127.6, 26.6), (127.7, 30), (118.5, 29.9), (118.6, 31.7), (110, 31.7),
           (110.1, 16.4), (101, 16.4), (100.9, .2), (95.5, .2), (94.6, 1.2), (94.6, 16.4), (76.4, 16.1), (26.5, 15.8), (26.3, -19.2), (76, -18.7), (76, .3), (84.5, .3), (84.7, -31.3), (77.2, -31.3), (77.2, -36.9 + WALK)]
 
-WHITE, LEAD, BRICK, MORTAR = "#d9d3c6", "#99a2a6", "#a5583c", "#c9a88c"
+WHITE, LEAD, BRICK, MORTAR = "#d9d3c6", "#99a2a6", "#b4664a", "#d0b096"
 GREEN, PURPLE, GRAY, CREAM, PALE = "#5f7365", "#5e4040", "#a9aba7", "#cdbd9e", "#d6d1c6"  # what the columns were brought from the east in
 GOLD, BRIGHT = "#a97a30", "#c39d48"
 
