@@ -21,6 +21,7 @@ SHEER = .9  # metres up in one along the path
 SHORT = 6.0  # metres of it that are worth building
 WILD = 150.0  # metres from the nearest house, beyond which nobody built walls under a path along a cliff...
 BUILT = {"italy", "iberia", "greece", "alps", "japan", "china"}  # ...but in countries that cut and walled whole ways into theirs (the Via dell'Amore, the Caminito del Rey)
+ALP = 1500.0  # metres above the sea: a path over the pastures up there is a trodden line, and Seceda's hung on black walls
 
 
 def _water(level: np.ndarray, wet: np.ndarray, g, p: np.ndarray) -> np.ndarray:
@@ -97,8 +98,8 @@ def lay(w, before: np.ndarray) -> None:
             if houses is not None:
                 on[np.unique(houses.query(pts, predicate="dwithin", distance=.6)[0])] = False
                 lone[np.unique(houses.query(pts, predicate="dwithin", distance=WILD)[0])] = False
-            if where is not None and (guessed or where not in BUILT):  # the Cliffs of Moher wore a viaduct, and Etretat's chalk a row of arches
-                on &= ~(lone | (reach > 5.5) & ~sea & (where not in BUILT))
+            if where is not None and (guessed or where not in BUILT or where != "china" and w.origin_elevation > ALP):  # the Cliffs of Moher wore a viaduct, and Etretat's chalk a row of arches
+                on &= ~(lone | (reach > 5.5) & ~sea & (where not in BUILT or w.origin_elevation > ALP))
             hit = others.query(pts, predicate="within")
             on[np.unique(hit[0][[ways[k] is not s for k in hit[1]]])] = False
             if have is not None:

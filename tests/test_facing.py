@@ -96,3 +96,12 @@ def test_a_public_plaza_is_no_pub():
     from photocopy.facades import shop_kind
     assert [shop_kind(c) for c in ("public_plaza", "public_fountain", "public_restroom", "arts_and_crafts_space")] == [None] * 4
     assert shop_kind("pub") == shop_kind("irish_pub") == shop_kind("bar") == 2 and shop_kind("day_spa") == 5 and shop_kind("coffee_shop") == 1 and shop_kind("laundromat") == 6
+
+
+def test_a_gray_roof_is_no_clay():
+    """British and alpine roofs all got the picture of red clay tiles, whose many reds became mint and violet on gray."""
+    gray, brown = (.074, .076, .079), (.21, .036, .034)
+    assert facing._flat(("roof-plain-tile", "roof-slate"), gray, "scots tenement", .5)[0] == "roof-slate"
+    assert facing._flat(("roof-plain-tile", "roof-slate"), brown, "british semi", .5) == ("roof-plain-tile",)
+    assert facing._flat(("roof-slate",), gray, "alpine timber", .2)[0] == "roof-wood-shingle"
+    assert facing._flat(("roof-slate",), gray, "alpine timber", .9)[0] == "roof-slate"

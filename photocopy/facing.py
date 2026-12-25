@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import math
+import zlib
 
 import numpy as np
 
@@ -35,6 +36,7 @@ GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboa
 COLOURED = ("brick",)  # what is never painted another colour than it was fired
 DRY = ("IT", "GR", "ES", "PT", "FR", "HR", "ME", "AL", "TR", "MT", "CY", "NP", "PE", "CN")  # hill towns whose footings are of field stones, with little mortar to be seen
 FLAT_TILES = ("FR", "BE", "LU", "GB", "DE", "CZ", "PL", "CH", "AT", "SK", "SI", "HU", "NL", "DK")  # countries of small flat clay tiles
+SPLIT = {"salzkammergut": .7, "salzkammergut barn": 1, "alpine timber": .7, "alpine": .3, "log cabin": 1, "nordic cabin": 1, "shingle cottage": 1}  # the share of such houses whose roofs are of split wood
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one
 BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
@@ -75,6 +77,17 @@ GREAT_FOOT = 7.0  # metres: a foot higher than this is no footing under a house 
 BROAD = {"castle stone": 2.6}  # kinds whose stones are so many times as large as those the picture shows: a Japanese castle's are a metre across
 
 
+def _flat(fit: tuple, roof, family: str, own: float) -> tuple[str, ...]:
+    """What a roof of small flat pieces is laid in, by its colour: burnt clay where it is as brown as that, riven slate where it is gray (British and
+    alpine roofs had all been given clay, whose tiles of many reds became mint and violet on gray); under boards split from a log where
+    that is the custom (SPLIT)."""
+    if roof[0] > 1.7 * roof[2] and roof[0] > 1.35 * roof[1]:
+        return ("roof-plain-tile",)
+    if own < SPLIT.get(family, 0):
+        return ("roof-wood-shingle", "roof-slate")
+    return ("roof-slate", *(k for k in fit if k not in ("roof-slate", "roof-plain-tile")))
+
+
 def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | None:
     """The rough stone under houses that stand on a slope (buildings._footing), where some near by do and the pack has it."""
     if not (library.HOME / QUARRY / f"{QUARRY}.json").is_file():
@@ -108,8 +121,8 @@ def dress(w, doc: dict, out) -> int:
             told = told if told in kinds() and kinds()[told]["for"]["skin"] == skin else None
             tone = tuple(np.maximum(np.round(np.array(F[i, :3], float), 2), .01).tolist()) if side == 0 and skin in COLOURED else None
             fit = (told,) if told else suited(skin, family, cc, year, tone) if skin else ()
-            if side and skin == "shingle" and not told and cc in FLAT_TILES and F[i, 4] > 1.7 * F[i, 6] and F[i, 4] > 1.35 * F[i, 5]:
-                fit = ("roof-plain-tile",)  # no slate is as brown as burnt clay
+            if side and skin == "shingle" and not told and (cc in FLAT_TILES or family in SPLIT):
+                fit = _flat(fit, F[i, 4:7], family, zlib.crc32(str(m["spans"][i][0]).encode()) / 2 ** 32)
             want[side].append((skin, fit))
             if fit:
                 much[fit[0]] = much.get(fit[0], 0) + share

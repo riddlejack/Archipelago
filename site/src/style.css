@@ -177,6 +177,12 @@ body[data-map]:not([data-at="there"]):not([data-crossing]) .maps { opacity: 1; }
 body[data-at="going"]:not([data-crossing]) .rule { opacity: 1; }
 .rule i { display: block; height: 100%; background: var(--go); transform: scaleX(0); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.2,.7,.3,1); }
 
+/* a rough copy on its way: its paper model, over the plan it folds up from (rise.ts) */
+.rise { position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity .3s linear; cursor: grab; touch-action: none; pointer-events: none; }
+.rise[data-on] { opacity: 1; pointer-events: auto; }
+.rise[data-still] { cursor: default; }
+.rise:active:not([data-still]) { cursor: grabbing; }
+.rise canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* a finished place on its way: its picture as a copy, turning to color from the top down. The browser moves these by itself (plate.ts) */
 .plate { position: absolute; inset: 0; z-index: 1; overflow: hidden; visibility: hidden; background: var(--paper); }
 .plate[data-on] { visibility: visible; }
@@ -309,6 +315,7 @@ dialog::backdrop { background: #131313a6; }
   .going h2 { font-size: clamp(28px, 8vw, 44px); }
   .receipt { margin-top: 10px; font-size: 14px; }
   .receipt li { grid-template-columns: 62px 1fr; padding: 3px 0 4px; }
+  .receipt li:not(:last-child) { display: none; } /* (what is being made is worth more room than the list of it) */
   .maps { bottom: auto; top: 6px; }
 }
 @media (max-width: 760px) {
