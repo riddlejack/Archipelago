@@ -1673,7 +1673,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if w.look is not None:
             v -= 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         if canal and name and over_canal(x, z, yaw):
-            v += canal
+            v += canal * waterlane.by_here(x, z)
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
     laned = set()
     for v, x, z, yaw, up, _, name in waterlane.views(w, reach, lambda x, z: _open(w, x, z, by=1.2)):
@@ -1681,14 +1681,15 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((v - (0 if w.look is None else 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))), x, z, yaw, 0.0, up, (name,)))
     hung = {(r[1], r[2]) for r in hung} | {(r[1], r[2]) for r in gorges if (r[1], r[2]) in framed}
     rows.sort(key=lambda r: -r[0])
-    out, names, sail = [], set(), False
+    out, names, sails = [], set(), set()
     for v, x, z, yaw, wet, level, f in rows:
         bar = max((min(o["score"], 7.0) - 1.8 * (math.hypot(o["x"], o["z"]) < 15) for o in out if o["name"] != home), default=v) - 1.6 if out else v
         if v < bar - 1.2:
             break
-        if v < bar and ((x, z) not in laned or sail):  # (whoever comes to Utrecht for the Dom is shown the Oudegracht round the corner as well)
+        if v < bar and ((x, z) not in laned or sails):  # (whoever comes to Utrecht for the Dom is shown the Oudegracht round the corner as well)
             continue
-        if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
+        # (a canal and the church beside it are two pictures, though they are taken a few steps apart: Delft)
+        if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 and ((x, z) in laned) == (o["name"] in sails) or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
         road, fall = isinstance(f, str), isinstance(f, tuple)
         if road and sum(o["name"].startswith("Along ") for o in out) == 3:
@@ -1701,7 +1702,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if name in names:
             continue
         names.add(name)
-        sail = sail or (x, z) in laned
+        if (x, z) in laned:
+            sails.add(name)
         y, pitch = (decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, float(np.clip(level - 3, -22 if fall and len(f) > 1 else -15, 40) if fall else np.clip(level * .35 - 1, -7, 9))
         if not road and not fall and w.look is None:
             yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)

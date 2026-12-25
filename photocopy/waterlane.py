@@ -60,6 +60,11 @@ def meant(w):
     return (.8 if within else 2.4) * float(np.clip((90 - ndimage.distance_transform_edt(~lane)[r, c] * g.cell) / 60, 0, 1)), over
 
 
+def by_here(x: float, z: float) -> float:
+    """The canal meant is the one at the spot, and not one three streets on: from Delft's market place one looked at the church before that."""
+    return float(np.clip((170 - math.hypot(x, z)) / 110, 0, 1))
+
+
 def _called(w, x: float, z: float) -> str:
     """What the water is called there."""
     best = (30.0, "")
@@ -104,7 +109,7 @@ def views(w, reach: float, stands) -> list[tuple]:
             if min(fronts) < .4:
                 continue
             shut = float((over(x + close[i, ..., 0], z + close[i, ..., 1]) > 1.5).any(0).mean())
-            v = 1.8 + (.7 + wish) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
+            v = 1.8 + (.7 + wish * by_here(x, z)) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
             out.append((float(v), float(x), float(z), math.degrees(A[i]), i))
     best = []
     for v, x, z, yaw, _ in sorted(out, reverse=True):  # the best of each stretch of quay
