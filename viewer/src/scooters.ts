@@ -39,6 +39,8 @@ export class Rows {
   readonly share: number;
   private readonly heavy: number;
   private n = 0;
+  /** where each stands already, by squares of four metres */
+  private readonly stood = new Map<number, [number, number, number][]>();
   /** where few have one, one or two stand by themselves in a town's streets, and nobody has ever seen a row */
   private readonly few: boolean;
   constructor(private readonly cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) {
@@ -78,8 +80,12 @@ export class Rows {
   }
 
   private one(put: Put, x: number, z: number, yaw: number, road = false): boolean {
-    const i = this.n++;
-    return put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)], road) !== false;
+    const i = this.n++, cx = Math.floor(x / 4), cz = Math.floor(z / 4), at = (a: number, b: number): number => a * 4096 + b;
+    // (two streets that meet each have a row of their own: no two stand in the same spot)
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [X, Z, w] of this.stood.get(at(cx + a, cz + b)) ?? []) { const s = Math.sin(w), c = Math.cos(w); if (Math.abs((x - X) * s + (z - Z) * c) < 1.8 && Math.abs((x - X) * c - (z - Z) * s) < 0.55) return false; }
+    const here = this.stood.get(at(cx, cz)) ?? [], set = put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)], road) !== false;
+    if (set) { here.push([x, z, yaw]); this.stood.set(at(cx, cz), here); }
+    return set;
   }
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {

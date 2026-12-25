@@ -35,6 +35,12 @@ export function towered(all: Lot[], plot: Plot, most: number): void {
   if (!plot.old || !EUROPE.test(cc)) return;
   const more: Lot[] = [], moot = new Set<string>();
   for (const l of all) if (!l.from && l.use !== 'church' && toothed && l.area > 260 && MOOT.test(nameOf(l))) { moot.add(l.group); l.fort = { is: 'body', tip: 0, toothed }; if (!l.told && !l.floors) l.told = guess(l.area, false); }
+  // the belfries of Flanders: square for two thirds of their height, eight-sided above (Bruges, Ghent, Lille, Kortrijk)
+  for (const l of all) if (/^(BE|NL|FR|LU)$/.test(cc) && l.part && /\b(belfort|beffroi|belfry|halletoren)\b/i.test(nameOf(l)) && l.told > 40 && l.area > 40 && l.area < 400 && (!l.roof || l.roof === 'flat')) {
+    const tip = l.told, r = 0.43 * Math.sqrt(l.area) / Math.cos(Math.PI / 8), p = l.rings[0], turn = Math.atan2(p[3] - p[1], p[2] - p[0]) + Math.PI / 8;
+    l.told = 0.66 * tip; l.rise = 0;
+    more.push({ ...l, rings: [Array.from({ length: 8 }, (_, i) => [l.x + r * Math.cos(turn - (i * Math.PI) / 4), l.z + r * Math.sin(turn - (i * Math.PI) / 4)]).flat()], area: 0.62 * l.area, around: 6.1 * r, from: l.told - 0.5, told: tip, seed: l.seed });
+  }
   // (what rises over the middle of one is of it, and has teeth of its own)
   for (const l of all) if (l.part && !l.fort && moot.has(l.group) && l.area > 120 && l.told - l.from < 1.6 * Math.sqrt(l.area)) l.fort = { is: 'body', tip: 0, toothed };
   // towers of families stand alone and plain, and where a town still has several of them on the map without a height it is known by them (San Gimignano)

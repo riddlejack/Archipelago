@@ -178,9 +178,9 @@ function lots(plot: Plot): Lot[] {
         // (and where nothing but a tower stands on the ground beside it, the house is not as high as that)
         const under = bodied(whole, low, !!plot.old);
         if (under) {
-          whole.told = under; whole.floors = 0; whole.rise = 0; whole.roof ??= plot.old ? 'hipped' : 'flat'; whole.part = true;
+          whole.told = under; whole.floors = 0; whole.roof ??= plot.old ? 'hipped' : 'flat'; whole.rise = whole.roof === 'flat' ? 0 : Math.min(5, 0.3 * under); whole.part = true;
           out.push(whole);
-          for (const q of got) if (q.told > under + 0.4) { q.from = Math.max(q.from, under - (whole.roof === 'flat' ? 0 : 1.5)); out.push(q); }
+          for (const q of got) if (q.told > under + 0.4) { q.from = Math.max(q.from, under - (whole.rise ? whole.rise + 0.5 : 0)); out.push(q); } // (from its eaves up: Bruges' belfry stands at the edge of its hall, and hung in the air over the low side of the roof)
           continue;
         }
         // the parts are only what rises over it: the outline stands under them
