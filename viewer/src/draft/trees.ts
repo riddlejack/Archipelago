@@ -2,7 +2,7 @@
 // the kit says grow there.
 import { PORCH } from './houses-fronts';
 import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
-import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
+import { RINGS, dice, within, type Kit, type Part, type Plot } from './plot';
 import { Files } from './roads-net';
 import { lumps } from './raster';
 import type { Seen } from './sat';
@@ -204,6 +204,11 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
   if (plot.old) for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(pedestrian|living_street|residential|service|unclassified)$/.test(String(s.props.class))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
     for (let t = 0; t < d; t += 0.9) for (let e = -4; e <= 4; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 2; }
+  }
+  // (nor on its squares, but where from above there is nothing else than leaves: Piazza della Signoria had a row of planes before the palace)
+  if (plot.old) for (const layer of ['land_use', 'land', 'infrastructure']) for (const s of plot.map[layer] ?? []) if (s.kind === 3 && /^(plaza|pedestrian|marketplace|square)$/.test(String(s.props.class ?? s.props.subtype ?? ''))) {
+    const o = s.p[0], xs = o.filter((_, i) => !(i & 1)), zs = o.filter((_, i) => i & 1), x1 = Math.min(511, Math.max(...xs)), z1 = Math.min(511, Math.max(...zs));
+    for (let x = Math.max(-512, Math.floor(Math.min(...xs))) + 0.5; x < x1; x++) for (let z = Math.max(-512, Math.floor(Math.min(...zs))) + 0.5; z < z1; z++) if (within(s.p, x, z) && !(s0 && crowns(s0, x, z) > 0.45)) lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] = 2;
   }
   for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i], by = Math.max(Math.abs(x), Math.abs(z)) < 512 ? lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] : 0; if (by === 2 && !mapped.has(T[i]) || by && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
   // (nor does one stand in the curb: its trunk is most of a meter behind it, or as far as there is room. In Levittown one grew out of the stone)

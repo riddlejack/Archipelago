@@ -30,9 +30,10 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
   [48.07704, 7.35725, 125], // Rue des Marchands, Colmar (chosen by eye)
   [49.44122, 1.09229, 113, 'Rue du Gros-Horloge'], // Rue du Gros-Horloge to the cathedral, Rouen (chosen by eye)
+  [43.76984, 11.25529, 133, 16], // Over Piazza della Signoria to Palazzo Vecchio, Florence (chosen by eye)
   [43.77533, 11.25929, 221, 'Via dei Servi'], // Via dei Servi to the dome, Florence (chosen by eye)
   [40.84810, 14.25441, 246, 'Via Benedetto Croce'], // Spaccanapoli, Naples
-  [43.31863, 11.33119, 131, 13], // Over the Campo to its palace and tower, Siena (chosen by eye)
+  [43.31857, 11.33128, 131, 14], // Over the Campo to its palace and tower, Siena (chosen by eye)
   [49.37563, 10.17969, 163], // Untere Schmiedgasse, Rothenburg (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago

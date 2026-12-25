@@ -25,7 +25,7 @@ export function bodied(whole: Lot, low: Lot[], old: boolean): number {
   const high = Math.min(...low.map((q) => q.told));
   if (!low.length || high < 24 || low.some((q) => q.area > 0.16 * whole.area || q.told < 1.6 * Math.sqrt(q.area))) return 0;
   if (whole.told && whole.told < 0.8 * high) return whole.told;
-  const by = whole.floors ? whole.floors * (old ? 4.4 : 3.5) + 1 : guess(whole.area, whole.use === 'church' || whole.use === 'mosque');
+  const by = whole.floors ? whole.floors * (old ? (MOOT.test(nameOf(whole)) ? 6.4 : 4.4) : 3.5) + 1 : guess(whole.area, whole.use === 'church' || whole.use === 'mosque');
   return Math.min(by, 0.7 * high);
 }
 
