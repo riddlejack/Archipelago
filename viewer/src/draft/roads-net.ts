@@ -95,6 +95,8 @@ export interface Road {
 /** A line one can go along: x, z at so many metres, and so far to the right. */
 export class Line {
   readonly n: number; readonly x: Float64Array; readonly z: Float64Array; readonly s: Float64Array; readonly rx: Float64Array; readonly rz: Float64Array;
+  /** its points again, x and z by turns, as they can be sent to another worker */
+  points(): Float64Array { return Float64Array.from({ length: this.n * 2 }, (_, i) => (i & 1 ? this.z : this.x)[i >> 1]); }
   constructor(p: ArrayLike<number>) {
     const x: number[] = [], z: number[] = [];
     for (let i = 0; i < p.length; i += 2) if (!x.length || Math.hypot(p[i] - x[x.length - 1], p[i + 1] - z[z.length - 1]) > 0.02) { x.push(p[i]); z.push(p[i + 1]); }
@@ -173,9 +175,12 @@ export function inside(p: ArrayLike<number>, half: number): [number, number][] {
 export class Files<T> {
   private readonly m = new Map<number, T[]>();
   readonly size: number;
+  /** how many have been put in */
+  many = 0;
   constructor(size: number) { this.size = size; }
   private key(i: number, j: number): number { return (i + 4096) * 8192 + j + 4096; }
   put(v: T, x0: number, z0: number, x1 = x0, z1 = z0): void {
+    this.many++;
     const s = this.size;
     for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) { const k = this.key(i, j), l = this.m.get(k); if (l) l.push(v); else this.m.set(k, [v]); }
   }
@@ -373,6 +378,9 @@ function streetcars(roads: Road[]): void {
     for (let s = 2; s <= l.length || !all; s += 8) { const [x, z] = l.at(Math.min(s, l.length)), w = l.way(Math.min(s, l.length), 1); all++; if (at.near(x, z, 14).some((q) => Math.hypot(q[0] - x, q[1] - z) < 14 && Math.abs(q[2] * w[0] + q[3] * w[1]) > 0.94)) in_++; }
     if (in_ > 0.6 * all) { r.cls = 'tram'; r.sub = 'median'; }
   }
+  // (a short piece between two of those that the map has a storey higher is a slip of whoever drew it: Mesa's track stood on loose sleepers for a block, among the lanes)
+  const ends = rails.filter((r) => r.sub === 'median').flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 2], r.p[r.p.length - 1]]]), joins = (x: number, z: number): boolean => ends.some((e) => Math.hypot(e[0] - x, e[1] - z) < 1);
+  for (const r of roads) if (r.rail && r.cls === 'light_rail' && r.up && !r.deep && lengthOf(r.p) < 220 && joins(r.p[0], r.p[1]) && joins(r.p[r.p.length - 2], r.p[r.p.length - 1])) { r.up = false; r.cls = 'tram'; r.sub = 'median'; }
 }
 
 /** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */

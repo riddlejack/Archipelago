@@ -116,3 +116,29 @@ def test_the_stair_before_a_cathedral_is_as_broad_as_its_doors_and_of_its_stone(
     w.data.pop("minsters")
     house.props["facade_material"] = "brick"
     assert not embank.before_a_church(w, shape)
+
+
+def test_a_pavement_makes_room_for_the_steps_that_climb_along_it():
+    from photocopy.sources.overture import Feature
+    g = Grid(64, 128)
+    x, z = g.centres()
+    flight = Feature(shapely.LineString([(-12, .8), (12, .8)]), {"class": "steps"})
+    across = Feature(shapely.LineString([(24, .5), (24, 9)]), {"class": "steps"})
+    n = 31
+    k = np.column_stack([np.linspace(-30, 30, n), np.zeros(n), np.zeros(n), np.ones(n), np.full(n, 5.), np.full(n, .12), np.linspace(0, 60, n), np.zeros(n)]).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[(.2 * (x + 30)).astype(np.float32)], data={"near": {"segment": [flight, across]}})
+    w.height = lambda a, b: g.sample(w.ground[0], np.asarray(a, float), np.asarray(b, float))
+    points, yards, steps = stairs.beside(w, k, [[0, n, 3]], [shapely.box(-40, 5.2, 40, 15)])
+    lies = w.data["near"]["segment"][0]
+    wide = lies.props["width_rules"][0]["value"]
+    assert lies.geom.bounds[1] - wide / 2 >= stairs.CURB - .02  # the steps are clear of the kerb: they reached over it by 20 cm
+    assert flight.geom.bounds[1] == .8 and w.data["near"]["segment"][1] is across  # (one that leads away from the street is none of its pavement)
+    strip = lambda p: shapely.Polygon(np.concatenate([p[:, :2], (p[:, :2] + p[:, 2:4] * p[:, 4:5])[::-1]]))
+    now = strip(points)
+    assert now.intersection(steps).area < .02 * steps.area < strip(k).intersection(steps).area
+    left = shapely.union_all([q for q, _ in yards])
+    assert {s for _, s in yards} == {3} and left.intersection(steps).area < .01 and strip(k).difference(shapely.union_all([now, steps, left])).area < 2  # nothing is left bare
+    w.data["sidewalks"], w.data["kerbs"] = [now], points
+    built = [t for q, t in stairs.things(w) if q.centroid.x < 20]
+    assert sum(np.hypot(*(t["run"][0][-1] - t["run"][0][0])) for t in built) > 22
+    assert stairs.beside(w, k[:0], [], [])[2] is None

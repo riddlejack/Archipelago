@@ -82,7 +82,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "World, camera and exports, A to E", python: "3.11", what: "tests/test_[a-e]*.py" }
+          - { name: "World, camera and exports, A and B", python: "3.11", what: "tests/test_[ab]*.py" }
+          - { name: "World, camera and exports, C to E", python: "3.11", what: "tests/test_[c-e]*.py" }
           - { name: "World, camera and exports, F and G", python: "3.11", what: "tests/test_[fg]*.py" }
           - { name: "World, camera and exports, H to R", python: "3.11", what: "tests/test_[h-r]*.py" }
           - { name: "World, camera and exports, S to Z", python: "3.11", what: "tests/test_[s-z]*.py --deselect tests/test_solve.py --deselect tests/test_views.py" }
@@ -196,6 +197,9 @@ jobs:
       - name: Far cliffs keep their shape and their rim with fewer corners
         if: matrix.world == 'valley'
         run: node tests/coarser.mjs
+      - name: A name learns whether its thing can be seen, and nothing is drawn anew for it
+        if: matrix.world == 'valley'
+        run: node tests/in-sight.mjs
 
   islands:
     name: The six islands
@@ -235,6 +239,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/clip.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/layers.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: node --experimental-strip-types --no-warnings tests/slabs.mjs

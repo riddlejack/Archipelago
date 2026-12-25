@@ -489,6 +489,7 @@ def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
     g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
+    taken += [q["poly"].buffer(2) for q in w.data.get("tombs") or [] if q.get("sort") == "tower"]  # (a minaret that registan.py has built)
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
     for r in raw:
@@ -776,6 +777,11 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             plaster = re.search(r"ayasofya", name, re.I)
             f = replace(F, walls=("#c9a183",) if plaster else ("#b8b0a2", "#c1baad", "#b0a899"), skin=fa.STUCCO if plaster else fa.ASHLAR, trim=("#cdc6b8", "#c4bdae"), accent=("#7d858b",), cornice=(.35, .5), roof=("#7d858b", "#848b90"), roof_skin=fa.SEAM, wh=2.6)
             return Look("mosque", dome="low", sheet=True, ribs=False, tower="pencil", cross="crescent", columns="doric"), f
+        if cc in ("MA", "EH") and re.sub(r"[^a-z]", "", str(p.get("roof_shape") or "").lower()) not in ("dome", "onion"):  # aisles under tiles, green in the great cities, red in the hills of the north; the walls as the town's
+            north = lat > 34.6 and (lon or 0) > -5.9
+            south = lat < 32.2
+            f = replace(F, walls=("#e9e4d8", "#e4ddcd") if not south else ("#cf9a76", "#d3a481"), skin=fa.STUCCO, trim=("#ece6d8", "#dfd3b8") if not south else ("#d9b08e",), accent=("#2f7a5a", "#3a8a68"), cornice=(.15, .2), roof=("#a4623f", "#9a5a3c") if north else ("#3a7a5c", "#2f6b50"), roof_skin=fa.TILE, wh=2.0)
+            return Look("mosque", dome="naves", sheet=True, tower="square", glass=.16, high=.3, cross="crescent", columns="doric"), f
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
         return Look("mosque", dome="low" if where in ("greece", "balkans") else "dome", sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
     if what == "temple":

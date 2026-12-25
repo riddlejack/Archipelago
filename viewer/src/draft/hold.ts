@@ -13,8 +13,11 @@ export interface Hold { p: [number, number][]; out: [number, number][]; road: nu
 /** A wall that carries a street: its outer face and its inner, metres out from the street's edge, and how far the ground goes on level. The ground is
  *  told metre by metre and falls from one point to the next: where the last level one lay inside the edge, the tar hung down the wall. */
 const BELOW = [1.55, 1.17], LEVEL = 0.9;
+/** One that holds the hill back, from its face to its back, and how far the ground is level under it: slantwise across the squares the ground is told in
+ *  it begins to rise a metre and a half before the first that lies high, and came up through the pavement at the wall's foot. */
+const ABOVE = [0.3, 0.75], FOOT = 1.45, /** a terrace's, which goes with the pavement */ TERRACE = [0.1, 0.55];
 /** How far out from the street's edge the middle of one stands. */
-export const middle = (w: Hold): number => (w.up ? 0.32 : (BELOW[0] + BELOW[1]) / 2);
+export const middle = (w: Hold): number => { const [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE; return (a + b) / 2; };
 const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
 
 /** How high the ground lies at a spot. */
@@ -88,14 +91,14 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
         const f = Math.min(1, r);
         const t = (x - ax - dx * f) * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + (z - az - dz * f) * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f), o = j * n + c, road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
         if (t < -1.5 || t > 4 || field.read(x, z) < 0.2) continue;
-        if (w.up) h[o] = t < 1.1 ? road : Math.max(far - 0.08, Math.min(was[o], far + (t - 1) * 1.1));
+        if (w.up) h[o] = t < FOOT ? road : Math.max(far - 0.08, Math.min(was[o], far + (t - 1) * 1.1));
         else h[o] = t < LEVEL ? road : Math.min(far, was[o]);
       }
     }
     // (where it goes round a bend, the ground about each of its corners is its own)
     if (!w.up) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor((z + half) / cell) - 1); j <= Math.min(n - 1, (z + half) / cell + 1); j++) for (let c = Math.max(0, Math.floor((x + half) / cell) - 1); c <= Math.min(n - 1, (x + half) / cell + 1); c++) if (Math.hypot((c + 0.5) * cell - half - x, (j + 0.5) * cell - half - z) < LEVEL) h[j * n + c] = Math.max(h[j * n + c], w.road[i]); });
-    // nobody walks through one
-    for (let i = 0; i + 1 < m; i++) { const t = w.up ? 0.1 : BELOW[1], s: Side = [w.p[i][0] + w.out[i][0] * t, w.p[i][1] + w.out[i][1] * t, w.p[i + 1][0] + w.out[i + 1][0] * t, w.p[i + 1][1] + w.out[i + 1][1] * t]; houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])); }
+    // nobody walks through one, or paves a lane farther than to the step before its parapet
+    for (let i = 0; i + 1 < m; i++) { const t = w.up ? 0.1 : -0.5, s: Side = [w.p[i][0] + w.out[i][0] * t, w.p[i][1] + w.out[i][1] * t, w.p[i + 1][0] + w.out[i + 1][0] * t, w.p[i + 1][1] + w.out[i + 1][1] * t]; houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])); }
     out.push(w);
   }
   return out;
@@ -108,7 +111,7 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e4;
     // its ends step down to the ground
-    const top = w.road.map((r, i) => (w.steps ? w.far[i] + 0.09 : w.up ? Math.max(r + 0.35, w.far[i] + 0.12) : r + 0.8)), [a, b] = w.up ? [0.1, 0.55] : BELOW, foot = w.road.map((r, i) => (w.up ? r - 0.6 : w.far[i] - 1.2));
+    const top = w.road.map((r, i) => (w.steps ? w.far[i] + 0.09 : w.up ? Math.max(r + 0.35, w.far[i] + 0.12) : r + 0.8)), [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE, foot = w.road.map((r, i) => (w.up ? r - 0.6 : w.far[i] - 1.2));
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, out = [w.out[i][0], 0, w.out[i][1]], back = out.map((v) => -v);
       long += Math.hypot(w.p[j][0] - w.p[i][0], w.p[j][1] - w.p[i][1]);
@@ -120,8 +123,12 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
       quad([0, 1, 0], [at(i, p, top[i]), at(i, q, top[i]), at(j, q, top[j]), at(j, p, top[j])], water, STONE, cap, 0);
       quad(w.up ? back : out, [at(i, p, top[i] - 0.13), at(i, p, top[i]), at(j, p, top[j]), at(j, p, top[j] - 0.13)], water, STONE, cap, 0);
       quad(w.up ? out : back, [at(i, q, top[i] - 0.13), at(i, q, top[i]), at(j, q, top[j]), at(j, q, top[j] - 0.13)], water, STONE, cap, 0);
-      // the strip between the street and its parapet
-      if (!w.up) quad([0, 1, 0], [at(i, -0.75, w.road[i] + 0.02), at(i, b, w.road[i] + 0.05), at(j, b, w.road[j] + 0.05), at(j, -0.75, w.road[j] + 0.02)], water, CONCRETE, cap, 0);
+      // the strip between the street and its parapet, a low step up from it: laid level with the pavement, whichever was higher by a finger's breadth
+      // showed, and the edge between them was as ragged as torn paper
+      if (!w.up) {
+        quad([0, 1, 0], [at(i, -0.6, w.road[i] + 0.07), at(i, b, w.road[i] + 0.08), at(j, b, w.road[j] + 0.08), at(j, -0.6, w.road[j] + 0.07)], water, CONCRETE, cap, 0);
+        quad(back, [at(i, -0.6, w.road[i] - 0.35), at(i, -0.6, w.road[i] + 0.07), at(j, -0.6, w.road[j] + 0.07), at(j, -0.6, w.road[j] - 0.35)], water, CONCRETE, cap, 0);
+      }
     }
     // the steps up to a terrace, out from its wall
     for (const i of w.steps ?? []) {
