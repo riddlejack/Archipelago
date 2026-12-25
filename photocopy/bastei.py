@@ -68,4 +68,4 @@ def settle(w, B) -> None:
         b.tags = {**b.tags, "surface": "asphalt"}  # the map's word for it is of the wooden one that stood there before
         b.lines = [(0.0, 2 * HALF - 1, "footway", 0, L)]
         b.kind, b.road = "arch", None
-        b.more |= {"arches": tuple((a + k, z + k) for a, z in ARCHES), "rail": "barrels", "course": .34}
+        b.more |= {"arches": tuple((a + k, z + k) for a, z in ARCHES), "rail": "barrels", "course": .34, "cap": "#857d6b"}
