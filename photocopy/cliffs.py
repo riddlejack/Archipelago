@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
+from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, weathered, windowrock
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -1594,25 +1594,9 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     # rain runs down from the brink and leaves dark streaks; lichen greys what faces up
     top = g.sample(look["top"], x, z)
     under = np.maximum(top - y, 0)
-    a, b = max(1.7, 2.6 * v), max(5.5, 6 * v)  # (thinner than its corners stand apart they came out as rows of dashes, all level)
-    streak = np.clip(n[1](x / a, y / 40, z / a) * .8 + n[2](x / b, y / 60, z / b) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5) * (.3 if real else 1)
-    c *= (1 - (.75 - .25 * B) * streak)[:, None]
     dry = _desert(w)
-    if rock.washed and not real and not pile:
-        c = _rained(n, c, x, y, z, N)
-    elif dry and not real and not pile and B < .5:  # where it rains twice a year the same few threads run each time, from the crest to the foot, and what lives in them is black
-        ran = np.clip(n[1](x / 5.5, y / 420, z / 5.5) + .45 * n[2](x / 2.1, y / 160, z / 2.1) - .34, 0, .5) * 2 * np.clip(under / 12, 0, 1) * (N[:, 1] < .75)
-        c *= (1 - .5 * dry * (1 - 2 * B) * ran)[:, None]
-    elif not real and not pile and B < .4:  # a wall without beds has no lines but those: from the brink, or a ledge that holds water, a hundred metres down
-        a, many = max(3.0, 2.6 * v), np.clip(n[0](x / 90, y / 700, z / 90) * 1.6 + .45, 0, 1)
-        ran = np.clip(n[1](x / (3.5 * a), y / 460, z / (3.5 * a)) + .5 * n[2](x / a, y / 210, z / a) - .22, 0, .42) / .42
-        c *= (1 - .42 * (1 - B / .4) * ran * many * np.exp(-under / 160) * np.clip(under / 3, 0, 1) * (N[:, 1] < .6))[:, None]
-    elif not real and not pile and dry < .5:  # and beds or none, a wall steeper than some 65 degrees is told by what ran down it: black where water comes over a rim after every rain, pale with lime between
-        a, wall = max(2.6, 2.6 * v), np.clip((.48 - N[:, 1]) / .2, 0, 1) * np.clip(under / 5, 0, 1)
-        many = np.clip(n[0](x / 75, y / 600, z / 75) * 1.7 + .5, 0, 1)
-        ran = np.clip(n[1](x / (3.1 * a), y / 380, z / (3.1 * a)) + .55 * n[2](x / a, y / 170, z / a) - .16, 0, .4) / .4
-        pale = np.clip(n[2](x / (4.3 * a), y / 260, z / (4.3 * a)) - .08, 0, .45) / .45
-        c *= (1 + wall * (.16 * pale * (1 - ran) - .52 * ran * many))[:, None]
+    if not real:
+        c = c * weathered.ran(w, "sheet" if r == WIDE else r, x, y, z, N, under, n, v, tint)
     if pile and not (real and rock.stone["true"]):
         told = (w.fact("rock").shares or {}) if w.fact("rock") else {}
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z), float(np.interp(told.get("sandstone", 0), [.35, .6], [0, 1])))
@@ -2148,23 +2132,10 @@ def skin(w, log=None) -> None:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
 
 
-def _rained(n: list, c: np.ndarray, x, y, z, N: np.ndarray) -> np.ndarray:
-    """Dark curtains down a smooth wall, where rain runs over its rim: each a metre to five wide, side by side in some places and none in others, a few of them down to the foot and most
-    of them fading on the way. Between them the stone is as pale as it broke."""
-    steep = np.clip((.72 - N[:, 1]) / .3, 0, 1)
-    many = np.clip(n[0](x / 47, y / 300, z / 47) * 1.5 + .55, 0, 1)
-    broad, thin = (np.clip(n[k](x / a, y / 420, z / a) * 1.7 + n[2](x / b, y / 90, z / b) * .35 - over, 0, .4) / .4 for k, a, b, over in ((1, 6.5, 23, .16), (2, 2.3, 11, .30)))
-    dark = np.maximum(broad, .75 * thin) * many * steep * np.clip(.75 + .9 * n[1](x / 19, y / 55, z / 19), .15, 1)
-    pale = steep * np.clip(n[2](x / 13, y / 170, z / 13) - .1, 0, .5)
-    lum = (c @ np.array([.3, .6, .1]))[:, None]
-    c = c * (1 + .35 * pale)[:, None]
-    return c * (1 - .72 * dark)[:, None] + lum * np.array([.92, 1.0, .98]) * .12 * dark[:, None]
-
-
 def _aged(n: list, c: np.ndarray, x, y, z, under: np.ndarray, tall: np.ndarray, sand: float = 0) -> np.ndarray:
     """What time does to a great wall of one stone, `tall` metres high and with its brink `under` metres above each point. The colour that rain brought down over it has not
-    reached everywhere: under the brink, and where slabs came down lately, the stone shows its own grey. Dark crusts hang down from the brink and from wet beds, and the whole
-    of it is deeper here and paler there. (`sand`: how far it is sandstone, which is red all through, and where it breaks only paler.)"""
+    reached everywhere: under the brink, and where slabs came down lately, the stone shows its own grey, and the whole of it is deeper here and
+    paler there. (What water leaves on it is told in weathered.py. `sand`: how far it is sandstone, which is red all through, and where it breaks only paler.)"""
     k = np.clip((tall - 24) / 30, 0, 1)
     if not k.any():
         return c
@@ -2177,10 +2148,6 @@ def _aged(n: list, c: np.ndarray, x, y, z, under: np.ndarray, tall: np.ndarray, 
     own = own * (1 - sand) + c * (1.10, 1.16, 1.16) * sand
     grey = (np.maximum(.88 * brink, .48 * fresh) * k)[:, None]
     c = c * (1 - grey) + own * grey
-    crust = np.clip((n[1](x / 3.1, y / 85, z / 3.1) * .8 + n[2](x / 8.5, y / 120, z / 8.5) * .7 - .30) / .22, 0, 1) * np.exp(-under / 75)
-    wet = np.clip((n[2](x / 2.4, y / 34, z / 2.4) + .7 * n[0](x / 15, y / 26, z / 15) - .68) / .25, 0, 1)
-    dark = np.clip(np.maximum(crust, .6 * wet), 0, 1) * k
-    c = c * (1 - .55 * dark[:, None]) + lum[:, None] * np.array([.95, 1.0, 1.02]) * .06 * dark[:, None]
     return c * np.exp(k * (.46 * n[1](x / 41, y / 60, z / 41) + .26 * n[2](x / 14, y / 20, z / 14) - .05))[:, None]
 
 

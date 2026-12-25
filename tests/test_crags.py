@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import types
 from types import SimpleNamespace
 
 import numpy as np
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
-from photocopy import cliffs, crags
+from photocopy import cliffs, crags, weathered
 from photocopy.raster import Grid
 from photocopy.sources import mapterhorn
 
@@ -120,13 +121,15 @@ def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     # a curtain is dark from high up to far down, and a few metres wide: along the wall it comes and goes, down the wall it stays
     x, y = np.meshgrid(np.arange(0, 200, .5), np.arange(0, 80, .5))
     n = np.tile([0., 0., 1.], (x.size, 1))
-    c = cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)[:, 1].reshape(x.shape)
-    dark = c < .10
+    w = types.SimpleNamespace(_runs={}, fact=lambda name: types.SimpleNamespace(value=.4, shares={"conglomerate": 1.}))
+    ran = lambda n: .15 * weathered.ran(w, 0, x.ravel(), y.ravel(), np.zeros(x.size), n, 80 - y.ravel(), rock.n, .5, np.full(3, .15))
+    c = ran(n)[:, 1].reshape(x.shape)
+    dark = c < .12
     assert .05 < dark.mean() < .5
     assert np.abs(np.diff(c, axis=1)).mean() > 4 * np.abs(np.diff(c, axis=0)).mean()
     # ground that one can walk on has none
     n[:] = 0, 1, 0
-    assert np.ptp(cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)) < 1e-6
+    assert np.ptp(ran(n)) < 1e-6
 
 
 def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():

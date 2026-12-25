@@ -1,16 +1,17 @@
-// How to get about, told in a line at the foot of the picture: only what the visitor has not done yet, and only while it is new to them.
+// How to get about, told in a line at the foot of the picture: only what the visitor has not done yet, one or two things at a time, and only while it is
+// new to them.
 import type { Mode } from './controls';
 import type { Ui } from './ui';
 
-type Act = 'look' | 'walk' | 'fly' | 'ride' | 'rise' | 'land';
+type Act = 'look' | 'walk' | 'there' | 'fly' | 'ride' | 'rise' | 'land';
 /** seconds a line stands at most */
 const LONG = 18;
 
 const LINES: Record<'walk' | 'air' | 'ride' | 'led', [Act, mouse: string, touch: string][]> = {
-  walk: [['look', 'Drag to look around.', 'Drag to look around.'], ['walk', 'W A S D to walk, or click a spot to go there.', 'The stick walks, or tap a spot to go there.'], ['rise', 'Space to take off.', '']],
-  air: [['fly', 'W A S D to fly, Space to go up, Q to come down.', 'The stick flies, the arrows take you up and down.'], ['land', 'Click a spot to land there.', 'Tap a spot to land there.']],
-  ride: [['ride', 'W to go, A and D to steer, S to brake.', 'Push the stick to go, lean it to steer, pull it back to brake.']],
-  led: [['ride', 'Sit back and look around, or take over with W A S D.', 'Sit back and look around, or take over with the stick.']],
+  walk: [['look', 'Drag to look around.', 'Drag to look around.'], ['walk', 'Scroll to walk.', 'Push the stick to walk.'], ['rise', 'Fly takes you up.', 'Fly takes you up.']],
+  air: [['look', 'Drag to look around.', 'Drag to look around.'], ['fly', 'Scroll to fly where you look.', 'The stick flies, the arrows take you up and down.'], ['land', 'Walk brings you down.', 'Walk brings you down.']],
+  ride: [['ride', 'It follows the street again by itself.', 'It follows the street again by itself.']],
+  led: [['ride', 'Sit back and look around. Scroll to go faster, or back to stop.', 'Sit back and look around. Push the stick to go faster, pull it to stop, lean it to turn off.']],
 };
 
 export class Guide {
@@ -19,6 +20,7 @@ export class Guide {
   private at: keyof typeof LINES | null = null;
   private for = 0;
   private more = '';
+  private said = '';
 
   constructor(private readonly ui: Ui) {
     let had: string[] = [];
@@ -30,8 +32,7 @@ export class Guide {
   start(more = ''): void { this.on = true; this.for = 0; this.more = more; }
 
   did(what: 'look' | 'go' | 'rise' | 'there', mode: Mode): void {
-    const act: Act = what === 'go' ? (mode === 'air' ? 'fly' : 'walk') : what === 'there' ? (mode === 'air' ? 'land' : 'walk') : what;
-    this.learn(act);
+    this.learn(what === 'go' ? (mode === 'air' ? 'fly' : 'walk') : what === 'there' ? (mode === 'air' ? 'land' : 'there') : what);
   }
   private learn(act: Act): void {
     if (this.known.has(act)) return;
@@ -45,9 +46,12 @@ export class Guide {
     if (steered) this.learn('ride');
     const at = mode === 'stand' ? null : mode === 'ride' && led ? 'led' : mode;
     if (at && at !== this.at) { if (this.at) this.more = ''; this.at = at; this.for = 0; }
-    this.for += Math.min(dt, 0.1); // (on a slow machine it stands longer)
-    const lines = !this.at || this.for > LONG ? [] : LINES[this.at].filter(([act]) => !this.known.has(act)).map((l) => l[this.ui.touch ? 2 : 1]);
-    if (this.for < LONG && this.more) lines.push(this.more);
-    this.ui.coach(lines.filter(Boolean).join(' ') || null);
+    const lines = !this.at ? [] : LINES[this.at].filter(([act]) => !this.known.has(act)).slice(0, 2).map((l) => l[this.ui.touch ? 2 : 1]);
+    if (this.more) lines.push(this.more);
+    const said = lines.join(' ');
+    // (what comes next is new again; and on a slow machine it stands longer)
+    if (said !== this.said) { this.said = said; this.for = 0; }
+    this.for += Math.min(dt, 0.1);
+    this.ui.coach((this.for < LONG && said) || null);
   }
 }

@@ -6,9 +6,10 @@ import Hand from './hand?worker';
 import { here, type Ask as AskOf, type Got, type Job, type Lend } from './helper';
 import { settle } from '../sources';
 import { make, ready, type Common, type Made, type Step } from './make';
+import type { Paper } from './paper';
 
-export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over before its first views are chosen */ stands?: boolean };
-export type Word = { step: Step } | { kit: Common } | { stands: Omit<Made, 'took'> } | { made: Made } | { error: string };
+export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over before its first views are chosen */ stands?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean };
+export type Word = { step: Step } | { kit: Common } | { stands: Omit<Made, 'took'> } | { paper: Paper } | { made: Made } | { error: string };
 /** Before a place is chosen: have at hand what every draft asks first, and with a spot, what one of that spot does. */
 export interface Ready { ready: string; at: { lat: number; lon: number } | null }
 const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
@@ -54,8 +55,8 @@ self.onmessage = (e: MessageEvent<Ask | Ready>) => {
   if (most > 1 && !hands.length) for (let i = 0; i < most; i++) hire(from);
   // (what it could not have now is asked for again when it is needed)
   if ('ready' in e.data) { const { ready: data, at } = e.data; void Promise.all([ready(data, at), lend('ready', at)]).catch(() => undefined); return; }
-  const { lat, lon, data, half, name, stories, stands } = e.data, had: Record<string, unknown> = {};
-  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(stands ? { stands: (m) => { Object.assign(had, m.files); post({ stands: m }); } } : {}) }, (step) => post({ step })).then((made) => {
+  const { lat, lon, data, half, name, stories, stands, paper } = e.data, had: Record<string, unknown> = {};
+  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(stands ? { stands: (m) => { Object.assign(had, m.files); post({ stands: m }); } } : {}) }, (step) => post({ step })).then((made) => {
     for (const h of hands) h.worker.terminate();
     for (const [n, f] of Object.entries(had)) if (made.files[n] === f) delete made.files[n]; // (the page has it)
     post({ made }, memory(made.files));

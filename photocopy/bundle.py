@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -71,6 +71,8 @@ def _colour(w: World, W: Writer, r: int) -> str:
         floor_ = np.hypot(*np.gradient(w.ground[r], w.grids[r].cell)) < .6  # not the walls themselves, which have that colour already
         walls, n = cv2.GaussianBlur((walls * floor_).astype(np.float32), (0, 0), 1), c.shape[0] // walls.shape[0]
         c = c * (1 + np.kron(walls, np.ones((n, n), np.float32))[..., None] * (np.clip(dye, .4, 1.8) - 1) * .7).astype(np.float32)
+    if r < 3:
+        c = weathered.paint(w, r, c, w.data["classes"][r], 1.0 if w.data.get({0: "aerial", 1: "aerial_round"}.get(r)) is not None else weathered.DAY)
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
