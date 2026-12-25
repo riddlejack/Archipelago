@@ -687,8 +687,8 @@ DOMED = {"britain": (("#d3cec2", "#cdc8bb"), ("#dedad0",), ("#858c90", "#8d9498"
 def _on_a_drum(p: dict, poly_area: float) -> bool:
     """Does the map draw a great round dome high over it? Then its masons had been to Rome, whatever the country built before (St Paul's, the Invalides and the Pantheon stood in pointed windows and buttresses)."""
     parts = p.get("parts") or []
-    wide = [g for q, g in parts if q.get("roof_shape") in ("dome", "onion", "round") and .03 * poly_area < g.area < .5 * poly_area and g.area > 280 and shapely.area(g) > .8 * g.length ** 2 / (4 * math.pi)
-            and (q.get("height") or 0) - (q.get("roof_height") or .5 * math.sqrt(g.area)) > 22]
+    wide = [g for q, g in parts if q.get("roof_shape") in ("dome", "onion", "round") and .03 * poly_area < g.area < .62 * poly_area and g.area > 130 and shapely.area(g) > .8 * g.length ** 2 / (4 * math.pi)
+            and (q.get("height") or 0) - (q.get("roof_height") or .5 * math.sqrt(g.area)) > (22 if g.area > 280 else 36)]
     return bool(wide) and max(q.get("height") or 0 for q, _ in parts) > 45
 
 
@@ -707,7 +707,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
         if l.arch == 3 and _on_a_drum(p, area):
             walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#7fa592", "#76998a")))
-            f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.ASHLAR, cornice=(.4, .6), eaves=.4)
+            f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.STUCCO if p.get("facade_material") == "plaster" else fa.ASHLAR, cornice=(.4, .6), eaves=.4)
             l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
         if cc == "IT" and where == "italy" and area < 4000:
             l = _untold(l, bool(p.get("lesser")))
