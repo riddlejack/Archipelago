@@ -208,7 +208,7 @@ def raise_one(j, M, look, rng):
     # floor, vaults and top
     inner = body.buffer(-thick * .9, join_style="mitre")
     for q in roofs._parts(body):
-        M.level([tuple(x) for x in np.asarray(q.exterior.coords)[:-1]], floor, BLANK)
+        M.level([tuple(x) for x in np.asarray(q.exterior.coords)[:-1]], floor, TRIM)
     M.plain = True
     vaults(M, c, e, (long / 2 - thick * .9, deep / 2 - thick * .9), n, ny, spring, crown + .02, body, near)
     M.plain = False
