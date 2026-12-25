@@ -180,9 +180,9 @@ type Ware = keyof typeof WARES;
 
 /** what stands before a shop that sells these, by goods.ts */
 const OUT: Record<string, Ware[]> = {
-  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
+  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'board'],
   fabrics: ['bolts', 'table', 'folded'], general: ['table', 'table', 'plastics'], luggage: ['luggage'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
-}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts'] };
+}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'plastics', 'plastics', 'board'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 /** where no shop leaves its cloth or its toys on a table in the street: whoever sells there keeps it behind glass */
 const BEHIND: Partial<Record<string, Ware[]>> = { clothes: ['board', 'planter', 'planter', 'rail'], general: ['planter', 'board'], toys: ['planter', 'board'], fabrics: ['planter', 'bolts'], books: ['books', 'board', 'planter'], shoes: ['planter', 'board'], luggage: ['planter', 'luggage'] };
