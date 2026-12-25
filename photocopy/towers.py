@@ -222,18 +222,20 @@ def beast(M, c, f, y: float, H: float, who: str, low: float | None = None) -> No
 def wings(M, c, y: float, h: float, yaw: float, spread: float = .40) -> None:
     """An angel's, at the back of a figure h high that looks along `yaw`: feathers in three rows, half unfolded."""
     f, g = np.array([math.sin(yaw), math.cos(yaw)]), np.array([math.cos(yaw), -math.sin(yaw)])
-    back = c - f * .5 * h
+    back = c - f * 9 * h
     for e in (-1, 1):
         at = lambda x, v, z: (float(c[0] + (g[0] * e * x - f[0] * z) * h), float(y + v * h), float(c[1] + (g[1] * e * x - f[1] * z) * h))
-        for row, (long, deep) in enumerate(((.58, .13), (.38, .115), (.19, .10))):
-            for i in range(6):
-                a, b = i / 6, (i + 1) / 6
-                (x0, y0), (x1, y1) = ((.04 + spread * t, .76 + .40 * math.sin(t * 1.5)) for t in (a, b))
-                l, lean, z = long * (.55 + .45 * (a + b) / 2), .22 * (a + b) / 2, deep + .16 * (a + b) / 2 + .006 * (i % 2)
-                q = [(x0 - .012, y0), (x1 + .012, y1), (x1 + lean * l + .016, y1 - l * .88), ((x0 + x1) / 2 + lean * l, (y0 + y1) / 2 - l), (x0 + lean * l - .012, y0 - l * .86)]
-                for s in (1, -1):
-                    P = [at(u, v, z - s * .006) for u, v in q]
-                    away = (back if s > 0 else c + f * 9 * h)
+        for long, deep in ((.60, .10), (.40, .085), (.21, .07)):  # the long feathers hindmost, the short ones over their roots
+            top = lambda t: (.03 + spread * t, .74 + .42 * math.sin(t * 1.5), deep + .10 * t)
+            def foot(t):
+                l = long * (.62 + .38 * t)
+                return .03 + spread * t + .30 * t * l, top(t)[1] - l, deep + .10 * t + .05
+            for i in range(7):
+                a, b = i / 7, (i + 1) / 7
+                (a0, a1, a2), (b0, b1, b2), (c0, c1, c2), (d0, d1, d2) = top(a), top(b), foot(b), foot(a)
+                tip = ((c0 + d0) / 2, (c1 + d1) / 2 - .035, (c2 + d2) / 2 + .012)  # each ends in a point, and stands a little off at its middle
+                P = [at(a0, a1, a2), at(b0, b1, b2), at(c0, c1, c2), at(*tip), at(d0, d1, d2)]
+                for away in (back, c + f * 9 * h):
                     o.pane(M, P, TRIM, (float(away[0]), P[0][1], float(away[1])))
 
 
