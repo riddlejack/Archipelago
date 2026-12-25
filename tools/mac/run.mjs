@@ -657,7 +657,7 @@ async function visit(place, engine) {
         a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
         return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
       }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
-      if (url) await writeFile(join(out, `${place.name}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+      if (url) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
     }
     // which thing it is that covers a spot of the picture: each is left out in turn, and named where the spot changes
     if (place.hunt) {
