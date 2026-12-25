@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { landAbout } from './rock-light';
+import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
@@ -289,6 +289,7 @@ export class App {
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     landAbout.value.copy(this.terrain.mean);
+    thrown(doc.thrown ? await this.src.texture(doc.thrown.map, false) : null, doc.thrown ?? null);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
     await Promise.all([settled(), this.sky.dark.load(new Source(''))]);
     hold(false);
