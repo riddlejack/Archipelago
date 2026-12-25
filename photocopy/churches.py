@@ -460,7 +460,7 @@ def dress(j, M, A, look, rng):
                 foot, side = max(m.foot, under - 1.0), math.sqrt(m.poly.area)
                 o.pinnacle(M, (c.x, c.y), front, float(np.clip(min(side, (m.eave - foot) / 7), .4, 2.4)), foot, m.eave - foot)
                 continue
-            if look.arch == 3 and look.buttress:  # what stands by itself against a pointed church is a pier with a spike on it
+            if look.arch == 3 and look.buttress or not look.order and not look.portico and any(q.role in ("nave", "body", "aisle") and q.eave > m.eave - 3 and q.poly.distance(c) < 2 for q in A):  # what stands by itself against a pointed church, or against any without an order of columns, is a pier with a spike on it (Burgos)
                 foot, side = max(m.foot, ground), float(np.clip(math.sqrt(m.poly.area), .8, 2.4))
                 stem = foot + .66 * (m.eave - foot)
                 M.box((c.x, c.y), front, (side / 2, side / 2), foot - .5, stem, BLANK)

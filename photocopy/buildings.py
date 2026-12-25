@@ -1258,6 +1258,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
+    told_wall = wall is not None
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]
@@ -1295,6 +1296,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
+    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
+        trim = .75 * wall * min(1.1, .8 / float(wall.max())) + .25 * trim
     infill = fa.paint(f.infill, own) if f.infill else wall
     # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
     age = own.random()

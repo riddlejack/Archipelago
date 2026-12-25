@@ -171,7 +171,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
             continue
         shape, rise = q.get("roof_shape"), q.get("roof_height")
-        if shape == "onion" and j.tags.get("cc") == "FR":  # a word for the pointed hat of a castle's tower there: nobody builds onions
+        if shape == "onion" and j.tags.get("cc") in ("FR", "ES"):  # a word for the pointed hat of a castle's tower there: nobody builds onions (nor in Burgos)
             shape = "cone"
         r = math.sqrt(poly.area / math.pi)
         ang, L, W = roofs.principal(poly)
