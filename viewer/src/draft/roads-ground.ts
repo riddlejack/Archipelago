@@ -13,10 +13,8 @@ export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.mi
 
 /** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
  *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
- *  breadth.) `beside` how far from a street half as broad as `broadest` each cell lies; `second` and `next` the same
- *  of the streets less broad than that. */
-export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer>; second: Float32Array<ArrayBuffer>; next: Float32Array<ArrayBuffer> }
-const some = (d: number): number => { const t = d > WALKED ? (d - WALKED) / (MOUTH - WALKED) : 0; return t * t * (3 - 2 * t); };
+ *  breadth.) `beside` how far from a street half as broad as `broadest` each cell lies. */
+export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer>; /** the same of the streets less broad than that */ second: Float32Array<ArrayBuffer>; next: Float32Array<ArrayBuffer> }
 function sway(ways: Way[], land: Land): Sway {
   const { n, cell, half } = land, broadest = new Float32Array(n * n), beside = new Float32Array(n * n).fill(MOUTH);
   // (and of the streets less broad than the broadest there, which an alley minds as well: where the broadest one's reach ended, the ground made a step)
@@ -38,6 +36,7 @@ function sway(ways: Way[], land: Land): Sway {
 }
 /** ... and how much say something of such `might` has in a cell, from 0 to 1. */
 export const yields = ({ broadest, beside, second, next }: Sway) => (o: number, h: number): number => (h < broadest[o] - 0.8 ? some(beside[o]) * (h < second[o] - 0.8 ? some(next[o]) : 1) : 1);
+const some = (d: number): number => { const t = d > WALKED ? (d - WALKED) / (MOUTH - WALKED) : 0; return t * t * (3 - 2 * t); };
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
 function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>): Uint8Array<ArrayBuffer> {

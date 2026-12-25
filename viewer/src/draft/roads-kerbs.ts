@@ -33,8 +33,9 @@ function opened(v: number[], ring: boolean): number[] {
 
 /** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
  *  `malls`: streets for people on foot; one that runs down the middle between two carriageways is one pavement with those beside it.
- *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): void {
+ *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside.
+ *  Hands back at which point and with which run each line's begin: no line asks after another. */
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): [points: number, runs: number][] {
   const mall = new Files<Way>(16);
   for (const q of malls) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); mall.put(q, x - 14, z - 14, x + 14, z + 14); }
   const axis = (x: number, z: number, ox: number, oz: number): number => {
@@ -60,7 +61,9 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     }
     return false;
   };
+  const from: [number, number][] = [];
   for (const line of lines) {
+    from.push([out.p.length / POINT, out.runs.length]);
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
     const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
@@ -148,6 +151,17 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       out.runs.push([first, b - a, stone, ...dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]), ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
     }
   }
+  return from;
+}
+/** The kerbs of all `lines`, those drawn `again` in place of what there was. `from` and `fresh` say where each line's begin (`kerbs`). */
+export function mended(was: Kerbs, from: [number, number][], again: number[], now: Kerbs, fresh: [number, number][]): Kerbs {
+  const out: Kerbs = { p: [], runs: [], mats: [] }, nth = new Map(again.map((l, i) => [l, i]));
+  from.forEach((_, l) => {
+    const i = nth.get(l), [k, at, j] = i === undefined ? [was, from, l] as const : [now, fresh, i] as const, [p, r] = at[j], [q, e] = at[j + 1] ?? [k.p.length / POINT, k.runs.length], base = out.p.length / POINT - p;
+    for (let o = p * POINT; o < q * POINT; o++) out.p.push(k.p[o]);
+    for (let o = r; o < e; o++) out.runs.push([k.runs[o][0] + base, ...k.runs[o].slice(1)]);
+  });
+  return out;
 }
 
 /** Where the lanes between the houses are of tar like any street. */
