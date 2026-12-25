@@ -399,7 +399,7 @@ def build_one(j: Job):
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
         from . import soot
-        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia")
+        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
     return *M.arrays(), *done, M.items, j.tags.get("towers")

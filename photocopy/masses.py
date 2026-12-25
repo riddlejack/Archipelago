@@ -167,7 +167,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
         c = poly.centroid
-        under = max((t["height"] for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and b.area > 8 * poly.area and b.distance(c) < 1), default=None) if poly.area < 16 and lo < 1 else None
+        under = max((t["height"] - max(min(t.get("roof_height") or 0, 12) - 5, 0) for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and b.area > 8 * poly.area and b.distance(c) < 1 and b.intersection(poly).area > .55 * poly.area), default=None) if poly.area < 16 and lo < 1 else None
         if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
             out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
             continue
