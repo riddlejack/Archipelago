@@ -623,7 +623,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
-  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 3.4 : 1.1)]], 4, PITCHED, t);
+  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4 + 2.2 * roll(h.seed, 131) : 1.2)]], 4, PITCHED, t);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
 function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {
