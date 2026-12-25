@@ -636,6 +636,8 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
+            if r == 0 and (told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "sand"]):  # somebody has seen that this beach is none of sand
+                sand = sand & ~(surface.rasterize(told, g) > 0)
             bare = coast.rocky(w, r, sand)
             stones = coast.stony(w, r, sand) & ~bare
             for m, kind in ((sand & ~stones & ~bare, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL), (bare, surface.ROCK)):
@@ -1346,7 +1348,7 @@ def restand(w: World) -> None:
     lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
     lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
-    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away", "tall buildings farther off"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
     stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
@@ -1871,6 +1873,7 @@ def build(w: World, log=None) -> World:
     blocks.crags(w)
     relief.cleave(w)
     rills.cut(w)
+    relief.meet(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):
