@@ -13,6 +13,8 @@ const MOST = 210_000;
 const CONES = new Set([1, 3, 14]);
 /** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
 const SHRUB = 4;
+/** Countries whose towns in the wet tropics have grown solid: few yards are left for a palm. */
+const DENSE = /^(SG|HK|MO|TW|JP|CN|US)$/;
 
 export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
@@ -33,9 +35,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
   // (nobody plants a spruce in a pavement: it would keep its branches at everyone's knees; and few stand in small gardens, but where all the woods are of them)
   const look = kit.trees.library as unknown as { look?: string }[] | undefined, dark = (k: Kind): boolean => CONES.has(k.kind) || k.kind >= 64 && /spruce|cypress|cedar|fir/.test(look?.[k.kind - 64]?.look ?? ''), leafy = (l: Kind[]): Kind[] => { const f = l.filter((k) => !dark(k)); return f.length ? f : l; };
   const palm = (k: Kind): number => { const l = k.kind >= 64 ? (look?.[k.kind - 64] as { look?: string; h?: number } | undefined) : undefined; return l?.look === 'palm' && (l.h ?? 0) >= 12 ? Math.max(k.h[1], 0.8 * l.h!) : 0; };
+  // (the villages of the wet tropics stand in a grove of their own: coconut palms, mangoes and frangipani in every yard, their crowns far over the roofs)
+  const lush = kit.biome === 1 && (plot.living !== 'city' || on.built < 0.3) && !DENSE.test(kit.cc) && !plot.old;
   // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
   const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
   const planted = leafy(street).filter((k, _, l) => k.kind !== SHRUB || l.length === 1).map((k) => { const under = foot(k) * Math.max(6, Math.min(k.h[1], 12)); return under < 1.6 ? { ...k, share: k.share * 0.04 } : under < 2.2 ? { ...k, share: k.share * 0.4 } : k; }), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
+  // (royal palms are for avenues and hotels: what a village has is the coconut)
+  if (lush) for (const l of [planted, tended]) for (let i = 0; i < l.length; i++) if (/^royal palm$/.test((look?.[l[i].kind - 64] as { name?: string } | undefined)?.name ?? '')) l[i] = { ...l[i], share: l[i].share * 0.3 };
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;
@@ -51,7 +57,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     const [lo, hi] = k.h, wild = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
     // a forest giant stays small where its roots lie under a town's paving
     // (and what stands in a pavement was tall enough to walk under when it was planted there; a palm sends no roots under it, and in a street of palms they are what stands over the roofs)
-    const paved = kit.kind !== 'wild' && pent(x, z), tall = kit.kind === 'wild' ? 0 : palm(k), h = tall ? Math.max(wild, tall * (0.52 + 0.33 * rnd())) : !paved ? wild : wild > 13 ? 13 + (wild - 13) * 0.3 : hi > 6 ? Math.min(Math.max(wild, 6.2 + 1.2 * rnd(), Math.min(12, 2.3 / foot(k))), Math.max(1.25 * hi, 7.4)) : wild;
+    const paved = kit.kind !== 'wild' && pent(x, z), tall = kit.kind === 'wild' ? 0 : palm(k), h = tall ? Math.max(wild, tall * (lush ? 0.8 + 0.42 * rnd() : 0.52 + 0.33 * rnd())) : !paved ? wild : wild > 13 ? 13 + (wild - 13) * 0.3 : hi > 6 ? Math.min(Math.max(wild, 6.2 + 1.2 * rnd(), Math.min(12, 2.3 / foot(k))), Math.max(1.25 * hi, 7.4)) : wild;
     T.push({ x, z, k, h, r: h * k.r * (0.85 + 0.3 * rnd()) * wide, s: gap, d: x * x + z * z, c: 0.86 + 0.28 * rnd() });
   };
   const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
@@ -114,8 +120,8 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
-    const least = !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
-    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
+    const least = lush ? 0.85 : !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
+    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : (lush ? 0.45 : shy) * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
     const k = pick(planted, 0, 0, 300);
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
@@ -129,7 +135,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
         if (homes && q === PAVING) continue;
         here(x, z);
         if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || rnd() < 0.18 || ![PAVING, GRASS, SOIL, 12].includes(q) || !clear(x, z, 2) || taken.has(cell(x, z))) continue;
-        put(x, z, k, 0.8, 0); taken.add(cell(x, z));
+        put(x, z, lush ? pick(planted, x, z, 40) : k, 0.8, 0); taken.add(cell(x, z));
       }
     }
   }
@@ -151,7 +157,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     const X = (i + rnd() * 0.94) * NET + ex, Z = (j + rnd() * 0.94) * NET + ez;
     const c = cls(X, Z);
     // (behind the houses of a town trees stand in paved yards as well, clear of the streets; in a suburb of lawns what is paved is a drive or a walk)
-    const yard = c === PAVING && !homes && s0 !== null && plot.living !== 'country' && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
+    const yard = c === PAVING && !homes && (lush || (s0 !== null && plot.living !== 'country')) && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
     if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL && !yard) continue;
     const g = s0 ? green(s0, X, Z) : 0.5;
     let l: Kind[], keep: number, size = 1, wide = 1;
@@ -164,18 +170,19 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
       if (s0 && plot.living !== 'country' && (lawn > 0.04 || kept || yard)) {
         // in a town and its parks: as many as cover what the satellite shows under leaves, all of them on the ground that no house stands on
         let shade = Math.min(0.92, Math.max(0, crowns(s0, X, Z, lawn <= 0.04 && !yard) - (yard ? 0.12 : 0)) / (1 - 0.8 * Math.min(0.75, lawn)));
+        if (lush && (yard || lawn > 0.04)) shade = Math.max(shade, 0.66);
         // (in a park they stand in groves, with open lawn between)
         if (lawn <= 0.04 && !yard) shade = Math.min(0.92, Math.max(0.02, 0.5 + 2.6 * (shade - 0.5 - 1.5 * (lumps(X - ex, Z - ez, 38, 11) - 0.5))));
-        size = lawn > 0.04 ? 0.74 : 0.95; keep = Math.min(0.93, (-Math.log(1 - shade) * gap * gap) / (Math.PI * (size * (lawn > 0.04 ? broadG : broadW)) ** 2));
+        size = lawn > 0.04 && !lush ? 0.74 : 0.95; keep = Math.min(0.93, (-Math.log(1 - shade) * gap * gap) / (Math.PI * (size * (lawn > 0.04 ? broadG : broadW)) ** 2));
       } else {
         keep = lawn > 0.04 ? 0.05 + 0.3 * g : 0.012 + 0.06 * Math.max(0, lumps(X - ex, Z - ez, 130, 9) - 0.6) * g * 4;
-        if (c === SOIL) keep *= 0.4;
+        if (lush && (yard || lawn > 0.04)) keep = 0.34 + 0.3 * g; else if (c === SOIL) keep *= 0.4;
         keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
       }
     }
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
-    const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, Math.max(1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
+    const k = pick(l, X, Z, 90), r = lush && palm(k) ? 1.6 /* (a palm has its crown over the roofs, and stands close beside a wall) */ : k.h[1] * k.r * size;
+    if (c !== FOREST && !clear(X, Z, plot.living === 'city' && !lush ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(lush ? 2.2 : 3, Math.max(lush ? 1.2 : 1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
