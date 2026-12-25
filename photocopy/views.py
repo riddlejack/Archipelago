@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -843,6 +843,9 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
         for r in (2, 1, 0):
             if masks.get(r) is not None and (on := w.grids[r].contains(X, Z, w.grids[r].cell)).any():
                 wet[on] = w.grids[r].sample(masks[r].astype(np.float32), X[on], Z[on]) > .5
+        if wet.any() and exposed.coast(w, x, z)[0] > .5 and (salt := (w.data.get("water_sea") or [None] * 3)[1]) is not None:  # the ocean under Moher's cliffs is no river, though a headland stands beyond it
+            on = w.grids[1].contains(X, Z, w.grids[1].cell)
+            wet[on] &= w.grids[1].sample(salt.astype(np.float32), X[on], Z[on]) < .5
         i, j = i[wet], j[wet]
         if len(i) < 25:
             continue
