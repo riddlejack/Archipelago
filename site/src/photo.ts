@@ -89,9 +89,14 @@ export function stand(app: App, s: Shot): Pose {
   return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: lens(s) };
 }
 
-/** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */
-export function print(s: Shot): HTMLElement {
-  const b = el('button', { type: 'button', class: 'original', 'aria-label': 'Your photo. Click to enlarge it.', onclick: () => b.toggleAttribute('data-large') }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
+/** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. Where it was lined up, `hold` goes back to its very view and says
+ *  where in the window the photo lies then: it is held up there against the place, and put down again by the next press. */
+export function print(s: Shot, hold?: () => { x: number; y: number; w: number } | null): HTMLElement {
+  const b = el('button', { type: 'button', class: 'original', 'aria-label': hold ? 'Your photo. Click to hold it up against the place.' : 'Your photo. Click to enlarge it.', onclick: () => {
+    const on = b.toggleAttribute('data-large'), at = on ? hold?.() : null;
+    b.toggleAttribute('data-held', !!at);
+    Object.assign(b.style, at ? { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px` } : { left: '', top: '', width: '' });
+  } }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
   im.addEventListener('error', () => b.remove()); // (not every browser can show every kind)
   b.append(im);
   return b;

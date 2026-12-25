@@ -29,6 +29,8 @@ export interface Ask {
   globe: Ground;
   /** what the place is called, as soon as that is known */
   name: () => string;
+  /** whether the place was finished before, and isn't made just now */
+  finished: () => boolean;
   /** the visitor wants to be somewhere else: back to the globe */
   home: () => void;
   /** the photo is wrong about where it was taken; missing where the visitor said it */
@@ -258,9 +260,9 @@ export class Reveal {
   /** What the strip says while one slides: whether this is only paper, or the copy. */
   private words(): void {
     if (this.doing !== 'slide') return;
-    this.tags[1].textContent = this.app ? 'Rough copy' : 'Paper';
+    this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? 'The same view as a 3D copy, made from maps just now. Step in and walk around.' : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
@@ -588,6 +590,15 @@ export class Reveal {
 
   /** Where the photo was taken from and how it looked, once it is lined up: what a link or an agent's prompt can hold. */
   get pose(): Camera | null { return this.lined ? this.camera : null; }
+
+  /** Back to the photo's own view, after one has walked about: where in the window the photo lies then. */
+  again(): Rect | null {
+    const rig = this.app?.show?.rig;
+    if (!rig || !this.lined) return null;
+    const r = laid(this.aspect, innerWidth, innerHeight, 0);
+    void rig.fly(posed(this.there(this.camera), r, innerWidth, innerHeight), 'stand', calm ? 0.05 : 1.2);
+    return r;
+  }
 
   end(): void {
     if (this.stop.signal.aborted) return;

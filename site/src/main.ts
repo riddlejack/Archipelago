@@ -331,7 +331,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
-    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
@@ -410,7 +410,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     next.frame.style.pointerEvents = 'auto';
     next.frame.contentWindow?.focus();
     const led = new URLSearchParams(location.search).get('ride');
-    if (photo) page.append(original = print(photo));
+    if (photo) page.append(original = print(photo, reveal?.pose ? () => reveal.again() : undefined));
     if (!reveal) await land(a, hash, me.work, photo ? { pose: photo.placed ? stand(a, photo) : null, ms: photo.ms, vfov: lens(photo) } : null, there);
     if (gone()) return;
     better.reach();
