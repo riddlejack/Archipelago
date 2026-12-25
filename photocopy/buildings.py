@@ -377,7 +377,13 @@ def build_one(j: Job):
     M = Mesh()
     M.lie, M.hour = lie, j.hour
     from . import landmarks
-    done = landmarks.build(j, M, rng)
+    try:
+        done = landmarks.build(j, M, rng)
+    except Exception as e:  # one strange outline on the map must not cost anybody a whole world: a plain house stands there, and the log says so
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            raise
+        print(f"  a landmark could not be raised, a plain house stands in its place: {j.tags.get('name') or j.tags.get('id')} ({type(e).__name__}: {e})", flush=True)
+        done, M = None, Mesh()
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there

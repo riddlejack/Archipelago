@@ -850,7 +850,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         front = _front(w, f, c, h, long)
-        meant = f.geom.area > 4000 and f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < 200  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
+        meant = f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < (200 if f.geom.area > 4000 else 90 if f.geom.area > 1500 else 0)  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + (.42 if asked or meant else .7) * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
@@ -889,6 +889,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             near_ = .9 * math.exp(-(f.geom.distance(Point(0, 0)) / 130) ** 2) if grand and not asked and f.geom.area > 1500 else 0
             if near_ and f.geom.area > 4000 and f.props.get("subtype") == "religious":  # and whoever gives a spot in an old town with one of the great cathedrals, the cathedral (York, Strasbourg)
                 near_ += 1.6 * math.exp(-(f.geom.distance(Point(0, 0)) / 260) ** 2)
+            elif near_ and meant:  # (Buda's coronation church)
+                near_ += .8
             v, *spot = _pick(w, some)
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
             *large, edge = size[spot[0], spot[1]]

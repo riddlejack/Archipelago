@@ -86,3 +86,26 @@ def test_a_tower_told_twice_stands_once():
     top = shapely.Point(0, 0).buffer(6)
     church = {"height": 22.0, "parts": [({"height": 161.5, "min_height": 70.0}, top)]}
     assert landmarks._tallest(church) == 161.5 and landmarks._tallest({"height": None}) == 0
+
+
+def test_a_low_shed_beside_a_part_nobody_measured():
+    from types import SimpleNamespace as NS
+
+    from photocopy import masses
+    whole = shapely.box(0, 0, 40, 20)
+    parts = [({"height": 6.0}, shapely.box(0, 0, 3, 3)), ({}, whole), ({"height": None}, shapely.box(0, 0, 30, 20))]
+    j = NS(poly=whole, height=9.0, base=0.0, ground=0.0, tags={}, near=True, seed=1, family=None, where="germany")
+    assert masses.from_parts(j, parts, 9.0)
+
+
+def test_one_landmark_that_fails_costs_no_world(monkeypatch, capsys):
+    import pytest
+
+    from photocopy import buildings as B, facades
+    monkeypatch.setattr(landmarks, "build", lambda *a: 1 / 0)
+    j = B.Job(poly=shapely.box(0, 0, 12, 9), base=0.0, ground=0.0, height=9.0, min_height=0.0, floors=None, shape=None, family=facades.FAMILIES["church"], seed=3, near=True, where="germany", tags={"id": "x", "look": landmarks.Look("church")})
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert B.build_one(j) is not None and "ZeroDivisionError" in capsys.readouterr().out
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "here")
+    with pytest.raises(ZeroDivisionError):
+        B.build_one(j)
