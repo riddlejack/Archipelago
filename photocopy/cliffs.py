@@ -138,7 +138,7 @@ def sharpen(w) -> None:
             h = open_
         if level := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:
             h = np.where(surface.rasterize(level, g) > 0, ground(w, r), h)  # someone looked, and laid it level: a higher rock across a cleft would have lifted it
-        put(w, r, h)
+        put(w, r, _spared(w, g, ground(w, r), h))
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
     if done or mapped or cleft or slot:
@@ -161,6 +161,16 @@ def sharpen(w) -> None:
             beyond = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) > q.half
             w.ground[1] = np.where(beyond, pillars.stand(w.ground[1], x, z, lying, g.cell, crags.built(w, g)), w.ground[1])
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _spared(w, g: Grid, was: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """`h`, with the land about a pillar that stands free (summits.STANDS) as it was. Its height and breadth are known and nothing about it is blurred: taken for one more edge that a survey had
+    lost, it lifted all the ground round it to a table, and the Old Man of Storr was a hump."""
+    x, z = g.centres()
+    for q in w.data.get("old_men") or []:
+        k = np.clip((np.hypot(x - q["x"], z - q["z"]) / q["wide"] - 6) / 4, 0, 1)
+        h = np.where(k < 1, was + (h - was) * k, h)
+    return h
 
 
 def _seated(w) -> None:
