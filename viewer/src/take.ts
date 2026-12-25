@@ -7,6 +7,8 @@
 //
 // Runs under ?hold&take, with photocopy/take.py as the server.
 import * as THREE from 'three/webgpu';
+import { fine } from './cliff-sums';
+import { apart } from './joint';
 import * as TSL from 'three/tsl';
 import type { App } from './app';
 import { aim } from './photo';
@@ -78,7 +80,7 @@ export class Taker {
   private rock(): THREE.Object3D | null {
     const tiles = this.app.cliffs.group.children.filter((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
     if (!tiles.length) return null;
-    const first = tiles[0].geometry, g = new THREE.BufferGeometry(), points = tiles.reduce((n, t) => n + t.geometry.attributes.position.count, 0), index = new Uint32Array(tiles.reduce((n, t) => n + t.geometry.index!.count, 0));
+    const first = tiles[0].geometry, g = new THREE.BufferGeometry(), points = tiles.reduce((n, t) => n + t.geometry.attributes.position.count, 0), index = new Uint32Array(tiles.reduce((n, t) => n + fine(t.geometry).length, 0));
     for (const [k, a] of Object.entries(first.attributes)) {
       const all = new ((a.array as Float32Array).constructor as Float32ArrayConstructor)(points * a.itemSize);
       let at = 0;
@@ -86,7 +88,7 @@ export class Taker {
       g.setAttribute(k, new THREE.BufferAttribute(all, a.itemSize, (a as THREE.BufferAttribute).normalized));
     }
     let i = 0, v = 0;
-    for (const t of tiles) { const q = t.geometry.index!.array; for (let k = 0; k < q.length; k++) index[i++] = q[k] + v; v += t.geometry.attributes.position.count; }
+    for (const t of tiles) { const q = fine(t.geometry); for (let k = 0; k < q.length; k++) index[i++] = q[k] + v; v += t.geometry.attributes.position.count; }
     g.setIndex(new THREE.BufferAttribute(index, 1));
     const m = (tiles[0].material as THREE.NodeMaterial).clone() as N;
     m.positionNode = null; // it draws back from the finer one
@@ -116,7 +118,7 @@ export class Taker {
         if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending && !mat.userData.adds) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
           const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.userData.tufts ? 'tuft' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
-          if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);
+          if (!basic) for (const one of apart(g) ?? [g]) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, one);
         }
         for (const c of o.children) walk(c);
       };

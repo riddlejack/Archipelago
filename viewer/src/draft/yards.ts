@@ -5,6 +5,7 @@ import { CONCRETE, POINT, SLABS, TAR, BLOCKS, type Kerbs } from './roads-kerbs';
 import { LAWNED } from './ground';
 import { PORCH } from './houses-fronts';
 import { Files, luckOf } from './roads-net';
+import { windowed } from './trade-words';
 import type { Field } from './roads-field';
 import { dice, roadClass, turn, type Plot, type Yards } from './plot';
 
@@ -54,6 +55,7 @@ export function yards(plot: Plot): Yards {
   // how many of the houses there have a porch, and all along the front (the beds and the walk begin where it ends, so it is settled here)
   let every = 0, some = 0, whole = 0;
   for (const h of plot.kit.houses) if (h.area < 400) { const [u, v] = PORCH[h.family] ?? [0, 0]; every += h.share; some += h.share * u; whole += h.share * u * v; }
+  const shops = (plot.map.place ?? []).filter((s) => windowed(s)).map((s) => [s.p[0][0], s.p[0][1]]);
   for (const s of plot.map.building ?? []) {
     if (s.kind !== 3 || !HOME.test(String(s.props.class ?? '')) || (s.props.subtype && s.props.subtype !== 'residential')) continue;
     const p = s.p[0], size = Math.abs(turn(p)) / 2;
@@ -63,6 +65,8 @@ export function yards(plot: Plot): Yards {
     cx /= p.length / 2; cz /= p.length / 2;
     const [sx, sz, d] = nearest(cx, cz);
     if (d > 48) continue;
+    // (between the shops of a main street nobody drives into the front of a house)
+    if (shops.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 40).length > 2) continue;
     const ux = (sx - cx) / (d || 1), uz = (sz - cz) / (d || 1), front = walls(p).filter((w) => w.L > 3.3 && -w.dz * ux + w.dx * uz > 0.75).map((w) => ({ w, to: nearest(w.x + (w.dx * w.L) / 2, w.z + (w.dz * w.L) / 2)[2] }));
     if (!front.length) continue;
     // the wing of a garage stands forward and is as wide as one: else it is one end of the longest wall
@@ -121,6 +125,7 @@ export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z:
         for (let i = first + a; i < first + b; i++) {
           const o = i * POINT, was = P[o + 4], x = P[o] + P[o + 2] * STRIP, z = P[o + 1] + P[o + 3] * STRIP, ex = x + P[o + 2] * WALK, ez = z + P[o + 3] * WALK;
           P[o + 4] = Math.min(was, 0.2);
+          for (const e of [5, 10]) if (P[o + e] > 0.09) P[o + e] *= 0.75; // (before a lawn a town pours a low kerb that a wheel rolls over)
           // the walk stops at another street's tar, at a wall, and where a corner folds it
           const free = how[a] === 'strip' && was > 1.6 && field.read(ex, ez) > STRIP + WALK - 0.8 && !solid(ex, ez) && !solid(x, z);
           if (!free) { done(); continue; }

@@ -27,7 +27,7 @@ export interface Said { colour: N; facing: N; rough: N; open: N; light: N }
 
 const NAMES = ['keptA', 'keptB', 'keptC'] as const;
 const asked = new URLSearchParams(location.search);
-export const REUSE = asked.get('reuse') === 'on' && asked.get('temporal') !== 'off';
+export const REUSE = asked.get('reuse') !== 'off' && asked.get('temporal') !== 'off';
 
 /** the last frame's three pictures, how large they are, and where the camera stood, as it was moved within the pixel */
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -59,6 +59,14 @@ function kept(s: Said, aside: N | null): N {
     keptB: vec4(folded(s.facing), 0, positionView.z.negate()),
     keptC: vec4((aside ?? vec2(0)).mul(NEAR).add(0.5), s.rough.clamp(0, 1), s.light.clamp(0, 1)),
   } as never);
+}
+
+/** The renderer, once there is a pass that keeps the three pictures. */
+let by: N = null;
+/** A material has these outputs only where there is room for them. The ground is drawn into maps of shade too, which are one picture: there three took them for all that it puts out,
+ *  found none of them in that map, and WebGPU will not have a shader that puts out nothing. */
+function keeps(m: N, outputs: N): void {
+  Object.defineProperty(m, 'mrtNode', { enumerable: true, configurable: true, get: () => (by?.getMRT()?.has('keptA') ? outputs : null), set: () => undefined });
 }
 
 /**
@@ -98,8 +106,8 @@ export function reuse(mat: THREE.MeshStandardNodeMaterial, said: Said, out: N | 
     more?.();
     return vec4(col, 1);
   })();
-  s.mrtNode = kept(said, aside);
-  m.mrtNode = kept(said, null);
+  keeps(s, kept(said, aside));
+  keeps(m, kept(said, null));
   m.depthFunc = THREE.LessDepth;
   // (two shaders need not say the same place to the last bit: the long one stands back by a few of the smallest steps there are. Depth runs from far to near here)
   m.polygonOffset = true;
@@ -113,6 +121,7 @@ type Draw = (o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, shape:
 /** The scene's pass, given its three pictures more. */
 export class Reuse {
   private readonly made: THREE.Texture[][];
+  private readonly sizes = new Map<THREE.Texture, string>();
   private turn = 0;
   private seen = false;
   private readonly wide = new THREE.Vector2();
@@ -121,6 +130,7 @@ export class Reuse {
   readonly aside = (at: N): N => { const c = this.own.load(at).toVar(); return select(c.x.add(c.y).greaterThan(0), read(c), vec2(0)); };
 
   constructor(private readonly renderer: THREE.WebGPURenderer, private readonly pass: N, private readonly camera: THREE.PerspectiveCamera, context: Record<string, unknown>) {
+    by = renderer;
     const zero = new THREE.Color(0), outputs = mrt({ output, keptA: vec4(0), keptB: vec4(0), keptC: vec4(0) } as never) as N;
     // (what lets something through leaves standing what is under it)
     for (const name of NAMES) { outputs.setBlendMode(name, new (THREE as N).BlendMode((THREE as N).MaterialBlending)); outputs.setClearColor(name, zero, 0); }
@@ -147,8 +157,9 @@ export class Reuse {
     const target = this.pass.renderTarget as THREE.RenderTarget, last = this.turn, next = 1 - last;
     const same = this.wide.x === width && this.wide.y === height;
     this.made.forEach((two, i) => {
-      const image = two[next].image as { width: number; height: number };
-      if (image.width !== width || image.height !== height) { image.width = width; image.height = height; two[next].dispose(); }
+      // (what its image says is no guide: three writes the new size there for the one that is in the pass just then, and the card still has the old one)
+      const image = two[next].image as { width: number; height: number }, is = `${width}/${height}`;
+      if (this.sizes.get(two[next]) !== is) { image.width = width; image.height = height; two[next].dispose(); this.sizes.set(two[next], is); }
       target.textures[target.textures.findIndex((t) => t.name === NAMES[i])] = two[next];
       was[i].value = two[last];
     });

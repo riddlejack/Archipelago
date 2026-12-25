@@ -21,9 +21,9 @@ def test_every_region_names_houses_that_exist():
 
 @pytest.mark.parametrize("cc, lat, lon, name", [
     ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, "Oslo and Trondheim"), ("NO", 61.0, 9.0, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
-    ("IT", 41.89, 12.49, "Rome"), ("IT", 45.47, 9.19, None), ("DE", 50.113, 8.682, "the German cities built anew"), ("DE", 49.89, 10.89, "the half timbered towns of Germany"), ("IT", 40.85, 14.27, "the towns of Italy's south"), ("RU", 69.35, 88.20, "the towns of the Russian north"), ("RU", 43.115, 131.88, "the Russian Far East"), ("RO", 44.43, 26.10, "the towns of Romania"),
+    ("IT", 41.89, 12.49, "Rome"), ("IT", 45.47, 9.19, None), ("DE", 50.113, 8.682, "the German cities built anew"), ("DE", 51.05, 9.45, "the half timbered towns of Germany"), ("IT", 40.85, 14.27, "the towns of Italy's south"), ("RU", 69.35, 88.20, "the towns of the Russian north"), ("RU", 43.115, 131.88, "the Russian Far East"), ("RO", 44.43, 26.10, "the towns of Romania"),
     ("MX", 32.53, -117.04, "the dry north of Mexico"), ("MX", 17.06, -96.72, "the colonial towns of Mexico and Central America"), ("AR", -54.8, -68.3, "Patagonia"), ("AR", -34.6, -58.38, "the towns of the Plate"), ("CL", -27.15, -109.43, "Easter Island"),
-    ("CA", 63.75, -68.52, "the Canadian Arctic"), ("CA", 60.72, -135.06, "the Yukon and the Northwest Territories"), ("AQ", -77.85, 166.67, "Antarctica"), ("FR", 45.76, 4.84, "the towns of France"), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "central London"), ("GB", 51.545, -.115, "inner London"), ("GB", 51.4968, -.1545, "the stucco squares of London"), ("GB", 51.28, 1.08, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
+    ("CA", 63.75, -68.52, "the Canadian Arctic"), ("CA", 60.72, -135.06, "the Yukon and the Northwest Territories"), ("AQ", -77.85, 166.67, "Antarctica"), ("FR", 45.76, 4.84, "the towns of France"), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "central London"), ("GB", 51.545, -.115, "inner London"), ("GB", 51.4968, -.1545, "the stucco squares of London"), ("GB", 51.06, .4, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
     ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.93, -90.09, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 36.555, 136.644, "the snowy coast of Japan"), ("JP", 35.68, 139.7, None), ("AE", 25.08, 55.14, "the Gulf"),
     ("US", 40.755, -73.98, None), ("US", 40.73, -73.99, "the tenement quarters of New York"), ("US", 37.77, -122.42, None), ("US", 40.726, -73.514, "Long Island and the Levittowns"), ("US", 43.615, -116.20, "the towns of the dry West"), ("US", 35.595, -82.55, "the mountain South"), ("SD", 15.6, 32.5, "the towns of the Sudan")])
 def test_a_place_finds_its_region(cc, lat, lon, name):
@@ -359,3 +359,28 @@ def test_an_old_wharf_is_one_tall_block_of_brick():
     assert v.of_works("GB").skin == v.of_works("US").skin == fa.BRICK
     for other, area, cc in (({"names": {"primary": "Village Stores"}}, 640, "GB"), ({"names": {"primary": "Wharf Cottage"}}, 90, "GB"), ({"names": {"primary": "Canary Wharf Tower"}, "height": 235}, 3000, "GB"), ({"names": {"primary": "Old Brewery"}}, 640, "MA")):
         assert "works" not in v.works({"id": "b", **other}, area, cc)
+
+
+def test_a_house_dug_into_an_alpine_slope_has_a_foot_of_stone_and_few_floors():
+    j = job("salzkammergut", shapely.box(0, 0, 11, 9), height=9.0)
+    j.near, j.where, j.ground = True, "alps", 5.0
+    f = j.family
+    for fall in (2.0, 6.0, 10.0):
+        info = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.0), (0.0, fall), (fall, fall), (fall, 0.0))], float)
+        level = B._footing(j, info)
+        assert fall + .12 - 2 * f.fh - .01 <= level <= fall + .12 and level > .3  # two floors at most below the ground behind it, and stone under that
+    front = np.array([[B.FRONT, 0, 0.0, 0.0, 9], [B.SIDE, 0, 0.0, 10.0, 0], [B.BACK, 0, 10.0, 10.0, 0], [B.SIDE, 0, 10.0, 0.0, 0]], float)
+    j.edges = front
+    assert B._footing(j, front) > 3  # a street along its low side does not make it five floors high
+    j.where = "italy"
+    assert B._footing(j, front) < .5
+
+
+def test_the_greek_mainland_builds_under_tiles_and_the_cyclades_do_not():
+    at = lambda lat, lon: v.local(dict(cc="GR"), lat, lon)
+    kastraki = at(39.7165, 21.6190)
+    share = dict(kastraki.low)
+    assert share["greek village house"] > .7 * sum(share.values()) and fa.FAMILIES["greek village house"].roof_skin == fa.TILE
+    assert at(36.4613, 25.3753) is None and at(35.51, 24.02) is None  # Santorini, Crete
+    assert at(39.967, 20.72).low[0][0] == "zagori stone" and at(36.454, 22.467).low[0][0] == "maniot tower"
+    assert at(37.98, 23.73).high[0][0] == "aegean block"  # Athens is what it is

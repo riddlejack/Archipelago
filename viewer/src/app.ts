@@ -4,6 +4,7 @@ import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
+import { jointly } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -61,7 +62,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, type Look } from './pacing';
+import { Pacer, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -233,6 +234,7 @@ export class App {
     this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     tellCopies(this.renderer);
+    jointly(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); this.sky.street?.again(); });
@@ -321,7 +323,7 @@ export class App {
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
       await breath();
-      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
+      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'), (x, z) => this.street.plan?.top(x, z) ?? -Infinity);
       add(this.trimmings);
       this.up.done('trimmings');
       await breath();
@@ -588,18 +590,30 @@ export class App {
       const dt = Math.max(0.001, (now - last) / 1000);
       last = now;
       if (this.busy || !this.open) return;
+      const from = performance.now();
+      this.anew = false;
       this.show?.update(dt);
+      if (this.pieces) this.follow(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
-      else this.shaders.moving(() => this.draw());
+      else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
+      this.card?.ask(!this.anew);
+      this.work = performance.now() - from;
     });
   }
+  /** ms the page itself had to do in the last frame */
+  private work = 0;
+  /** something of the world was drawn in this frame, and not only shown */
+  private anew = false;
+  /** tells the pacer how long the card was at each frame */
+  private card: { ask(shown: boolean): void } | null = null;
 
   /** the world in pieces, behind the picture that is shown (pieces.ts) */
   pieces: Pieces | null = null;
   private pacer: Pacer | null = null;
-  private get apart(): boolean { return !!this.pieces && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  private even: Whole | null = null;
+  private get apart(): boolean { return !!this.pieces && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -614,14 +628,54 @@ export class App {
     if (this.last) {
       this.photo.shifted(this.camera);
       t.held = true;
-      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0, blind.value > 0 ? 1.7 : 0);
+      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
       try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     }
     r.shown = r.worlds > t.settle;
-    if (this.pacer?.listening) return;
+    if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
+    this.anew = true;
     let done = false;
-    this.shaders.moving(() => { done = p.step(() => this.frame(true)); });
+    this.shaders.moving(() => { done = p.step(() => { this.foresee(p.told.took); return this.frame(true); }); });
     if (done) { this.last = { clock: this.clock, dt: beat.dt }; r.worlds++; r.since = now; this.beats.world++; }
+  }
+  /** how the camera, and whoever rides below it, have moved of late: metres, and turns about each axis, a second */
+  private readonly going = { at: new THREE.Vector3(), look: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), yaw: 0, turn: 0, beat: 1 / 60, had: false };
+  /** One goes so far while a world is drawn, for how near things are, that a picture shown from elsewhere comes apart: a rider among parked cars, a flight to another street
+   *  (GitHub's Mac beside other work, 2026-12-25). Then every frame of the screen has the world whole, however few there are of them. */
+  private fast = false;
+  private follow(dt: number): void {
+    const { going: g, camera: c } = this, k = 1 - Math.exp(-dt / 0.05), d = c.quaternion.clone().multiply(g.look.clone().invert()), rider = this.street.rider;
+    if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+    const half = Math.hypot(d.x, d.y, d.z), angle = 2 * Math.atan2(half, d.w), step = c.position.clone().sub(g.at);
+    if (!g.had || angle > 0.4 || step.length() > 60) { g.v.set(0, 0, 0); g.w.set(0, 0, 0); if (angle > 0.8 || step.length() > 60) this.last = null; } // (put somewhere else at once: the last picture is of no use there)
+    else {
+      g.v.lerp(step.divideScalar(dt), k);
+      g.w.lerp(new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(half > 1e-9 ? angle / half / dt : 0), k);
+    }
+    const yaw = rider?.at.yaw ?? 0, by = Math.atan2(Math.sin(yaw - g.yaw), Math.cos(yaw - g.yaw));
+    g.turn = rider && Math.abs(by) < 0.4 ? g.turn + (by / dt - g.turn) * k : 0;
+    g.yaw = yaw; g.had = true;
+    g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
+    g.at.copy(c.position); g.look.copy(c.quaternion);
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.15 : 0.35;
+    if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
+  }
+  /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
+   *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
+   *  comes along (it is put into the world a few frames after this, and must not have gone on by itself meanwhile). `?foresee=off` */
+  private foresee(frames: number): void {
+    const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on ? Math.min(0.5, frames * g.beat) : 0;
+    this.street.ridden = r ? { ...r.at } : null;
+    if (!till || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
+    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (frames * 1.5 - 0.5) * g.beat));
+    if (by.length() > most) by.setLength(most);
+    if (by.lengthSq() > 1e-6) {
+      if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
+      c.position.add(by);
+      if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
+    }
+    if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
+    c.updateMatrixWorld();
   }
   /** the world that is shown: when it was, and the seconds since the one before */
   private last: { clock: number; dt: number } | null = null;
@@ -635,6 +689,9 @@ export class App {
   /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement, then the people */
   private asked_: Quality = { people: 'still', motion: true, look: 'auto' };
   private shed = 0;
+  /** what somebody set by hand: that is not taken away again */
+  private readonly chosen = new Set<string>();
+  private awake = 0;
   private strain = { since: 0, ease: 0, wait: 20 };
   /** Told whenever it changes: by whoever set it, or because the computer is busy. */
   onQuality: ((state: Quality, why: 'you' | 'busy') => void) | null = null;
@@ -642,18 +699,20 @@ export class App {
   quality(q?: Partial<Quality>): Quality {
     if (q) {
       Object.assign(this.asked_, q);
+      for (const k of Object.keys(q)) this.chosen.add(k);
       this.shed = 0;
       this.strain = { since: 0, ease: 0, wait: 20 };
       this.settleOn('you');
     }
-    const a = this.asked_, n = this.shed, people = n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
-    return { people, motion: a.motion && n < 2, look: a.look };
+    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
+    return { people, motion: this.moves, look: a.look };
   }
-  private get moves(): boolean { return this.asked_.motion && this.shed < 2; }
+  private get moves(): boolean { return this.asked_.motion && (this.shed < 2 || this.chosen.has('motion')); }
   private settleOn(why: 'you' | 'busy'): void {
     const s = this.quality(), street = this.street as unknown as { life?: string };
     if ('life' in street) street.life = s.people === 'all' ? 'move' : s.people;
     if (this.pacer) this.pacer.look = s.look === 'auto' ? 'balanced' : s.look;
+    this.life.detailed = s.look === 'sharp'; // (animals close by as whole models)
     this.water.hold = s.motion ? null : this.water.hold ?? performance.now() / 1000;
     this.rest.worlds = 0;
     this.onQuality?.(s, why);
@@ -661,7 +720,7 @@ export class App {
   /** Once in a while: is it too much still, or has there been room to spare for long enough to give something back? */
   private bear(dt: number): void {
     const p = this.pacer, s = this.strain;
-    if (!p || this.asked_.look !== 'auto') return;
+    if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
     if (s.since > 1.5 && this.shed < 3) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
@@ -675,12 +734,24 @@ export class App {
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
     if (this.pieces && !old && !Number(this.q.get('pieces')) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
       const g = (this.pacer ??= new Pacer(this.ratio, lo, hi));
+      this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => this.pacer?.card(ms, shown));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      if (g.frame(dt)) { this.ratio = g.ratio; this.resize(); }
-      this.pieces.every = g.every;
+      if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
+      g.most = this.fast ? 1 : Infinity;
+      this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
+      g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
       this.bear(dt);
+      return;
+    }
+    const queue = (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue;
+    if (!old && queue && this.temporal && this.q.get('govern') !== 'late') {
+      const g = (this.even ??= new Whole(this.ratio, lo, hi));
+      this.card ??= cardTime(queue, (ms) => this.even?.card(ms));
+      g.look = this.asked_.look;
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
     if (!old) {
@@ -973,6 +1044,7 @@ export class App {
     t.end();
   }
   private begun(t: Temporal, exposing: boolean): void {
+    t.own = blind.value > 0 ? 1.7 : 0;
     const { was, camera, renderer } = this;
     // what moves by itself says so, and keeps a short memory (temporal.ts)
     if (was.frames++ % 40 === 0) for (const g of [this.water.group, this.life.group, this.snow.group, ...this.street.movers]) g.traverse((o) => {
@@ -1119,7 +1191,7 @@ export class App {
     if (whole) this.seen.land = -1;
   }
 
-  draw(): void { if (this.pieces) this.pieces.atOnce(() => atOnce(this.frame())); else atOnce(this.frame()); this.last = { clock: this.clock, dt: 0 }; this.beats.screen++; this.beats.world++; }
+  draw(): void { this.street.ridden = null; if (this.pieces) this.pieces.atOnce(() => atOnce(this.frame())); else atOnce(this.frame()); this.last = { clock: this.clock, dt: 0 }; this.beats.screen++; this.beats.world++; }
   /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
    *  whoever times them does, were both the first: the second cost next to nothing. */
   private another(): void {
@@ -1151,7 +1223,8 @@ export class App {
     yield;
     this.bridges.update(this.camera.position, this.metres(this.camera));
     yield;
-    this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
+    // (the ground may be out by as much as two pixels, half the width of one that the scene is really drawn at, wherever it is worst: a patch is mostly far nearer the truth than its worst corner)
+    this.terrain.update(this.camera, Math.max(this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? 0.0009 : 0.0022, this.temporal && !this.posing && !this.q.has('still') ? 2 * this.metres(this.camera) : 0));
     yield;
     if (this.sky.update(this.camera)) { this.light(); this.aim(); }
     yield;

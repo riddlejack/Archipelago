@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
@@ -15,6 +16,7 @@ import { begin } from './reveal';
 import { Rise } from './rise';
 import { WET } from './shore';
 import { Makers } from './makers';
+import { ahead, rest } from '../../viewer/src/ahead';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
 import { lens, print, shot, stand, type Shot } from './photo';
@@ -25,6 +27,8 @@ import { entrance, land, overhead } from './world';
 
 if (location.hostname.startsWith('www.')) location.replace(location.href.replace('//www.', '//')); // one address for everything that is copied and kept
 const q = new URLSearchParams(location.search), page = document.getElementById('page')!, glass = document.getElementById('glass')!, held = document.getElementById('held')!, laid = document.getElementById('laid')!, lamp = document.getElementById('lamp')!;
+/** written down after each build: site/tools/ahead.mjs */
+const SHADERS = new URL('shaders.gzb', location.href).href;
 /** metres of ground across the window's shorter side, where the globe's fall ends and the place begins */
 const across = () => (Math.min(innerWidth, innerHeight) < 600 ? 430 : 720);
 const PARTS: Record<Step['part'], string> = { heights: 'Ground', map: 'Map', colour: 'Color', ground: 'Soil', houses: 'Houses', roads: 'Streets', trees: 'Trees', water: 'Water' };
@@ -139,7 +143,7 @@ function say(text: string): void { said.textContent = text; said.setAttribute('d
 /** Which of the page's three states it is in; what belongs to the others can't be reached by keyboard either. */
 function be(s: 'globe' | 'going' | 'there'): void {
   document.body.dataset.at = s;
-  front.inert = zoom.inert = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
+  front.inert = zoom.inert = earth.offstage = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
 }
 be('globe');
 /** The list of places hangs under the field, or stands on it where too little is left below. */
@@ -170,6 +174,9 @@ void document.fonts.ready.then(() => dispatchEvent(new Event('resize')));
 void makers.ready.then(() => { others.hidden = theirs.hidden = !makers.all.length; dispatchEvent(new Event('resize')); });
 void places.ready.then(() => {
   tabs.hang(hanging(places));
+  // the print on the front page has its own place among the finished ones, exactly as its camera saw it
+  const old = places.worlds.find((w) => w.shot);
+  if (old) frame.offer(() => go({ name: plain(old.name), lat: old.at[0], lon: old.at[1] }, '', { placed: true, lat: old.at[0], lon: old.at[1], bearing: old.shot!.yaw, fov: null, tall: false, ms: null, clock: null, url: old.shot!.url, pose: old.shot!, outside: old.shot!.outside, whose: 'Ansel Adams, 1942' }), old.shot!.outside);
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.finished) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: (places.work({ lat: w.at[0], lon: w.at[1] })?.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
@@ -323,13 +330,13 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   stage.close();
   plate.clear();
   receipt.replaceChildren();
-  acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
+  acts.replaceChildren(word('Choose another place', () => home()), ...(photo?.placed && !photo.pose ? [word('It wasn\u2019t taken here', () => { home(); waits({ ...photo, placed: false, old: true }); })] : []));
   kind.textContent = '';
   state.textContent = again ?? '';
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
-  goingWhere.textContent = [where, when ? written(when) : '', photo?.placed ? 'Where your photo says it was taken' : ''].filter(Boolean).join(', ');
+  goingWhere.textContent = [where, when ? written(when) : '', photo?.whose ?? (photo?.placed ? 'Where your photo says it was taken' : '')].filter(Boolean).join(', ');
   document.title = `${goingName.textContent} · Photocopy`;
   be('going');
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -337,8 +344,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
-    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
-    elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
+    elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+    own: photo.outside ? () => pick.click() : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
@@ -355,7 +363,10 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
+    await Promise.race([tried, wait(600)]); // (who comes by a link is here before the graphics card has been tried)
+    if (gone()) return;
     if (!me.world) stage.early();
+    ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
@@ -416,7 +427,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     next.frame.style.pointerEvents = 'auto';
     next.frame.contentWindow?.focus();
     const led = new URLSearchParams(location.search).get('ride');
-    if (photo) page.append(original = print(photo));
+    if (photo) page.append(original = print(photo, reveal?.pose ? () => reveal.again() : undefined));
     if (!reveal) await land(a, hash, me.work, photo ? { pose: photo.placed ? stand(a, photo) : null, ms: photo.ms, vfov: lens(photo) } : null, there);
     if (gone()) return;
     better.reach();
@@ -469,10 +480,12 @@ stage.onOver = (a) => {
   better.clear();
 };
 
+let gaveUp = false;
+const tried = weak().then((w) => { stage.less ||= w; }, () => undefined);
 /** Open a place again with less on the card, if that has not been tried in this visit. */
 function lighter(me: Going): boolean {
-  if (stage.less) return false;
-  stage.less = true;
+  if (gaveUp) return false;
+  gaveUp = stage.less = true;
   console.warn('the graphics card was lost: the place is opened again with less on it');
   void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
   return true;
@@ -638,5 +651,8 @@ else {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
   // (once the globe is there: nobody has typed a name before that)
   setTimeout(() => { if (!now) void ready(); }, 1200);
+  // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
+  setTimeout(() => ahead(SHADERS), 2500);
+  for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
 }
 (window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };

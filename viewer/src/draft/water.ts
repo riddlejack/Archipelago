@@ -65,7 +65,8 @@ export function piersOf(plot: Plot): Float64Array[][] {
 /** How broad a stream is that the map has as a line. */
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
-interface Body { name: string | null; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
+const english = (names: unknown): string | undefined => { try { return (JSON.parse(String(names)) as { common?: { en?: string } }).common?.en; } catch { return undefined; } };
+interface Body { name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
 
 /** `layers`: the map's water, near, middle and far. */
 /** The tools both steps work with: `gather` takes a ring's map in, `likeRivers` tells rivers from lakes, `ring` lays a ring's water. */
@@ -88,7 +89,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (ocean) S.sea = true;
       const id = ocean ? 'sea' : `${r}/${s.id}`;
       let b = known.get(id);
-      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
+      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
       // (the hole a jetty or a bridge's foot makes in a river would be an islet of sand on the coarser ground)
       const least = [0, 1500, 4e4, 1e6][r], way = Math.sign(turn(s.p[0]));
       b.parts.push({ p: r ? s.p.filter((q, i) => !i || Math.sign(turn(q)) === way || Math.abs(turn(q)) / 2 > least) : s.p, ring: r });
@@ -205,19 +206,21 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
   const over = lines.length ? covered(plot) : null;
   if (over) for (const b of bodies) if (b.kind !== 'pool') for (const q of b.parts) if (q.ring === 0) fill(q.p, HALF, N, (j, a, e) => { over.fill(1, j * N + a, j * N + e + 1); });
   const gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
+  const brooks: Float64Array[] = [];
   for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
-    const ring = strip(q, w / 2);
+    const ring = strip(q, w / 2, over);
+    if (ring && w > 3) brooks.push(ring);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: 0 });
   }
   if (sheer) held.doc.falls = sheer;
   // which cells are wet, whose they are, and at what level
   for (const r of layers.keys()) ring(r);
 
-  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < (b.runs ? 40 : 400) ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks: [...banks, ...(held.stands ? held.piers.map((p) => p[0]) : [])], wet: wet[0], level: stillLevel[0], firm: null, walls: [], ...(held.stands ? { piers: held.stands } : {}) } : null;
+  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < (b.runs ? 40 : 400) ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks: [...banks, ...(held.stands ? held.piers.map((p) => p[0]) : [])], wet: wet[0], level: stillLevel[0], firm: null, walls: [], brooks, ...(held.stands ? { piers: held.stands } : {}) } : null;
   const outer = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 4000 ? [] : b.parts.filter((q) => q.ring === 1).flatMap((q) => q.p))), far = wet[1] && outer.length ? { banks: outer, wet: wet[1], level: stillLevel[1] } : null;
   const still = bodies.filter((b) => !b.sea).sort((a, b) => b.area - a.area);
   // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
-  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
+  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.en ?? b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
   const line = names.length ? names.join(', ') : few ? `${few} without a name` : bodies.length ? 'None close by' : '';
   return { wet, shore, far, falls: sheer, line, files, held };
 }
@@ -373,18 +376,33 @@ function evened(list: Body[], seaAt: number): void {
 /** How long a line is, in metres. */
 const long = (p: ArrayLike<number>): number => { let s = 0; for (let i = 0; i + 3 < p.length; i += 2) s += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); return s; };
 /** Two banks for a line. */
-function strip(p: Float64Array, h: number): Float64Array | null {
-  const n = p.length / 2, L: number[] = [], R: number[] = [];
+function strip(p_: Float64Array, h: number, over: Uint8Array | null = null): Float64Array | null {
+  const p = over && h > 1.5 ? finer(p_, 5) : p_, n = p.length / 2, L: number[] = [], R: number[] = [], room: [number, number][] = [], at: [number, number, number][] = [];
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], d = Math.hypot(dx, dz);
     if (d < 0.01) continue;
-    const w = h * (0.8 + 0.4 * Math.abs(Math.sin(i * 1.7 + p[0])));
-    L.push(p[i * 2] - (dz / d) * w, p[i * 2 + 1] + (dx / d) * w); R.unshift(p[i * 2] + (dz / d) * w, p[i * 2 + 1] - (dx / d) * w);
+    const w = h * (0.8 + 0.4 * Math.abs(Math.sin(i * 1.7 + p[0]))), ux = -dz / d, uz = dx / d;
+    // (a river that is but a line on the map is as wide as such rivers are, unless a street or a house stands nearer: Granada's Darro ran over the street beside it)
+    const free = (way: number): number => { if (over) for (let s = 0.8; s < w + 0.8; s += 0.5) { const x = Math.floor(p[i * 2] + ux * way * s + HALF), z = Math.floor(p[i * 2 + 1] + uz * way * s + HALF); if (x >= 0 && z >= 0 && x < N && z < N && over[z * N + x]) return Math.max(0.6, s - 0.8); } return w; };
+    room.push([free(1), free(-1)]); at.push([i, ux, uz]);
+  }
+  for (const [k, [i, ux, uz]] of at.entries()) {
+    const near = [room[k - 1] ?? room[k], room[k], room[k + 1] ?? room[k]], l = Math.min(...near.map((q) => q[0])), r = Math.min(...near.map((q) => q[1]));
+    L.push(p[i * 2] + ux * l, p[i * 2 + 1] + uz * l); R.unshift(p[i * 2] - ux * r, p[i * 2 + 1] - uz * r);
   }
   if (L.length < 4) return null;
   const out = Float64Array.from([...L, ...R]);
   if (turn(out) < 0) { for (let i = 0, j = out.length - 2; i < j; i += 2, j -= 2) { [out[i], out[j]] = [out[j], out[i]]; [out[i + 1], out[j + 1]] = [out[j + 1], out[i + 1]]; } }
   return out;
+}
+/** The same line with no step longer than so many meters. */
+function finer(p: Float64Array, step: number): Float64Array {
+  const out = [p[0], p[1]];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / step));
+    for (let k = 1; k <= n; k++) out.push(p[i] + (dx * k) / n, p[i + 1] + (dz * k) / n);
+  }
+  return Float64Array.from(out);
 }
 
 /** An area cut along a grid and each piece in triangles; nothing outside `half`, nor well inside `inner`. */

@@ -578,6 +578,37 @@ async function forget() {
   log(`${gone} stores of shaders emptied`);
 }
 
+/** "way": "globe": the front page as somebody plays with it: the Earth turns by itself, is dragged round, then the wheel goes down to the place, about over it, and out again. How many frames a second,
+ *  and how late the latest came, in each part; and a picture where the wheel stopped. */
+async function globe(place, engine) {
+  const { browser, page, trouble } = await open(`${home}/site/`, true, LAPTOP, engine, place.functions ? 'functions' : !!place.stops), parts = {}, [lat, lon] = place.at.split(',').map(Number);
+  const part = async (name, does) => {
+    await page.evaluate(() => { const l = (window.__at = []); const on = (t) => { if (window.__at !== l) return; l.push(t); requestAnimationFrame(on); }; requestAnimationFrame(on); });
+    await does();
+    const t = await page.evaluate(() => { const l = window.__at; window.__at = null; return l; }), gaps = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b), q = (k) => Math.round(gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * k))] * 10) / 10;
+    parts[name] = { perSecond: Math.round((1000 * gaps.length) / (t.at(-1) - t[0])), middle: q(0.5), of95: q(0.95), worst: q(1), over50: gaps.filter((g) => g > 50).length, seconds: Number(((t.at(-1) - t[0]) / 1000).toFixed(1)) };
+  }, rest = (ms) => new Promise((ok) => setTimeout(ok, ms)), shot = async (n) => { const b = await within(30, page.screenshot({ type: 'jpeg', quality: 85 })).catch(() => null); if (b) await writeFile(join(out, `${place.name}-${engine}-globe-${n}.jpg`), b); };
+  try {
+    await page.waitForFunction(() => window.photocopySite?.earth && document.body.dataset.at === 'globe', null, { timeout: 90000 });
+    await part('coming up', () => rest(3000));
+    await part('turning by itself', () => rest(4000));
+    await shot('0-whole');
+    const [x, y] = await page.evaluate(() => { const e = window.photocopySite.earth, [a, b] = e.shift; return [e.w / 2 + a, Math.min(innerHeight - 160, e.h / 2 + b)]; }), { mouse } = page;
+    await part('dragged round', async () => { await mouse.move(x, y); await mouse.down(); for (let i = 0; i < 90; i++) { await mouse.move(x + 130 * Math.sin(i / 14), y + 30 * Math.sin(i / 9)); await rest(16); } await mouse.up(); });
+    await page.evaluate(([la, lo]) => { const e = window.photocopySite.earth; return e.fly(la, lo, e.whole, 0.6); }, [lat, lon]);
+    const [mx, my] = await page.evaluate(([la, lo]) => window.photocopySite.earth.project(la, lo), [lat, lon]);
+    await mouse.move(mx, Math.min(my, 780));
+    const wheel = async (n, by) => { for (let i = 0; i < n; i++) { await mouse.wheel(0, by); await rest(45); } };
+    await part('wheel down to a country', () => wheel(24, -100)); await shot('1-country');
+    await part('on to the city', () => wheel(24, -100)); await shot('2-city');
+    await part('on to its streets', () => wheel(24, -100)); await part('at rest there', () => rest(2500)); await shot('3-streets');
+    await part('about over it', async () => { await mouse.move(720, 400); await mouse.down(); for (let i = 0; i < 90; i++) { await mouse.move(720 + 260 * Math.sin(i / 14), 400 + 160 * Math.sin(i / 9)); await rest(16); } await mouse.up(); }); await shot('4-moved');
+    await part('out again', () => wheel(72, 100)); await shot('5-out');
+    const stops = []; for (const f of page.frames()) stops.push(...((await within(20, f.evaluate(() => window.__card?.stops?.slice())).catch(() => null)) ?? []));
+    return { parts, stops, metresAcross: await page.evaluate(() => { const e = window.photocopySite.earth; return Math.round(e.w / e.px); }), trouble };
+  } catch (e) { return { parts, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
+}
+
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
   if (place.cold) await forget();
@@ -664,7 +695,7 @@ function pace() {
       if (g > 250 && p.stops.length < 200) p.stops.push([p.now, Math.round(t), Math.round(g)]);
       if (a?.show && (!p.rows.length || t - p.rows.at(-1)[1] > 1000)) {
         const r = a.show.rig, q = r.pos, f = r.floor(q.x, q.z, q.y - 1.65);
-        p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2), a.pace?.world ?? 0, a.pieces?.every ?? 1]);
+        p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2), a.pace?.world ?? 0, a.pieces?.every ?? 1, Math.round(a.pacer?.cost ?? 0), +(a.pacer?.show ?? 0).toFixed(1), Math.round(a.pieces?.busy ?? 0)]);
       }
     }
     was = p.off ? 0 : t;
@@ -746,6 +777,7 @@ async function tell({ name, query }, what, engine, r) {
 const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(ask.drafts ?? [])].filter((_, i) => i % parts === part - 1);
 for (const its of mine) for (const query of its.queries ?? [its.query]) {
   const place = { ...its, query };
+  if (place.at && place.way === 'globe') { for (const e of engines) await tell(place, 'globe', e, await globe(place, e)); continue; }
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
   if (!(await stat(join(all, place.from ?? place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }

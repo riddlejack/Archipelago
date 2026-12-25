@@ -226,6 +226,7 @@ def _solve(w, path: Path, a):
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
+    late = False  # what this photo teaches about the land, the houses and the woods is written down once, when all of it is known: a writing takes longer than most of the readings
     if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
         from . import match, parts, snowline, strand
         colourless = match.colourless(arr)
@@ -237,9 +238,7 @@ def _solve(w, path: Path, a):
                 print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
             if deep is not None:
                 print("  snow lies on the ground, as the photo has it" if deep else "  no snow on the ground, as the photo has it")
-            doc = json.loads((out / "world.json").read_text())
-            bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
         if not a.old:
             w._fresh = None
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
@@ -272,9 +271,7 @@ def _solve(w, path: Path, a):
             if a.old and (ran := channel.read(w, up, pixels)):  # rivers move
                 if getattr(w, "_fresh", None) and ran["much"] and build.again(w, channel={k: ran[k] for k in ("grid", "wet", "dry")}):
                     print(f"  the river runs where the photo has it: {ran['much']:,.0f} square metres of its banks were elsewhere then")
-                    doc = json.loads((out / "world.json").read_text())
-                    bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
-                    save(w, out)
+                    late = True
                     nearer = close.follow(w, fit.camera.x, fit.camera.z) or nearer
                     up = stood()
                 up["river"], up["bed"] = ran["seen"], channel.bed(w, up)
@@ -335,8 +332,7 @@ def _solve(w, path: Path, a):
     if low is not None:
         print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
         build.carve(w, low, (up["camera"].x, up["camera"].z))
-        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, out)
+        late = True
     chart = named = None
     apart = who  # what says nothing of the ground's own colour: people, and snow
     if likely is not None and not grey and (white := snowline.told(w, arr, likely, who)[1]) is not None:
@@ -351,28 +347,22 @@ def _solve(w, path: Path, a):
             named = None
         from . import flats, tread
         if a.old and fit.confidence not in ("low", "none") and flats.lay(w, ident, up, pixels):
-            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
         if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, apart):
-            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
         from . import retrace
         if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
-            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
         from . import posted
         if fit.confidence not in ("low", "none") and not a.old and posted.lay(w, ident, replace(fit.camera, k1=0.0).scaled(straight.shape[1]), straight):
-            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
         chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
         d["sky"]["blush"] = red
         print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
-        from . import bundle
-        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, out)
+        late = True
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
@@ -385,8 +375,7 @@ def _solve(w, path: Path, a):
         if stood or grown:
             if stood:
                 cliffs.skin(w)
-            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-            save(w, out)
+            late = True
             if stood:
                 print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
@@ -395,10 +384,12 @@ def _solve(w, path: Path, a):
     sees = fit.confidence not in ("low", "none") and alt > 0
     moved, white = snowline.settle(w, ident, abs((then - w.when).total_seconds()) / 3600, replace(fit.camera, k1=0.0) if sees else None, straight, who, up["free"] if up else None)
     if moved:
-        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, out)
+        late = True
         if white:
             print(f"  snow on the mountains as this photo has it: {100 * white['mean']:.0f}% of the high ground it shows")
+    if late:
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     elif had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
     if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
@@ -1146,6 +1137,8 @@ def main(argv=None):
     for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag
         if argv[i - 1].startswith("--") and "=" not in argv[i - 1] and re.match(r"-\d", argv[i]):
             argv[i - 1:i + 1] = [f"{argv[i - 1]}={argv[i]}"]
+        elif re.match(r"-\d+(\.\d*)?,", argv[i]):
+            argv[i] = " " + argv[i]  # a spot that stands alone (`place start -26.38,153.09`): a word with a space in it is never taken for a flag
     a = p.parse_args(argv)
     from .net import Unavailable
     try:

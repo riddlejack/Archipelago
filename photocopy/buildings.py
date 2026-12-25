@@ -699,19 +699,28 @@ def faces(dx: float, dz: float) -> str:
 HILLS = {"italy", "iberia", "greece", "cyclades", "france", "balkans", "levant", "caucasus", "latin"}  # where old houses climb slopes on level footings of rubble
 
 
+DUG = {"alps", "germany", "north", "east_europe"}  # where they were dug into the slope: three floors over a foot of stone on the low side, however far the ground falls
+
+
+def _dug(f, lo: float, hi: float) -> float:
+    """The lowest floor of a house dug into a slope: up to two floors below the ground behind it, and stone under that."""
+    floor = max(f.fh, 2.6)
+    return hi + .12 - floor * min(2, max(0, math.floor((hi + .12 - lo - .9) / floor)))
+
+
 def _footing(j, info) -> float | None:
     """The one level an old house on a hillside is built up to all round, where the ground falls by more than a step under it."""
-    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
+    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS | DUG or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
         return None
     lo, hi = float(np.min(info[:, 2:4])), float(np.max(info[:, 2:4]))
     if hi - lo < .9:
         return None
     top, floor = hi + .12, max(j.family.fh, 2.6)
-    level = top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
+    level = _dug(j.family, lo, hi) if j.where in DUG else top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
     if level - lo > 1.3 and (info[:, 0] == FRONT).any() and len(info) == len(j.edges if j.edges is not None else ()):  # and where that leaves a shop up on a wall over the street it faces, the house starts at that street
         front = info[info[:, 0] == FRONT]
         street = float(np.min(front[:, 2:4].max(1)))
-        if street + .3 < level:
+        if street + .3 < level and not (j.where in DUG and j.ground + j.height - street > j.family.gh + 2.6 * j.family.fh):  # (not where that makes a fourth floor)
             return min(street + .12, j.ground + j.height - floor - .3)
     return min(level, j.ground + j.height - floor - .3) if level > lo + .3 else None
 
@@ -1847,7 +1856,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
-    from . import landmarks, pueblo, skyline, things
+    from . import landmarks, pueblo, skyline, things, tiers
     raw = []
     said, year = fronts.merge(w), era(w)
     towers = _bridges_own(w)
@@ -1870,7 +1879,9 @@ def raise_all(w, log) -> None:
     dzong.mark(w, found)
     cloister.mark(w, found)
     bagan.mark(w, found)
-    for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
+    marks = told_of.held(found, landmarks.know(w, found), said)
+    tiers.measure(w, found, marks)
+    for p, poly, near in _apart(w, *skyline.sort(w, found, marks)):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
         poly = things.cut(w, poly)
@@ -1981,7 +1992,7 @@ def raise_all(w, log) -> None:
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1, "beneath": True}
         small = False  # a hut that the map only outlines
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
-        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts"):
+        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts") and not (laser and height > 45):  # (no tree is as high as that: it is a tower's own step)
             laser, height = None, 4.0  # what was measured is the tree over a hut
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
             height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
@@ -2094,6 +2105,10 @@ def raise_all(w, log) -> None:
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys
                 p, laser = {**p, "roof_shape": said_["shape"], "roof_height": None}, None
+        if where in DUG and near and not what and not laser and stilts is None and fam.wall == fa.PUNCHED and not (p.get("height") or p.get("min_height") or read.get("height")) and float(g.max() - g.min()) > 1.6:
+            hi = float(np.quantile(g, .8))  # (one corner may lie against the rock) floors are counted from the low side, on the map as in the valley: three of them, or one saw five
+            most = _dug(fam, float(g.min()), hi) + fam.gh + (min(p.get("num_floors") or 3, 9) - 1) * fam.fh + .3 + fam.knee
+            guess = float(np.clip(guess, 2.4, max(most, hi + 2.5) - mean))
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:

@@ -15,6 +15,7 @@ import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { Slabs } from './slabs';
+import { ASPHALT, BED, FOREST, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SNOW, SOIL } from './plant-ground';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 import { kept, type Tunable } from './quality-sheet';
@@ -23,6 +24,11 @@ const HOUR = 3600000;
 /** how far the place's colours lean to the photo's */
 const MATCH = 0.7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** How many metres farther one goes rather than come down in a wood, a bed or among bushes. */
+const WILD = 150;
+/** The same for the other kinds of ground: none on a path or a square, which is best. */
+const FEET: Record<number, number> = { [ASPHALT]: 4, [MOWN]: 3, [SAND]: 4, [GRAVEL]: 4, [SNOW]: 6, [GRASS]: 12, [SOIL]: 25, [ROCK]: 25, [SCRUB]: WILD, [FOREST]: WILD, [BED]: WILD };
 
 export class Show {
   readonly rig: Rig;
@@ -56,6 +62,23 @@ export class Show {
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
+    // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
+    let young: Map<number, number[]> | null = null;
+    const square = (x: number, z: number): number => Math.floor(x / 8) * 65536 + Math.floor(z / 8), saplings = (tree: ArrayLike<number>, young = new Map<number, number[]>()): Map<number, number[]> => {
+      for (let i = 0; i < tree.length; i += 12) if (tree[i + 3] < 7) { const k = square(tree[i], tree[i + 2]), l = young.get(k), t = [tree[i], tree[i + 2], Math.abs(tree[i + 4]) + 1.2]; if (l) l.push(...t); else young.set(k, t); }
+      return young;
+    };
+    const rails = new Set<number>();
+    for (const { line } of doc.elevated?.tracks ?? []) for (const [x, , z] of line) for (const i of [-8, 0, 8]) for (const j of [-8, 0, 8]) rails.add(square(x + i, z + j));
+    this.rig.rough = (x, z) => {
+      const c = app.terrain.classAt(x, z), cost = (app.street.isPaved(c) ? 0 : FEET[c] ?? 12) + (rails.has(square(x, z)) ? 45 : 0); // (it is dark between the posts of an elevated railway)
+      if (cost >= WILD) return cost;
+      if (app.trees?.data) young ??= saplings(app.trees.data);
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = young?.get(square(x + i * 8, z + j * 8)); if (l) for (let k = 0; k < l.length; k += 3) if (Math.hypot(l[k] - x, l[k + 1] - z) < l[k + 2]) return WILD; }
+      if (this.ride.wood(x, z, 1.5) || app.street.set(x, z, 1.2)) return WILD;
+      return app.plants?.thickets?.(x, z, 4).some(([u, v, , half, high]) => high > 0.4 && Math.hypot(u - x, v - z) < 2 + half) ? WILD : cost;
+    };
+    this.rig.top = (x, z) => app.street.upper(x, z);
     this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
     this.rig.yard = app.doc.rings[0];
     // a wall beside one, and a lamp close by or in the middle of the view ahead
@@ -80,6 +103,7 @@ export class Show {
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
     this.ride.onBump = () => this.sound.step('stone');
+    this.ride.onStray = () => void this.putBack();
     this.ride.onEnd = () => this.ui.say('The ride ends here. Walk or fly on, or steer it yourself', 5000);
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'the switch under More; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
     if (!doc.year) { // (one that brings no year along reads each day from the public archive)
@@ -248,6 +272,7 @@ export class Show {
 
   private readonly stage = Stage.of(new URLSearchParams(location.search));
   private looked = 0;
+  private last = { x: 1e9, z: 1e9 };
   private leaving = false;
   private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
     const { rig, app, ride } = this, a = app.doc.anchor;
@@ -258,8 +283,10 @@ export class Show {
     const { stage, rig, app, ride } = this;
     if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value || this.hop) return;
     if ((this.looked += dt) < 0.4) return;
+    const { x, z } = rig.pos, pace = Math.hypot(x - this.last.x, z - this.last.z) / this.looked;
     this.looked = 0;
-    const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
+    this.last = { x, z };
+    const r = app.doc.rings[0], way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
     const n = stage.next?.ready;
     if (n) {
       const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
@@ -274,7 +301,9 @@ export class Show {
     }
     // metres to the edge the way one goes
     const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
-    if (off > 460 && here > 200) return;
+    // (another whole place beside this one is work for the page and room on the card, so only for somebody who is on the way there: a minute and more before
+    // they come to the edge, and never for one who stands and looks, however near it is, nor for the leap of an arrival)
+    if (pace < 0.5 || pace > 60 || off > Math.min(460, Math.max(170, pace * 75))) return;
     const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
     // (the one that is ready stays, unless one has turned towards another edge)
     if (n) { const p = plan(n.doc.anchor, a.lat, a.lon); if (inside(n.doc.rings[0], p.x, p.z) > 60) return; }
@@ -466,6 +495,16 @@ export class Show {
     await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined).finally(() => { this.mounting = false; });
     if (this.rig.mode !== 'ride') return void (this.ride.on && this.dismount()); // (taken somewhere else meanwhile)
     this.guide.start();
+  }
+  /** Off its street and shut in: back onto the nearest one, the eye along with it. */
+  private async putBack(): Promise<void> {
+    const from = this.rig.pose();
+    if (this.mounting || this.rig.mode !== 'ride' || !this.ride.again()) return;
+    const to = this.ride.pose;
+    this.rig.set(from, 'ride');
+    this.mounting = true;
+    await this.rig.fly(to, 'ride', 0.9).finally(() => { this.mounting = false; });
+    if (this.rig.mode !== 'ride' && this.ride.on) this.dismount();
   }
   /** On the running board of a cable car: how one has turned one's head, and how far one has got from where one stood. */
   private hop: { yaw: number; pitch: number; in: number; from: THREE.Vector3; turn: number } | null = null;

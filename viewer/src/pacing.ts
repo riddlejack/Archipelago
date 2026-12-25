@@ -1,62 +1,71 @@
 // How sharp the world is drawn, and over how many of the screen's frames (pieces.ts). Found out as it goes: nobody can ask a browser how fast a card is, or who else
 // is using it.
 //
-// What is known after a third of a second is how long the screen's frames took. If they were late, the world costs more than it was given: what it costs is
-// worked out from that, and the next plan is made for it. If they were in time it may cost less: a little less is taken for true until frames are late again,
-// and then what it did cost is believed for a while, longer each time.
+// What can be asked is when the card is done with what it was sent (`cardTime`). So of every frame it is known how long the card was at it, whoever else had it
+// meanwhile, and that times the frames a world takes is what a world costs. Twice a second the plan is made anew for that. It goes both ways at once: a computer that
+// is let go by another program, or a place that has come in, is as sharp a second later as it can be. (Before, the cost was guessed from frames that came late,
+// and tried downwards one small step at a time. One long frame of the page's in twenty was enough to believe in a card five times slower than it was: Times Square on
+// GitHub's Mac stood at the least sharpness with 7 new worlds a second, when 15 at twice the sharpness had been in time a minute before.)
 //
 // The plan for a world that costs so much, in the order that hurts least:
 //   1  as sharp as can be with a new world as often as `look` asks (LOOKS), in as many pieces as keep the screen's frames in time
 //   2  under PLAIN pixels a side everybody sees it: the world may take twice as long first
-//   3  then fewer pixels, down to `lo`
+//   3  then fewer pixels, to SOFT, and three times as long; and fewer still, down to `lo`
 //   4  then the world takes as long as it takes, up to SLOWEST. The camera still goes at the screen's pace. `short` says how much too slow that is, for whoever
 //      can take something out of the world (App.shed)
 //
-// Where none of that helps (another program has the card for a tenth of a second at a time, or the page itself is slow), it goes back to the best there was and lets it be.
+// Frames that are late all the same, though the page had not much to do, make the plan more careful (`care`), but never by more than half: it may not be the world's fault.
 //
 // tests/pacing.mjs tries it on imitated computers. `?pieces=off` has govern.ts instead.
 
 export type Look = 'sharp' | 'balanced' | 'smooth';
 /** milliseconds from one world to the next */
-const LOOKS: Record<Look, number> = { sharp: 62, balanced: 36, smooth: 17.5 };
-const PLAIN = 0.8, SLOWEST = 350;
-/** seconds that are judged together, frames at least; milliseconds of a frame that go to showing the last picture; how full a frame may be */
-const SPELL = 0.45, FEW = 6, SHOW = 1.5, FULL = 0.93;
+const LOOKS: Record<Look, number> = { sharp: 80, balanced: 45, smooth: 17.5 };
+/** pixels a side that nobody calls blurred, on a screen that has two and on one that has one; and what is given up before the world gets really slow */
+const PLAIN = [1.2, 0.85], SOFT = 0.65, SLOWEST = 350;
+/** ... and fewer than this only for who asks for a smooth picture above all (Whole) */
+const LEAST = 0.5;
+/** seconds that are judged together, and frames at least; how full a frame may be */
+const SPELL = 0.45, FEW = 6, FULL = 0.92;
 /** of what a world costs, what does not go by its pixels */
 const FIXED = 0.4;
-/** a frame is late from this many beats on, and so many may be; what is taken off the cost after a spell in time */
-const LATE = 1.45, SOME = 0.05, LESS = 0.94;
-const LISTEN = 14, HOLD = 5, LONGEST = 240, SOON = 9;
+/** a frame is late from this many beats on, and so many may be */
+const LATE = 1.45, SOME = 0.06, MOST_CARE = 1.5;
+const LISTEN = 14, HUSH = 5;
+/** the fullest pieces against the middle of them all */
+const UNEVEN = 1.12;
+const mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
 
 export class Pacer {
   every = 2;
   ratio: number;
   look: Look = 'balanced';
+  /** frames that a world takes at least for the page's own work on it, whatever the card can do: what the card has time for in them is given to sharpness */
+  least = 1;
   /** the screen's own beat, ms */
   beat = 1000 / 60;
   /** how many times longer than `look` asks one world takes though all that can be given up has been: 1 where all is well */
   short = 1;
-  readonly trail: [number, number, number, number][] = [];
-  private cost = 0;
+  /** ms of the card: a whole world, as it is drawn now, and a frame that only shows the last one */
+  cost = 0;
+  show = 1.5;
+  care = 1;
+  readonly trail: [number, number, number, number, number][] = [];
   private readonly each: number[] = [];
+  private readonly cards: number[] = [];
+  private works = 0;
   private spell = 0;
   private now = 0;
   private away = 0;
   private skip = 1;
-  private floor = { cost: 0, until: 0, wait: HOLD };
   private seen = 1000 / 59;
-  /** a way down that has not helped yet: how it began, the best there was, and for how many steps */
-  private down: { ms: number; best: number; every: number; ratio: number; steps: number } | null = null;
-  /** the last state that was in time, and whether more has been tried since */
-  private good: { every: number; ratio: number; cost: number } | null = null;
-  private tried = false;
-  private rest = { until: 0, wait: 15 };
-
   private readonly lo: number;
   private readonly hi: number;
 
   constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
 
+  /** No more frames to a world than this. One: somebody goes so fast that a picture shown from anywhere but where it was drawn comes apart. Then fewer frames, and all of them whole. */
+  most = Infinity;
   /** ms from one world to the next as planned */
   get world(): number { return this.every * this.beat; }
 
@@ -67,91 +76,147 @@ export class Pacer {
   /** ... and once more, when there is nothing else to draw */
   idle(dt: number): void { if (dt < 0.1) this.beats.push(dt * 1000); if (this.beats.length >= LISTEN - 2) { const m = this.beats.splice(0).sort((a, b) => a - b); this.seen = Math.min(this.seen, m[m.length >> 1]); this.hear(); } }
   private readonly beats: number[] = [];
+  /** What a frame is to take: the screen's beat, or two of a quick screen where the card has other things to do for most of one. */
+  private get step(): number { return this.beat < 12 && this.show > this.beat * 0.45 ? this.beat * 2 : this.beat; }
   private hear(): void { this.beat = Math.min(1000 / 59, Math.max(1000 / 165, this.seen)); }
 
-  /** One of the screen's frames took so many seconds. True when the world is to be drawn from another number of pixels. */
-  frame(dt: number): boolean {
+  /** The card was at one frame for so many ms; `shown`: at one that only showed the last picture. */
+  card(ms: number, shown = false): void { if (ms < 400) (shown ? this.shows : this.cards).push(ms); }
+  private readonly shows: number[] = [];
+
+  /** Asked between two worlds: whether to let this frame go by with nothing new in it. A handful in a row, to hear what a frame takes that has nothing to do with the world:
+   *  with another program on the card that is most of it, and it is not to be counted once for every piece. */
+  hush(): boolean {
+    if (this.now < this.ask) return false;
+    if (this.quiet++ < HUSH) return true;
+    this.quiet = 0;
+    this.ask = this.now + (this.every > 3 || this.ratio < 1 ? 3 : 12);
+    this.shown();
+    return false;
+  }
+  private quiet = 0;
+  private ask = 6;
+  private shown(): void { const c = this.shows.splice(0); if (c.length > 2) this.show += (mean(c) - this.show) * (this.heard === LISTEN ? 1 : 0.5); }
+
+  /** One of the screen's frames took so many seconds, and the page itself had `work` ms to do in it. True when the world is to be drawn from another number of pixels. */
+  frame(dt: number, work = 0): boolean {
     this.now += dt;
-    if (this.listening) { if (this.heard++ > 1) this.idle(dt); return false; }
+    if (this.listening) {
+      if (this.heard++ > 1) this.idle(dt);
+      if (!this.listening) this.shown();
+      return false;
+    }
     if (dt <= 0.3) this.away = 0; else if (++this.away < 3) return false;
     this.each.push(dt * 1000);
+    this.works += work;
     this.spell += dt;
-    if (this.spell < SPELL || this.each.length < FEW && this.spell < 1.2) return false;
-    const t = this.each.splice(0).sort((a, b) => a - b), middle = t[t.length >> 1], told = t.filter((x) => x < middle * 3), ms = told.reduce((a, b) => a + b, 0) / told.length;
-    this.spell = 0;
+    if (this.spell < SPELL || (this.each.length < Math.max(FEW, this.every) && this.spell < 1.2)) return false;
+    const own = this.works / this.each.length, t = this.each.splice(0).sort((a, b) => a - b), c = this.cards.splice(0);
+    this.works = this.spell = 0;
     if (this.skip) { this.skip--; return false; }
+    const middle = t[t.length >> 1], told = t.filter((x) => x < middle * 3), ms = told.reduce((a, b) => a + b, 0) / told.length;
     // (the shortest frames there have been are the beat, but no screen that counts is slower than 60 a second)
     const quick = t[Math.floor(t.length * 0.25)];
     if (quick < this.seen) this.seen = quick;
     this.hear();
-    const late = told.filter((x) => x > this.beat * LATE).length / told.length;
-    return this.judge(ms, late > SOME && ms > this.beat * 1.04, told.length);
+    // (where nobody says how long the card took, a late frame is as long as it was)
+    const beat = this.step, late = told.filter((x) => x > beat * LATE).length / told.length > SOME && ms > beat * 1.04, page = own > ms * 0.6;
+    const full = c.length >= FEW / 2 ? mean(c) : late && !page ? ms : Math.min(ms, beat) * 0.8;
+    const cost = Math.max(1, (full - this.show) * UNEVEN * this.every);
+    this.cost += (cost - this.cost) * (this.cost ? (cost > this.cost ? 0.7 : 0.45) : 1);
+    if (late && !page) this.care = Math.min(MOST_CARE, this.care * 1.12); else if (!late) this.care = Math.max(1, this.care * 0.985);
+    return this.plan(ms);
   }
 
-  private judge(ms: number, late: boolean, n: number): boolean {
-    const { now } = this, was = { every: this.every, ratio: this.ratio };
-    if (late) {
-      const cost = Math.max((ms - SHOW) * this.every, this.cost * 1.03), D = this.down;
-      // how good a state is: frames in time first, new worlds second
-      const worth = ms + 0.2 * this.every * ms;
-      if (now < this.rest.until) return false;
-      // a little more was tried and was too much: back to what went well, and not so soon again
-      const G = this.good;
-      if (!D && G && this.tried && (G.every !== this.every || G.ratio !== this.ratio)) {
-        this.tried = false;
-        this.every = G.every; this.ratio = G.ratio; this.cost = G.cost;
-        this.floor = { cost: G.cost, until: now + Math.min(this.floor.wait, this.ratio < PLAIN ? SOON : LONGEST), wait: Math.min(LONGEST, this.floor.wait * 1.7) };
-        return this.told(was, ms);
-      }
-      this.tried = false;
-      if (!D) this.down = { ms: worth, best: worth, ...was, steps: 0 };
-      else {
-        if (worth < D.best * 0.97) { D.best = worth; D.every = was.every; D.ratio = was.ratio; D.steps = 0; }
-        else if (++D.steps >= 3) { // it is not the world that takes so long
-          this.every = D.every; this.ratio = D.ratio;
-          this.cost = (this.beat * FULL - SHOW) * this.every;
-          this.rest = { until: now + this.rest.wait, wait: Math.min(LONGEST, this.rest.wait * 2) };
-          this.down = null;
-          return this.told(was, ms);
-        }
-      }
-      // (a single spell of the many in which something was made is no reason to believe it for long)
-      this.floor = { cost, until: now + Math.min(this.floor.wait, this.ratio < PLAIN ? SOON : LONGEST), wait: Math.min(LONGEST, this.floor.wait * 1.7) };
-      this.cost = cost;
-    } else {
-      this.down = null;
-      if (n < 4) return false;
-      this.good = { ...was, cost: this.cost || (this.beat * FULL - SHOW) * this.every };
-      if (!this.cost) this.cost = (this.beat * FULL - SHOW) * this.every;
-      const least = now < this.floor.until ? this.floor.cost : 0;
-      if (now > this.floor.until + 60) this.floor.wait = HOLD;
-      this.cost = Math.max(least, this.cost * LESS);
-      this.plan();
-      if (this.every !== was.every || this.ratio !== was.ratio) this.tried = true;
-      return this.told(was, ms);
-    }
-    this.plan();
-    return this.told(was, ms);
-  }
-
-  private told(was: { every: number; ratio: number }, ms: number): boolean {
-    if (this.every === was.every && this.ratio === was.ratio) return false;
-    if (this.trail.push([Math.round(this.now), this.every, +this.ratio.toFixed(2), Math.round(ms)]) > 80) this.trail.shift();
-    this.skip = this.ratio !== was.ratio ? 1 : 0;
-    return this.ratio !== was.ratio;
-  }
-
-  private plan(): void {
-    const { cost, ratio, lo, hi, beat } = this, room = beat * FULL - SHOW;
+  private plan(ms: number): boolean {
+    const { ratio, every, lo, hi, step: beat } = this, cost = this.cost * this.care, room = Math.max(beat * 0.3, beat * FULL - this.show), plain = hi > 1.4 ? PLAIN[0] : Math.min(hi, PLAIN[1]);
     const at = (r: number): number => cost * (FIXED + (1 - FIXED) * (r / ratio) ** 2), most = (budget: number): number => { const k = (budget / cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
-    const frames = (ms: number): number => Math.max(1, Math.round(ms / beat - 0.1)), want = frames(LOOKS[this.look]);
+    const frames = (x: number): number => Math.max(1, Math.round(x / beat - 0.1)), want = Math.max(frames(LOOKS[this.look]), this.least);
     let r = most(want * room);
-    if (r < PLAIN) r = Math.min(PLAIN, most(2 * want * room));
+    if (r < plain) r = Math.min(plain, most(2 * want * room));
+    if (r < SOFT) r = Math.min(SOFT, most(3 * want * room));
+    if (this.most === 1) r = Math.min(plain, Math.max(most(room), Math.min(SOFT, most(2 * room))));
     r = Math.max(lo, Math.min(hi, r));
-    // (another size is another picture, begun anew: not for a trifle)
-    if (Math.abs(r / ratio - 1) > 0.09 || (r === hi && ratio !== hi) || (r === lo && ratio > lo * 1.03)) { this.ratio = Math.min(r, ratio * 1.25); this.cost = at(this.ratio); }
-    const need = Math.max(1, Math.ceil(this.cost / room - 0.02));
-    this.every = Math.min(frames(SLOWEST), need);
-    this.short = this.ratio <= lo * 1.03 ? Math.max(1, (need * beat) / (2 * LOOKS.balanced)) : 1;
+    // (another size is not for a trifle; and up it goes in steps, for what the pixels cost is only guessed)
+    let need = cost;
+    if (Math.abs(r / ratio - 1) > 0.1 || (r === hi && ratio !== hi) || (r === lo && ratio > lo * 1.03)) { this.ratio = Math.min(r, ratio * 1.4); need = at(this.ratio); this.cost = need / this.care; }
+    const k = need / room;
+    // (one frame less only where that is sure to do)
+    this.every = Math.min(frames(SLOWEST), Math.ceil(every * 1.6), Math.max(1, Math.ceil(k - 0.03) < every ? Math.ceil(k + 0.12) : Math.ceil(k - 0.03)));
+    if (this.every > every && this.ratio === ratio && need / every < room * 1.03) this.every = every;
+    this.every = Math.min(this.every, this.most);
+    this.short = this.ratio <= lo * 1.03 ? Math.max(1, (this.every * beat) / (2 * LOOKS.balanced)) : 1;
+    if (this.every === every && this.ratio === ratio) return false;
+    if (this.trail.push([Math.round(this.now), this.every, +this.ratio.toFixed(2), Math.round(ms), Math.round(this.cost)]) > 80) this.trail.shift();
+    this.skip = this.ratio !== ratio ? 1 : 0;
+    return this.ratio !== ratio;
   }
+}
+
+/** The same for a world that is drawn whole in every frame: as sharp as goes in a sixtieth of a second, also on a screen that is quicker than that. (govern.ts guesses from late frames: on
+ *  Jack's MacBook it saw 110 frames a second for eighty seconds and left Tower Bridge at 0.8.) */
+export class Whole {
+  ratio: number;
+  cost = 0;
+  private care = 1;
+  private readonly cards: number[] = [];
+  private frames = 0;
+  private late = 0;
+  private works = 0;
+  private spell = 0;
+  private skip = 1;
+  /** `sharp`: thirty frames a second will do. `smooth`: any number of pixels will. Else not so few that all is a blur, for the little that the last of them cost */
+  look: Look | 'auto' = 'auto';
+  private readonly lo: number;
+  private readonly hi: number;
+  constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
+
+  card(ms: number): void { if (ms < 400) this.cards.push(ms); }
+
+  frame(dt: number, work = 0): boolean {
+    if (dt > 0.3) return false;
+    this.frames++;
+    this.works += work;
+    this.spell += dt;
+    const beats = this.look === 'sharp' ? 2 : 1;
+    if (dt > (beats - 1) / 60 + 0.021) this.late++;
+    if (this.spell < SPELL || this.frames < FEW) return false;
+    const c = this.cards.splice(0).sort((a, b) => a - b), late = this.late / this.frames, page = this.works / this.frames;
+    this.spell = this.frames = this.late = this.works = 0;
+    if (this.skip) { this.skip--; return false; }
+    if (c.length < FEW / 2) return false;
+    // (a frame in which something was made says nothing of the others)
+    const cost = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
+    this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
+    // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
+    if (late > SOME && page < 11 && this.cost < 17 * beats) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
+    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, LEAST), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
+    let r = most(room);
+    // (where sixty a second are out of reach they are not worth every last pixel)
+    if (r < SOFT) r = Math.min(SOFT, Math.max(r, most(room * 2)));
+    r = Math.max(lo, Math.min(hi, r));
+    if (Math.abs(r / ratio - 1) < 0.1 && !(r === hi && ratio !== hi)) return false;
+    this.ratio = Math.max(ratio * 0.65, Math.min(r, ratio * 1.4));
+    this.cost *= FIXED + (1 - FIXED) * (this.ratio / ratio) ** 2;
+    this.skip = 1;
+    return true;
+  }
+}
+
+/** Tells `each` how many ms the card was at what one frame sent it: from when it could begin until it was done. `ask` after the frame's last job. */
+export function cardTime(queue: { onSubmittedWorkDone(): Promise<unknown> } | undefined, each: (ms: number, shown: boolean) => void): { ask(shown: boolean): void } {
+  let free = 0, waiting = 0;
+  return {
+    ask(shown) {
+      if (!queue || waiting > 3) return;
+      const from = performance.now();
+      waiting++;
+      queue.onSubmittedWorkDone().then(() => {
+        const now = performance.now();
+        waiting--;
+        each(now - Math.max(from, free), shown);
+        free = now;
+      }, () => { waiting--; });
+    },
+  };
 }
