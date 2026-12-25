@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
@@ -469,10 +470,12 @@ stage.onOver = (a) => {
   better.clear();
 };
 
+let gaveUp = false;
+void weak().then((w) => { stage.less ||= w; });
 /** Open a place again with less on the card, if that has not been tried in this visit. */
 function lighter(me: Going): boolean {
-  if (stage.less) return false;
-  stage.less = true;
+  if (gaveUp) return false;
+  gaveUp = stage.less = true;
   console.warn('the graphics card was lost: the place is opened again with less on it');
   void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
   return true;
