@@ -155,7 +155,7 @@ export class Water {
       const l = this.tops.get((cell(x) + i) * 8192 + cell(z) + j);
       if (l) for (let k = 0; k < l.length; k += 3) { const d = (l[k] - x) ** 2 + (l[k + 2] - z) ** 2; if (d < best) { best = d; y = l[k + 1]; } }
     }
-    return y ?? (sea ? sea.level - (x * x + z * z) * FALL : null);
+    return y ?? (sea && this.owns[0] !== 0 ? sea.level - (x * x + z * z) * FALL : null);
   }
   private readonly wide = new Map<number, number | null>();
   /** The same out in the middle of broad water, whose triangles are too large for `top` to find a corner near by: as high as its nearest corner. */

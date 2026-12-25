@@ -54,7 +54,7 @@ class Checks {
     let y: number | null = null;
     this.sheet.plumb(x, z, (q) => { if (y === null || q > y) y = q; });
     const sea = (this.a.doc.water as { sea?: { level: number } } | undefined)?.sea;
-    return y ?? (sea && this.a.water.near0?.wet(x, z) ? sea.level : null);
+    return y ?? (sea && (this.a.water as unknown as { owns?: unknown[] }).owns?.[0] !== 0 && this.a.water.near0?.wet(x, z) ? sea.level : null); // (0: no sea near by, only its ponds)
   }
   /** how much of it stands over a height */
   deep(x: number, z: number, y: number): number { return Math.max(0, (this.top(x, z) ?? y) - y); }
@@ -446,6 +446,7 @@ class Checks {
         if (seen.has(id) || a.street.trams?.spots.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5.5)) continue; // (or rides on the running board of a cable car)
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
+        if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
         if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);

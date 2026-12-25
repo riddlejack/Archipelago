@@ -635,3 +635,23 @@ def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
     tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
     laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
+
+
+def test_no_way_runs_on_the_bottom_of_a_river():
+    """The map has a walk three metres out in the river, and a street that goes down into it: both end at the bank. A pier's walk stays, and so does a ford."""
+    walk, street = road([(-80, 36), (-10, 36), (10, 44), (30, 44), (50, 36), (80, 36)], "footway"), road([(70, 0), (70, 100)])
+    pier, ford = road([(-60, 36), (-60, 70)], "footway"), road([(-90, -60), (90, -60)], "track")
+    w = town(extra=[walk, street, pier, ford])
+    w.data["near"]["infrastructure"].append(Feature(shapely.LineString([(-60, 38), (-60, 70)]), {"class": "pier"}))
+    x, z = w.grids[0].centres()
+    x, z = np.meshgrid(x, z) if x.ndim == 1 else (x, z)
+    river, brook = z > 40, abs(x - 20) < 2
+    w.ground[0] = np.where(river, -4.0, np.where(brook & (z < -50), -.4, 0)).astype(np.float32)
+    w.data["wet"] = {0: river | (brook & (z < -50))}
+    w.data["water_level"] = [np.where(river, -1.0, 0).astype(np.float32)]
+    paving.out_of_water(w)
+    said = lambda c, at: [s.geom for s in w.data["near"]["segment"] if s.props["class"] == c and s.geom.distance(shapely.Point(at)) < .5]
+    assert len(said("footway", (-80, 36))) == 1 and len(said("footway", (80, 36))) == 1 and not said("footway", (20, 44))
+    assert said("residential", (70, 20)) and not said("residential", (70, 60))
+    assert said("footway", (-60, 65)) and said("track", (20, -60))
+    assert all(s.geom.length > 2 for s in w.data["near"]["segment"])

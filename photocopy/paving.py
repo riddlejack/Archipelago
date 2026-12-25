@@ -1782,9 +1782,43 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     return k
 
 
+def out_of_water(w, deep: float = .7, long: float = 3.0) -> None:
+    """The map draws walks along a quay a few metres out in the river, and streets under a bridge's own line. No way runs on the
+    bottom: what lies `deep` under water for more than `long` metres ends at the bank. (A ford is shallower, and a pier is no water.)"""
+    wet, level = (w.data.get("wet") or {}).get(0), (w.data.get("water_level") or [None])[0]
+    if wet is None or level is None or not wet.any():
+        return
+    g, near = w.grids[0], w.data["near"]
+    under = np.where(wet, np.nan_to_num(level - w.ground[0]), 0).astype(np.float32)
+    piers = [f.geom.buffer((f.props.get("half") or 1.5) + 1.5) for f in near.get("infrastructure", []) if f.props.get("class") in ("pier", "dock", "quay", "breakwater", "boardwalk")]
+    piers += [shapely.LineString(np.asarray(q["line"], float)[:, :2]).buffer(3) for q in w.data.get("piers") or [] if len(q["line"]) > 1]
+    piers, box = shapely.union_all(piers) if piers else None, shapely.box(g.cx - g.half + 1, g.cz - g.half + 1, g.cx + g.half - 1, g.cz + g.half - 1)
+    kept = []
+    for s in near.get("segment", []):
+        if s.props.get("subtype") != "road" or s.geom.geom_type != "LineString" or surface.raised(s) or not s.geom.intersects(box):
+            kept.append(s)
+            continue
+        n = max(2, int(math.ceil(s.geom.length)) + 1)
+        at = np.linspace(0, s.geom.length, n)
+        q = shapely.line_interpolate_point(s.geom, at)
+        x, z = shapely.get_x(q), shapely.get_y(q)
+        down = (g.sample(under, x, z) > deep) & shapely.contains_xy(box, x, z)
+        if piers is not None and down.any():
+            down &= ~shapely.contains_xy(piers, x, z)
+        ends = np.flatnonzero(np.diff(np.concatenate([[0], down.astype(int), [0]])))
+        runs = [(at[a], at[b - 1]) for a, b in zip(ends[::2], ends[1::2]) if at[b - 1] - at[a] > long]
+        if not runs:
+            kept.append(s)
+            continue
+        cuts = [0.0, *(t for r in runs for t in r), s.geom.length]
+        kept += [replace(s, geom=ops.substring(s.geom, a, b)) for a, b in zip(cuts[::2], cuts[1::2]) if b - a > 2]
+    near["segment"] = kept
+
+
 def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
+    out_of_water(w)
     suburb.find(w)
     plan = Plan(w)
     before = w.ground[0].copy()
