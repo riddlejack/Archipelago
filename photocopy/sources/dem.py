@@ -147,9 +147,12 @@ def _despike(t: np.ndarray, c: np.ndarray) -> np.ndarray:
     return np.where(ndimage.binary_dilation(wild, iterations=3), np.where(np.isfinite(c), c, m), t)
 
 
-def _older(frame: Frame, grid: Grid, m: np.ndarray, native: np.ndarray) -> np.ndarray:
-    """Mapterhorn melts a coast's survey into the coarse sea round it; the older tiles stop it dead, stacks and all."""
+def _older(frame: Frame, grid: Grid, m: np.ndarray, native: np.ndarray) -> np.ndarray | None:
+    """Mapterhorn melts a coast's survey into the coarse sea round it; the older tiles stop it dead, stacks and all. None where they never had that survey."""
     t = terrarium(frame, grid)
+    land = (native <= 6) & (m > 2)
+    if land.any() and np.median(np.abs(t - m)[land]) > 1:  # the same survey says the same to a hand's breadth (Victoria). Else it is a radar's, treetops and roofs and all: Noosa's beach had a cliff behind it, and its town stood on that
+        return None
     c = copernicus(frame, grid)
     t = _despike(t, m if c is None else c)
     # where they stop is a staircase of the next tile's seabed; keep only what stands on the survey or beside it
@@ -209,8 +212,9 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = N
         used.append("terrarium")
     elif cc in OLDER and grid.cell < 16 and (native >= 4).any():
         try:
-            out = _older(frame, grid, out, native)
-            used.append("terrarium")
+            if (older := _older(frame, grid, out, native)) is not None:
+                out = older
+                used.append("terrarium")
         except net.Unavailable:
             pass
     if grid.cell < 16 and polar.which(frame.lat) and np.median(native) >= 5:

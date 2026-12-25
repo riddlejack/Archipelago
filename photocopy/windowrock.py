@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from . import cliffs, geo, net, seaarches
@@ -441,11 +442,34 @@ def line(w) -> np.ndarray:
     return np.column_stack(_world(near, s, near["side"][np.rint(s).astype(int)].mean(1)))
 
 
+def _strolls(w) -> np.ndarray:
+    """Where people walk by the sea: every 14 m of the mapped beaches and of the footpaths, and the lookouts. Nothing where no arch stands in the sea."""
+    if w.data.get("ocean") is None or not w.data.get("arches"):
+        return np.zeros((0, 2))
+    near, out = w.data["near"], []
+    for f in near.get("land", []) + near.get("land_use", []):
+        if f.props.get("class") in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon"):
+            a, b, c, d = f.geom.bounds
+            x, z = (v.ravel() for v in np.meshgrid(np.arange(a, c, 14.), np.arange(b, d, 14.)))
+            on = shapely.contains_xy(f.geom, x, z)
+            out.append(np.column_stack([x[on], z[on]]))
+    for f in near.get("segment", []):
+        if f.props.get("class") in ("path", "footway", "pedestrian", "steps") and f.geom.length > 14:
+            out.append(shapely.get_coordinates(shapely.line_interpolate_point(f.geom, np.arange(0, f.geom.length, 14.))))
+    return np.concatenate(out) if out else np.zeros((0, 2))
+
+
+def _lived(w) -> np.ndarray:
+    """the middles of the houses near by"""
+    return np.array([f.geom.centroid.coords[0][:2] for f in w.data["near"].get("building", [])]).reshape(-1, 2)
+
+
 def views(w, reach: float, free) -> list[tuple]:
     """Where one stands before such a rock with the sky in its opening, as views._found takes them, each with its lens. `free(x, z)` says where one can stand."""
     out = []
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") == "viewpoint"]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
+    strolls, lived = _strolls(w), _lived(w)
     for q in w.data.get("arches") or []:
         lo, hi, _ = _profile(q)
         a, b = q["open"]
@@ -461,6 +485,11 @@ def views(w, reach: float, free) -> list[tuple]:
             normal = np.array([-u[1], u[0]]) * side
             T, D = (v.ravel() for v in np.meshgrid(t, away))
             x, z = (c[k] + D * (np.cos(T) * normal[k] + np.sin(T) * u[k]) for k in (0, 1))
+            if len(strolls):  # by the sea also from the town's beach and the lookouts on the cliff, which is where its postcards are from
+                off = strolls - c
+                T1, D1 = np.arctan2(off @ u, off @ normal), np.hypot(*off.T)
+                on = (np.abs(T1) < np.radians(56)) & (D1 > away[0]) & (D1 < 10 * max(long, 1.2 * high))
+                T, D, x, z = np.append(T, T1[on]), np.append(D, D1[on]), np.append(x, strolls[on, 0]), np.append(z, strolls[on, 1])
             ok = w.grids[0].contains(x, z, 30) & free(x, z)
             for i in np.flatnonzero(ok):
                 g = float(w.height(x[i], z[i])[0])
@@ -481,9 +510,11 @@ def views(w, reach: float, free) -> list[tuple]:
                 sky = float(np.clip((mid - behind) / 4 + .5, 0, 1))
                 yaw = float(np.degrees(np.arctan2(c[0] - x[i], -(c[1] - z[i])))) % 360
                 lit = .5 if sun[0] <= 0 else .5 - .5 * np.cos(np.radians(yaw - sun[1]))
-                worth = 1.4 * seen + 1.6 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * abs(D[i] / max(long, 1.2 * high) - 1.7) - .05 * max(eye - foot - 5, 0) - .012 * max(foot - eye - 10, 0)
+                worth = 1.4 * seen + 1.6 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * min(abs(off_by := D[i] / max(long, 1.2 * high) - 1.7), 1.7) - .07 * max(off_by - 1.7, 0) - .05 * max(eye - foot - 5, 0) - .012 * max(foot - eye - 10, 0)
                 if len(posts):
                     worth += .5 * float(np.hypot(*(posts - (x[i], z[i])).T).min() < 15)
+                if len(strolls):
+                    worth += 1.3 * min(float((np.hypot(*(lived - (x[i], z[i])).T) < 300).sum()) / 40, 1)
                 if best is None or worth > best[0]:
                     up, down = (float(np.degrees(np.arctan2(v - eye, D[i]))) for v in (top, foot))
                     wide = float(2 * np.degrees(np.arctan2(long / 2 * abs(np.cos(T[i])), D[i])))

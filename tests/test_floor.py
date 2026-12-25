@@ -271,3 +271,16 @@ def test_a_trodden_walk_beside_a_moat_in_a_town_is_no_river_bar():
     k = np.full((64, 64), surface.PAVING, np.uint8)
     k[20:30], k[30:40] = surface.GRAVEL, surface.BED
     assert floor.stones(k, 1.0, False)[0] == "walk-grit"
+
+
+def test_a_stony_beach_has_no_road_shoulder():
+    """Vancouver's seawall, 2026-12-25: a strip of road grit ran along the top of the beach, because the path over it is asphalt."""
+    sand = np.zeros((64, 64), bool)
+    sand[24:40, 20:44] = True
+    chips = np.kron(sand, np.ones((2, 2), bool))
+    assert floor.ashore(chips, sand)
+    chips[:30] = True  # and yards of gravel farther off have no say in it
+    assert floor.ashore(chips, sand)
+    chips[:], sand[28:] = True, False  # nor have they where somebody told of the beach
+    assert not floor.ashore(chips, sand) and floor.ashore(chips, sand, np.kron(sand, np.ones((2, 2), bool)))
+    assert not floor.ashore(chips, np.zeros((64, 64), bool)) and not floor.ashore(chips, None)
