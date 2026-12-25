@@ -18,6 +18,8 @@ export interface Guess {
   x: number; z: number;
   /** how far off that may be, in meters */
   error: number;
+  /** more places it may be, searched as well */
+  also?: { x: number; z: number; error: number }[];
   /** degrees clockwise from north, and how far off (25 if not said) */
   bearing?: number | null; bearingError?: number;
   /** degrees from the top of the picture to its bottom, one or several to try */

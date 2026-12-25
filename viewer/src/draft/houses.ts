@@ -497,6 +497,8 @@ function terraced(plot: Plot): number {
 }
 /** Walls that are painted or rendered, and so may have any colour. */
 const PAINTED = new Set([17, 18, 23]), BRICK = 16, RENDER = 18;
+/** Towns of one color: Marrakech is rose by law, Fes the ochre of its lime. */
+const ONE_HUE = /^(rose walk-up|medina (rose|ochre))$/;
 /** What walls were seen to be painted hereabouts. Where a town keeps to one colour, as Santorini does to white, it is left at that. */
 function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | null } {
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
@@ -694,7 +696,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
-    if (l.open) eave = Math.min(l.told || 4.2, 14) - 0.35;
+    // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
+    if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {
@@ -715,10 +718,10 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
     }
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
-    if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
+    if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
-    // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts)
-    if (painted && f[3] !== BRICK && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) for (const q of [0, 1, 2]) painted[q] = 0.5 * painted[q] + 0.5 * f[q];
+    // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts, and far where the law or the mud gives the whole town one color)
+    if (painted && f[3] !== BRICK && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
     // (a great church the map calls red is of brick: nobody paints one crimson)

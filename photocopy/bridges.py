@@ -702,6 +702,28 @@ def _stacked(B, free) -> None:
                 if i in lain:
                     b.more["flush"] = True
                 left.remove(i)
+    # A round over a plaza is several pieces, each of which leads only to the next, and none was seen for certain: they were given a hump of their own each, twelve feet over
+    # the street. Where every one of them lies straight between its ends and as high there as the next, that is the street.
+    rest = set()
+    for i in left:
+        b = B[i]
+        line = np.full(len(b.s), np.median(b.y))
+        for _ in range(4):  # (what stands higher is a tree over it, or the eaves of a house)
+            on = b.y - line < .3
+            line = np.polyval(np.polyfit(b.s[on], b.y[on], 1), b.s) if on.sum() > .4 * len(line) else line
+        if np.mean(np.abs(b.y - line) < .6) > .6:
+            b.y = np.where(b.y - line > .3, line, np.maximum(b.y, line - .3))
+            rest.add(i)
+    height = lambda o, at: float(B[o].y[-int(-1 - at)] if at < 0 else B[o].deck(at))
+    def odd(i, e):
+        o, at = free[i, e]
+        if o not in rest and not B[o].more.get("seen"):
+            return B[o].road is not None  # (a path that nobody measured hangs on these, and not they on it)
+        return abs(height(o, at) - float(B[i].y[-e])) > .6
+    while out := {i for i in rest if not any((i, e) in free for e in (0, 1)) or any((i, e) in free and odd(i, e) for e in (0, 1))}:
+        rest -= out
+    for i in rest:
+        B[i].more["seen"] = B[i].more["flush"] = True
 
 
 def _once(B) -> None:

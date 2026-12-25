@@ -324,6 +324,8 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     worn = {w for t in (doc.get("folk") or {}).get("throngs") or [] for w in (t.get("stage") or {}).get("wear") or []}
     if not worn & {"vestment", "bishop", "choir"}:  # and robes that fell on somebody who sits, for a Mass (viewer/src/street.ts asks the same)
         rest.pop("people/robes.bin", None)
+    herds = {s.get("form") for s in (doc.get("life") or {}).get("species") or []}  # an animal modelled for close by goes where there is one
+    rest = {n: raw for n, raw in rest.items() if not n.startswith("life/") or Path(n).stem in herds}
     title = doc.get("title") or "A place"
     head = re.sub(r"<title>.*?</title>", "", head, flags=re.S)
     files = {"world.json": json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()} | files | rest

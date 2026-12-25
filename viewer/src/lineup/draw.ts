@@ -29,7 +29,7 @@ const COARSE = [0, 0.6, 1.2, 2.5, 5, 12];
 
 export class Draw {
   readonly gl: WebGL2RenderingContext;
-  private parts: Part[] = []; private at: Record<string, WebGLUniformLocation | null> = {}; private target: WebGLFramebuffer; private store: WebGLRenderbuffer[] = [];
+  private parts: Part[] = []; private at: Record<string, WebGLUniformLocation | null> = {}; private target: WebGLFramebuffer; private store: WebGLRenderbuffer | null = null; private program: WebGLProgram; /** what `tiles` drew last */ sheet: WebGLTexture | null = null;
   private many: { multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
   private counts = new Int32Array(4096); private offsets = new Int32Array(4096);
   private w = 0; private h = 0; triangles = 0; drawn = 0; /** seconds the card took, waiting included */ busy = 0;
@@ -38,7 +38,7 @@ export class Draw {
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, alpha: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl; this.many = gl.getExtension('WEBGL_multi_draw');
-    const program = gl.createProgram()!;
+    const program = this.program = gl.createProgram()!;
     for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s) ?? 'shader'); gl.attachShader(program, s); }
     gl.linkProgram(program); gl.useProgram(program);
     for (const n of ['to', 'eye', 'back', 'kind', 'clear', 'plan']) this.at[n] = gl.getUniformLocation(program, n);
@@ -76,15 +76,26 @@ export class Draw {
   private size(w: number, h: number): void {
     if (w <= this.w && h <= this.h) return;
     const gl = this.gl; this.w = Math.max(w, this.w); this.h = Math.max(h, this.h);
-    for (const s of this.store) gl.deleteRenderbuffer(s);
+    if (this.sheet) gl.deleteTexture(this.sheet); if (this.store) gl.deleteRenderbuffer(this.store);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
-    this.store = ([[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]] as const).map(([format, where]) => { const b = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorage(gl.RENDERBUFFER, format, this.w, this.h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, where, gl.RENDERBUFFER, b); return b; });
+    this.sheet = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.sheet); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.w, this.h);
+    for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.NEAREST);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.sheet, 0);
+    this.store = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.store); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, this.w, this.h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.store);
   }
   get widest(): number { return Math.min(4096, this.gl.getParameter(this.gl.MAX_RENDERBUFFER_SIZE) as number); }
   /** Many small pictures at once, side by side on one sheet: four bytes a pixel (distance along the view in two, facing, kind), lowest row first. */
   tiles(list: Tile[], w: number, h: number, clear = 14, plan = false): Uint8Array {
-    const gl = this.gl, at = this.at, begun = performance.now();
-    this.size(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+    const begun = performance.now(), gl = this.gl, out = new Uint8Array(w * h * 4);
+    this.lay(list, w, h, clear, plan); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (gl.isContextLost()) throw new Error('the graphics card went away');
+    this.busy += (performance.now() - begun) / 1000;
+    return out;
+  }
+  /** The same, left on the card in `sheet`. */
+  lay(list: Tile[], w: number, h: number, clear = 14, plan = false): void {
+    const gl = this.gl, at = this.at;
+    this.size(w, h); gl.useProgram(this.program); gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, w, h); gl.scissor(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform1i(at.plan, plan ? 1 : 0);
     for (const p of this.parts) {
@@ -96,21 +107,17 @@ export class Draw {
         if (this.many) this.many.multiDrawElementsWEBGL(gl.TRIANGLES, this.counts, 0, gl.UNSIGNED_INT, this.offsets, 0, n); else for (let i = 0; i < n; i++) gl.drawElements(gl.TRIANGLES, this.counts[i], gl.UNSIGNED_INT, this.offsets[i]);
       }
     }
-    const out = new Uint8Array(w * h * 4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
-    if (gl.isContextLost()) throw new Error('the graphics card went away');
-    this.busy += (performance.now() - begun) / 1000;
-    return out;
   }
   close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
-/** Triangles put in order by where they lie, near the middle in lots of 200 m and in ever larger ones farther out, and thinned out for being seen from afar. */
+/** Meters to the side of a lot: within 1 km of the middle, within 8, within 40, and beyond. */
 const LOTS = [200, 1000, 5000, 20000];
+/** Triangles put in order by where they lie, in lots that grow with the distance from the middle, and thinned out for being seen from afar. */
 export function sorted(P: Float32Array, index: Uint32Array, [mx, mz]: [number, number], kind: number): { index: Uint32Array; lots: Lot[] } {
   const n = index.length / 3, where = new Uint32Array(n), names = new Map<number, number>(), sizes: number[] = [];
   for (let t = 0; t < n; t++) {
-    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, far = Math.max(Math.abs(x), Math.abs(z)), k_ = far < 1000 ? 0 : far < 8000 ? 1 : far < 40000 ? 2 : 3, s = LOTS[k_], key = (Math.floor(x / s) + 200) * 1000 + Math.floor(z / s) + 200 + k_ * 1e6;
+    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, far = Math.max(Math.abs(x), Math.abs(z)), l = far < 1000 ? 0 : far < 8000 ? 1 : far < 40000 ? 2 : 3, s = LOTS[l], key = (l * 1000 + Math.floor(x / s) + 500) * 1000 + Math.floor(z / s) + 500;
     let k = names.get(key); if (k === undefined) { k = names.size; names.set(key, k); sizes.push(0); } where[t] = k; sizes[k]++;
   }
   const from: number[] = []; let sum = 0; for (const s of sizes) { from.push(sum); sum += s; }

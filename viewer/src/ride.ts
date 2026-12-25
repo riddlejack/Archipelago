@@ -84,6 +84,8 @@ export class Ride {
   private trunks: Map<number, number[]> | null = null;
   private bumped = 0;
   onBump: (hard: number) => void = () => {};
+  /** it knows no way on by itself */
+  onEnd: () => void = () => {};
 
   constructor(private readonly app: App, private readonly rig: Rig) {}
   /** The ground has changed, or what stands on it. */
@@ -96,10 +98,12 @@ export class Ride {
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
     this.fit();
-    this.x = p.x; this.z = p.z; this.yaw = Math.PI - this.rig.yaw * D;
+    // (from far out one comes back to the finished part)
+    const r = this.app.doc.rings[0], u = clamp(p.x, r.cx - r.half + 20, r.cx + r.half - 20), w = clamp(p.z, r.cz - r.half + 20, r.cz + r.half - 20), out = Math.hypot(u - p.x, w - p.z) > 1;
+    this.x = u; this.z = w; this.yaw = out ? Math.atan2(r.cx - u, r.cz - w) : Math.PI - this.rig.yaw * D;
     this.way = null;
-    this.sight = this.facing(p.x, p.z, p.y, this.yaw);
-    const at = this.spot(p.x, p.z, led);
+    this.sight = this.facing(u, w, out ? street.upper(u, w) + 1.65 : p.y, this.yaw);
+    const at = this.spot(u, w, led);
     if (!at) return false;
     this.x = at.x; this.z = at.z; this.yaw = at.yaw;
     this.roaming = null;
@@ -108,7 +112,7 @@ export class Ride {
     const under = street.footing(this.x, this.z, p.y);
     this.y = far || this.rig.mode === 'air' || street.deep(this.x, this.z, under) > 0.35 ? street.upper(this.x, this.z) : under;
     this.loose = this.rest = this.was = false;
-    this.v = this.came = this.lean = this.steer = this.left = 0;
+    this.v = this.came = this.lean = this.steer = this.left = this.often = 0;
     this.look.yaw = this.look.pitch = 0;
     this.back.set(NaN, 0, 0);
     this.on = true;
@@ -123,6 +127,9 @@ export class Ride {
     const near = this.kerb(x, z, 120);
     if (near) return near;
     const { street, terrain } = this.app, to = this.sight!;
+    // (with a wall right in front there is nowhere to go to over open ground)
+    const far = led && to.d < 45 ? this.kerb(x, z, 1500) : null;
+    if (far) return far;
     let on: { x: number; z: number; yaw: number } | null = null;
     for (let r = 0; r < 60; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r;
@@ -401,7 +408,7 @@ export class Ride {
     r.fov += (fov - r.fov) * (dt ? 1 - Math.exp(-dt * 2) : 1);
     if (this.own) {
       // the head stays more upright than the wheels, looks into the bend, and is carried along by the slope
-      const out = Math.sin(this.lean) * K.eye * 0.85, ahead = K.ahead - Math.sin(tilt * D) * K.eye * 0.25; // (the frame tips with the hill, and whoever sits on it goes a little of the way along)
+      const out = Math.sin(this.lean) * K.eye * 0.85, ahead = K.ahead - Math.sin(tilt * D) * K.eye * (tilt < 0 ? 0.9 : 0.25); // (the frame tips with the hill, and whoever sits on it goes along: downhill nearly all of the way, or one looks at one's own arms from behind)
       r.pos.set(this.x + fx * ahead - fz * out, this.y + K.eye * Math.cos(this.lean) * Math.cos(tilt * D) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
       const top = this.sight?.top;
@@ -507,6 +514,14 @@ export class Ride {
       return this.clear(u, v, this.app.street.footing(u, v, this.y), Math.atan2(to.x - u, to.z - v), false) > 9;
     });
   }
+  private often = 0;
+  /** Shut in before one has got anywhere: what lies the way that is free the farthest, a few times and no more. */
+  private elsewhere(): ReturnType<Ride['facing']> | null {
+    if (++this.often > 6) return null;
+    let best: number | null = null, top = 12;
+    for (let k = 0; k < 16; k++) { const a = this.yaw + (k * Math.PI) / 8, run = this.clear(this.x, this.z, this.y, a, false) - 3 * (1 - Math.cos(a - this.yaw)); if (run > top) { top = run; best = a; } }
+    return best === null ? null : this.facing(this.x, this.z, this.y, best);
+  }
   /** Where there is no street: toward what one was looking at, at an easy pace, round trees and people, until the ground ends. */
   private roam(h: { go: number; stop: number; turn: number }, dt: number, on: boolean): void {
     const w = (this.roaming ??= { yaw: this.yaw, run: 0, age: 0, idle: 0, until: 0, tries: 0 }), to = (this.sight ??= this.facing(this.x, this.z, this.y, this.yaw));
@@ -533,9 +548,9 @@ export class Ride {
     // there: on from the nearest street if there is one, else it is for the visitor to say
     w.idle = this.v < 0.15 && !spin && !this.rest ? w.idle + dt : 0;
     if (w.idle > 15 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
-      const l = this.track;
+      const l = this.track, on = !l && left > 6 ? this.elsewhere() : null;
       this.roaming = this.sight = null;
-      if (l) this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) }; else this.led = false;
+      if (l) this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) }; else if (on) this.sight = on; else { this.led = false; this.onEnd(); }
     }
   }
 
@@ -640,9 +655,9 @@ export class Ride {
     this.picks++;
     this.ahead = null;
     if (!n) { // a one-way street that ends: over to the nearest other one, or it is for the visitor to say
-      const was = this.way!.lane, l = this.track;
+      const was = this.way!.lane, l = this.nearestLane(this.x, this.z, 60, this.yaw, true, (q) => (q === was ? 99 : 0));
       this.way = l && l.lane !== was ? { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) } : null;
-      if (!this.way) this.led = false;
+      if (!this.way) { this.led = false; this.onEnd(); }
       return;
     }
     this.way = { ...n };
