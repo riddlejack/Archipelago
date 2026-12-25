@@ -1,0 +1,421 @@
+[
+ {
+  "name": "levittown",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Levittown",
+    "country": "United States",
+    "cc": "US",
+    "rc": "US-NY"
+   },
+   "views": [
+    [
+     "Along Jerusalem Avenue",
+     4.7,
+     -153.52,
+     2.9,
+     2.537
+    ],
+    [
+     "Along Squirrel Lane",
+     -75.21,
+     -146.26,
+     95.3,
+     2.684
+    ],
+    [
+     "Along Abbey Lane",
+     21.1,
+     244.48,
+     180,
+     2.846
+    ],
+    [
+     "Along Hempstead Turnpike",
+     171.93,
+     -8.91,
+     274.4,
+     3.189
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json"
+  ],
+  "opened": 50.9,
+  "there": 68.5,
+  "stops": [
+   {
+    "at": 2569,
+    "ms": 302,
+    "card": []
+   },
+   {
+    "at": 4119,
+    "ms": 722,
+    "card": []
+   },
+   {
+    "at": 4841,
+    "ms": 606,
+    "card": []
+   },
+   {
+    "at": 5789,
+    "ms": 324,
+    "card": []
+   },
+   {
+    "at": 23861,
+    "ms": 1555,
+    "card": []
+   },
+   {
+    "at": 27285,
+    "ms": 818,
+    "card": [
+     "writeTexture 26 124"
+    ]
+   },
+   {
+    "at": 32463,
+    "ms": 7486,
+    "card": [
+     "writeTexture 80 4819",
+     "createBuffer 555 36",
+     "createShaderModule 46 24",
+     "finish 215 21"
+    ]
+   },
+   {
+    "at": 39949,
+    "ms": 2344,
+    "card": [
+     "writeTexture 30 346",
+     "submit 284 73",
+     "createRenderPipelineAsync 11 12"
+    ]
+   },
+   {
+    "at": 42293,
+    "ms": 2733,
+    "card": [
+     "writeTexture 73 1674",
+     "createBindGroup 863 166",
+     "submit 119 39"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2592,\"map\":2922,\"called\":3341,\"sat\":4013,\"close\":9690,\"heights\":9787,\"places\":10084,\"rise\":10086,\"water\":10638,\"roads\":18246,\"near\":19008,\"ground\":19008,\"trees\":21068,\"houses\":21102,\"afield\":22042,\"pictures\":22057,\"yards\":22083,\"views\":23552,\"all\":23666}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "naperville",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Naperville",
+    "country": "United States",
+    "cc": "US",
+    "rc": "US-IL"
+   },
+   "views": [
+    [
+     "Along Appomattox Circle",
+     -19.92,
+     -58.36,
+     293.7,
+     2.893
+    ],
+    [
+     "Along Williamsburg Drive",
+     52.81,
+     116.73,
+     171.6,
+     3.089
+    ],
+    [
+     "Along Merrimac Circle",
+     -193.85,
+     21.82,
+     219.6,
+     2.836
+    ],
+    [
+     "Along Vicksburg Court",
+     149.48,
+     -48.36,
+     270.3,
+     2.68
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json"
+  ],
+  "opened": 35.3,
+  "there": 48.5,
+  "stops": [
+   {
+    "at": 297,
+    "ms": 438,
+    "card": []
+   },
+   {
+    "at": 1181,
+    "ms": 372,
+    "card": []
+   },
+   {
+    "at": 1553,
+    "ms": 450,
+    "card": []
+   },
+   {
+    "at": 2534,
+    "ms": 260,
+    "card": []
+   },
+   {
+    "at": 8745,
+    "ms": 331,
+    "card": []
+   },
+   {
+    "at": 24094,
+    "ms": 1650,
+    "card": []
+   },
+   {
+    "at": 27928,
+    "ms": 848,
+    "card": [
+     "writeTexture 23 335",
+     "createBuffer 108 36",
+     "submit 70 16",
+     "writeBuffer 31 12"
+    ]
+   },
+   {
+    "at": 30496,
+    "ms": 2317,
+    "card": [
+     "writeTexture 93 199",
+     "createPipelineLayout 35 19",
+     "submit 283 17",
+     "createBindGroup 792 11",
+     "createShaderModule 52 11"
+    ]
+   },
+   {
+    "at": 32813,
+    "ms": 3155,
+    "card": [
+     "writeTexture 64 2830"
+    ]
+   },
+   {
+    "at": 35968,
+    "ms": 505,
+    "card": [
+     "writeTexture 10 378"
+    ]
+   },
+   {
+    "at": 36473,
+    "ms": 285,
+    "card": [
+     "writeTexture 8 77",
+     "copyExternalImageToTexture 1 39"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":1807,\"called\":2078,\"sat\":2135,\"map\":2392,\"close\":5414,\"heights\":5448,\"places\":5875,\"rise\":5875,\"water\":9910,\"roads\":19098,\"near\":20198,\"ground\":20198,\"trees\":22127,\"houses\":22153,\"afield\":23188,\"pictures\":23260,\"yards\":23280,\"views\":24913,\"all\":25019}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "lexington",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Lexington",
+    "neighborhood": "Munroe Station",
+    "country": "United States",
+    "cc": "US",
+    "rc": "US-MA"
+   },
+   "views": [
+    [
+     "Along Washington Street",
+     -11.43,
+     -20.57,
+     34,
+     3.102
+    ],
+    [
+     "Along Highland Avenue",
+     -183.1,
+     59.56,
+     329.7,
+     2.883
+    ],
+    [
+     "Along Eliot Road",
+     -82.89,
+     76.67,
+     290.3,
+     2.678
+    ],
+    [
+     "Along Percy Road",
+     -131.84,
+     -76.42,
+     223.7,
+     2.636
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49171/site/data/sources.json",
+   "404 http://127.0.0.1:49171/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49171/site/worlds/index.json",
+   "404 http://127.0.0.1:49171/site/earth/index.json",
+   "404 http://127.0.0.1:49171/site/earth/makers.json",
+   "404 http://127.0.0.1:49171/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49171/site/data/places/top.json",
+   "404 http://127.0.0.1:49171/site/shaders.gzb",
+   "404 http://127.0.0.1:49171/site/data/tall/index.json"
+  ],
+  "opened": 29,
+  "there": 41.2,
+  "stops": [
+   {
+    "at": 1426,
+    "ms": 403,
+    "card": []
+   },
+   {
+    "at": 2204,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 2977,
+    "ms": 688,
+    "card": []
+   },
+   {
+    "at": 3708,
+    "ms": 317,
+    "card": []
+   },
+   {
+    "at": 17230,
+    "ms": 690,
+    "card": []
+   },
+   {
+    "at": 18461,
+    "ms": 257,
+    "card": []
+   },
+   {
+    "at": 20024,
+    "ms": 579,
+    "card": [
+     "writeTexture 25 170"
+    ]
+   },
+   {
+    "at": 22131,
+    "ms": 4178,
+    "card": [
+     "writeTexture 96 549",
+     "createTexture 84 474",
+     "createShaderModule 58 212",
+     "submit 317 193"
+    ]
+   },
+   {
+    "at": 26310,
+    "ms": 1774,
+    "card": [
+     "writeTexture 26 402",
+     "submit 200 389"
+    ]
+   },
+   {
+    "at": 28083,
+    "ms": 570,
+    "card": [
+     "writeTexture 31 116"
+    ]
+   },
+   {
+    "at": 28653,
+    "ms": 1378,
+    "card": [
+     "copyExternalImageToTexture 3 67",
+     "writeTexture 3 23"
+    ]
+   },
+   {
+    "at": 38463,
+    "ms": 256,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":1796,\"kit\":2223,\"map\":2885,\"close\":5864,\"heights\":5895,\"places\":6065,\"rise\":6065,\"water\":7515,\"sat\":7746,\"roads\":12708,\"near\":13797,\"ground\":13797,\"trees\":15035,\"houses\":15094,\"afield\":15540,\"pictures\":16208,\"yards\":16218,\"views\":17552,\"all\":17593}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
