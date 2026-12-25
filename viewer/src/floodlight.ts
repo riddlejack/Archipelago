@@ -1,8 +1,8 @@
 // Lamps hidden round the feet of great monuments, that throw light up their walls after dark (floodlight.py says where such a one stands,
 // how broad and how high it is, and in what colour it is lit). Nothing is asked of the graphics card by day.
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, abs, clamp, cos, dot, exp, float, length, max, mix, oneMinus, renderGroup, smoothstep, sqrt, uniform, uniformArray, vec2, vec3 } from './nodes';
-import { lampStrength } from './lamplight';
+import { Fn, If, Loop, abs, clamp, cos, dot, exp, length, max, normalize, oneMinus, renderGroup, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { indoors } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -26,20 +26,23 @@ export function floodlit(list: Lit[]): void {
 /** What their lamps throw on a wall at p that faces n0, carved so that it looks along n1. Multiply by the colour of the wall. */
 export const flood = (p0: N, n0: N, n1: N): N => (Fn as N)(() => {
   const sum = vec3(0).toVar();
-  If(many.greaterThan(0).and(lampStrength.greaterThan(0)), () => {
+  If(many.greaterThan(0).and(indoors.greaterThan(0)), () => {
     const p = vec3(p0).toVar(), n = vec3(n0).toVar(), m = vec3(n1).toVar(), side = sqrt(max(oneMinus(n.y.mul(n.y)), 0)).toVar();
-    // from below and a little before the wall: what looks down over a lamp is brightest, the top of a ledge gets none, and what is carved throws it up or down
-    const falls = clamp(side.mul(0.72).sub(m.y.mul(0.85)), 0.015, 1.1).toVar(), along = dot(p.xz, vec2(n.z.negate(), n.x).div(max(side, 0.05))).toVar();
+    const out = n.xz.div(max(side, 0.05)).toVar(), along = dot(p.xz, vec2(out.y.negate(), out.x)).toVar();
     Loop({ start: 0, end: many, type: 'int' }, ({ i }: { i: N }) => {
       const w = whereN.element(i).toVar(), c = toneN.element(i).toVar(), up = p.y.sub(w.y).toVar();
       If(length(p.xz.sub(w.xz)).lessThan(w.w).and(up.greaterThan(-1.5)).and(up.lessThan(c.w.add(3))), () => {
-        // one lamp every few metres: bright tongues that run together higher up. A second row on the ledges keeps the upper storeys lit
-        const h = max(up, 0).div(c.w).toVar(), each = clamp(c.w.mul(0.16), 3.2, 11).toVar(), tongue = abs(cos(along.div(each).mul(Math.PI))).pow(3).toVar();
-        const near = exp(max(up, 0).div(each).mul(-0.9)).toVar(), much = mix(float(0.40), float(1), exp(h.mul(-3.5))).mul(mix(float(1), tongue.mul(1.7).add(0.35), near.mul(side)));
+        // a lamp stands before the wall a third as far off as that is high, on the ground: it meets the foot squarely and the top at a slant, so that every ledge and carving there
+        // stands out by what lies under it; what looks up gets nothing
+        const back = clamp(c.w.mul(0.34), 3, 40).toVar(), h = max(up, 0).div(back).toVar(), way = normalize(vec3(out.x.mul(step(0.05, side)), h.negate().sub(0.25), out.y.mul(step(0.05, side)))).toVar();
+        const meets = max(dot(m, way), 0).toVar();
+        // others stand close under it, one every few metres: tongues of light that run together higher up
+        const each = clamp(c.w.mul(0.16), 3.2, 11).toVar(), near = exp(max(up, 0).div(each).mul(-1.1)).toVar(), tongue = abs(cos(along.div(each).mul(Math.PI))).pow(3).toVar();
+        const much = meets.div(h.mul(h).mul(0.16).add(1)).mul(0.85).add(tongue.mul(near).mul(side).mul(0.9)).add(0.03);
         sum.addAssign(c.rgb.mul(much).mul(smoothstep(-0.1, 0.5, up)));
       });
     });
-    sum.mulAssign(falls.mul(lampStrength).mul(0.42));
+    sum.mulAssign(indoors.mul(0.42));
   });
   return sum;
 })();
