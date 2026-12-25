@@ -126,7 +126,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const onFoot = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.cls === 'steps' || r.alley)), look);
   // (a path along a hillside is a shelf in it too)
   const paths = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && !r.alley && ['footway', 'path', 'bridleway', 'track'].includes(r.cls) && !/sidewalk|crosswalk/.test(r.sub)), look);
-  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p)));
+  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide));
   leveling.catch(() => null); // (it is awaited below)
 
   await turn();

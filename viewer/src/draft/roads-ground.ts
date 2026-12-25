@@ -1,7 +1,7 @@
 // THE GROUND UNDER THE STREETS: laid level across them (paving.py, _grade), and what each half metre of it is made of (surface.py, _roads).
 import { blur } from './raster';
 import { fill, type Field } from './roads-field';
-import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
+import { CARRIAGE, LOOSE, Line, WALK, type Road, type Way } from './roads-net';
 import { overland, type Land, type Plot } from './plot';
 
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
@@ -126,8 +126,41 @@ export function crossings(laid: Laid[]): void {
   }
 }
 
+/** On a slope a house stands on a shelf that was dug for it: level a step or two round its walls, with a bank behind it and another below. (Laid on the survey as it is,
+ *  the huts over Wengen stood in the meadow up to their eaves.) `free`: how much of a cell may be moved, from 0 to 1: nothing under a street, nor where a town is houses wall to wall. */
+function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) => number): void {
+  const { n, cell, half, h } = land, REACH = 4.5, best = new Float32Array(n * n).fill(REACH), goal = new Float32Array(n * n);
+  for (const rings of houses) {
+    const p = rings[0];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+    if (x1 - x0 > 45 || z1 - z0 > 45 || x0 < 8 - half || z0 < 8 - half || x1 > half - 8 || z1 > half - 8) continue;
+    const own: number[] = [];
+    fill(rings, half, n, (j, a, b) => { for (let i = a; i <= b; i++) own.push(h[j * n + i]); });
+    if (own.length < 6) continue;
+    own.sort((a, b) => a - b);
+    // (what goes down a steep hill in steps is left to do so)
+    const fall = own[Math.floor(own.length * 0.95)] - own[Math.floor(own.length * 0.05)], y = own[own.length >> 1];
+    if (fall < 0.7 || fall > 6) continue;
+    for (let j = Math.floor((z0 - REACH + half) / cell); j <= (z1 + REACH + half) / cell; j++) for (let i = Math.floor((x0 - REACH + half) / cell); i <= (x1 + REACH + half) / cell; i++) {
+      const x = (i + 0.5) * cell - half, z = (j + 0.5) * cell - half, o = j * n + i;
+      let d2 = REACH * REACH, in_ = false;
+      for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) {
+        const dx = p[a] - p[b], dz = p[a + 1] - p[b + 1], t = Math.min(1, Math.max(0, ((x - p[b]) * dx + (z - p[b + 1]) * dz) / (dx * dx + dz * dz || 1))), u = x - p[b] - dx * t, v = z - p[b + 1] - dz * t;
+        d2 = Math.min(d2, u * u + v * v);
+        if (p[a + 1] > z !== p[b + 1] > z && x < p[b] + ((z - p[b + 1]) / dz) * dx) in_ = !in_;
+      }
+      const d = in_ ? 0 : Math.sqrt(d2);
+      if (d >= best[o]) continue;
+      const may = 0.12 + Math.max(0, d - 1.3) * 0.95;
+      best[o] = d; goal[o] = Math.min(y + may, Math.max(y - may, h[o]));
+    }
+  }
+  for (let o = 0; o < n * n; o++) if (best[o] < REACH) { const more = goal[o] - h[o], t = Math.min(1, (REACH - best[o]) / 1.2) * free(o); h[o] += Math.min(3, Math.max(-3, more)) * t; }
+}
+
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>): Uint8Array<ArrayBuffer> {
+function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>): Uint8Array<ArrayBuffer> {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
@@ -158,7 +191,7 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
   }
   crossings(laid);
   for (const { q, p, r, up, lean } of laid) {
-    const street = CARRIAGE.has(q.cls), m = p.length, reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), out = q.half + MOUTH;
+    const street = CARRIAGE.has(q.cls), m = p.length, reach = q.half + (q.kerbed ? Math.max(3.2, walk.get(q) ?? 0) /* (all its pavement: the last metre of a broad one bent up into the lawn in Levittown) */ : 1.6), strong = might(q), out = q.half + MOUTH;
     const wider = [-1, 1].map((e) => { if (!q.kerbed || !q.town || !roof.length) return null; const w = p.map(([x, z], i) => broad(x, z, r[i][0] * e, r[i][1] * e, up[i], reach)); return w.map((_, i) => { let a = 0, b = 0; for (let d = -3; d <= 3; d++) if (w[i + d]) { a += w[i + d]; b++; } return a / b; }); });
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
@@ -203,6 +236,7 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
     const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
     h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
   }
+  shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : 1 - near[o] * near[o]));
   // A square is laid from the streets on one side to the walls on the other as evenly as they lie: a skin stretched between them. What the survey saw
   // inside it was trees, awnings and a statue. (One on a hillside is a slope then, and no heap.)
   const inner: number[] = [];
@@ -225,14 +259,14 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
 }
 
 /** All that hangs on, fit to be sent to another worker (helper.ts), for the kerbs are drawn meanwhile. `ways`: first the `low` carriageways, then who goes on foot; `lands`: the near square and the one round it. */
-export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][] }
+export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array; walk: number })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][] }
 /** ... and what comes back: the near square's heights, and the cells in which a square was laid. */
 export interface Level extends Sway { h: Float32Array<ArrayBuffer>; laid: Uint8Array<ArrayBuffer> }
-export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][]): LevelAsk =>
-  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town })), low: low.length, lands: lands.slice(0, 2), houses, squares });
+export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], wide: number): LevelAsk =>
+  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town, walk: kerbed ? (WALK[cls] ?? 2.6) * wide + 0.8 : 0 })), low: low.length, lands: lands.slice(0, 2), houses, squares });
 export async function levelOf({ ways, low, lands, houses, squares }: LevelAsk): Promise<Level> {
   // (done by the maker itself, it is not to alter the ground before that is asked for)
-  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s));
+  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s), new Map(all.map((q, i) => [q, ways[i].walk])));
   return { ...s, h: near.h, laid };
 }
 
