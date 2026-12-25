@@ -367,3 +367,7 @@ def test_a_small_castle_drawn_as_one_outline_is_a_wall_round_a_yard_with_a_tower
     assert wall.props["class"] == "castle_wall" and wall.geom.is_ring and wall.geom.length > 70
     castles.yards(w, raw)
     assert len(near["infrastructure"]) == 1
+    turret = shapely.box(-2, -2, 2, 2)
+    near["infrastructure"].append(Feature(turret, {"id": "t", "class": "defensive", "height": 60.0}))
+    got = castles.yards(w, [*raw, ({"id": "t", "height": 60.0}, turret, True)])
+    assert [p["height"] for p, g, _ in got if g.area < 60] == [18.4]  # the map's own tower, as high as it is over its rock and not over the sea; and no second one beside it

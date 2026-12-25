@@ -469,6 +469,8 @@ def _arches(M, b, where, rng):
             P[:, e] = np.column_stack([q[:, 0], y, q[:, 1]])
             t = np.gradient(b.at(s), s, axis=0)
             N[:, e] = np.column_stack([-d[:, 0] * t[:, 0], -d[:, 1], -d[:, 0] * t[:, 1]])
+        if own:  # the mortar lies behind the stones, also where its flat pieces cut across the round
+            P -= .07 * N
         o.sheet(M, P, N, LEVEL if own else BLANK)
         if own:
             _vault(M, b, c, R, u0, u1, rng)

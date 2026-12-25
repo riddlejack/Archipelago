@@ -50,6 +50,7 @@ def test_nobody_stands_in_the_lake_but_on_its_shore():
 
 
 def _asked(monkeypatch, h, feats):
+    monkeypatch.setattr(overlook.spine, "asked", lambda fr, top: False)  # (tests/test_spine.py)
     monkeypatch.setattr(overlook.dem, "terrarium", lambda fr, g: G.sample(h, *(v.ravel() for v in g.centres())).reshape(g.n, g.n).astype(np.float32))
     monkeypatch.setattr(overlook.imagery, "worldcover", lambda fr, g: None)
     monkeypatch.setattr(overlook.overture, "index", lambda: {})

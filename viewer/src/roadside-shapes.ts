@@ -44,6 +44,16 @@ export function signPost(s: Side): Prop {
   }, 28, 220, 1.6, 1.8);
 }
 
+/** The post of a sign that a photo shows: of its own colour and breadth, a pipe if it is bare metal. */
+export function ownPost(hue: number, broad: number): Prop {
+  const [r, g, b] = [hue >> 16, (hue >> 8) & 255, hue & 255], bare = Math.max(r, g, b) - Math.min(r, g, b) < 26, T = TALLEST;
+  return both((k, near) => {
+    k.paint(hue, bare ? 0.45 : 0.55, bare ? 0.5 : 0.05);
+    if (bare) k.bar([[0, 0, 0], [0, 1.2, 0], [0, T, 0]], broad / 2, broad / 2, near ? 12 : 5);
+    else k.taper(broad, broad, broad, broad, 0, 1.2).taper(broad, broad, broad, broad, 1.2, T);
+  }, 28, 220, 1.6, 1.8);
+}
+
 // -------------------------------------------------------------------------------------------------------------- signals
 
 /** how big the lamps are, across, and the box round each */

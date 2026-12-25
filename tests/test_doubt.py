@@ -56,3 +56,9 @@ def test_an_outline_whose_storeys_somebody_drew_is_a_tower():
     w = town(house("tower", -200, 100, 11), house("no roof", -200, 160, 12))
     w.data["near"]["building_part"] = [SimpleNamespace(props={"building_id": "tower", "height": 33.}, geom=shapely.box(-205, 95, -195, 105), name=None)]
     assert doubt.clear(w) == 1 and left(w) == left(w, "mid") == {"tower"}
+
+
+def test_a_tall_box_alone_in_the_wild_is_a_rock():
+    """Five floors that nobody drew, alone on Monument Valley's plain. A low hut there stays, and so does what a person drew."""
+    w = SimpleNamespace(data={"near": {"building": [house("rock", 0, 0, 40, height=23.0), house("hut", 900, 0, 9, height=4.0), house("hotel", 0, 900, 40, PEOPLE, height=23.0)]}}, note=lambda *a: None)
+    assert doubt.clear(w) == 1 and {f.props["id"] for f in w.data["near"]["building"]} == {"hut", "hotel"}

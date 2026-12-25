@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -471,6 +471,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
+    _bare_white(w)
 
     _skies(w, when, chosen)
     try:
@@ -559,6 +560,14 @@ def _frozen(w: World, r: int, shape: tuple) -> np.ndarray | None:
         return None
     k = shape[0] // got.shape[0]
     return ndimage.binary_dilation(np.kron(got, np.ones((k, k), bool)) if k > 1 else got, iterations=max(1, round(20 / w.grids[r].cell * k)) if w.grids[r].cell < 20 else 1)
+
+
+def _bare_white(w: World) -> None:
+    """The land cover takes white scree for everlasting snow, as the eye does from above. Where the infrared saw none it is bare ground."""
+    for r, cov in enumerate(w.data["covers"]):
+        if cov is None or not (white := cov == 70).any() or (cold := _frozen(w, r, cov.shape)) is None:
+            continue
+        w.data["covers"][r] = np.where(white & ~cold, np.uint8(60), cov)
 
 
 def _thawed(w: World, up: np.ndarray) -> np.ndarray:
@@ -1145,6 +1154,8 @@ def _trees(w: World):
         invented += len(P)
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
+    if (heads := pillars.crowned(w, out, rng)) is not None:
+        out.append(heads.astype(np.float32))
     if not out:
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1165,6 +1176,8 @@ def _trees(w: World):
     open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    if scans[0] is None:  # and on an ocean's cliffs, of which no laser says so, it is the shadow of a tussock
+        stays &= ~(open_ & exposed.blown(w, T[:, 0], T[:, 1], built, rng))
     T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
@@ -1796,6 +1809,7 @@ def build(w: World, log=None) -> World:
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
     geysers.find(w)
+    lakeside.settle(w)
     water.fill(w)
     things.docks(w)
     quays.lay(w)

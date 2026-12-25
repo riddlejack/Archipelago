@@ -12,6 +12,7 @@ import re
 import numpy as np
 from . import nd as ndimage
 
+from . import spine
 from .geo import Frame
 from .raster import Grid
 from .sources import dem, imagery, overture
@@ -52,6 +53,8 @@ def find(lat: float, lon: float) -> dict | None:
     top = spot or (float(f.geom.centroid.x), float(f.geom.centroid.y))
     H, low, _ = _relief(small, h, top)
     if H - low < STANDS:
+        return None
+    if spine.asked(fr, top):  # its picture is taken from up there, along its edge
         return None
     known = lambda q: len((q.props.get("names") or {}).get("common") or [])  # a mountain goes by its own name and not by that of its highest knob: the one that more languages have a word for
     name = max([f, *(q for _, q in tops if math.hypot(q.geom.centroid.x - top[0], q.geom.centroid.y - top[1]) < 2000 and float(q.props.get("elevation") or 0) > H - 100)], key=known).name

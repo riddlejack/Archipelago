@@ -208,7 +208,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue
-        if not sub or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
+        gate = near and p.get("subtype") in (None, "civic") and p.get("class") in (None, "civic", "gatehouse", "tower") and landmarks.GATE.search(p.get("name") or "")  # the gate of a town's wall is put up storey by storey with its castle windows (buildings._apart)
+        if not sub or gate or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
             out.append((p, poly, near))
             continue
         whole = max(number(p.get("height")), *(number(q.get("height")) for q, _ in sub))
@@ -392,6 +393,27 @@ def _slope(M, s: dict) -> None:
         if float(np.cross(q[1] - q[0], q[2] - q[0]) @ n) < 0:
             q = q[::-1]
         M.face([tuple(map(float, p)) for p in q], tuple(map(float, n)), BLANK, [(float(np.dot([p[0], p[2]], side)) + 1000, float(p[1])) for p in q])
+    if s["of"] == K.GLAZING and s["high"] > 140:  # a tower folded like that shows its edges: pale tubes along them, and lit after dark
+        top = [np.array([c[i][0], y[i], c[i][1]]) for i in range(len(c))]
+        for i in range(len(c)):
+            _tube(M, np.array([c[i][0], foot, c[i][1]]), top[i])
+            _tube(M, top[i], top[(i + 1) % len(c)])
+
+
+def _tube(M, p, q, r: float = .28) -> None:
+    """A square tube from p to q."""
+    d = q - p
+    l = float(np.linalg.norm(d))
+    if l < .5:
+        return
+    a, b = K.frame(d / l)
+    ring = [a * r + b * r, b * r - a * r, -a * r - b * r, a * r - b * r]
+    for u, v in zip(ring, ring[1:] + ring[:1]):
+        n = (u + v) / np.linalg.norm(u + v)
+        f = [p + u, p + v, q + v, q + u]
+        if float(np.cross(f[1] - f[0], f[2] - f[0]) @ n) < 0:
+            f = f[::-1]
+        M.face([tuple(map(float, t)) for t in f], tuple(map(float, n)), TRIM, [(0.0, 0.0), (2 * r, 0.0), (2 * r, l), (0.0, l)])
 
 
 def _cap(M, s: dict) -> None:
@@ -495,7 +517,7 @@ def stand(w, out: K.Kit) -> int:
         if s["is_"] == "platforms":
             station.raise_(out, s, facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation))
             continue
-        M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0)), IRON: (K.METAL, "#23272c", 0)})
+        M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0)), IRON: (K.METAL, "#23272c", 0), **({TRIM: (K.LIT, "#dfe4e8", 0)} if s["is_"] == "slope" else {})})
         try:
             {"skin": _skin, "slope": _slope, "cap": _cap, "vault": _vault}[s["is_"]](M, s)
         except (ValueError, shapely.errors.GEOSException):  # an outline that is no outline

@@ -680,6 +680,24 @@ def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
     assert c[foot].mean() < .15 and (c[(fx > -14) & (fx < -3) & (fz < -40) & (k == surface.ROCK)] > .29).all()
 
 
+def test_grass_in_a_cliffs_shade_is_not_emerald():
+    g = Grid(128, 256)
+    k = np.full((256, 256), surface.GRASS, np.uint8)
+    seen = np.full((256, 256, 3), (.25, .5, .25), np.float32)
+    seen[100:140, 100:140] = .08, .5, .3
+    c = surface.colour(g, k, None, None, seen)
+    assert (c[..., 0] >= .519 * c[..., 1]).all()
+
+
+def test_steps_in_a_wild_american_hillside_are_no_terraces():
+    g, N = Grid(512, 256), SimpleNamespace
+    vines = N(geom=shapely.box(-40, -40, 40, 40), props={"class": "vineyard"})
+    world = lambda cc, *f: N(place={"cc": cc}, data={"near": {"land_use": list(f)}})
+    assert cliffs._tilled(world("IT"), g) is None
+    assert not cliffs._tilled(world("US"), g).any()
+    assert 0 < cliffs._tilled(world("US", vines), g).mean() < .5
+
+
 def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     from photocopy import drywall
     from photocopy.sources.overture import Feature
