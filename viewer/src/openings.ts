@@ -131,8 +131,9 @@ export function shutBy(doc: WorldDoc): number {
 export function rollers(doc: WorldDoc): [number, number, number, number] {
   const bright = (doc.screens?.length ?? 0) > 20;
   const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
-  const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP KH LA NG KE GH'.includes(cc) ? 0.32 : 'TH VN ID PH MY BR AR MX CO PE EC BO'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05;
-  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.008) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc), bright ? 0.012 : 0.28];
+  // (an old center lives on those who come to see it: by day hardly a shop is shut there, and what is scrawled on one is gone the next morning)
+  const share = (doc.old && year > 1985 ? 0.35 : 1) * ('ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP KH LA NG KE GH'.includes(cc) ? 0.32 : 'TH VN ID PH MY BR AR MX CO PE EC BO'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05);
+  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.008) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : doc.old && year > 1985 ? 0.07 : 0.3, shutBy(doc), bright ? 0.012 : 0.28];
 }
 
 /** What the fronts of shops are, as shares of a street: open to the street over a counter, with no glass; an opening in a wall of plaster or stone, no wider than it has

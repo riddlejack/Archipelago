@@ -28,6 +28,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [14.58839, 120.98470, 156], // San Marcelino Street, Manila
   [53.48878, -10.02160, 56], // Main Street, Clifden
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
+  [49.44125, 1.09218, 113], // Rue du Gros-Horloge to the cathedral, Rouen (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
   [19.99661, 73.79133, 99], // Fadke Road, Nashik
