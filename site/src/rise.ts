@@ -43,7 +43,7 @@ export class Rise {
     try {
       if (!this.sheet) { this.sheet = new Sheet(); this.sheet.sun = true; this.root.append(this.sheet.canvas); this.fit(); }
     } catch { this.end(); return; } // (no card for it: the plan stays)
-    if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
     this.sheet.add(p);
     if (!this.begun && this.lands.length) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 1500); } // (the houses come a moment after the ground)
     this.ask();
