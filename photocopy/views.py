@@ -822,10 +822,12 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             some.append((v, x, z, yaw % 360, (up + max(down, -12)) / 2, q))
             size[x, z] = up - down, wide
         if some:
+            # whoever gives the square before a great church means the church, and not the tower three streets on (Milan)
+            near_ = .9 * math.exp(-(f.geom.distance(Point(0, 0)) / 130) ** 2) if grand and not asked and f.geom.area > 1500 else 0
             v, *spot = _pick(w, some)
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
             top = np.array([tip[0], foot + h, tip[1]]), *size[spot[0], spot[1]]
-            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name, top))
+            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + near_ + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name, top))
     out = sorted(out, key=lambda r: -r[0])[:3]
     for r in out if tops is not None else ():  # (one may stand at one spot before two of them: the best is what is looked at from there. Prague's town hall lost its tower to a house behind it)
         tops.setdefault((r[1], r[2]), r[-1])
