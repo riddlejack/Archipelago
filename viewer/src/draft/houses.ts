@@ -680,6 +680,11 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
   // (a palace, a convent or a school of the old kind is large, but its wings round the courts are no deeper than a house, and tiled like one)
   const winged = (l: Lot): boolean => (!!plot.old || !/^(US|CA|AU|NZ|JP|KR|CN|TW|SG|HK)$/.test(kit.cc)) && (2 * l.area) / l.around < (plot.old && l.told < 14 && flats < 0.3 ? 48 : 17); // (and where a whole block is drawn as one house, it is still a block of tiles)
+  // A small town with open country round it has the houses of its region, but not the heights of the city they were copied from: where nobody told a height, two
+  // floors or three. (Hydra has the houses of Athens, and stood there as two thousand white towers)
+  let built = 0;
+  for (const l of all) if (!l.part && Math.hypot(l.x, l.z) < 1500) built += l.area;
+  const little = built < 450e3;
   const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.main || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && ((l.area > 1500 && !winged(l)) || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
   const heads = new Map<number, number>();
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
@@ -769,6 +774,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       const low = k.use === 'church' || holy ? 0 : humble(plot, l);
       if (low) eave = Math.min(eave, gh + Math.round(low / 3.3 - 1) * k.storey + 0.35);
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
+      if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
