@@ -9,7 +9,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
   /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
-  foot: [number, number][]; shared: number; setts: number; sett: number[] | null; ramps: number; mat: number; guide: number;
+  foot: [number, number][]; shared: number; /** what a street of stones between kerbs is laid with, and what the map calls setts */ setts: number; hewn?: number; sett: number[] | null; /** the color of stones as they were found */ cobble?: number[]; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
 export const habit = (kit: Kit): Habit => (kit.paving as { habit?: Habit } | null)?.habit ?? PLAIN;
@@ -21,7 +21,21 @@ const QUARTERS: [number, number, number, Partial<Habit>][] = [
   [40.696, -73.995, 0.7, BLUE], [40.677, -73.985, 1.8, BLUE], [50.0614, 19.938, 1, { walk: [[6, 3], [3, 1]], tint: [[0.25, 0.247, 0.24], [0.225, 0.222, 0.215]] }], [-22.975, -43.195, 8, { walk: [[3, 6], [0, 1]] }],
   ...([[51.5115, -0.133, 2.6], [51.514, -0.088, 1.5], [51.496, -0.165, 2.2], [51.383, -2.361, 1], [55.953, -3.196, 1.6], [51.753, -1.255, 1.2], [52.205, 0.118, 1], [53.959, -1.081, 1], [53.344, -6.262, 1.2]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, YORK]),
 ];
-export const quarter = (h: Habit, lat: number, lon: number): Habit => ({ ...h, ...QUARTERS.find(([a, b, km]) => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km)?.[3] });
+/** Towns whose streets never got anything but the stones that lay about: latitude, longitude, kilometres round it (COBBLED in photocopy/paving.py says which they are, and has the same), by how many of the lanes the map says nothing of are laid like that, and their color. */
+const COBBLED: [number, number[], [number, number, number][]][] = [
+  [0.85, [0.215, 0.178, 0.137], [[-23.2195, -44.7135, 0.6], [-20.3856, -43.5035, 1.4], [-20.3778, -43.416, 0.8], [-21.11, -44.178, 0.8], [-18.244, -43.6, 1], [-15.934, -50.14, 0.9], [-15.852, -48.959, 0.8], [-12.563, -41.389, 0.7], [-12.9715, -38.5085, 0.5]]],
+  [0.85, [0.2, 0.185, 0.163], [[20.608, -105.234, 1.2], [19.944, -103.759, 1], [20.526, -104.789, 1], [20.761, -104.853, 0.6], [20.299, -103.261, 1.2], [20.914, -100.744, 1.6], [18.556, -99.605, 1.2], [19.192, -100.133, 1], [19.515, -101.609, 1], [23.691, -100.886, 0.6], [20.741, -99.942, 0.6], [14.557, -90.734, 1.3], [14.839, -89.156, 0.6], [13.938, -89.028, 0.7], [21.805, -79.983, 0.8], [5.633, -73.524, 0.9], [-13.5145, -71.9735, 0.3], [-13.258, -72.263, 0.6], [-34.472, -57.853, 0.4]]],
+  [0, [0.2, 0.185, 0.163], [[42.3576, -71.0688, 0.09], [41.284, -70.0985, 0.25], [50.95, 0.731, 0.3], [50.999, -4.4, 0.3]]],
+  [0.4, [0.2, 0.185, 0.163], [[57.64, 18.295, 0.6], [54.89, 10.411, 0.4], [51.322, 21.947, 0.5], [46.219, 24.793, 0.3]]],
+  [0.7, [0.3, 0.272, 0.23], [[45.903, 5.179, 0.3], [40.408, -1.444, 0.5], [39.362, -9.157, 0.4], [39.394, -7.376, 0.4], [43.3373, 17.815, 0.35], [40.706, 19.947, 0.7], [40.074, 20.14, 0.7], [42.149, 24.753, 0.5], [42.637, 24.357, 0.9], [39.401, 22.988, 0.5], [39.368, 26.174, 0.5], [41.245, 32.693, 0.7], [40.176, 29.172, 0.4], [41.62, 45.922, 0.6]]],
+];
+export const quarter = (plain: Habit, lat: number, lon: number): Habit => {
+  const near = ([a, b, km]: readonly [number, number, number, ...unknown[]]): boolean => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km;
+  const h = { ...plain, ...QUARTERS.find(near)?.[3] }, [share, c] = COBBLED.find((q) => q[2].some(near)) ?? [];
+  if (share === undefined || !c) return h;
+  const times = (k: number): number[] => c.map((v) => v * k), foot = h.foot.filter((q) => q[0] !== 8);
+  return { ...h, ...(share > 0.8 ? { walk: [[6, 3], [0, 1]], tint: [times(1.12), times(1.3)], kerb: times(1.2), high: 0.11, painted: 0 } : {}), setts: 8, foot: [[8, 3 * foot.reduce((a, q) => a + q[1], 0)], ...foot], shared: Math.max(h.shared, share), cobble: c };
+};
 
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 const WIDTH: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, service: 4.5, pedestrian: 6, track: 3, footway: 2, path: 1.4, cycleway: 2.4, bridleway: 2, steps: 2.2, unknown: 5 };

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -355,15 +356,15 @@ def streets(kit: dict, lib: Path) -> None:
     from . import paving as pv
     q, place = kit.get("paving"), type("Place", (), {})()
     if not q:
-        q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
+        q = kit["paving"] = dict(laid=[], skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
     place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
     if kit.get("at"):
         place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1])
     h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
-    kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
+    kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, h.hewn, pv.COBBLES, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
     place.data = dict(kerb_runs=[[0, 0, k] for k in kinds])
-    q["laid"] = [b or a for a, b in zip(q["laid"], pv.laid_in(place))]
+    q["laid"] = [b or a for a, b in itertools.zip_longest(q["laid"], pv.laid_in(place))]
     q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
 
 

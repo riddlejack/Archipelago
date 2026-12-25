@@ -148,3 +148,14 @@ def test_one_looks_over_a_wire_fence_and_not_through_it():
     for other in (fence("boards", -4.0, 1.8), fence("concrete", -4.0, 1.1), fence("wire", -14.0, 1.2), fence("wire", 3.0, 1.2)):  # too high to see over, a wall, too far off, behind one
         w._fences = [other]
         assert frame.over_the_fence(w, V) == V
+
+
+def test_no_lamp_post_stands_before_what_one_came_for():
+    w, free = _world(), lambda x, z: np.ones(len(x), bool)
+    post = lambda *p: np.array(p, float).reshape(-1, 2)
+    v = frame.past_the_post(w, V, post((.5, -9.0)), free)
+    assert -1.8 < v["x"] < -1.3 and v["z"] == V["z"], "two metres past it, on the side that is nearer"
+    assert frame.past_the_post(w, V, post((.5, -9.0)), lambda x, z: x > 0)["x"] > 2.4  # there is a wall on that side
+    for q in (post(), post((4.0, -9.0)), post((0.0, -40.0)), post((0.0, 6.0))):  # none, one at the edge, one far off, one behind
+        assert frame.past_the_post(w, V, q, free) == V
+    assert frame.past_the_post(w, V, post(*[(x, -9.0) for x in range(-9, 10, 2)]), free) == V  # a row of them right across

@@ -8,6 +8,7 @@ import {
   oneMinus, renderGroup, sin, screenCoordinate, screenUV, select, smoothstep, sqrt, texture3D, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { bubbleTexture } from './noise';
+import { looking } from './falls';
 import type { Weave } from './falls-weave';
 import type { Sky } from './sky';
 
@@ -266,10 +267,4 @@ function fill(g: THREE.InstancedBufferGeometry, rows: { a: number[]; b: number[]
   rows.forEach((r, i) => { a.set(r.a, i * 4); b.set(r.b, i * 4); });
   a.needsUpdate = b.needsUpdate = true;
   g.instanceCount = rows.length;
-}
-
-/** The way this pixel looks. */
-function looking(): N {
-  const p = screenUV.mul(vec2(2, -2)).add(vec2(-1, 1)), v = vec3(p.x.div(cameraProjectionMatrix[0].x), p.y.div(cameraProjectionMatrix[1].y), -1);
-  return normalize(cameraViewMatrix.transpose().mul(vec4(v, 0)).xyz);
 }

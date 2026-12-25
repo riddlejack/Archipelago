@@ -219,7 +219,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     v.nor.assign(vec3(n.x.mul(cy).sub(n.z.mul(sy)), n.y, n.x.mul(sy).add(n.z.mul(cy))));
     const col = load(2, vi).toVar();
     // a coat of its own colour, as light and dark from part to part as its kind's is; eyes and horns keep theirs
-    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).toVar(), pale = smoothstep(1.3, 2.0, light).mul(hop), // a red kangaroo's legs, belly and tail are as pale as a gray one's
+    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).toVar(), pale = max(smoothstep(1.3, 2.0, light).mul(hop), smoothstep(2.4, 3.2, light)), // a red kangaroo's legs, belly and tail are as pale as a gray one's, and a black cow's nose ring and white face as white as a red one's
       wears = mix(col.rgb, mix(W.xyz.mul(light.min(1.5)), col.rgb, pale), step(-1.5, col.a).mul(step(0.0005, plain)));
     v.col.assign(vec4(wears.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)), seed));
     v.pos.assign(vec4(rest.xyz, part));

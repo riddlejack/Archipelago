@@ -219,6 +219,13 @@ NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAV
 
 
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
+    """The floor of a harbour, but for the lawn, the sand or the gravel that somebody has seen there and told of."""
+    out = _floor(w, r, k)
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")] if r == 0 else []
+    return np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype) if told else out
+
+
+def _floor(w, r: int, k: np.ndarray) -> np.ndarray:
     """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
     a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
     g, bare = w.grids[r], np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL))

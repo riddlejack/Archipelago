@@ -99,7 +99,7 @@ _CARS = {k: _one(v) for k, v in {
     "korea": dict(city=7, hatch=3, sedan=38, suv_small=17, suv=13, minivan=6, pickup=7.5, van=2.5, box_truck=1.8, truck=.9, bus=1.6, taxi=1.7),
     "china": dict(city=6, hatch=6, sedan=40, wagon=.5, suv_small=25, suv=7, minivan=5, pickup=.8, van=2.4, keivan=1.8, box_truck=1.4, truck=.5, bus=1.6, taxi=2),
     "taiwan": dict(city=2, hatch=13, sedan=37, wagon=3, suv_small=23, suv=3, minivan=4, van=3, pickup=2.8, box_truck=2, truck=.5, bus=1.5, taxi=5.2),
-    "india": dict(city=17, hatch=27, sedan=12, suv_small=20, suv=5, minivan=6, pickup=4.5, keivan=1.5, box_truck=1.5, truck=1.5, bus=2, taxi=2),
+    "india": dict(city=17, hatch=27, sedan=12, suv_small=20, suv=5, minivan=6, pickup=1, keivan=5, box_truck=1.5, truck=1.5, bus=2, taxi=2),
     "pakistan": dict(city=22, hatch=13, sedan=33, suv_small=5, suv=5, keivan=9, pickup=5, box_truck=1.5, truck=2, bus=1, minibus=2, taxi=1.5),
     "thai": dict(city=6, hatch=11, sedan=25, suv_small=9, suv=8, minivan=1.5, pickup=30, van=3.5, box_truck=1.5, truck=1.5, bus=1, taxi=2),
     "malay": dict(city=15, hatch=16, sedan=37, suv_small=12, suv=2.5, minivan=8, pickup=3, van=2.5, box_truck=1.4, truck=1, bus=.9, taxi=.7),

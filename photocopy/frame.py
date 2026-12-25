@@ -307,6 +307,27 @@ def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
     return dict(v, x=round(float(P[n, 0]), 2), z=round(float(P[n, 1]), 2), y=round(v["y"] + float(y[n]) - y0, 2))
 
 
+def past_the_post(w, v: dict, posts: np.ndarray, stand, far: float = 22.0, clear: float = 2.0) -> dict:
+    """A step or two aside, until no lamp or pole that the map knows stands in the middle of the picture (Krakow's cathedral had one through it)."""
+    if not len(posts) or abs(v["y"] - float(w.height(v["x"], v["z"])[0])) > 3:
+        return v
+    a = math.radians(v["yaw"])
+    way, over = np.array([math.sin(a), -math.cos(a)]), np.array([math.cos(a), math.sin(a)])
+    off = posts - (v["x"], v["z"])
+    side = (off @ over)[(off @ way > -.5) & (off @ way < far)]
+    steps = np.array(sorted(np.arange(-4, 4.01, .25), key=abs))
+    free = [d for d in steps if not (np.abs(side - d) < clear).any()]
+    if not free or free[0] == 0:
+        return v
+    x, z = (v[k] + np.array(free) * o for k, o in zip("xz", over))
+    y, y0 = w.height(x, z), float(w.height(v["x"], v["z"])[0])
+    ok = np.asarray(stand(x, z)) & (np.abs(y - y0) < .6)
+    if not ok.any():
+        return v
+    i = int(ok.argmax())
+    return dict(v, x=round(float(x[i]), 2), z=round(float(z[i]), 2), y=round(v["y"] + float(y[i]) - y0, 2))
+
+
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:
     """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture.
     What stands far off comes nearer with a longer one, as whoever photographs a castle from the park below it does: it is `tall` and `wide` degrees large, and takes two fifths of the height."""
