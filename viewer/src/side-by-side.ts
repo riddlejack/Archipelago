@@ -276,7 +276,7 @@ export class SideBySide {
 
   /** Before all is there that the first picture shows: make ready what is, a slice to each of the screen's frames, until that is done or `enough` says so. */
   async begin(frame: () => void, enough: () => boolean): Promise<void> {
-    const next = () => new Promise((r) => requestAnimationFrame(r));
+    const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, SPARED))); // (what is waited for comes in by steps, a file, then its picture: with nothing between two frames each step took one)
     for (let k = 0; this.on && k < 200 && !enough(); k++) {
       this.left = false; this.fresh = this.making = 0; this.gather = true; this.made.frames++; this.slice_ = SPARED;
       const from = performance.now();
