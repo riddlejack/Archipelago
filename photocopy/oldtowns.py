@@ -235,6 +235,9 @@ TOWNS = (
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
     # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
+    # the valley towns of the Bernese Oberland: hotels and rendered town houses, among them a chalet here and there. Interlaken, Thun, Spiez, Meiringen
+    O("ch-interlaken", ((46.6863, 7.8590, 2.2), (46.7560, 7.6260, 1.9), (46.6880, 7.6790, 1.1), (46.7275, 8.1860, .9)), "town", "the valley towns of the Bernese Oberland", "swiss town house 6; oberland hotel 1.5; oberland chalet on stone 1.5",
+      "swiss town house 6; oberland hotel 4.5; modern infill .4", 0.0, 5, True),
     O("gr-saronic", ((37.3500, 23.4660, .5),), "town"),  # Hydra: captains' houses of two and three floors, not the flats of Athens
     O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
     O("gr-athens", ((37.0389, 22.1142, 2.5), (37.5089, 22.3794, 1.6)), "city", core=True),  # Kalamata and Tripoli are towns of flats, though the villages round them are built as Hydra is
