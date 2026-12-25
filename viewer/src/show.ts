@@ -14,6 +14,7 @@ import { Stories } from './stories';
 import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
+import { Slabs } from './slabs';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 
@@ -48,9 +49,10 @@ export class Show {
     this.taken = Date.parse(doc.time.utc);
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
+    app.street.slabs = new Slabs(app.bridges.parts);
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
-    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
+    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65));
     // a wall beside one, and a lamp close by or in the middle of the view ahead
     this.rig.tight = (x, z) => {
       const a = this.rig.yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a);
@@ -111,7 +113,8 @@ export class Show {
       if (m !== 'ride' && this.hop) this.alight();
       if (m !== 'stand' && this.comparing) this.leave();
     };
-    this.rig.onTap = (x, y) => this.tap(x, y);
+    this.rig.onTap = (x, y, ask) => this.tap(x, y, ask);
+    this.rig.onPull = (way) => { if (this.ride.on) this.ride.own = way < 0; };
     this.lampHandle();
     if (app.q.has('sound')) this.listen();
     if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
@@ -506,8 +509,10 @@ export class Show {
     return true;
   }
 
-  private tap(x: number, y: number): void {
+  /** Two clicks go there; one alone only says so, for whoever means to look about must not be sent off. */
+  private tap(x: number, y: number, ask: boolean): void {
     if (this.ride.on || this.hop) return;
+    if (ask) return this.ui.say(`Double-${this.ui.touch ? 'tap' : 'click'} to ${this.rig.mode === 'air' ? 'land' : 'go'} there`, 1600);
     const { camera, terrain, renderer, street } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);

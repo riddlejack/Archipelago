@@ -39,11 +39,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .thumb img { height: 100%; display: block; min-width: 34px; object-fit: cover; }
 .thumb:hover, .thumb[data-on] { opacity: 1; }
 .thumb[data-on] { border-color: var(--ink); }
-.spot { flex: none; width: 38px; height: 46px; display: grid; place-items: center; opacity: .74; border-radius: 8px; transition: opacity .2s; }
-.spot svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
-.spot path { opacity: .45; }
-.spot:hover, .spot[data-on] { opacity: 1; }
-.spot[data-on] path { opacity: .9; }
 .day { display: flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; }
 .day output { width: 2.9em; text-align: right; }
 .day input { width: 128px; accent-color: var(--ink); height: 28px; }
@@ -55,11 +50,19 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .was { font-size: 12px; color: var(--dim); white-space: nowrap; transition: opacity .2s; }
 .was:hover { color: var(--ink); }
 .dock[data-was] .was { opacity: .0; pointer-events: none; }
-.tools { display: flex; gap: 1px; }
-.tools button { width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; opacity: .74; }
-.tools button:hover { opacity: 1; background: #ffffff14; }
-.tools button[aria-pressed="true"] { opacity: 1; }
-.tools button[aria-pressed="false"] { opacity: .42; }
+/* what opens over the bar, in words */
+.open { display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 12px; border-radius: 8px; font-weight: 550; }
+.open svg { width: 14px; height: 14px; transition: rotate .2s; }
+.open[aria-expanded="true"] svg { rotate: 180deg; }
+.open:hover, .open[aria-expanded="true"] { background: #ffffff14; }
+.list { position: absolute; bottom: calc(var(--foot, 78px) + 9px); z-index: 3; box-sizing: border-box; display: grid; width: max-content; max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--foot, 78px) - 100px); overflow-y: auto; padding: 5px; background: #14171bf2; border: 1px solid var(--line); border-radius: 13px; visibility: hidden; }
+.list[open] { visibility: visible; pointer-events: auto; }
+.list button { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 11px; min-height: 40px; padding: 4px 12px 4px 10px; border-radius: 8px; text-align: left; }
+.list button:hover { background: #ffffff14; }
+.list kbd { font: inherit; font-size: 13px; color: var(--dim); min-width: 1em; text-align: right; }
+.list [aria-pressed] kbd::before { content: "off"; margin-right: 8px; } .list [aria-pressed="true"] kbd::before { content: "on"; color: var(--ink); font-weight: 600; }
+.spot svg { width: 22px; height: 22px; fill: currentColor; stroke: none; } .spot path { opacity: .45; }
+.spot[data-on] { background: var(--ink); color: #14171b; } .spot[data-on] kbd { color: inherit; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .knob { position: absolute; top: 0; bottom: 0; width: 44px; translate: -50% 0; opacity: 0; transition: opacity .3s; cursor: ew-resize; touch-action: none; }
@@ -111,13 +114,14 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .sheet section > p { margin: 1px 0 8px 17px; color: var(--dim); }
 .sheet dl { margin: 0 0 0 17px; } .sheet dt { font-weight: 550; } .sheet dt::first-letter { text-transform: capitalize; } .sheet dd { margin: 0 0 8px; color: var(--dim); overflow-wrap: anywhere; }
 .sheet ul { margin: 6px 0 0 17px; padding: 0; list-style: none; color: var(--dim); } .sheet li { margin-bottom: 5px; } .sheet a { color: inherit; }
+.help dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; margin: 16px 0 0; } .help dd { margin: 0; }
+.help .thumb-ways, .ui[data-touch] .help .hand { display: none; } .ui[data-touch] .help .thumb-ways { display: grid; }
 .shut { position: absolute; right: 14px; top: 12px; font-size: 22px; line-height: 1; width: 30px; height: 30px; color: var(--dim); }
 
 @media (max-width: 860px) {
   .dock { flex-wrap: wrap; justify-content: center; gap: 6px 12px; padding: 8px 10px; width: calc(100vw - 20px); }
   .strip { max-width: 100%; }
   .day input { width: 108px; }
-  .tools button { width: 36px; }
   h1 { font-size: 21px; } header { left: 18px; top: 16px; }
   .dash { right: 18px; bottom: auto; top: 16px; }
   .hint { font-size: 13px; }

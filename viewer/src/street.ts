@@ -10,6 +10,7 @@ import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { ASPHALT, Cells, PAVING, Roads, along, hash, stony, type At } from './roads';
 import { Decks } from './decks';
+import type { Slabs } from './slabs';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
@@ -47,6 +48,8 @@ import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
+/** nobody stands under a deck that leaves less room than this */
+const HEAD = 2.2;
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
 const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, FOOT_CRUSH = 1300, RIDE_REACH = 240, RIDERS = 160;
@@ -331,10 +334,18 @@ export class Street {
     return d !== null && (up || d - g < 1.1) ? d : g + this.stand(x, z, foot);
   }
 
-  /** How high wheels stand here that were at `by` a moment ago: on the deck they are on, not on one over them. */
+  /** Decks and terraces that only their picture knows of (slabs.ts); whoever lets people loose in the place has them found. */
+  slabs: Slabs | null = null;
+  /** How high wheels and feet stand here that were at `by` a moment ago: on the deck they are on, not on one over them. */
   footing(x: number, z: number, by: number): number {
     const g = this.terrain.height(x, z) + this.stand(x, z, true), d = this.decks?.any ? this.decks.height(x, z, true, by) : null;
-    return d !== null && d < by + 0.9 && d > g - 0.3 ? d : g;
+    const y = d !== null && d > g - 0.3 && (d < by + 0.9 || d - g < HEAD) ? d : g;
+    return Math.max(y, this.slabs?.top(x, z, y + 0.06, by + 0.5) ?? y);
+  }
+  /** The street one sees here from above: where one lies over another the upper one, and not what somebody could only be under. */
+  upper(x: number, z: number): number {
+    const g = this.terrain.height(x, z), y = this.footing(x, z, g + 9);
+    return this.slabs?.top(x, z, y + 0.06, g + 9, 2) ?? y;
   }
   isRoad(c: number): boolean { return c === ASPHALT; }
   isPaved(c: number): boolean { return stony(c); }

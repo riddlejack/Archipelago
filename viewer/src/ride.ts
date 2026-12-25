@@ -79,10 +79,12 @@ export class Ride {
   onBump: (hard: number) => void = () => {};
 
   constructor(private readonly app: App, private readonly rig: Rig) {}
+  /** The ground has changed, or what stands on it. */
+  forget(): void { this.broken.clear(); }
 
   /** Get on, near where the eye is: on the closest street, facing about the way one looks. */
   async start(kind: Kind = usual(this.app), led = false): Promise<boolean> {
-    const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.ahead() : this.rig.pos;
+    const { street } = this.app, p = this.rig.mode === 'air' ? this.rig.ahead() : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
     this.fit();
@@ -95,7 +97,7 @@ export class Ride {
     this.roaming = null;
     this.lift = 0;
     const far = Math.hypot(at.x - p.x, at.z - p.z) > 25; // (how high the eye is says nothing of the ground there)
-    this.y = street.footing(this.x, this.z, far || this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
+    this.y = far || this.rig.mode === 'air' ? street.upper(this.x, this.z) : street.footing(this.x, this.z, p.y);
     this.v = this.came = this.lean = this.steer = this.left = 0;
     this.look.yaw = this.look.pitch = 0;
     this.back.set(NaN, 0, 0);
@@ -124,11 +126,36 @@ export class Ride {
     }
     return this.kerb(x, z, 1500) ?? on;
   }
+  /** Not down in a hole, or in the slope of one: a survey may miss the piece of a street that lies on an arch (Chicago's behind its bridges). */
+  private free(x: number, z: number): boolean {
+    const y = this.app.street.upper(x, z);
+    return [2, 5].every((d) => [0, 1, 2, 3].filter((k) => { const a = k * 1.571, h = this.app.street.upper(x + Math.sin(a) * d, z + Math.cos(a) * d); return Math.abs(h - y) > 0.35 * d; }).length < 2);
+  }
+  private readonly broken = new Map<Lane, boolean>();
+  /** Whether a street can be ridden from end to end: some have a step or a pit in them that nobody would ride down. */
+  private torn(l: Lane): boolean {
+    let is = this.broken.get(l);
+    if (is === undefined) {
+      const { street, doc } = this.app, r = doc.rings[0], a = { ...EMPTY };
+      let y = NaN;
+      is = false;
+      for (let s = 0; s <= l.len && !is; s += 1) {
+        along(l, s, a);
+        if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; continue; }
+        const h = Number.isNaN(y) ? street.upper(a.x, a.z) : street.footing(a.x, a.z, y);
+        is = Math.abs(h - y) > 0.55 || !!street.slabs?.low(a.x, a.z, h);
+        y = h;
+      }
+      this.broken.set(l, is);
+    }
+    return is;
+  }
+
   /** On the closest street, and where that is shut just there the next free spot along it, before or behind. */
   private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number } | null {
     const l = this.nearestLane(x, z, most, this.yaw);
     if (l) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
-      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null));
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null) && this.free(q.x, q.z));
       if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
     }
     return null;
@@ -280,7 +307,8 @@ export class Ride {
     const { street, water, terrain, doc } = this.app, r = doc.rings[0];
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
     const y = street.footing(x, z, by ?? terrain.height(x, z)), up = y > terrain.height(x, z) + 1.2;
-    if (by !== null && (y - by > 0.75 || by - y > 1.3)) return false;
+    if (by !== null && (y - by > 0.6 || by - y > 0.8)) return false;
+    if (street.slabs?.low(x, z, y)) return false;
     // (a map's pond can spill over the street beside it: a lane is dry)
     if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4)))) return false;
     if (by === null) return true;
@@ -379,7 +407,7 @@ export class Ride {
       if (!(l.ridden || l.use !== 'bus') || l.pocket || l.len < 6) continue;
       const q = nearestOn(l, x, z);
       if (q.d > bd) continue;
-      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0); // (`on`: rather one that goes somewhere)
+      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0); // (`on`: rather one that goes somewhere)
       if (k < bd) { bd = k; best = { lane: l, s: q.s }; }
     }
     return best;
@@ -536,7 +564,13 @@ export class Ride {
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
     this.still = this.v < 0.15 && want > 0.5 ? this.still + 1 : 0;
-    if (this.still > 150) { this.still = 0; this.way = null; this.yaw += 0.7; }
+    if (this.still > 150) {
+      this.still = 0;
+      // (a street that is broken off ahead: round, and back the way one came)
+      const back = w.lane && this.torn(w.lane) ? w.lane.road.lanes[w.lane.dir ? 0 : 1]?.find((l) => l.use !== 'bus') : undefined;
+      this.way = null;
+      if (back) { const s = nearestOn(back, this.x, this.z).s, on = along(back, s, { ...EMPTY }); this.yaw = Math.atan2(on.dx, on.dz); this.way = { p: back, lane: back, turn: null, s, off: this.edge(back) }; } else this.yaw += 0.7;
+    }
   }
   private still = 0;
   /** the piece of the way it is on, and how far it had ridden when it last got further along it */
@@ -551,11 +585,11 @@ export class Ride {
   }
   /** Where one can go on to: streets that others use too, else whatever there is, sooner than up and down the same few houses. */
   private onward(l: Lane): Turn[] {
-    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket), used = all.filter((t) => t.to.ridden || t.to.driven);
+    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket && !this.torn(t.to)), used = all.filter((t) => t.to.ridden || t.to.driven);
     return used.length ? used : all;
   }
   /** The other side of the same street, to turn round into. */
-  private home(l: Lane): Lane | undefined { return l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus'); }
+  private home(l: Lane): Lane | undefined { return l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus' && !this.torn(q)); }
   /** What comes after a piece of the way; the same answer until it is taken. */
   private after(w: { p: Path; lane: Lane | null; turn: Turn | null }): { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null {
     if (w.turn) return { p: w.turn.to, lane: w.turn.to, turn: null, s: 0, off: this.edge(w.turn.to) };

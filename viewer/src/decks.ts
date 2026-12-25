@@ -50,8 +50,9 @@ export class Decks {
     if (!this.any) return;
     this.pieces.near(x, z, 0, (q) => {
       const t = ((x - q.ax) * q.dx + (z - q.az) * q.dz) / q.len2;
-      if (t < -0.02 || t > 1.02) return;
-      const l = Math.sqrt(q.len2), v = (-(x - q.ax) * q.dz + (z - q.az) * q.dx) / l;
+      const l = Math.sqrt(q.len2), over = Math.max(0.02, 0.3 / l); // (where it bends, two pieces leave a wedge between them)
+      if (t < -over || t > 1 + over) return;
+      const v = (-(x - q.ax) * q.dz + (z - q.az) * q.dx) / l;
       if (Math.abs(v) <= q.ah + q.dh * t + 0.05) f(q, v, t, q.ay + q.dy * t);
     });
   }

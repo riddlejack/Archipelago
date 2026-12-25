@@ -16,6 +16,7 @@ const ICON: Record<string, string> = {
   names: '<path d="M4 6h16M4 12h10M4 18h7"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
+  help: '<circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.700a2.500 2.500 0 1 1 3.700 2.200c-.9.500-1.300 1-1.300 2M12 16.600v.100"/>',
   still: '<path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
   shutter: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500l4 7M20 9.500h-8M18.500 17.500l-4-7M12 20.500l-4-7M4 14.500h8M5.500 6.500l4 7"/>',
   truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -84,6 +85,11 @@ export class Ui {
   private when!: HTMLButtonElement;
   readonly miles: boolean;
   private readonly sheet: HTMLElement;
+  private readonly help: HTMLElement;
+  /** the good spots, and all that the place can do besides: lists that open over the bar */
+  private readonly views = h('<div class="list views" role="group" aria-label="Views"></div>');
+  private readonly tools = h('<div class="list tools" role="group" aria-label="More"></div>');
+  private readonly lists = new Map<HTMLElement, HTMLButtonElement>();
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
   private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
@@ -111,12 +117,12 @@ export class Ui {
       this.strip.append(b);
     }
     for (const v of doc.views ?? []) {
-      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg></button>') as HTMLButtonElement;
+      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg><span></span><kbd></kbd></button>') as HTMLButtonElement, n = doc.photos.length + this.spots.size + 1;
       b.querySelector('svg')!.style.transform = `rotate(${v.yaw}deg)`;
-      b.title = v.name;
-      b.setAttribute('aria-label', `Stand here: ${v.name}`);
-      b.addEventListener('click', () => on.view(v));
-      this.strip.append(b);
+      b.querySelector('span')!.textContent = v.name;
+      if (n < 10) b.querySelector('kbd')!.textContent = String(n);
+      b.addEventListener('click', () => { this.lay(null); on.view(v); });
+      this.views.append(b);
       this.spots.set(v, b);
     }
     const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass (T)" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="when" aria-expanded="false" title="The real weather of any day (O)" aria-label="The real weather of any day"></button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
@@ -134,35 +140,66 @@ export class Ui {
     this.pick.addEventListener('change', () => { if (this.pick.value >= this.pick.min && this.pick.value <= this.pick.max) on.date(this.pick.value); });
     this.sky.querySelector('.now')!.addEventListener('click', () => on.date('now'));
     this.sky.querySelector('.own')!.addEventListener('click', () => on.date(null));
-    const tools = h('<div class="tools"></div>');
-    const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
-      const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
-      b.addEventListener('click', () => f(b));
-      b.dataset.k = k;
-      this.buttons.set(k, b);
-      tools.append(b);
+    const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
+    const tool = this.tool.bind(this);
+    tool('help', 'How to get around', '?', () => { this.lay(null); this.sheet.removeAttribute('open'); this.help.toggleAttribute('open'); });
+    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car', 'B', () => { this.lay(null); on.board(); });
+    if (doc.photos.length) tool('photo', 'Keep the photo on the place', 'P', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
+    if (doc.photos.some((p) => p.people)) tool('people', 'The people in the photo', '', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows', 'U', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.length) tool('truth', 'The photo without its edit', 'C', (b) => on.truth(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('names', 'Names on buildings and peaks', 'N', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
+    tool('sound', 'Sound', 'M', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('rain', 'Rain', 'K', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('errand', 'Deliver something by bicycle', 'E', () => { this.lay(null); on.errand(); });
+    tool('still', 'Save a picture', '', () => { this.lay(null); on.still(); });
+    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip, or the ride', 'J', () => { this.lay(null); on.film(); });
+    tool('shutter', 'Long exposure', 'L', () => { this.lay(null); on.shutter(); });
+    tool('link', 'Copy a link to this exact view', '', () => { this.lay(null); on.link(); });
+    tool('receipt', 'What is real here', '', () => { this.lay(null); this.help.removeAttribute('open'); this.sheet.toggleAttribute('open'); });
+    const open = (word: string, list: HTMLElement): HTMLButtonElement => {
+      const b = h(`<button type="button" class="open" aria-expanded="false">${word}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>`) as HTMLButtonElement;
+      b.addEventListener('click', () => this.lay(list.hasAttribute('open') ? null : list));
+      this.lists.set(list, b);
       return b;
     };
-    const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
-    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car (B)', () => on.board());
-    if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
-    if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
-    if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
-    tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
-    tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
-    if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
-    tool('rain', 'Rain (K)', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
-    tool('errand', 'Take something to somebody, by bicycle (E)', () => on.errand());
-    tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
-    tool('shutter', 'Long exposure (L)', () => on.shutter());
-    tool('still', 'Save a picture', () => on.still());
-    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip, or the ride (J)', () => on.film());
-    tool('link', 'Copy a link to this exact view', () => on.link());
-    this.dock.append(this.strip, day, tools);
+    const views = open('Views', this.views), more = open('More', this.tools);
+    // a click beside a list puts it away, and does nothing else there
+    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open')) this.lay(null); }, { capture: true });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.lay(null); this.help.removeAttribute('open'); this.sheet.removeAttribute('open'); } else if (e.key === '?') this.pressed('help'); });
+    this.dock.append(...(doc.photos.length ? [this.strip] : []), ...(this.spots.size ? [views] : []), day, more);
     this.sheet = this.receipt();
+    this.help = this.howTo();
     this.hands();
-    this.root.append(head, this.dock, this.ways, this.stick, this.lift, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
-    if (!doc.photos.length && !doc.views?.length) this.strip.remove();
+    this.root.append(head, this.dock, this.ways, this.stick, this.lift, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.views, this.tools, this.help, this.sheet);
+  }
+
+  /** A line of the list behind "More": what it does in words, and the key that does it too. `first`: at the head of it. */
+  tool(k: string, label: string, key: string, f: (b: HTMLButtonElement) => void, first = false): HTMLButtonElement {
+    const b = h(`<button type="button">${icon(k)}<span>${label}</span><kbd>${key}</kbd></button>`) as HTMLButtonElement;
+    b.addEventListener('click', () => f(b));
+    b.dataset.k = k;
+    this.buttons.set(k, b);
+    if (first) this.tools.prepend(b); else this.tools.append(b);
+    return b;
+  }
+
+  /** Open one of the lists over the bar, and put the other away. */
+  private lay(list: HTMLElement | null): void {
+    for (const [l, b] of this.lists) { l.toggleAttribute('open', l === list); b.setAttribute('aria-expanded', String(l === list)); }
+    if (!list) return;
+    const r = this.lists.get(list)!.getBoundingClientRect(), wide = list.offsetWidth;
+    list.style.left = `${Math.max(8, Math.min(innerWidth - wide - 8, r.left + r.width / 2 - wide / 2))}px`;
+  }
+
+  /** How to get around, all of it, for whoever asks. */
+  private howTo(): HTMLElement {
+    const s = h(`<aside class="sheet help" aria-label="How to get around"><button type="button" class="shut" aria-label="Close">×</button><h2>How to get around</h2></aside>`);
+    s.querySelector('button')!.addEventListener('click', () => s.removeAttribute('open'));
+    const part = (kind: string, rows: [string, string][]): void => { const d = h(`<dl class="${kind}"></dl>`); for (const [a, b] of rows) d.append(h(`<dt>${a}</dt>`), h(`<dd>${b}</dd>`)); s.append(d); };
+    part('hand', [['Look around', 'Drag, or slide two fingers on a trackpad'], ['Closer, or back and up', 'Pinch, or turn the wheel'], ['Go to a spot', 'Double-click it'], ['Walk or fly', 'W A S D, or the arrow keys'], ['Up and down', 'Space and Q'], ['Faster', 'Hold Shift'], ['Walk or fly, in turn', 'F'], ['Get on a bicycle, or off', 'R'], ['See yourself on it', 'V']]);
+    part('thumb-ways', [['Look around', 'Drag'], ['Closer, or back and up', 'Pinch'], ['Go to a spot', 'Double-tap it'], ['Walk, ride or fly', 'Push the stick'], ['Up and down', 'Tap Fly, then hold the arrows']]);
+    return s;
   }
 
   private receipt(): HTMLElement {

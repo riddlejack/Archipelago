@@ -24,8 +24,9 @@ const ground = (x) => (x < 0 ? -3 : x > 60 ? -11 : 1); // and a stream 1.2 m dee
 const land = { height: ground, rings: [], hit: () => null };
 const rig = new Rig(new PerspectiveCamera(50, 1.6, 0.1, 1000), el, land);
 rig.depth = (x, _z, y) => (x < 0 ? 0 - y : x > 100 && x < 130 ? -9.8 - y : 0);
-const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, preventDefault() {}, ...e }));
-const run = (s) => { for (let i = 0; i < s * 60; i++) rig.update(1 / 60); };
+let now = 0; // milliseconds, as events and frames tell them
+const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, timeStamp: now, deltaX: 0, deltaY: 0, deltaMode: 0, preventDefault() {}, ...e }));
+const run = (s, fps = 60) => { for (let i = 0; i < s * fps; i++) { now += 1000 / fps; rig.update(1 / fps); } };
 const stand = (x, y, over = {}) => rig.set({ position: [x, y, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40, ...over }, 'stand');
 const drag = () => { send('pointerdown', { clientX: 400, clientY: 300 }); for (let i = 1; i <= 20; i++) { send('pointermove', { clientX: 400 - i * 15, clientY: 300 }); run(0.02); } send('pointerup', { clientX: 100, clientY: 300 }); run(3); };
 const press = (code, s) => { send('keydown', { code }); run(s); send('keyup', { code }); run(1); };
@@ -136,3 +137,39 @@ assert.ok(slow > 2 && slow < 8 && -rig.pos.z > 12, `the farther it pushes the fa
 rig.thumb.up = 1; run(1); rig.thumb.up = 0;
 assert.equal(rig.mode, 'air', 'and it takes one up as well');
 console.log('walking, flying and back: all right');
+
+// ---- a trackpad, and nothing but a trackpad: two fingers slide, a hand pinches
+const slide = (dx, dy, n = 20) => { for (let i = 0; i < n; i++) { const k = Math.sin(((i + 0.5) / n) * Math.PI) * 1.57; send('wheel', { deltaX: (dx / n) * k, deltaY: (dy / n) * k, wheelDelta: -3 * (dy / n) * k }); run(1 / 60); } run(1); };
+const pinch = (d, n = 20) => { for (let i = 0; i < n; i++) { send('wheel', { deltaY: d / n, ctrlKey: true }); run(1 / 60); } run(1.5); };
+for (const mode of ['walk', 'air']) for (const [dx, dy] of [[300, 0], [0, 260], [-200, -160], [900, 500]]) {
+  feet(); if (mode === 'air') { rig.takeOff(); run(8); }
+  const { yaw, pitch } = rig, at = rig.pos.clone();
+  slide(dx, dy);
+  assert.ok(rig.pos.distanceTo(at) < 0.01 && rig.mode === mode, `two fingers sliding move nobody (${mode} ${dx} ${dy}): ${rig.mode} ${rig.pos.distanceTo(at)}`);
+  assert.ok(!dx || Math.sign(rig.yaw - yaw) === Math.sign(dx), `they turn the head as a drag does: ${rig.yaw - yaw}`);
+  assert.ok(!dy || Math.sign(rig.pitch - pitch) === -Math.sign(dy), `and lift it: ${rig.pitch - pitch}`);
+}
+feet(); pinch(-120); assert.ok(rig.mode === 'walk' && rig.pos.z < -3 && rig.pos.z > -12, `fingers spread: some steps forward: ${rig.pos.toArray()}`);
+feet(); pinch(18, 4); assert.ok(rig.mode === 'walk' && rig.pos.z > 0.3, `a small pinch: a step back, on one's feet: ${rig.mode} ${rig.pos.z}`);
+feet(); pinch(200); assert.ok(rig.mode === 'air' && rig.pos.y > 10 && rig.pos.z > 5, `a whole one: up and back: ${rig.mode} ${rig.pos.toArray()}`);
+for (let i = 0; i < 3; i++) send('wheel', { deltaY: 100, wheelDelta: -120 }), run(0.3);
+assert.ok(rig.mode === 'air', 'and a wheel goes on with it');
+// one click asks, two go there; however slow the pictures come
+for (const fps of [60, 10, 2]) {
+  const told = []; rig.onTap = (x, y, ask) => told.push(ask);
+  const click = () => { send('pointerdown', { clientX: 500, clientY: 500 }); now += 80; send('pointerup', { clientX: 500, clientY: 500 }); };
+  feet(); click(); run(1, fps); click(); now += 150; click(); run(1, fps);
+  assert.deepEqual(told, [true, true, false], `one click asks, two go (${fps} pictures a second)`);
+  // a key that went down and up between two pictures counts, and in a second one gets as far as on a fast machine
+  feet(); send('keydown', { code: 'KeyW' }); now += 90; send('keyup', { code: 'KeyW' }); run(1, fps);
+  assert.ok(rig.pos.z < -0.05 && rig.pos.z > -1.2, `a short press is a short step (${fps}): ${rig.pos.z}`);
+  feet(); send('keydown', { code: 'KeyW' }); run(3, fps); send('keyup', { code: 'KeyW' }); run(1, fps);
+  assert.ok(-rig.pos.z > 11 && -rig.pos.z < 14.5, `three seconds are three seconds (${fps}): ${rig.pos.z}`);
+  feet(); send('keydown', { code: 'Space' }); now += 90; send('keyup', { code: 'Space' }); run(5, fps);
+  assert.ok(rig.mode === 'air' && rig.pos.y > 10 && rig.pos.y < 14, `Space, however short, is flying (${fps}): ${rig.mode} ${rig.pos.y}`);
+  // whoever wants to go on by hand need not sit through a flight
+  rig.set({ position: [300, 400, 900], yaw: 0, pitch: -20, roll: 0, vfov: 45 }, 'stand');
+  void rig.fly({ position: [30, 2.65, 0], yaw: 0, pitch: 4, roll: 0, vfov: 50 }, 'walk', 6.5); run(1, fps); send('keydown', { code: 'KeyW' }); run(2.5, fps); send('keyup', { code: 'KeyW' });
+  assert.ok(!rig.flying && rig.mode === 'walk' && rig.pos.z < -2, `a key cuts the opening flight short (${fps}): ${rig.flying} ${rig.pos.toArray()}`);
+}
+console.log('a trackpad, and slow machines: all right');

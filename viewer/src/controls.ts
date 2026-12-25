@@ -1,7 +1,8 @@
 // Getting about: on foot, on wheels, or flying. One rig and the same hands for all three, so every move flows into the next: a drag looks,
-// W A S D or a thumb on the stick go, Shift hurries, the wheel or two fingers bring what they are on nearer or take one up and away from it,
-// a click goes there. Space rises: from the ground, that is taking off; and whoever comes down to the ground is walking.
+// W A S D or a thumb on the stick go, Shift hurries, a pinch or the wheel brings what it is on nearer or takes one up and away from it, two clicks go
+// there. On a trackpad two fingers slide to look, too. Space rises: from the ground, that is taking off; and whoever comes down to the ground is walking.
 import * as THREE from 'three/webgpu';
+import { Fingers } from './fingers';
 import type { Pose } from './load';
 import { slide } from './photo';
 import type { Terrain } from './terrain';
@@ -19,7 +20,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
  *  so it opens, though not as far as it would lie down, or all would be small and the ground and the sky everything. */
 export const broad = (vfov: number, aspect: number) => (aspect >= 1 ? vfov : Math.min(Math.max(vfov, 78), (2 * Math.atan(Math.tan((vfov * D) / 2) * aspect ** -0.6)) / D));
 
-interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; /** straight up so far first, and straight down at the end */ over: number; lift: number; /** from and to, yaw and pitch, where the horizon is level at both ends: it then stays so on the way */ level: [number, number, number, number] | null; done: () => void; mode: Mode }
+interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; /** straight up so far first, and straight down at the end */ over: number; lift: number; /** from and to, yaw and pitch, where the horizon is level at both ends: it then stays so on the way */ level: [number, number, number, number] | null; done: () => void; mode: Mode; /** somebody wants to be there: how much of it a second at least */ rush: number }
 
 export class Rig {
   mode: Mode = 'stand';
@@ -33,14 +34,17 @@ export class Rig {
   private readonly focus = new THREE.Vector3();
   private reach = 200;
   onMode: (m: Mode) => void = () => {};
-  onTap: (x: number, y: number) => void = () => {};
+  /** A spot was pointed at, once to `ask` and twice to go there. */
+  onTap: (x: number, y: number, ask: boolean) => void = () => {};
+  /** In the saddle: pulled back from oneself (1) or in again (-1). */
+  onPull: (way: number) => void = () => {};
   /** Keys are held and there is only an edge that way. */
   onEdge: () => void = () => {};
   /** What moves the eye while riding (ride.ts), told how far the hand has turned the head. */
   driver: ((dt: number, dyaw: number, dpitch: number) => void) | null = null;
   held(code: string): boolean { return this.keys.has(code); }
   /** Lets go of a key that has just meant something else. */
-  drop(code: string): void { this.keys.delete(code); }
+  drop(code: string): void { this.keys.delete(code); this.brief.delete(code); }
   /** A thumb on the glass (ui.ts): how far to the right and ahead it pushes, 0 to 1, and whether it holds the button up or down. */
   readonly thumb = { x: 0, y: 0, up: 0 };
   /** What a visitor has just done for themselves, for whoever explains how (guide.ts). */
@@ -54,6 +58,14 @@ export class Rig {
   still = false;
 
   private readonly keys = new Set<string>();
+  /** when each key went down; those that no frame has seen yet; and those let go before one did, with the seconds they were held */
+  private readonly since = new Map<string, number>();
+  private readonly fresh = new Set<string>();
+  private readonly brief = new Map<string, number>();
+  private readonly fingers = new Fingers();
+  private tapped = { x: 0, y: 0, t: -1e9 };
+  /** how far a pinch or a wheel has pulled away in one go */
+  private pull = { v: 0, t: 0 };
   private readonly vel = new THREE.Vector3();
   private dy = 0;
   private dp = 0;
@@ -65,6 +77,8 @@ export class Rig {
   private readonly aim = new THREE.Vector3();
   /** On the way up from where one stood, looking back down at it, for as long as no hand wants it otherwise. */
   private climb: { to: THREE.Vector3; pitch: number | null; for: number } | null = null;
+  /** Off the ground by Space: up to here at least, however short it was pressed. */
+  private hopTo = -Infinity;
   private walkTo: THREE.Vector3 | null = null;
   /** Where a view or a photo put one that the map of heights has lower, as on the lip of a cliff: one stands there until one walks off. */
   private perch: THREE.Vector3 | null = null;
@@ -85,15 +99,35 @@ export class Rig {
     el.addEventListener('pointerdown', (e) => this.press(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const k of ['pointerup', 'pointercancel'] as const) el.addEventListener(k, (e) => this.lift(e));
-    el.addEventListener('wheel', (e) => { e.preventDefault(); this.touch(); this.scroll(clamp(e.deltaY * (e.deltaMode ? 16 : 1) * (e.ctrlKey ? 6 : 1), -240, 240) * 0.0016, e.clientX, e.clientY); }, { passive: false });
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.touch();
+      const f = this.fingers.read(e);
+      if (f.how === 'slide') this.turn(f.dx * 0.8, f.dy * 0.8); else this.scroll(f.v, e.clientX, e.clientY, e.timeStamp);
+    }, { passive: false });
+    // Safari tells of a pinch in words of its own, on glass as well, where the fingers are counted already
+    let wide = 1;
+    el.addEventListener('gesturestart', (e) => { e.preventDefault(); wide = 1; });
+    el.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      const g = e as MouseEvent & { scale: number };
+      if (!this.down.size) { this.touch(); this.scroll(clamp(Math.log(wide / g.scale) * 1.2, -0.4, 0.4), g.clientX, g.clientY, g.timeStamp); }
+      wide = g.scale;
+    });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       if (e.code === 'Space' && (e.target as HTMLElement).tagName === 'BUTTON') return; // (that presses it)
-      if (/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)) { this.keys.add(e.code); this.touch(); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); }
+      if (!/^(Key[WASDQE]|Arrow|Shift|Space)/.test(e.code)) return;
+      if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+      this.touch();
+      if (e.repeat) return;
+      this.keys.add(e.code); this.fresh.add(e.code); this.since.set(e.code, e.timeStamp); this.brief.delete(e.code);
+      if (!e.code.startsWith('Shift')) this.hurry();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    // a slow machine may draw nothing while a key is down: it counts all the same, for as long as it was held
+    addEventListener('keyup', (e) => { if (this.fresh.has(e.code)) this.brief.set(e.code, Math.max(0.05, (e.timeStamp - (this.since.get(e.code) ?? 0)) / 1000)); else this.keys.delete(e.code); });
+    addEventListener('blur', () => { this.keys.clear(); this.brief.clear(); });
   }
 
   private touch(): void {
@@ -117,6 +151,7 @@ export class Rig {
     this.zoom = 0;
     this.looking = false;
     this.mode = m;
+    if (m !== 'air') this.hopTo = -Infinity;
     this.walkTo = null;
     this.onMode(m);
   }
@@ -133,6 +168,9 @@ export class Rig {
     this.looking = mode === 'walk';
     this.apply();
   }
+
+  /** Somebody wants to go on by hand: be there soon. */
+  private hurry(): void { const f = this.flight; if (f) f.rush ||= (1 - f.t) / 0.6; }
 
   /** Off the flight one is on, and go on from there by hand. */
   halt(): void {
@@ -241,7 +279,7 @@ export class Rig {
     return new Promise((done) => {
       this.flight = {
         t: 0, s: this.still ? 0.01 : seconds ?? clamp(1.1 + Math.log2(1 + d / 12) * 0.62, 1.1, 6), from: this.pos.clone(), to, qa: this.camera.quaternion.clone(), qb: q(p.yaw, p.pitch, p.roll),
-        fa: this.fov, fb: p.vfov, oa: this.off, ob: p.slide ?? [0, 0], over, lift: d < 25 ? 0 : Math.min(d * 0.22, 900), level, done, mode,
+        fa: this.fov, fb: p.vfov, oa: this.off, ob: p.slide ?? [0, 0], over, lift: d < 25 ? 0 : Math.min(d * 0.22, 900), level, done, mode, rush: 0,
       };
       this.setMode('stand');
     });
@@ -287,7 +325,7 @@ export class Rig {
   private press(e: PointerEvent): void {
     this.touch();
     this.el.setPointerCapture(e.pointerId);
-    this.down.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), pan: e.button === 2 });
+    this.down.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, pan: e.button === 2 });
     this.pinch = 0;
     if (this.mode === 'air' && !this.flight) this.findFocus(); // (what two fingers or the right button are about to take hold of)
   }
@@ -297,16 +335,22 @@ export class Rig {
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
-    if (Math.hypot(p.x - p.x0, p.y - p.y0) < 4 && performance.now() - p.t < 400) return;
-    if (this.flight) return;
+    if (Math.hypot(p.x - p.x0, p.y - p.y0) < 4 && e.timeStamp - p.t < 400) return;
+    if (this.flight) return this.hurry();
     if (this.down.size === 2) {
       const [a, b] = [...this.down.values()], gap = Math.hypot(a.x - b.x, a.y - b.y);
-      if (this.pinch) this.scroll(clamp((this.pinch - gap) * 0.004, -0.3, 0.3), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      if (this.pinch) this.scroll(clamp((this.pinch - gap) * 0.004, -0.3, 0.3), (a.x + b.x) / 2, (a.y + b.y) / 2, e.timeStamp);
       this.pinch = gap;
       if (this.mode === 'air') this.pan(dx * 0.5, dy * 0.5);
       return;
     }
     if (this.mode === 'air' && p.pan) { this.climb = null; return this.round(dx * 0.24, -dy * 0.2); }
+    this.turn(dx, dy);
+  }
+
+  /** Turn the head, so many pixels of what is seen. */
+  private turn(dx: number, dy: number): void {
+    if (this.flight) return this.hurry();
     const k = (this.fov / this.el.clientHeight) * 1.05;
     this.dy -= dx * k;
     this.dp += dy * k;
@@ -319,7 +363,10 @@ export class Rig {
     const p = this.down.get(e.pointerId);
     this.down.delete(e.pointerId);
     this.pinch = 0;
-    if (p && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 5 && performance.now() - p.t < 350 && !p.pan && !this.flight) this.onTap(e.clientX, e.clientY);
+    if (!p || p.pan || this.flight || Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > (e.pointerType === 'touch' ? 12 : 5) || e.timeStamp - p.t > 350) return;
+    const was = this.tapped, twice = p.t - was.t < 400 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 30;
+    this.tapped = { x: e.clientX, y: e.clientY, t: twice ? -1e9 : e.timeStamp };
+    this.onTap(e.clientX, e.clientY, !twice);
   }
 
   /** Pull the ground along under one. */
@@ -331,16 +378,22 @@ export class Rig {
     this.pos.z += Math.sin(y) * r - Math.cos(y) * f;
   }
 
-  /** The wheel, or two fingers: toward what lies under them, or up and away. */
-  private scroll(v: number, x: number, y: number): void {
-    if (this.flight || this.mode === 'ride') return;
+  /** The wheel or a pinch: toward what lies under it, or away; from the ground a step or two back, and whoever goes on pulling rises. */
+  private scroll(v: number, x: number, y: number, when: number): void {
+    if (this.flight) return this.hurry();
+    const p = this.pull;
+    if (when - p.t > 700 || v * p.v < 0) p.v = 0;
+    p.v += v; p.t = when;
+    if (this.mode === 'ride') { if (Math.abs(p.v) > 0.25) { this.onPull(Math.sign(p.v)); p.v = 0; } return; }
     if (this.mode !== 'air') {
-      if (v <= 0) { // toward: a step forward
-        if (this.mode === 'stand' || this.looking) this.setOff();
-        if (!this.flight && this.mode === 'walk') this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 22));
+      if (v <= 0 || p.v < 0.3) {
+        if ((v <= 0 || !this.adrift) && (this.mode === 'stand' || this.looking)) this.setOff();
+        if (!this.flight && this.mode === 'walk' && !this.looking) { this.walkTo = null; this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 34)); }
         return;
       }
       this.setMode('air');
+      this.onDid('rise');
+      v = p.v;
     }
     this.climb = null;
     if (v * this.zoom < 0) this.zoom = 0;
@@ -363,11 +416,20 @@ export class Rig {
 
   // ---------------------------------------------------------------- each frame
 
+  /** However few pictures a machine draws in a second, one goes as far in it as on any other. */
   update(dt: number): void {
-    dt = Math.min(dt, 0.1);
+    const n = Math.max(1, Math.ceil(Math.min(dt, 0.7) / 0.05 - 1e-6)), h = Math.min(dt, 0.7) / n;
+    for (let i = 0; i < n; i++) {
+      this.step(h);
+      for (const [k, s] of this.brief) if (s > h) this.brief.set(k, s - h); else this.drop(k);
+    }
+    this.fresh.clear();
+  }
+
+  private step(dt: number): void {
     const f = this.flight;
     if (f) {
-      f.t = Math.min(1, f.t + dt / f.s);
+      f.t = Math.min(1, f.t + dt * Math.max(1 / f.s, f.rush));
       const k = ease(f.t);
       this.pos.lerpVectors(f.from, f.to, f.over ? soft((f.t - 0.22) / 0.56) : k);
       this.pos.y += f.over ? f.over * soft(f.t / 0.3) * soft((1 - f.t) / 0.3) : Math.sin(Math.PI * k) * f.lift;
@@ -398,7 +460,7 @@ export class Rig {
     if (P?.turn || P?.tilt) { this.dy += P.turn * dt * 100; this.dp += P.tilt * dt * 70; this.look(); }
     if (turn) this.look();
     // up from the ground is flying
-    if (rise > 0 && !air) { this.setMode('air'); this.onDid('rise'); return; }
+    if (rise > 0 && !air) { this.hopTo = this.pos.y + 9; this.setMode('air'); this.onDid('rise'); return; }
     if ((fwd || side) && (this.mode === 'stand' || this.looking)) this.setOff();
     if ((fwd || side) && !this.flight) this.onDid('go');
     if (this.mode === 'stand') return;
@@ -485,6 +547,7 @@ export class Rig {
     want.multiplyScalar((clamp(h * 0.9, 8, 500) * hurry) / Math.max(1, want.length()));
     want.y = rise * clamp(h * 0.55, 5, 200) * hurry;
     if (rise) this.onDid('rise');
+    if (rise < 0 || pos.y > this.hopTo - 0.3) this.hopTo = -Infinity; else want.y = Math.max(want.y, (this.hopTo - pos.y) * 1.4 + 0.5);
     const c = this.climb;
     if (c && (fwd || side || rise || (c.for += dt) > 6)) this.climb = null;
     else if (c) {
