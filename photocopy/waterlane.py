@@ -13,6 +13,7 @@ from . import nd as ndimage
 
 BROAD = 42.0  # metres from bank to bank; beyond that it is a river with a town on it
 LONG = np.arange(6, 91, 4.0)  # metres ahead at which a look is asked
+STEPS = np.arange(.6, 7, .6)  # what stands within an arm's reach
 MOST = 160  # spots tried
 
 
@@ -65,6 +66,13 @@ def by_here(x: float, z: float) -> float:
     return float(np.clip((170 - math.hypot(x, z)) / 110, 0, 1))
 
 
+def at_elbow(w, x: float, z: float, yaw: float) -> float:
+    """The share of the picture that a wall within arm's reach takes for its bricks: a third of the Oudegracht's at Utrecht."""
+    a = np.radians(yaw + np.arange(-34, 35, 6.8))
+    X, Z = (x + np.sin(a)[:, None] * STEPS).ravel(), (z - np.cos(a)[:, None] * STEPS).ravel()
+    return float((w.height(X, Z, "top") - w.height(X, Z) > 1.5).reshape(len(a), -1).any(1).mean())
+
+
 def _called(w, x: float, z: float) -> str:
     """What the water is called there."""
     best = (30.0, "")
@@ -109,7 +117,7 @@ def views(w, reach: float, stands) -> list[tuple]:
             if min(fronts) < .4:
                 continue
             shut = float((over(x + close[i, ..., 0], z + close[i, ..., 1]) > 1.5).any(0).mean())
-            v = 1.8 + (.7 + wish * by_here(x, z)) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
+            v = 1.8 - 2.5 * max(at_elbow(w, x, z, math.degrees(A[i])) - .12, 0) + (.7 + wish * by_here(x, z)) * lively - 1.6 * shut + sum(fronts) / 2 + .5 * min(run[i] / 90, 1) + 1.3 * min(share[i] / .5, 1)
             out.append((float(v), float(x), float(z), math.degrees(A[i]), i))
     best = []
     for v, x, z, yaw, _ in sorted(out, reverse=True):  # the best of each stretch of quay
