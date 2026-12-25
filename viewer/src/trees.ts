@@ -112,6 +112,30 @@ export class Trees {
   reach: [number, number] = [48, 100];
   /** 1 for a moving picture. More for a still, which may take its time: that many times the leaves, and trees stay trees further off */
   patience = 1;
+  /** the trees by the squares of 8 m their crowns reach into */
+  private crowns: Map<number, number[]> | null = null;
+  /** Between which heights the leaves of the trees over this spot hang, with so much `room` about them; null for open sky. */
+  foliage(x: number, z: number, room: number): [number, number] | null {
+    const d = this.data, w = this.wood?.image.data as Float32Array | undefined, S = 8;
+    if (!d || !w) return null;
+    if (!this.crowns) {
+      this.crowns = new Map();
+      for (let i = 0; i < d.length; i += 12) {
+        const R = Math.abs(d[i + 4]) + 3;
+        if (Math.max(Math.abs(d[i]), Math.abs(d[i + 2])) > 1500 || d[i + 3] < 2.2) continue;
+        for (let u = Math.floor((d[i] - R) / S); u <= Math.floor((d[i] + R) / S); u++) for (let v = Math.floor((d[i + 2] - R) / S); v <= Math.floor((d[i + 2] + R) / S); v++) { const k = u * 65536 + v, l = this.crowns.get(k); if (l) l.push(i); else this.crowns.set(k, [i]); }
+      }
+    }
+    let least = Infinity, most = -Infinity;
+    for (const i of this.crowns.get(Math.floor(x / S) * 65536 + Math.floor(z / S)) ?? []) {
+      const R = Math.abs(d[i + 4]) + room, q = Math.hypot(d[i] - x, d[i + 2] - z) / R;
+      if (q >= 1) continue;
+      // (an egg on its stem, as where the crown is left out before the eye)
+      const H = d[i + 3], base = H * (w[(Math.floor(d[i + 5] / ROWS) * FACTS + 3) * 4 + 1] ?? 0) * 0.85, half = (H - base) / 2 + room, mid = d[i + 1] + (H + base) / 2, up = half * Math.sqrt(1 - q * q);
+      least = Math.min(least, mid - up); most = Math.max(most, mid + up);
+    }
+    return most > -Infinity ? [least, most] : null;
+  }
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private held!: Uint8Array; // per tree: 1 of those that hold on in a wall of rock, not on the ground
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
