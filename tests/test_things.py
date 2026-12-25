@@ -179,3 +179,15 @@ def test_people_stand_at_a_rail_and_look_out_over_it(monkeypatch):
     x, z, yaw = at[0]  # the way one looks is the way from the middle to the line
     mid = np.mean([q[:2] for q in at], 0) - (10, 20)
     assert np.allclose(np.array([math.sin(yaw), math.cos(yaw)]) * 2, mid)
+
+
+def test_a_thing_far_off_shapes_the_coarser_ground():
+    """Canada Place lies across the harbor from the seawall, past the finest ground: its pier stood there as a grassy hill."""
+    parts = [{"is": "ground", "line": [[-60, -30], [60, -30], [60, 30], [-60, 30]], "foot": -11, "soft": 1}]
+    grids = [Grid(50, 100), Grid(800, 400)]
+    w = SimpleNamespace(data={"touches": [{"thing": "A pier", "at": "0,0", "parts": parts}]}, grids=grids, ground=[np.full((g.n, g.n), 8.0) for g in grids],
+                        frame=SimpleNamespace(xz=lambda a, b: (300.0, 400.0)), height=lambda x, z: np.array([8.0]), note=lambda *a: None)
+    things.lands(w)
+    near, far = w.ground
+    r, c = (int(v) for v in grids[1].rc(300, 400))
+    assert (near == 8).all() and far[r, c] == -3 and far[r, c - 20] == 8
