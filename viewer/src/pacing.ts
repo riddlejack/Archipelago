@@ -217,6 +217,23 @@ export class Whole {
   }
 }
 
+/** How much of what a picture shown from elsewhere can bear is asked of it: over 1 it is seen to come apart, and the world is to be drawn whole in each frame, however few there are and
+ *  however coarse. `speed` and `turn`: metres and turns (radians) a second; `takes`: ms from one world to the next; `clear`: metres to what is near. Things that are near go apart by the way the
+ *  camera has gone, over how far off they are; and turning, one side of the picture comes in empty: a twenty-fifth of its width is the most that nobody sees. (GitHub's Mac, 2026-12-25: a
+ *  flight between Chicago's towers with their roofs in strips, a ride at Dumbo with a tenth of the picture a smear.) */
+export function strain(speed: number, turn: number, takes: number, clear: number): number { return Math.max(((speed * takes) / 1000 / clear) / 0.35, ((turn * takes) / 2000) / 0.045); }
+
+/** A world is drawn from where the camera will be when it is whole (App.foresee), as far ahead as it is thought to take. A slow computer's worlds are not alike: where one is done sooner, the
+ *  camera has yet a metre or two to go. Shown from behind its own place a picture has a rim missing all round (GitHub's Mac, a ride at Skógafoss, 2026-12-25: the lower third a blur); shown
+ *  from before it none. So none is made whole before its time, and the last picture serves meanwhile. `lead`: metres the camera has yet to go to where the world is drawn from, `speed`: metres a
+ *  second that way, `left`: seconds until it is whole, `clear`: metres that are free about the camera. `anew`: it will not get there, it has braked or turned off. */
+export function due(lead: number, speed: number, left: number, clear: number): 'go' | 'wait' | 'anew' {
+  const slack = 0.04 * clear;
+  if (lead <= slack + Math.max(0, speed) * left) return 'go';
+  // (who has all but stopped just before it has it as it is: waiting for somebody who comes no nearer, nothing would move any more)
+  return lead <= speed * (left + 0.7) ? 'wait' : lead > slack * 3 ? 'anew' : 'go';
+}
+
 /** pictures a second under which a computer is too slow for the whole world in each; pixels a side from which on there is nothing left to give; seconds after a place opened in which the
  *  page is still busy with what comes in */
 const ENOUGH = 40, BARE = 0.66, COMING = 15;

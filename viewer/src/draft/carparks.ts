@@ -53,6 +53,7 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   const open = (o: number): boolean => o >= 0 && !solid[o] && !walk[o] && !(own[o] && own[o] < 65535);
   /** Lays one bay where all of it is free; `k`: the car park it must lie in, or 0 for anywhere. */
   const lay = ([x, z, u, v]: Bay, k: number, w = wide): boolean => {
+    if (plot.kit.doc.traffic?.carless) return false;
     const got: number[] = [], h: number[] = [];
     for (let b = 0; b <= 10; b++) for (let a = -2; a <= 2; a++) {
       const s = (a / 2) * (w / 2 - 0.25), d = 0.2 + (b / 10) * (DEEP - 0.4), o = cell(x + u * d - v * s, z + v * d + u * s);
