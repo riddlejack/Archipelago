@@ -583,6 +583,8 @@ def dress(j, M, A, look, rng):
                 done_front = True
                 (westfront.end if look.arch == 3 else westfront.plain)(j, M, A, m, replace(s, low=ground), look, True)
                 continue
+            if not s.party and s.L > 6 and (free := westfront.clear(j, A, m, s)) < s.low - 2:
+                s = replace(s, low=free)
             if s.party or s.L < 0.9 or s.eave - s.low < 1.2:
                 continue
             n = o.out(s.d)
@@ -603,7 +605,7 @@ def dress(j, M, A, look, rng):
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
                 westfront.end(j, M, A, m, s, look, False)
             else:
-                flank(j, M, m, s, look, gabled)
+                flank(j, M, m, s, look, gabled, A)
         if m.tags.get("cote"):
             _cote(j, M, m, look)
     if near and naves and not towers and not any(m.role == "drum" for m in A):
@@ -639,7 +641,7 @@ def row_of(M, s, look, m, y0=None):
     return n
 
 
-def flank(j, M, m, s, look, gabled):
+def flank(j, M, m, s, look, gabled, A=()):
     """A side wall, an apse's face, a gable's end."""
     H = s.eave - s.low
     a, d = s.a, s.d
@@ -661,7 +663,8 @@ def flank(j, M, m, s, look, gabled):
         if s.peak - s.eave > 3:
             o.wheel(M, a, d, s.L / 2, s.eave + (s.peak - s.eave) * 0.32, min(0.09 * s.L, (s.peak - s.eave) * 0.16, 1.3), 0 if look.arch != 3 else 6)
     else:
-        n = row_of(M, s, look, m)
+        n = westfront.side(j, M, A, m, s, look) if A and j.near and look.arch == 3 and look.buttress else 0
+        n = n or row_of(M, s, look, m)
     f = j.family
     if look.plinth and s.low < j.ground + 1:
         M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, kind=BLANK, ends=False)  # (of the wall's stone: on falling ground it stands two metres high, and a pale one looked like boards leaning there)
