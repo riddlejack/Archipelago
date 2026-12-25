@@ -127,3 +127,15 @@ def test_a_thing_in_a_photo_is_looked_for_only_from_where_it_is_in_sight():
     assert len(spots) > 40 and spots[:, 0].max() < 102  # nobody stands in the water
     behind = (spots[:, 1] > 45) & (np.abs(spots[:, 0]) < .8 * spots[:, 1])
     assert not behind.any() and (spots[:, 1] < -100).any()
+
+
+def test_a_photo_from_the_top_of_a_tower(world):
+    """The map's spot is the tower itself, and nobody wrote down that the photographer had climbed it."""
+    from dataclasses import replace
+    g = world.grids[0]
+    X, Z = g.centres()
+    tower = (np.abs(X + 20) < 3.5) & (np.abs(Z + 20) < 3.5)
+    high = replace(world, top=[np.where(tower, world.ground[0] + 46, world.top[0]).astype(np.float32), *world.top[1:]])
+    true = place.shot(world, width=1200, height=800, x=-20, z=-24.5, yaw=14, pitch=0, eye=47.6)  # over its parapet
+    fit = solve.solve(high, place.photograph(high, true), vfov=50, fov_known=True, bearing=20, accuracy=5, at=(-20, -20), **QUIET)
+    assert abs(fit.camera.y - true.y) < 6 and out_by(high, true, fit.camera) < 8
