@@ -235,7 +235,7 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["v"] = 1  # a private one: whoever lives there, now and then
     if s.props.get("wires") is False or any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
         out["u"] = 1  # somebody saw none; and on a campus they went under the ground long ago
-    elif w.place.get("cc") in BURIED and _built(w, q[len(q) // 2, 0], q[len(q) // 2, 2]) > .2:
+    elif (getattr(w, "place", None) or {}).get("cc") in BURIED and _built(w, q[len(q) // 2, 0], q[len(q) // 2, 2]) > .2:
         out["u"] = 1  # nor do they hang in the middle of a town there (a row of them stood before Krakow's castle)
     if s.props.get("lawn") is not None:
         out["g"] = 1  # houses with a drive each: few cars stand in the street

@@ -59,6 +59,16 @@ def hours(w, v: dict) -> list[tuple[float, datetime]]:
     return sorted(out, key=lambda q: -q[0])
 
 
+def dusk(w, cloud) -> datetime | None:
+    """Half an hour after that day's sunset, when a city's windows are lit and the sky still has its colours; None under a closed sky."""
+    noon = max((w.when + timedelta(minutes=20 * k) for k in range(-36, 37)), key=lambda t: geo.sun(w.frame.lat, w.frame.lon, t)[0])
+    for k in range(6, 145):
+        t = noon + timedelta(minutes=5 * k)
+        if geo.sun(w.frame.lat, w.frame.lon, t)[0] < -6:
+            return t if cloud(t) < .7 else None
+    return None
+
+
 def better(w, v: dict, cloud) -> datetime | None:
     """An hour of the same day that shows a view clearly better than the world's own, or None. `cloud(t)` says how much of the sky was covered."""
     H = hours(w, v)

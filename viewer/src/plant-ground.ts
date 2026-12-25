@@ -239,6 +239,18 @@ export class PlantGround {
   }
 
   /** Sand that storms still turn over, where nothing takes root. */
+  /** Is there a sea so sheltered that rushes and drift wood lie along it? */
+  get sheltered(): boolean { return !!this.sea && this.sea.swell < 0.45; }
+  /** Does any wood stand here, that could send its dead to the shore? */
+  get wooded(): boolean { return this.classes.includes(FOREST); }
+  /** Metres above the tide of a spot on the shore, if the sea is within some thirty paces of it; else far more than anything asks for. */
+  shore(x: number, z: number): number {
+    if (!this.sea) return 1e6;
+    const up = this.height(x, z) - this.sea.level;
+    if (up > 4 || up < 0) return 1e6;
+    for (const d of [6, 13, 22]) for (let a = 0; a < 8; a++) if (this.ring.height(x + Math.cos(a * 0.785 + d) * d, z + Math.sin(a * 0.785 + d) * d) < this.sea.level) return up;
+    return 1e6;
+  }
   salted(x: number, z: number): boolean { return salted((u, v) => this.ring.height(u, v), this.classAt(x, z), this.sea, x, z); }
 
   beach(x: number, z: number): boolean { return this.classAt(x, z) === SAND && this.ring.height(x, z) < this.surf; }

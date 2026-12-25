@@ -223,13 +223,20 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   };
   // (and a town on canals is known by them: Amsterdam, Bruges, Venice; in Manila and Lagos they are the backs of the houses)
   const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), ditches = /^(PH|ID|MY|LK)$/.test(plot.kit.cc) || EARTHEN.test(plot.kit.cc) || BUSTLE.test(plot.kit.cc), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && ((ditches && DITCH.test(v.name)) || canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; }));
+  // (nor before the crest of a rise: paving fills the picture, and the street goes on behind it)
+  const crest = (v: { x: number; z: number; yaw: number }): number => {
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), eye = plot.ground(v.x, v.z) + 1.6;
+    let top = -9, n = 0;
+    for (let f = 4; f < 62; f += 2) { const a = (plot.ground(v.x + ux * f, v.z + uz * f) - eye) / f; if (f > 18 && a < top - 0.004) n++; top = Math.max(top, a); }
+    return n / 22;
+  };
   const shopping = held.some((q) => sight(q.v).street > 0.15), // (where the streets have names one without is an alley; in Japan and India most have none)
     named = plot.living !== 'country' && held.filter((q) => q.v.name !== 'Along the road').length > 0.6 * held.length;
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
     // (a shop or two on the main road are not what an American suburb is; a whole street of them may be)
-    return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
-      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0);
+    return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life > 1.2 && s.street > 0.5 && !cars(v) ? 0 /* (a street of shops that belongs to people on foot) */ : life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
+      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -3 : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);

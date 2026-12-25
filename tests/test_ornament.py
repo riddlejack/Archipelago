@@ -100,3 +100,12 @@ def test_the_dragons_on_a_ridge_are_closed_figures():
         assert (np.einsum("ij,ij->i", g, N[T[:, 0]]) > 0).all(), "every face looks out"
         volume = np.einsum("ij,ij->i", P[T[:, 0]] - P.mean(0), g).sum() / 6
         assert abs(volume - shapely.Polygon(shape).area * 4 * .3) < .01
+
+
+def test_a_mosque_bears_no_cross():
+    from photocopy import kit, towers
+    moon, same, latin = kit.Kit(), kit.Kit(), kit.Kit()
+    o.cross(moon, (0, 0), 10.0, 2.0, form="crescent")
+    towers.crescent(same, (0, 0), 10.0, 1.6)
+    o.cross(latin, (0, 0), 10.0, 2.0)
+    assert len(moon.T) == len(same.T) != len(latin.T)

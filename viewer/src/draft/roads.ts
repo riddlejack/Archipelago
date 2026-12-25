@@ -15,7 +15,7 @@ import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerb
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
-import { evened, flush, rest } from './roads-rest';
+import { eased, evened, flush, rest } from './roads-rest';
 import { layTar } from './roads-tar';
 import { borders } from './plantings';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
@@ -189,7 +189,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (sq.index.length) { paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' }; files['p_squares.gzb'] = new Float32Array(sq.at); files['p_squares_i.gzb'] = new Uint32Array(sq.index); }
   if (tar.index.length) { paving.carriage = { points: tar.at.length / 11, at: 'p_road.gzb', index: 'p_road_i.gzb', streets: tar.streets }; files['p_road.gzb'] = new Float32Array(tar.at); files['p_road_i.gzb'] = new Uint32Array(tar.index); }
   doc.paving = paving;
-  if (plot.living !== 'city') flush(K, of, N, plot.lands[0]); else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
+  if (plot.living !== 'city') { eased(K, of, N, solid, plot.lands[0], [...walked, ...drive_.rings]); flush(K, of, N, plot.lands[0]); } else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
   let climbs = 0, walls = 0, plots: Fronts | null = null;
   if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
     const high = new Filed<number>(8);
@@ -340,7 +340,9 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       for (const q of doors) { const dx = q[0] - x, dz = q[1] - z, a = dx * u[0] + dz * u[1]; if (a > 4 && a < 60 && Math.abs(dz * u[0] - dx * u[1]) < 5 + 0.5 * a && Math.abs(dz * u[0] - dx * u[1]) < 18) busy += a < 35 ? 1 : 0.5; }
       const score = 0.95 * Math.min(1, busy / 7) - (isle ? 1.6 : 0) - (wired && (-u[1] * 0.53 + u[0] * 0.85) * (cars ? 1 : 0) > 0 ? 0.7 : 0) - 2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + out + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
       const ahead = Math.min(far, 60), slope = Math.atan2(plot.ground(x + u[0] * ahead, z + u[1] * ahead) - plot.ground(x, z), ahead) * D;
-      all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
+      // (with shops at one's shoulder one looks a little across the street: the other side of it comes in, and the sign overhead goes out)
+      const beside = cars ? houses.ray(x, z, -u[1], u[0], 12) : 12, across = cars ? houses.ray(x, z, u[1], -u[0], 40) : 0, turned = beside < 6 && across > 9 ? 10 * Math.min(1, (6 - beside) / 2.5) * Math.min(1, (across - 9) / 4) : 0;
+      all.push({ x, z, yaw: +((Math.atan2(u[0], -u[1]) * D - turned + 720) % 360).toFixed(1), score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
     }
   }
   // beside a quay, along the water and a little out over it: what a town on a canal, a river or a harbour is known by

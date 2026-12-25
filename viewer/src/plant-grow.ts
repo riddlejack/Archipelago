@@ -187,6 +187,24 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
   return g;
 }
 
+/** Jointed wire rush, as it closes round a sheltered salt shore: hundreds of stems without a leaf, thin as wire and nearly upright, green-gray where they are young,
+ *  orange and rust where the sun has had them, dark rings at their joints, and small brown spikes along the last hand's breadth. */
+function rush(seed: number, leaf: C3): Plant {
+  const r = mulberry(seed), g = new Plant(), young: C3 = [.135, .150, .085], ash: C3 = [.27, .235, .18], dark: C3 = [.055, .034, .022];
+  for (let i = 0; i < 170; i++) {
+    const a = i * GOLDEN, s = Math.sqrt((i + 0.5) / 170) * 0.34, foot = new V(Math.cos(a) * s, -0.02, Math.sin(a) * s), b = a + (r() - 0.5) * 2.2, out = 0.03 + r() * 0.13 + s * 0.35, h = (0.58 + r() * 0.44) * (1 - 0.5 * s), w = r() * 6.283, old = r();
+    const c = scale(mixed(old < 0.22 ? young : old > 0.88 ? ash : leaf, old < 0.22 ? leaf : young, r() * 0.35), 0.75 + r() * 0.5), q = (t: number) => new V(foot.x + Math.cos(b) * out * t * t, h * t, foot.z + Math.sin(b) * out * t * t);
+    g.group(((i * 0.618034) % 1), foot);
+    g.strap([0, 0.3, 0.55, 0.8, 1].map(q), (t) => 0.0024 * (1 - 0.55 * t), new V(Math.cos(w), 0, Math.sin(w)), (t) => scale(c, 0.45 + 0.65 * t), (t) => 0.22 + 0.78 * t);
+    if (i % 3) continue;
+    for (let k = 0; k < 3; k++) { // its spikes, a few millimetres each
+      const p = q(0.84 + k * 0.055 + r() * 0.03), d = new V(Math.cos(w + k * 2.1), 0.9, Math.sin(w + k * 2.1)).normalize();
+      g.strap([p, p.clone().addScaledVector(d, 0.013), p.clone().addScaledVector(d, 0.026)], (t) => 0.0042 * Math.sin(0.5 + 2.2 * t), new V(-Math.sin(w), 0, Math.cos(w)), () => scale(dark, 0.9 + r() * 1.2), () => 0.9);
+    }
+  }
+  return g;
+}
+
 /** Great paddle leaves from one root, as gingers, heliconias and young bananas have them: folded along the rib, torn at the edge, drooping at the tip. */
 function broad(seed: number, leaf: C3): Plant {
   const r = mulberry(seed), g = new Plant(), n = 11, green = scale(leaf, Math.min(1, 0.125 / leaf[1])); // thick and glossy: darker than thin leaves of the same green
@@ -387,6 +405,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => fanpalm(seed + i * 7, leaf, at(t)));
   if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
   if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'rush') return ways(3, (s) => rush(s, leaf), 0.4);
   if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed'), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
   if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });

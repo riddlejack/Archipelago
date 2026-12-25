@@ -60,3 +60,10 @@ def test_the_tower_over_an_old_towns_gate_has_a_steep_roof():
     P = np.asarray(build_one(Job(q, 0., 0., 27., 0, None, None, fa.settle(f, 7), 7, True, {"name": "Markusturm", "height": 27.0, "what": "castle tower", "look": kin}, where="germany"))[0], float)
     top = P[P[:, 1] > 26]
     assert len(top) and np.abs(top[:, [0, 2]]).max() < 1 and P[:, 1].max() < 28.5
+
+
+def test_a_town_walls_far_towers_have_their_roofs_too():
+    from types import SimpleNamespace
+    w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))
+    some = [(dict(name="Männliturm", height=33.0), shapely.box(0, 0, 7.5, 7.5), False), (dict(name="Turm Residenz", height=33.0, num_floors=10), shapely.box(0, 0, 9, 9), False), (dict(name="Haus", height=9.0), shapely.box(0, 0, 9, 9), False)]
+    assert {i: q["what"] for i, q in landmarks._afar(w, some).items()} == {0: "castle tower"}

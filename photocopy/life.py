@@ -318,10 +318,13 @@ SPECIES = [
     beast("sika deer", "deer", .85, "EA", "temperate boreal", lat=(22, 50), needs="open|wood", group=(3, 7), rank=.9, marks=dict(kind="spot", colour="#e6d9bf"), male=dict(horns="fork", size=1.1), **{**FAWN, "coat": "#93603a", "rump": "#efe9dc"}),
     beast("guanaco", "llama", 1.12, "LA", "steppe alpine desert", lat=(6, 56), needs="open", group=(5, 9), rank=1.5,
           coat="#b07c4c", belly="#eee6d6", rump="#c9a57c", neck="#b58554", face="#6d6058", leg="#d9bf98", muzzle="#4d443e", mane="#b58554", tail="#a87646", horn="#444444"),
-    beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean desert steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
-          coat="#8c8174", belly="#cdc3b3", rump="#867b6f", neck="#908578", face="#807568", leg="#786b5d", muzzle="#33291f", mane="#8c8174", tail="#564a3f", horn="#444444"),
+    beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
+          coat="#857868", belly="#cfc6b6", rump="#7b6e60", neck="#8d8070", throat="#c2b8a8", face="#7d7062", leg="#a89c8a", muzzle="#2a231e", mane="#857868", tail="#5f5447", horn="#444444"),
+    # the dry middle's: the males brick red (`COATS`), the others blue gray, all with pale legs and bellies; through the heat of the day they lie under a bush
+    beast("red kangaroo", "kangaroo", 1.42, "AU", "desert steppe", needs="open|bare", group=(3, 6), rank=1.7, dusk=True,
+          coat="#8f7d6f", belly="#ddd4c6", rump="#86705f", neck="#9a8a7c", throat="#d8cec0", face="#8f8275", leg="#d6cbba", muzzle="#2a231e", mane="#8f7d6f", tail="#c4b5a2", horn="#444444"),
     beast("wallaby", "kangaroo", .85, "AU", "temperate tropic mediterranean", needs="wood|open", group=(2, 5), rank=.9,
-          coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
+          coat="#75604e", belly="#b99a75", rump="#6c5746", neck="#8a6248", throat="#b89c7c", face="#4f4037", leg="#5a4738", muzzle="#221c19", mane="#75604e", tail="#40342b", horn="#444444"),
 
     # ---- kept ones
     beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#bfb49c"),
@@ -598,7 +601,7 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "reindeer": "Rangifer", "moose": "Alces", "red deer": "Cervus elaphus", "roe deer": "Capreolus", "chamois": "Rupicapra", "ibex": "Capra ibex|Capra pyrenaica|Capra nubiana|Capra sibirica",
     "bighorn sheep": "Ovis canadensis|Ovis dalli", "mountain goat": "Oreamnos", "wild goat": "Capra hircus|Capra aegagrus", "Mongolian gazelle": "Procapra", "Thomson's gazelle": "Eudorcas",
     "plains zebra": "Equus quagga|Equus burchellii", "wildebeest": "Connochaetes", "impala": "Aepyceros", "springbok": "Antidorcas", "oryx": "Oryx", "giraffe": "Giraffa", "chital": "Axis axis",
-    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "wallaby": "Notamacropus|Wallabia|Petrogale",
+    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "red kangaroo": "Osphranter rufus|Macropus rufus", "wallaby": "Notamacropus|Wallabia|Petrogale",
     "northern cardinal": "Cardinalis cardinalis", "mourning dove": "Zenaida macroura", "white-winged dove": "Zenaida asiatica", "laughing gull": "Leucophaeus atricilla", "great black-backed gull": "Larus marinus", "royal tern": "Thalasseus maximus",
     "red-winged blackbird": "Agelaius", "red-shouldered hawk": "Buteo lineatus", "Cooper's hawk": "Astur cooperii|Accipiter cooperii", "roadside hawk": "Rupornis", "kestrel": "Falco tinnunculus|Falco sparverius|Falco cenchroides|Falco naumanni",
     "blue jay": "Cyanocitta cristata", "scrub jay": "Aphelocoma", "Eurasian jay": "Garrulus glandarius", "brown jay": "Cyanocorax morio|Psilorhinus morio", "yellow-crowned night heron": "Nyctanassa violacea", "green heron": "Butorides virescens",
@@ -634,7 +637,7 @@ TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull",
 STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
 
 # herds of more than one colour: the share of each beside the coat named above. In America most of them are black
-COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441"))}
+COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),)}
 
 KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
