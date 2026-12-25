@@ -799,3 +799,16 @@ def test_a_few_paces_of_a_path_in_the_middle_of_a_paved_floor_are_that_floor():
     assert w.data["walks"] == [green, long_] and len(w.data["paved"]) == 3
     left = w.data["squares"][1]
     assert left.ndim == 1 and left.reshape(-1, 3).min() == 4 and len(left) == 12
+
+
+def test_cells_within_reach_of_points():
+    """The same cells as circles round the points, and at the most a cell more; a point outside the map reaches in."""
+    from photocopy import paving
+    from photocopy.raster import Grid
+    g, r = Grid(60, 120, 10, -20), np.random.default_rng(2)
+    at = np.column_stack([r.uniform(-60, 80, 40), r.uniform(-90, 50, 40)])
+    far = r.choice([3.0, 7.2, 11.5], 40)
+    got = paving._within(g, at, far)
+    x, z = g.centres()
+    least = (np.hypot(x[..., None] - at[:, 0], z[..., None] - at[:, 1]) - far).min(-1)
+    assert got[least <= 0].all() and not got[least > 2.5].any() and got.shape == (120, 120)
