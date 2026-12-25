@@ -208,6 +208,8 @@ export class App {
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
   private static layers: ReturnType<typeof detailLayers> | null = null;
 
+  /** once all of its papers are here: a draft may stand before they are (`lies`, load.ts), and whoever reads its sources or its stories waits for this */
+  entire: Promise<void> = Promise.resolve();
   async start(): Promise<void> {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     for (const n of doc.lies?.late ?? []) this.src.awaited.add(n);
@@ -226,6 +228,7 @@ export class App {
       document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
       this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
     });
+    this.entire = later;
     later.catch(() => undefined); // (whoever awaits it below hears of it)
     const told = <K extends keyof WorldDoc>(...keys: K[]): Promise<void> => (!lies ? Promise.resolve() : Promise.all(keys.map((k) => this.src.part(k))).then((v) => takes(Object.fromEntries(keys.map((k, i) => [k, v[i]])) as Partial<WorldDoc>)));
     const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? told('buildings').then(() => Weather.load(doc, this.src, then)).catch(() => null) : null;
