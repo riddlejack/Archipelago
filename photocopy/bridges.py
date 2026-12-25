@@ -14,7 +14,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
-from scipy import ndimage, sparse
+from scipy import sparse
+from . import nd as ndimage
 from scipy.sparse.linalg import splu
 
 from . import lanes, surface
@@ -27,7 +28,7 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 # bridges that people walk over for their own sake, so that they are full where another of their length is nearly empty (walks.ts)
 SIGHTS = re.compile(r"golden gate|brooklyn bridge|^tower bridge|westminster bridge|millennium (foot)?bridge|clifton suspension|pulteney bridge|carrick-a-rede|ha.?penny|sydney harbour|galata"
-                    r"|kar(l[ůu]v most|lsbr[üu]cke)|charles bridge|ponte (vecchio|di rialto|dell.accademia|dei sospiri|sant.angelo|(de )?(dom|d\.?) lu[íi]s)|sz[ée]chenyi|szabads[áa]g h[íi]d"
+                    r"|kar(l[ůu]v most|lsbr[üu]cke)|charles bridge|ponte (vecchio|di rialto|dell.accademia|dei sospiri|sant.angelo|(de )?((dom|d\.?) )?lu[íi][sz]\b)|sz[ée]chenyi|szabads[áa]g h[íi]d"
                     r"|pont (des arts|neuf|alexandre|du gard|saint-b[ée]n[ée]zet)|stari most|kapellbr[üu]cke|hohenzollernbr[üu]cke|alte br[üu]cke|magere brug|puente (nuevo|romano)|錦帯橋|渡月橋|howrah")
 
 
@@ -72,7 +73,9 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"széchenyi|lánchíd|chain bridge", "HU", dict(kind="suspension", tower=26, main=202, side=88, towers="stone", paint="#5a6660", stone="#b5a98f")),
     (r"szabadság híd|liberty bridge", "HU", dict(kind="cantilever", paint="#3f6e55")),
     (r"erzsébet híd|elisabeth bridge", "HU", dict(kind="suspension", tower=38, main=290, side=44, paint="#e8e6df")),
-    (r"ponte dom lu[ií]s", "PT", dict(kind="ribs", spans=1, paint="#6b7378")),
+    (r"ponte (de )?(dom |d\.? ?)?lu[ií][sz]\b", "PT", dict(kind="ribs", build="ironarch", arch="luis", spans=1, paint="#75808e", stone="#a59b8a")),
+    (r"ponte (de )?(dona |d\.? ?)?maria pia", "PT", dict(kind="ribs", build="ironarch", arch="mariapia", spans=1, paint="#6f7975", stone="#9c9181")),
+    (r"garabit", "FR", dict(kind="ribs", build="ironarch", arch="garabit", spans=1, paint="#87303a", stone="#8f8a80")),
     (r"25 de abril", "PT", dict(kind="suspension", tower=120, main=1013, side=483, paint="#b0412c")),
     (r"ponte vecchio", "IT", dict(kind="arch", spans=3)),
     (r"ponte di rialto", "IT", dict(kind="arch", build="rialto", stone="#d2cdc2")),
@@ -651,10 +654,11 @@ def lay(w) -> None:
     _beside(B)
     _once(B)
     _grounded(w, B)
-    from . import bascule, galata, greats, meets, rialto, ronda
+    from . import bascule, galata, greats, ironarch, meets, rialto, ronda
     bascule.settle(w, B)
     rialto.settle(w, B)
     ronda.settle(w, B)
+    ironarch.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
             galata.profile(b)
@@ -1013,6 +1017,8 @@ def _over_each_other(B) -> None:
     """Where one deck crosses another the upper clears the lower."""
     tree = shapely.STRtree([b.outline for b in B])
     for i, b in enumerate(B):
+        if "iron" in b.more:  # a great arch of iron lies as it was built: what passes, passes under it
+            continue
         ln = shapely.LineString(b.c)
         for j in tree.query(b.outline, predicate="intersects"):
             o = B[j]
@@ -1318,7 +1324,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
     more = dict(had)
     for rx, _, facts in FAMOUS:
         if name and facts and re.search(rx, name) and L > 25:
-            if L < .8 * facts.get("main", 0) or "viaduct" in str(t.get("bridge")) or more.pop("leads", False):  # the way up to it
+            if L < .8 * facts.get("main", 0) or "viaduct" in str(t.get("bridge")) and "arch" not in facts or more.pop("leads", False):  # the way up to it
                 return ("arch" if facts.get("towers") == "stone" else "beam"), more | {k: v for k, v in facts.items() if k in ("stone", "paint")}
             more |= {k: v for k, v in facts.items() if k != "kind"}
             return facts["kind"], more
@@ -1353,7 +1359,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
     old = where in OLD
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
-        steel = "steel" in str(t) or "iron" in str(t)
+        steel = any(q in str(t) for q in ("steel", "iron")) or t.get("surface") == "metal" or _wide_open(b) > 70  # no arch of stone from before 1900 spans as much
         began = re.match(r"\d{4}", str(t.get("start_date", "")))
         stone = not steel and b.rail and (heritage or old and "viaduct" in s) and not (began and int(began[0]) > 1920)  # the first railways crossed their valleys on masonry: Morlaix, Chaumont, Ribblehead
         return ("ribs" if steel or L > 45 and b.road is None and not stone else "arch"), more | (dict(span=17) if heritage or stone else {})
@@ -1366,6 +1372,12 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if wood and b.road is None:
         return "timber", more
     return "beam", more
+
+
+def _wide_open(b) -> float:
+    """The widest gap between the piers the map has, where it has two and more."""
+    at = sorted(b.more.get("piers") or [])
+    return max((q - p for p, q in zip(at, at[1:])), default=0.0)
 
 
 def depth(b) -> float:

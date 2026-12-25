@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 
 def closed(m: np.ndarray, n: int) -> np.ndarray:

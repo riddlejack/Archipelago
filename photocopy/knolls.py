@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import coast, surface
 

@@ -10,7 +10,7 @@ The lowest return of each cell tells the two apart best of all: under a crown it
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 TALL = 2.5  # metres over the filled ground
 LEAST, ALL = 10.0, 300.0  # square metres: of one that counts, and of all of them, or it is a shed and a few boulders

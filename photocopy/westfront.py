@@ -165,6 +165,46 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
                 o.buttress(M, (p[0], p[2]), s.d, x, w, w * (1.4 if i < 2 else 1.0), j.base - .4, g + (H if i < 2 else slope(x) - 1.2), pin=max(H * .25, 2.0) if look.pins and i < 2 else 0)
 
 
+def clear(j, A, m, s) -> float:
+    """How high a wall is hidden where it is freest, a quarter of its way at least. (`low` is the highest thing that stands before any of it: one transept across the aisles of Leiden's
+    Pieterskerk had left fifty metres of them without a window.)"""
+    n = o.out(s.d)
+    P = [(s.a[0] + s.d[0] * s.L * t + n[0] * .35, s.a[1] + s.d[1] * s.L * t + n[1] * .35) for t in np.linspace(.03, .97, 25)]
+    own = max(m.foot, j.ground)
+    high = [max((float(q.top(*p)) for q in A if q is not m and q.role not in ("column", "pole") and q.foot < own + 1.5 and shapely.contains_xy(q.poly, *p)), default=own) for p in P]
+    return max(float(np.quantile(high, .25)), own)
+
+
+def side(j, M, A, m, s, look) -> int:
+    """A long wall of a pointed church with buttresses: to every bay one broad window with stone tracery, all with one sill and one head, in a wall that is
+    half a metre thick. How many bays it has, 0 where there is no room for that."""
+    L, T, H = s.L, .5, s.eave - s.low
+    if L < 2.4 or H < 5 or m.role not in ("nave", "body", "aisle", "transept", "chancel", "apse"):
+        return 0
+    n = max(1, round(L / float(np.clip(H * .48, 4.2, 7.5))))
+    b, g = L / n, s.low
+    low = g < j.ground + 2.5
+    w = min(b * (.60 if b > 3.4 else .66), H * .42, 4.6)
+    y0, y1 = H * (.26 if low else .14), H * (.90 if low else .88)
+    y0 = max(y0, y1 - w * 4.6)
+    if w < 1.3 or y1 - y0 < w * 1.3:
+        return 0
+    a = np.asarray(o.at(s.a, s.d, 0, T))
+    W = gothic.Wall(M, SimpleNamespace(w=lambda u, v: (u, v), y=g, e=np.array([1.0, 0.0])), a, a + np.asarray(s.d) * L)
+    others = [q for q in A if q is not m and q.role not in ("pole",)]
+    free = lambda x: not any(max(q.peak, q.eave) > g + y0 + .4 and any(q.poly.contains(shapely.Point(*W.P(x + k * w, 0, .4)[::2])) for k in (-.5, 0, .5)) for q in others)
+    at = [x for x in (np.arange(n) + .5) * b if free(x)]
+    if not at:
+        return 0
+    foot = min(j.base - .4, g - .3) - g if low else 0.0
+    W.plate(shapely.box(0, foot, L, H).difference(shapely.union_all([gothic.lancet(x, w, y0, y1) for x in at])), 0, -T + .02, BLANK)
+    for x in at:
+        gothic.window(W, x, w, y0, y1, 2 if w < 2.7 else 3 if w < 3.6 else 4, T - .05)
+    W.ledge(y0 - .35, .22, .22, 0, L)
+    W.ledge(H, .22, .3, 0, L)
+    return n
+
+
 def plain(j, M, A, m, s, look, door: bool) -> None:
     """The front of a round-arched or classical church that somebody drew in parts."""
     from . import churches

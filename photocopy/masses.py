@@ -142,10 +142,25 @@ def _sliced(parts: list) -> list:
     return [(cut(q, g), g) for q, g in parts if id(g) not in gone and not (id(g) in less and less[id(g)] - (q.get("min_height") or 0) < .4)] + domes if domes else parts
 
 
+def _standing(q: dict, poly, parts: list) -> dict:
+    """A spire drawn from the ground up inside its own tower stands on that tower: two walls a hand apart cut each other's clocks and windows in half
+    (St. Louis Cathedral in New Orleans)."""
+    h, tip = q.get("height") or 0, q.get("roof_height") or 0
+    eave = h if tip > h else h - tip
+    if q.get("min_height") or not h or max(h, tip) - eave < 4 or q.get("roof_shape") not in ("pyramidal", "cone", "dome", "onion"):
+        return q
+    for t, b in parts:
+        top = t.get("height") or 0
+        if t is not q and not (t.get("min_height") or 0) > .5 * top and abs(top - eave) < 1.5 and top < max(h, tip) - 3 and .8 * poly.area < b.area < 2.2 * poly.area and poly.intersection(b).area > .9 * poly.area:
+            return {**q, "min_height": top - min(t.get("roof_height") or 0, 3)}
+    return q
+
+
 def from_parts(j, parts: list, guess: float) -> list[Mass]:
     """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
     out, lit, ground = [], [], j.ground
     parts = _sliced(parts)
+    parts = [(_standing(q, poly, parts), poly) for q, poly in parts]
     total = j.tags.get("height") or guess
     tallest = max([q.get("height") or 0 for q, _ in parts] + [total])
     for q, poly in parts:

@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from . import surface

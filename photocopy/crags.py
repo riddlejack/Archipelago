@@ -9,7 +9,8 @@ changes nothing, and no height is made up but that of towers too slender for it 
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage, sparse
+from scipy import sparse
+from . import nd as ndimage
 from scipy.sparse import linalg
 from shapely.geometry import Point
 from shapely.ops import unary_union
@@ -156,17 +157,20 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
 
 
 FINGER = (15.0, 40.0)  # metres from one cleft to the next, along a wall of cemented rubble
+SLOT = 34.0  # metres from one joint that has opened to the next, in a great wall of level beds
+GREAT = (45.0, 75.0)
 WALL = (28.0, 42.0)  # metres of drop within `REACH`, from which on and by which a wall has them wholly
 REACH = 20.0
 GROWN = (1.15, 1.6)  # how steep it is at its steepest, below which woods stand on it and hide what the rock does, and from which on it is bare
 
 
-def fingers(h: np.ndarray, cell: float, x: np.ndarray, z: np.ndarray, keep: np.ndarray | None = None) -> np.ndarray:
+def fingers(h: np.ndarray, cell: float, x: np.ndarray, z: np.ndarray, keep: np.ndarray | None = None, level: bool = False) -> np.ndarray:
     """The heights with clefts in the walls, for cemented rubble (`cliffs.WASHED`). Such a rock has no beds, only a few joints from its top to its foot, and the rain has opened each into a cleft with rounded shoulders: Meteora and Montserrat are organ pipes. A survey from orbit bridges them all. Each spot takes the height that lies so far down the
-    fall line of it, so foot and top stay where they were and a cleft runs from one to the other. None is cut from under what is built (`keep`)."""
+    fall line of it, so foot and top stay where they were and a cleft runs from one to the other. None is cut from under what is built (`keep`).
+    `level`: the rock lies in level beds. A great wall of it parts along upright joints too, but fewer, and each is a slot between flat faces with a sharp edge on either side."""
     k = 2 * int(round(REACH / cell)) + 1
     f = ndimage.gaussian_filter(h, max(.7, 2 / cell))
-    much = np.interp(ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k), WALL, (0, 1))
+    much = np.interp(ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k), GREAT if level else WALL, (0, 1))
     gz, gx = np.gradient(f, cell)
     much = much * np.interp(ndimage.maximum_filter(np.hypot(gx, gz), k), GROWN, (0, 1))
     if not much.any():
@@ -186,13 +190,30 @@ def fingers(h: np.ndarray, cell: float, x: np.ndarray, z: np.ndarray, keep: np.n
         w = np.clip(np.abs(-nz * a[0] + nx * a[1]) - .6, 0, 1) ** 6
         u = x * a[0] + z * a[1]
         u = u + 2.5 * np.sin(h / 23 + n) + .04 * h * (n - 1)  # (none is ruled, and none quite upright)
-        back += w * _cusps(u, 90 + n)
+        back += w * (_slots(u, h, 60 + n) if level else _cusps(u, 90 + n))
         all_ += w
     back = np.minimum(back / np.maximum(all_, 1e-9), room) * much
     r, c = np.indices(h.shape, np.float32)
     out = ndimage.map_coordinates(h, (r + nz * back / cell, c + nx * back / cell), order=1, mode="nearest")
+    if level:
+        return out.astype(np.float32)
     worn = np.minimum(out, ndimage.gaussian_filter(out, 3.5 / cell))  # (and no brink of it is sharp)
     return (out + (worn - out) * .7 * np.clip(much * 2, 0, 1) * np.clip(room / 4, 0, 1)).astype(np.float32)
+
+
+def _slots(u: np.ndarray, y: np.ndarray, salt: int) -> np.ndarray:
+    """How deep a wall of level beds is cut at each place along it: one slot to a stretch of some thirty metres, or none, 2 to 11 m deep and half as wide, and between two of them the faces stand out by turns."""
+    out = np.zeros(u.shape)
+    for size, deep, many, k0 in ((SLOT, 11., .8, 0), (SLOT / 2.6, 3.5, .6, 5)):
+        i = np.floor(u / size).astype(np.int64)
+        for k in (i - 1, i, i + 1):
+            r = lambda n: chaos(k * 7 + n, salt + k0)
+            a = np.abs(u - (k + .5 + .7 * (r(1) - .5)) * size)
+            d = deep * (.2 + .8 * r(2) ** 1.4)
+            wide = d * (.35 + .3 * r(3)) + 1.2
+            out = np.maximum(out, np.where(r(4) < many, d * np.clip(1.25 * (1 - a / wide), 0, 1), 0))
+        out += .22 * deep * chaos(i, salt + k0 + 3)  # (each face stands a little out or in of its neighbour)
+    return out
 
 
 def _cusps(u: np.ndarray, salt: int) -> np.ndarray:

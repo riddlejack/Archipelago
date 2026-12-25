@@ -261,7 +261,7 @@ def by_shape(rig: Rig, h: np.ndarray, x: np.ndarray, z: np.ndarray, places: np.n
     """Scale, north and place from the shape of the land alone, for photos that do not know where they were taken. Every one of
     `places` (x and z where people stand) is tried with every heading and size, and the rock the photos saw is held against the
     survey. `spans` is how far away that rock may be. Returns the rig in the world, and the share of its rock that lies on the survey."""
-    from scipy.ndimage import distance_transform_edt, map_coordinates
+    from .nd import distance_transform_edt, map_coordinates
     r = level(rig)
     E = np.array([s.eye for s in r.shots.values()])
     me = E[np.argmin(np.linalg.norm(E - np.median(E, 0), axis=1))]

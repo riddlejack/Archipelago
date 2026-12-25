@@ -157,7 +157,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, sun: t
     in each metre under the brink do, from the top down. `earth` is the colour of the bare shoulder over them, as the world would have to
     paint it: the photo has it so much darker or redder than the wall, once the light each of them stood in is taken off."""
     import cv2
-    from scipy import ndimage
+    from . import nd as ndimage
 
     from . import cliffs
     tiles = w.data.get("cliffs")

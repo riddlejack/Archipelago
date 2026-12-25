@@ -305,7 +305,7 @@ def trees(w: Built) -> dict:
     rec = np.frombuffer(squeeze.unpack((w.folder / q["file"]).read_bytes()), np.dtype([("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)]))
     k, cell, x0, z0 = w.classes()
     n = len(k)
-    from scipy import ndimage
+    from . import nd as ndimage
     away = lambda *kinds: ndimage.distance_transform_edt(~np.isin(k, kinds)) * cell if np.isin(k, kinds).any() else np.full(k.shape, 1e9)
     road, wet = away(surface.ASPHALT), away(surface.BED)
     wood = ndimage.uniform_filter((k == surface.FOREST).astype(np.float32), int(24 / cell)) > .5
@@ -840,7 +840,7 @@ def _cover(town: Town, g: Grid, real: np.ndarray | None, rng) -> np.ndarray:
     """What lies on the made-up ground, in WorldCover's numbers: town, gardens, a wood, a park, fields and the wild, as green and as bare as the real
     place is round there."""
     import shapely
-    from scipy import ndimage
+    from . import nd as ndimage
     n = g.n
     x, z = g.centres()
     land = [WOOD, SCRUB, GRASS, FIELD, BARE, 70, 90, 95, 100]
@@ -878,7 +878,7 @@ def _cover(town: Town, g: Grid, real: np.ndarray | None, rng) -> np.ndarray:
 
 def _painted(cover: np.ndarray, real: np.ndarray | None, sat: np.ndarray | None, rng) -> np.ndarray | None:
     """The satellite's colours for made-up ground: what each kind of land really has round there, on the average, a little uneven."""
-    from scipy import ndimage
+    from . import nd as ndimage
     if sat is None or real is None:
         return None
     out = np.zeros((*cover.shape, 3), np.float32)
@@ -899,7 +899,7 @@ def _painted(cover: np.ndarray, real: np.ndarray | None, sat: np.ndarray | None,
 def _crag(g: Grid) -> np.ndarray:
     """A step in the ground at the edge of the made-up place, so that its rock is chosen, coloured and overgrown as any other's: twenty metres sheer."""
     x, z = g.centres()
-    from scipy import ndimage
+    from . import nd as ndimage
     t = np.random.default_rng(8).standard_normal((g.n, g.n))
     ragged = ndimage.gaussian_filter(t, 18 / g.cell)
     d = 304 + 9 * ragged / max(ragged.std(), 1e-6) + 6 * np.sin(z / 23)
@@ -1155,7 +1155,7 @@ def index(out: Path) -> dict:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
-    from scipy import ndimage
+    from . import nd as ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
     doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)

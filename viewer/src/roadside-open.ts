@@ -33,7 +33,7 @@ export function openRoad(f: Furniture): void {
       for (let i = 0; i <= n; i++) {
         const s = s0 + i * 4, k = -turning(r, s) * d; // more than nothing: this is the outside of the bend
         along(r.line, s, p);
-        const h = (o: number): number => ground.height(p.x - p.dz * o * d, p.z + p.dx * o * d), edge = r.w / 2 + out, y = h(r.w / 2), fall = y - Math.min(h(edge + 2.5), h(edge + 5)), clear = !built.solid(p.x - p.dz * edge * d, p.z + p.dx * edge * d);
+        const h = (o: number): number => f.low(p.x - p.dz * o * d, p.z + p.dx * o * d), edge = r.w / 2 + out, y = h(r.w / 2), fall = y - Math.min(h(edge + 2.5), h(edge + 5)), clear = !built.solid(p.x - p.dz * edge * d, p.z + p.dx * edge * d);
         need.push(clear && (fall > (big ? 1.5 : 2.4) || (k > 1 / 90 && fall > 0.5 && big)));
       }
       for (const g of [need.slice()]) for (let i = 0; i < g.length; i++) if (!g[i] && (g[i - 1] || g[i + 1] || (g[i - 2] && g[i + 2]))) need[i] = true;
@@ -54,7 +54,7 @@ export function openRoad(f: Furniture): void {
         if (!f.open(at.x, at.z, r) || !f.clear(at.x, at.z, 0.2) || hash(r.id * 31 + i, 441) < 0.04) continue;
         // it faces those who drive on its side of the road
         const c = r.oneway || d * f.keep, along0 = along(r.line, s - step, p), yaw = Math.atan2(-along0.dx * c, -along0.dz * c) + (hash(r.id * 31 + i, 442) - 0.5) * 0.14;
-        f.stock(kind === post ? 'marker' : 'tall marker', () => marker(kind)).add(at.x, ground.height(at.x, at.z), at.z, yaw);
+        f.stock(kind === post ? 'marker' : 'tall marker', () => marker(kind)).add(at.x, f.low(at.x, at.z), at.z, yaw);
         f.count.markers++;
         f.take(at.x, at.z, 0.12);
       }
@@ -62,7 +62,7 @@ export function openRoad(f: Furniture): void {
     bends(f, r, s0, s1, out);
     if (STONES[side.cc] !== undefined && big) for (let s = s0 + 40 + hash(r.id, 443) * 300; s < s1; s += 1000) {
       const at = f.kerb(r, s, f.keep, out + 0.5);
-      if (f.open(at.x, at.z, r) && f.clear(at.x, at.z, 0.3)) f.stock('stone', () => stone(STONES[side.cc])).add(at.x, ground.height(at.x, at.z), at.z, at.yaw + Math.PI / 2);
+      if (f.open(at.x, at.z, r) && f.clear(at.x, at.z, 0.3)) f.stock('stone', () => stone(STONES[side.cc])).add(at.x, f.low(at.x, at.z), at.z, at.yaw + Math.PI / 2);
     }
   }
   beam.build(f);
@@ -131,7 +131,7 @@ class Beam {
     for (let i = 0; i <= n; i++) {
       const s = s0 + ((s1 - s0) * i) / n;
       along(r.line, s, p);
-      const { x, z, dx, dz } = p, ox = -dz * d, oz = dx * d, y = f.ground.height(x + ox * off, z + oz * off);
+      const { x, z, dx, dz } = p, ox = -dz * d, oz = dx * d, y = f.low(x + ox * off, z + oz * off);
       // it comes out of the ground at its ends
       const end = solid ? 0 : Math.max(0, 1 - Math.min(s - s0, s1 - s) / 5) ** 1.5 * 0.62;
       this.lin.set(hue);

@@ -837,8 +837,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const wood1 = mix(vec3(0.17, 0.090, 0.048), vec3(0.075, 0.085, 0.080), step(0.6, hang)).mul(h1(floor(wallS.div(0.14)).add(sr.mul(7))).mul(0.4).add(0.8));
             const dining = mix(mix(mix(mix(wallC, brickC, bare), wood1, pub), mix(wallC.mul(0.45), wood1, max(pub, step(0.4, hang))), step(R.y, 1.0)), picC, step(inP, 1).mul(step(nthP, 0.82))).toVar();
             const rowG = floor(R.y.sub(1.02).div(0.36)), upG = fract(R.y.sub(1.02).div(0.36)).toVar(), offG = abs(fract(wallS.mul(10.5)).sub(0.5)).toVar(), idG = h2(floor(wallS.mul(10.5)), rowG.add(sr.mul(19))).toVar(), shelvesG = pub.mul(step(1.02, R.y)).mul(step(R.y, 2.46)).mul(oneMinus(onLevel)).mul(step(0.24, h1(floor(wallS.div(2.6)).add(sr.mul(29))))).toVar();
-            const bottle = step(0.16, idG).mul(max(step(offG, 0.36).mul(step(upG, idG.mul(0.16).add(0.44))), step(offG, 0.13).mul(step(upG, idG.mul(0.16).add(0.70))))).mul(step(0.05, upG)).toVar(), glassG = mix(mix(vec3(0.42, 0.17, 0.030), vec3(0.035, 0.11, 0.045), step(0.52, idG)), mix(vec3(0.55, 0.50, 0.42), vec3(0.16, 0.02, 0.02), step(0.9, idG)), step(0.72, idG));
-            const lightG = mix(vec3(1.0, 0.60, 0.27).mul(oneMinus(upG).mul(0.55).add(0.35)), glassG.mul(0.95), bottle).mul(step(0.05, upG)).mul(oneMinus(step(0.485, abs(fract(wallS.div(1.3)).sub(0.5))))).mul(shelvesG).toVar();
+            const bottle = step(0.24, idG).mul(max(step(offG, fract(idG.mul(37)).mul(0.17).add(0.22)).mul(step(upG, idG.mul(0.16).add(0.44))), step(offG, 0.13).mul(step(upG, idG.mul(0.16).add(0.70))))).mul(step(0.05, upG)).toVar(), glassG = mix(mix(vec3(0.42, 0.17, 0.030), vec3(0.035, 0.11, 0.045), step(0.52, idG)), mix(vec3(0.55, 0.50, 0.42), vec3(0.16, 0.02, 0.02), step(0.9, idG)), step(0.72, idG));
+            const lightG = mix(vec3(1.0, 0.60, 0.27).mul(oneMinus(upG).mul(0.55).add(0.35)), glassG.mul(oneMinus(offG.mul(offG).mul(3.2)).add(step(abs(offG.sub(0.12)), 0.03).mul(0.7))), bottle).mul(step(0.05, upG)).mul(oneMinus(step(0.485, abs(fract(wallS.div(1.3)).sub(0.5))))).mul(shelvesG).toVar();
             dining.assign(mix(dining, vec3(0.05, 0.03, 0.02), shelvesG));
             const lamps2 = smoothstep(0.17, 0.12, max(abs(fract(R.x.div(1.6)).sub(0.5)).mul(1.6).sub(mix(float(0), float(0.35), step(2.5, sort))), abs(fract(tR.div(1.9)).sub(0.5)).mul(1.9))).mul(oneMinus(onFloor)).mul(onLevel).toVar();
             const boards3 = h1(sr.add(5)), tile3 = vec2(R.x, tR).div(1.2).toVar(), floorC = mix(mix(mix(vec3(0.30, 0.19, 0.11), vec3(0.42, 0.38, 0.32), step(0.45, boards3)), select(mod(floor(R.x.mul(2)).add(floor(tR.mul(2))), 2).lessThan(0.5), vec3(0.45), vec3(0.09)), step(0.86, boards3)), mix(vec3(0.46, 0.44, 0.40), vec3(0.24, 0.225, 0.205), step(0.6, boards3)).mul(h2(floor(tile3.x), floor(tile3.y)).mul(0.16).add(0.88)).mul(oneMinus(max(step(0.494, abs(fract(tile3.x).sub(0.5))), step(0.494, abs(fract(tile3.y).sub(0.5)))).mul(0.45))), lobby);
@@ -892,9 +892,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // whoever is there: some on their feet farther in, some at the tables
             const whose = (seed1: N): { cloth: N; skin: N; hair: N } => ({ cloth: mix(mix(vec3(0.045, 0.05, 0.065), vec3(0.42, 0.40, 0.36), step(0.45, fract(seed1.mul(7)))), mix(vec3(0.17, 0.055, 0.045), vec3(0.07, 0.12, 0.17), step(0.5, fract(seed1.mul(23)))), step(0.68, fract(seed1.mul(11)))), skin: mix(vec3(0.46, 0.27, 0.18), vec3(0.14, 0.075, 0.045), step(0.6, fract(seed1.mul(31)))), hair: mix(vec3(0.025, 0.018, 0.014), vec3(0.20, 0.12, 0.06), step(0.6, fract(seed1.mul(41)))) });
             const faceOf = (q: N, y: N, w: { cloth: N; skin: N; hair: N }): N => mix(w.cloth, mix(w.skin, w.hair, step(0.035, y.add(abs(q).mul(0.35)))), step(-0.13, y)).mul(oneMinus(q.div(mix(float(0.20), float(0.09), step(-0.13, y))).pow2().mul(0.62)).max(0.3)).mul(smoothstep(-1.1, 0.1, y).mul(0.45).add(0.55));
+            // head, neck and shoulders that slope; close to the glass a drawn figure fools nobody, and the seats stay empty
+            const shape1 = (q: N, y: N): N => max(step(length(vec2(q.div(0.078), y.div(0.108))), 1), max(step(abs(q), 0.05).mul(step(-0.24, y)).mul(step(y, 0)), step(abs(q), oneMinus(smoothstep(-0.29, -0.15, y)).mul(0.205).sub(oneMinus(smoothstep(-0.7, -0.3, y)).mul(0.045))).mul(step(y, -0.15))));
+            const notNear = smoothstep(9, 14, dist).toVar();
             If(eat.greaterThan(0.5), () => {
               const zC = zB.add(1.5).toVar(), C = at(zC).toVar(), cellC = floor(C.x.div(0.85)), idC = h2(cellC, sr.mul(97)).toVar(), qC = fract(C.x.div(0.85)).sub(0.5).mul(0.85).sub(idC.sub(0.5).mul(0.3)).toVar(), tall1 = fract(idC.mul(13)).mul(0.16).add(1.56).toVar(), yC = C.y.sub(tall1).toVar();
-              const body = max(step(length(vec2(qC.div(0.20), yC.add(0.50).div(0.33))), 1), max(step(abs(qC), 0.15).mul(step(C.y, 0.98)), step(length(vec2(qC.div(0.085), yC.div(0.115))), 1)));
+              const body = max(shape1(qC, yC).mul(step(0.9, C.y)), step(abs(abs(qC).sub(0.075)), 0.068).mul(step(C.y, 0.9))).mul(notNear);
               seen2.assign(mix(seen2, faceOf(qC, yC, whose(idC)).mul(glow(zC)).mul(1.2), body.mul(step(zC, tR)).mul(step(mix(float(0.72), float(0.42), max(pub, lamps.mul(0.6))), idC))));
             });
             // the middle of the floor
@@ -908,7 +911,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             mid2.assign(mix(mid2, rackN.rgb, rackN.a)); hasB.assign(max(hasB, rackN.a));
             If(eat.greaterThan(0.5), () => {
               const idS = h2(cellB.mul(2).add(step(0, bx)), sr.mul(83)).toVar(), qS = abs(bx).sub(0.52).toVar(), yS = B.y.sub(1.22).toVar();
-              const sits = max(step(length(vec2(qS.div(0.20), yS.add(0.44).div(0.32))), 1), step(length(vec2(qS.div(0.085), yS.div(0.115))), 1)).mul(step(mix(float(0.66), float(0.36), lamps.min(1)), idS)).mul(inB).mul(oneMinus(table)).toVar();
+              const sits = shape1(qS, yS).mul(step(-0.77, yS)).mul(notNear).mul(step(mix(float(0.66), float(0.36), lamps.min(1)), idS)).mul(inB).mul(oneMinus(table)).toVar();
               mid2.assign(mix(mid2, faceOf(qS, yS, whose(idS)).mul(1.15), sits)); hasB.assign(max(hasB, sits));
             });
             seen2.assign(mix(seen2, mix(mid2, vec3(0.6), cup.mul(eat)).mul(glow(zB)), hasB));

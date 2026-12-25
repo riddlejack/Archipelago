@@ -14,7 +14,7 @@ from dataclasses import replace
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from shapely import Point as _POINT
 
 from . import net, solid, sticks
@@ -949,7 +949,7 @@ def along_the_edge(u: dict, world, trees: np.ndarray, image: np.ndarray | None =
     on = (far > 40) & (far < reach) & (shore[:, 0] >= 0) & (shore[:, 0] < W)
     edge = np.zeros(40)
     np.maximum.at(edge, shore[on, 0].astype(int) * 40 // W, shore[on, 1])
-    from scipy import ndimage
+    from . import nd as ndimage
     ground, many = ndimage.label(~(np.asarray(wet) > 0))  # (a shoal out in the river is no bank)
     bank = np.bincount(ground.ravel(), minlength=many + 1) * grid.cell ** 2 > 2000
     dry = known & ~afloat & bank[ground[i, j]] & (px[:, 1] > np.maximum(edge[part], .9 * H)) & (edge[part] > 0)

@@ -178,6 +178,39 @@ def curtains(w, raw: list) -> list:
     return out
 
 
+RUIN = re.compile(r"\b(castell[oa]?|rocca|fortezza|castillo|castelo|castell?u|kastro|kaštel|kale(si)?)\b|κάστρο", re.I)
+SOUTH = {"IT", "ES", "PT", "GR", "HR", "ME", "AL", "TR", "MT", "CY"}  # where the coast's watch was kept from a wall and a tower
+
+
+def yards(w, raw: list) -> list:
+    """A small castle drawn as one outline, of which nobody says how high it is or what roof it has, is a wall round a yard with a tower in it, and not a house:
+    Vernazza's stood over its harbour like a silo, forty metres broad and plastered to the edge."""
+    from .sources.overture import Feature
+    if w.place.get("cc") not in SOUTH:
+        return raw
+    out, things = [], w.data["near"].setdefault("infrastructure", [])
+    known, n = {f.props.get("id") for f in things}, 0
+    for r in raw:
+        p, poly, near = r[:3]
+        said = any(p.get(k) for k in ("height", "num_floors", "class", "roof_shape", "parts")) or poly.interiors
+        core = poly.buffer(-7)
+        if not near or said or not RUIN.search(p.get("name") or "") or not 250 < poly.area < 2600 or core.is_empty:
+            out.append(r)
+            continue
+        q = np.array(shapely.get_coordinates(shapely.segmentize(core.boundary, 2.0)))[:, :2]
+        top = q[int(np.argmax(w.height(*q.T)))]  # it looks out from the highest of its rock
+        wall = shapely.simplify(poly.buffer(-.7, join_style="mitre"), .3)
+        wall = max(getattr(wall, "geoms", [wall]), key=lambda g: g.area)
+        if f"wall of {p.get('id')}" not in known:
+            things.append(Feature(shapely.LineString(wall.exterior.coords), {"id": f"wall of {p.get('id')}", "class": "castle_wall", "height": 5.5, "thick": .7}))
+        own = {k: v for k, v in p.items() if k in ("id", "name", *COAT)}
+        out.append(({**own, "class": "tower", "castle": True, "height": 15.0, "roof_shape": "flat", "untoothed": True}, shapely.Point(*top).buffer(3.6, 8), *r[2:]))
+        n += 1
+    if n:
+        w.note("castle", "inferred", "Overture buildings", "drawn as one outline without a height: a wall round a yard, and one bare round tower on the highest of its rock")
+    return out
+
+
 PLAIN = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK"}  # where a castle has parapets, and teeth are a romantic's
 ROMANTIC = re.compile(r"neuschwanstein|hohenzollern|hohenschwangau|marienburg|lichtenstein|stolzenfels|hluboká|bojnice|smolenice", re.I)
 HILL = {"AT": {"facade_color": "#ded9cc", "facade_material": "plaster"}, "ES": {"facade_color": "#b98d69"}, "PT": {"facade_color": "#cdb998"}}  # Salzburg's is limed, the red earth of the Alhambra gave it its name
