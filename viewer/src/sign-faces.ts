@@ -5,7 +5,7 @@ import { measure, write, type Hand } from './sign-letters';
 
 type Ctx = OffscreenCanvasRenderingContext2D;
 export type Outline = 'octagon' | 'up' | 'down' | 'disc' | 'diamond' | 'rect' | 'house';
-export interface Face { out: Outline; /** centimetres */ w: number; h: number; /** pixels a centimetre */ px: number; ground: string; draw(g: Ctx, w: number, h: number): void }
+export interface Face { out: Outline; /** centimetres */ w: number; h: number; /** pixels a centimetre */ px: number; ground: string; draw(g: Ctx, w: number, h: number): void; /** a picture to lay over it once it is read, as a data URL */ picture?: string }
 
 const WHITE = '#dcdcd6', BLACK = '#161616', RED = '#ad1620', BLUE = '#12468f', YELLOW = '#d9a406', GREEN = '#0c6b45', NEON = '#c3d92a';
 const TAU = Math.PI * 2;

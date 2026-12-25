@@ -1048,6 +1048,12 @@ def crumbs(w) -> None:
             c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
 
+def _chalk(w) -> float:
+    """How surely the cliffs are of chalk. No other rock is so white, and from above one sees of its walls only their own shade and the turf on their brink."""
+    told = w.fact("rock")
+    return float((told.shares or {}).get("chalk", 0)) if told else 0.0
+
+
 def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
     are broad enough to be asked themselves."""
@@ -1069,6 +1075,8 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             w.data["rock_paler"] = _unsoiled(w, seen, hid) / max(seen, 1e-3)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
             says = .3 - .25 * _desert(w)
+            if (white := _chalk(w)) > .5:
+                pale = float(np.exp(np.log(pale) * (1 - .8 * white) + np.log(kind @ lum) * .8 * white))
             return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
@@ -1110,7 +1118,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
         much *= 1 - .8 * dry
-        much = max(much, .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
+        much = max(much, .8 * _chalk(w), .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
     return np.clip(out, .04, .62)
