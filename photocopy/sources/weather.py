@@ -190,11 +190,17 @@ def _unpack(raw: bytes, flags: int, size: int, length: int, block: int) -> bytes
 
 
 def sea(lat: float, lon: float, t: datetime) -> dict | None:
+    """The waves of that hour on the open water nearest: how high (m), how long between two (s), and where from. The newest years come from the
+    services' own models, those before from the reanalysis, which goes back to 1940."""
     t = t.astimezone(timezone.utc)
     day = t.strftime("%Y-%m-%d")
-    try:
-        j = net.get_json(MARINE, params=dict(latitude=round(lat, 3), longitude=round(lon, 3), start_date=day, end_date=day,
-                                             hourly="wave_height,wave_period,wave_direction", timezone="UTC"))
-        return {k: v[t.hour] for k, v in j["hourly"].items() if k != "time"}
-    except (net.Unavailable, KeyError, TypeError):
-        return None
+    for model in ("best_match", "era5_ocean"):
+        try:
+            j = net.get_json(MARINE, params=dict(latitude=round(lat, 2), longitude=round(lon, 2), start_date=day, end_date=day, models=model,
+                                                 hourly="wave_height,wave_period,wave_direction", timezone="UTC"))
+            got = {k: v[t.hour] for k, v in j["hourly"].items() if k != "time"}
+        except (net.Unavailable, KeyError, TypeError, IndexError):
+            continue
+        if len(got) == 3 and all(v is not None for v in got.values()):
+            return got
+    return None

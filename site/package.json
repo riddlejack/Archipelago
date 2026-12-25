@@ -9,6 +9,7 @@
     "serve": "node tools/serve.mjs"
   },
   "devDependencies": {
+    "libheif-js": "^1.23.7",
     "typescript": "^5.9.3",
     "vite": "^7.0.0"
   }

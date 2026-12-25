@@ -395,12 +395,18 @@ def _piled(parts: list, look) -> list:
         if id(g) in gone or g.area < 9 or q.get("roof_shape") not in (None, "flat"):
             continue
         pile = [(q, g)]
+        room = g.buffer(1)
+        spikes = [t["height"] for t, b in slim if b.area < .08 * g.area and t["height"] > q["height"] + 2 and room.contains(b.centroid) and b.centroid.distance(g.centroid) > .3 * math.sqrt(g.area)]
         for t, b in sorted(slim, key=lambda t: t[0]["height"]):
             if b is not g and id(b) not in gone and pile[-1][0].get("roof_shape") in (None, "flat") and t["height"] > pile[-1][0]["height"] + .5 and b.area < .95 * pile[-1][1].area and b.centroid.distance(g.centroid) < .12 * math.sqrt(g.area) + .3:
                 pile.append((t, b))
         if len(pile) < 3 or pile[-1][0]["height"] - q["height"] < .6 * math.sqrt(g.area):
             continue
         gone |= {id(b) for _, b in pile}
+        if len(spikes) > 2 and min(spikes) > pile[-1][0]["height"] + 2:  # the pinnacles are the highest of it: an open crown, that never had a spire (Ghent's St. Bavo)
+            for i, (t, b) in enumerate(pile):
+                made.append(({**t, "min_height": pile[i - 1][0]["height"] if i else 0.0, "stage": i + 1}, b))
+            continue
         n = next((i for i in range(1, len(pile)) if pile[i][1].area < .5 * pile[i - 1][1].area), len(pile))
         top, foot = pile[-1][0]["height"], 0.0
         if look.arch == 3 and n < len(pile):  # a pointed spire is near three times as high as it is wide: what the first outline tells is the tips of the pinnacles round its foot
@@ -483,6 +489,30 @@ def _bent(poly, d) -> float:
     return float(size[end & (skew > .3) & (skew < .954)].sum() / max(size[end].sum(), 1e-6))
 
 
+def _carried(j, A) -> None:
+    """What the map hangs in the air stands on something. A mapper draws a turret from twenty metres up because the posts under it are drawn one by one, and a
+    post as thick as an arm is nothing to us; or draws nothing under it at all (the whole front of Siena's cathedral hung so). Its walls go down to the
+    next roof below, or to the ground. A flying buttress leans on its wall, and a slab on its columns is a porch: they stay."""
+    for m in sorted(A, key=lambda m: m.foot):
+        if m.foot < j.ground + 2 or m.role in ("pole", "lantern") or m.poly.area < .6:
+            continue
+        if m.poly.area > 40 and sum((q.role in ("pole", "column") or q.poly.area < 4) and q.foot < j.ground + 3 and j.ground + .6 * (m.foot - j.ground) < q.peak < m.foot + 1.5 and q.poly.distance(m.poly) < .3 for q in A) > 2:
+            continue
+        below = [q for q in A if q is not m and q.role != "pole" and q.foot < m.foot - .1 and q.peak > m.foot - 1.2]
+        held = shapely.union_all([q.poly for q in below]).buffer(.3) if below else shapely.Polygon()
+        if m.poly.intersection(held).area > .35 * m.poly.area:
+            continue
+        _, L, W = roofs.principal(m.poly)
+        long = L > 3 * W and m.poly.area > 10 or m.tags.get("roof_shape") == "skillion"  # (a flying buttress touches its wall only with its end)
+        if long and any(q.peak > m.foot + 1 and q.poly.intersection(m.poly.buffer(.35)).area > .02 * m.poly.area for q in below if q.role != "column"):
+            continue
+        roofs_ = [(min(q.peak, float(q.top(*q.poly.intersection(m.poly).representative_point().coords[0]))), q.poly.intersection(m.poly).area) for q in A if q is not m and q.foot < m.foot - .1 and q.role != "pole" and q.poly.intersects(m.poly)]
+        under = max((y for y, a in roofs_ if a > .35 * m.poly.area and y < m.foot), default=None)
+        m.foot = under - .3 if under is not None else j.base - .4
+        if m.role == "deck" or m.role == "drum" and m.poly.area < 60:
+            m.role = "body" if m.role == "deck" else "tower"
+
+
 def _supply(j, A, look, rng):
     """What the map's parts leave out: which way the front is, and a cap on a tower drawn flat."""
     for m in sorted(A, key=lambda m: m.foot):  # a part that starts a little above the roof it stands on is let down to it: nothing hangs in the air
@@ -491,6 +521,7 @@ def _supply(j, A, look, rng):
             under = max((min(q.peak, float(q.top(c.x, c.y))) for q in A if q is not m and q.foot < m.foot - .1 and q.poly.contains(c)), default=None)
             if under is not None and .02 < m.foot - under < 7:
                 m.foot = under - .3
+    _carried(j, A)
     if look.arch == 3 and not look.dome:  # a pointed church has no drum: a tall round part is a mapper's short hand for its square tower (St Peter Mancroft in Norwich)
         for m in A:
             if m.role == "drum" and m.poly.area > 25 and m.eave - m.foot > 1.4 * math.sqrt(m.poly.area):
@@ -635,6 +666,10 @@ def dress(j, M, A, look, rng):
             c = m.poly.centroid
             if m.eave > max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=ground) - 0.5:
                 b = max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=m.foot)
+                if b < ground + 4 < m.eave - 2 and m.foot < ground + 9:  # a slim shaft before the front, drawn from the pavement up: it carries what is above it, and no cross stands before the door
+                    r = math.sqrt(m.poly.area) / 2
+                    M.box((c.x, c.y), front, (r, r), max(b, m.foot) - .2, m.eave, BLANK)
+                    continue
                 if sum(q.role == "pole" and abs(q.eave - m.eave) < 3 and q.poly.distance(c) < 16 for q in A) > 2:  # one at each corner: little spikes, and no four crosses of gold (St Mary's in Cracow)
                     o.pinnacle(M, (c.x, c.y), front, .3, b - .2, float(np.clip(m.eave - b, 1.0, 3)))
                 else:
@@ -656,7 +691,7 @@ def dress(j, M, A, look, rng):
                 continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
-        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
+        if look.arch == 3 and near and .5 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.tags.get("roof_material") in ("copper", "metal", "slate", "lead") and not (m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color")) and m.peak - m.eave > 1.5 * math.sqrt(m.poly.area):
             # a spire that somebody says is sheathed in copper or slate: plain and sharp, and nothing carved on it (both spires of St. Mary's in Krakow were of brick with leaves)
             ms.sides(j, A, m, E, M, BLANK)
             P, c = ms.corners(m.poly), np.array([m.poly.centroid.x, m.poly.centroid.y])
@@ -720,6 +755,8 @@ def dress(j, M, A, look, rng):
                 w = min(s.L * .5, (s.eave - s.low) * .42, 3.6)
                 o.door(M, s.a, s.d, s.L / 2, w, max(s.low, ground) + .3, min(w * 1.8, (s.eave - s.low) * .8), look.arch, steps=2, hood=False, y_ground=j.base)
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
+                if ahead > .9 and (up := getattr(M, "gable", None)) and s.low < up < s.peak - 1:  # its foot is built already, with doors and window and all (westfront.bays)
+                    s = replace(s, low=min(up, s.eave - .5))
                 westfront.end(j, M, A, m, s, look, False)
             else:
                 flank(j, M, m, s, look, gabled, A)
@@ -774,7 +811,12 @@ def flank(j, M, m, s, look, gabled, A=()):
         y = s.low + H * 0.24
         if look.arch == 3:
             n3 = 3 if w > 1.8 else 1
-            o.lights(M, a, d, s.L / 2, w * 1.2, y, y + min(H * 0.8, w * 3.4), n3, 3) if n3 > 1 else o.opening(M, a, d, s.L / 2, w, y, y + H * 0.55, 3)
+            if n3 > 1:
+                o.lights(M, a, d, s.L / 2, w * 1.2, y, y + min(H * 0.8, w * 3.4), n3, 3)
+            else:  # a narrow end of a high wall: a lancet to a storey, never one black slit from top to bottom (Lyon)
+                tall = min(H * .55, w * 4.6)
+                for k in range(1 if H < 2.6 * tall else 2):
+                    o.opening(M, a, d, s.L / 2, w, y + k * 1.45 * tall, y + (1 + k * 1.45) * tall, 3)
         else:
             k = max(1, round(s.L / 7))
             for i in range(k):
@@ -1047,7 +1089,8 @@ def stage(j, M, m, others, front, part="middle", pair=False):
                     x = W.L / 2 + (k - (many - 1) / 2) * w * 1.24
                     q = (x - w * .56, x + w * .56, bells + (y1 - bells) * .10, y1 - 1.5 - .06 * (y1 - bells))
                     wall = wall.difference(gothic.lancet(x, w, q[2], q[3]))
-                    gothic.window(W, x, w, q[2], q[3], 2, 1.0, glass=SHEET)
+                    gothic.window(W, x, w, q[2], q[3], 2, 1.0)
+                    gothic.louvres(W, x, w, q[2], q[3], 1.0)
                     taken.append(q)
             rows = 0
         for k in range(rows):
@@ -1093,7 +1136,7 @@ def _bricks(f) -> bool:
     return f.skin == fa.BRICK or r - b > 48 and r - g > 38
 
 
-def _lace(j, M, m, P, c, side):
+def _lace(j, M, m, P, c, side, at=None):
     """The top of a great minster's tower: eight tall arches with the sky behind them, and a spire of pierced stone (Freiburg's, Ulm's)."""
     from . import gothic
     S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
@@ -1102,6 +1145,9 @@ def _lace(j, M, m, P, c, side):
     S.w = lambda u, v: (c[0] + S.e[0] * u - S.e[1] * v, c[1] + S.e[1] * u + S.e[0] * v)
     tall = max(m.eave - m.foot, 1.2 * side)
     foot = m.eave - tall
+    if at:  # over the square walls, not in place of their top
+        foot, tall = at
+        M.level([tuple(p) for p in P], foot, LEVEL)
     gothic.openwork(M, S, 0, 0, r, foot, tall, m.peak, True, tracing=True, holes=True)
     for i in range(4):  # what a square leaves over at its corners is a spike as high as the arches
         t = math.pi / 4 + i * math.pi / 2
@@ -1241,7 +1287,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = BLANK if m.tags.get("carved") else SHEET if look.sheet else PITCHED
+    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))
@@ -1264,7 +1310,9 @@ def cap(j, M, m, P, c, look, front, near):
             o.moulding(M, P, [(0.02, y + 0.2), (0.02, y + 0.9), (-0.3, y + 0.9), (-0.3, y)], closed=True)
         return
     told = m.tags.get("roof_color")
-    bare = getattr(j, "where", "") in ("iberia", "italy") and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
+    if look.arch == 3 and near and look.known.get("pierced") and h > 1.6 * side and side > 5 and kind != "flat":
+        return _lace(j, M, m, P, c, side, (y, min(.8 * side, .34 * h)))
+    bare = (getattr(j, "where", "") in ("iberia", "italy") or getattr(j, "where", "") in ("france", "britain") and j.poly.area > 2400) and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
     if look.arch == 3 and near and (bare or told and told == m.tags.get("facade_color")) and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
         # said to be of one color with its walls: masons' work to the tip, a gable on every face and leaves up the edges (Vienna's two old towers stood under gray slate)
         from . import gothic

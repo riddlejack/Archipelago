@@ -385,6 +385,10 @@ def build_one(j: Job):
             raise
         print(f"  a landmark could not be raised, a plain house stands in its place: {j.tags.get('name') or j.tags.get('id')} ({type(e).__name__}: {e})", flush=True)
         done, M = None, Mesh()
+    if done is not None and j.near and M.T and j.tags.get("look") and not j.tags.get("thing"):
+        from . import floating
+        if mended := floating.mend(M, j.ground):
+            print(f"  hung in the air: {j.tags.get('name') or 'a landmark'}, {', '.join(f'{n} triangles {how}' for how, n in mended[:4])}", flush=True)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
@@ -695,19 +699,28 @@ def faces(dx: float, dz: float) -> str:
 HILLS = {"italy", "iberia", "greece", "cyclades", "france", "balkans", "levant", "caucasus", "latin"}  # where old houses climb slopes on level footings of rubble
 
 
+DUG = {"alps", "germany", "north", "east_europe"}  # where they were dug into the slope: three floors over a foot of stone on the low side, however far the ground falls
+
+
+def _dug(f, lo: float, hi: float) -> float:
+    """The lowest floor of a house dug into a slope: up to two floors below the ground behind it, and stone under that."""
+    floor = max(f.fh, 2.6)
+    return hi + .12 - floor * min(2, max(0, math.floor((hi + .12 - lo - .9) / floor)))
+
+
 def _footing(j, info) -> float | None:
     """The one level an old house on a hillside is built up to all round, where the ground falls by more than a step under it."""
-    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
+    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS | DUG or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
         return None
     lo, hi = float(np.min(info[:, 2:4])), float(np.max(info[:, 2:4]))
     if hi - lo < .9:
         return None
     top, floor = hi + .12, max(j.family.fh, 2.6)
-    level = top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
+    level = _dug(j.family, lo, hi) if j.where in DUG else top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
     if level - lo > 1.3 and (info[:, 0] == FRONT).any() and len(info) == len(j.edges if j.edges is not None else ()):  # and where that leaves a shop up on a wall over the street it faces, the house starts at that street
         front = info[info[:, 0] == FRONT]
         street = float(np.min(front[:, 2:4].max(1)))
-        if street + .3 < level:
+        if street + .3 < level and not (j.where in DUG and j.ground + j.height - street > j.family.gh + 2.6 * j.family.fh):  # (not where that makes a fourth floor)
             return min(street + .12, j.ground + j.height - floor - .3)
     return min(level, j.ground + j.height - floor - .3) if level > lo + .3 else None
 
@@ -1251,8 +1264,21 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground + (tenshu.stone(j) if (j.tags.get("eastern") or {}).get("keep") else 0.0), top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
-            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
+            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], _years(f, j), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
             *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron + 32768 * (0 if f.blinds is None else 1 + round(6 * f.blinds))]
+
+
+TIDY = {"alps", "germany", "north", "low"}  # where a house front is painted again long before its plaster lets go
+
+
+def _years(f: fa.Family, j: Job) -> float:
+    """How far rain and smoke have got with a house, 0 to 1. An old street is of every age at once: one front was painted last spring, its neighbour's
+    is streaked under each sill, the third has begun to flake. (All of one age, a village was a model of one.)"""
+    old = fa.SINCE.get(f.name, 1900) < 1950
+    if f.told or f.stain or not old or f.skin != fa.STUCCO:
+        return max(f.stain, .16 if old else .08)
+    own = j.seed // 7 % 101 / 100
+    return .11 + .15 * own ** 1.5 if j.where in TIDY else .11 + .34 * own ** 2
 
 
 def weathered(clay, rng):
@@ -1964,7 +1990,7 @@ def raise_all(w, log) -> None:
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1, "beneath": True}
         small = False  # a hut that the map only outlines
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
-        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts"):
+        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts") and not (laser and height > 45):  # (no tree is as high as that: it is a tower's own step)
             laser, height = None, 4.0  # what was measured is the tree over a hut
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
             height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
@@ -2077,6 +2103,10 @@ def raise_all(w, log) -> None:
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys
                 p, laser = {**p, "roof_shape": said_["shape"], "roof_height": None}, None
+        if where in DUG and near and not what and not laser and stilts is None and fam.wall == fa.PUNCHED and not (p.get("height") or p.get("min_height") or read.get("height")) and float(g.max() - g.min()) > 1.6:
+            hi = float(np.quantile(g, .8))  # (one corner may lie against the rock) floors are counted from the low side, on the map as in the valley: three of them, or one saw five
+            most = _dug(fam, float(g.min()), hi) + fam.gh + (min(p.get("num_floors") or 3, 9) - 1) * fam.fh + .3 + fam.knee
+            guess = float(np.clip(guess, 2.4, max(most, hi + 2.5) - mean))
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:

@@ -277,6 +277,6 @@ export function patterns(): THREE.DataArrayTexture {
   t.generateMipmaps = true;
   t.anisotropy = 8;
   t.needsUpdate = true;
-  later(aside('patternPixels', undefined).then((d) => { t.image.data = d; t.needsUpdate = true; }));
+  later(aside('patternPixels', undefined).then((d) => { t.image.data = d; t.needsUpdate = true; }), true);
   return t;
 }

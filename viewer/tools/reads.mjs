@@ -2,14 +2,14 @@
 // what an If skips is not counted. Needs no graphics card, and is the same on every machine.
 //   node tools/reads.mjs --world DIR [--port 5173] [--at x,y,z,yaw,pitch,vfov]... [--query "&less=yonder"] [--out /tmp/reads]
 // With no --at it stands at the world's own first view. Prints the mean and the worst pixels, and what every material on the picture takes (its share of the picture, reads a pixel, the length
-// of its shader); --by 3 also lists the dearest reads of the three dearest materials (each pixel watches one of them); OUT-1.jpg is dark where a pixel is cheap and red, then white, where it is dear.
+// of its shader; water and glass only with --solid, which counts them instead of what lies behind them); --by 3 also lists the dearest reads of the three dearest materials (each pixel watches one of them); OUT-1.jpg is dark where a pixel is cheap and red, then white, where it is dear.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values: o } = parseArgs({ options: { world: { type: 'string' }, port: { type: 'string', default: '5173' }, at: { type: 'string', multiple: true, default: [] }, query: { type: 'string', default: '' }, out: { type: 'string', default: '/tmp/reads' }, size: { type: 'string', default: '640x400' }, by: { type: 'string', default: '0' } } });
+const { values: o } = parseArgs({ options: { solid: { type: 'boolean', default: false }, world: { type: 'string' }, port: { type: 'string', default: '5173' }, at: { type: 'string', multiple: true, default: [] }, query: { type: 'string', default: '' }, out: { type: 'string', default: '/tmp/reads' }, size: { type: 'string', default: '640x400' }, by: { type: 'string', default: '0' } } });
 const { chromium } = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright');
 const [width, height] = o.size.split('x').map(Number);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'] });
@@ -43,14 +43,14 @@ await page.addInitScript(() => {
   // while it counts, nothing is blended but by itself: either the nearest alone, or everything drawn there added up
   for (const f of ['enable', 'disable']) { const own = G[f]; G[f] = function (what) { if (!(window.reads.on && what === this.BLEND)) own.call(this, what); }; window.reads[f] = own; }
   for (const f of ['blendFunc', 'blendFuncSeparate', 'blendEquation', 'blendEquationSeparate']) { const own = G[f]; G[f] = function (...q) { if (!window.reads.on) own.apply(this, q); }; window.reads[f] = own; }
-  window.counted = async (a, r, w, h, dear) => {
+  window.counted = async (a, r, w, h, dear, solid) => {
     const R = window.reads, gl = r.backend.gl, to = a.world.renderTarget.clone(), all = []; // (with the same kind of depth)
     to.setSize(w, h);
     to.texture.type = 1015;
     r._pipelines.programs.fragment.clear();
     const names = (R.names ??= new Map()), draw = r.backend.draw, veils = [];
     r.backend.draw = function (o, ...q) { names.set(o.pipeline.fragmentProgram.code, [o.object.name, o.material.name, o.object.parent?.name, o.material.type].filter(Boolean).slice(0, 3).join(' / ')); return draw.call(this, o, ...q); };
-    a.scene.traverse((o) => { const sky = o.renderOrder >= 1000; if (sky || [o.material].flat().some((m) => m?.transparent || m?.depthTest === false)) veils.push([o, o.layers.mask, sky]); });
+    a.scene.traverse((o) => { const sky = o.renderOrder >= 1000; if (sky || (!solid && [o.material].flat().some((m) => m?.transparent || m?.depthTest === false))) veils.push([o, o.layers.mask, sky]); });
     const blend = gl.isEnabled(gl.BLEND);
     R.on = true;
     for (const sum of [false, true]) {
@@ -106,12 +106,12 @@ await page.waitForFunction(() => window.photocopy?.ready, null, { timeout: 60000
 let i = 0;
 const seen = JSON.parse(readFileSync(resolve(o.world, 'world.json'), 'utf8')).views?.[0];
 for (const v of o.at.length ? o.at : [seen ? [seen.x, seen.y, seen.z, seen.yaw, seen.pitch, seen.lens ?? 48].join() : null]) {
-  const got = await page.evaluate(async ({ v, width, height, by }) => {
+  const got = await page.evaluate(async ({ v, width, height, by, solid }) => {
     const a = window.photocopy, r = a.renderer;
     if (v) { const [x, y, z, yaw, pitch, vfov] = v.split(',').map(Number); a.pose({ position: [x, y, z], yaw, pitch, roll: 0, vfov: vfov || 48 }); }
     await a.steady();
-    return await window.counted(a, r, width, height, by);
-  }, { v, width, height, by: Number(o.by) });
+    return await window.counted(a, r, width, height, by, solid);
+  }, { v, width, height, by: Number(o.by), solid: o.solid });
   i++;
   console.log(got.text);
   writeFileSync(`${o.out}-${i}.jpg`, Buffer.from(got.url.split(',')[1], 'base64'));

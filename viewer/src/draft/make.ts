@@ -9,7 +9,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { centre } from './centre';
@@ -20,12 +20,16 @@ import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
 import { roads } from './roads';
+import { settle as housedIn } from './places';
+import { enter, registers, REGISTERS, type Known } from './registers';
+import { second } from './second';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
 import { trees } from './trees';
 import { bare, doorsteps } from './bare';
+import type { Close } from './heights';
 import { paper, type Paper } from './paper';
 import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
@@ -50,11 +54,50 @@ const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR 
 let index: Promise<KitIndex> | null = null;
 
 const indexed = (data: string): Promise<KitIndex> => (index ??= json<KitIndex>(`${data}kits/index.json`).catch((e) => { index = null; throw e; }));
-/** Before anybody has chosen a place, or while somebody looks at one: what every draft asks first, one question after another. Nothing depends on it. */
-export async function ready(data: string, at: { lat: number; lon: number } | null): Promise<void> {
+/** Before anybody has chosen a place, or while somebody looks at one: what every draft asks first, one question after another. Nothing depends on it.
+ *  `lend`: this is most likely the place (they have rested on it): its map, heights and colours are fetched as well, so that a draft asked for a moment later finds them here or on the way. */
+export async function ready(data: string, at: { lat: number; lon: number } | null, lend: Lend | null = null, half = false): Promise<void> {
   const frame = at ? new Frame(at.lat, at.lon) : undefined;
+  if (at && lend && soon?.key !== keyOf(at.lat, at.lon)) { halves = half; soon = gather(data, at.lat, at.lon, lend); }
   await Promise.all([indexed(data).then((all) => at && open(data, find(all, all.cells, at.lat, at.lon, false))), readyMap(frame)]);
 }
+
+const keyOf = (lat: number, lon: number): string => `${lat} ${lon}`;
+/** How far out shops have their own names. */
+const trade = (): number => (halves ? 300 : 620);
+/** Something the draft can do without, if it has not come by now. */
+const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);
+/** Everything a draft fetches of its place, each asked for at once. `hears`: who is told how far the heights are. */
+function gather(data: string, lat: number, lon: number, lend: Lend) {
+  const frame = new Frame(lat, lon), rows = indexed(data).then((all) => find(all, all.cells, lat, lon, false)), hears = { step: (_done: number): void => undefined };
+  let nearby!: (c: Close) => void;
+  const close = new Promise<Close>((f) => { nearby = f; }); // (the two near squares, before the wide ones)
+  const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const all = {
+    key: keyOf(lat, lon), frame, rows, hears,
+    // (small, and everything waits for it: which country this is. Asked for after the rest it came last of all, half a second behind the heights)
+    called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
+    roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14),
+    rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
+    beyond: towers(data, frame, REACH).catch(() => []),
+    outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
+    base: survey(frame, 'base', NEAR, REACH, 13),
+    places: survey(frame, 'places', ['place'], trade(), 14).catch(() => []),
+    // (which house a shop is in: by its house number, and by a second map of the same shops)
+    doors: survey(frame, 'addresses', ['address'], trade() + 60, 14).catch(() => []),
+    // (its houses' years and walls, where the country tells)
+    entries: rows.then(({ cc }) => (thrifty || halves ? [] : registers(frame, cc))).catch((e) => { console.warn('draft: no register', e); return []; }),
+    others: thrifty ? Promise.resolve([]) : second(frame, trade()).catch(() => []),
+    mid: survey(frame, 'base', FAR, 4200, 12),
+    heights: lend('heights', { lat, lon }, (d, c) => { if (c) nearby(c); hears.step(d); }), close,
+    colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
+  };
+  for (const p of [all.roofs, all.segments, all.base, all.mid, all.heights, all.rows]) p.catch(() => undefined); // (whoever waits for it hears of it)
+  return all;
+}
+/** ... of a place that nobody has asked for yet, but most likely will */
+let soon: ReturnType<typeof gather> | null = null;
 
 /** So many at a time. */
 async function few(jobs: (() => Promise<unknown>)[], n: number): Promise<void> { await Promise.all(Array.from({ length: n }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await j(); })); }
@@ -342,24 +385,24 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocal
 
 export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** told as soon as it is known */ kit?: (c: Common) => void; /** all of it but where one stands and at what hour, and who is about there: a world with `more` in its papers, to be put up while the first views are still being chosen */ stands?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half;
-  const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
-  const rows = indexed(o.data).then((all) => find(all, all.cells, lat, lon, false));
-  const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); return n; });
+  const early = soon?.key === keyOf(lat, lon) ? soon : null;
+  soon = null;
+  // (if the line failed that one, it is asked for anew)
+  const failed = early && (await Promise.race([Promise.all([early.roofs, early.segments, early.base, early.mid, early.heights]).then(() => false, () => true), new Promise<boolean>((f) => setTimeout(f, 0, false))]));
+  const fetched = early && !failed ? early : gather(o.data, lat, lon, o.lend), { frame, rows, rising, beyond, outer } = fetched;
+  const t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
+  const called = fetched.called.then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); mark('called'); return n; });
   let maps = 0;
+  fetched.hears.step = (d) => step({ part: 'heights', done: d * 0.98 });
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 6 }); return v; });
-  const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs, called.then((n) => n.cc)));
-  const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData, rising = (thrifty ? Promise.resolve(null) : risen(o.data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; });
-  const beyond = towers(o.data, frame, REACH).catch(() => []);
-  const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []);
-  const surveys = Promise.all([
-    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v))), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
-    asked(survey(frame, 'base', FAR, 4200, 12)),
-  ]);
-  const looking = rows.then(({ month }) => o.lend('colours', { lat, lon, month }).catch(() => null)).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
+  const roofs = asked(fetched.roofs), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs, called.then((n) => n.cc)));
+  const surveys = Promise.all([roofs, asked(fetched.segments), asked(fetched.base), asked(fetched.places), asked(fetched.mid)]);
+  void fetched.close.then(() => mark('close'));
+  const looking = fetched.colours.then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it)
   void Promise.all([rows, surveys]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
-  const surveyed = o.lend('heights', { lat, lon }, (d) => step({ part: 'heights', done: d * 0.98 }));
-  if (o.paper) paper({ ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, , mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  const surveyed = fetched.heights;
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, , mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, places, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
@@ -379,6 +422,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
+  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), housedBy = housedIn(places, doors, twice, buildings, segments, trade());
+  map.place = housedBy.places;
+  mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
@@ -396,7 +442,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: housedBy.known, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -429,19 +475,27 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
   // (the ground past the near square needs no streets, and is made meanwhile)
-  const sent = { lat, lon, kit, living: how, old, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: outside(plot) }, month: row.month, mid, sat, held: wet.held, houses });
-  around.catch(() => null); // (whoever waits for it below hears of it)
+  const begun = o.lend('early', { plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), sat, houses });
+  for (const p of [around, begun]) p.catch(() => null); // (whoever waits for them below hears of it)
+  // (nor does which house stands where: who puts them up begins now, and is told how the ground lies when the streets are laid. The towers miles off come with them, where those are known by now)
+  const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { building: [...map.building, ...skies], building_part: map.building_part, segment: map.segment?.map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'subclass'].map((q) => [q, s.props[q]])) as Props })), place: map.place, land_use: map.land_use } });
+  const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
+  if (tall) void o.lend('stand', lots(tall)).catch(() => null);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const skies = skyline(await beyond, map.building);
-  const raising = o.lend('raise', { ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { building: [...map.building, ...skies], building_part: map.building_part, segment: map.segment?.map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'subclass'].map((q) => [q, s.props[q]])) as Props })), place: map.place, land_use: map.land_use } });
+  const skies = tall ?? skyline(await beyond, map.building), feet = { h: H.lands[0].h as Float32Array, yards: plot.yards };
+  if (!tall) void o.lend('stand', lots(skies)).catch(() => null);
+  const raising = o.lend('raise', feet).catch(async () => { await o.lend('stand', lots(skies)); return o.lend('raise', feet); }); // (once more, if whoever had begun with them has let go)
   raising.catch(() => null);
   step({ part: 'ground', done: 0.1 });
-  const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1);
-  Object.assign(files, near.files, way.rest(near.classes[0])); mark('near');
+  const near = ground(plot, layers, sats, wet.wet, way.surface, houses, 0, 1, await begun);
+  const { files: more, yards: laying } = way.rest(near.classes[0], (ask) => o.lend('yards', { ...ask, plot: { ...sent, lands: H.lands.slice(0, 1), yards: null, shore: null, map: {} } }));
+  laying.catch(() => null);
+  Object.assign(files, near.files, more); mark('near');
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
@@ -459,6 +513,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('afield');
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
+  Object.assign(files, await laying); mark('yards');
 
   // ---- its papers, but for what hangs on where one stands
   const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 }, hour = (): Pick<WorldDoc, 'time' | 'sun' | 'moon'> => {
@@ -486,7 +541,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
-    streets: [], things: [], labels: [], photos: [], ocean: null,
+    streets: [], called: housedBy.names, things: [], labels: [], photos: [], ocean: null,
     ...rest.water.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views: undefined, stands: undefined, ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: undefined,
@@ -501,9 +556,11 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
       ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
+      ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
+      ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
-    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
+    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(housedBy.count.kept ? [{ name: 'Names of places: Overture Maps Foundation, with data of Meta, Microsoft and BrightQuery (CDLA Permissive 2.0), Foursquare OS Places (Apache 2.0) and All the Places (CC0)', url: 'https://docs.overturemaps.org/attribution/' }] : []), ...(housedBy.count.second ? [{ name: 'Shops from OpenStreetMap, © OpenStreetMap contributors (ODbL)', url: 'https://www.openstreetmap.org/copyright' }] : []), ...(entered ? [row.cc === 'FR' ? { name: 'BD TOPO, © IGN (Licence Ouverte 2.0)', url: 'https://geoservices.ign.fr/bdtopo' } : { name: 'Basisregistratie Adressen en Gebouwen, Kadaster (public domain)', url: 'https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1' }] : []), ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
   } as unknown as WorldDoc;
   const got = { lib: (await index!).lib ?? '', whole: halves ? (await index!).whole ?? null : null };
   o.stands?.({ files: { ...files }, doc: { ...doc, more: true }, ...got });
@@ -512,7 +569,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
-  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
+  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.views(), green.trunks, plot, frame_, busy, built.signs ?? []);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
   const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], others = best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];

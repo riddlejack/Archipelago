@@ -52,6 +52,8 @@ export class Stage {
   onOver: ((a: App, at: string) => void) | null = null;
   /** Told of a draft's files once no world needs them any more: they are a hundred megabytes. */
   onDone: ((f: Files) => void) | null = null;
+  /** The graphics card is a weak one or has given up on a place: whatever is opened from now on puts less there (less.ts), and never two worlds at once. */
+  less = false;
   /** why a frame did not open */
   trouble = '';
   /** files for the frame that is being opened, taken by load.ts in there */
@@ -96,7 +98,7 @@ export class Stage {
   private asking = false;
   /** Have the world around a spot opened, out of sight; `from` is as things will be there. */
   async ahead(lat: number, lon: number, here: string, from: Baton): Promise<void> {
-    if (this.asking) return;
+    if (this.asking || this.less) return;
     this.asking = true;
     try {
       const w = await this.find(lat, lon, here), at = typeof w === 'string' ? w : w ? `${lat.toFixed(4)},${lon.toFixed(4)}` : '';
@@ -131,6 +133,7 @@ export class Stage {
     u.searchParams.set('world', typeof w === 'string' ? w : './');
     u.searchParams.set('joined', '');
     if (!w) u.searchParams.set('early', '');
+    if (this.less) u.searchParams.set('less', '');
     this.giving = typeof w === 'string' ? null : w;
     this.trouble = '';
     frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';

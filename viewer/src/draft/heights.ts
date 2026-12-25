@@ -10,6 +10,8 @@ const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const WANT = [16, 13, 10, 8];
 const PX = 512;
 
+/** The two near squares, for whoever can use them before the wide ones have come. */
+export type Close = { lands: Land[]; up: number };
 export interface Heights { lands: Land[]; /** metres of the spot above the sea */ up: number; /** metres between the survey's points at the spot */ native: number }
 
 /** A picture's points as they were written, no colours changed.
@@ -35,7 +37,7 @@ export async function pixels(b: ArrayBuffer, type: string): Promise<ImageData> {
 }
 
 const kept = new Map<string, Promise<Float32Array | null>>();
-function tile(z: number, x: number, y: number): Promise<Float32Array | null> {
+export function tile(z: number, x: number, y: number): Promise<Float32Array | null> {
   const key = `${z}/${x}/${y}`;
   let p = kept.get(key);
   if (!p) kept.set(key, (p = load(z, x, y).catch((e) => { kept.delete(key); throw e; })));
@@ -98,19 +100,21 @@ export function cubic(a: Float32Array, w: number, h: number, x: number, y: numbe
   return row(j - 1) * (-0.5 * t3 + t2 - 0.5 * t) + row(j) * (1.5 * t3 - 2.5 * t2 + 1) + row(j + 1) * (-1.5 * t3 + 2 * t2 + 0.5 * t) + row(j + 2) * (0.5 * t3 - 0.5 * t2);
 }
 
-/** The deepest zoom that has the spot, from `z` up. */
+/** The deepest zoom that has the spot, from `z` up: read off the files' tables, for the tiles themselves are half a second more. */
 async function deepest(frame: Frame, z: number): Promise<number> {
-  const [u, v] = merc(frame.lat, frame.lon), got = await Promise.all([0, 1, 2, 3].map((k) => (z - k > 12 ? tile(z - k, Math.floor(u * 2 ** (z - k)), Math.floor(v * 2 ** (z - k))) : null)));
-  const k = got.findIndex(Boolean);
+  const [u, v] = merc(frame.lat, frame.lon), at = (q: number): [number, number, number] => [q, Math.floor(u * 2 ** q), Math.floor(v * 2 ** q)], [, x, y] = at(6), near = pm(`${MAPTERHORN}6-${x}-${y}.pmtiles`);
+  const got = await Promise.all([0, 1, 2, 3].map((k) => z - k > 12 && near.has(...at(z - k)).catch(() => false)));
+  const k = got.indexOf(true);
   return k < 0 ? Math.min(z, 12) : z - k;
 }
 
-export async function heights(frame: Frame, step: (done: number) => void): Promise<Heights> {
+export async function heights(frame: Frame, step: (done: number, close?: Close) => void): Promise<Heights> {
   kept.clear();
-  const near = await deepest(frame, WANT[0]), zooms = WANT.map((z) => Math.min(z, near)), D = Math.cos((frame.lat * Math.PI) / 180);
+  const finest = deepest(frame, WANT[0]), D = Math.cos((frame.lat * Math.PI) / 180);
   let asked = 0, had = 0;
-  const lands = await Promise.all(RINGS.map(async ({ half, n }, r): Promise<Land> => {
-    const z = Math.max(1, zooms[r] - (r && D < 0.5 ? 1 : 0)), T = 2 ** z, net = frame.net(half, 0, 0, n), cell = (2 * half) / n;
+  const rings = RINGS.map(async ({ half, n }, r): Promise<Land> => {
+    // (the world as a whole is there down to zoom 12: the far squares need not wait to hear how fine the survey is)
+    const z = Math.max(1, Math.min(WANT[r], WANT[r] > 12 ? await finest : 12) - (r && D < 0.5 ? 1 : 0)), T = 2 ** z, net = frame.net(half, 0, 0, n), cell = (2 * half) / n;
     // what the square covers of the map; past the date line the count goes on
     let u0 = 9, u1 = -9, v0 = 9, v1 = -9;
     const here = merc(frame.lat, frame.lon)[0], wrap = (u: number) => (u - here > 0.5 ? u - 1 : u - here < -0.5 ? u + 1 : u);
@@ -133,11 +137,13 @@ export async function heights(frame: Frame, step: (done: number) => void): Promi
       h[o] = s / (fat * fat);
     }
     return { half, n, cell, h };
-  }));
+  }), above_ = rings[0].then(({ h: g, n }) => { const o = (n / 2) * n + n / 2; return (g[o] + g[o - 1] + g[o - n] + g[o - n - 1]) / 4; });
+  // (each is laid level with the spot as soon as it is there)
+  const level = rings.map(async (r) => { const l = await r, up = await above_, { h, n, cell, half } = l; for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) h[k] -= up + drop((i + 0.5) * cell - half, (j + 0.5) * cell - half); return l; });
+  Promise.all(level.slice(0, 2)).then(async (l) => step(had / asked, { lands: l.map((q) => ({ ...q, h: q.h.slice() })), up: await above_ })).catch(() => undefined);
+  const lands = await Promise.all(level), up = await above_;
   kept.clear();
-  const m = RINGS[0].n / 2, o = m * RINGS[0].n + m, g = lands[0].h, up = (g[o] + g[o - 1] + g[o - m * 2] + g[o - m * 2 - 1]) / 4;
-  for (const { h, n, cell, half } of lands) for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) h[k] -= up + drop((i + 0.5) * cell - half, (j + 0.5) * cell - half);
-  return { lands, up, native: (40075017 * D) / (2 ** near * PX) };
+  return { lands, up, native: (40075017 * D) / (2 ** (await finest) * PX) };
 }
 
 /** Heights the way the page reads them (ground-sums.ts): sixteen bits, each row as steps from the point before; high bytes, then low. */

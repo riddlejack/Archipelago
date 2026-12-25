@@ -60,7 +60,8 @@ export class Streets {
         const a = starts[k], b = k + 1 < starts.length ? starts[k + 1] : xy.length / 2;
         p.moveTo(xy[a * 2] * 4096, xy[a * 2 + 1] * 4096);
         for (let i = a + 1; i < b; i++) p.lineTo(xy[i * 2] * 4096, xy[i * 2 + 1] * 4096);
-        if (s.closed) p.closePath();
+        // (not closePath: Chrome goes through all of the path at each, and a city's tile stops the page for a second)
+        if (s.closed) p.lineTo(xy[a * 2] * 4096, xy[a * 2 + 1] * 4096);
       }
       t.paths.set(s.name, p);
     }

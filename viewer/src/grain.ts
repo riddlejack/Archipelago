@@ -256,7 +256,8 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const spot = at;
-    const show = this.shows(foot).map((q, i, all) => (at.built && i < all.length - 2 ? q.mul(at.built.oneMinus()) : q).toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
+    // (a ledge in a wall keeps half of what the wall about it shows some metres wide: without any it was a smear of mud on the stone)
+    const show = this.shows(foot).map((q, i, all) => (at.built && i < all.length - 2 ? q.mul(at.built.mul(at.photo && i === 1 ? 0.45 : 1).oneMinus()) : q).toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     // the speckle of its crystals is bold on fresh rock and all but gone where years of rain and lichen have closed it: some paces of the one beside some of the other
     const rubbed = this.worn && !at.loose ? this.worn(at.p).toVar() : null;
@@ -318,13 +319,16 @@ export class Grain {
     const spread = at.p2 && !at.loose ? pick(this.sides(p, at.g ?? at.n).map((q, k) => ({ w: select(odd.greaterThan(0.5), q.w, sided[k].w).toVar(), T: select(odd.greaterThan(0.5), q.T, sided[k].T).toVar(), B: select(odd.greaterThan(0.5), q.B, sided[k].B).toVar(), uv: select(odd.greaterThan(0.5), q.uv, sided[k].uv).toVar() }))) : now;
     // (what is itself a bed shows no edges of beds: laid on the underside of a ledge they ran across it like fibres in split wood)
     const bare = this.turns || this.lie || at.loose ? null : smoothstep(0.6, 0.8, abs(stands.y).add(at.p2 ? step(stands.y, -0.3).mul(0.5) : 0)).toVar();
+    const spread_ = length(cross(dx, dy)).max(1e-12).toVar(); // the ground a pixel covers
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : i === 1 ? spread : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
-      const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
+      const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar(), lies = float(0).toVar();
       // what is coarser than this was measured, and is taken out of it again: nothing but its mean shade, where the whole square is finer
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
         const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
+        // (how much of the picture a pixel takes, to the ground it covers: where that is next to nothing the picture is drawn out into a comb, and rather none of it is laid there)
+        if (spot.p2 && !at.loose) { const u = along(q, dx), v = along(q, dy); lies.addAssign(q.w.mul(smoothstep(0.12, 0.35, abs(u.x.mul(v.y).sub(u.y.mul(v.x))).div(spread_)))); }
         if (bare && (i === 2 || i === last) && s.other !== undefined) for (const k of [bay.a, bay.b]) k.x.assign(select(bare.greaterThan(0.5), fract(k.x).add(1), i === last ? fract(k.x) : k.x)); // (its second square has no beds in it: neither its ledges nor, in the finest size, hairlines, which there were the grain of planed wood)
         // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left (Hard rock breaks in flat steps at every size, whose edges stay sharp: blurred they were chalk lines)
         if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
@@ -370,7 +374,7 @@ export class Grain {
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
       // (in hard rock its steps have sharp edges, and those are lines of chalk as soon as a few pixels lie between two of its own. Where the wall was scanned its great steps are the scan's, and these go sooner)
       const least = select(known.greaterThan(0), float(0.05), float(0.3)), most = select(known.greaterThan(0), float(0.45), float(1)), near = select(known.greaterThan(0), float(2.6), float(1));
-      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, most, smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).mul(bare ? bare.mul(i < 2 ? 0.92 : i === last ? 0.4 : s.other === undefined ? 0.6 : 0).oneMinus() : 1).mul(calm && i === last ? calm : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
+      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, most, smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).mul(bare ? bare.mul(i < 2 ? 0.92 : i === last ? 0.4 : s.other === undefined ? 0.6 : 0).oneMinus() : 1).mul(calm && i === last ? calm : 1).mul(spot.p2 && !at.loose ? lies : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.36, 0.14, o).mul(i < last ? 0.4 : 0.25);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
@@ -438,15 +442,14 @@ export class Grain {
 
   /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
   async broad(): Promise<Broad> {
-    await this.set.there;
-    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array;
-    const read = (layer: number) => {
-      const o = layer * SIDE * SIDE * 4, out = new Float32Array(side * side);
-      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) out[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
+    const s = this.steps[0], side = SIDE / 8;
+    const read = async (layer: number) => {
+      const from = await this.set.shape(layer), out = new Float32Array(side * side);
+      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) out[(j >> 3) * side + (i >> 3)] += from[(j * SIDE + i) * 4 + 2] / (64 * 255);
       return out;
     };
-    const heights = read(s.layer);
-    return { heights, other: s.other === undefined ? heights : read(s.other), side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
+    const [heights, other] = await Promise.all([read(s.layer), s.other === undefined ? null : read(s.other)]);
+    return { heights, other: other ?? heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
   }
 
   /** The deepest and highest it may stand, metres. */

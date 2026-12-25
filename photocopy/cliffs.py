@@ -138,7 +138,7 @@ def sharpen(w) -> None:
             h = open_
         if level := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:
             h = np.where(surface.rasterize(level, g) > 0, ground(w, r), h)  # someone looked, and laid it level: a higher rock across a cleft would have lifted it
-        put(w, r, h)
+        put(w, r, _spared(w, g, ground(w, r), h))
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
     if done or mapped or cleft or slot:
@@ -161,6 +161,16 @@ def sharpen(w) -> None:
             beyond = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) > q.half
             w.ground[1] = np.where(beyond, pillars.stand(w.ground[1], x, z, lying, g.cell, crags.built(w, g)), w.ground[1])
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _spared(w, g: Grid, was: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """`h`, with the land about a pillar that stands free (summits.STANDS) as it was. Its height and breadth are known and nothing about it is blurred: taken for one more edge that a survey had
+    lost, it lifted all the ground round it to a table, and the Old Man of Storr was a hump."""
+    x, z = g.centres()
+    for q in w.data.get("old_men") or []:
+        k = np.clip((np.hypot(x - q["x"], z - q["z"]) / q["wide"] - 6) / 4, 0, 1)
+        h = np.where(k < 1, was + (h - was) * k, h)
+    return h
 
 
 def _seated(w) -> None:
@@ -571,6 +581,8 @@ def find(w) -> None:
                 walls, land = walls & dry, land & dry
             if (tilled := _tilled(w, g)) is not None:
                 walls, land = walls & tilled, land & tilled
+            tillable = h + w.origin_elevation < surface.tillage(w.frame.lat)
+            walls, land = walls & tillable, land & tillable
             if walls.sum() * g.cell**2 > 300:
                 w.data["terraces"] = walls, land
                 no |= land
@@ -711,8 +723,8 @@ def _unit(a: np.ndarray) -> np.ndarray:
     return a / max(float(a.std()), 1e-6)
 
 
-# how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+# how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds. (Ash that came down hot welded into one mass, tens of metres of it, and parts along upright joints: in courses it was masonry)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.05, conglomerate=.35, chalk=.3)
 
 # rubble that set hard as it lay, tens of metres of it at a time without a bed: it parts nowhere, so its walls are smooth and round from the crest to the foot (Meteora, Montserrat, Kata Tjuta)
 WASHED = ("conglomerate",)
@@ -761,6 +773,7 @@ class Rock:
         self.fluted = False  # cut into fins and needles, by water that runs down it and not along its beds
         self.whole = False  # one smooth skin from the crest to the foot, as a desert's bare dome has: what is loose has long gone, and no frost breaks more off
         self.washed = False  # and one that rain runs down, in the same few places each time
+        self.red = 0.0  # how red with iron it is (`_iron`)
         self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
@@ -855,7 +868,7 @@ class Rock:
         k = np.interp(self.bedded, [0, .4, 1], [.08, .64, 1]) if not self.washed else .12  # (granite has no beds to be told apart)
         c = np.exp(k * (self.pale[i] * .24 + fine * .11 - shut * .55))[:, None]
         rust = np.clip(self.rust[i] + .25 * fine, 0, 1) * .65 * k
-        c = c * np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+        c = c * _stain(rust, self.red)
         out = self.hard[i] * 1.1 + fine * .05 - shut * .25  # metres it stands out
         lean = -np.gradient(ndimage.gaussian_filter1d(out, 1.0, mode="wrap"), PILE / n)
         return np.clip(np.column_stack([c * 128, 128 + 60 * k * np.tanh(lean / 2.5)]) + .5, 0, 255).astype(np.uint8)
@@ -960,6 +973,13 @@ def _desert(w) -> float:
 def _iron(c: np.ndarray) -> float:
     """0 to 1, how much the rock is red with iron, by its colour."""
     return float(np.clip((c[0] / max(c[1], 1e-3) - 1.35) / .15, 0, 1))
+
+
+def _stain(rust: np.ndarray, red: float) -> np.ndarray:
+    """What to multiply the colour of a rock by where so much rust is in it. In red rock it is red; in a pale one it is ochre. (Red on white chalk is pink,
+    and in the blue light of the shade pink is violet: the streaks across Durdle Door.)"""
+    much = .02 + .08 * red
+    return np.stack([1 + much * rust, 1 - much * rust, 1 - .34 * rust], 1)
 
 
 def _rusted(c: np.ndarray) -> np.ndarray:
@@ -1587,7 +1607,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         much = bands.times(seen, x, y + rock.sway(x, y, z), z)
         c, soil = c * much, soil * much ** .7
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
-    c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+    c *= _stain(rust, _iron(tint))
     if not real:
         c *= (1 + .10 * n[0](x / max(5, 2.6 * v), y / max(5, 2.6 * v), z / max(5, 2.6 * v)) + .07 * min(1, .45 / v) * n[2](x / max(1.1, 2.6 * v), y / max(1.1, 2.6 * v), z / max(1.1, 2.6 * v)))[:, None]
     c *= (1 + (.35 if real else 1) * (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
@@ -1627,6 +1647,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
         plant = plant * (1 - about) + np.stack([look["land_grid"].sample(look["turf"][..., k], x, z) for k in range(3)], 1) * about
+        # (dry grass and brush are straw and olive: their blue is never under two fifths of the rest, and what was mixed out of a few satellite points of both was mustard)
+        plant = np.column_stack([plant[:, :2], np.maximum(plant[:, 2], .4 * plant[:, :2].max(1))]) if np.ndim(plant) == 2 else plant
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
@@ -1985,6 +2007,8 @@ def skin(w, log=None) -> None:
     rock = w.data["rock"] = Rock(seed, b)
     known = w.fact("rock")
     rock.stone, rock.washed = w.data.get("stone"), _washed(w) and b < .5
+    if (own := rock.stone["mean"] if rock.stone is not None else w.data.get("tint")) is not None:
+        rock.red = _iron(own)
     rock.fluted = w.data.get("fins") is not None and not w.data.get("column")
     rock.whole = b < .5 and (bool(w.data.get("domes")) or rock.washed)
     if w.data.get("column"):

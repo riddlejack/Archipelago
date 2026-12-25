@@ -1,0 +1,61 @@
+// Does a photo find its camera (viewer/src/lineup), and how long does it take? A made-up town of white blocks is photographed from known
+// spots, painted a little, and the finder is told only the rough place.
+//   node tests/lineup.mjs                 finds, and fails if more than one of three is lost or a wrong one is called right
+//   NET=near.onnx node tests/lineup.mjs   times the depth network as well (site/tools/network.mjs fetches it)
+//   HOUSES=9000 PHOTOS=13 CHROME=/path    a larger town, only the first and third photo, another browser
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const viewer = fileURLToPath(new URL('../viewer/', import.meta.url)), { build } = createRequire(`${viewer}package.json`)('vite');
+let pw;
+for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}/`]) for (const name of ['playwright', 'playwright-core']) if (!pw) try { pw = createRequire(at)(name); } catch { /* the next one */ }
+
+const page = `
+import { find } from '${viewer}src/lineup/run.ts'; import { Draw, metres, SKY, GROUND } from '${viewer}src/lineup/draw.ts';
+import { Finder } from '${viewer}src/lineup/find.ts'; import { reading } from '${viewer}src/lineup/reading.ts'; import { matrix, rotation, lens } from '${viewer}src/lineup/camera.ts'; import { lineUp, warmUp, readPhoto } from '${viewer}src/lineup/index.ts';
+let seed = 5; const some = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+window.town = (n) => { const houses = [], side = Math.ceil(Math.sqrt(n)), hill = (x, z) => 6 * Math.sin(x / 260) + 5 * Math.cos(z / 310);
+  for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) { const x = (i - side / 2) * 34 + 4 * (i % 3), z = (j - side / 2) * 38 + 5 * (j % 4), w = 18 + some() * 9, d = 16 + some() * 11, a = 0.12; if (some() < 0.12) continue; const y = hill(x, z), c = Math.cos(a), s = Math.sin(a), at = (u, v) => [x + u * c - v * s, z + u * s + v * c];
+    houses.push({ ring: [...at(0, 0), ...at(w, 0), ...at(w, d), ...at(w * 0.5, d), ...at(w * 0.5, d * 0.7), ...at(0, d * 0.7)], foot: y, roof: y + 6 + some() ** 3 * (Math.hypot(x, z) < 400 ? 90 : 22) }); }
+  const grid = (half, step) => { const w = Math.round(2 * half / step) + 1, height = new Float32Array(w * w); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) height[j * w + i] = hill(-half + i * step, -half + j * step); return { x0: -half, z0: -half, step, w, h: w, height }; };
+  window.hill = hill; window.scene = { houses, ground: [grid(300, 3), grid(3000, 40)] }; return houses.length; };
+window.outside = (x, z) => { const inside = (h) => { const r = h.ring, X = r.filter((_, i) => i % 2 === 0), Z = r.filter((_, i) => i % 2); return x > Math.min(...X) - 3 && x < Math.max(...X) + 3 && z > Math.min(...Z) - 3 && z < Math.max(...Z) + 3; }; while (window.scene.houses.some(inside)) { x += 1.5; z += 1; } return [x, z]; };
+window.shoot = (v, fov) => { const w = 800, h = 600, d = new Draw(window.scene, [0, 0]), f = lens(h, fov), r = rotation(v[3], v[4], v[5]), px = d.tiles([{ x: 0, y: 0, w, h, matrix: matrix(v[0], v[1], v[2], r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye: v.slice(0, 3), back: [r[2], r[5], r[8]], f, fine: 0 }], w, h, 0); d.close();
+  const data = new Uint8ClampedArray(w * h * 4), near = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = ((h - 1 - y) * w + x) * 4, b = (y * w + x) * 4, k = px[a + 3], t = metres[px[a] * 256 + px[a + 1]], n = (some() - 0.5) * 14; near[y * w + x] = k === SKY ? 0 : 60 / t * (1 + 0.1 * Math.sin(x / 90));
+    const c = k === SKY ? [150 + y / 9, 185 + y / 12, 235] : k === GROUND ? [105, 102, 96] : px[a + 2] ? [90 + 90 * Math.abs(Math.sin(px[a + 2] / 40)), 85 + 80 * Math.abs(Math.sin(px[a + 2] / 40)), 80 + 60 * Math.abs(Math.sin(px[a + 2] / 40))] : [120, 70, 60]; data[b] = c[0] + n; data[b + 1] = c[1] + n; data[b + 2] = c[2] + n; data[b + 3] = 255; }
+  return { photo: { data, w, h }, depth: { near, w, h } }; };
+window.go = async (v, fov, told, net) => { const { photo, depth } = window.shoot(v, fov), guess = { x: v[0] + told.x, z: v[2] + told.z, error: told.error, vfov: told.lens ? fov : null }, picture = new ImageData(photo.data, photo.w, photo.h), out = {};
+  let t = performance.now(); const r = await find(photo, window.scene, guess, { depth: async () => depth }); out.took = (performance.now() - t) / 1000; Object.assign(out, r);
+  t = performance.now(); const plain = await lineUp({ picture, scene: window.scene, guess }); out.plain = { pose: plain.pose, sure: plain.sure, took: (performance.now() - t) / 1000 };
+  // the card's sums against the page's own, on the same cameras
+  const d = new Draw(window.scene, [0, 0]), views = Array.from({ length: 12 }, (_, i) => [v[0] + i * 0.4, v[1], v[2] - i * 0.3, v[3] + i * 0.2, v[4], v[5], lens(photo.h, fov)]), [mine, card] = [false, true].map((on) => { const f = new Finder(d, window.scene, photo, reading(photo, depth), guess, on); return [!!f['judge'] || !on, ...f.alike(views), ...f.along(views, 2)]; }); out.sums = card[0] ? Math.max(...mine.map((a, i) => Math.abs(a - card[i]))) : null; d.close();
+  if (net) { t = performance.now(); await warmUp(net); out.warm = (performance.now() - t) / 1000; for (const k of ['first', 'again']) { const c = new ImageData(photo.data.slice(), photo.w, photo.h); c.data[0] = k === 'first' ? 3 : 9; t = performance.now(); const q = await readPhoto(c, net); out[k] = (performance.now() - t) / 1000; out.net = q.near ? 'yes' : 'no'; } }
+  return out; };
+window.card = () => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none'; };
+`;
+const out = await build({ configFile: false, root: viewer, logLevel: 'error', base: './', build: { write: false, minify: false, target: 'es2022', rollupOptions: { input: 'virtual:page' } }, worker: { format: 'es' }, plugins: [{ name: 'page', resolveId: (i) => (i === 'virtual:page' ? '\0page.ts' : null), load: (i) => (i === '\0page.ts' ? page : null) }] });
+const files = new Map(out.output.map((o) => [`/${o.fileName}`, o.type === 'chunk' ? o.code : o.source])), first = out.output.find((o) => o.type === 'chunk' && o.isEntry).fileName;
+if (process.env.NET) files.set('/near.onnx', readFileSync(process.env.NET));
+const server = createServer((q, r) => { const at = q.url.split('?')[0], b = at === '/' ? `<!doctype html><script type="module" src="${first}"></script>` : files.get(at); r.statusCode = b ? 200 : 404; r.setHeader('content-type', at === '/' ? 'text/html' : at.endsWith('js') ? 'text/javascript' : at.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream'); r.end(b ?? ''); });
+await new Promise((r) => server.listen(0, r));
+const browser = await (pw[process.env.BROWSER ?? 'chromium']).launch({ executablePath: process.env.CHROME || undefined, args: process.env.BROWSER ? [] : ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(process.platform === 'linux' ? ['--enable-unsafe-swiftshader'] : [])] }), p = await browser.newPage();
+p.on('pageerror', (e) => console.log('  page:', String(e).slice(0, 300)));
+await p.goto(`http://localhost:${server.address().port}/`); await p.waitForFunction('window.town');
+console.log(await p.evaluate(() => window.card()), '| houses', await p.evaluate((n) => window.town(n), +(process.env.HOUSES ?? 900)));
+const shots = [{ v: [14, 0, 30, 35, 9, 0.6], fov: 52, n: 1, told: { x: 18, z: -14, error: 40, lens: true } }, { v: [-120, 0, 88, 200, 5, -1], fov: 44, n: 2, told: { x: -20, z: 12, error: 40, lens: false } }, { v: [160, 0, -40, 285, 12, 0], fov: 60, n: 3, told: { x: 6, z: 8, error: 15, lens: true } }].filter((_, i) => (process.env.PHOTOS ?? '123').includes(i + 1));
+let lost = 0, wrong = 0;
+for (const [i, s] of shots.entries()) {
+  [s.v[0], s.v[2]] = await p.evaluate(([x, z]) => window.outside(x, z), [s.v[0], s.v[2]]); // not in the middle of a house
+  s.v[1] = await p.evaluate(([x, z]) => window.hill(x, z) + 1.6, [s.v[0], s.v[2]]);
+  const o = await p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
+  if (m > 5 || d > 2.5) { lost++; if (o.sure === 'yes') wrong++; }
+  if (o.sums > 0.002) wrong++;
+  console.log(`photo ${s.n}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
+}
+await browser.close(); server.close();
+console.log(`${lost} of ${shots.length} lost, ${wrong} wrong and called right, or summed wrong by the card`);
+if (wrong || lost > shots.length / 3) process.exit(1); // one honest 'no' is allowed
