@@ -241,7 +241,7 @@ export class Doings {
       p.stays?.(time, hands);
       if (!k.here || !drawn(k)) continue;
       // (what those have in hand who would be on their way swings with their steps)
-      if (still) { if (!this.rest(k, time)) p.show?.(time, hands); }
+      if (still) { const stood = this.rest(k, time); if (!stood) p.show?.(time, hands); for (const q of p.people) q.held = !stood && !!p.show; }
       else { this.wake(k); p.move(time); p.show?.(time, hands); }
       for (const q of p.people) out.push(q);
     }

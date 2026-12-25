@@ -260,3 +260,4 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/copies.mjs
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
         working-directory: site
+      - run: node --experimental-strip-types --no-warnings tests/pieces.mjs

@@ -12,6 +12,7 @@ What a host has to serve, beside `dist/`:
 | --- | --- | --- |
 | `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening |
 | `data/lineup/` | the depth network with which a photo is lined up (viewer/src/lineup), 19 MB; without it sky and edges have to do | `node tools/network.mjs DATA` |
+| `data/skies/` | which satellite pictures are the clearest, by square and month; without it each visitor's browser asks the archive, a second or more | `node tools/skies.mjs --data DATA`, once a year |
 | `data/places/` | the place search | `tools/places.py` |
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |

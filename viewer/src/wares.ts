@@ -215,7 +215,7 @@ export class Wares {
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
-        if (/\b(bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
+        if (/\b(home|bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
         const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (much < 0.4 ? BEHIND[sold] : undefined) ?? (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
         if (hash(seed, 1) > much * (sold === 'florist' || (sold === 'grocer' && !eats) ? 1.5 : sold || eats ? 1 : 0.35)) continue;
         // as many as there is front for, on both sides of the door in its middle
@@ -230,6 +230,8 @@ export class Wares {
           if (w === 'rail' && this.list.some((o) => o.what === 'rail' && Math.hypot(o.x - mx, o.z - mz) < 45)) w = 'folded';
           // (and one blackboard, one table: the same one before every third shop gave drafts away)
           if ((w === 'board' || w === 'folded' || w === 'table') && !open && this.list.some((o) => o.what === w && Math.hypot(o.x - mx, o.z - mz) < 38)) w = 'planter';
+          // (tires stand before who mends them, on a road with traffic, not on the promenade of an old town: Krakow, Oaxaca)
+          if (w === 'tyres' && (doc.old || !/tyre|tire|puncture|vulcan|llanta|pneu/i.test(said))) w = open ? 'plastics' : 'planter';
           if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
           // (nor the same tub of leaves every few steps)
           if (w === 'planter' && this.list.some((o) => o.what === 'planter' && Math.hypot(o.x - mx, o.z - mz) < 24)) return;
