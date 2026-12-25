@@ -7,7 +7,7 @@ viewer/src/hew.ts cuts the same blocks finer as the eye comes near, so whoever c
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import surface
 

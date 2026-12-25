@@ -58,7 +58,7 @@ RANGE = {
     "red deer": [(36, 64, -11, 90), (-48, -34, 166, 179)],
     "roe deer": [(50, 64, -5.8, 160), (42, 50, -5, 160), (38.3, 43, -9, 0), (37.5, 46, 10.5, 60)],
     "chamois": [(43.6, 48.3, 5.4, 16.6), (42.2, 43.4, -6.6, 2.9), (41.4, 43.1, 13, 14.4), (38.5, 46.5, 14.4, 27), (39, 44, 38, 49)],
-    "ibex": [(44, 47.9, 5.6, 14.6), (36, 43.4, -8.5, 1), (12, 34, 32, 60), (30, 52, 66, 110)],
+    "ibex": [(44, 47.9, 5.6, 14.6), (36, 43.4, -8.5, 2.0), (12, 34, 32, 60), (30, 52, 66, 110)],
     "wild goat": [(38.6, 40.2, 1, 4.5), (41.3, 43.1, 8.5, 9.7), (34.5, 41, 19.5, 29), (30, 42, 29, 66), (-30, 23, -180, -108), (52, 59, -11, -2)],
 }
 
@@ -288,11 +288,11 @@ SPECIES = [
           coat="#a5683a", belly="#c49a6d", rump="#eee4d0", neck="#a06a3e", face="#8a6243", leg="#a0703f", muzzle="#1d1816", mane="#99602f", tail="#eee4d0", horn="#5a4835"),
     beast("chamois", "goat", .80, "EU", "alpine boreal temperate", needs="crag", group=(4, 8), rank=1.2, slot="crag", on="crag", lat=(36, 50), horns="hook",
           coat="#8a6842", belly="#5c432c", rump="#dcc9a4", neck="#8a6a46", face="#e3d3b2", mask="#3a2a1e", leg="#3f2d20", muzzle="#2a211b", mane="#4d3826", tail="#33251b", horn="#1f1b18"),
-    beast("ibex", "goat", .92, "EU ME EA", "alpine desert", needs="crag", group=(3, 7), rank=.9, slot="crag", on="crag", lat=(12, 52), male=dict(horns="ibex", size=1.12), horns="spike",
+    beast("ibex", "goat", .92, "EU ME EA", "alpine desert mediterranean", needs="crag", group=(3, 7), rank=.9, slot="crag", on="crag", lat=(12, 52), male=dict(horns="ibex", size=1.12), horns="nanny",
           coat="#85705a", belly="#c9bda6", rump="#a08d74", neck="#7f6a54", face="#7a6550", leg="#4d3d30", muzzle="#33291f", mane="#6a5642", tail="#3a2c21", horn="#5e5548"),
-    beast("bighorn sheep", "goat", .98, "NA", "alpine steppe desert", needs="crag", group=(4, 8), rank=1.0, slot="crag", on="crag", lat=(27, 57), lon=(-125, -102), male=dict(horns="ram", size=1.1), horns="spike",
+    beast("bighorn sheep", "goat", .98, "NA", "alpine steppe desert", needs="crag", group=(4, 8), rank=1.0, slot="crag", on="crag", lat=(27, 57), lon=(-125, -102), male=dict(horns="ram", size=1.1), horns="nanny",
           coat="#8d7053", belly="#e2d9c6", rump="#efe9dc", neck="#87694d", face="#8a7058", leg="#6d5540", muzzle="#dcd2be", mane="#7d6047", tail="#4d3a2a", horn="#8a7452"),
-    beast("mountain goat", "goat", 1.0, "NA", "alpine boreal", needs="crag", group=(2, 5), rank=1.0, slot="crag", on="crag", lat=(44, 62), lon=(-155, -109), horns="spike",
+    beast("mountain goat", "goat", 1.0, "NA", "alpine boreal", needs="crag", group=(2, 5), rank=1.0, slot="crag", on="crag", lat=(44, 62), lon=(-155, -109), horns="nanny",
           coat="#e4dfd0", belly="#e2dccb", rump="#e6e1d3", neck="#e4dfd0", face="#e2dccc", leg="#dfd9c8", muzzle="#3a342e", mane="#e9e4d6", tail="#e4dfd0", horn="#201d1a"),
     beast("wild goat", "goat", .74, "EU ME OC", "mediterranean desert tropic", needs="crag|open", group=(5, 9), rank=.9, slot="crag", on="crag", lat=(0, 46), horns="ibex",
           coat="#8b6b4a", belly="#d2c2a4", rump="#94754f", neck="#7d5f42", face="#5c4532", leg="#4a3828", muzzle="#2c231c", mane="#3a2b1f", tail="#2c2018", horn="#4d453b"),

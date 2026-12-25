@@ -5,7 +5,7 @@ laid down at, and the hard beds, the soft ones and their colours can be read off
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import cliffs, dress, relief, surface
 from .raster import Grid

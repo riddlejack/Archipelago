@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image
-from scipy import ndimage
+from .. import nd as ndimage
 
 from .. import net
 from ..geo import Frame

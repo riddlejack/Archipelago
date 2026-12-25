@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import dress
 from . import facades as fa

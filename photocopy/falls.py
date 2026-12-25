@@ -11,7 +11,7 @@ import numpy as np
 import shapely
 from rasterio import Affine
 from rasterio import features
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import surface
 

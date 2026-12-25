@@ -5,7 +5,7 @@ of the blocks do. So the hill is cut along joints, and so many of its blocks are
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from .blocks import chaos

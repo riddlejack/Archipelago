@@ -7,7 +7,7 @@ such a hole is closed with trees like those round about. A meadow is brighter, r
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 LEAST = 4.0  # metres round a spot without a leaf, or it is a track or the gap between two crowns
 

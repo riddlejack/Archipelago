@@ -22,6 +22,7 @@ PLACES = {
     "Antarctic Peninsula": (-64.8, -62.9, "alpine", 1, 30, dict(sea=.6), {"penguin"}, {"reindeer", "sheep", "pigeon"}),
     "Sahara": (25.0, 5.0, "desert", 3, 45, dict(bare=1.0, open=.12), {"camel", "oryx"}, {"cow", "mallard"}),
     "South Island": (-44.6, 170.0, "temperate", 1, 50, dict(open=.9, lake=.1, farm=.2), {"sheep", "red deer", "cow"}, {"grey kangaroo", "elk"}),
+    "Montserrat": (41.6, 1.8, "mediterranean", 5, 45, dict(crag=.5, wood=.5, open=.4, town=.1), {"ibex"}, {"wild goat", "chamois", "red kangaroo"}),
     "Tibet": (31.0, 91.0, "alpine", 7, 50, dict(open=1.0), {"yak"}, {"camel", "bison"}),
 }
 

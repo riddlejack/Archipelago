@@ -191,6 +191,12 @@ def floor(M, b: Bridge, where: str) -> float:
     """The deck itself. Returns how far its parapet stands in from the edge."""
     s = _stations(b)
     W = float(np.median(b.half))
+    if b.more.get("paved"):  # trams and people share it: the rails lie flush in it
+        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, FLAGS)
+        for off in [q[0] for q in b.lines if q[2] == "rail"]:
+            for k in (-.72, .72):
+                beam(M, b, s, off + k - .035, off + k + .035, -.02, .012, IRON, under=False, ends=False)
+        return 0.0
     if b.rail:
         lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, LEVEL)
         for off, _, c, _, _ in [q for q in b.lines if q[2] == "rail"] or [(0.0, 0, "rail", 0, 0)]:

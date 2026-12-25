@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from .camera import Camera
 SHAVED = .005  # of the photo's width: so much of a log is left along its edge where its own picture is a little crooked

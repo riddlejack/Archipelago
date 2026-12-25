@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 from pyproj import Transformer
-from scipy import ndimage
+from .. import nd as ndimage
 
 from ..geo import Frame
 from ..raster import Grid, fill
