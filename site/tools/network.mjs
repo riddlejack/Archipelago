@@ -1,0 +1,19 @@
+// Fetches the depth network that lining up a photo uses: Depth Anything V2, small (Apache 2.0), 19 MB, checked against its known sum.
+//   node tools/network.mjs DATA      puts it in DATA/lineup/near.onnx
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const FROM = 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_q4f16.onnx';
+const SUM = 'eca72971aea64216d767c70c534160de53b5435b588d362bac6dbd5a73f9bf1e';
+const to = join(process.argv[2] ?? 'data', 'lineup', 'near.onnx'), right = (b) => createHash('sha256').update(b).digest('hex') === SUM;
+if (right(await readFile(to).catch(() => Buffer.alloc(0)))) console.log(`${to} is there`);
+else {
+  const got = await fetch(FROM);
+  if (!got.ok) throw new Error(`${got.status} ${FROM}`);
+  const bytes = Buffer.from(await got.arrayBuffer());
+  if (!right(bytes)) throw new Error('not the file it should be');
+  await mkdir(join(to, '..'), { recursive: true });
+  await writeFile(to, bytes);
+  console.log(`${to}, ${(bytes.length / 1e6).toFixed(1)} MB`);
+}
