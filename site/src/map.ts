@@ -11,6 +11,9 @@ import type { Drawn, PlanAsk } from './plan-worker';
 export type { View };
 interface Tile { theme: Theme; z: number; x: number; y: number; came: boolean; used: number }
 
+interface Picture { picture: ImageBitmap; view: View; moving: boolean; for: string }
+const across = (v: View): number => v.w / v.px;
+
 export class Streets {
   private readonly worker = new MapWorker();
   private readonly tiles = new Map<string, Tile>();
@@ -22,7 +25,9 @@ export class Streets {
   private aside: Worker | null = null;
   private plan: Plan | null = null;
   /** the picture that came last, and what it was drawn for */
-  private last: { picture: ImageBitmap; view: View; moving: boolean; for: string } | null = null;
+  private last: Picture | null = null;
+  /** one from farther out, which lies under it: what is seen beyond its edges when somebody goes back out */
+  private wide: Picture | null = null;
   private out: { id: number; view: View; for: string } | null = null;
   /** counts the tiles that have come */
   private fresh = 0;
@@ -35,7 +40,7 @@ export class Streets {
         const { out } = this;
         if (!out || out.id !== e.data.id) return e.data.picture?.close();
         this.out = null;
-        if (e.data.picture) { this.last?.picture.close(); this.last = { picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for }; }
+        if (e.data.picture) this.keep({ picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for });
         this.drawn();
       };
     } else this.plan = new Plan();
@@ -53,6 +58,13 @@ export class Streets {
       this.tell({ add: key!, theme, z, x, y, tile }, tile ? tile.sorts.flatMap((s) => [s.xy.buffer, s.starts.buffer]) : []);
       this.changed();
     };
+  }
+  private keep(p: Picture): void {
+    const was = this.last;
+    this.last = p;
+    if (this.wide && across(this.wide.view) < across(p.view) * 1.2) { this.wide.picture.close(); this.wide = null; }
+    if (!was) return;
+    if (!this.wide && across(was.view) > across(p.view) * 1.8) this.wide = was; else was.picture.close();
   }
   private tell(q: PlanAsk, over: Transferable[] = []): void {
     if (this.aside) this.aside.postMessage(q, over);
@@ -89,22 +101,28 @@ export class Streets {
     this.tell({ drop: old });
   }
 
-  /** Draw it. `g` counts in the page's pixels, `r` device pixels each. While something moves (`busy`) the picture is coarser and reaches over the window's edges, by more where the view is widening.
+  /** Draw it. `g` counts in the page's pixels, `r` device pixels each. While something moves (`busy`) the picture is coarser and reaches over the window's edges;
+   *  where the view is widening it is drawn for what will be seen soon, `wider` times as much.
    *  True where it has to be drawn again. */
-  draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, widening: boolean): boolean {
+  draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, wider = 1): boolean {
     if (this.plan) return this.plan.draw(g, r, v, calm);
-    const over = busy ? (widening ? 2 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, w: Math.round(v.w * over), h: Math.round(v.h * over) };
-    const is = [v.lat, v.lon, v.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
+    const over = busy ? (wider > 1 ? 1.5 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
+    const is = [v.lat, v.lon, view.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
     if (!this.out && (last?.for !== is || last.moving)) {
       this.out = { id: ++this.seq, view, for: is };
       this.tell({ id: this.out.id, view, r: fine, calm });
     }
     if (!last) return false;
-    const by = v.px / last.view.px, [x, y, z] = projector(v)(last.view.lat, last.view.lon), q = last.view;
-    if (z < 0 || by > 60 || by < 1 / 60) return false;
+    const place = projector(v);
     g.save();
     g.setTransform(r, 0, 0, r, 0, 0);
-    g.drawImage(last.picture, x - (q.w / 2 + q.sx) * by, y - (q.h / 2 + q.sy) * by, q.w * by, q.h * by);
+    for (const p of v.px > 0.0025 ? [this.wide, last] : [last]) {
+      if (!p) continue;
+      const q = p.view, by = v.px / q.px, [x, y, z] = place(q.lat, q.lon), at: [number, number, number, number] = [x - (q.w / 2 + q.sx) * by, y - (q.h / 2 + q.sy) * by, q.w * by, q.h * by];
+      if (z < 0 || by > 60 || by < 1 / 60) continue;
+      if (p === last && this.wide) { g.fillStyle = '#f4f4f2'; g.fillRect(...at); }
+      g.drawImage(p.picture, ...at);
+    }
     g.restore();
     return false;
   }

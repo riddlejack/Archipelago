@@ -347,8 +347,8 @@ export class Earth extends Atlas {
     document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
     if (px > 0.0012 && !this.bare) {
       if (!this.flight) this.streets.want(Math.abs(this.pull.left) > 0.5 ? { ...v, px: Math.min(v.px * Math.exp(this.pull.left), this.scale(300) / EARTH) } : v); // (while the wheel still pulls: what it is pulling towards)
-      const busy = !this.bound && this.busy, f = this.flight;
-      if (this.streets.draw(g, r, v, calm || this.bound, busy, busy && (this.pull.left < -0.05 || !!f && f.b[2] < f.a[2] || !!f?.dip))) this.dirty = true;
+      const busy = !this.bound && this.busy, f = this.flight, wider = f ? Math.exp(f.a[2] - f.b[2]) : Math.exp(-this.pull.left);
+      if (this.streets.draw(g, r, v, calm || this.bound, busy, busy ? clamp(wider, 1, clamp(px / 0.0012, 1, 6)) : 1)) this.dirty = true;
       this.coarse = busy;
       g.setTransform(r, 0, 0, r, 0, 0);
     }
