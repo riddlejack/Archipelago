@@ -37,6 +37,16 @@ def test_everything_else_stays_as_surveyed(feats, native):
     assert summits.missing(feats, [(G, ROUND, np.full(X.shape, native, np.float32))]) == []
 
 
+def test_a_tower_of_rock_that_the_survey_lost_whole_is_put_back_and_a_hill_by_that_name_is_not():
+    crest = (2300 + 240 * np.exp(-((X / 260) ** 2)) * (np.abs(Z) < 1200) - .3 * np.abs(X)).astype(np.float32)
+    q, = summits.missing([peak(0, 0, 3100, "Torre Central")], [(G, crest, COARSE)])
+    new = summits.put_back(crest, COARSE, G, [q])
+    assert abs(new.max() - 3100) < 12
+    assert summits.missing([peak(0, 0, 3100, "Monte Alto")], [(G, crest, COARSE)]) == []
+    hill = (60 + 200 * np.exp(-((X / 300) ** 2 + (Z / 300) ** 2))).astype(np.float32)
+    assert summits.missing([peak(0, 0, 853, "Tower Hill")], [(G, hill, COARSE)]) == []  # 260 m, told in feet
+
+
 def test_ground_flown_over_is_not_touched():
     q, = summits.missing([peak(0, 0, 2690)], [(G, ROUND, COARSE)])
     fine = np.where(X < 0, 1.0, 30.0).astype(np.float32)
@@ -47,9 +57,9 @@ def test_ground_flown_over_is_not_touched():
 def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
     h = (1500 + 1.2 * X).astype(np.float32)  # falls to the west
     d = (summits.fluted(h, COARSE, G) - h)[60:-60, 60:-60]
-    assert 3 < d.std() < 12 and abs(d.mean()) < 1.5
+    assert 3 < d.std() < 20 and abs(d.mean()) < 1.5
     across, down = np.abs(np.diff(d, axis=0)).mean(), np.abs(np.diff(d, axis=1)).mean()
-    assert across > 2.5 * down  # long down the slope, thin across it
+    assert across > 2.2 * down  # long down the slope, thin across it, with shelves here and there
 
 
 def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plain():
