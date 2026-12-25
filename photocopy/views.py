@@ -8,7 +8,7 @@ import re
 import numpy as np
 import shapely
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -772,7 +772,10 @@ def _above(w, g) -> float:
 
 
 def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
-    """Which way a church turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    """Which way a church or a mosque turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    if f.props.get("class") == "mosque":  # its people face Mecca, so its court and its great door lie the other way (the Blue Mosque had been seen from the car park below its back)
+        a = math.radians(mosques.qibla(w.frame.lat, w.frame.lon))
+        return np.array([-math.sin(a), math.cos(a)])
     if f.props.get("class") not in ("church", "cathedral", "basilica", "abbey", "minster", "monastery"):
         return np.zeros(2)
     tall = [(p.geom.centroid, p.geom.area) for p in w.data["near"].get("building_part", []) if (p.props.get("height") or 0) > .8 * h and f.geom.contains(p.geom.representative_point())]

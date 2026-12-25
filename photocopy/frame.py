@@ -38,6 +38,17 @@ class Seen:
         return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0)
 
 
+def _hulls(w) -> list[dict]:
+    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger."""
+    out = []
+    for b in w.data.get("boats") or []:
+        if b["ashore"]:
+            (x, y, z), way = b["at"], np.array(b["way"]) * b["long"] / 2
+            for v in (way, np.array([-way[1], way[0]]) * .36):
+                out.append(dict(line=np.array([[x, z] - v, [x, z] + v]), foot=(y, y), top=(y + 1.15, y + 1.15)))
+    return out
+
+
 class Look:
     """The rays from one spot, from which every turn and lens within their fan is read."""
 
@@ -68,13 +79,11 @@ class Look:
             self.wood = np.column_stack([np.degrees(np.arctan2(dx, -dz)), np.maximum(np.hypot(dx, dz), 1.5), T[m, 4], T[m, 3]])
 
     def _walls(self, w, reach: float = 40.0) -> None:
-        """The garden walls and board fences close by, which the ground's heights know nothing of: a river wall took a third of the picture of Krakow's castle, and hid its foot."""
+        """The garden walls, board fences and beached boats close by, which the ground's heights know nothing of: a river wall took a third of the picture of Krakow's castle, and hid its foot."""
         f, n = self.f, len(self.f.az)
         self.wall, self.over = np.full(n, np.inf), np.full(n, -90.0)  # along each ray, how far off the first wall is and how high its top looks
         way, foot, top = np.column_stack([np.sin(np.radians(f.az)), -np.cos(np.radians(f.az))]), np.zeros(n), np.zeros(n)
-        for q in fences.plan(w):
-            if q["sort"] not in (*fences.WALLS, "boards"):
-                continue
+        for q in [q for q in fences.plan(w) if q["sort"] in (*fences.WALLS, "boards")] + _hulls(w):
             line = np.asarray(q["line"])[:, :2] - f.eye[[0, 2]]
             for i in np.flatnonzero(np.hypot(*(line[1:] + line[:-1]).T) / 2 < reach):
                 a, e = line[i], line[i + 1] - line[i]
