@@ -410,8 +410,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
-    const paper = rise?.hold() ?? null;
-    if (rise && !paper) earth.asleep = false;
+    const held = rise?.hold() ?? null;
+    void held?.then((p) => { if (!p) earth.asleep = false; });
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -438,6 +438,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
     reveal?.face(a);
+    const paper = await held;
+    if (gone()) return;
     if (paper) a.show.rig.set(paper, 'stand');
     else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there

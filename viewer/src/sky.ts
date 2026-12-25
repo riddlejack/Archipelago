@@ -396,6 +396,16 @@ export class Sky {
   private worked: AirTables | null = null;
   private workedFor = NaN;
   private working = false;
+  private foreseen: { as: string; tables: AirTables } | null = null;
+  private readonly asking = (air: ConstructorParameters<typeof Atmosphere>[0], d: THREE.Vector3) => JSON.stringify([air, d.x, d.y, d.z]);
+  /** Have a worker do the sums for a sun and an air that `set` will be asked for next: on the page they held the paper model up for a third of a second. */
+  async foresee(sun: { alt: number; az: number }): Promise<void> {
+    const air = this.air(), d = dirOf(sun.alt, sun.az);
+    const tables = await aside('airTables', { air, sun: [d.x, d.y, d.z], w: W, h: H, a: A, far: FAR, all: true }).catch(() => null);
+    if (!tables?.air) return; // (then `set` does them itself)
+    this.kept = new Atmosphere(air, tables.air);
+    this.foreseen = { as: this.asking(air, d), tables };
+  }
   /** The same as `set` for a sun that goes its way by itself: the long sums, which hang on how high it stands and change slowly, are done aside
    *  and come a moment late, while the sun and the light it throws are where they are to be. False until the first of them are there. */
   glide(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): boolean {
@@ -431,6 +441,7 @@ export class Sky {
     this.moonLit.value = moon.lit;
     const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
     const air = this.atmosphere();
+    if (!worked && this.foreseen?.as === this.asking(air.air, d)) worked = this.foreseen.tables;
     const t = worked ? worked.sky.slice() : air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
     const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);
