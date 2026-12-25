@@ -1488,6 +1488,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
                 one = frame.whole(one, *tops[x, z])
                 fronts[one["x"], one["z"]] = tops[x, z]
             one = frame.past_the_post(w, frame.over_the_fence(w, _to_rail(w, one)), posts, lambda X, Z: _open(w, X, Z, 1.0))
+            if not fall and not held:
+                one = frame.over_the_brink(w, one, w.look is None)
             if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())

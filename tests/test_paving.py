@@ -512,22 +512,47 @@ def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeyp
 
 
 def test_an_old_town_is_paved_with_the_stones_that_lay_about():
-    from types import SimpleNamespace as At
     w = town("BR")
     assert paving.said_to_be("sett", paving.habit(w)) == paving.ROWS and paving.said_to_be("paving_stones", paving.habit(w)) == paving.BLOCKS
-    w.frame = At(lat=-23.2203, lon=-44.7130)  # Paraty: the map folds its cobbles into "paving stones"
+    streets = [s for s in w.data["near"]["segment"] if s.props.get("class") in paving.LANES]
+    for s in streets[::2]:
+        s.props["road_surface"] = [dict(value="unhewn_cobblestone", between=None)]
     h = paving.habit(w)
-    assert paving.said_to_be("paving_stones", h) == paving.said_to_be("unhewn_cobblestone", h) == h.setts == paving.COBBLES
+    assert h.setts == paving.COBBLES and h.shared == 1 and paving.said_to_be("cobblestone", h) == paving.COBBLES
+    assert paving.said_to_be("sett", h) == paving.ROWS and paving.said_to_be("paving_stones", h) == paving.STONE  # what is hewn stays hewn, and what is flat, flat
     paving.lay(w)
     laid = {r[2] for r in w.data["kerb_runs"]}
     assert paving.COBBLES in laid and paving.laid_in(w)[paving.COBBLES] == "pave-cobbles"
+    for s in streets:  # one such lane in a town of setts makes no cobbled town
+        s.props["road_surface"] = [dict(value="unhewn_cobblestone" if s is streets[0] else "sett", between=None)]
+    assert paving.habit(w).setts == paving.ROWS
 
 
-def test_drafts_know_the_same_cobbled_towns():
+def test_a_street_gets_the_mappers_own_word_for_its_stones(monkeypatch):
+    from photocopy.sources import laid
+    ids, which = laid._all()
+    assert len(ids) > 800_000 and (np.diff(ids) > 0).all() and set(which) == {0, 1, 2}
+    assert laid.word(77931708) == "unhewn_cobblestone" and laid.word(5) is None  # Rua da Matriz, Paraty
+    monkeypatch.setattr(laid, "word", {1: "sett", 2: "unhewn_cobblestone", 4: "sett"}.get)
+
+    def told(surface, *ways):
+        p = dict(road_surface=[dict(value=v, between=b) for v, b in surface], sources=[dict(property="", record_id=f"w{i}@3", between=b) for i, b in ways])
+        laid.tell(p)
+        assert "sources" not in p
+        return [(r["value"], r["between"], *(["sure"] if r.get("sure") else [])) for r in p["road_surface"]]
+    assert told([("paving_stones", None)], (1, None)) == [("sett", None)] == told([("paving_stones", None)], (1, [0, .4]), (4, [.4, 1]))
+    assert told([("unknown", None)], (2, None)) == [("unhewn_cobblestone", None)] and told([("unknown", None)], (3, None)) == [("unknown", None)]
+    assert told([("paving_stones", None)], (3, None)) == [("paving_stones", None, "sure")] and told([("paving_stones", None)]) == [("paving_stones", None)]
+    assert told([("paved", [0, .5]), ("paving_stones", [.5, 1])], (3, [0, .5]), (1, [.5, .8]), (3, [.8, 1])) == [("paved", [0, .5]), ("sett", [.5, .8]), ("paving_stones", [.8, 1], "sure")]
+
+
+def test_drafts_know_the_same_field_stones():
     import re
     from pathlib import Path
     code = (Path(paving.__file__).parents[1] / "viewer/src/draft/roads-net.ts").read_text(encoding="utf-8")
-    block = code[code.index("const COBBLED"):]
-    block = block[block.index("= [\n"):block.index("\n];")]
-    drafts = sorted(tuple(float(v) for v in m) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", block) if abs(float(m[0])) > 1)
-    assert drafts == sorted((la, lo, km) for la, lo, km, _, _ in paving.COBBLED)
+    line = next(q for q in code.splitlines() if q.startswith("const BROWN"))
+    named = {n: v for n, v in re.findall(r"(BROWN|PALE) = (\[[^]]+\])", line)}
+    drafts = {k: tuple(map(float, named.get(v, v).strip("[]").split(","))) for k, v in re.findall(r"(\w+): (BROWN|PALE|\[[^]]+\])", line[line.index("= {"):line.index("}")])}
+    assert drafts == paving.FIELD
+    line = next(q for q in code.splitlines() if q.startswith("const SEEN"))
+    assert [tuple(map(float, m)) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", line)] == [q[:3] for q in paving.SEEN] and all(q[3] for q in paving.SEEN)

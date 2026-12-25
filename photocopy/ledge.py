@@ -45,7 +45,7 @@ def lay(w, before: np.ndarray) -> None:
     new, bare, out = [], [], w.data.setdefault("embanked", [])
     wet = (w.data.get("wet") or {}).get(0)
     where = facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation) if getattr(w, "place", None) is not None and hasattr(w, "frame") else None
-    guessed = bool(shelf._coarse(w)) if hasattr(w, "data") and "scans" in w.data else False  # (a survey with a point every ten metres has a cliff's path half way down its face)
+    guessed = "native" in w.data and "scans" in w.data and bool(shelf._coarse(w))  # (a survey with a point every ten metres has a cliff's path half way down its face)
     level = w.data["water_level"][0] if wet is not None and wet.any() and w.data.get("water_level") else None
     out = out if out is not None else []
     for s in todo:
