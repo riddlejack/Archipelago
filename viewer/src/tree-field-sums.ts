@@ -109,15 +109,15 @@ function part(t: Records, most: number, kinds: Species[], on: Floor[] = []): Rec
 /** What the ground is, square by square, the finest sheet first: where a tree that is not in the survey may stand. */
 export interface Floor { classes: Uint8Array; n: number; half: number; cx: number; cz: number }
 const SHUT = new Set([3, 4, 7, 11, 12, 13, 14, 15]); // tar, paving, gravel, beds of rivers, cobbles, pitches, roofs, planks (plant-ground.ts)
-const ROOF = 14;
+const ROOF = 14, ROUND = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos(k * 0.7854), Math.sin(k * 0.7854)]);
 function open(on: Floor[], x: number, z: number): boolean {
   for (const { classes, n, half, cx, cz } of on) {
     const u = Math.floor(((x - cx + half) / (2 * half)) * n), v = Math.floor(((z - cz + half) / (2 * half)) * n);
     if (u < 0 || v < 0 || u >= n || v >= n) continue;
     if (SHUT.has(classes[v * n + u])) return false;
-    // (nor right against a house)
-    const step = Math.round((2.2 * n) / (2 * half));
-    return !step || ![[-1, 0], [1, 0], [0, -1], [0, 1]].some(([a, b]) => classes[Math.min(n - 1, Math.max(0, v + b * step)) * n + Math.min(n - 1, Math.max(0, u + a * step))] === ROOF);
+    // (nor right against a house, all round: a draft marks only what lies a step inside the walls)
+    for (const far of [1.1, 2.2, 3.2]) { const e = (far * n) / (2 * half); if (e >= 0.5 && ROUND.some(([a, b]) => classes[Math.min(n - 1, Math.max(0, v + Math.round(b * e))) * n + Math.min(n - 1, Math.max(0, u + Math.round(a * e)))] === ROOF)) return false; }
+    return true;
   }
   return true;
 }

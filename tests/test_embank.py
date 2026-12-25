@@ -49,7 +49,10 @@ def test_a_canal_in_a_town_has_walls_however_low_its_streets_lie(sort, least, mo
     low = np.interp(abs(w.grids[0].centres()[0]), [28, 31], [-.95, 0]).astype(np.float32)  # (the laser has the water's own face)
     w.ground, w.data["survey"], w.data["water_level"] = [low.copy()], low, [np.full_like(low, -.95)]
     w.data["near"]["water"] = [Feature(shapely.box(-29, -256, 29, 256), {"id": "gracht", "subtype": sort})]
+    x = w.grids[0].centres()[0]
+    w.data["wet"][0] &= (abs(x) < 23)  # (a bank had been laid within it, as a river has one)
     embank.lay(w)
+    assert (w.data["wet"][0][:, abs(x[0]) < 27].mean() > .9) == (sort == "canal")
     assert least <= sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) <= most
 
 

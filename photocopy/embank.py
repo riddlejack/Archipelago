@@ -170,7 +170,26 @@ def _dug(w, g) -> np.ndarray | None:
         f.props.get("subtype") == "canal" or own is not None and f.props.get("subtype") in ("water", "human_made", "river") and f.geom.intersection(own).length > max(8, .5 * math.sqrt(f.geom.area)))]
     if not shapes:
         return None
-    return ndimage.binary_dilation(surface.rasterize([(q, 1) for q in shapes], g) > 0, iterations=max(1, round(6 / g.cell)))
+    return surface.rasterize([(q, 1) for q in shapes], g) > 0
+
+
+def _brim(w, g, dug: np.ndarray, town: np.ndarray) -> None:
+    """Such a canal has no shore: its water goes from wall to wall, as the map draws it. (A river's bank had been laid within it, and houseboats and trees seen from the air had helped:
+    of the Prinsengracht's breadth a third was beach, and its walls stood dry behind it.)"""
+    wet = w.data["wet"][0]
+    far, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
+    more = dug & ~wet & (far * g.cell < 9) & (ndimage.uniform_filter(town.astype(np.float32), 2 * int(14 / g.cell) + 1) > .3)
+    for q in ("decked", "docked"):
+        if w.data.get(q) is not None:
+            more &= ~ndimage.binary_dilation(w.data[q], iterations=max(1, round(2 / g.cell)))
+    if not more.any():
+        return
+    level = w.data["water_level"][0][i, j]
+    w.data["wet"][0] = wet | more
+    if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
+        w.data["water_wet"][0] = w.data["water_wet"][0] | more
+    w.data["water_level"][0] = np.where(more, level, w.data["water_level"][0]).astype(np.float32)
+    w.ground[0] = np.where(more, np.minimum(w.ground[0], level - 1.2), w.ground[0]).astype(np.float32)
 
 
 WALKS = ("footway", "path", "pedestrian", "cycleway", "steps", "living_street", "service")
@@ -612,7 +631,13 @@ def lay(w) -> None:
             w.data["port"] = port & (ndimage.distance_transform_edt(~salt) * g.cell < 12)
     if not town.any():
         return
-    level, survey = _flood(w, g), w.data["survey"]
+    level = _flood(w, g)
+    canal = _dug(w, g) if level is not None else None
+    if canal is not None:
+        _brim(w, g, canal, town)
+        level = _flood(w, g)
+        canal = ndimage.distance_transform_edt(~(w.data["wet"][0] & canal)) * g.cell < 6
+    survey = w.data["survey"]
     if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
     walk = None
@@ -645,10 +670,8 @@ def lay(w) -> None:
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
-    dug = _dug(w, g) if fine and wet is not None and wet.any() else None
-    if dug is not None:  # (along a canal the map knows better where its walls are than a survey does, which met houseboats and trees there: two thirds of the Prinsengracht was a grassy bank)
-        dug &= ndimage.distance_transform_edt(~(wet & dug)) * g.cell < 6
-        step &= ~dug
+    if fine and canal is not None:  # (along a canal the map knows better where its walls are than a survey does, which met houseboats and trees there: two thirds of the Prinsengracht was a grassy bank)
+        step &= ~canal
     lines = _lines(D, step, g) if step.any() else []
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
         by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
@@ -659,8 +682,8 @@ def lay(w) -> None:
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
-        if dug is not None:
-            least = np.where(dug, -1e3, least)
+        if canal is not None:
+            least = np.where(canal, -1e3, least)
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
@@ -685,8 +708,8 @@ def lay(w) -> None:
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(lies, *(k["p"] + k["up"] * 1.2).T)), k["top"])
     kept = None
-    if dug is not None:  # a canal's wall is as high as the street it holds up, a few steps back, and never less than a step over the water
-        kept = k["under"] & (g.sample(dug.astype(np.float32), *k["p"].T) > .5)
+    if canal is not None:  # a canal's wall is as high as the street it holds up, a few steps back, and never less than a step over the water
+        kept = k["under"] & (g.sample(canal.astype(np.float32), *k["p"].T) > .5)
         flood = g.sample(level, *k["p"].T)
         back = np.median([g.sample(base, *(k["p"] + k["up"] * q).T) for q in (3.5, 5, 6.5, 8)], 0)
         k["top"] = np.where(kept, np.maximum(k["top"], np.clip(back, flood + .9, flood + 2.6)), k["top"])
@@ -841,7 +864,7 @@ def joined(w, most: float = 9.0) -> None:
     w.data["embanked"] = [*runs, *more]
 
 
-def _bridged(D: np.ndarray, shore: np.ndarray, town: np.ndarray, g, most: float) -> np.ndarray:
+def _bridged(D: np.ndarray, shore: np.ndarray, town: np.ndarray, g, most: float = 900.0) -> np.ndarray:
     """The shore of the town itself, and between two such stretches the piece where a broad square or an esplanade comes down to the river: the Seine had grassy slopes for half a mile
     before the Place de la Concorde, where hardly a house stands near."""
     fill = []
@@ -875,10 +898,9 @@ def afar(w) -> None:
     n0 = w.grids[0]
     out = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) > n0.half - 14  # the near square has its own
     shore = (np.abs(D) < .34) & (d > .02) & (ndimage.uniform_filter(soft.astype(np.float32), 5) < .4)
-    guess = float(np.median(w.data["native"][0])) > 2
-    if guess and (shore & town).any():
-        town &= _fronted(w, g, roofs, 1)
-    step = _bridged(D, shore, town, g, 300 if guess else 900) & out if (shore & town).any() else shore & town
+    step = _bridged(D, shore, town, g) & out if (shore & town).any() else shore & town
+    if float(np.median(w.data["native"][0])) > 2 and step.any():
+        step &= _fronted(w, g, roofs, 1)
     lines = _lines(D, step, g) if step.any() else []
     if not lines:
         return
