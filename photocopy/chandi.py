@@ -23,7 +23,7 @@ from .slot import _shade
 LANDS, ISLAND = {"ID"}, (105.0, -8.9, 114.45, -5.8)
 NAME = re.compile(r"(?i)\b(candi|tjandi|chandi|borobudur|prambanan)\b")
 GREAT = re.compile(r"(?i)\bborobudur\b")
-STONE, COURSE = "#7d776d", .23
+STONE, COURSE = "#6f6a61", .23
 LAVA = -1.02e4  # what the page reads on such stone (bridges.ts): gray and full of pores, and dry at its foot
 MOST = 290_000  # triangles: 432 Buddhas in their niches and 72 pierced bells, in one word
 SIDES = {"front": (0, 1), "right": (1, 0), "back": (0, -1), "left": (-1, 0)}
@@ -453,11 +453,13 @@ def _ribbed(n=8) -> _Heap:
 
 
 def candi(p: dict) -> _Heap:
-    H, knob = _Heap(), _ribbed()
+    H = _Heap()
     W, D = (float(v) / 2 for v in p["size"])
     tall, stairs = float(p["tall"]), p.get("stairs", "front")
     stairs = [stairs] if isinstance(stairs, str) else stairs
     R, f = min(W, D), tall / 47
+    small = R < 7.5  # a hut of a temple, of which there are dozens: fewer stones and plainer knobs
+    knob, wider = _knob(5, plain=True) if small else _ribbed(), 1.7 if small else 1.0
     foot = _plan(W, D, CROSS)
     low = .095 * tall
     gap = max(.05 * tall, 1.0) * .62
@@ -470,7 +472,7 @@ def candi(p: dict) -> _Heap:
            [0, 0, 1, 1, 2, 1, 3, 0, 1, 1, 1, 0, 0, 2], gap=gap, stuff={4: K.CARVED, 9: K.CARVED})
     _floor(H, _plan(W - .4 * f, D - .4 * f, CROSS), None, low)
     if up:
-        T = _along(foot, 1.9 * f + .5, gap, .1)
+        T = _along(foot, (1.9 * f + .5) * wider, gap, .1)
         H.set(knob, [(x - math.sin(t) * .42, low + up, z - math.cos(t) * .42) for x, z, t in T], T[:, 2], [.62 * f + .3] * len(T))
     # the house: two storeys to look at, a deep cornice over each
     body, y = .30 * tall, low
@@ -480,13 +482,13 @@ def candi(p: dict) -> _Heap:
         plan = _plan(w * (1 - .04 * i), d * (1 - .04 * i), CROSS)
         _swept(H, plan, [(.5 * f, y), (.5 * f, y + .10 * h), (.2 * f, y + .13 * h), (.2 * f, y + .2 * h), (0, y + .22 * h), (0, y + .74 * h), (.22 * f, y + .78 * h), (.22 * f, y + .82 * h), (.62 * f, y + .88 * h), (.62 * f, y + .96 * h), (.2 * f, y + h), (-1.2 * f, y + h)],
                [0, 1, 1, 0, 1, 1, 3, 3, 0, 0, 1], stuff={4: K.CARVED})
-        T = _along(plan, 2.3 * f, 0, .1)
+        T = _along(plan, 1.9 * f * wider, 0, .1)
         post = _Heap()
-        post.box(.5 * f, .52 * h, .3 * f, (0, 0, .1 * f), 0, skip="top under back")
+        post.box(.55 * f, .52 * h, .55 * f, (0, 0, .1 * f), 0, skip="top under back")
         H.set(post, [(x, y + .22 * h, z) for x, z, _ in T], T[:, 2])
         for name, (dx, dz) in SIDES.items():  # a door over each stair, elsewhere a niche
             r = (w if dx else d) * (1 - .04 * i)
-            door, high = (.13 * R, .60 * h) if name in stairs and i == 0 else (.075 * R, .42 * h)
+            door, high = (.085 * R, .56 * h) if name in stairs and i == 0 else (.055 * R, .40 * h)
             at = lambda u, v, e: (dz * u + dx * (r + e), v, -dx * u + dz * (r + e))
             to, a = (dx, 0, dz), y + (.06 if name in stairs and i == 0 else .26) * h
             e = .52 * f
@@ -495,32 +497,42 @@ def candi(p: dict) -> _Heap:
                 H.quad([at(s * door, a, e + .1), at(s * door * 1.5, a, e + .1), at(s * door * 1.5, a + high * 1.12, e + .1), at(s * door, a + high * 1.12, e + .1)], to, 0)
                 H.quad([at(s * door * 1.5, a, e + .1), at(s * door * 1.5, a, -.1), at(s * door * 1.5, a + high * 1.12, -.1), at(s * door * 1.5, a + high * 1.12, e + .1)], (dz * s, 0, -dx * s), 1)
             H.quad([at(-door * 1.5, a + high, e + .1), at(door * 1.5, a + high, e + .1), at(door * 1.1, a + high * 1.4, e), at(-door * 1.1, a + high * 1.4, e)], (dx, .3, dz), 1)
+        # a row of small knobs on the ledge over it, and one storey of the house looks as if it stood on the other
+        T = _along(_plan((w + .3 * f) * (1 - .04 * i), (d + .3 * f) * (1 - .04 * i), CROSS), 2.0 * f * wider, 0, .1)
+        H.set(knob, [(x, y + .98 * h, z) for x, z, _ in T], T[:, 2], [1.0 * f] * len(T))
         y += h
     # the roof: tier on tier, each a small copy of the house, with knobs on every ledge
-    tiers = 5 if grand else 4
+    tiers = 6 if grand else 4
     left = tall - y
-    share = np.array([1.0, .86, .74, .62, .52][:tiers])
-    share *= .80 / share.sum()
+    share = np.array([1.0, .88, .77, .67, .58, .50][:tiers])
+    share *= .77 / share.sum()
     for i in range(tiers):
-        s, t = 1 - .90 * (i / tiers) ** 1.12, 1 - .90 * ((i + 1) / tiers) ** 1.12
+        s = 1 - .90 * (i / tiers) ** .94
         h, wi, di = float(share[i]) * left, .84 * w * s, .84 * d * s
         plan = _plan(wi, di, CROSS)
         _swept(H, plan, [(.12 * f, y - .1), (.12 * f, y + .12 * h), (0, y + .16 * h), (0, y + .60 * h), (.36 * f, y + .72 * h), (.36 * f, y + .82 * h), (.05, y + .86 * h), (-.3 * wi, y + .90 * h)], [1, 0, 1, 2, 0, 0, 1], stuff={2: K.CARVED})
-        n = _along(plan, max(1.45 * f, .6), 0, 0)
+        n = _along(plan, max(1.45 * f, .6) * wider, 0, 0)
         rib = _Heap()
         rib.box(.42 * f, .50 * h, .3 * f, (0, 0, .08 * f), 0, skip="top under back")
         H.set(rib, [(x, y + .14 * h, z) for x, z, _ in n], n[:, 2])
         out = lambda V, e: [(x + math.sin(a) * e, 0, z + math.cos(a) * e) for x, z, a in V]
-        big = min(.80 * h / 1.6, 1.9 * f)
-        c = [j for j in range(len(plan[0])) if np.prod(plan[1][j] * np.sign(plan[0][j])) > .5]
-        H.set(knob, [(q[0] - .25 * f * g[0], y + .84 * h, q[1] - .25 * f * g[1]) for q, g in ((plan[0][j], plan[1][j]) for j in c)], [0] * len(c), [big] * len(c))
-        H.set(knob, [(x, y + .84 * h, z) for x, _, z in out(n, -.3 * f)], n[:, 2], [.78 * big] * len(n))
+        big = min(1.02 * h / 1.6, 2.5 * f)
+        if i < tiers - 1:  # the last carries nothing but the one great knob that ends the tower
+            c = [j for j in range(len(plan[0])) if np.prod(plan[1][j] * np.sign(plan[0][j])) > .5]
+            H.set(knob, [(q[0] - .25 * f * g[0], y + .84 * h, q[1] - .25 * f * g[1]) for q, g in ((plan[0][j], plan[1][j]) for j in c)], [0] * len(c), [big] * len(c))
+            H.set(knob, [(x, y + .84 * h, z) for x, _, z in out(n, -.3 * f)], n[:, 2], [.78 * big] * len(n))
         for name, (dx, dz) in SIDES.items():
             r = wi if dx else di
-            H.box(.34 * R * s if dz else .3 * f, .62 * h, .34 * R * s if dx else .3 * f, (dx * (r + .1 * f), y + .12 * h, dz * (r + .1 * f)), 0)
+            deep, broad, e = 1.0 * f, max(.42 * (d if dx else w) * s, .5 * f), r + .32 * f  # the middle of each side stands out all the way up, a small shrine on every ledge
+            H.box(broad if dz else deep, .80 * h, broad if dx else deep, (dx * e, y + .02 * h, dz * e), 0)
+            H.box(1.16 * broad if dz else 1.4 * deep, .12 * h, 1.16 * broad if dx else 1.4 * deep, (dx * e, y + .82 * h, dz * e), 0)
+            if grand and s > .35:
+                q = r + .33 * f + deep / 2
+                H.quad([(dx * q + dz * u * .24 * broad, v, dz * q - dx * u * .24 * broad) for u, v in ((-1, y + .18 * h), (1, y + .18 * h), (1, y + .62 * h), (-1, y + .62 * h))], (dx, 0, dz), 5)
+            H.set(knob, [(dx * e + dz * u * .32 * broad, y + .94 * h, dz * e - dx * u * .32 * broad) for u in ((-1, 0, 1) if grand and s > .5 else (0,))], [math.atan2(dx, dz)] * (3 if grand and s > .5 else 1), [big * (1.0 if grand and s > .5 else 1.2)] * (3 if grand and s > .5 else 1))
         y += h
-    z = left * .20 / 1.55
-    H.set(knob, [(0, y - .08 * z, 0)], [0.0], [z * 1.05])
+    z = left * .25 / 1.55
+    H.set(knob, [(0, y - .10 * z, 0)], [0.0], [z * 1.05])
     for name in stairs:
         dx, dz = SIDES[name]
         r = W if dx else D
@@ -636,6 +648,8 @@ def lay(w) -> None:
             from .things import _turned
             far = q["rings"][0][0] + 48
             walk += [shapely.LineString([c, c + np.array(_turned(dx * far, dz * far, turn))]).buffer(2.6, cap_style="flat") for dx, dz in SIDES.values()]
+    near = shapely.union_all([g.buffer(40) for g in lawns])
+    walk += [f.geom.buffer(max(surface.width_of(f), 2.2) / 2, cap_style="flat").intersection(near) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("footway", "path", "pedestrian", "steps") and f.geom.intersects(near)]
     walk = shapely.union_all(walk).buffer(2.5, join_style="mitre").buffer(-2.5, join_style="mitre") if walk else shapely.Polygon()
     ways = [f.geom.buffer(surface.width_of(f) / 2 + .3, cap_style="flat") for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") not in ("footway", "path", "steps", "pedestrian")]
     whole = lambda g: [q for q in shapely.get_parts(shapely.make_valid(g)) if q.geom_type == "Polygon" and q.area > 2]

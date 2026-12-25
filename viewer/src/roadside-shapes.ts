@@ -136,14 +136,38 @@ export const cabinet = (hue: number, w: number, h: number, d: number): Prop => b
 /** An American letter box on its post by the kerb, where the postman reaches it from his van: an arched tin with a door, a flag on its right. */
 export const mailbox = (tin: number, post: number): Prop => both((k, near) => {
   k.paint(post, 0.9).taper(0.092, 0.092, 0.092, 0.092, 0, 1.06, 0, -0.06);
-  k.paint(post, 0.9).box(0.14, 0.022, 0.46, 0, 1.07, 0).box(0.07, 0.07, 0.36, 0, 0.88, 0.02, near ? -0.62 : 0);
-  const n = near ? 10 : 4, r = 0.083, y = 1.165;
+  k.paint(post, 0.9).box(0.14, 0.022, 0.46, 0, 1.07, 0).box(0.06, 0.06, 0.33, 0, 0.918, 0.118, -1.04);
+  // (the grain of the wood, split by the weather)
+  if (near) for (const [x, y0, h] of [[-0.024, 0.34, 0.5], [0.004, 0.62, 0.62], [0.027, 0.42, 0.7]]) for (const e of [1, -1]) k.paint(((post >> 1) & 0x7f7f7f), 1).tile(0.0035, h, x * e, y0, 0.0468 * e, e > 0 ? 0 : Math.PI);
+  const n = near ? 20 : 5, r = 0.083, y = 1.165;
   k.paint(tin, 0.42, 0.2).box(r * 2, 0.085, 0.48, 0, y - 0.0425, 0);
   for (let i = 0; i < n; i++) { const a = (Math.PI * (i + 0.5)) / n, l = 2 * r * Math.sin(Math.PI / (2 * n)) + 0.002; k.box(l, 0.004, 0.48, Math.cos(a) * r, y + Math.sin(a) * r, 0, 0, 0, a - Math.PI / 2); }
   for (const z of [0.243, -0.238]) k.box(r * 2.04, 0.088, 0.008, 0, y - 0.041, z).plate(r * 1.03, near ? 22 : 8, 0.008, 0, y, z);
   if (near) k.paint(0x9b9fa0, 0.35, 0.8).box(0.018, 0.034, 0.02, 0, y + 0.062, 0.255).paint(0xa3171a, 0.5).box(0.004, 0.03, 0.17, r + 0.006, y - 0.02, 0.06).box(0.004, 0.05, 0.05, r + 0.006, y - 0.01, 0.13)
     .paint(0xd9d6cc, 0.5).tile(0.028, 0.042, -0.042, y - 0.045, 0.2478).tile(0.028, 0.042, -0.008, y - 0.045, 0.2478).tile(0.028, 0.042, 0.026, y - 0.045, 0.2478);
 }, 22, 120, 1.0, 0.35);
+
+/** A bin on two wheels, put out by the kerb the evening before the lorry comes: the lid's front is on +z. */
+export const cart = (body: number, lid: number): Prop => both((k, near) => {
+  k.paint(body, 0.62).taper(0.44, 0.46, 0.58, 0.66, 0.06, 0.96);
+  k.box(0.6, 0.05, 0.68, 0, 0.95, 0).paint(lid, 0.55).box(0.61, 0.035, 0.72, 0, 0.992, 0.01, 0.05).box(0.5, 0.03, 0.5, 0, 1.012, 0.01, 0.05);
+  k.paint(0x141516, 0.8);
+  for (const x of [-0.25, 0.25]) k.bar([[x - 0.028, 0.125, -0.27], [x + 0.028, 0.125, -0.27]], 0.125, 0.125, near ? 18 : 8);
+  k.paint(body, 0.6).bar([[-0.24, 0.97, -0.4], [0.24, 0.97, -0.4]], 0.016, 0.016, near ? 8 : 4);
+  if (near) {
+    for (const x of [-0.22, 0.22]) k.box(0.03, 0.04, 0.12, x, 0.965, -0.35);
+    for (const x of [-0.13, 0, 0.13]) k.box(0.022, 0.6, 0.012, x, 0.5, 0.28, 0.055); // ribs that keep it stiff
+    k.paint(0xd9d9d2, 0.6).tile(0.16, 0.07, 0, 0.82, 0.337);
+  }
+}, 24, 120, 0.5, 0.45);
+/** A basket by a drive: the ring is 3.05 m up, on +z of its post. */
+export const basket = (): Prop => both((k, near) => {
+  const n = near ? 10 : 5;
+  k.paint(0x1c1e20, 0.5, 0.3).bar([[0, 0, 0], [0, 2.7, 0], [0, 3.15, 0.5]], 0.055, 0.045, n).bar([[0, 2.45, 0], [0, 2.95, 0.5]], 0.022, 0.022, near ? 6 : 3).box(0.7, 0.16, 0.9, 0, 0.08, -0.35);
+  k.paint(0xd5dadb, 0.25).box(1.27, 0.82, 0.03, 0, 3.32, 0.55).paint(0xa62a1c, 0.5).box(0.6, 0.03, 0.006, 0, 3.55, 0.57).box(0.6, 0.03, 0.006, 0, 3.12, 0.57).box(0.03, 0.45, 0.006, -0.29, 3.335, 0.57).box(0.03, 0.45, 0.006, 0.29, 3.335, 0.57);
+  k.paint(0xb8431b, 0.45, 0.4).bar(Array.from({ length: near ? 21 : 9 }, (_, i, l = near ? 20 : 8): V3 => [Math.sin((i / l) * Math.PI * 2) * 0.228, 3.05, 0.86 + Math.cos((i / l) * Math.PI * 2) * 0.228]), 0.010, 0.010, near ? 6 : 3).box(0.1, 0.03, 0.1, 0, 3.04, 0.6);
+  if (near) { k.paint(0xdedcd4, 0.8); for (let i = 0; i < 10; i++) for (const q of [-1, 1]) k.bar([0, 1, 2, 3].map((j): V3 => { const a = ((i + q * j * 0.5) / 10) * Math.PI * 2, r = 0.222 - j * 0.033; return [Math.sin(a) * r, 3.04 - j * 0.14, 0.86 + Math.cos(a) * r]; }), 0.004, 0.004, 3); }
+}, 40, 200, 2, 1);
 
 // ---------------------------------------------------------------------------------------------------- the edge of the road
 

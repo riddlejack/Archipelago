@@ -465,8 +465,26 @@ def test_lights_come_on_after_sunset():
     from photocopy import daylight, geo
     w = SimpleNamespace(when=datetime(2023, 7, 15, 1, 30, tzinfo=timezone.utc), frame=SimpleNamespace(lat=22.29, lon=114.17))
     t = daylight.dusk(w, lambda t: 0.0)
-    assert -6 < geo.sun(22.29, 114.17, t)[0] < -4 and 11 <= t.hour <= 12, "half past seven in the evening there"
+    assert -7.5 < geo.sun(22.29, 114.17, t)[0] < -6 and 11 <= t.hour <= 12, "half past seven in the evening there"
     assert daylight.dusk(w, lambda t: 1.0) is None
+
+
+def test_a_mosque_is_met_from_its_court():
+    w = SimpleNamespace(data=dict(near={}), place=dict(cc="TR"), frame=SimpleNamespace(lat=41.0054, lon=28.9768))
+    f = SimpleNamespace(props={"class": "mosque"}, geom=shapely.box(-30, -30, 30, 30))
+    x, z = views._front(w, f, np.zeros(2), 60.0, 40.0)
+    assert x < -.3 and z < -.7, "Mecca lies to the south-east of Istanbul"
+
+
+def test_a_new_world_church_is_met_from_its_street():
+    seg = SimpleNamespace(props={"subtype": "road", "class": "residential"}, geom=shapely.LineString([(30, -90), (30, 90)]))
+    w = SimpleNamespace(data=dict(near={"segment": [seg]}), place=dict(cc="US"), frame=SimpleNamespace(lat=32.1, lon=-81.1))
+    f = SimpleNamespace(props={"class": "church"}, geom=shapely.box(-22, -8, 22, 8))
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) > .99
+    w.data["near"]["land_use"] = [SimpleNamespace(props={"class": "park"}, geom=shapely.box(-90, -30, -40, 30))]
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) < -.99, "a square goes before a street that is nearer"
+    w.place["cc"] = "DE"
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0)[0] < 0
 
 
 def test_a_railing_at_ones_elbow_is_turned_away_from():

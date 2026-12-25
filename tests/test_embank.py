@@ -42,6 +42,17 @@ def test_a_smeared_quay_becomes_a_wall_with_level_ground_behind_it(slope):
         assert w.height(np.full(40, s * 26.), z).max() < -4.5
 
 
+@pytest.mark.parametrize("sort,least,most", [("canal", 700, 900), ("river", 0, 1)])
+def test_a_canal_in_a_town_has_walls_however_low_its_streets_lie(sort, least, most):
+    """Amsterdam's stand a metre over the water: every other stretch of the Keizersgracht was a grassy bank."""
+    w = quay(2.0)
+    low = np.interp(abs(w.grids[0].centres()[0]), [28, 31], [-.95, 0]).astype(np.float32)  # (the laser has the water's own face)
+    w.ground, w.data["survey"], w.data["water_level"] = [low.copy()], low, [np.full_like(low, -.95)]
+    w.data["near"]["water"] = [Feature(shapely.box(-29, -256, 29, 256), {"id": "gracht", "subtype": sort})]
+    embank.lay(w)
+    assert least <= sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) <= most
+
+
 def test_a_house_built_out_over_the_water_has_the_wall_round_it():
     w, house = quay(2.0), shapely.box(12, -20, 36, 20)
     w.data["near"]["building"].append(Feature(house, {"id": "cafe", "class": "commercial"}))
@@ -656,3 +667,17 @@ def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
     assert embank._pieces(k, np.zeros(n, bool)) == []
     good[3:28] = True
     assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]
+
+
+@pytest.mark.parametrize("among_houses", [True, False])
+def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, monkeypatch):
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    x, z = g.centres()
+    town = np.ones((g.n, g.n), bool) if among_houses else (x < -100) & (z < -100)
+    monkeypatch.setattr(embank, "_town", lambda w, g: (town, np.zeros((g.n, g.n), bool)))
+    embank.lay(w)
+    made = (w.data.get("made_ground") or {}).get(0)
+    way = (abs(x - 26) < 1) & (abs(z) < 50)
+    assert (made is not None and made[way].mean() > .9) == among_houses

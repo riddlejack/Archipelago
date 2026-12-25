@@ -43,7 +43,8 @@ const roads = new M.Roads(doc, plan); const walks = new M.Walks(plan); roads.lay
 for (const _ of walks.find(doc, roads, ground, [])) void _; lap('walks');
 const full = M.parking(roads, ground, pick), slots = full.filter((s) => s.luck <= M.fullness(roads, 0.85, plan.density(s.x, s.z))); lap('parking');
 const stand = doc.stands?.length ? { x: doc.stands[0][0], z: doc.stands[0][1], r: 1 } : null; let closest = 99;
-const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here.getUTCDay()), riding: !alone, quiet: stand }), W = new M.Walkers(walks, roads, T, ground, hour); lap('traffic and walkers');
+const first = doc.photos?.length ? null : doc.views?.find((q) => q.told || q.score === undefined) ?? doc.views?.[0], turned = ((first?.yaw ?? 0) * Math.PI) / 180, opening = first ? { x: first.x + Math.sin(turned) * 12, z: first.z - Math.cos(turned) * 12, r: 10, dx: Math.sin(turned), dz: -Math.cos(turned) } : null; // (as in street.ts)
+const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here.getUTCDay()), riding: !alone, quiet: stand, opening }), W = new M.Walkers(walks, roads, T, ground, hour); lap('traffic and walkers');
 const km = (l) => (l.reduce((a, b) => a + b.len, 0) / 1000).toFixed(1), many = (l) => { const m = {}; for (const k of l) m[k] = (m[k] ?? 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'; };
 console.log(`${roads.roads.length} roads (${roads.roads.filter((r) => r.told).length} with their section told), ${roads.nodes.length} junctions (${many(roads.nodes.filter((q) => q.arms.length > 2 && !q.signal).map((q) => q.rule))}), ${roads.signals.length} sets of lights, ${km(roads.lanes)} km of lanes (${km(roads.lanes.filter((l) => l.driven))} driven; ${many(roads.lanes.map((l) => (l.pocket ? 'pockets' : l.shared === 1 ? 'shared' : l.shared ? 'by turns' : l.use)))}), ${roads.turns.length} turns, ${roads.crosses.length} crossings`);
 console.log(`hour ${hour.toFixed(1)}: ${T.cars.length} cars, ${T.riders.length} on two wheels, ${W.list.reduce((a, b) => a + b.size, 0)} walkers in ${W.list.length} parties on ${km(walks.walks)} km, ${W.standing.length} standing; ${slots.length} parked in ${full.length} places (${many(slots.map((s) => s.how))}); walks made: ${many(walks.walks.filter((w) => ['pavement', 'shoulder', 'gutter', 'jay'].includes(w.c)).map((w) => w.c))}`);
@@ -106,7 +107,7 @@ for (const s of slots) {
 let ms = 0, worst = 0, off = 0, samples = 0, walked = 0, strays = 0, onRoad = 0;
 const all = [...T.cars, ...T.riders], tally = new Map(all.map((c) => [c, { way: 0, n: 0, still: 0, quiet: 0, most: 0, why: {}, top: 0 }]));
 for (let k = 0; k < seconds / M.DT; k++) {
-  const t = k * M.DT, a = performance.now();
+  const t = k * M.DT - 15, a = performance.now(); // (as the page does, which lets a street go on for a while before anybody looks)
   W.step(t, 0); T.step(t); W.step(t + M.DT / 2, 1);
   const d = performance.now() - a; ms += d; worst = Math.max(worst, d);
   const cells = new M.Cells(16), boxes = new Map();

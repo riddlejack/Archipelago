@@ -8,7 +8,7 @@ import re
 import numpy as np
 import shapely
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -131,6 +131,28 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
+DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
+
+
+def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Something near, the town in the middle and hills far off: houses at 50 to 450 m in the look, with a ridge miles behind them and water between, 0 to 1. Portree over its harbor, with the Cuillin beyond, had come fourth, behind the town as a thin line across the bay."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 50) & (d < 450)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    off = (to[None] - f.az[:, None] + 180) % 360 - 180
+    within = np.abs(off) < WIDE * .45
+    near = np.minimum((130 / d[q]) ** 1.5, 1)
+    many = within @ near
+    aside = np.abs((off * within) @ near) / np.maximum(many, 1)  # (the town belongs in the middle, not at the edge of the picture)
+    town = (1 - np.exp(-np.maximum(many - 5, 0) / 10)) * np.clip(1.15 - aside / (WIDE * .3), .2, 1)
+    ridge = (f.skyline > .4) & (f.d[f.elev.argmax(1)] > 3000)
+    far = np.array([ridge[_between(f.az, a) < WIDE / 2].mean() for a in f.az])
+    return town * (.55 * np.clip(far / .5, 0, 1) + .45 * np.clip(3 * wet, 0, 1))
+
+
 def _down(f, houses: np.ndarray, yaw: float) -> float:
     """How far under the level the houses in sight that way lie, by the middle one of them, in degrees."""
     d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
@@ -228,7 +250,9 @@ def _famed(peaks: list, f) -> np.ndarray:
         d = math.hypot(p["x"] - x, p["z"] - z)
         up = math.degrees(math.atan2(p["y"] - y, d))
         if up > 2 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
-            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * np.clip((30 - _between(f.az, math.degrees(math.atan2(p["x"] - x, z - p["z"])))) / 18, 0, 1))
+            bearing = math.degrees(math.atan2(p["x"] - x, z - p["z"]))
+            before = f.best[_between(f.az, bearing) < 3, np.searchsorted(f.d, .35 * d)]  # and more than its tip: over a hotel's roof only a corner of the Matterhorn stood
+            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * min(p.get("known", 7) / 7, 2.5) * float(np.clip((up - before) / (.75 * up), .1, 1).mean()) * np.clip((30 - _between(f.az, bearing)) / 18, 0, 1))
     return v
 
 
@@ -772,7 +796,10 @@ def _above(w, g) -> float:
 
 
 def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
-    """Which way a church turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    """Which way a church or a mosque turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    if f.props.get("class") == "mosque":  # its people face Mecca, so its court and its great door lie the other way (the Blue Mosque had been seen from the car park below its back)
+        a = math.radians(mosques.qibla(w.frame.lat, w.frame.lon))
+        return np.array([-math.sin(a), math.cos(a)])
     if f.props.get("class") not in ("church", "cathedral", "basilica", "abbey", "minster", "monastery"):
         return np.zeros(2)
     tall = [(p.geom.centroid, p.geom.area) for p in w.data["near"].get("building_part", []) if (p.props.get("height") or 0) > .8 * h and f.geom.contains(p.geom.representative_point())]
@@ -780,7 +807,10 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
         way = np.average([[q.x - c[0], q.y - c[1]] for q, _ in tall], axis=0, weights=[a for _, a in tall])
         if (r := float(np.hypot(*way))) > .2 * long:
             return way / r
-    return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
+    if w.place.get("cc") in landmarks.OLD_WORLD:
+        return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
+    way = landmarks.faces(w, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))  # elsewhere it turns to its square or its street, with one end or the other (Savannah's were met at the bare side)
+    return np.zeros(2) if way is None else np.array(way)
 
 
 def _barred(f, yaw: float, near: float) -> float:
@@ -788,6 +818,9 @@ def _barred(f, yaw: float, near: float) -> float:
     m = np.abs((f.az - yaw + 180) % 360 - 180) < 15
     up = f.elev[np.ix_(m, (f.d > 3) & (f.d < near))]
     return float(np.clip((np.median(up.max(1)) - 3) / 10, 0, 1)) if up.size else 0.0
+
+
+FLATS = re.compile(r"\b(apart\w*|condo\w*|appart\w*|residen\w*|flats|towers? [a-z]|tower \d|parking|garage)\b", re.I)
 
 
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
@@ -841,6 +874,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             grand, h = grand or any(f.geom.distance(p.geom) < 12 for p in listed) or f.geom.area > 1500 and f.props.get("subtype") in ("religious", "civic"), max(h, _above(w, f.geom))
         if not f.name or h < (10 if grand and asked else 18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
             continue
+        if not (grand or asked) and h < 120 and (f.props.get("class") in ("apartments", "residential", "dormitory") or f.props.get("subtype") == "residential" or FLATS.search(f.name)):
+            continue  # nobody comes to Savannah for a block of flats, however far it stands out over the old town
         others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
         above = h / max(float(np.quantile(others, .9)) if len(others) > 5 else 12.0, 8.0)
         if above < 1.6 and not (grand or asked):
@@ -877,7 +912,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
-            v -= .3 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
+            v -= .5 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
             v -= .6 * float(np.clip((d - 2.2 * h - half) / (2 * h), 0, 1)) if asked else 0  # whoever came for it stands before it, and not three streets off (Chartres)
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
@@ -1167,6 +1202,13 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         return [(ASKED, *best[2:], best[1], 6.0, None, "Among the islands")]
     (tx, tz, top), some = m["top"], []
     top -= w.origin_elevation
+    known = [q.geom.centroid for q in w.data["near"].get("infrastructure", []) if q.name and q.props.get("class") == "viewpoint"] if m.get("walls") else []
+    known = [(c.x, c.y) for c in known if math.hypot(c.x, c.y) < reach - 12 and w.grids[0].contains(c.x, c.y, 60)]
+    for x, z in known:  # a lookout with a name is where the whole world takes this picture; the map's dot may lie on the slope below its railing (San Nicolas, across from the Alhambra)
+        a, r = np.meshgrid(np.radians(np.arange(0, 360, 45)), (0, 4, 8, 12))
+        P = np.unique(np.round(np.column_stack([x + (np.sin(a) * r).ravel(), z + (np.cos(a) * r).ravel()]), 2), axis=0)
+        P = P[_open(w, *P.T, by=1)]
+        stood = [*stood, *((X, Z, sight.fan(w, np.array([X, float(w.height(X, Z)[0]) + EYE, Z]), 0, 360 - STEP, STEP, far=60000)) for X, Z in P.tolist())]
     for x, z, f in stood:
         d, r = math.hypot(tx - x, tz - z), math.hypot(x, z)
         to = math.degrees(math.atan2(tx - x, z - tz)) % 360
@@ -1174,7 +1216,7 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         over = float(np.clip((up - f.best[int(_between(f.az, to).argmin()), :np.searchsorted(f.d, .5 * d)].max(initial=-90)) / max(up, 1), 0, 1))  # how much of it nothing hides
         v = over - .4 * r / reach
         if m.get("walls"):  # people walk to where a stronghold shows best, and a railing before one costs a little
-            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2)
+            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2) + .35 * any(math.hypot(x - a, z - b) < 13 for a, b in known)
         if r < reach:
             some.append((v, x, z, to, up, f))
     best = None
@@ -1314,6 +1356,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + .6
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
+        v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)

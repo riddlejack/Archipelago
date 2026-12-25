@@ -1,6 +1,7 @@
 // The streets as a graph: where roads meet, which lanes they have, how a car gets from one to the next, where it may stand.
 // Nothing here draws, so that it can be checked without a browser (tools/traffic-check.mjs).
 import { Decks } from './decks';
+import { drivesLeft } from './left';
 import type { StripUse, WorldDoc } from './load';
 
 /** The ground, as much of it as streets need. */
@@ -37,9 +38,6 @@ export const RANK: Record<string, number> = { motorway: 7, trunk: 6, primary: 5,
 /** what one drives at, metres a second, as a share of the limit in a town (first) and outside it; and as it is where that is not a matter of limits */
 const PACE: Record<string, [town: number, open: number]> = { motorway: [1.6, 1.15], trunk: [1.2, 1], primary: [0.95, 0.95], secondary: [0.92, 0.88], tertiary: [0.85, 0.8], unclassified: [0.75, 0.62], residential: [0.68, 0.45], living_street: [0.24, 0.2], service: [0.3, 0.2], unknown: [0.35, 0.25] };
 
-const LEFT = new Set(('GB IE IM JE GG MT CY AU NZ JP HK MO TH MY SG ID BN TL PG IN PK BD LK NP BT MV ZA NA BW ZW ZM MZ MW TZ KE UG LS SZ MU SC '
-  + 'JM BB TT BS GD LC VC DM KN AG AI VG VI MS KY TC BM GY SR FK SH FJ TO WS TV KI SB NR CK NU TK PN CX CC NF').split(' '));
-export const drivesLeft = (cc: string | undefined): boolean => LEFT.has((cc ?? '').toUpperCase());
 
 /** A line cut into even steps. */
 export interface Path { x: Float32Array; z: Float32Array; n: number; step: number; len: number }
@@ -67,7 +65,7 @@ export interface Road {
   /** its section; `told` where the world gives it, and the paint keeps to it */ strips: Strip[]; told: boolean;
   cycles: [Lane | null, Lane | null]; pockets: [Lane | null, Lane | null];
   /** how high it lies, step by step of its line */ y: Float32Array;
-  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** cars and riders on a hundred metres of it by day, 0 where nobody knows */ known: number; /** its wires lie under the ground */ buried: boolean; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
+  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** cars and riders on a hundred metres of it by day, 0 where nobody knows */ known: number; /** its wires lie under the ground */ buried: boolean; /** what the map says one may drive, km/h, 0 where it says nothing */ limit: number; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
@@ -342,7 +340,14 @@ export class Roads {
     // ends a few metres apart are one junction: a street that crosses a divided road does it in one go
     const into = pts.map((_, i) => i), root = (i: number): number => (into[i] === i ? i : (into[i] = root(into[i])));
     deg = degree();
-    for (const e of E) if (e.a !== e.b && lengthOf(e.p) < Math.max(13, Math.min(e.w, 12) + 6) && deg[e.a] > 1 && deg[e.b] > 1) {
+    // (and so is a link that lies on the road it runs into from end to end, where two come together at a narrow angle: whoever was on it stood in the way of all on that)
+    const upon = (e: E): boolean => lengthOf(e.p) < 45 && [...at[e.a], ...at[e.b]].some((f) => {
+      if (f === e || gone.has(f) || f.up !== e.up || (RANK[f.c] ?? 0) < (RANK[e.c] ?? 0) || lengthOf(f.p) < lengthOf(e.p)) return false;
+      const on = pathOf(f.p, 1), own = pathOf(e.p, 1);
+      for (let i = 0; i < own.n; i++) { const q = nearestOn(on, own.x[i], own.z[i]); if (q.d > (e.w + f.w) / 2 - 1.5 || q.s < 0.01 && q.d > 1 || q.s > on.len - 0.01 && q.d > 1) return false; }
+      return true;
+    });
+    for (const e of E) if (e.a !== e.b && deg[e.a] > 1 && deg[e.b] > 1 && (lengthOf(e.p) < Math.max(13, Math.min(e.w, 12) + 6) || upon(e))) {
       const a = root(e.a), b = root(e.b);
       if (a !== b && Math.hypot(pts[a].x - pts[b].x, pts[a].z - pts[b].z) < 30) into[a] = b;
       gone.add(e);
@@ -373,7 +378,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), known: Math.max(0, ...e.src.map((i) => src[i].k ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), limit: e.src.every((i) => src[i].l === src[e.src[0]].l) ? src[e.src[0]]?.l ?? 0 : 0, lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), known: Math.max(0, ...e.src.map((i) => src[i].k ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -497,7 +502,8 @@ export class Roads {
         const lane: Lane = { ...p, id: this.lanes.length, road: r, dir, index, node, turns: [], crosses: [], v: new Float32Array(p.n), use, room: dir ? [room[1], room[0]] : room, pocket: !!more.pocket, shared, r0: dir ? to : from, r1: dir ? from : to, gives: 0,
           driven: false, big: false, bus: false, ridden: false, stop: p.len };
         const limit = (r.town ? this.doc.traffic?.speed_town ?? 45 : this.doc.traffic?.speed_open ?? 85) / 3.6, wide = room[0] + room[1], pace = PACE[r.c] ?? PACE.unknown;
-        const top = Math.max(3.5, limit * pace[r.town ? 0 : 1]) * (shared ? 0.75 : wide < 3 && r.bays.some((b) => b) ? 0.85 : 1);
+        // (a sign holds people back, or lets them go a third faster than on others of its kind)
+        const usual = limit * pace[r.town ? 0 : 1], top = Math.max(3.5, r.limit ? Math.min(usual * 1.35, Math.max(r.limit / 3.96, usual * 0.6)) : usual) * (shared ? 0.75 : wide < 3 && r.bays.some((b) => b) ? 0.85 : 1);
         for (let i = 0; i < p.n; i++) {
           const a = Math.max(0, i - 3), b = Math.min(p.n - 1, i + 3), t = (a + b) >> 1;
           const h0 = Math.atan2(p.x[t] - p.x[a], p.z[t] - p.z[a]), h1 = Math.atan2(p.x[b] - p.x[t], p.z[b] - p.z[t]);

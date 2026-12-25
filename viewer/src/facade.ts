@@ -943,7 +943,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const tone2 = h1(pr.mul(31)).toVar(), tone3 = h1(pr.mul(53)).toVar(), dyed = mix(mix(vec3(0.42, 0.09, 0.07), vec3(0.10, 0.20, 0.34), step(0.4, tone3)), mix(vec3(0.12, 0.27, 0.19), vec3(0.56, 0.47, 0.28), step(0.85, tone3)), step(0.7, tone3));
             // (white paper more often than not, its picture or its heading at any height: the same yellow one in every window gave it away)
             const sheetC = mix(mix(vec3(0.62, 0.60, 0.55), dyed, step(0.66, tone2)), mix(vec3(0.06, 0.07, 0.10), dyed.mul(0.8).add(0.06), step(tone2, 0.3)), max(step(abs(pv.div(big1).sub(tone3.mul(0.34).sub(0.12))), tone2.mul(0.13).add(0.035)).mul(step(abs(pu.div(big1)), tone3.mul(0.07).add(0.12))), step(0.5, fract(pv.mul(17))).mul(step(0.45, tone3)).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
-            const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)), stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
+            const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)).mul(step(h1(sr.add(51)), 0.3)) /* (on every door of a street it was one hand's mark) */, stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
             // a few are shut behind a roller by day, more by night
             const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(1 - rollers, nap), step(1 - nights, nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
@@ -987,7 +987,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             col.assign(mix(col, mix(vec3(0.55, 0.54, 0.52), vec3(0.46, 0.34, 0.15), woody), steelD));
             const hq = sx.sub(mid).sub(0.70).div(0.10).toVar(), hy = yg.sub(1.35).toVar(), rowH2 = floor(hy.div(0.026)), wordH = h2(rowH2, sr.mul(19)).mul(0.35);
             const saidH = max(step(0.205, hy).mul(step(hy, 0.245)).mul(step(abs(hq), 0.62)), step(0.42, fract(hy.div(0.026))).mul(step(0.02, hy)).mul(step(hy, 0.185)).mul(max(step(-0.82, hq).mul(step(hq, wordH.sub(0.50))), step(0.16, hq).mul(step(hq, 0.80)))));
-            col.assign(mix(col, mix(sheetC, mix(vec3(0.60, 0.585, 0.54), mix(vec3(0.05, 0.05, 0.06), vec3(0.42, 0.04, 0.03), step(0.2, hy)), saidH.mul(0.8)), hours.mul(oneMinus(sheet1))), stuck));
+            col.assign(mix(col, mix(sheetC, mix(vec3(0.60, 0.585, 0.54), mix(vec3(0.05, 0.05, 0.06), mix(vec3(0.42, 0.04, 0.03), mix(vec3(0.04, 0.10, 0.26), vec3(0.05, 0.05, 0.06), step(0.8, h1(sr.add(51)).mul(3.3))), step(0.35, h1(sr.add(51)).mul(3.3))), step(0.2, hy)), saidH.mul(0.8)), hours.mul(oneMinus(sheet1))), stuck));
             rough.assign(mix(mix(mix(float(0.5), float(0.16), under2.mul(step(0.42, sortU)).mul(step(sortU, 0.68))), mix(float(0.04), float(0.95), openF), g2), float(0.32), steelD));
             rough.assign(mix(rough, float(0.7), stuck));
             metal.assign(max(g2.mul(oneMinus(openF)), steelD).mul(oneMinus(stuck)));
@@ -1356,6 +1356,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;

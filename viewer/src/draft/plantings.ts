@@ -24,6 +24,37 @@ const FRONT: Record<string, Row[]> = {
 const REACH = 260;
 
 export interface Borders { /** the ground they are dug in, a ring each */ rings: number[][]; kinds: Kind[]; rows: number[] }
+
+/** What councils plant along their streets: one shrub from end to end, set close, and a low one before it here and there. */
+const COUNCIL: Record<string, Row[]> = {
+  tropic: [['ixora', 'sclero', '#3f6428', [0.5, 0.8], 0.6, 3, ['#cf3f28', '#dc8a34'], [1, 12]], ['golden dewdrop', 'sclero', '#84923a', [0.45, 0.7], 0.55, 2.4], ['copperleaf', 'sclero', '#5e2f26', [0.7, 1.05], 0.75, 1], ['orange jasmine', 'sclero', '#36591f', [0.7, 1.0], 0.65, 1.6]],
+  east: [['Satsuki azalea', 'sclero', '#41602c', [0.45, 0.7], 0.6, 3, ['#c8407c', '#e6d8e0'], [5, 6]], ['Yeddo hawthorn', 'sclero', '#3c5a2a', [0.6, 0.95], 0.75, 1.6], ['Japanese holly', 'sclero', '#36552a', [0.5, 0.8], 0.6, 1.4]],
+  cool: [['cherry laurel', 'sclero', '#3f6128', [0.7, 1.0], 0.85, 1.6], ['Japanese spirea', 'briar', '#587a30', [0.5, 0.8], 0.65, 2, ['#c25a86'], [6, 8], 'twigs'], ['cotoneaster', 'sclero', '#3f5a30', [0.35, 0.6], 0.6, 2], ['snowberry', 'briar', '#4c6c34', [0.7, 1.0], 0.75, 1.2, undefined, undefined, 'twigs'], ['lavender', 'lavender', '#7c8a74', [0.4, 0.6], 0.5, 0.8, ['#7a68b8'], [6, 8]]],
+  warm: BACK.warm, dry: [...BACK.dry, ['yellow bells', 'briar', '#5c7a30', [0.8, 1.15], 1.1, 1, ['#e6b41c'], [4, 11], 'green'], ['damianita', 'geranium', '#5c7038', [0.3, 0.45], 0.5, 1.2, ['#e6c02c'], [3, 10], 'green']], south: BACK.south,
+};
+/** Plants the beds of one street: hand it each bed as `at`, which turns metres along it and in from its kerb into a spot. */
+export function sown(plot: Plot, street: string): (out: Borders, at: (s: number, d: number) => number[], long: number, deep: number, bed: number) => void {
+  const { lat } = plot.frame, { cc, month, biome } = plot.kit, which = biome === 13 ? 'dry' : Math.abs(lat) < 23.5 && !/^(PE|BO|EC)$/.test(cc) ? 'tropic' : lat < 0 ? 'south' : /^(JP|KR|TW|CN)$/.test(cc) ? 'east' : Math.abs(lat) < 34.6 || biome === 12 ? 'warm' : 'cool';
+  const rows = COUNCIL[which], pick = (u: number): Row => { let v = u * rows.reduce((a, r) => a + r[5], 0); for (const r of rows) if ((v -= r[5]) < 0) return r; return rows[0]; }, tall = pick(dice(street, 'council')), low = (FRONT[which === 'cool' ? 'snowy' : which] ?? []).filter((r) => { const m = r[7]; return !m || (m[0] <= m[1] ? month >= m[0] && month <= m[1] : month >= m[0] || month <= m[1]); }).sort((a, b) => dice(street, a[0]) - dice(street, b[0]))[0];
+  const kindOf = (out: Borders, r: Row): number => {
+    const m = r[7], on = !m || (m[0] <= m[1] ? month >= m[0] && month <= m[1] : month >= m[0] || month <= m[1]), hue = r[6] ? Math.floor(dice(street, 'hue') * r[6].length) : 0, name = `${r[0]} ${hue}`, had = out.kinds.findIndex((q) => (q as Kind & { street?: string }).street === name), bare = r[8] === 'twigs' && [12, 1, 2, 3].includes(lat < 0 ? ((month + 5) % 12) + 1 : month);
+    if (had >= 0) return had;
+    out.kinds.push({ name: r[0], street: name, form: bare ? 'twigs' : r[1], leaf: bare ? [0.07, 0.054, 0.044] : rgb(r[2]), bloom: r[6] && on && !bare ? rgb(r[6][hue]) : null, h: r[3], ...(m ? { months: m } : {}), winter: r[8] ?? 'green' } as Kind);
+    return out.kinds.length - 1;
+  };
+  return (out, at, long, deep, bed) => {
+    const [mx, mz] = at(long / 2, deep / 2);
+    if (Math.max(Math.abs(mx), Math.abs(mz)) > REACH) return;
+    const edge = low && dice(street, bed, 'edge') < 0.35 ? 0.45 : 0, h = tall[3][0] + (tall[3][1] - tall[3][0]) * dice(street, 'high'), n = Math.max(1, Math.round((deep - edge - 0.2) / (tall[4] * 0.95)));
+    const row = (r: Row, d: number, tallness: number, j: number): void => { const c = Math.max(1, Math.floor((long - 0.3) / r[4])); for (let i = 0; i < c; i++) {
+      if (dice(street, bed, j, i, 'gone') < 0.04) continue; // (one in twenty-five died)
+      const [x, z] = at(0.15 + ((i + 0.5 + (j % 2 ? 0.25 : -0.05)) * (long - 0.3)) / c + (dice(street, bed, i, j) - 0.5) * 0.12, d + (dice(bed, i, j, street) - 0.5) * 0.1);
+      out.rows.push(kindOf(out, r), x, z, tallness * (0.86 + 0.28 * dice(street, bed, i, j, 'h')), dice(i, j, bed, street) * 6.28, 0.94 + 0.2 * dice(street, bed, i, j, 'w'), 0.9 + 0.2 * dice(street, bed, i, j, 'l'));
+    } };
+    for (let j = 0; j < n; j++) row(tall, 0.1 + ((j + 0.5) * (deep - edge - 0.2)) / n, h, j);
+    if (edge) row(low, deep - 0.28, (low[3][0] + low[3][1]) / 2, 9);
+  };
+}
 /** `solid`: a house stands there; `hard`: something is laid there that nobody digs up. */
 export function borders(plot: Plot, garages: Yards, solid: (x: number, z: number) => boolean, hard: (x: number, z: number) => boolean): Borders {
   const out: Borders = { rings: [], kinds: [], rows: [] }, { lat } = plot.frame, { cc, month, biome } = plot.kit, which = lat < 0 || cc === 'AU' || cc === 'NZ' ? 'south' : biome === 13 ? 'dry' : lat < 34.6 ? 'warm' : 'snowy', known = new Map<string, number>();

@@ -37,10 +37,10 @@ SWARD = {
     MOWN:   (.065, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, salt=None, **name):
     """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
     fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
+    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, salt=salt, **name)
 
 
 SETTLED = (.45, 1.0)  # on a bar the river has left, a stem here and there first, then thickets
@@ -271,7 +271,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None, q.known.get("salt"),
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
@@ -703,6 +703,21 @@ def by_hand(put: list[tuple], season: int) -> dict:
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
 
+def _before_the_lens(w, low: np.ndarray, long: float = 8.0) -> None:
+    """A step aside from a bush, which anybody takes before the picture: in the first few metres of a view that was found (none that somebody told) grows grass and no shrub.
+    Portree's harbor and the Cuillin stood behind one beech."""
+    g = w.grids[0]
+    for v in w.data.get("views") or ():
+        if v.get("told"):
+            continue
+        k, (i, j) = int(np.ceil(long / g.cell)), (int(np.round(q)) for q in g.rc(v["x"], v["z"]))
+        box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
+        X, Z = (q[box] for q in g.centres())
+        a, dx, dz = np.radians(v["yaw"]), X - v["x"], Z - v["z"]
+        ahead, aside = dx * np.sin(a) - dz * np.cos(a), np.abs(dx * np.cos(a) + dz * np.sin(a))
+        low[box] = np.where((low[box] > 0) & (low[box] <= 250) & (ahead > -1.5) & (ahead < long) & (aside < 1.5 + .9 * np.maximum(ahead, 0)), 251, low[box])
+
+
 def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
     """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
     n = low.shape[0]
@@ -750,6 +765,7 @@ def pack(w, out) -> dict:
         k = int(np.ceil(r / w.grids[0].cell))
         box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
         low[box] = np.where((low[box] <= 250) & (np.hypot(*(q[box] - v for q, v in zip(middles, (x, z)))) <= r), 0, low[box])
+    _before_the_lens(w, low)
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
         clear_of_wood(low, w.grids[0], low_ones)

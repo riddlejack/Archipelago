@@ -13,7 +13,13 @@ export const GOODS: Record<string, { full?: true; rack: number }> = {
   grocer: { rack: 1.17 }, clothes: { full: true, rack: 1.12 }, shoes: { rack: 1.02 }, chemist: { rack: 1.05 }, books: { rack: 1.06 }, bakery: { rack: 0.90 },
   jewels: { rack: 0 }, electric: { rack: 1.14 }, bar: { rack: 0 }, hardware: { rack: 1.08 }, fabrics: { rack: 0.96 }, general: { rack: 1.28 }, luggage: { rack: 0.80 },
   florist: { rack: 1.22 }, butcher: { rack: 0.94 }, fish: { rack: 0.86 }, toys: { rack: 1.28 },
+  // where people eat: tables behind the pane, and a bench under pictures along the wall; and a counter with boards over it that say what there is
+  dining: { full: true, rack: 0 }, kebab: { full: true, rack: 0 }, snack: { full: true, rack: 0 },
 };
+
+/** Of all places to eat those that hand it over a counter, by their name or by the map's word: some of them with a spit in the window. */
+const SPIT = /kebab|kebap|d[oö]ner|shawarma|shoarma|falafel|gyros?\b|шаурм|шаверм|شاورما|ケバブ/;
+const QUICKLY = /\bfrit|\bfries|\bchips\b|burger|pizz|\btacos?\b|taquer|burrito|sandwich|\bsubs?\b|\bhot.?dogs?\b|chicken|poulet|pollo|\bwings\b|snack|fast.?food|take.?a?way|take.?out|\bimbiss|wurst|empanad|pastel|\bwok\b|noodle|dumpling|\bbao\b|canteen|lanchonete|бургер|пицц|小吃|快餐|弁当|餃子|チキン/;
 
 /** Words in a shop's name, or in what the map calls it, that say what it sells: English, then as it is painted over doors elsewhere. */
 const SELLS: [string, RegExp][] = [
@@ -26,7 +32,7 @@ const SELLS: [string, RegExp][] = [
   ['chemist', /pharma|chemist|\bdrugs?\b|drug.?store|drogu?er|farmac|apothe|аптек|薬|药|perfum|parfum|cosmetic|beauty|vitamin/],
   ['electric', /electronic|\bphones?\b|mobile|wireless|\bcell|camera|\bphoto\b|video|computer|\baudio|hi.?fi|television|\bradio(?! city)|gaming|elettronic|electrónic|électroni|elektronik|téléphon|telefon|celular|электроник|電気|电器|手机/],
   ['bakery', /baker|boulanger|patisser|pâtisser|panader|panificio|pasticcer|padaria|konditor|bäcker|bagel|donut|doughnut|\bcakes?\b|cupcake|пекарн|булочн|ベーカリー|面包/],
-  ['hardware', /hardware|\btools?\b|\bpaints?\b|quincaill|ferrament|ferreter|eisenwaren|baumarkt|electrical|plumb|locksmith|bicycle|ferragens|金物|五金/],
+  ['hardware', /hardware|\btools?\b|\bpaints?\b|quincaill|ferrament|ferreter|eisenwaren|baumarkt|electrical|plumb|locksmith|bicycle|\bbikes?\b|cycles\b|bicicl|v[ée]los?\b|fahrr[aä]d|fiets(?!pad)|rowery|\bcykel|велос|自転車|ferragens|金物|五金/],
   ['bar', /liquor|\bwines?\b|spirits|\bvins?\b|cave à|vinoteca|enoteca|bodega de vino|\bpub\b|\bbar\b|tavern|brewery|weinhand|酒/],
   ['florist', /florist|\bflowers?\b|\bfleurs?\b|fleuriste|\bfior[ai]|florer[ií]a|floricultura|blumen|цвет|花屋|花店|garden cent/],
   ['toys', /\btoys?\b|jouets?\b|giocattol|jugueter|spielwaren|spielzeug|brinquedo|игруш|玩具|おもちゃ|model shop|hobby/],
@@ -53,7 +59,7 @@ function lot(s: string): number {
 /** What it sells, by GOODS; nothing for a bank. `t` is the map's own word for it, where a world has kept that. */
 export function sells(shop: Shop, nth: number): string {
   const said = `${shop.n ?? ''} ${(shop.t ?? '').replaceAll('_', ' ')}`.toLowerCase(), r = lot(`${said}/${shop.n ? '' : `${nth}${shop.c}`}`);
-  if (shop.k === 0) return /fishmonger|(sea ?food|\bfish) (market|shop|store)|poissonnerie|pescheria|pescader[ií]a|peixaria|魚屋|鮮魚店/.test(said) ? 'fish' : /\bdeli\b|delicatessen|pickle|market/.test(said) ? 'grocer' : ''; // where people eat, whatever else its name says
+  if (shop.k === 0) return /fishmonger|(sea ?food|\bfish) (market|shop|store)|poissonnerie|pescheria|pescader[ií]a|peixaria|魚屋|鮮魚店/.test(said) ? 'fish' : /\bdeli\b|delicatessen|pickle|market/.test(said) ? 'grocer' : SPIT.test(said) ? 'kebab' : QUICKLY.test(said) ? 'snack' : 'dining'; // where people eat, whatever else its name says
   if (shop.k === 8) return '';
   // (its own name before the map's word for it)
   const by = [shop.n ?? '', (shop.t ?? '').replaceAll('_', ' ')].map((s) => SELLS.find(([, w]) => w.test(s.toLowerCase()))).find((s) => s);
@@ -84,7 +90,7 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   if (!kinds.length) return null;
   // a café shows its cakes more often than not, a bar its bottles now and then; every other shop its goods. Of two alike every other one has the second row
   const seen: Record<string, number> = {}, turn = shops.map((s, i) => {
-    const k = what[i], share = s.k === 1 ? 0.7 : s.k === 2 ? 0.45 : 1;
+    const k = what[i], share = s.k === 1 ? 0.8 : s.k === 2 ? 0.45 : 1;
     if (!GOODS[k] || lot(`${s.n}${s.c}${i}window`) >= share) return -1;
     seen[k] = (seen[k] ?? -1) + 1;
     return seen[k] % 2;

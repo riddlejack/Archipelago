@@ -82,7 +82,7 @@ def sharpen(w) -> None:
             continue
         upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
         if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
-            h, new = crags.stand(h, blur, *seen, g.cell)
+            h, new = crags.stand(h, blur, *seen, g.cell, crags.told(w, g))
             if new.any():
                 mapped += int(new.sum()) * g.cell**2 if r == WIDE else 0
                 upright = np.clip(ndimage.gaussian_filter(new.astype(np.float32), blur / 2 / g.cell) * 2, 0, 1)
@@ -549,6 +549,11 @@ def find(w) -> None:
         if reef is not None:  # rocks in the surf are rock all over, however low
             reef = reef & (h > .7 - w.origin_elevation) & ~no
             m, shelf = m | reef, shelf | reef
+        tower = w.data.get("fins" if r == 0 else "fins_wide")
+        if tower is not None:  # what a laser found to be rock (fins.py) is rock from top to foot, however slender
+            tower = tower & (tall > 4) & ~w.data["bank"][r]
+            m, shelf = m | tower, shelf | tower
+            no &= ~tower
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)

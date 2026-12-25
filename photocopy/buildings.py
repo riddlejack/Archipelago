@@ -27,6 +27,7 @@ from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
 from .sources import heights
+from .sources.overture import Feature
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # 15 to 18 are a bridge's deck (bridges.py), 19 the dark of an opening (ornament.HOLE); from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
@@ -1407,6 +1408,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far:
         if p["id"] not in seen:
             seen.add(p["id"])
+            if p.get("names") and not p.get("name"):  # (Lucerne's nine towers on the hill had been nobody's, and flat on top)
+                p = p | {"name": Feature(poly, p).name}
             jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
@@ -1935,7 +1938,8 @@ def raise_all(w, log) -> None:
         seen = p.get("seen_height") if guess is None and not what else None  # measured from space, good to about a floor
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
-            kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat, lon)
+            town = bool(what == "church" and houses) and float(sizes[about.query_ball_point((c.x, c.y), 150)].sum()) > 14000  # a fifth of the ground about it is under roofs
+            kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
             fam = landmarks.glazed(kin, fam, p, poly.area, w.place.get("cc") or "", lat, lon)
             fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:

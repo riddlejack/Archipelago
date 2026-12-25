@@ -352,6 +352,15 @@ const keep: Make = (c, cast, _, i, seed) => {
   const R = roles([q], () => ['sell', 'clasped', 'sell', 'left', 'right']);
   return party(q.x, q.z, 0.5, [q], (t) => live(R, t, 9, seed));
 };
+/** At the rail of a stage that is told in parts, on a floor of its own: most look out over it, some point or take its picture. */
+const rail: Make = (c, cast, _, i, seed, most) => {
+  const at = cast.spot.at!, o = i * 3, y = cast.spot.floor;
+  if (o >= at.length || y === undefined) return null;
+  const l = cast.company(seed, Math.min(3, most), { free: false }, 0.35);
+  l.forEach((q, k) => { const [u, v] = turnBy(at[o + 2], (k - (l.length - 1) / 2) * 0.64, -hash(q.seed, 693) * 0.25); place(q, c.site, at[o] + u, at[o + 1] + v, at[o + 2] + (hash(q.seed, 694) - 0.5) * 0.7); q.y = y; });
+  const R = roles(l, (q) => (q.child ? KID : ['photo', 'left', 'hip', 'shade', 'right', 'crossed', 'behind']), () => ['point', 'talk']);
+  return party(at[o], at[o + 1], 1.2, l, (t) => live(R, t, 11, seed), { y });
+};
 /** Somebody plays; the rest have stopped to listen, in half a ring. Where enough gather they stand all round, and it is a tale that is told. */
 const perform: Make = (c, cast, at, i, seed, most) => {
   if (i) return null;
@@ -662,7 +671,7 @@ function waiters(c: Ctx, spot: SpotDoc, tables: Party[], key: number): Party[] {
   return out;
 }
 
-const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, keep, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, steps, terrace, pray, farm, dig, herd, exercise, golf };
+const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, keep, perform, rail, fish, stall, market, sunbathe, picnic, camp, sit: sitting, steps, terrace, pray, farm, dig, herd, exercise, golf };
 
 /** Fill a spot with parties until as many are there as its busiest hour has. */
 export function settle(c: Ctx, spot: SpotDoc, key: number): Party[] {

@@ -106,6 +106,7 @@ NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
 HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN DZ MA EH MR ML NE TD SD SO DJ KM SN GM GN TR AZ UZ TM TJ KG KZ ID MY BN XK".split(), "mosque"),
         **dict.fromkeys("IN NP BT LK TH LA KH MM VN CN TW HK MO JP KR KP MN".split(), "temple"), "IL": "synagogue"}
 OTTOMAN = {"TR", "BA", "XK", "AL", "MK", "BG", "CY"}
+TURM = re.compile(r"t(u|ü)rm|\btor\b|tor$|věž|baszta|\btower\b", re.I)
 TILED_GATES = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK", "PL", "LU"}
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
@@ -159,10 +160,20 @@ def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
 
+def _over_a_gate(p: dict, area: float, cc: str) -> bool:
+    """A slender old tower of a town's wall in the countries where such towers have steep tiled roofs: it has a name and nobody has written down what it is."""
+    h = p.get("height") or p.get("seen_height") or 0
+    wide = 170 if TURM.search(p.get("name") or "") else 90
+    return bool(p.get("name")) and p.get("class") is None and p.get("subtype") in (None, "civic") and 14 <= area < wide and h > 12 and h > 2.2 * math.sqrt(area) and not p.get("num_floors") and cc in TILED_GATES
+
+
 def _afar(w, raw) -> dict[int, dict]:
     """The great churches and mosques beyond the near houses: a skyline is known by them. Those the map draws in parts are taken apart instead (skyline.py)."""
     out, cc = {}, w.place.get("cc") or ""
     for i, (p, poly, near, *_) in enumerate(raw):
+        if not near and not p.get("part") and not p.get("parts") and _over_a_gate(p, poly.area, cc):
+            out[i] = dict(what="castle tower")  # (Lucerne's nine on the hill over the town had been shafts with nothing on them)
+            continue
         if near or p.get("part") or p.get("parts") or poly.area < 420 or p.get("subtype") != "religious" and p.get("class") not in ("church", "cathedral", "basilica", "mosque"):
             continue
         own, k = told(p.get("name")), CLASSES.get(p.get("class"))
@@ -170,6 +181,29 @@ def _afar(w, raw) -> dict[int, dict]:
         if k in ("church", "mosque") and not (cc in NEW and (p.get("height") or p.get("seen_height") or 0) < 16):  # a new country's are often sheds
             out[i] = dict(what=k, qibla=mosques.qibla(w.frame.lat, w.frame.lon))
     return out
+
+
+OLD_WORLD = set("AD AL AM AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split())
+STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian", "trunk")
+
+
+def faces(w, poly) -> tuple[float, float] | None:
+    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this says nothing."""
+    if w.place.get("cc") in OLD_WORLD:
+        return None
+    from .roofs import principal
+    ang, long, _ = principal(poly)
+    ends = [shapely.Point(poly.centroid.x + s * math.cos(ang) * long / 2, poly.centroid.y + s * math.sin(ang) * long / 2) for s in (-1, 1)]
+    near = w.data["near"]
+    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in ("plaza", "park", "pedestrian", "garden", "square") and 800 < f.geom.area < 4e4]
+    streets = [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in STREETS]
+    for kind, most in ((squares, 50), (streets, 60)):
+        if kind:
+            a, b = (float(shapely.distance(kind, e).min()) for e in ends)
+            if min(a, b) < most and abs(a - b) > 5:
+                s = 1 if b < a else -1
+                return s * math.cos(ang), s * math.sin(ang)
+    return None
 
 
 def know(w, raw) -> dict[int, dict]:
@@ -268,7 +302,7 @@ def know(w, raw) -> dict[int, dict]:
             k = "canopy"
         if k is None and 0.2 < h <= 1.6 and c is None and any(q.get("dataset") == "OpenStreetMap" for q in p.get("sources") or []):
             k = "platform"
-        if k is None and c is None and s in (None, "civic") and p.get("name") and 14 <= A < 90 and h > 12 and slim > 2.4 and not p.get("num_floors") and cc in TILED_GATES:
+        if k is None and _over_a_gate(p, A, cc):
             k = "castle tower"  # the tower over a town's inner gate, whatever its name (Rothenburg's Roederbogen had been a house of six floors, five meters wide)
         if k is None and A < 40 and slim > 2.6 and s in (None, "civic", "monument") and p.get("roof_shape") == "pyramidal":
             k = "obelisk" if slim > 5 else None
@@ -287,7 +321,7 @@ def know(w, raw) -> dict[int, dict]:
         if paifang.known(p, A, h):
             k = "paifang"
         if k:
-            out[i] = dict(what=k)
+            out[i] = dict(what=k, **(dict(faces=way) if k == "church" and (way := faces(w, poly)) else {}))
     for q in out.values():
         if q["what"] == "mosque":
             q["qibla"] = mosques.qibla(w.frame.lat, w.frame.lon)
@@ -816,9 +850,11 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)
         return Look("church", tower="beside" if area > 260 else "", cap="dome", slim=1.0, stem=.6, dome="low" if area < 120 else "dome", pitch=.42, sheet=True, glass=.18, high=.34, cross="latin", open=True, lantern=False, old=True, shaped=False, bells=1), f
     if where in ("us_east", "us_west", "mountain", "sf", "nyc"):
-        stone = big or where in ("nyc", "sf") and u < .55
+        # white boards are for a small church among fields and gardens; a large one, or one between a town's blocks, is of brick or stone (Savannah's Wesley Monumental)
+        stone = big or area > 520 or p.get("town") and u < .8 or where in ("nyc", "sf") and u < .55
         if stone:
-            f = replace(F, walls=("#a89a80", "#9c8f78", "#b9ab90", "#8a4a38", "#a0705a", "#94664c"), skin=pick(fa.ASHLAR, fa.BRICK), trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
+            brick = u * 7.31 % 1 < (.45 if big else .7)
+            f = replace(F, walls=("#8a4a38", "#a0705a", "#94664c") if brick else ("#a89a80", "#9c8f78", "#b9ab90"), skin=fa.BRICK if brick else fa.ASHLAR, trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
             return Look("church", cap="flat" if u < .22 else "spire" if u < .5 else "broach", crown=True, slim=3.0, stem=1.1, tower="twin" if big and u > .62 else "beside" if u < .5 else "front", pitch=1.25, arch=3, buttress=True, pins=big, rose=True, aisles=big, tall=.95, bells=2, hood=True, old=False), f
         if where == "mountain" and area < 260:
             f = replace(F, walls=("#6b4a30", "#7a5637", "#f1efe8"), skin=fa.DECK, trim=("#efeade", "#5f4530"), roof=("#5a4a3c", "#46423e", "#54604e"), roof_skin=fa.SEAM, cornice=(.1, .2), eaves=.4)

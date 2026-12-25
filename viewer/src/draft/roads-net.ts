@@ -46,7 +46,7 @@ export interface Road {
   alley?: boolean;
   /** through open country; and with no town round about either */
   country: boolean; apart: boolean;
-  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; x: Strip[] | null; rail: boolean;
+  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; /** km/h */ limit?: number; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
   /** all of its line and what joins it, where its ends are laid as drives over a pavement */ whole?: { p: number[]; joins: { id: string; at: number }[] };
@@ -255,6 +255,8 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
       }
       return 0;
     })();
+    const most = told<{ max_speed?: { value: number; unit?: string } | null; when?: unknown; between?: unknown }[]>(s.props, 'speed_limits')?.find((r) => r.max_speed?.value && !r.when && !r.between)?.max_speed;
+    const limit = most ? Math.round(most.value * (most.unit === 'mph' ? 1.609 : 1)) : undefined;
     const name = typeof s.props['@name'] === 'string' ? (s.props['@name'] as string) : null;
     for (const p of s.p) {
       const L = lengthOf(p), cuts = new Set([0, 1]);
@@ -273,7 +275,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         for (let k = 0; k < n; k++) { const [x, z] = line.at(((k + 0.5) / n) * line.length); close.push(houses.close(x, z)); wide.push(houses.wide(x, z)); }
         const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : plot.living === 'city' ? 0.045 : 0.12), apart = country && mid(wide) < 0.16;
         const r: Road = {
-          cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null,
+          cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null, limit,
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,
           joins: s.cut && s.p.length > 1 ? [] : joins.filter((j) => j.at * L >= a - 0.1 && j.at * L <= b + 0.1).map((j) => ({ id: j.connector_id, at: Math.min(b, Math.max(a, j.at * L)) - a })),
         };
@@ -484,7 +486,7 @@ export interface Knot { x: number; z: number; arms: { q: Way; s: number; away: 1
 const SPOT = (x: number, z: number): string => `${Math.round(x * 4)},${Math.round(z * 4)}`;
 
 /** Pieces joined up into ways, the greater ones first. */
-export function waysOf(roads: Road[], look: RoadLook): Way[] {
+export function waysOf(roads: Road[], look: RoadLook, ph = false): Way[] {
   const key = (r: Road): string => `${r.name}|${r.cls}|${r.w}|${r.one}|${r.kerbed}|${r.country}|${r.up}|${[...r.said]}`, begins = new Map<string, Road[]>(), ends = new Set<string>();
   const first = (r: Road) => `${SPOT(r.p[0], r.p[1])}|${key(r)}`, last = (r: Road) => `${SPOT(r.p[r.p.length - 2], r.p[r.p.length - 1])}|${key(r)}`;
   for (const r of roads) { const k = first(r), l = begins.get(k); if (l) l.push(r); else begins.set(k, [r]); ends.add(last(r)); }
@@ -501,7 +503,8 @@ export function waysOf(roads: Road[], look: RoadLook): Way[] {
     const line = new Line(p), luck = luckOf(r.seed), town = r.kerbed || !r.country;
     out.push({
       line, x: r.x ?? [[-r.w / 2, r.w / 2, 'cars', r.one]], cls: r.cls, one: r.one, town, kerbed: r.kerbed, seed: +r.seed.toFixed(4), half: r.w / 2, name: r.name, roads: parts, stops: [], out: [0, 0], knots: [], deck: null,
-      concrete: town && luck(11) < look.concrete * (['motorway', 'trunk', 'primary'].includes(r.cls) ? 2 : 1), age: +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
+      // (the tables tell how much concrete lies in a country's roads at large; in its towns most of it has been given a coat of asphalt since)
+      concrete: town && luck(11) < look.concrete * (r.cls === 'motorway' ? 2 : ph ? 0.6 : 0.35), age: +(r.cls === 'motorway' ? 0.5 * luck(12) : 0.25 + 0.75 * luck(12) ** 0.7).toFixed(3),
     });
   }
   return out.sort((a, b) => rank(a.cls) - rank(b.cls) || b.half - a.half || b.line.length - a.line.length);
