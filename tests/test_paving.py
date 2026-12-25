@@ -609,3 +609,14 @@ def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
     tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
     laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
+
+
+def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
+    ways = [road([(-100, 100), (0, 100)], "secondary"), road([(0, 100), (100, 100)], "secondary"), road([(0, 100), (90, 58)], "secondary")]
+    w = town("IT", ways)
+    w.data["near"]["infrastructure"] = [Feature(shapely.Point(p), {"class": "crossing", "source_tags": {"crossing": "marked", "crossing:markings": "zebra"}.items()}) for p in ((17, 100), (18, 91.6))]
+    paving.lay(w)
+    p = w.data["paint"]
+    bars = [shapely.LineString([r[:2], r[2:4]]).buffer(r[4] / 2, cap_style="flat") for r in p.astype(float) if r[4] > .4 and np.hypot(*(r[:2] - r[2:4])) > 2]
+    assert len(bars) > 5
+    assert max(a.intersection(b).area for i, a in enumerate(bars) for b in bars[:i]) < .05
