@@ -852,7 +852,7 @@ def raise_palace(j, M, look, rng):
 
 def raise_masses(j, M, A, look, rng, measured=False):
     if look.what == "church" and look.grand and j.near and not measured:
-        A = arms(j, M, A, look)
+        A = porches(j, M, arms(j, M, A, look), look)
     from . import churches
     near, g = j.near, j.ground
     E = ms.outline_edges(j)
@@ -1396,6 +1396,38 @@ def arms(j, M, A, look) -> list:
             _, a, d, L = max(ends, key=lambda q: q[0])
             portico(M, j, tuple(a), tuple(d), L, j.ground, .97 * (m.eave - j.ground), look, deep=5.0)
         out += [replace(m, poly=g) for g in sorted(getattr(left, "geoms", [left]), key=lambda g: -g.area) if g.area > 40]
+    return out
+
+
+def porches(j, M, A, look) -> list:
+    """Broad shallow blocks under gables, set against a domed church's walls from the ground up, are its porticoes (all four of St Isaac's had been solid)."""
+    out = []
+    for m in A:
+        q = np.asarray(m.poly.minimum_rotated_rectangle.exterior.coords)[:4, :2]
+        e = np.hypot(*(np.roll(q, -1, 0) - q).T)
+        k = int(np.argmax(e))
+        W, deep = float(e[k]), float(e[(k + 1) % 4])
+        rest = shapely.union_all([n.poly for n in A if n is not m and n.foot < j.ground + 2 and n.eave > j.ground + .7 * (m.eave - j.ground)])
+        if m.role in ("body", "nave") and m.kind != roofs.FLAT and m.foot < j.ground + 2 and W > 20 and 5 < deep < 22 and W > 1.7 * deep and m.poly.area > .93 * W * deep and rest.area > 4 * m.poly.area:
+            sides = ((q[k], q[(k + 1) % 4]), (q[(k + 2) % 4], q[(k + 3) % 4]))
+            for a, b in sides + tuple((b, a) for a, b in sides):  # the long side at the church's wall; the other three stand free
+                d = (b - a) / W
+                if m.poly.contains(shapely.Point(o.at(a, d, W / 2, deep / 2))) and rest.distance(shapely.Point(o.at(a, d, W / 2, -1.5))) < .3 and rest.distance(shapely.Point(o.at(a, d, W / 2, deep + 2))) > 1:
+                    h = min(.9 * (m.eave - j.ground), .5 * W)
+                    up = min(.9, h * .08)
+                    hc = (h - up) / 1.19
+                    n = 8 if W > 34 else 6
+                    wide, front = min(W * .96, hc * .4 * n), deep - 1.6 - hc / 19.5
+                    portico(M, j, tuple(a), tuple(d), W, j.ground, h, look, k=n, deep=front)
+                    for t in np.arange(front - hc * .3, 2.2, -hc * .3):  # two more rows behind the first, at its ends
+                        for i in (0, 1, n - 2, n - 1):
+                            o.column(M, o.at(a, d, W / 2 + wide * ((i + .5) / n - .5), float(t)), j.ground + up, j.ground + up + hc, hc / 19.5, look.columns, tuple(d))
+                    M.__dict__.setdefault("fronts", []).append((tuple(a), tuple(d), W, h))
+                    break
+            else:
+                out.append(m)
+            continue
+        out.append(m)
     return out
 
 

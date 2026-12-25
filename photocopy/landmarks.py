@@ -485,6 +485,18 @@ def _tallest(p: dict) -> float:
     return max(float(q.get("height") or 0) for q in (p, *(q for q, _ in p.get("parts") or ())))
 
 
+def modern(t: dict, name: str | None) -> bool:
+    """Is a sculpture of the map's one of our own time that shows nobody?"""
+    from . import towers
+    if t.get("artwork_type") != "sculpture" or t.get("memorial") or t.get("historic") or t.get("artwork_subject") or t.get("subject") or towers.of_whom(dict(name=name, tags=t)) != "m" or re.search(r"bronze|stone|marble|granite|wood", str(t.get("material") or ""), re.I):
+        return False
+    year = re.search(r"\b(1[5-9]\d\d|20\d\d)\b", str(t.get("start_date") or ""))
+    if re.search(r"steel|alumin|cor-?ten|fib(re|er)glass|concrete", str(t.get("material") or ""), re.I):
+        return not year or int(year[1]) >= 1945
+    # (a name of two or three words in capitals may be somebody's, and a likeness is cast to this day)
+    return bool(year) and int(year[1]) >= 1955 and not re.fullmatch(r"(the )?[^\W\d_]+\.?( [A-ZÀ-Þ]\w*\.?){1,3}|.*\b(statue|bust|monument|memorial|president|general|king|queen|captain|mayor)\b.*", name or "", re.I if re.search(r"statue|bust|monument|memorial|president|general|king|queen|captain|mayor", name or "", re.I) else 0)
+
+
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
@@ -511,7 +523,7 @@ def things(w, raw) -> list[Thing]:
         cls, spot = p.get("class"), f.geom.geom_type == "Point"
         what = None
         if cls == "artwork" and t.get("artwork_type") in ("statue", "sculpture", "bust") or t.get("memorial") in ("statue", "bust", "stele") and spot:
-            what = "statue"
+            what = "sculpture" if spot and modern(t, f.name) else "statue"
         elif cls == "fountain" or t.get("amenity") == "fountain" and cls not in ("drinking_water",):
             what = "fountain"
         elif t.get("man_made") == "obelisk" and cls != "street_lamp" or t.get("memorial") == "obelisk":
@@ -585,7 +597,7 @@ def things(w, raw) -> list[Thing]:
                     c = q
             host[0].setdefault("saints", []).append((c.x, c.y))
             props["host"] = host[0]
-        r = {"statue": 0.6, "fountain": 1.6, "obelisk": 1.0, "column": 1.0, "bell tower": 2.5, "castle tower": 3.5, "lighthouse": 3.0, "minaret": 1.5, "water tower": 4.5, "chimney": 1.8, "silo": 3.0, "tank": 6.0, "windmill": 3.5, "observation": 3.5, "cooling tower": 30.0}[what]
+        r = {"statue": 0.6, "sculpture": 1.6, "fountain": 1.6, "obelisk": 1.0, "column": 1.0, "bell tower": 2.5, "castle tower": 3.5, "lighthouse": 3.0, "minaret": 1.5, "water tower": 4.5, "chimney": 1.8, "silo": 3.0, "tank": 6.0, "windmill": 3.5, "observation": 3.5, "cooling tower": 30.0}[what]
         shape = c.buffer(r, quad_segs=4) if spot or f.geom.geom_type != "Polygon" else f.geom
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
@@ -824,6 +836,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
+         "sculpture": replace(F, walls=("#a9a69e",), skin=fa.CONCRETE, trim=(("#b32a1e", "#23457e", "#e2dfd6"), ("#7b4128", "#6f3a25"), ("#b32a1e", "#c8541f", "#1f2022"), ("#d9d8d4", "#c3a02c", "#1f2022"), ("#4b4335", "#3d372c"))[seed % 5]),
          "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd", "#cfc6b2", "#dcd5c6")) if p.get("company", 0) > 2 or p.get("marble") else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if p.get("fitted"):  # the walls of a castle in Japan
         f = replace(F, name=eastern.GREAT, walls=("#8f8b81",), skin=fa.RUBBLE, trim=("#97938a",), **({"accent": f.accent} if what == "terrace wall" else {}))
