@@ -95,7 +95,12 @@ def parted(w) -> None:
     y = w.height(*(k[:, :2] - k[:, 2:4] * .1).astype(float).T)
     for first, count, *rest in w.data["kerb_runs"]:
         p, h = k[first:first + count], y[first:first + count]
-        over = np.abs(np.diff(h)) > np.maximum(WALL, np.hypot(*np.diff(p[:, :2], axis=0).T) * .7)
+        fall, far = np.diff(h), np.hypot(*np.diff(p[:, :2], axis=0).T)
+        over = np.abs(fall) > np.maximum(WALL, far * .7)
+        for way in (1, -1):  # (or over three points close together, each on the wall's own face)
+            steep = fall * way > np.maximum(.9 * far, .08)
+            at = np.cumsum(np.r_[True, steep[1:] != steep[:-1]]) if len(steep) else steep.astype(int)
+            over |= steep & (np.bincount(at, np.abs(fall) * steep)[at] > WALL) if len(steep) else over
         for q in np.split(np.arange(count), np.flatnonzero(over) + 1):
             if len(q) > 3 or not over.any():
                 runs.append([n, len(q), *rest])

@@ -206,6 +206,19 @@ def _decks(w, ocean) -> list:
     return out
 
 
+def _spanned(stacks: np.ndarray, decks: list, g: Grid, native: np.ndarray) -> np.ndarray:
+    """What of the rocks in the sea is a bridge. A survey from the air that nobody cleared of houses has its deck for ground, smeared as broad as
+    its own cells are: Copenhagen's harbour bridge stood on a cliff from quay to quay. A rock that a bridge goes over to is broader than the bridge."""
+    if not decks or not stacks.any():
+        return np.zeros_like(stacks)
+    on, coarse = surface.rasterize([(d, 1) for d in decks], g) > 0, stacks & (native > 2.5)
+    if coarse.any():
+        on |= coarse & (surface.rasterize([(d.buffer(float(native[coarse].max())), 1) for d in decks], g) > 0)
+    lab, n = ndimage.label(stacks, np.ones((3, 3)))
+    under = np.bincount(lab[on], minlength=n + 1) / np.maximum(np.bincount(lab.ravel(), minlength=n + 1), 1)
+    return stacks & (under > .6)[lab]
+
+
 QUAY = 2.0  # metres that a town's edge stands over the sea, at the least
 
 
@@ -252,6 +265,7 @@ def shape(w) -> None:
         curve = _curve(g)
         h = cliffs.ground(w, r) + curve - level  # above the sea
         stacks = _stacks(h, sea, g.cell)  # (rocks no map has, found by their steep tops)
+        stacks &= ~_spanned(stacks, decks, g, cliffs.native(w, r))
         rock = stacks.copy()
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea

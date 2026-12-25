@@ -18,8 +18,8 @@ for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}
 const server = spawn(process.execPath, [join(here, 'tools/serve.mjs'), '--port', String(port), ...['built', 'data', 'dist'].flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []))], { stdio: 'ignore' });
 await new Promise((f) => setTimeout(f, 700));
 const index = await fetch(`http://127.0.0.1:${port}/worlds/index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-// (three rough copies, for what those have that finished places have not: a city, a suburb, open country)
-const asked = rest.length ? rest : [...index.map((w) => w.id), '51.5136,-0.1318', '41.752,-88.16', '44.5588,-72.5778'];
+// (rough copies, for what those have that finished places have not: cities on both sides of the ocean, a suburb, open country, an old town, a hot one, a wet one)
+const asked = rest.length ? rest : [...index.map((w) => w.id), '51.5136,-0.1318', '41.752,-88.16', '44.5588,-72.5778', '37.7599,-122.4148', '48.1113,-1.6800', '31.6258,-7.9891', '35.7148,139.7967', '35.0037,135.7788', '19.4326,-99.1332', '38.7107,-9.1410'];
 const got = new Map();
 
 async function open(what) {
