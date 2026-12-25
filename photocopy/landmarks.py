@@ -17,7 +17,7 @@ import shapely.ops
 
 from . import facades as fa
 from .counts import counted
-from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface, turbe
+from . import arches, castles, rajput, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface, turbe
 from . import masses as ms
 
 
@@ -349,6 +349,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
         if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):
             k = None  # it stands in a street like its neighbours, only grander (facades.py)
+        if k in (None, "palace", "castle") and len(cols) < 6 and rajput.known(p, A, cc, w.frame.lat, w.frame.lon):
+            k = "rajput"
         if arches.known(p, A, h):
             k = "triumphal arch"
         if paifang.known(p, A, h):
@@ -745,6 +747,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), spans.family(p["bridge"], where, F)
     if what == "commune":
         return Look(what), communes.family(*p["at"], p)
+    if what == "rajput":
+        s = rajput.stone(lat, 80.0 if lon is None else lon)
+        return Look(what), replace(F, walls=s, skin=fa.STUCCO if s[0] == "#e9e2d2" or s[0] == "#c9745a" else fa.ASHLAR, trim=tuple(rajput.lighter(c) for c in s), roof=s, accent=("#4a3322",), sash=("#4a3322",))
     if what == "loggia":
         return Look(what), loggia.family(cc, *p["at"], p)
     if what == "church":
@@ -1090,6 +1095,8 @@ def build(j, M, rng):
         if l.cap == "mud":
             return pueblo.raise_mission(j, M, l, rng)
         return churches.raise_church(j, M, l, rng)
+    if l.what == "rajput":
+        return rajput.raise_palace(j, M, l, rng)
     if l.what in ("palace", "castle", "colonnade"):
         return classical.raise_palace(j, M, l, rng) if l.what != "castle" else towers.castle(j, M, l, rng)
     f = getattr(towers, l.what.replace(" ", "_"), None)

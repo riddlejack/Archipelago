@@ -179,7 +179,7 @@ def dig(w) -> None:
     for k, q in enumerate(B):
         m = (of == k) & (d > -UNDER * TREAD - .5) & (d <= q["deep"] + 1.5)
         at, y = np.array(q["steps"]).T
-        out[m] = np.interp(d[m] - .75 * g.cell, at, y) - .28
+        out[m] = np.interp(d[m], np.r_[at, q["deep"] + 1.6], np.r_[y[0] - .2, y]) - .10  # through the foot of every riser, and a hand lower
     bed = (of >= 0) & (d <= -UNDER * TREAD - .5) & (d > -26)
     out[bed] = np.minimum(h[bed], water[bed] - 1.7)
     t = np.clip((d - deep - 1.5) / 9, 0, 1)
