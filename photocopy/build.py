@@ -737,7 +737,7 @@ def _classes(w: World):
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
         for q in w.data.get("grounds") or [] if r < 2 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
-            if q.get("colour") and (r == 1 and q["laid"] != "grass" or q["laid"] in ("sand", "dirt", "gravel", "rock")):  # (stone near by has stones of its own, laid over the ground)
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
                     light = c[m] @ np.array([.3, .6, .1], np.float32)
