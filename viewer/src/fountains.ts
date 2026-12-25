@@ -50,11 +50,11 @@ export class Fountains {
     for (const f of this.each) f.group.visible = f.at.distanceTo(camera.position) < SEEN + f.r * 20;
   }
 
-  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material, sheaf: { ropes: Rope[]; bound: Set<number> }): void {
+  private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material, sheaf: { ropes: Rope[]; bound: Map<number, Rope> }): void {
     const from: number[] = [], go: number[] = [], how: number[] = [];
     // (of a sheaf that is drawn as one rope only a few fine drops are left, which fly beside it)
-    [...f.jets, ...sheaf.ropes.flatMap(splash)].forEach(([x, y, z, vx, vy, vz, whole, land], j) => {
-      const tied = sheaf.bound.has(j), wide = tied ? whole * 0.4 : whole;
+    [...f.jets, ...sheaf.ropes.flatMap(splash)].forEach(([x, y, z, ax, ay, az, whole, land], j) => {
+      const tied = sheaf.bound.get(j), wide = tied ? whole * 0.22 : whole, [vx, vy, vz] = tied ? [ax, ay, az].map((v, c) => v + (tied.go[c] - v) * 0.6) : [ax, ay, az];
       const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7)) * (tied ? 0.35 : 1)));
       for (let k = 0; k < n; k++) { from.push(x, y, z, life); go.push(vx, vy, vz, wide); how.push((k + 0.5) / n, ((j * 0.618 + k * 0.7549) % 1), j); }
     });

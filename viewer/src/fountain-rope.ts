@@ -12,9 +12,9 @@ export interface Rope { from: [number, number, number]; go: [number, number, num
 
 const G = 9.81, LEAST = 6;
 
-/** The sheaves among a fountain's jets, and which jets are in one. */
-export function ropes(jets: number[][]): { ropes: Rope[]; bound: Set<number> } {
-  const out: Rope[] = [], bound = new Set<number>();
+/** The sheaves among a fountain's jets, and in which of them a jet is. */
+export function ropes(jets: number[][]): { ropes: Rope[]; bound: Map<number, Rope> } {
+  const out: Rope[] = [], bound = new Map<number, Rope>();
   jets.forEach((j, i) => {
     if (bound.has(i)) return;
     const speed = Math.hypot(j[3], j[5]);
@@ -30,11 +30,12 @@ export function ropes(jets: number[][]): { ropes: Rope[]; bound: Set<number> } {
     const life = (go[1] + Math.sqrt(go[1] ** 2 + 2 * G * Math.max(from[1] - land, 0))) / G;
     if (life < 0.4) return;
     const most = (0.07 * Math.max(from[1] - land, v * life * 0.5)) / life; // a rope keeps together: it is no broader where it lands than some seventh of its fall
-    out.push({
+    const rope: Rope = {
       from, go, life, land, wide: Math.max(...kin.map((k) => Math.hypot(jets[k][0] - from[0], jets[k][1] - from[1], jets[k][2] - from[2]))) + mean(6) * 1.5,
       across: Math.min(1.6 * off((q) => (q[3] - go[0]) * l[0] + (q[5] - go[2]) * l[1]), most), along: Math.min(1.6 * Math.hypot(off((q) => Math.hypot(q[3], q[5]) - v), off((q) => q[4] - go[1])), most),
-    });
-    kin.forEach((k) => bound.add(k));
+    };
+    out.push(rope);
+    kin.forEach((k) => bound.set(k, rope));
   });
   return { ropes: out, bound };
 }
@@ -89,9 +90,10 @@ export function ropeLook(m: THREE.MeshLambertNodeMaterial, time: N, sun: N, whit
     const body = smoothstep(bar, bar.add(mix(float(0.16), float(0.20), apart)), lump).toVar(), clear = smoothstep(0.20, 0.03, old).toVar();
     const alpha = body.mul(mix(float(0.94), float(0.86), apart)).mul(oneMinus(clear.mul(oneMinus(edge.mul(edge))).mul(0.45))).toVar();
     If(alpha.lessThan(0.01), () => { Discard(); });
-    // round, with a side to the sun and a side from it, and each strand shades the next
-    const W = white(where), bright = float(0.86).add(s.mul(dot(turned, sun)).mul(0.26)).add(lump.sub(0.45).mul(mix(float(0.9), float(1.5), apart))).clamp(0.42, 1.12).toVar();
-    rest.assign(W.sky.mul(bright.mul(0.5).add(0.45)));
+    // round, with a side to the sun and a side from it; what stands proud is lit and shades the hollows, which let one see into gray water
+    const fine = n(x.mul(7.3).add(own), clock.mul(11.7)).toVar(), relief = lump.sub(bar).div(oneMinus(bar)).add(fine.sub(0.5).mul(0.35)).clamp(0, 1).toVar();
+    const W = white(where), bright = mix(float(0.20), float(0.80), smoothstep(0.05, 0.62, relief)).mul(float(0.86).add(s.mul(dot(turned, sun)).mul(0.42))).toVar();
+    rest.assign(W.sky.mul(bright.mul(0.75).add(0.22)));
     return vec4(vec3(W.sun.mul(bright)), alpha);
   })();
   return m;

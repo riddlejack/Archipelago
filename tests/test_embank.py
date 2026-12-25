@@ -784,3 +784,31 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     embank.lay(w)
     got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
+
+
+def test_a_builders_dam_in_the_survey_is_no_wall_out_in_the_stream():
+    """By Westminster the map's bank is newer than the survey, which still had a wall swinging out into the Thames: a slab of masonry stood in the water."""
+    w = quay(2.0)
+    z = np.arange(-20, 20, .5)
+    x = np.interp(z, [-5, 5], [29, 21])  # along the bank, and from its corner out into the river
+    k = {"p": np.stack([x, z], 1), "up": np.tile([1.0, 0.0], (len(z), 1)), "at": [0, len(z)]}
+    out = embank._adrift(w.grids[0], k, w.data["wet"][0])
+    assert not out[z < -4].any() and out[z > 4].all()
+
+
+def test_a_landing_that_lay_awash_is_no_broken_ring_in_the_river():
+    """The ground inside a small mapped landing had been dug out under water, and its rim stood in the Thames round a hole with no water in it."""
+    w = quay(2.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    rim, hole = (abs(x) < 6) & (abs(z) < 6), (abs(x) < 4) & (abs(z) < 4)
+    ground = np.where(rim & ~hole, -4.6, np.where(hole, -8, w.ground[0])).astype(np.float32)
+    wet = w.data["wet"][0] & ~rim
+    w.data["wet"][0], w.data["water_wet"][0], w.ground = wet, wet, [ground.copy()]
+    level = np.full_like(ground, -5.)
+    embank._unwalled(w, g, {"p": np.zeros((0, 2))}, [], ground, wet, level, np.zeros_like(wet))
+    assert w.data["wet"][0][rim].all() and w.data["water_wet"][0][rim].all() and w.ground[0][rim].max() < -5.5
+    island = np.where(rim, -3, ground).astype(np.float32)  # one that stands clear of the water stays
+    w.data["wet"][0], w.data["water_wet"][0], w.ground = wet, wet, [island.copy()]
+    embank._unwalled(w, g, {"p": np.zeros((0, 2))}, [], island, wet, level, np.zeros_like(wet))
+    assert not w.data["wet"][0][rim].any() and np.allclose(w.ground[0][rim], -3)

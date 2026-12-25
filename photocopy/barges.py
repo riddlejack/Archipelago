@@ -64,8 +64,8 @@ MOST, FREE = 14, 38.0
 def tied(w, had: list) -> list[dict]:
     """More of them along the walled banks of a town's broad river, where the map has drawn few or none: one to three end to end, then a hundred metres of nothing, clear of the
     bridges and of whatever else is mapped by the water. `had`: the outlines of what lies or stands there already."""
-    wet, year = (w.data.get("water_wet") or [None])[0], w.when.year
-    if wet is None or not wet.any() or w.place.get("cc") not in RIVERS or year < 1960:
+    wet = (w.data.get("water_wet") or [None])[0]
+    if wet is None or not wet.any() or (w.place or {}).get("cc") not in RIVERS or (year := w.when.year) < 1960:
         return []
     salt = (w.data.get("water_sea") or [None])[0]
     if salt is not None and (wet & salt).any():
