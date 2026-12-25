@@ -2,6 +2,7 @@
 import type { WorldDoc } from './load';
 import { strips } from './axis';
 import { BARE, crushAt, sight, type CrushDoc } from './crush';
+import { STEP_ON } from './decks';
 import { ASPHALT, along, beside, hash, lengthOf, nearestOn, pathOf, shores, stony, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
@@ -228,7 +229,8 @@ export class Walks {
     for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
     for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
     this.share();
-    for (const w of this.walks) { yield; this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
+    for (const w of this.walks) { yield; this.widen(w, ground, roads); this.falls(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
+    this.floors(ground, roads);
   }
 
   /** What is paved beside the axis of a sight and has no way on the map (axis.ts). */
@@ -388,9 +390,13 @@ export class Walks {
     }
     // behind the top of a quay wall the ground under the flagstones goes down in a ramp: whoever took its height would sink to the waist
     const falls = (x: number, z: number): boolean => w.c !== 'steps' && Math.hypot(ground.height(x + 0.3, z) - ground.height(x - 0.3, z), ground.height(x, z + 0.3) - ground.height(x, z - 0.3)) > 0.5;
+    // no head goes through a bridge that comes down to the street, and nobody climbs out of the side of it: there the way is shut
+    const { decks } = roads, low = (u: number, v: number): boolean => decks.any && decks.low(u, v, ground.height(u, v)), stood = (x: number, z: number): number => { const g = ground.height(x, z), d = decks.height(x, z); return d !== null && d - g < STEP_ON ? d : g; };
+    const climbs = (): boolean => { if (!decks.any || w.c === 'steps') return false; const e = 0.4, y = stood(at.x - at.dx * e, at.z - at.dz * e); return Math.abs(stood(at.x + at.dx * e, at.z + at.dz * e) - y) > 0.45 && decks.height(at.x, at.z) !== null; };
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };
+      if (low(at.x, at.z) || climbs()) { w.walled.add(i); continue; }
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || low(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };
       // where a line on the map clips a house, or the edge of a quay, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }
@@ -407,6 +413,47 @@ export class Walks {
     if (w.crush && n > 1) { let wide = 0; for (let i = 0; i < n; i++) wide += (w.room[0][i] + w.room[1][i] + 0.6) / n; w.crush.n = Math.min(w.crush.n, 50 * Math.max(0.6, wide)); }
     // in and out of doorways and past corners by degrees
     for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
+  }
+
+  /** How high somebody on this way stands there. */
+  private stood(w: Walk, x: number, z: number, ground: Ground, { decks }: Roads): number {
+    const g = ground.height(x, z), d = decks.any ? decks.height(x, z) : null;
+    return d !== null && (w.deck || d - g < STEP_ON) ? d : g;
+  }
+  /** Nor from one way to another that only meets it on the map: of those that come together somewhere the ones on the floor that most of them are on stay open. */
+  private floors(ground: Ground, roads: Roads): void {
+    if (!roads.decks.any) return;
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    this.corners.forEach((c, id) => {
+      if (!c.walks.some((w) => w.deck) || c.walks.every((w) => w.deck)) return;
+      const ends = c.walks.flatMap((w) => [w.a === id ? 0 : -1, w.b === id ? w.len : -1].filter((s) => s >= 0).map((s) => { along(w, s, at); return { w, s, y: this.stood(w, at.x, at.z, ground, roads) }; }));
+      const level = (y: number) => ends.filter((e) => Math.abs(e.y - y) <= 0.6), main = ends.map((e) => level(e.y)).reduce((p, q) => (q.length > p.length ? q : p));
+      for (const e of ends) if (!main.includes(e)) e.w.walled.add(Math.round(e.s));
+    });
+  }
+  /** Nobody goes up or down a wall: where the map's line runs over the edge of a quay, off the side of a bridge or on past its end, the way is shut, and to
+   *  either side there is room only as far as one could step. (Chicago's streets lie on two floors, and people sank ten metres into the lower one.) */
+  private falls(w: Walk, ground: Ground, roads: Roads): void {
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, n = w.room[0].length, most = w.c === 'steps' ? 1.1 : 0.6, SIDE = 0.5, stood = (x: number, z: number): number => this.stood(w, x, z, ground, roads);
+    let was = NaN;
+    const before = [[], []] as number[][];
+    for (let i = 0; i < n; i++) {
+      along(w, Math.min(w.len, i), at);
+      const mid = stood(at.x, at.z), wall = Math.abs(mid - was) > most;
+      if (wall) for (const o of [-2, -1, 0, 1]) w.walled.add(i + o);
+      for (const k of [0, 1]) {
+        const e = k ? 1 : -1, now: number[] = [];
+        let y = mid;
+        for (let o = SIDE, m = 0; o < w.room[k][i] + SIDE; o += SIDE, m++) {
+          const h = stood(at.x - at.dz * o * e, at.z + at.dx * o * e);
+          if (Math.abs(h - y) > most * SIDE + 0.15 || (!wall && Math.abs(h - before[k][m]) > most)) { w.room[k][i] = Math.max(0, o - SIDE); break; }
+          now.push(y = h);
+        }
+        before[k] = now;
+      }
+      was = mid;
+    }
+    for (const r of w.room) for (let i = 1; i < n; i++) { r[i] = Math.min(r[i], r[i - 1] + 0.6); const j = n - 1 - i; r[j] = Math.min(r[j], r[j + 1] + 0.6); }
   }
 
   /** A lane for walkers and cars alike ends at the edge of the street it runs into, for those on foot. */

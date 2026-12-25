@@ -17,6 +17,9 @@ export const smooth = (a: number, b: number, x: number): number => { const t = M
 export const pick = <T>(l: readonly T[], r: number): T => l[Math.min(l.length - 1, Math.floor(r * l.length))];
 /** The one a luck of r falls on, by weight. */
 export const weigh = (w: readonly number[], r: number): number => { let s = 0; for (const v of w) s += v; let q = r * s; for (let i = 0; i < w.length; i++) if ((q -= w[i]) < 0) return i; return w.length - 1; };
+/** How somebody stands who would be on their way if anybody went about (Street.life): alone, or with others, where most only listen. */
+const ALONE: readonly (Doable | undefined)[] = ['phone', 'phone', 'phone', 'pockets', 'pockets', 'crossed', 'hip', 'photo', 'behind', undefined], TOGETHER: readonly (Doable | undefined)[] = [undefined, undefined, undefined, 'pockets', 'crossed', 'hip', 'phone'];
+export const rest = (seed: number, company: boolean, child = false): Doable | undefined => (child ? undefined : pick(company ? TOGETHER : ALONE, hash(seed, 503)));
 /** How long one round of an act is, seconds; for those that go by metres, metres. */
 export const lengthOf = (a: Doable): number => (ACTS as Record<string, { seconds: number }>)[a]?.seconds ?? IDLE_SECONDS;
 
