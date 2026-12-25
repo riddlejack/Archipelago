@@ -109,3 +109,16 @@ def test_no_tree_takes_its_breadth_from_one_that_is_gone(monkeypatch):
     out, new = needles.tell(u, T, image, HELD)
     assert new[~gone].sum() > 100
     assert (out[~gone, 4] < .5 * out[~gone, 3]).all()
+
+
+def test_in_october_the_green_ones_have_needles_in_the_sun_and_out_of_it(monkeypatch):
+    """Firs in the sun are as light as beeches in the shade; but the ones are green and the others gold."""
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(4))
+    c = u["camera"]
+    left = np.arange(1200)[None] < c.project(np.array([[0., 30, -200]]))[0][0, 0]
+    sun = np.where(np.arange(800)[:, None] // 40 % 2, 1.0, .45)  # (light and shade in bands across both)
+    photo = np.where(left[..., None], np.array([70, 84, 40]), np.array([98, 84, 30])) * sun[..., None] * (image[..., :1] > 0)
+    out, _ = needles.tell(u, T, np.clip(photo, 0, 255).astype(np.uint8), HELD)
+    assert (out[T[:, 0] < -15, 11] == 0).mean() > .9 and (out[T[:, 0] > 15, 11] == 1).mean() > .9

@@ -442,7 +442,7 @@ class Wall:
     def soot(self, y, deep, x0, x1, z) -> None:
         """Where a ledge keeps the rain off, a hundred years of smoke stay: darkest right under it, gone a man's height below."""
         M = self.M
-        stuff, colour, size = M.wear.get(BLANK) or (None, "#000000", 0)
+        stuff, colour, size = (getattr(M, "wear", None) or {}).get(BLANK) or (None, "#000000", 0)
         if not getattr(M, "fine", False) or stuff != K.STONE or x1 - x0 < .8:
             return
         band = shapely.box(x0, y - deep, x1, y)

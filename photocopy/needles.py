@@ -11,6 +11,7 @@ import numpy as np
 NEEDLED = ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedrus", "tsuga", "cupressus", "sequoia", "thuja", "calocedrus", "cryptomeria", "araucaria", "taxus")
 NEAREST, FARTHEST = 25.0, 1800.0  # metres from the lens
 APART = .45  # how much darker, as a logarithm, the dark kind has to be before there are two kinds to tell
+GOLD, WARM = .13, .03  # how much redder leaves that have turned are than needles, and how red at least (needles lie at -.2 to -.03, beeches in October at .05 to .4)
 FEWEST = .06  # of the trees in sight, the least that is a kind and not a few in the shade
 DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away beside its top, of the tree's height, to be a dome or a spire (firs that stand close together are in between, and stay as they were); and of how many trees it has to be seen
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
@@ -24,7 +25,7 @@ def of(held: list) -> np.ndarray:
     return np.array([any(q in str(name) for q in NEEDLED) for name in held], bool)
 
 
-def _parted(v: np.ndarray, m: np.ndarray) -> float | None:
+def _parted(v: np.ndarray, m: np.ndarray, apart: float = APART) -> float | None:
     """Where to cut the tones `v`, each weighed `m`, into dark ones and light ones; None if they are all of a kind."""
     n, edge = np.histogram(v, 60, weights=m)
     mid = (edge[1:] + edge[:-1]) / 2
@@ -32,7 +33,7 @@ def _parted(v: np.ndarray, m: np.ndarray) -> float | None:
     w, s = np.cumsum(n), np.cumsum(n * mid)
     a, b = s / np.maximum(w, 1e-9), (s[-1] - s) / np.maximum(1 - w, 1e-9)
     i = int(np.argmax(np.where((w > FEWEST) & (w < 1 - FEWEST), w * (1 - w) * (b - a) ** 2, 0)))
-    return float(edge[i + 1]) if FEWEST < w[i] < 1 - FEWEST and b[i] - a[i] > APART else None
+    return float(edge[i + 1]) if FEWEST < w[i] < 1 - FEWEST and b[i] - a[i] > apart else None
 
 
 def _afar(tone: np.ndarray, away: np.ndarray) -> np.ndarray:
@@ -45,14 +46,20 @@ def _afar(tone: np.ndarray, away: np.ndarray) -> np.ndarray:
     return out
 
 
-def seen(u: dict, trees: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Which of `trees` (x, y, z, height, crown radius, …) the photo shows, how bright each is there (as a logarithm), and on how many pixels."""
+def warmth(image: np.ndarray) -> np.ndarray:
+    """How much more red than green there is, as a logarithm: over nought in October's leaves, under it in needles at any time of the year, in the sun or out of it."""
+    f = image.astype(np.float32) + 4
+    return np.log(f[..., 0] / f[..., 1])
+
+
+def seen(u: dict, trees: np.ndarray, image: np.ndarray, v: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which of `trees` (x, y, z, height, crown radius, …) the photo shows, how bright each is there (as a logarithm; or what `v` has there), and on how many pixels."""
     import cv2
 
     from .unfold import woods
     H, W = image.shape[:2]
     c = u["camera"].scaled(W)
-    v = np.log((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) + 4)
+    v = np.log((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) + 4) if v is None else v
     px, d = c.project(trees[:, :3] + np.array([[0, 1, 0]]) * .6 * trees[:, 3:4])
     away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
     on = np.flatnonzero((d > 1) & (away > NEAREST) & (away < FARTHEST) & (trees[:, 3] > 3) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] >= 0) & (px[:, 1] < H))
@@ -117,7 +124,15 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     tone[there] = _afar(tone[there], np.hypot(trees[there, 0] - c.x, trees[there, 2] - c.z))
     cut, want = _parted(tone[there], n[there] ** .5), has.copy()
     spots = trees[there][:, [0, 2]]
-    if cut is not None:
+    turned = None
+    if image.ndim == 3 and not light:  # in October the one kind is gold and the other green, and the sun lies on both alike
+        red = seen(u, trees, image, warmth(image))[1]
+        turned = _parted(red[there], n[there] ** .5, GOLD)
+        if turned is not None and np.average(red[there], weights=(red[there] > turned) * n[there] ** .5) < WARM:
+            turned = None
+    if turned is not None:
+        want[there] = red[there] < turned
+    elif cut is not None:
         want[there] = tone[there] < cut
     else:  # all of one tone: by their outline, and those whose own can't be read by the three nearest whose can
         ends = outlines(u, trees, there, image)
