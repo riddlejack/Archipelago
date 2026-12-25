@@ -773,7 +773,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     x, z = g.centres()
     n = 41
     v = np.column_stack([np.zeros(n), np.linspace(-30, 30, n), np.ones(n), np.zeros(n), np.full(n, .2), np.full(n, 1.2), np.ones(n)])
-    h = np.interp(x, [-3.2, -.2, .5], [2.2, .8, .2])  # behind the wall a bank goes on up to the square
+    h = np.interp(x, [-3.2, -.2, .5, 2.2, 3.4, 5.5], [2.2, .8, .2, .2, .5, .2])  # behind the wall a bank goes on up to the square, and before it the survey smeared a swell over the paving
 
     def world(back):
         k = np.full((g.n * 2, g.n * 2), surface.PAVING, np.uint8)
@@ -792,6 +792,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert (w.data["classes"][0][80:-80, g.n - 6:g.n - 1] == surface.COBBLE).mean() > .9
     apron.even(w)  # evens paving elsewhere, and leaves a wall its step
     assert abs(np.array([w.height(np.full(30, -t), a) for t in (1.5, 2, 3)]) - 2.2).max() < .12 and w.height(np.full(30, 1.3), a).max() < .35
+    assert max(w.height(np.full(30, t), a).max() for t in (2.5, 3.4, 4.5)) < .3
     assert drywall.settled(w) == 0
     w = world(surface.GRASS)
     assert drywall.squared(w) == 0 and (w.ground[0] == h.astype(np.float32)).all()  # a hillside's terraces keep their earth
