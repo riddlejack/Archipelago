@@ -52,7 +52,7 @@ export class Stage {
   onOver: ((a: App, at: string) => void) | null = null;
   /** Told of a draft's files once no world needs them any more: they are a hundred megabytes. */
   onDone: ((f: Files) => void) | null = null;
-  /** The graphics card has given up on a place: whatever is opened from now on puts less there (less.ts), and never two worlds at once. */
+  /** The graphics card is a weak one or has given up on a place: whatever is opened from now on puts less there (less.ts), and never two worlds at once. */
   less = false;
   /** why a frame did not open */
   trouble = '';

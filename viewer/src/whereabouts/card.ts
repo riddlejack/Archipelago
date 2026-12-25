@@ -153,10 +153,10 @@ fn third(s: u32, a: f32, f: f32) -> f32 {
   out[s] = vec4f(b.x, here.x * A.step, here.y, 0.0);
 }`;
 
-type Sweep = (g: Ground, gi: number, spots: Float64Array, focals: number[], keep: number, grid: number) => Promise<Rough[]>;
+type Sweep = (o: Outline, g: Ground, gi: number, spots: Float64Array, focals: number[], keep: number, grid: number) => Promise<Rough[]>;
 
-/** The card made ready for one photo's outline, or null where there is none. */
-export async function card(o: Outline): Promise<{ sweep: Sweep; close(): void } | null> {
+/** The card made ready, or null where there is none. */
+export async function card(): Promise<{ sweep: Sweep; close(): void } | null> {
   const gpu = (globalThis.navigator as N)?.gpu as N, { GPUShaderStage, GPUBufferUsage, GPUMapMode } = globalThis as N, adapter = await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
   if (!adapter || adapter.limits.maxStorageBuffersPerShaderStage < 9) return null;
   const most = Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 28);
@@ -168,7 +168,7 @@ export async function card(o: Outline): Promise<{ sweep: Sweep; close(): void } 
   const [horizon, first, best] = await Promise.all(['horizon', 'first', 'best'].map((entryPoint) => device.createComputePipelineAsync({ layout: pl, compute: { module, entryPoint } })));
   const put = (data: ArrayBufferView, usage: number) => { const b = device.createBuffer({ size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, data as unknown as BufferSource); return b; };
   const kept = new Map<Ground, N>();
-  const sweep: Sweep = async (g, gi, spots, focals, keep, grid) => {
+  const sweep: Sweep = async (o, g, gi, spots, focals, keep, grid) => {
     const P = sweepPlan(g, o, focals), { N, R } = P, m = R.d.length, base = g.reliefs[0], STORE = GPUBufferUsage.STORAGE;
     let heights = kept.get(g);
     if (!heights) {

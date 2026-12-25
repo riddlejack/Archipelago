@@ -359,3 +359,28 @@ def test_an_old_wharf_is_one_tall_block_of_brick():
     assert v.of_works("GB").skin == v.of_works("US").skin == fa.BRICK
     for other, area, cc in (({"names": {"primary": "Village Stores"}}, 640, "GB"), ({"names": {"primary": "Wharf Cottage"}}, 90, "GB"), ({"names": {"primary": "Canary Wharf Tower"}, "height": 235}, 3000, "GB"), ({"names": {"primary": "Old Brewery"}}, 640, "MA")):
         assert "works" not in v.works({"id": "b", **other}, area, cc)
+
+
+def test_a_house_dug_into_an_alpine_slope_has_a_foot_of_stone_and_few_floors():
+    j = job("salzkammergut", shapely.box(0, 0, 11, 9), height=9.0)
+    j.near, j.where, j.ground = True, "alps", 5.0
+    f = j.family
+    for fall in (2.0, 6.0, 10.0):
+        info = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.0), (0.0, fall), (fall, fall), (fall, 0.0))], float)
+        level = B._footing(j, info)
+        assert fall + .12 - 2 * f.fh - .01 <= level <= fall + .12 and level > .3  # two floors at most below the ground behind it, and stone under that
+    front = np.array([[B.FRONT, 0, 0.0, 0.0, 9], [B.SIDE, 0, 0.0, 10.0, 0], [B.BACK, 0, 10.0, 10.0, 0], [B.SIDE, 0, 10.0, 0.0, 0]], float)
+    j.edges = front
+    assert B._footing(j, front) > 3  # a street along its low side does not make it five floors high
+    j.where = "italy"
+    assert B._footing(j, front) < .5
+
+
+def test_the_greek_mainland_builds_under_tiles_and_the_cyclades_do_not():
+    at = lambda lat, lon: v.local(dict(cc="GR"), lat, lon)
+    kastraki = at(39.7165, 21.6190)
+    share = dict(kastraki.low)
+    assert share["greek village house"] > .7 * sum(share.values()) and fa.FAMILIES["greek village house"].roof_skin == fa.TILE
+    assert at(36.4613, 25.3753) is None and at(35.51, 24.02) is None  # Santorini, Crete
+    assert at(39.967, 20.72).low[0][0] == "zagori stone" and at(36.454, 22.467).low[0][0] == "maniot tower"
+    assert at(37.98, 23.73).high[0][0] == "aegean block"  # Athens is what it is
