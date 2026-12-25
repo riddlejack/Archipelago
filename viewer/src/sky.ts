@@ -135,6 +135,9 @@ export class Sky {
   /** how much street lamps count beside what the sky still sends: they are lit long before that */
   lamplit = uniform(0).setGroup(renderGroup);
 
+  /** the light a town throws at its own sky, by how many houses it has */
+  town(doc: WorldDoc): void { this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0; }
+
   constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
     (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
@@ -144,7 +147,7 @@ export class Sky {
     const w = doc.weather;
     this.amount(null);
     this.blow();
-    this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0;
+    this.town(doc);
 
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
     // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage

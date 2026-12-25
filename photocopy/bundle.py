@@ -25,6 +25,7 @@ class Writer:
         self.out.mkdir(parents=True, exist_ok=True)
         self.bytes = 0
         self.round: np.ndarray | None = None  # the first ring's colours, between two calls of _colour
+        self.sheet: np.ndarray | None | bool = False  # and those of the finer sheet in it, until relief.paint puts them out
 
     def bin(self, name: str, a: np.ndarray, land: int = 0) -> str:
         raw = squeeze.pack(a, land)
@@ -81,8 +82,9 @@ def _colour(w: World, W: Writer, r: int) -> str:
     c = W.round if r == 1 and W.round is not None else _dyed(w, r)
     W.round = None
     if r == 0 and len(w.grids) > 1:  # (what goes out next is kept for its turn)
-        W.round = _dyed(w, 1)
-        c = relief.hued(c, w.data["classes"][0], w.grids[0], W.round, w.grids[1])
+        W.round, W.sheet = _dyed(w, 1), relief.sheet(w)
+        over = [(W.sheet, w.data["sheet"]["grid"])] if W.sheet is not None else []
+        c = relief.hued(c, w.data["classes"][0], w.grids[0], [*over, (W.round, w.grids[1])])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
