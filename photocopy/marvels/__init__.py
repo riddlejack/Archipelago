@@ -42,7 +42,7 @@ SEEN = {
 }
 
 
-FAR = {"Burj Khalifa": 800.0, "Shanghai Tower": 1650.0, "Petronas Towers": 450.0}  # whose whole quarter is known by them
+FAR = {"One World Trade Center": 700.0, "Burj Khalifa": 800.0, "Shanghai Tower": 1650.0, "Petronas Towers": 450.0}  # whose whole quarter is known by them
 
 
 def by(lat: float, lon: float, reach: float = 170.0) -> bool:
@@ -64,7 +64,7 @@ def views(w, reach: float = 170.0) -> list[dict]:
             a, b = S.w(tu, tv)
             # there, or a few steps off if a bench, a tree or a wall is in the way
             spots = [S.w(u + d * math.cos(t), v + d * math.sin(t)) for d in (0, 4, 8, 13, 19) for t in np.linspace(0, 2 * math.pi, 1 if not d else 10, endpoint=False)]
-            out.append(((r > 0, r > 110, list(SEEN).index(m["name"])), dict(name=m["name"], spots=spots, to=(a, b), up=float(up), lens=float(lens), at=ground_of(w, m))))
+            out.append(((r > 0, r > 110, list(SEEN).index(m["name"])), dict(name=m["name"], spots=spots, to=(a, b), up=float(up), lens=float(lens), at=ground_of(w, m), away=r)))
     return [v for _, v in sorted(out, key=lambda q: q[0])]  # (the one typed in, then what a square is known for)
 
 

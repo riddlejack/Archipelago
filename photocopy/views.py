@@ -1552,7 +1552,7 @@ def _stand(w, x: float, z: float) -> tuple[float, float, float]:
 
 def told(w) -> tuple[list[dict], list[dict]]:
     """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
-    here, by = [], []
+    here, by, about = [], [], math.inf  # about: how far off is the middle of the place whose view it is
     for q in reversed(w.data.get("places") or []):
         v = q.get("view") or {}
         if "at" not in v and "bearing" not in v:
@@ -1567,10 +1567,13 @@ def told(w) -> tuple[list[dict], list[dict]]:
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **{k: v[k] for k in ("clear", "lens") if k in v})
         if own:
             here.append(one)
+            about = min(about, math.hypot(*map(float, w.frame.xz(*q["at"]))))
         elif r < 380:
             by.append(one)
-    if not here and w.look is None:
-        for v in marvels.views(w):
+    if w.look is None:
+        stood = [v for v in marvels.views(w) if v["away"] + 60 < about]  # (whoever asks for One World Trade Center gets the tower, and not all of Lower Manhattan from over the river)
+        own, here = here, []
+        for v in stood:
             for x, z in v["spots"]:
                 if w.grids[0].contains(x, z, 10) and _open(w, np.array([x]), np.array([z]), by=1).all():
                     x, z, y = _stand(w, x, z)
@@ -1578,6 +1581,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
                     here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
                                      pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
                     break
+        here += own
     return here, by
 
 
