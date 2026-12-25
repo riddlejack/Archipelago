@@ -14,6 +14,7 @@
 // "stay": true (a world): somebody stays for some four minutes and does what a visitor does, with the browser's own mouse, wheel and keys: stands, looks about on a
 // trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
 // stop longer than a quarter of a second, how sharp it was drawn, how far one got, whether one was ever under the ground; and a picture every dozen seconds.
+// "from": where the world lies below --worlds, if that is not its name: a pack's place, "worlds/n41w088/chicago-river/5dfd9033aed5" with --worlds "Finished places".
 // "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -29,7 +30,7 @@ const ask = JSON.parse(await readFile(process.argv[2], 'utf8')), web = resolve(a
 const [part, parts] = arg('part', '1/1').split('/').map(Number), size = ask.size ?? '1920x1080', samples = ask.samples ?? 24, [w, h] = size.split('x').map(Number);
 const need = createRequire(`${execSync('npm root -g').toString().trim()}/`);
 let pw;
-try { pw = need('playwright-core'); } catch { pw = need('playwright'); }
+try { pw = need('playwright-core'); } catch { try { pw = need('playwright'); } catch { pw = createRequire(`${process.cwd()}/`)('playwright-core'); } }
 await mkdir(out, { recursive: true });
 
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
@@ -682,7 +683,7 @@ async function stay(world, engine) {
   const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [];
   try {
     await page.addInitScript(pace);
-    await page.goto(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
+    await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
     const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
     while (!(await is(() => !!(window.photocopy?.ready && window.photocopy.show)))) { if (sec(t1) > 240) throw new Error('not open after four minutes'); await nap(250); }
     const opened = sec(t1);
@@ -737,7 +738,7 @@ const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(a
 for (const its of mine) for (const query of its.queries ?? [its.query]) {
   const place = { ...its, query };
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
-  if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
+  if (!(await stat(join(all, place.from ?? place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
