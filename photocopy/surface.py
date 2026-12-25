@@ -71,6 +71,14 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
+def cut(shapes, x0: float, z0: float, x1: float, z1: float):
+    """shapely.clip_by_rect, which is quick, but throws where an edge of the box leaves two corners of a ring (Nuremberg was not built for one): then the slow way."""
+    try:
+        return shapely.clip_by_rect(shapes, x0, z0, x1, z1)
+    except shapely.errors.GEOSException:
+        return shapely.intersection(shapely.make_valid(shapes), shapely.box(x0, z0, x1, z1))
+
+
 def warmth(lat: float, month: float, elevation):
     """The month's usual temperature inland at this latitude, less 6.5 degrees a kilometre."""
     a = abs(lat)

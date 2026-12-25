@@ -174,6 +174,7 @@ export class Plants {
   private sky!: Sky;
   private terrain!: Terrain;
   private latitude = 0;
+  private longitude = 0;
   private elevation = 0;
   private corners!: THREE.DataTexture;
   private close!: Bunch;
@@ -215,7 +216,7 @@ export class Plants {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
-    p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.elevation = doc.anchor.elevation;
+    p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.longitude = doc.anchor.lon; p.elevation = doc.anchor.elevation;
     if (!d) return p;
     const held = [...new Set([...[...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])), ...(d.garden?.kinds ?? []).flatMap((k) => [k.face?.file ?? [], k.brush?.file ?? []].flat())])];
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
@@ -308,7 +309,7 @@ export class Plants {
     const at = (((month - 1) % 12) + 12) % 12, m = Math.floor(at), now = y.now, before = this.worn ?? { month: now, by: { wild: 0, lawn: 0, autumn: 0, bare: 0 }, lies: y.fallen[now] };
     // a month's number is for its middle
     const on = (v: number[], x: number) => { const a = (((x - 0.5) % 12) + 12) % 12, i = Math.floor(a); return v[i] + (v[(i + 1) % 12] - v[i]) * (a - i); };
-    const woods = [now + 0.5, at].map((x) => season(this.latitude, this.elevation, x * 30.44));
+    const woods = [now + 0.5, at].map((x) => season(this.latitude, this.elevation, x * 30.44, this.longitude));
     const by: Turn = m === now ? { wild: 0, lawn: 0, autumn: 0, bare: 0 } : { wild: on(y.wild, at) - y.wild[now], lawn: on(y.lawn, at) - y.lawn[now], autumn: (woods[1].autumn - woods[0].autumn) * y.leafy, bare: (woods[1].bare - woods[0].bare) * y.leafy };
     const lies = m === now ? y.fallen[now] : on(y.fallen, at), autumn = (at + (this.latitude < 0 ? 6 : 0)) % 12;
     this.shared.lying.value = lies;
