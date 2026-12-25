@@ -28,6 +28,8 @@ def choose(j, A, E, front) -> tuple | None:
     c, across = np.array([j.poly.centroid.x, j.poly.centroid.y]), np.array([-front[1], front[0]])
     v, u = P @ across, P @ front
     mid, wide, far = (v.min() + v.max()) / 2, max(v.max() - v.min(), 1), u.max()
+    if nave := next((m.tags["nave"] for m in A if m.tags.get("nave")), None):  # (a cloister beside it is no part of the front)
+        mid, wide = float(np.array(nave) @ across), min(wide, 60)
     best = (0.0, None)
     for m in A:
         q = np.array([m.poly.centroid.x, m.poly.centroid.y])

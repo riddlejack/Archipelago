@@ -354,6 +354,19 @@ def over_the_brink(w, v: dict, turn: bool = True) -> dict:
     return dict(v, pitch=pitch, yaw=round((v["yaw"] + best) % 360, 1))
 
 
+def less_sky(w, v: dict, most: float = .33, lowest: float = -14.0) -> dict:
+    """A town or a valley under half a picture of sky is looked down at a little more, for as long as what comes in at the lower edge is more of the place and not the ground at one's feet."""
+    look, lens = Look(w, (v["x"], v["y"], v["z"]), v["yaw"]), v.get("lens") or LENS
+    was = first = look.seen(v["yaw"], v["pitch"], lens)
+    pitch = v["pitch"]
+    while was.sky > most and pitch - 1 >= lowest:
+        now = look.seen(v["yaw"], pitch - 1, lens)
+        if now.far - was.far < .7 * (was.sky - now.sky) or now.near > first.near + .03:
+            break
+        was, pitch = now, pitch - 1
+    return v if pitch > v["pitch"] - 1.5 else dict(v, pitch=round(pitch, 1))
+
+
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:
     """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture.
     What stands far off comes nearer with a longer one, as whoever photographs a castle from the park below it does: it is `tall` and `wide` degrees large, and takes two fifths of the height."""

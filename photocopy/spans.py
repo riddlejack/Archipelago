@@ -209,7 +209,7 @@ def floor(M, b: Bridge, where: str) -> float:
         return 0.0
     boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", "")) and (b.road is None or b.road[1] - b.road[0] < 6)  # else that is its footway
     if b.road is None:
-        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else FLAGS)
+        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else ROAD if str(b.tags.get("surface", "")) in ("asphalt", "chipseal") else FLAGS)
         return 0.0
     a, z = b.road
     a_, z_ = (lambda q: np.maximum(a, -b.wide(q) + .2)), (lambda q: np.minimum(z, b.wide(q) - .2))
@@ -252,6 +252,26 @@ def railing(M, b, style: str, base=0.0):
     elif style == "jersey":
         for v0, v1, _ in both(b, .02, .32):
             beam(M, b, s, v0, v1, base - .05, foot + .8, BLANK, under=False)
+    elif style == "barrels":  # slabs between posts, low ones with a ridge and here and there a pair with a drum laid across the top (the Bastei's)
+        from .greats import wearing
+        dark = "#665f50"  # the rain has blackened them far more than the walls below
+        with wearing(M, BLANK=(K.STONE, dark, 5.1), TRIM=(K.STONE, _lighter(dark), 5.1)):
+            for v0, v1, _ in both(b, .13, .24):
+                beam(M, b, s, v0, v1, foot - .05, foot + .93, BLANK, under=False)
+            for v0, v1, _ in both(b, .03, .44):
+                beam(M, b, s, v0, v1, foot - .05, foot + .3, TRIM, under=False)
+            for v0, v1, _ in both(b, .08, .34):
+                beam(M, b, s, v0, v1, foot - .05, foot + .36, TRIM, under=False)
+            at = np.linspace(.4, L - .4, max(2, round((L - .8) / 1.3)) + 1)
+            for side, (v0, v1, _) in zip((1, -1), both(b, .0, .5)):
+                for i, q in enumerate(at):
+                    m = (v0(q) + v1(q)) / 2
+                    if (i + (side > 0)) % 8 in (3, 4):
+                        _post(M, b, q, m, .16, .25, foot, foot + 1.2, TRIM)
+                        _drum(M, b, q, m, .25, .185, foot + 1.32, TRIM)
+                    else:
+                        _post(M, b, q, m, .16, .25, foot, foot + 1.03, TRIM, bare=True)
+                        _drum(M, b, q, m, .25, .16, foot + 1.03, TRIM, n=2, low=0, flat=.5)
     elif style in ("bars", "rails"):
         for side in (1, -1):
             panel(M, b, s, lambda q: side * (b.wide(q) - .13), foot, foot + 1.12, K.RAIL if style == "bars" else K.FENCE, size=.13)
@@ -263,6 +283,31 @@ def railing(M, b, style: str, base=0.0):
                 beam(M, b, s, v0, v1, foot + h, foot + h + t, TIMBER, ends=False)
             for q in np.linspace(.08, L - .08, max(1, round(L / 2.2)) + 1):
                 _post(M, b, q, (v0(q) + v1(q)) / 2, t * .8, t * .8, foot - .1, foot + 1.02, TIMBER, bare=True)
+
+
+def _drum(M, b, s, v, l, r, y, kind, n=11, low=-40, flat=1.0):
+    """A round drum laid across a parapet, down to `low` degrees under its middle: half its length, its radius, how high its middle lies over the deck. In two
+    faces and not so tall as it is broad (`flat`) it is the ridge of a post."""
+    c, h = b.at(s, v), float(b.deck(s)) + y
+    d = b.at(min(s + .5, b.length)) - b.at(max(s - .5, 0))
+    d = d / max(np.hypot(*d), 1e-6)
+    across = np.array([-d[1], d[0]])
+    a = np.radians(np.linspace(low, 180 - low, n + 1))
+    P = [[np.array([*(c + across * e * l + d * r * math.cos(k)), h + r * flat * math.sin(k)])[[0, 2, 1]] for k in a] for e in (-1, 1)]
+    mid = np.array([c[0], h, c[1]])
+
+    def put(f, m):
+        m = np.asarray(m, float) / np.linalg.norm(m)
+        turn = np.cross(f[1] - f[0], f[2] - f[0]) @ m
+        M.face([tuple(q.tolist()) for q in (f if turn > 0 else f[::-1])], tuple(m.tolist()), kind)
+    for i in range(n):
+        f = [P[0][i], P[0][i + 1], P[1][i + 1], P[1][i]]
+        m = np.cross(f[1] - f[0], f[2] - f[0])
+        put(f, m if m @ (np.mean(f, 0) - mid) > 0 else -m)
+    for e in (0, 1):
+        n_ = np.array([across[0], 0, across[1]]) * (1 if e else -1)
+        for i in range(1, n):
+            put([P[e][0], P[e][i], P[e][i + 1]], n_)
 
 
 def _post(M, b, s, v, l, w, y0, y1, kind, bare=False):
@@ -335,7 +380,7 @@ def _curve(b, u0, u1, thick, flat=None):
     rise = max(rise, .3)
     R = (h * h + rise * rise) / (2 * rise)
     a = math.asin(min(1, h / R)) if rise <= h else math.pi / 2
-    n = int(np.clip(math.ceil(2 * h / 1.6), 8, 26))
+    n = int(np.clip(math.ceil(2 * h / (.7 if "arches" in b.more else 1.6)), 8, 26))
     x = R * np.sin(np.linspace(-a, a, n + 1))
     y = crown - R + np.sqrt(np.maximum(R * R - x * x, 0))
     return m + x, y, crown - rise, R
@@ -375,12 +420,24 @@ def _braced(M, b, u0, u1, tops) -> int:
 
 def arch(M, b, where, rng):
     """Masonry: barrels springing from piers, a ring of cut stones, a cornice and a parapet."""
+    if not (high := b.more.get("course")):
+        return _arches(M, b, where, rng)
+    from .greats import wearing
+    stone = b.more["stone"]
+    with wearing(M, BLANK=(K.ROCK, stone, high), TRIM=(K.STONE, "#857d6b", .9), ACCENT=(K.ROCK, _lighter(stone), 5.1), LEVEL=(K.CONCRETE, _dim(stone, .5), 0)):  # its stones are of a height that is known
+        return _arches(M, b, where, rng)
+
+
+def _arches(M, b, where, rng):
     s0, s1 = _abutments(b)
     drop = np.median((b.y - b.low)[(b.s > s0) & (b.s < s1)])
     usual = b.more.get("span") or float(np.clip(5.2 * drop, 9, 32))
     if "aqueduct" in str(b.tags.get("bridge", b.tags.get("class", ""))) and where in ("iberia", "italy", "france", "greece", "levant", "balkans"):
         usual = min(usual, max(5.0, .22 * drop))  # Rome's stand close, on slender piers: Segovia's 5 m apart and 28 high
     spans, pier = _spans(b, s0, s1, usual)
+    if own := b.more.get("arches"):  # each as wide as it is, and rock or a plain wall between them
+        spans = [(float(p), float(q)) for p, q in own]
+        s0, s1 = spans[0][0], spans[-1][1]
     lip = .34
     _banks(M, b, s0, s1, lip)
     level, bottom, wide = min(_curve(b, u0, u1, depth(b))[2] for u0, u1 in spans), float(b.low.min()), float(np.median([z - a for a, z in spans]))
@@ -395,6 +452,9 @@ def arch(M, b, where, rng):
         for side in (1, -1):
             stand(M, b, s, lambda q: side * b.wide(q), y, b.deck(s) - lip, BLANK, side)
             # the ring of voussoirs, each a stone of its own
+            if own:
+                _wedges(M, b, c, R, u0, u1, y.max(), lip, side, rng)
+                continue
             for k in range(len(s) - 1):
                 a = [(s[k], y[k]), (s[k + 1], y[k + 1]), (so[k + 1], yo[k + 1]), (so[k], yo[k])]
                 p = [(*b.at(q, side * (float(b.wide(q)) + .07)), h) for q, h in a]
@@ -409,19 +469,79 @@ def arch(M, b, where, rng):
             P[:, e] = np.column_stack([q[:, 0], y, q[:, 1]])
             t = np.gradient(b.at(s), s, axis=0)
             N[:, e] = np.column_stack([-d[:, 0] * t[:, 0], -d[:, 1], -d[:, 0] * t[:, 1]])
-        o.sheet(M, P, N, BLANK)
+        o.sheet(M, P, N, LEVEL if own else BLANK)
+        if own:
+            _vault(M, b, c, R, u0, u1, rng)
         # the faces it springs from
         for q, flip in ((u0, True), (u1, False)):
             l, r = b.at(q, -b.wide(q)), b.at(q, b.wide(q))
             M.upright(*((r, l) if flip else (l, r)), _bed(b, q), spring, spring, BLANK)
         _braced(M, b, u0, u1, [bottom + (level - bottom) * (k + 1) / (rows + 1) + .33 * wide + 1 for k in range(rows)])
-        if i:
+        if i and own:
+            q = np.linspace(spans[i - 1][1], u0, max(2, round((u0 - spans[i - 1][1]) / 1.2) + 1))
+            for side in (1, -1):
+                stand(M, b, q, lambda k: side * b.wide(k), np.array([_bed(b, k) for k in q]), b.deck(q) - lip, BLANK, side)
+        elif i:
             m = (spans[i - 1][1] + u0) / 2
             _pier(M, b, m, pier, spring, lip, rng)
     s = _stations(b, *[q for u in spans for q in u])
     for v0, v1, _ in both(b, -.2, .55):
         beam(M, b, s, v0, v1, -lip, KERB if b.road is not None else 0.0, TRIM)
     railing(M, b, b.more.get("rail") or ("parapet" if "span" in b.more or where in ("britain", "north", "balkans", "caucasus") or b.length < 40 else "balusters"))
+
+
+def _joints(u0, u1, R):
+    """Where the stones of an arch part, as angles from its crown: an odd number of them, or there is no keystone."""
+    a = math.asin(min(1.0, (u1 - u0) / 2 / R))
+    return np.linspace(-a, a, (max(9, round(2 * a * R / .33)) | 1) + 1)
+
+
+def _vault(M, b, c, R, u0, u1, rng):
+    """What one sees from under an arch: its courses from side to side, stone by stone over dark mortar. In one sheet it looks like planks."""
+    from .greats import wearing
+    edge, w, gap = _joints(u0, u1, R), float(b.wide((u0 + u1) / 2)) + .04, .008
+    many = max(2, round(2 * w / .75))
+    tones = [_dim(b.more["stone"], k) for k in np.linspace(.62, .86, 7)]
+    put = lambda t, v: (lambda g: (float(g[0]), float(c[1] + (R - .015) * math.cos(t)), float(g[1])))(b.at(c[0] + (R - .015) * math.sin(t), v))
+    for i, (p, q) in enumerate(zip(edge, edge[1:])):
+        m = (p + q) / 2
+        d = b.at(c[0] + .5) - b.at(c[0] - .5)
+        n = (float(-math.sin(m) * d[0]), -math.cos(m), float(-math.sin(m) * d[1]))
+        cuts = np.r_[-w, np.sort(np.linspace(-w, w, many + 1)[1:-1] + (.17 if i % 2 else -.17) + rng.uniform(-.06, .06, many - 1)), w]
+        for v0, v1 in zip(cuts, cuts[1:]):
+            f = [np.array(put(t, v)) for t, v in ((p + gap / R, v0 + gap), (p + gap / R, v1 - gap), (q - gap / R, v1 - gap), (q - gap / R, v0 + gap))]
+            f = f if np.cross(f[1] - f[0], f[2] - f[0]) @ np.array(n) > 0 else f[::-1]
+            with wearing(M, ACCENT=(K.STONE, tones[int(rng.integers(len(tones)))], 5.1)):
+                M.face([tuple(k.tolist()) for k in f], n, ACCENT)
+
+
+def _dim(h: str, k: float) -> str:
+    return "#" + "".join(f"{round(int(h[i:i + 2], 16) * k):02x}" for i in (1, 3, 5))
+
+
+def _wedges(M, b, c, R, u0, u1, crown, lip, side, rng):
+    """The ring of an arch in wedges a hand and a half broad: each a stone of its own length, a dark joint to the next."""
+    edge = _joints(u0, u1, R)
+    long = np.clip(.055 * (u1 - u0) + .22, .45, .78)
+    for k, (p, q) in enumerate(zip(edge, edge[1:])):
+        e = float(long * rng.uniform(.9, 1.08))
+        gap, out = .011 / R, .05 + float(rng.uniform(0, .025))
+        ring = [(c[0] + r * math.sin(t), c[1] + r * math.cos(t)) for r, t in ((R - .02, p + gap), (R - .02, q - gap), (R + e, q - gap), (R + e, p + gap))]
+        ring = [(x, min(h, float(b.deck(x)) - lip)) for x, h in ring]
+        at = lambda x, h, o: (lambda g: (float(g[0]), float(h), float(g[1])))(b.at(x, side * (float(b.wide((u0 + u1) / 2)) + o)))
+        n = b.at(ring[0][0], side) - b.at(ring[0][0])
+        front, back = [at(x, h, out) for x, h in ring], [at(x, h, -.02) for x, h in ring]
+        M.face(front if side > 0 else front[::-1], (float(n[0]), 0.0, float(n[1])), ACCENT)
+        for i in range(4):  # its edges
+            j = (i + 1) % 4
+            f = [np.array(v) for v in (front[i], front[j], back[j], back[i])]
+            m = np.cross(f[1] - f[0], f[3] - f[0])
+            if (w := np.linalg.norm(m)) < 1e-6:
+                continue
+            m /= w
+            if m @ (np.mean(front[i:i + 1] + [front[j]], 0) - np.mean(front, 0)) < 0:
+                m, f = -m, f[::-1]
+            M.face([tuple(v.tolist()) for v in f], tuple(m.tolist()), ACCENT)
 
 
 def _pier(M, b, m, pier, spring, lip, rng):
