@@ -222,3 +222,12 @@ def test_a_tower_stands_on_the_ground_round_it_and_not_on_a_hole_under_its_middl
     w = W()
     w.height = lambda x, z, *a: np.where(np.hypot(np.asarray(x) - 20, np.asarray(z) - 20) < 8, -5.0, 1.0)
     assert skyline._level(w, BASE) == 1.0
+
+
+def test_blocks_of_one_address_down_a_hill_stand_each_on_its_own_ground():
+    w = W()
+    w.height = lambda x, z, *a: -np.asarray(x, float) / 10
+    a, b = shapely.box(0, 0, 30, 14), shapely.box(100, 0, 130, 14)
+    assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 50.0}, b)], -6.5) == [-1.5, -11.5]
+    assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 60.0, "min_height": 50.0}, a.buffer(-3))], -6.5) == [-6.5, -6.5]
+    assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 50.0}, shapely.box(30, 0, 60, 14))], -3.0) == [-3.0, -3.0]  # one long house, one floor

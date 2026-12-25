@@ -118,6 +118,26 @@ def _level(w, poly) -> float:
     return float(np.median(w.height(q[:, 0], q[:, 1])))
 
 
+def _levels(w, parts: list, at: float) -> list[float]:
+    """What each part stands on: `at`, the ground of the whole, or where the blocks of one address lie apart on a hill (Ramenki in Moscow), each on its own."""
+    own = [at] * len(parts)
+    if len(parts) < 2:
+        return own
+    a, b = shapely.STRtree([g for _, g in parts]).query([g for _, g in parts], "intersects")
+    group = list(range(len(parts)))
+    for i, k in zip(a, b):  # what lies over, or shares a wall with, another part is one with it
+        if i < k and parts[i][1].buffer(.1).intersection(parts[k][1]).area > .4:
+            old, new = group[k], group[i]
+            group = [new if v == old else v for v in group]
+    for v in set(group):
+        mine = [i for i, u in enumerate(group) if u == v]
+        base = max((parts[i][1] for i in mine), key=lambda g: g.area)
+        if len(mine) < len(parts) and any(number(parts[i][0].get("min_height")) < 3 for i in mine) and base.area > 60 and abs((level := _level(w, base)) - at) > 1.2:
+            for i in mine:
+                own[i] = level
+    return own
+
+
 def _upheld(parts: list) -> list:
     """The parts, and what the map leaves in the air let down on what is under it: a stair's head on a station in Warsaw hung a floor over the lawn."""
     out = []
@@ -310,7 +330,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="skin", rings=[(number(parts[k][0].get("min_height")), parts[k][0]["height"], parts[k][1]) for k in pile], dome=number(top.get("roof_height")) if top.get("roof_shape") in ("dome", "onion", "round") else 0,
                               of=K.GLAZING if glass else K.STONE, colour=tint, at=at))
             parts = [q for k, q in enumerate(parts) if k in pile[:1] or k not in pile and not (q[1].area < .1 * parts[pile[0]][1].area and q[1].distance(parts[pile[0]][1]) < 12)]
-        for q, g in parts:
+        whole_, kin_ = at, kin
+        for (q, g), at in zip(parts, _levels(w, parts, whole_)):
+            kin = {**kin_, "stands": at}
             low, high, up, form = number(q.get("min_height")), q["height"], number(q.get("roof_height")), q.get("roof_shape")
             if pile and g is parts[0][1]:
                 own.append(({**q, **kin, "height": min(high, 4.0), "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
@@ -337,6 +359,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                     own.append(({**q, **kin, "height": low + 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
             own.append(({**q, **kin, "stately": not glass and landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "")}, g))
+        at, kin = whole_, kin_
         rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
         bell = next((q for q, _ in own if q.get("stately")), None)
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
