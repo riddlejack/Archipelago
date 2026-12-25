@@ -537,7 +537,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
 
 
 def _room(j, d, F, far: float) -> float:
-    """How far it is from a front to the wheels or to the next wall, nine metres at the most."""
+    """How far it is from a front to the wheels or to the next wall, nine metres at the most; none where the street itself climbs along the front, up to the floor: a theater on Broadway has no flight of steps for that."""
     if j.edges is None:
         return 9.0
     q = np.asarray(j.poly.exterior.coords)
@@ -545,6 +545,8 @@ def _room(j, d, F, far: float) -> float:
         return 9.0
     along, mid = np.diff(q, axis=0), (q[1:] + q[:-1]) / 2
     front = (np.abs(along @ d) > .9 * np.hypot(*along.T)) & (np.hypot(*along.T) > 2) & (mid @ F > far - 6)
+    if front.any() and np.asarray(j.edges)[front, 2:4].max() > j.ground - .4:
+        return 0.0
     return float(min((np.asarray(j.edges)[front, 4] + mid[front] @ F - far).min(), 9.0)) if front.any() else 9.0
 
 
@@ -561,7 +563,8 @@ def steps(M, j, S, F, drop):
     r, y = drop / n, j.ground - drop
     far = w.max()
     # they end where the sidewalk begins (in New York a flight ran out into the wheels): treads as narrow as stairs may have, and hardly a landing at their foot
-    room = _room(j, d, F, far) - 1.5
+    if (room := _room(j, d, F, far) - 1.5) < 0:
+        return
     tread, last = max(.28, min(.36, (room - .4) / n)), max(.3, min(1.5, room - .36 * n))
     P = lambda x, y: tuple(d * x + F * y)
     x0, x1 = u.min(), u.max()
