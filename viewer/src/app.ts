@@ -707,6 +707,7 @@ export class App {
     const s = this.quality(), street = this.street as unknown as { life?: string };
     if ('life' in street) street.life = s.people === 'all' ? 'move' : s.people;
     if (this.pacer) this.pacer.look = s.look === 'auto' ? 'balanced' : s.look;
+    this.life.detailed = s.look === 'sharp'; // (animals close by as whole models)
     this.water.hold = s.motion ? null : this.water.hold ?? performance.now() / 1000;
     this.rest.worlds = 0;
     this.onQuality?.(s, why);
