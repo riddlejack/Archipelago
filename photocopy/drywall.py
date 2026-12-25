@@ -18,6 +18,7 @@ from .fences import _paved
 OUT, SPLIT, BACK = .7, .4, 1.4  # metres: the face before the middle of the slope, the last high cell behind it, and how far the top reaches back
 LEAST, MOST, SHORT, GAP, PIECE = .6, 6.5, 8.0, 14.0, 30.0  # metres: the lowest step that is a wall, the highest, the shortest, a gap in one, and the length of one piece of it
 HOLDS, BARE = .6, .3  # of its height the step a wall must still find in the ground, and how many metres it may stand over what lies behind it
+HIGH = 7.0  # metres: the highest step from one paving to another that the map's wall holds up
 TALL = 2.0, 2.6  # metres: as high as people stack loose stones as a rule, and at the most; the rest of the step is earth above and below
 
 
@@ -226,37 +227,56 @@ def mapped(w) -> int:
     return len(walls)
 
 
+def _lies(w, p: np.ndarray) -> np.ndarray:
+    """What the ground is at these points."""
+    g, k = w.grids[0], w.data["classes"][0]
+    r, c = (np.clip((q * (k.shape[0] / g.n)).astype(int), 0, k.shape[0] - 1) for q in g.rc(p[:, 0], p[:, 1]))
+    return k[r, c]
+
+
 def squared(w) -> int:
     """Between two paved levels of a town a wall holds the whole step. The map's line stood with a bank of earth above it, over which the paving of the square lay torn (Colosseum):
-    the ground behind is brought level with what lies four paces back, and is paved as that is. Gives how many walls."""
+    the ground behind is brought level with what lies past that bank, and is paved as that is. Gives how many walls."""
     if not w.data.get("drywalls") or not w.data.get("classes"):
         return 0
     g, h, k = w.grids[0], w.ground[0].copy(), w.data["classes"][0]
     X, Z = g.centres()
     n, f, done = 0, k.shape[0] / g.n, []
+    steps, w.data["squared"] = np.arange(1.8, 7.5, .4), []
     for v in w.data["drywalls"]:
         p, d = v[:, :2], v[:, 2:4]
-        if len(v) < 5 or not (_paved(w, p - d * 4.5) and _paved(w, p + d * 2)):
-            done.append(v)
-            continue
         at = lambda t: ndimage.gaussian_filter1d(w.height(*(p - d * t).T), 1.5, mode="nearest")
-        top, foot = np.max([at(1.8), at(2.6), at(3.4)], 0), np.min([at(-1.2), at(-1.8)], 0)
-        if np.quantile(top - foot, .9) > TALL[1] + .4:  # that is no low wall any more, whatever the map calls it
+        # the paving behind begins where the bank has come to an end
+        rise = np.array([at(t) for t in steps])
+        ended = np.array([rise[a:a + 4].max(0) - rise[a] < .35 for a in range(len(steps) - 3)])
+        steep = np.array([rise[a + 1] - rise[a] for a in range(len(steps) - 3)])  # (what lies level before it is the lower paving, which ran in under the bank)
+        ended &= np.arange(len(ended))[:, None] > np.where(steep.max(0) > .25, steep.argmax(0), -1)
+        far = np.clip(ndimage.maximum_filter1d(np.where(ended.any(0), steps[ended.argmax(0)], 9.), 3) + .4, 3.4, 9.)
+        top = np.where(steps[:, None] <= far + .01, rise, -np.inf).max(0)
+        foot = np.min([at(-1.2), at(-1.8)], 0)
+        stone = [np.isin(_lies(w, p - d * np.broadcast_to(t, len(p))[:, None]), (surface.PAVING, surface.COBBLE)) for t in (far + 1.1, -2)]
+        # stretch by stretch, since one wall may pass a garden first and then the square
+        holds = ndimage.uniform_filter1d((stone[0] & stone[1] & (far < 7) & (top - foot < HIGH)).astype(float), 5, mode="nearest") > .6
+        run, m = ndimage.label(holds)
+        holds &= np.r_[0, np.bincount(run, minlength=m + 1)[1:]][run] >= 5
+        if not holds.any():
             done.append(v)
             continue
-        v = v.copy()
-        v[:, 4], v[:, 5] = foot, np.maximum(top, foot + .3)
-        dist, i = cKDTree(p).query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=4.2)
+        v, on = v.copy(), ndimage.uniform_filter1d(holds.astype(float), 3, mode="nearest") * holds  # (and it climbs from the one top to the other)
+        v[:, 4] += (foot - v[:, 4]) * on
+        v[:, 5] += (np.maximum(top, foot + .3) - v[:, 5]) * on
+        dist, i = cKDTree(p).query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=7.2)
         c = np.nonzero(np.isfinite(dist))[0]
         i = i[c]
         e = np.column_stack([X.ravel()[c], Z.ravel()[c]]) - p[i]
         u, side = -(e * d[i]).sum(1), np.abs(e[:, 0] * d[i, 1] - e[:, 1] * d[i, 0])  # u: how far behind the wall
-        was, near = h.ravel()[c], side < 1.2
-        to = np.where(u > 0, np.where(u < 3.4, np.maximum(was, v[i, 5] - .04), was), np.where(u > -1.8, np.minimum(was, v[i, 4]), was))
-        h.reshape(-1)[c] = np.where(near, was + (to - was) * v[i, 6], was)
-        far = p - d * 4.5
-        r, o = (np.clip((m * f).astype(int), 0, k.shape[0] - 1) for m in g.rc(far[:, 0], far[:, 1]))
-        lies, floor = k[r, o], np.unique(c[near & (u > 0) & (u < 3.4)])  # what was a bank is the square's own floor
+        was, near, back = h.ravel()[c], side < 1.2, far[i]
+        to = np.where(u > 0, np.where(u < back, np.maximum(was, v[i, 5] - .04), was), np.where(u > -1.8, np.minimum(was, v[i, 4]), was))
+        h.reshape(-1)[c] = np.where(near, was + (to - was) * v[i, 6] * on[i], was)
+        for a, b in zip(np.flatnonzero(np.diff(np.r_[0, holds]) > 0), np.flatnonzero(np.diff(np.r_[holds, 0]) < 0) + 1):
+            w.data["squared"].append(np.vstack([p[a:b] - (far[a:b] + .8)[:, None] * d[a:b], (p[a:b] + 1.8 * d[a:b])[::-1]]))
+        far = p - d * (far + 1.1)[:, None]
+        lies, floor = _lies(w, far), np.unique(c[near & (u > 0) & (u < back) & holds[i]])  # what was a bank is the square's own floor
         for a, b in ((a, b) for a in range(round(f)) for b in range(round(f))):
             q = floor // g.n * round(f) + a, floor % g.n * round(f) + b
             new = lies[cKDTree(far).query(np.column_stack([X.ravel()[floor], Z.ravel()[floor]]))[1]]
