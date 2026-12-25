@@ -270,6 +270,8 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** The log of a distance nothing has: the sky's. */
 const SKY = 40;
 const SKY_FROM = 35;
+/** How many pixels the past of what is seen beside an edge may lie from the edge's before each is looked for by itself. */
+const APART = 3;
 /** The least a frame's sample is worth to a pixel of something that moves, however far off its middle it fell. */
 const MOVER_WORTH = 0.6;
 /** The most samples a pixel's byte can hold. */
@@ -478,11 +480,21 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         }
 
       // where the nearest thing here was in the last frame
-      const sky: N = z.greaterThan(SKY_FROM);
+      const past1 = (far: N): { clip: N; was: N } => {
+        const none: N = far.greaterThan(SKY_FROM), off: N = none.select(float(1), exp2(far));
+        const view: N = (vec3 as N)(at.x.mul(2).sub(1).add(uProj.z).div(uProj.x).mul(off), float(1).sub(at.y.mul(2)).add(uProj.w).div(uProj.y).mul(off), off.negate());
+        const clip: N = uBack.mul(vec4(view, none.select(float(0), float(1)))).toVar();
+        return { clip, was: vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).toVar() };
+      };
+      const { clip, was } = past1(z);
+      // Whoever rides at an iron gate comes a metre nearer from one frame to the next, and what is seen between its bars was not where the bars were: followed with
+      // them, a bridge across the river ran down the picture in streaks. Where the two ways part, each goes its own.
+      If(goes.not().and(own.greaterThan(z.add(0.1))), () => {
+        const mine = past1(own);
+        If(length(mine.was.sub(was).mul(uOut)).greaterThan(APART), () => { z.assign(own); clip.assign(mine.clip); was.assign(mine.was); });
+      });
+      const sky: N = z.greaterThan(SKY_FROM).toVar();
       const dist: N = sky.select(float(1), exp2(z)).toVar();
-      const view: N = (vec3 as N)(at.x.mul(2).sub(1).add(uProj.z).div(uProj.x).mul(dist), float(1).sub(at.y.mul(2)).add(uProj.w).div(uProj.y).mul(dist), dist.negate());
-      const clip: N = uBack.mul(vec4(view, sky.select(float(0), float(1)))).toVar();
-      const was: N = vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).toVar();
       // ... and by how much it went there itself, where that is known
       if (FOLLOWED)
         If(goes, () => {

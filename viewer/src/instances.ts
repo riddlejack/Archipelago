@@ -63,8 +63,9 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
     const w = turn(p).add(at.xyz).toVar();
     // A post thinner than a drawn pixel falls between them: drawn at 0.4 of the screen's sharpness, a bridge's lamps hung in the air with no middle to their
-    // posts. The eye has it three quarters of a pixel wide at least, and never more than three times as thick as it is. (Its shade is as thick as the thing itself.)
-    if (eye && !glass) { const r = fract(attribute('stuff', 'vec3').z as N), least = min(length(w.sub(cameraPosition)).mul(g.pixel).mul(0.375), r.mul(3)); w.addAssign(turn(attribute('normal', 'vec3')).mul(max(least.sub(r), 0)).mul(step(0.002, r))); }
+    // posts. The eye has it three quarters of a pixel wide at least, and never more than three times as thick as it is. (To the sides alone: made thicker toward the eye, it came through
+    // the sign it carries. Its shade is as thick as the thing itself.)
+    if (eye && !glass) { const r = fract(attribute('stuff', 'vec3').z as N), least = min(length(w.sub(cameraPosition)).mul(g.pixel).mul(0.375), r.mul(3)), n = turn(attribute('normal', 'vec3')), to = normalize(w.sub(cameraPosition)); w.addAssign(n.sub(to.mul(dot(n, to))).mul(max(least.sub(r), 0)).mul(step(0.002, r))); }
     return w;
   })();
   m.positionNode = stands(SLIM);

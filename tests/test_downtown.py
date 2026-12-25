@@ -39,3 +39,20 @@ def test_a_downtown_on_a_hill_keeps_the_hill():
 def test_without_anything_dry_nothing_is_said():
     low = np.zeros((64, 64), np.float32)
     assert (downtown.under(low, low, low, 8.0) == low).all()
+
+
+def test_paving_past_the_near_square_runs_smooth_and_keeps_its_hills_and_banks():
+    n = 128
+    x = (np.arange(n) - n / 2)[None].repeat(n, 0)
+    hill = (.6 * x).astype(np.float32)  # (metres to a square of eight: a steep street of San Francisco)
+    rough = hill + np.random.default_rng(1).normal(0, .3, (n, n)).astype(np.float32)
+    rough[:, 90:] += 9  # a terrace
+    cover, wet = np.full((n, n), 50, np.uint8), np.zeros((n, n), bool)
+    cover[:30], wet[:, :10] = 30, True
+    w = S(grids=[None, None], ground=[None, rough.copy()], data={"covers": [None, cover], "wet": {1: wet}})
+    downtown.calm(w)
+    new, bend = w.ground[1], lambda a: np.abs(a[:, :-2] - 2 * a[:, 1:-1] + a[:, 2:])[40:-10, 20:80]
+    assert np.median(bend(new)) < np.median(bend(rough)) / 5
+    assert np.percentile(np.abs(new - hill)[40:-10, 20:80], 99) < .3
+    assert (new[:29] == rough[:29]).all() and (new[:, :12] == rough[:, :12]).all()  # meadows and quays stay
+    assert abs((new[40:-10, 92] - new[40:-10, 87]).mean() - 12) < .3  # so does the terrace
