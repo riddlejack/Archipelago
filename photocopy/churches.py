@@ -317,8 +317,17 @@ def from_laser(j, look, rng) -> list[Mass]:
 
 # ------------------------------------------------------------------------------------------------ dressing
 
+def _aisles(parts: list, area: float) -> list:
+    """A map that says of the outer parts of a great church only that they have one floor means that they are one tall room, and not that they are as high as a shop:
+    beside a nave of a known height the aisles go half as high, chapels a third (Toledo's cathedral was a nave and two towers behind a garden wall)."""
+    nave = max((q["height"] for q, g in parts if (q.get("height") or 0) > 18 and not q.get("min_height") and g.area > .08 * area and q["height"] < 2.4 * math.sqrt(g.area)), default=0)
+    if not nave or area < 1200:
+        return parts
+    return [({**q, "height": round(max(nave * (.5 if g.area > .2 * area else .3), 6.0), 1)}, g) if not q.get("height") and not q.get("min_height") and not q.get("min_floor") and (q.get("num_floors") or 9) < 2 and g.area > 25 else (q, g) for q, g in parts]
+
+
 def raise_church(j, M, look, rng):
-    parts = j.tags.get("parts")
+    parts = _aisles(j.tags.get("parts") or [], j.poly.area)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
@@ -594,6 +603,16 @@ def dress(j, M, A, look, rng):
     M.__dict__["faces"] = tuple(front / max(float(np.hypot(*front)), 1e-9))
     whole = near and look.arch == 3 and look.buttress and bool(j.tags.get("parts")) and westfront.bays(j, M, A, front / max(float(np.hypot(*front)), 1e-9), look)
     chosen = (0, 0) if whole else westfront.choose(j, A, E, front) if near and not (look.portico and not j.tags.get("parts")) and not any(m.tags.get("between") for m in A) else None
+    if chosen and look.arch == 3 and (m := next((m for m in A if id(m) == chosen[0]), None)) is not None and (at := next((q for q in ms.sides(j, A, m, E) if q.i == chosen[1]), None)) is not None:
+        # what else was drawn with its end in that plane gets no thick wall of its own there: it would stand in the doors (Segovia, Salamanca)
+        veil = shapely.Polygon([o.at(at.a, at.d, u, v) for u, v in ((0, -1.3), (at.L, -1.3), (at.L, 1.3), (0, 1.3))])
+        front_high = at.eave
+        for q in A:  # a tower that rises behind that front begins over it
+            if q.role == "tower" and q.foot < ground + 2 and q.eave > front_high + 8 and shapely.intersection(q.poly, veil).area > .5 * math.sqrt(q.poly.area):
+                q.foot = front_high - .5
+    else:
+        veil = None
+    hidden = lambda s: veil is not None and s.low < ground + 2.5 and any(veil.contains(shapely.Point(*o.at(s.a, s.d, s.L * t, .1))) for t in (.25, .5, .75))
     for m in A:
         if m.role in ("pole",):
             c = m.poly.centroid
@@ -664,6 +683,10 @@ def dress(j, M, A, look, rng):
                 s = replace(s, low=free)
             if s.party or s.L < 0.9 or s.eave - s.low < 1.2:
                 continue
+            if hidden(s):
+                if front_high - ground > .7 * (s.eave - ground):
+                    continue
+                s = replace(s, low=front_high)
             n = o.out(s.d)
             ahead = n[0] * front[0] + n[1] * front[1]
             gabled = s.peak - s.eave > 0.8
@@ -795,7 +818,8 @@ def facade(j, M, A, m, s, look, rng, towers):
     if look.order and H > 6:
         n = 4 if L < 14 else 6
         for i in range(n):
-            o.pilaster(M, a, d, L * (i + 0.5) / n if n < 6 else L * (0.05 + 0.9 * i / (n - 1)), min(H * 0.085, L * 0.06), g, s.eave - H * 0.12, 0.2)
+            at = L * ((.07, .30, .70, .93) if n < 6 else (.05, .17, .32, .68, .83, .95))[i]  # (the middle is broad, for the door and what is over it: evenly set they ran across the round window)
+            o.pilaster(M, a, d, at, min(H * 0.085, L * 0.06), g, s.eave - H * 0.12, 0.2)
         o.entablature(M, [a, o.at(a, d, L)], s.eave - H * 0.12, H * 0.12, 0.2, dentils=H > 9)
         if G > 1.5:
             _coping(M, s, 0.55, 0.45)
@@ -811,9 +835,10 @@ def facade(j, M, A, m, s, look, rng, towers):
             o.buttress(M, a, d, u, w, w * 1.4, j.base - 0.4, s.eave + G * 0.1, pin=max(H * 0.25, 2.0) if look.pins else 0)
     if held:
         return
-    w = float(np.clip(0.17 * L, 1.2, 4.2))
+    grand = look.order and H > 9 and L > 9  # columns on the wall go with a door and a window in frames of their own
+    w = float(np.clip((.2 if grand else .17) * L, 1.2, 4.2))
     h = min(w * 2.0, H * 0.52)
-    o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=look.hood and h < H * 0.5, y_ground=j.base)
+    o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=(look.hood or grand) and h < H * 0.5, y_ground=j.base)
     under = [any(t.foot < g + 2 and t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
     if L > 17 and H > 9:
         for u, taken in zip((0.19, 0.81), under):
@@ -821,10 +846,19 @@ def facade(j, M, A, m, s, look, rng, towers):
                 continue
             o.door(M, a, d, L * u, w * 0.62, g + 0.3, h * 0.72, look.arch, steps=1, y_ground=j.base)
             o.opening(M, a, d, L * u, w * 0.45, g + H * 0.5, g + H * 0.78, look.arch)
-    y = g + 0.3 + h + w * (0.55 if look.hood else 0.3)
+    y = g + 0.3 + h + w * (0.55 if look.hood or grand else 0.3)
     room = s.eave + G * 0.5 - y
     if room > 1.4:
-        if look.rose and room > 3.2 and L > 8:
+        if grand and (high := s.eave - H * .16 - y) > 3.5:
+            k = min(L * .2, 3.6)
+            y0 = y + high * .16
+            o.opening(M, a, d, L / 2, k, y0, y0 + min(high * .78, k * 2.3), 2, frame=.3)
+            for u, taken in zip((.245, .755) if L > 14 else (.185, .815), under):
+                if not taken:
+                    e = min(L * .075, 1.5)
+                    for y1 in (g + H * .2, y0):
+                        o.opening(M, a, d, L * u, e, y1, y1 + min(e * 2.1, H * .24), 2, frame=.18)
+        elif look.rose and room > 3.2 and L > 8:
             r = min(L * 0.15, room * 0.42, 5.5)
             o.wheel(M, a, d, L / 2, y + room * 0.52, r, 12 if r > 1.6 else 8)
         elif look.arch == 3:

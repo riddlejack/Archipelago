@@ -15,6 +15,8 @@ const PATH: Record<string, string> = {
   globe: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17',
   go: 'M5 12h14M13 6l6 6-6 6',
   shut: 'M6 6l12 12M18 6L6 18',
+  more: 'M12 5v14M5 12h14',
+  less: 'M5 12h14',
   here: 'M12 4v3M12 17v3M4 12h3M17 12h3M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z',
   better: 'M4 20l1-4.500L16 4.500 19.500 8 8.500 19z M13.500 7l3.500 3.500',
 };
@@ -25,6 +27,13 @@ export function icon(name: keyof typeof PATH | string): SVGSVGElement {
   p.setAttribute('d', PATH[name]);
   s.append(p);
   return s;
+}
+/** Two fingers on a trackpad, and not the wheel of a mouse: a browser says it only by the numbers. (A pinch comes as a wheel with ctrlKey.) */
+export function fingers(e: WheelEvent): boolean {
+  if (e.deltaMode) return false;
+  const old = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+  if (old === undefined) return true; // (Firefox counts a wheel in lines)
+  return e.deltaX !== 0 || old === -3 * e.deltaY || old % 120 !== 0;
 }
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const wait = (ms: number): Promise<void> => new Promise((f) => setTimeout(f, ms));

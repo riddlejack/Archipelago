@@ -11,6 +11,10 @@
 // "changes": [0.6, 0.55] with "opens": the place held still, drawn at the first sharpness until it has settled and then at the second: NAME-changes-1.jpg is
 // the first frame after, -2 the third, -settled what it comes to; -anew-1 and -2 the same with the memory of the frames before thrown away at the change. (Lit boards, clouds and the brightness go on meanwhile: compare a still wall.)
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
+// "stay": true (a world): somebody stays for some four minutes and does what a visitor does, with the browser's own mouse, wheel and keys: stands, looks about on a
+// trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
+// stop longer than a quarter of a second, how sharp it was drawn, how far one got, whether one was ever under the ground; and a picture every dozen seconds.
+// "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -639,6 +643,89 @@ async function visit(place, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
+/** Runs in the page before anything else: how long each frame took, by what the visitor was doing. */
+function pace() {
+  const p = (window.__pace = { now: 'opening', off: 0, by: {}, stops: [], rows: [] });
+  let was = 0;
+  const each = (t) => {
+    if (was && !p.off) {
+      const g = t - was, a = window.photocopy;
+      (p.by[p.now] ??= []).push(g);
+      if (g > 250 && p.stops.length < 200) p.stops.push([p.now, Math.round(t), Math.round(g)]);
+      if (a?.show && (!p.rows.length || t - p.rows.at(-1)[1] > 1000)) {
+        const r = a.show.rig, q = r.pos, f = r.floor(q.x, q.z, q.y - 1.65);
+        p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2)]);
+      }
+    }
+    was = p.off ? 0 : t;
+    requestAnimationFrame(each);
+  };
+  requestAnimationFrame(each);
+}
+
+/** A window that keeps the graphics card at work for as long as it is open: `long` milliseconds of every twenty or so. */
+function burden() {
+  const c = document.body.appendChild(document.createElement('canvas')), g = c.getContext('webgl2');
+  c.width = c.height = 1024;
+  const p = g.createProgram(), add = (k, src) => { const s = g.createShader(k); g.shaderSource(s, src); g.compileShader(s); g.attachShader(p, s); };
+  add(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 q=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(q,0,1);}');
+  add(g.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform float t;out vec4 o;void main(){vec2 z=gl_FragCoord.xy*.001;for(int i=0;i<1500;i++)z=sin(z.yx*1.7+t)+z*.3;o=vec4(z,0,1);}');
+  g.linkProgram(p); g.useProgram(p);
+  const u = g.getUniformLocation(p, 't'), go = (t) => { g.uniform1f(u, t); g.drawArrays(g.TRIANGLES, 0, 3); requestAnimationFrame(go); };
+  requestAnimationFrame(go);
+}
+
+async function stay(world, engine) {
+  const t0 = performance.now(), sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), nap = (ms) => sleep(ms / 1000), W = LAPTOP.viewport.width, H = LAPTOP.viewport.height;
+  const other = world.loaded ? await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: false }) : null;
+  if (other) { const q = await other.newPage({ viewport: { width: 300, height: 300 } }); await q.goto('about:blank'); await q.evaluate(burden); }
+  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [];
+  try {
+    await page.addInitScript(pace);
+    await page.goto(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
+    const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
+    while (!(await is(() => !!(window.photocopy?.ready && window.photocopy.show)))) { if (sec(t1) > 240) throw new Error('not open after four minutes'); await nap(250); }
+    const opened = sec(t1);
+    while (!(await is(() => { const c = document.getElementById('cover'); return !c || 'gone' in c.dataset; }))) { if (sec(t1) > 300) throw new Error('the cover never came off'); await nap(200); }
+    const there = sec(t1);
+    log(`${world.name} in ${engine}: there after ${there} s`);
+    const now = (what) => within(60, page.evaluate((w) => { window.__pace.now = w; }, what)), m = page.mouse, k = page.keyboard;
+    const shot = async (what) => { // (taking one holds the page up: that is no fault of its own)
+      await within(60, page.evaluate(() => { window.__pace.off = 1; }));
+      const b = await within(60, page.screenshot({ type: 'jpeg', quality: 82 })).catch(() => null);
+      if (b) { const n = `${world.name}-stay-${String(shots.length + 1).padStart(2, '0')}-${what}.jpg`; await writeFile(join(out, n), b); shots.push(n); }
+      await nap(300); await within(60, page.evaluate(() => { window.__pace.off = 0; }));
+    };
+    const drag = async (dx, dy = 0, s = 1.2) => { await m.move(W / 2, H / 2); await m.down(); const n = Math.round(s * 40); for (let i = 1; i <= n; i++) { await m.move(W / 2 + (dx * i) / n, H / 2 + (dy * i) / n); await nap(1000 / 40); } await m.up(); };
+    const wheel = async (x, y, s) => { const end = performance.now() + s * 1000; while (performance.now() < end) { await m.wheel(x, y); await nap(20); } };
+    const way = async (w) => { const b = page.locator(`[data-way="${w}"]`).first(); await b.click({ timeout: 15000 }).catch((e) => trouble.push(`the button ${w}: ${String(e).slice(0, 160)}`)); };
+    const press = async (keys, s) => { for (const q of keys) await k.down(q); await sleep(s); for (const q of keys) await k.up(q); };
+
+    await now('standing'); await sleep(8); await shot('standing'); await sleep(7);
+    await now('two fingers'); await m.move(W / 2, H * 0.55); await wheel(6, 0, 2); await sleep(1); await wheel(0, -5, 2.5); await sleep(1); await shot('two-fingers'); await wheel(0, 5, 2.5); await sleep(2);
+    await now('pinch'); await k.down('Control'); await wheel(0, -3, 2); await wheel(0, 3, 2); await k.up('Control'); await sleep(2); await shot('pinch');
+    await way('walk'); await sleep(4);
+    await now('dragging'); for (const d of [420, -420, -420, 420]) { await drag(d, d / 6); await sleep(1); } await shot('dragging');
+    await now('walking');
+    for (let i = 0; i < 5; i++) { await press(['KeyW'], 7); await drag(i % 2 ? -330 : 260); if (i % 2 === 0) await shot('walking'); }
+    await now('riding'); await way('ride'); await sleep(10); await shot('riding'); await press(['KeyW'], 12); await shot('riding'); await press(['KeyW', 'KeyD'], 3); await press(['KeyW'], 8); await shot('riding');
+    await now('flying'); await way('fly'); await sleep(5); await shot('flying'); await press(['KeyW'], 8); await drag(380, 60); await press(['KeyW', 'ShiftLeft'], 6); await shot('flying'); await press(['Space'], 4); await drag(-500, 80); await press(['KeyW'], 6); await shot('flying');
+    await now('coming down'); await way('walk'); await sleep(8); await shot('down'); await press(['KeyW'], 5);
+    await now('standing after'); await sleep(12); await shot('after');
+    const got = await within(60, page.evaluate(() => { const { by, stops, rows } = window.__pace; return { by, stops, rows }; })), c = await card(page), parts_ = {};
+    for (const [what, g] of Object.entries(got.by)) {
+      const q = [...g].sort((x, y) => x - y), sum = q.reduce((x, y) => x + y, 0), rows = got.rows.filter((r) => r[0] === what);
+      let way_ = 0;
+      for (let i = 1; i < rows.length; i++) way_ += Math.hypot(rows[i][3] - rows[i - 1][3], rows[i][5] - rows[i - 1][5]);
+      parts_[what] = { fps: +((1000 * q.length) / sum).toFixed(1), p95: Math.round(q[Math.floor(q.length * 0.95)]), worst: Math.round(q.at(-1)), stops: q.filter((x) => x > 250).length, sharp: rows.length ? rows.map((r) => r[10]).sort((x, y) => x - y)[rows.length >> 1] : undefined, metres: Math.round(way_), modes: [...new Set(rows.map((r) => r[2]))].join(' ') };
+    }
+    const under = got.rows.filter((r) => r[8] < -0.4).slice(0, 8), wet = got.rows.filter((r) => r[2] === 'walk' && r[9] > 1.2 && r[8] < 1).slice(0, 8);
+    return { opened, there, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, card: c, trouble };
+  } catch (e) {
+    return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble };
+  } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }
+}
+
 async function tell({ name, query }, what, engine, r) {
   said.push({ name, query, what, engine, ...r });
   console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
@@ -654,6 +741,7 @@ for (const its of mine) for (const query of its.queries ?? [its.query]) {
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
+  if (place.stay) for (const e of engines) await tell(place, 'stay', e, await stay(place, e));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 server.close();

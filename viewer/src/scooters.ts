@@ -5,7 +5,7 @@ import { GLOW, both, type Kit, type Prop } from './props';
 
 /** How much of what stands at a kerb goes on two wheels, and how much of that is a motorcycle and no scooter. */
 const SHARE: [string, number, number][] = [
-  ['VN', 0.9, 0.12], ['TW', 0.7, 0.08], ['ID MV KH LA MM', 0.72, 0.2], ['TH PH LK MY', 0.5, 0.25], ['IN NP BD PK', 0.55, 0.6], ['BJ TG BF UG RW TZ KE NG CM ML', 0.45, 0.85], ['DO CO PY BO PE HT', 0.35, 0.8],
+  ['VN', 0.9, 0.12], ['TW', 0.7, 0.08], ['ID MV KH LA MM', 0.72, 0.2], ['TH PH LK MY', 0.5, 0.25], ['IN NP BD PK', 0.55, 0.6], ['BJ TG BF UG RW TZ KE NG CM ML', 0.45, 0.85], ['DO CO PY HT', 0.35, 0.8], ['PE BO EC', 0.07, 0.8],
   ['GR IT MT', 0.26, 0.2], ['ES PT HR ME AL MC SM VA CY', 0.17, 0.22], ['FR CN MA TN DZ BR AR EG TR HK SG', 0.12, 0.4], ['JP KR', 0.1, 0.25], ['GB IE NL BE CH AT DE LU', 0.05, 0.6],
 ];
 export const twoWheeled = (cc: string): [share: number, motorcycles: number] => { const r = SHARE.find(([c]) => c.split(' ').includes(cc.toUpperCase())); return r ? [r[1], r[2]] : [0.02, 0.7]; };
@@ -108,7 +108,7 @@ export class Rows {
 
   private one(put: Put, x: number, z: number, yaw: number): void {
     const i = this.n++;
-    put(hash(i, 402) < this.heavy ? 'motorcycle' : 'scooter', x, z, yaw + (hash(i, 403) - 0.5) * 0.16, TINTS[Math.floor(hash(i, 404) * TINTS.length)]);
+    put(hash(i, 402) < this.heavy ? 'motorcycle' : 'scooter', x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)]);
   }
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {
@@ -163,7 +163,7 @@ export class Rows {
         const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
         const [way, off, gap, on] = packed ? [0, 0, 0, false] : strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
-          const id = r.id * 131 + side * 57 + run, many = (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
+          const id = r.id * 131 + side * 57 + run, many = this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
           if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
             along(r.line, s, p);
             let out = off, turn = way;
@@ -197,7 +197,7 @@ export class Rows {
       for (const side of [0, 1] as const) {
         const sign = side ? 1 : -1;
         for (let s = s0 + hash(r.id * 2 + side, 430) * 5, run = 0; s < s1; run++) {
-          const id = r.id * 137 + side * 59 + run, many = 4 + Math.floor(hash(id, 431) * 10), busy = this.built.density(along(r.line, s, p).x, p.z);
+          const id = r.id * 137 + side * 59 + run, many = this.share < 0.6 ? 3 + Math.floor(hash(id, 431) * 5) : 4 + Math.floor(hash(id, 431) * 10), busy = this.built.density(along(r.line, s, p).x, p.z);
           if (hash(id, 432) < Math.min(0.8, this.share * 1.7) * Math.min(1, busy / 0.2)) for (let j = 0; j < many && s < s1; j++, s += 0.76) {
             along(r.line, s, p);
             const at = (o: number): [number, number] => [p.x - p.dz * o * sign, p.z + p.dx * o * sign];
