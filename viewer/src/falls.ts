@@ -26,7 +26,10 @@ const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
 const OUT = 45;
 
-export interface FallsDoc { full?: number /* how full its rivers run this month, about 1 */; verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number; flow?: number; heart?: number /* of a great fall: how near the middle of its curve, where all its spray gathers */ }[] }
+export interface FallsDoc { full?: number /* how full its rivers run this month, about 1 */; verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number; n?: number /* how many of the points are its */; run?: number /* for a narrow one: how far it goes for each metre it falls */; flow?: number; heart?: number /* of a great fall: how near the middle of its curve, where all its spray gathers */ }[] }
+
+/** How much of what a broad river throws up a stream so wide does: one of a few metres comes down as a thread, and what it scatters is gone in the wood. */
+const thin = (wide: number) => { const x = Math.max(0, Math.min(1, (wide - 1) / 8)); return 0.2 + 0.8 * x * x * (3 - 2 * x); };
 
 export class Falls {
   readonly group = new THREE.Group();
@@ -48,6 +51,9 @@ export class Falls {
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0));
     g.setAttribute('sheet', new THREE.InterleavedBufferAttribute(b, 4, 3)); // metres across, seconds, in the air, in from the side
     g.setAttribute('along', new THREE.InterleavedBufferAttribute(b, 1, 7));
+    const slim = new Float32Array(b.count).fill(1); // a stream of a few metres lies on its slope, and does not stand out from it as a broad river does
+    if (d.each.every((e) => e.n)) d.each.reduce((at, e) => slim.fill(thin(e.wide), at, at + e.n!) && at + e.n!, 0);
+    g.setAttribute('slim', new THREE.BufferAttribute(slim, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(i), 1));
     g.computeVertexNormals();
     g.instanceCount = SHEETS;
@@ -87,13 +93,13 @@ export class Falls {
       const ahead = n.mul(n.dot(to).sign()).toVar(), whole = smoothstep(1.2, 1.9, s.w).toVar();
       ahead.assign(mix(ahead, vec3(to.x, 0, to.z).div(length(to.xz).max(0.1)), whole)); // (a great fall is drawn in pieces whose normals differ where they meet: there it is moved straight at the eye, or a thin slit opens)
       p.addAssign(ahead.mul(float(instanceIndex).mul(min(s.y, 2.5).mul(0.42).add(0.06))));
-      p.addAssign(to.div(d).mul(min(d.mul(0.045), smoothstep(2.4, 1.2, s.y).mul(4).add(3)))); // (and most at the brink, where crags stand out)
+      p.addAssign(to.div(d).mul(min(d.mul(0.045), smoothstep(2.4, 1.2, s.y).mul(4).add(3))).mul(attribute('slim', 'float') as N)); // (and most at the brink, where crags stand out)
       const v = cameraViewMatrix.mul(vec4(p, 1)).toVar();
       zv.assign(v.z.negate());
       return cameraProjectionMatrix.mul(v);
     })();
     m.colorNode = Fn(() => {
-      const u = S.x.add(sheet.mul(0.9)).toVar(), t = S.y.toVar(), when = this.clock.sub(t).add(sheet.mul(0.53)).toVar(), young = smoothstep(2.0, 0.6, t).toVar(), deep = smoothstep(1.2, 1.9, S.w).toVar() /* a great river goes over whole, metres deep */, fore = sheet.greaterThan(0.5).toVar();
+      const u = S.x.add(sheet.mul(0.9)).toVar(), t = S.y.toVar(), when = this.clock.sub(t).add(sheet.mul(0.53)).toVar(), young = smoothstep(2.0, 0.6, t).toVar(), deep = smoothstep(1.04, 1.9, S.w).toVar() /* a great river goes over whole, metres deep */, fore = sheet.greaterThan(0.5).toVar();
       const noise = (m: number, k: number, at: N, v: N = float(0)) => texture(noiseTexture(), vec2(at.div(m).add(k), v)).r;
       // The lip lets more over in some places than in others, and always the same ones: ropes that hold together most of the way down, broad ones and
       // narrow, widening and fraying as they go. How far they sway goes with the water, and comes with its age.
@@ -111,12 +117,12 @@ export class Falls {
       const lump0 = a.x.add(b.x).sub(1.24).toVar(), coarse = smoothstep(-0.12, 0.14, noise(17, 0.93, q, t.mul(0.006).add(0.6)).sub(0.5)).toVar() /* some columns come in small clots and others in great ones */, lump = a.x.sub(0.62).mul(mix(float(0.75), float(0.3), coarse)).add(b.x.sub(0.62).mul(mix(float(0.35), float(0.95), coarse))).add(d.x.sub(0.62).mul(close).mul(0.35)).mul(oneMinus(veil)).mul(smoothstep(0.1, 0.95, t).mul(0.8).add(0.2)).toVar(); // -0.7 to 0.45
       // where the lip is dry the rock shows, until the ropes beside it have spread that far: a third of the way down it is all one curtain, thin there
       const shut = smoothstep(0.0, 0.34, down).toVar();
-      const clots = smoothstep(0.52, 0.62, noise(19, 0.37, Q, t.mul(0.006))).mul(smoothstep(0.08, 0.2, down)).toVar();
+      const clots = smoothstep(0.46, 0.56, noise(19, 0.37, Q, t.mul(0.006))).mul(smoothstep(0.08, 0.2, down)).toVar();
       const full = Math.max(0, Math.min(0.7, (this.full - 1.4) * 2.3)); // when the snow melts there is more water in all of it: fewer holes, and whiter
-      const much = ropes.mul(mix(float(1.5), mix(float(0.9), mix(float(1.7), float(1), clots), deep), shut)).add(lump.mul(mix(float(1.2), float(1.7), shut)).mul(oneMinus(deep.mul(mix(float(0.55), float(-0.25), clots))))) /* (most of a great river's folds hold together all the way down, a third tear into clumps) */.add(mix(float(0.6), float(0.6), shut)).add(full * 0.5).toVar();
+      const much = ropes.mul(mix(float(1.5), mix(float(0.9), mix(float(1.7), float(1), clots), deep), shut)).add(lump.mul(mix(float(1.2), float(1.7), shut)).mul(oneMinus(deep.mul(mix(float(0.5), float(-0.5), clots))))) /* (most of a great river's folds hold together all the way down, a third tear into clumps) */.add(mix(float(0.6), float(0.6), shut)).add(full * 0.36).toVar();
       much.assign(mix(much, max(much, lump.mul(mix(float(1.2), float(0.6), deep)).add(mix(float(0.35), float(0.1), deep))), shut));
       much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(4.5).add(lump.mul(1.1)).add(thread.mul(0.8)).add(rope.mul(0.8)).add(0.1)))); // frayed at its sides, the strong ropes too
-      much.subAssign(smoothstep(float(-0.12), float(-0.3), broad.add(rope.mul(0.6)).add(lump.mul(0.12))).mul(mix(float(0.9), float(0.45), smoothstep(0.1, 0.4, down))).mul(smoothstep(0.95, 0.5, down)).mul(oneMinus(deep.mul(0.7))));
+      much.subAssign(smoothstep(float(-0.12), float(-0.3), broad.add(rope.mul(0.6)).add(lump.mul(0.12))).mul(mix(float(0.95), float(0.7), smoothstep(0.1, 0.4, down))).mul(smoothstep(0.95, 0.5, down)).mul(oneMinus(deep.mul(0.7))));
       const brink = smoothstep(0.08, 0.17, S.w.add(thread.mul(0.06))).toVar(); // (it goes over between two shoulders of rock, not past them)
       // its sides are never a line: the outer part of it comes and goes along the way down, in tatters of some metres and of less than one
       const tatter = noise(5, 0.21, q, t.mul(0.09).add(when.mul(0.05))).sub(0.5).mul(0.9).add(noise(1.9, 0.77, q, t.mul(0.3).add(when.mul(0.2))).sub(0.5).mul(0.45)).toVar(), hem = smoothstep(0.02, 0.26, S.w.add(tatter.mul(smoothstep(0.05, 0.6, t)).mul(0.42))).mul(smoothstep(0, 0.05, S.w)).max(deep).toVar();
@@ -231,7 +237,7 @@ export class Falls {
       tall[i] = f.high;
       soar[i] = (f.heart ?? 0) ** 4; // over the middle of a great fall it stands up higher than the brink
       // the water's height and its breadth both feed it, the height more: a tall thin fall is all spray, a low broad one little
-      const size = Math.min(1, 0.35 + f.high / 60) * Math.min(1.15, 0.55 + f.wide / 40) * (1 + 0.7 * (f.heart ?? 0)), flow = f.flow ?? 1;
+      const size = Math.min(1, 0.35 + f.high / 60) * Math.min(1.15, 0.55 + f.wide / 40) * (1 + 0.7 * (f.heart ?? 0)), flow = (f.flow ?? 1) * thin(f.wide) * (f.run ? Math.min(1, Math.max(0.1, 1 / f.run - 0.7)) : 1); // what slides down a hillside lands softly
       // and no thread of water, from however high, keeps a hill of it standing
       at.set([f.foot[0], f.foot[1], f.foot[2], Math.max(4, Math.min(f.high * size, 5 * Math.sqrt(f.wide * flow * Math.sqrt(f.high))))], i * 4);
       how.set([f.way[0], f.way[1], f.wide / 2, Math.min(1, 0.35 + (Math.sqrt(f.high) * Math.sqrt(f.wide)) / 34) * flow * (1 + 1.2 * (f.heart ?? 0))], i * 4);
@@ -310,18 +316,18 @@ export class Falls {
         If(left.lessThan(0.02), () => { Break(); });
       });
       const alpha = oneMinus(left).toVar();
-      // where it strikes it is all white, and yet lumps a few metres across climb in it, and between them the fall is seen nearly down to the pool
-      const meet = o.add(r.mul(H.mul(0.05).sub(o.z).div(select(r.z.abs().lessThan(1e-3), float(-1e-3), r.z)))).toVar(), strikes = smoothstep(0.2, 0.05, meet.y.div(H)).mul(smoothstep(1.25, 0.95, meet.x.abs().div(b.z))).mul(smoothstep(0, 0.05, r.z.negate())).mul(d.each.some((f) => f.heart !== undefined) ? 0 : 1).toVar(); // (a great river's is too thick for that)
+      // one bank hides the last tenth of the fall, or it ends on the pool in a line; above that lumps a few metres across climb in the spray, and between them the fall is seen
+      const meet = o.add(r.mul(H.mul(0.05).sub(o.z).div(select(r.z.abs().lessThan(1e-3), float(-1e-3), r.z)))).toVar(), strikes = smoothstep(0.42, 0.2, meet.y.div(H)).mul(smoothstep(0.1, 0.18, meet.y.div(H))).mul(smoothstep(1.25, 0.95, meet.x.abs().div(b.z))).mul(smoothstep(0, 0.05, r.z.negate())).mul(d.each.some((f) => f.heart !== undefined) ? 0 : 1).toVar(); // (a great river's is too thick for that)
       const small = vec3(meet.x.div(H.mul(0.13).max(1)), meet.y.div(H.mul(0.2).max(1.5)).sub(this.clock.mul(0.35)), this.clock.mul(0.07)), climbs = texture3D(bubbles, fract(small)).level(0).toVar(), climb = clamp(climbs.a.mul(1.3).add(climbs.g.sub(0.5).mul(0.5)).sub(0.15), 0, 1).toVar();
       alpha.mulAssign(oneMinus(strikes.mul(oneMinus(climb)).mul(0.3)));
       If(alpha.add(drops).lessThan(0.003), () => { Discard(); });
       const c = dot(ray, sky.sunDir).toVar(), day = sky.key.mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).toVar();
       // drops throw most light onward, so spray blazes with the sun behind it; what has gone from drop to drop comes out every way
-      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(this.pale()).mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(vec3(1.0, 1, 0.99)).mul(glow.y)).mul(SPRAY).mul(alpha.div(oneMinus(left).max(0.01))).mul(mix(float(1), climb.mul(0.4).add(0.76), strikes)).toVar();
+      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(this.pale()).mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(vec3(1.0, 1, 0.99)).mul(glow.y)).mul(SPRAY).mul(oneMinus(sky.cover.mul(0.1))).mul(alpha.div(oneMinus(left).max(0.01))).mul(mix(float(1), climb.mul(0.4).add(0.76), strikes)).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
       const hues = vec3(band(42.1, 0.5), band(41.6, 0.48), band(41.05, 0.44).mul(0.9)).toVar(), bow = mix(hues, vec3(dot(hues, vec3(0.4))), 0.45).add(smoothstep(42.6, 39, deg).mul(0.09)); // (pale, or the picture's own tone curve takes from one color what it gives another)
-      col.addAssign(day.mul(bow).mul(smoothstep(0, 0.16, alpha).mul(0.45).add(0.55)).mul(0.1).mul(oneMinus(exp(drops.mul(b.w).mul(-5)))).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover)))); // and none under a closed deck
+      col.addAssign(day.mul(bow).mul(smoothstep(0, 0.16, alpha).mul(0.45).add(0.55)).mul(oneMinus(within.mul(0.35)).mul(0.1)).mul(oneMinus(exp(drops.mul(b.w).mul(-5)))).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover)))); // and none under a closed deck
       alpha.assign(alpha.max(0.004));
       return vec4(col.div(alpha), alpha);
     })();
@@ -329,7 +335,7 @@ export class Falls {
     // The rock and the turf beside a fall that its spray keeps wet are far darker than the rest, from the lip down, in streaks that run: laid on whatever stands there, before the water.
     const wet = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.FrontSide }), high = varying(attribute('tall', 'float')) as N;
     // how far it wets, and the box that holds it, as above
-    const reach = (h: N) => clamp(h.mul(0.2), 2, 16), room = (h: N, b: N) => vec3(b.z.add(reach(h).mul(3)), h.mul(0.5).add(1), h.mul(0.36).add(4)), core = (h: N) => vec3(0, h.mul(0.5), h.mul(-0.05));
+    const reach = (h: N, b: N) => clamp(min(h.mul(0.2), b.z.mul(2.4).add(1)), 1.5, 16), room = (h: N, b: N) => vec3(b.z.add(reach(h, b).mul(3)), h.mul(0.5).add(1), h.mul(0.36).add(4)), core = (h: N) => vec3(0, h.mul(0.5), h.mul(-0.05));
     wet.vertexNode = Fn(() => {
       const a = attribute('at', 'vec4') as N, b = attribute('how', 'vec4') as N, h = attribute('tall', 'float') as N, q = (attribute('position', 'vec3') as N).mul(2).mul(room(h, b)).add(core(h)).toVar();
       return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(a.x.sub(b.y.mul(q.x)).add(b.x.mul(q.z)), a.y.add(q.y), a.z.add(b.x.mul(q.x)).add(b.y.mul(q.z)), 1));
@@ -338,11 +344,11 @@ export class Falls {
       const a = A.toVar(), b = B.toVar(), h = high.toVar(), ray = looking().toVar(), far = this.viewZ(screenUV).div(cameraViewMatrix.mul(vec4(ray, 0)).z.negate()).toVar();
       const at = cameraPosition.add(ray.mul(far)).sub(a.xyz).toVar(), p = vec3(at.z.mul(b.x).sub(at.x.mul(b.y)), at.y, at.x.mul(b.x).add(at.z.mul(b.y))).toVar(), C = core(h), E = room(h, b), up = p.y.div(h).toVar();
       const patch = texture(noiseTexture(), p.xy.div(43)).level(0).toVar(), x = p.x.add(patch.g.sub(0.5).mul(5)).toVar(); // (no streak runs down a real face as if ruled)
-      const off = max(p.x.abs().sub(b.z.mul(0.85)), 0).div(reach(h)).toVar(), runs = (m: number, k: number) => texture(noiseTexture(), vec2(x.div(m).add(k), p.y.div(m * 7))).level(0).r.sub(0.5);
-      const edge = smoothstep(1, 0.7, p.x.abs().div(E.x)).mul(smoothstep(1.02, 0.94, up)).mul(smoothstep(1, 0.75, p.z.sub(C.z).abs().div(E.z))).mul(smoothstep(0.1, 0.6, p.y));
+      const off = max(p.x.abs().sub(b.z.mul(0.85)), 0).div(reach(h, b)).toVar(), runs = (m: number, k: number) => texture(noiseTexture(), vec2(x.div(m).add(k), p.y.div(m * 7))).level(0).r.sub(0.5);
+      const edge = smoothstep(1, 0.7, p.x.abs().div(E.x)).mul(smoothstep(1.02, 0.94, up)).mul(smoothstep(1, 0.75, p.z.sub(C.z).abs().div(E.z))).mul(smoothstep(-2, -1, p.y)); // (and the boulders in the pool)
       const streaks = runs(31, 0).mul(1.6).add(runs(9, 0.4).mul(1.1)).add(patch.r.sub(0.5).mul(0.35)).toVar();
       // it runs farther out the lower one looks, and the wet ends in a ragged edge and not in a haze
-      const much = smoothstep(0.05, 0.75, exp(off.mul(mix(float(0.55), float(1.5), up.clamp(0, 1))).negate()).add(streaks.mul(0.6))).mul(edge).mul(b.w.add(0.25).min(1)).mul(0.74).toVar();
+      const much = smoothstep(0.05, 0.75, exp(off.mul(mix(float(0.55), float(1.5), up.clamp(0, 1))).negate()).add(streaks.mul(0.6))).mul(edge).mul(b.w.add(0.25).min(1)).mul(mix(float(0.45), float(0.74), smoothstep(0.5, 4, b.z))).toVar();
       If(much.lessThan(0.01), () => { Discard(); });
       return vec4(0, 0, 0, much);
     })();

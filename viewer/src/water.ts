@@ -687,7 +687,7 @@ out.assign(vec3(e.at, 1));
           const carried1 = off.div(r).mul(this.clock).mul(0.9), patch = texture(noiseTexture(), P.xz.sub(carried1).div(9.1)).g.mul(0.5).add(texture(noiseTexture(), P.xz.sub(carried1.mul(1.4)).div(3.3).add(0.4)).r.mul(0.5)).toVar();
           const breaks = smoothstep(-0.1, 0.75, cos(ph1.add(patch.mul(7))).add(patch.sub(0.5).mul(2.4))).mul(smoothstep(0.45, 0.58, patch.add(exp(r.div(-8)).mul(0.12)))).toVar();
           caps.assign(max(caps, mix(float(0.42), breaks, thin1).mul(smoothstep(24, 6, r)).mul(smoothstep(0.5, 3, r)).mul(f.hard)));
-          if (f.great) webs.assign(max(webs, exp(r.div(-2.5 * f.high)).mul(0.75).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
+          if (f.great) webs.assign(max(webs, exp(r.div(-2.3 * f.high)).mul(1.05).min(0.95).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -701,6 +701,7 @@ out.assign(vec3(e.at, 1));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
+          if (this.feet.some((f) => f.great)) for (const [size, turn, a] of [[47, 0.9, 0.2], [18, 2.6, 0.26]]) put(this.chop(P.xz.add(bend.mul(0.5)), size, turn, d.mul(1.6), smoothstep(0.08, 0.5, webs).mul(a).mul(smoothstep(2, 12, shore)), px)); // (under a great fall all of the pool heaves)
           for (const [size, turn, a] of [[6.1, 0.4, 1.05], [2.3, 2.2, 0.85], [0.83, 4.1, 0.5]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
         }
         slope.addAssign(rings);
