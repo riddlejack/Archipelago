@@ -20,6 +20,9 @@ import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
 import { roads } from './roads';
+import { settle as housedIn } from './places';
+import { enter, registers, REGISTERS, type Known } from './registers';
+import { second } from './second';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
 import { trams } from './trams';
@@ -60,6 +63,10 @@ export async function ready(data: string, at: { lat: number; lon: number } | nul
 }
 
 const keyOf = (lat: number, lon: number): string => `${lat} ${lon}`;
+/** How far out shops have their own names. */
+const trade = (): number => (halves ? 300 : 620);
+/** Something the draft can do without, if it has not come by now. */
+const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);
 /** Everything a draft fetches of its place, each asked for at once. `hears`: who is told how far the heights are. */
 function gather(data: string, lat: number, lon: number, lend: Lend) {
   const frame = new Frame(lat, lon), rows = indexed(data).then((all) => find(all, all.cells, lat, lon, false)), hears = { step: (_done: number): void => undefined };
@@ -74,7 +81,12 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
     segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
     base: survey(frame, 'base', NEAR, REACH, 13),
-    places: survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => []),
+    places: survey(frame, 'places', ['place'], trade(), 14).catch(() => []),
+    // (which house a shop is in: by its house number, and by a second map of the same shops)
+    doors: survey(frame, 'addresses', ['address'], trade() + 60, 14).catch(() => []),
+    // (its houses' years and walls, where the country tells)
+    entries: rows.then(({ cc }) => (thrifty || halves ? [] : registers(frame, cc))).catch((e) => { console.warn('draft: no register', e); return []; }),
+    others: thrifty ? Promise.resolve([]) : second(frame, trade()).catch(() => []),
     mid: survey(frame, 'base', FAR, 4200, 12),
     heights: lend('heights', { lat, lon }, (d, c) => { if (c) nearby(c); hears.step(d); }), close,
     colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
@@ -407,6 +419,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
+  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), housedBy = housedIn(places, doors, twice, buildings, segments, trade());
+  map.place = housedBy.places;
+  mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
   // (once all else is there a slow line is not waited for: the heights are then guessed, as elsewhere)
@@ -424,7 +439,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, known: housedBy.known, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -457,7 +472,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
   // (the ground past the near square needs no streets, and is made meanwhile)
-  const sent = { lat, lon, kit, living: how, old, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const around = o.lend('afar', { plot: { ...sent, yards: null, shore: null, quayed: plot.quayed, map: outside(plot) }, month: row.month, mid, sat, held: wet.held, houses });
   around.catch(() => null); // (whoever waits for it below hears of it)
   const way = await roads(plot);
@@ -514,7 +529,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
-    streets: [], things: [], labels: [], photos: [], ocean: null,
+    streets: [], called: housedBy.names, things: [], labels: [], photos: [], ocean: null,
     ...rest.water.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views: undefined, stands: undefined, ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: undefined,
@@ -529,9 +544,11 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
       ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
+      ...(housedBy.count.kept ? [{ part: 'shops and their names', how: 'mapped', source: 'Overture Maps places, OpenStreetMap', detail: `${count(housedBy.count.kept, 'shop')} of ${count(housedBy.count.given, 'entry', 'entries')} for this town: each in the house of its address or of its own dot, those marked closed left out, nobody's whole name shown${housedBy.known ? '' : '; shops the map has not heard of have their trade over the door'}` }] : []),
+      ...(entered ? [{ part: 'ages and walls of houses', how: 'surveyed', source: REGISTERS[row.cc], detail: `${count(entered, 'house')} with the year, floors or wall the register gives; no names, prices or uses are asked for` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
-    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
+    credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(housedBy.count.kept ? [{ name: 'Names of places: Overture Maps Foundation, with data of Meta, Microsoft and BrightQuery (CDLA Permissive 2.0), Foursquare OS Places (Apache 2.0) and All the Places (CC0)', url: 'https://docs.overturemaps.org/attribution/' }] : []), ...(housedBy.count.second ? [{ name: 'Shops from OpenStreetMap, © OpenStreetMap contributors (ODbL)', url: 'https://www.openstreetmap.org/copyright' }] : []), ...(entered ? [row.cc === 'FR' ? { name: 'BD TOPO, © IGN (Licence Ouverte 2.0)', url: 'https://geoservices.ign.fr/bdtopo' } : { name: 'Basisregistratie Adressen en Gebouwen, Kadaster (public domain)', url: 'https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1' }] : []), ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
   } as unknown as WorldDoc;
   const got = { lib: (await index!).lib ?? '', whole: halves ? (await index!).whole ?? null : null };
   o.stands?.({ files: { ...files }, doc: { ...doc, more: true }, ...got });
