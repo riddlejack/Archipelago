@@ -148,6 +148,19 @@ export class Street {
   private readonly shownCars: CarAt[] = [];
   private readonly shownPeople: PersonAt[] = [];
 
+  /** One with nobody and nothing in it, for as long as the real one is being put up (App.furnish): it knows how high one stands. */
+  static bare(doc: WorldDoc, terrain: Terrain, sky: Sky, lift: (x: number, z: number) => number, crown: (x: number, z: number) => number): Street {
+    const s = new Street();
+    s.terrain = terrain;
+    s.sky = sky;
+    s.doc = doc;
+    s.folk = doc.folk;
+    s.lift = lift;
+    s.crown = crown;
+    s.offset = doc.time.offset_h;
+    return s;
+  }
+
   /** What a street begins with, for a world whose hour and crowd are not known yet: a draft tells them last (App.start), and this would be half a second for
    *  which everybody waits then. Only what a crowd takes from the traffic asks for them, and then it is worked out again (`load`). */
   static async begin(doc: WorldDoc, terrain: Terrain, buildings: Buildings | null): Promise<Begun> {
@@ -162,14 +175,7 @@ export class Street {
 
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
   static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null): Promise<Street> {
-    const s = new Street();
-    s.terrain = terrain;
-    s.sky = sky;
-    s.doc = doc;
-    s.folk = doc.folk;
-    s.lift = lift;
-    s.crown = crown;
-    s.offset = doc.time.offset_h;
+    const s = Street.bare(doc, terrain, sky, lift, crown);
     let walls: Walls | null = begun?.walls ?? null;
     const overhead = (): void => {
       if (!doc.elevated?.tracks.length) return;

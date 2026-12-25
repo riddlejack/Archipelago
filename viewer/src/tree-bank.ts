@@ -133,7 +133,7 @@ export function barksAhead(src: Source, docs: BankDoc[]): void { const { files, 
 export function openBarks(src: Source, docs: BankDoc[]): { texture: THREE.DataArrayTexture; layer: Map<string, number>; /** when it may be drawn with */ there: Promise<void> } {
   const { files, N } = barks(docs), data = new Uint8Array(N * N * 4 * Math.max(1, files.length)), layer = new Map(files.map((f, i) => [f, i]));
   const there = Promise.all(files.map(async (f, i) => data.set(await once(`bark ${f} ${N}`, () => bark(src, f, N)), i * N * N * 4))).then(() => { t.needsUpdate = true; });
-  later(there);
+  later(there, true);
   const t = new THREE.DataArrayTexture(data, N, N, Math.max(1, files.length));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   return { texture: t, layer, there };

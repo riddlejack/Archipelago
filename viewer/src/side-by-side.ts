@@ -5,7 +5,9 @@
 //   whole(frame)   draws a frame until nothing was left out of it: for a first picture, which has to have everything in it. What it drew
 //                  before that is not fit to be kept: `spoilt` says so to whoever keeps something of a frame (shadow maps, temporal.ts).
 //   moving(frame)  a frame on the move: what is new to it comes in a few frames later, and the page never stops for it. `came` is
-//                  called when it has, again for whoever keeps something.
+//                  called when it has, again for whoever keeps something. Writing a shader is the page's own work, though, and so is handing over a picture: only
+//                  so much that is new is begun in one frame (MOVING), and the card gets few shaders in one that it has not drawn with yet (NEW). The rest of a town
+//                  that comes in while one looks at it (App.bring) once held the page for a second at a time.
 //   sparing(frame) for a world nobody sees yet: a few new things to a frame until all have been drawn once, so that the page is never held up.
 //
 // The frame itself says which part of its drawing may be done so: again(draw), what is drawn anew every time. All else, a texture painted
@@ -35,6 +37,8 @@ const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first ti
 const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
+/** on the move: milliseconds of a frame that make new things ready, and shaders in it that the card has not drawn with before */
+const MOVING = 5, NEW = 2;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -93,7 +97,7 @@ export class SideBySide {
       for (const g of got) {
         this.made[mode]++;
         this.waits.add(g);
-        void g.finally(() => { this.waits.delete(g); if (mode === 'moving' && !this.waits.size) this.came(); });
+        void g.finally(() => { this.waits.delete(g); if (mode === 'moving') this.missed = true; });
       }
       return out;
     };
@@ -106,7 +110,9 @@ export class SideBySide {
     this.done = () => b.device.queue.onSubmittedWorkDone();
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
-      if (mine.room !== null && o.scene === scene) {
+      if (mine.mode === 'moving' && o.scene === scene) {
+        if (p && !mine.used.has(p)) { if (!mine.fresher) { mine.missed = mine.left = true; return; } mine.fresher--; }
+      } else if (mine.room !== null && o.scene === scene) {
         if (!p || mine.used.has(p)) return;
         if (!mine.room) { mine.over = true; if (o.camera?.isOrthographicCamera) mine.overShade = true; return; }
         mine.room--;
@@ -115,6 +121,10 @@ export class SideBySide {
       draw.call(this, o, info);
     };
   }
+
+  /** on the move: how many shaders new to the card may still go into this frame, and whether something was left out of one since `came` was last called */
+  private fresher = NEW;
+  private missed = false;
 
   /** how many shaders new to the card go into one frame now */
   private pace = FIRST;
@@ -158,6 +168,16 @@ export class SideBySide {
           if (++mine.asked > ASKERS) return;
         }
       }
+      if (mine.mode === 'moving' && of === scene) {
+        keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
+        if (O.getChainMap(id).get(keys) === undefined) {
+          if (mine.making > MOVING) { mine.missed = mine.left = true; return; }
+          const from = performance.now(), before = mine.making;
+          direct.call(this, object, material, of, camera, lights, group, clipping, id);
+          mine.making = before + performance.now() - from;
+          return;
+        }
+      }
       direct.call(this, object, material, of, camera, lights, group, clipping, id);
     };
     if (r._handleObjectFunction === direct) r._handleObjectFunction = wrapped;
@@ -196,7 +216,13 @@ export class SideBySide {
     try { draw(); } finally { this.mode = 'wait'; }
   }
 
-  moving(frame: () => void): void { this.as('moving', frame); }
+  moving(frame: () => void): void {
+    this.left = false; this.making = 0; this.fresher = NEW;
+    this.as('moving', frame);
+    if (!this.missed || this.left || this.waits.size) return;
+    this.missed = false;
+    this.came();
+  }
 
   async whole(frame: () => void): Promise<void> {
     const next = () => new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame

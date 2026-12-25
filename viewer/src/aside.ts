@@ -26,8 +26,14 @@ const IDLE = 8000;
 
 /** jobs a worker has at once: the one it does, and the next, so that it need not wait for it */
 const DEEP = 2;
-/** jobs that take seconds: they are begun before all that waits, and nothing waits behind one of them while another worker could have it */
+/** jobs that take seconds: nothing waits behind one of them while another worker could have it */
 const LONG = new Set<Job>(['paved', 'treeSheet']);
+/** Whose turn is first: what the first picture can't be without; then what else it shows; then what is only seen from near by, which comes in while one is on the way down (App.bring). */
+const TURN: Partial<Record<Job, number>> = {
+  ground: 0, treeField: 0, treeSheet: 0, cliffTiles: 0, bulge: 0, airTables: 0, noisePixels: 0, unturn: 0, leans: 0, cutLayers: 0,
+  paved: 2, surface: 3, pebbles: 4, heap: 4, sprayPixels: 4, letterEdges: 4, goodsPixels: 5, bakePoses: 5, patternPixels: 5, soundOf: 6,
+};
+const turn = (job: Job): number => TURN[job] ?? 1;
 
 interface One { worker: Worker; busy: number }
 interface Wait { id: number; job: Job; ask: unknown; give: Transferable[]; done: (a: AsideAnswer) => void }
@@ -67,7 +73,7 @@ function hire(): Promise<boolean> {
   });
 }
 
-/** Give what waits to whoever has the least to do, in the order it was asked for. */
+/** Give what waits to whoever has the least to do, in the order it stands in. */
 function hand(): void {
   while (queue.length) {
     let one = pool.reduce<One | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
@@ -95,7 +101,7 @@ export async function aside<J extends Job>(job: J, ask: Parameters<Run<J>>[0], g
 const plainly = (ask: unknown): boolean => ask === undefined || typeof ask === 'number';
 async function done<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[]): Promise<Awaited<ReturnType<Run<J>>>> {
   if (!ON || !(await (alive ??= hire()))) return here(job, ask);
-  const a = await new Promise<AsideAnswer>((done) => { const w = { id: ++asked, job, ask, give, done }; if (LONG.has(job)) queue.unshift(w); else queue.push(w); hand(); });
+  const a = await new Promise<AsideAnswer>((done) => { const w = { id: ++asked, job, ask, give, done }; const at = queue.findIndex((q) => turn(q.job) > turn(job)); queue.splice(at < 0 ? queue.length : at, 0, w); hand(); });
   idle();
   if (a.error === undefined) return a.got as Awaited<ReturnType<Run<J>>>;
   if (give.length) throw new Error(`${String(job)}, aside: ${a.error}`);
@@ -124,8 +130,9 @@ export function once<T>(name: string, work: () => Promise<T>): Promise<T> {
 /** Whether the workers stay although nothing is asked of them: more is to come. */
 export function hold(on: boolean): void { held = on; if (!on) { early.clear(); idle(); } }
 
-const coming: Promise<unknown>[] = [];
-/** Something the first picture needs, but nothing before it: textures that are filled when their numbers come. */
-export function later(p: Promise<unknown>): void { p.catch(() => undefined); coming.push(p); }
-/** When all of that is there. */
-export async function settled(): Promise<void> { while (coming.length) await Promise.all(coming.splice(0)); }
+const coming: Promise<unknown>[] = [], near: Promise<unknown>[] = [];
+/** Something the first picture needs, but nothing before it: textures that are filled when their numbers come. `up`: seen only from near by, and until it is there
+ *  something plain stands in its place; so whoever falls into a world from high above need not wait for it. */
+export function later(p: Promise<unknown>, up = false): void { p.catch(() => undefined); (up ? near : coming).push(p); }
+/** When all of that is there; `from` 'afar': all that shows from high above. */
+export async function settled(from: 'near' | 'afar' = 'near'): Promise<void> { while (coming.length || (from === 'near' && near.length)) await Promise.all([...coming.splice(0), ...(from === 'near' ? near.splice(0) : [])]); }

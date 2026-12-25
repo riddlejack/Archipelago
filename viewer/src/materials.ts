@@ -64,21 +64,22 @@ export class Surfaces {
 
   at(id: string): number { return this.first.get(id) ?? -1; }
 
-  /** At once, for shaders to be written with; its pictures are there before the first of the world is drawn (aside.ts `later`). */
+  /** At once, for shaders to be written with. Until its pictures are in, each is one texel of the usual colour that lies flat, which is what they all are from high above
+   *  (aside.ts `later`): there is a world to see seconds before a town's thirty are open. */
   static load(src: Source, list: Surface[], steep = 2): Surfaces {
     const s = new Surfaces(list, steep), all = list.flatMap((q) => { s.first.set(q.id, s.metres.length); return q.sizes.map((z) => { s.metres.push(z.metres); s.depth.push(z.depth); s.level.push(z.level ?? 0.5); s.rough.push(q.rough); return z.files; }); });
     // the seconds come last: other parts of a world count the layers by the list
     list.flatMap((q) => q.sizes).forEach((z, i) => { if (!z.other) return; s.second.set(i, all.length); all.push(z.other); for (const of of [s.metres, s.depth, s.level, s.rough]) of.push(of[i]); });
     const n = all.length, C = new Uint8Array(SIDE * SIDE * 4 * n), R = new Uint8Array(SIDE * SIDE * 4 * n);
-    s.colour = array(C, n);
-    s.relief = array(R, n);
+    s.colour = array(new Uint8Array(4 * n).fill(128), n, 1);
+    s.relief = array(Uint8Array.from({ length: 4 * n }, (_, i) => (i % 4 === 2 ? Math.round(s.level[i >> 2] * 255) : 128)), n, 1);
     s.relief.userData.kept = true; // grain.ts reads its broad shape
     s.there = Promise.all(all.map(async (f, i) => {
       const tall = s.depth[i] / s.metres[i], got = await once(called(f, tall), () => square(src, f, tall)), o = i * SIDE * SIDE * 4;
       C.set(got.colour, o);
       R.set(got.relief, o);
-    })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; });
-    later(s.there);
+    })).then(() => { fill(s.colour, C, n); fill(s.relief, R, n); });
+    later(s.there, true);
     return s;
   }
 
@@ -126,8 +127,15 @@ export class Surfaces {
   }
 }
 
-function array(data: Uint8Array, layers: number): THREE.DataArrayTexture {
-  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, SIDE, SIDE, layers);
+/** Larger pictures in the place of those that were there. */
+function fill(t: THREE.DataArrayTexture, data: Uint8Array, layers: number): void {
+  t.dispose(); // (the card's own is as large as it was made)
+  t.image = { data: data as Uint8Array<ArrayBuffer>, width: SIDE, height: SIDE, depth: layers };
+  t.needsUpdate = true;
+}
+
+function array(data: Uint8Array, layers: number, side: number): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, side, side, layers);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
