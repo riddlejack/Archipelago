@@ -78,12 +78,13 @@ def _planked(w, planks, water_) -> None:
     w.data["near"]["segment"] = out
 
 
-def _piers(w, water_, still) -> tuple[list, list, int]:
-    """What the map draws as an area for people to walk on over the water, and a street that runs out there with nothing under it: what stands, what floats, and how many of them there are.
+def _piers(w, water_, still) -> tuple[list, list, list, int]:
+    """What the map draws as an area for people to walk on over the water, and a street that runs out there with nothing under it: what stands, what floats, what is built of planks, and how
+    many of the first two there are.
     A pier that is only a line is built plank by plank, in harbour.py, and a narrow one is given to it as the line down its middle: two walls with nothing between them made a poor one. Through a
     river a way without a bridge is a ford, and one that goes on for long runs over the sands at low tide."""
     if not water_:
-        return [], [], 0
+        return [], [], [], 0
     seen, stands, floats, lines, planks, more, gone = set(), [], [], [], [], [], set()
     wet = shapely.STRtree(water_)
     for r in ("near", "mid"):
@@ -108,12 +109,8 @@ def _piers(w, water_, still) -> tuple[list, list, int]:
                     lines.append(q.buffer(4))  # (farther off it would be thinner than the ground's own squares)
                     continue
                 (floats if floating else stands).append(q)
-    if more:
-        w.data["near"]["infrastructure"] = [f for f in w.data["near"]["infrastructure"] if id(f) not in gone] + more
     n = len(stands) + len(floats)
     under = shapely.union_all(stands + floats + lines) if n or lines else None
-    if planks:
-        _planked(w, shapely.union_all(planks), shapely.union_all(water_))
     for f in w.data["near"].get("segment", []):
         flags = {v for q in (f.props.get("road_flags") or []) for v in q.get("values") or []}
         if f.geom.geom_type != "LineString" or f.props.get("subtype") != "road" or flags & {"is_bridge", "is_tunnel", "is_covered"} or f.props.get("class") == "track":
@@ -123,12 +120,21 @@ def _piers(w, water_, still) -> tuple[list, list, int]:
                 continue
             over = f.geom.intersection(water_[k])
             over = over if under is None else over.difference(under)
-            for q in getattr(over, "geoms", [over]):
-                a = shapely.get_coordinates(q)
-                if q.geom_type == "LineString" and 12 < q.length < 400 and any(shapely.Point(p).distance(water_[k].boundary) < .5 for p in (a[0], a[-1])):  # (from the shore, or from a pier that begins there)
-                    stands.append(q.buffer(max(1.2, surface.width_of(f) / 2 + .4), cap_style="flat"))
+            for i, q in enumerate(getattr(over, "geoms", [over])):
+                if q.geom_type != "LineString" or not 9 < q.length < 400:
+                    continue
+                half = max(1.0, surface.width_of(f) / 2)
+                if half < 2.2:
+                    more.append(replace(f, geom=q, props={"id": f"{f.props.get('id')}/{k}/{i}", "class": "pier", "source_tags": [], "half": half}))
+                    planks.append(q.buffer(half + .5, cap_style="flat"))
+                else:
+                    stands.append(q.buffer(half + .4, cap_style="flat"))
                     n += 1
-    return stands, floats, n
+    if more:
+        w.data["near"]["infrastructure"] = [f for f in w.data["near"].get("infrastructure", []) if id(f) not in gone] + more
+    if planks:
+        _planked(w, shapely.union_all(planks), shapely.union_all(water_))
+    return stands, floats, planks, n
 
 
 def stand(w) -> None:
@@ -144,8 +150,8 @@ def stand(w) -> None:
               if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area >= 150 and f.props.get("class") not in ("boathouse", "houseboat", "hut", "cabin", "static_caravan", "bridge_structure")}
     each = list({id(f.geom): f for r in waters for f in waters[r]}.values())
     lakes = [shapely.make_valid(f.geom) for f in each]
-    stands, floats, many = _piers(w, lakes, [f.props.get("subtype") not in water.RUNS for f in each])
-    w.data["piers_out"], w.data["pontoons"] = stands + floats, floats
+    stands, floats, planks, many = _piers(w, lakes, [f.props.get("subtype") not in water.RUNS for f in each])
+    w.data["piers_out"], w.data["pontoons"] = stands + floats + planks, floats
     if not houses and not many:
         return
     houses = np.array(list(houses.values()), object)

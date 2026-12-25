@@ -40,10 +40,13 @@ def test_a_narrow_one_is_planks_along_its_middle():
     assert shapely.union_all([f.geom.buffer(f.props["half"] + .1, cap_style="flat") for f in got if f.geom.centroid.y > -30]).intersection(comb).area > .93 * comb.area
 
 
-def test_a_street_out_to_sea_has_ground_under_it_and_a_bridge_has_none():
-    way = lambda z, flags: Feature(shapely.LineString([(-30, z), (50, z)]), {"id": str(z), "subtype": "road", "class": "footway", "road_flags": flags})
-    _, at = harbor(ways=[way(0, []), way(40, [{"values": ["is_bridge"]}])])
-    assert at(30, 0) > 1 and at(30, 40) == -8
+def test_a_way_out_to_sea_has_something_under_it_and_a_bridge_has_not():
+    way = lambda z, sort, *flags: Feature(shapely.LineString([(-30, z), (50, z)]), {"id": str(z), "subtype": "road", "class": sort, "road_flags": [{"values": list(flags)}]})
+    w, at = harbor(ways=[way(-40, "residential"), way(0, "footway"), way(40, "footway", "is_bridge")])
+    assert at(30, -40) > 1 and at(30, 0) == at(30, 40) == -8
+    (planks,) = w.data["near"]["infrastructure"]
+    assert planks.props["class"] == "pier" and planks.geom.length == pytest.approx(50)
+    assert sorted(round(f.geom.length) for f in w.data["near"]["segment"]) == [30, 80, 80]
 
 
 def test_the_path_along_a_pier_of_planks_is_not_drawn_on_the_bottom():
