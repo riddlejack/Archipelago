@@ -10,7 +10,7 @@ import { Mesh, ROW } from './houses-mesh';
 import { walks } from './houses-fronts';
 import { spanning, type Span } from './houses-spans';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
-import { bodied, castled, shaft, towered, type Fort } from './palaces';
+import { bodied, castled, guess, shaft, towered, type Fort } from './palaces';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
 const CLOSE = 380, NEAR = 900;
@@ -170,7 +170,7 @@ function lots(plot: Plot): Lot[] {
       for (const q of got) if (!q.told && q.floors) q.told = q.floors * 3.3;
       const h = got.filter((q) => q.told).map((q) => q.told);
       if (got.length && h.length) {
-        for (const q of got) if (!q.told) q.told = Math.max(q.from + 2.5, whole.told && q.from < 1 ? Math.min(whole.told, Math.max(...h)) : Math.min(...h));
+        for (const q of got) if (!q.told) q.told = Math.max(q.from + 2.5, whole.told && q.from < 1 ? Math.min(whole.told, Math.max(...h)) : Math.min(...h, q.from < 1 && plot.old ? guess(whole.area, whole.use === 'church') : Infinity)); // (what is untold in an old town's church is not as high as its dome)
         const level = Math.min(...mine.map((q) => n0(q.props.level))), bed = got.filter((q) => q.from < 1 && n0(q.s.props.level) === level), bridge = whole.far < 2 ? spanning(plot, whole.rings[0], bed.map((q) => ({ ring: q.rings[0], told: q.told, flat: q.roof !== 'skillion' }))) : null;
         if (bridge) for (const q of got) q.span = { of: bridge, body: bed.includes(q), first: q === bed[0] };
         if (cover > 0.55) { out.push(...got); continue; }
@@ -870,6 +870,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
+    // (and a dome that begins at the ground stands on its drum: half of the Pantheon's height is wall)
+    if (roof === 'dome' && l.from < 1 && l.told > 12 && eave < 0.35 * l.told) { eave = 0.5 * l.told; l.rise = 0.5 * l.told; }
     if (l.fort?.is === 'tower') eave = Math.max(l.from + 2, shaft(l.fort, l.area));
     // (a house on a slope is dug in on one side, but not up to its eaves: a door's height of it stands out of the ground there. Huts at Wengen lay in humps of earth)
     if (!l.open && !l.part && !l.step && l.from < 1 && l.far < 2 && l.area > 12) eave += Math.min(3, Math.max(0, Math.max(...g) + (l.told ? 2.1 : 2.4) - ground - eave));
