@@ -95,6 +95,7 @@ Whole kinds of building that stand in many places have words of their own:
     oldwall  a wall of long squared blocks `from` [x, z] `to` [x, z], `thick`, its top come down in steps: `tops` [height, ...] from end to end, `course` the height of a block
     caryatid  a long-robed woman of stone, `tall`, who carries a roof on her head, as on the Erechtheion's porch; `knee` left or right is the one she bends: hellas.py
     truss, girder, arch    the open ironwork of towers, masts, piers and station halls: shafts, flat webs and rings with fans in them: ironwork.py
+    wheel   an observation wheel, whole, from its `radius` and its number of `capsules`: `tall` to its top, `rim` truss or pair, `legs` back or both, `stance`, `stays`, `cabin`: wheels.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
 cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
@@ -131,6 +132,7 @@ from . import necropolis
 from . import ornament as o
 from . import paifang
 from . import towers
+from . import wheels
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
@@ -312,7 +314,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "ground": ({"line": plan, "foot": number(-120, 160)}, {"soft": number(0, 80), "wild": number(0, 30), "rough": number(0, 3), "within": among(True, False), "only": among("up", "down")}),
         **mughal.words(number, several, among, colour, size),
         **khmer.words(number, several, among, colour, size, plan),
-        **ironwork.words(number, several, among, colour, size),
+        **ironwork.words(number, several, among, colour, size), **wheels.words(number, several, among, colour, size),
         **slot.words(number, several, among, colour, size),
         **pyramid.words(number, several, among, colour, size),
         **sphinx.words(number, several, among, colour, size),
@@ -425,7 +427,7 @@ def check(parts) -> list[dict]:
 def most(parts: list[dict]) -> int:
     """The triangles a thing may come to: a whole building told in one word may have more."""
     whole = {p["is"] for p in parts}
-    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else PIECES
+    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else wheels.MOST if "wheel" in whole else PIECES
 
 
 def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
@@ -923,6 +925,8 @@ def _part(p: dict, plain: int = 0) -> K.Kit:
         own = hellas.build(M, p)
     elif s in ironwork.WORDS:
         own = ironwork.build(M, p)
+    elif s in wheels.WORDS:
+        own = wheels.build(M, p)
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
         w, h = (float(v) for v in p["size"])
         _drawn_in(M, [(at[0] + i * w / 2, at[2] + z) for i, z in ((-1, -.07), (1, -.07), (1, -.02), (-1, -.02))], at[1], at[1] + h, 1, own)

@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, lakeside, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, lakeside, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1752,6 +1752,7 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    wheels.find(w)
     chandi.lay(w)
     above.look(w)
     dossier.unsaid(w)
