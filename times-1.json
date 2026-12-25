@@ -1,0 +1,191 @@
+[
+ {
+  "name": "tower-bridge",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   36.2
+  ],
+  "pictures": [
+   122,
+   133.1
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "twelve-apostles",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   20.6
+  ],
+  "pictures": [
+   74.2,
+   79.5
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Lisbon",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 46.6,
+  "there": 70.2,
+  "stops": [
+   {
+    "at": 1414,
+    "ms": 269,
+    "card": []
+   },
+   {
+    "at": 2367,
+    "ms": 393,
+    "card": []
+   },
+   {
+    "at": 3760,
+    "ms": 705,
+    "card": []
+   },
+   {
+    "at": 4521,
+    "ms": 354,
+    "card": []
+   },
+   {
+    "at": 5797,
+    "ms": 337,
+    "card": []
+   },
+   {
+    "at": 29164,
+    "ms": 1956,
+    "card": []
+   },
+   {
+    "at": 33050,
+    "ms": 618,
+    "card": [
+     "writeTexture 23 105",
+     "submit 70 16"
+    ]
+   },
+   {
+    "at": 35473,
+    "ms": 5057,
+    "card": [
+     "writeTexture 80 944",
+     "submit 221 495",
+     "createBuffer 647 20",
+     "createShaderModule 37 18"
+    ]
+   },
+   {
+    "at": 40530,
+    "ms": 3184,
+    "card": [
+     "writeTexture 11 231",
+     "submit 180 53",
+     "createBindGroup 494 15",
+     "createShaderModule 21 13"
+    ]
+   },
+   {
+    "at": 43714,
+    "ms": 5980,
+    "card": [
+     "writeTexture 85 2100",
+     "submit 347 49",
+     "createBindGroup 1012 20"
+    ]
+   },
+   {
+    "at": 49694,
+    "ms": 562,
+    "card": [
+     "writeTexture 13 157"
+    ]
+   },
+   {
+    "at": 50256,
+    "ms": 773,
+    "card": [
+     "copyExternalImageToTexture 3 129",
+     "submit 128 62",
+     "writeTexture 3 46"
+    ]
+   },
+   {
+    "at": 65301,
+    "ms": 281,
+    "card": []
+   }
+  ],
+  "profile": null,
+  "busy": {},
+  "webgpu": true,
+  "settled": 60.00070000000001,
+  "still": {
+   "ms": 43.68666666666654,
+   "mid": 38,
+   "page": 31.63888888888889,
+   "pageMid": 28.29999999998836,
+   "slow": 66.20000000001164,
+   "triangles": 3753321,
+   "draws": 419,
+   "drawn": "1440x810"
+  },
+  "cost": {},
+  "without": {},
+  "tried": {},
+  "asks": {
+   "passes": 21.5,
+   "setPipeline": 207.4,
+   "setBindGroup": 378.65,
+   "setVertexBuffer": 1379,
+   "drawIndexed": 463.45,
+   "draw": 12.45
+  },
+  "life": {
+   "people": 0,
+   "cars": 217,
+   "tenth": 0.9259999999997671,
+   "cores": 3,
+   "sums": 370.5
+  },
+  "ride": {
+   "ms": 43.3293333333331,
+   "mid": 40.399999999965075,
+   "page": 37.28000000000155,
+   "pageMid": 34.100000000034925,
+   "slow": 70.5,
+   "triangles": 2880721,
+   "draws": 318,
+   "drawn": "1440x810"
+  },
+  "seen": {
+   "fps": 12.65747089778344,
+   "slow": 202,
+   "worst": 343.8999999999942,
+   "ratio": 0.5,
+   "drawn": "1440x810"
+  },
+  "faults": [],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2854,\"close\":4033,\"called\":6381,\"sat\":6489,\"heights\":6589,\"map\":6773,\"places\":7587,\"rise\":7589,\"water\":10664,\"roads\":22579,\"near\":24297,\"ground\":24313,\"trees\":25658,\"houses\":27057,\"afield\":27495,\"pictures\":28065,\"yards\":28093,\"views\":29871,\"all\":29983}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]

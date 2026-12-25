@@ -1,0 +1,162 @@
+[
+ {
+  "name": "times-square",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   48.9
+  ],
+  "pictures": [
+   119.6,
+   125.3
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "grand-canyon",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   17.7
+  ],
+  "pictures": [
+   78.5,
+   93.9
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Kyoto",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 43.9,
+  "there": 63.9,
+  "stops": [
+   {
+    "at": 2551,
+    "ms": 299,
+    "card": []
+   },
+   {
+    "at": 5482,
+    "ms": 296,
+    "card": []
+   },
+   {
+    "at": 6707,
+    "ms": 449,
+    "card": []
+   },
+   {
+    "at": 28273,
+    "ms": 3005,
+    "card": []
+   },
+   {
+    "at": 33332,
+    "ms": 1673,
+    "card": [
+     "writeTexture 26 667",
+     "createShaderModule 7 53",
+     "createBindGroup 170 39",
+     "createBuffer 135 34",
+     "finish 67 13"
+    ]
+   },
+   {
+    "at": 36665,
+    "ms": 4178,
+    "card": [
+     "writeTexture 83 1142",
+     "createBindGroup 1240 52",
+     "submit 301 41",
+     "createBuffer 797 36",
+     "createShaderModule 50 13"
+    ]
+   },
+   {
+    "at": 40843,
+    "ms": 4356,
+    "card": [
+     "writeTexture 82 2615",
+     "submit 273 87"
+    ]
+   },
+   {
+    "at": 45198,
+    "ms": 2123,
+    "card": [
+     "writeTexture 26 776",
+     "submit 149 175",
+     "copyExternalImageToTexture 1 43"
+    ]
+   }
+  ],
+  "profile": null,
+  "busy": {},
+  "webgpu": true,
+  "settled": 41.89929999999999,
+  "still": {
+   "ms": 30.236666666666537,
+   "mid": 26.699999999953434,
+   "page": 25.39777777777377,
+   "pageMid": 22.5,
+   "slow": 44.600000000034925,
+   "triangles": 1936140,
+   "draws": 392,
+   "drawn": "1815x1021"
+  },
+  "cost": {},
+  "without": {},
+  "tried": {},
+  "asks": {
+   "passes": 21.1,
+   "setPipeline": 166.1,
+   "setBindGroup": 324.2,
+   "setVertexBuffer": 1117.1,
+   "draw": 12.1,
+   "drawIndexed": 414.85
+  },
+  "life": {
+   "people": 0,
+   "cars": 159,
+   "tenth": 2.4580000000004656,
+   "cores": 3,
+   "sums": 497.70000000001164
+  },
+  "ride": {
+   "ms": 48.950666666666514,
+   "mid": 40,
+   "page": 42.08999999999806,
+   "pageMid": 38.5,
+   "slow": 93.20000000001164,
+   "triangles": 1770246,
+   "draws": 420,
+   "drawn": "1440x810"
+  },
+  "seen": {
+   "fps": 12.360323362007966,
+   "slow": 166.1999999999971,
+   "worst": 267.19999999998254,
+   "ratio": 0.5,
+   "drawn": "1440x810"
+  },
+  "faults": [],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":4363,\"kit\":5027,\"called\":5384,\"close\":5549,\"heights\":6268,\"map\":7040,\"places\":8395,\"rise\":8415,\"water\":11464,\"roads\":21505,\"near\":23539,\"ground\":23543,\"trees\":24830,\"houses\":26436,\"afield\":26698,\"pictures\":27510,\"yards\":27529,\"views\":29632,\"all\":29653}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
