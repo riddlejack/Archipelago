@@ -72,6 +72,8 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
     mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
+    lean    makes no stone but leans every part told before it `by` so many degrees over the foot of the thing, to the front, or with `way` so many degrees clockwise from there: Pisa's
+            and Bologna's towers
     stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
             [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
 
@@ -148,7 +150,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs", "people", "stones")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "people", "stones", "lean")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -313,6 +315,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "car": ({"at": at3}, {"turn": number(-360, 360), "times": times}),
         "bulbs": ({"line": path, "apart": number(.04, 20), "wide": number(.01, 1)}, {"colour": colour}),
         "people": ({"line": path}, {"apart": number(1.4, 30)}),
+        "lean": ({"by": number(-20, 20)}, {"way": number(-360, 360)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
@@ -1062,9 +1065,25 @@ def _large(M: K.Kit, least: float) -> K.Kit:
     return M
 
 
+def _leaned(M: K.Kit, by: float, way: float) -> K.Kit:
+    """All of a thing turned about the ground at its foot, so that its top moves towards `way`."""
+    a, d = math.radians(way), math.radians(by)
+    to = np.array([-math.sin(a), 0, math.cos(a)])  # (clockwise from the front, seen from above)
+    side = np.cross([0, 1, 0], to)
+    R = np.column_stack([np.cross(to, side), to, side])  # its own axes: up, the way it leans, across
+    R = R @ np.array([[math.cos(d), -math.sin(d), 0], [math.sin(d), math.cos(d), 0], [0, 0, 1]]) @ R.T
+    if M.P:
+        M.P = [tuple(q) for q in np.asarray(M.P, float) @ R.T]
+        M.N = [tuple(q) for q in np.asarray(M.N, float) @ R.T]
+    M.members = [(*(R @ m[:3]), m[3], *(R @ m[4:7]), *m[7:]) for m in M.members]
+    return M
+
+
 def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
+        if p["is"] == "lean":
+            out = _leaned(out, float(p["by"]), float(p.get("way", 0)))
         if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`, `people`)
             continue
         one, t = _part(p, plain), p.get("times")
@@ -1726,7 +1745,11 @@ def grounds(w) -> list[tuple]:
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
+        foot = _foot(M)
+        if t.get("_low"):  # a shaft with a pod over the roofs: it takes the ground its shaft stands on (teletowers.py)
+            foot = np.array([(q[0], q[2]) for q in [*M.P, *(e for m in M.members for e in (m[:3], m[4:7]))] if q[1] < t["_low"]], float).reshape(-1, 2)
+        if len(foot):
+            out.append((shapely.MultiPoint(foot).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
     w._grounds = said_, out
     return out
 
