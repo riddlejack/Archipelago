@@ -1,6 +1,7 @@
 // Which of the satellite's pictures are the clearest, asked ahead for every square of the archive where people live, in the month of its kit (viewer/src/draft/sat.ts, `known`).
 // A copy of a new place then has the colours of its ground a second or more sooner. Once a year is enough. It goes on where it has got to.
-//   node site/tools/skies.mjs --data DATA [--by 24] [--only 30,31] [--least 1]
+// Leave it at a few questions at once: with forty of them a line may be closed to the archive for an hour.
+//   node site/tools/skies.mjs --data DATA [--by 6] [--only 30,31] [--least 1]
 // DATA holds kits/ and places/; it writes DATA/skies/ZONE.json. `--least`: a square needs so many named places in it.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2), of = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
-const data = of('data'), by = Number(of('by', 24)), least = Number(of('least', 1)), only = of('only')?.split(',').map(Number), viewer = fileURLToPath(new URL('../../viewer/', import.meta.url));
+const data = of('data'), by = Number(of('by', 6)), least = Number(of('least', 1)), only = of('only')?.split(',').map(Number), viewer = fileURLToPath(new URL('../../viewer/', import.meta.url));
 const { build } = createRequire(join(viewer, 'package.json'))('esbuild'), out = join(mkdtempSync(join(tmpdir(), 'skies-')), 'sat.mjs');
 await build({ entryPoints: [join(viewer, 'src/draft/sat.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' });
 // A store that is asked too much says so (429, 503): waited for here, and all the others wait as well. A square of which a question stayed without an answer is left for the next time,
@@ -29,7 +30,7 @@ globalThis.fetch = async (url, o = {}) => {
     ]);
     clearTimeout(clock);
     if (r && (r.ok || r.status === 404 || r.status === 403)) return r;
-    if (r) { slowed++; calm = Math.max(calm, Date.now() + 1000 * 2 ** Math.min(go, 5)); await r.body?.cancel(); }
+    if (r) { slowed++; calm = Math.max(calm, Date.now() + Math.max(1000 * 2 ** Math.min(go, 5), 1000 * (Number(r.headers.get('retry-after')) || 0) + 2000)); await r.body?.cancel(); }
     if (go > 6) { const q = whose.getStore(); if (q) q.failed = true; throw new Error(`no answer: ${url}`); }
   }
 };
