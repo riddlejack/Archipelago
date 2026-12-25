@@ -9,6 +9,7 @@ seed does the rest, so no two roofs of a street are alike. Everything keeps clea
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -121,9 +122,18 @@ def furnish(j, M, blocks, main, rng) -> None:
     flats = [b for b in main if b.kind == FLAT and b.poly.area > 9]
     tall, work = j.height, f.wall == fa.CURTAIN or f.name.startswith("office") or f.name in ("stone pier tower",) or j.tags.get("subtype") in ("commercial", "medical", "education")
     for b in extras:  # what the laser saw up there
-        c = b.poly.centroid
-        under = max([float(o.top(c.x, c.y)) for o in main if o.poly.contains(c)], default=b.planes[0][2] - 2)
-        _head(j, M, b.poly, under, b.planes[0][2], rng, work, d)
+        c, high = b.poly.centroid, b.planes[0][2]
+        stands = [(o.poly.intersection(b.poly), float(o.top(c.x, c.y))) for o in main if o.poly.intersects(b.poly)]
+        stands = [(g, y) for g, y in stands if g.area > .4 and high - 14 < y < high - .4]
+        if not stands:
+            continue
+        room = shapely.unary_union([g for g, _ in stands]).buffer(.05, join_style=2)
+        if room.area < .97 * b.poly.area:  # it is a box laid round the points, and may hang over the street or a wing far below
+            room = max(getattr(room, "geoms", [room]), key=lambda g: g.area).simplify(.3)
+            if room.geom_type != "Polygon" or room.area < 1.5 or room.interiors:
+                continue
+            b = replace(b, poly=room)
+        _head(j, M, b.poly, min(y for _, y in stands), high, rng, work, d)
         if b.poly.area > 60:  # large enough to carry machines of its own
             _dress(j, M, Roof(M, b, [], d, rng, .5), False, [], rng, work)
     lit = {id(b): halls.roof(j, M, b, np.random.default_rng(j.seed + 32)) for b in flats}

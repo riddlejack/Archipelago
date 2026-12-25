@@ -296,16 +296,17 @@ export class Cars {
     return levels;
   }
 
-  /** what draws the finer bodies, and their wheels; whether the card has yet to do either for the first time */
+  /** what draws the finer bodies, their wheels and their windows; whether the card has yet to do any of these for the first time */
   private readonly close: THREE.Object3D[] = [];
   private readonly shod: THREE.Object3D[] = [];
+  private readonly glazed: THREE.Object3D[] = [];
   private waiting = false;
   /** Those that are drawn jointly in this material: for the eye, or for one of the sun's maps. */
   private herd(material: THREE.Material, map = -1): Herd {
     const key = `${material.uuid} ${map}`;
     let h = this.herds.get(key);
     if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.panes ? [this.glass, this.panes] : [this.glass] : [], (m, glass) => {
-      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = m.material === this.panes ? 4.5 : 4; else { m.receiveShadow = true; const of = material === this.paint[1] ? this.close : material === this.rubber ? this.shod : null; if (waited.on && of) { waited.for.add(m); of.push(m); } }
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) { m.renderOrder = m.material === this.panes ? 4.5 : 4; if (waited.on && material === this.paint[1] && m.material === this.glass) { waited.for.add(m); this.glazed.push(m); } } else { m.receiveShadow = true; const of = material === this.paint[1] ? this.close : material === this.rubber ? this.shod : null; if (waited.on && of) { waited.for.add(m); of.push(m); } }
       this.group.add(m);
     })));
     return h;
@@ -470,7 +471,7 @@ export class Cars {
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
     // (each has a mesh only once a car has asked for it, and all of a kind have one shader)
-    const lacks = [this.close, this.shod].some((l) => l.length > 0 && l.every((m) => waited.for.has(m)));
+    const not = (m: THREE.Object3D): boolean => waited.for.has(m), lacks = waited.on && (this.close.every(not) || [this.shod, this.glazed].some((l) => l.some((m) => m.visible) && l.every((m) => !m.visible || not(m))));
     if (lacks !== this.waiting) { this.waiting = lacks; this.stale = true; }
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
     if (!all && !this.moving.length && !this.had) return void this.cast();
@@ -495,9 +496,9 @@ export class Cars {
       s.data.set(from.subarray(o, o + F), s.n++ * F);
       if (l === 1 || l === 2) {
         this.roll(f, look, l, from, o, turn, at.steer ?? 0);
-        // Until the card has the shaders of the finer body and of its wheels, both, the far one stands there, wheels and all: in a place just opened on a slow machine
+        // Until the card has the shaders of the finer body, of its wheels and of its windows, all three, the far one stands there, wheels and all: in a place just opened on a slow machine
         // there was a shadow in the road and no car, and then for a while cars without wheels. The finer body is asked for deep under the road, for it to become ready.
-        // However long that takes: given up after twelve seconds, a slow Mac that was still opening the place rode along the Thames past shadows and wheels (2026-12-25).
+        // However long that takes. (It was given up after twelve seconds, and a slow Mac may be longer at opening a place than that.)
         const a = f.levels[0];
         if (this.waiting) {
           s.data[(s.n - 1) * F + 1] -= UNDER;
