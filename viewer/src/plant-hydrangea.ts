@@ -31,8 +31,8 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
   g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.15, 0.31, leaf, mulberry(seed + 2));
   // which shoots flower, and where their heads will be: no leaf grows through one, nor cuts into it with its side
-  const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < share ? { big: 0.064 + r() * 0.036, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
-  heads.forEach((h, i) => h?.at.copy(shoots[i].p).addScaledVector(shoots[i].way, h.big * 0.95));
+  const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < share ? { big: 0.046 + 0.052 * r() ** 0.8, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
+  heads.forEach((h, i) => h?.at.copy(shoots[i].p).addScaledVector(shoots[i].way, h.big * 0.72));
   const inHead = (foot: THREE.Vector3, way: THREE.Vector3, len: number) => heads.some((h) => h && [0.35, 0.65, 0.95].some((u) => Math.hypot(foot.x + way.x * len * u - h.at.x, foot.y + way.y * len * u - h.at.y, foot.z + way.z * len * u - h.at.z) < h.big + len * 0.16));
   /** One leaf in twelve has turned, or been eaten at. */
   const aged = (c: C3): C3 => { const q = r(); return q < 0.05 ? mixed(c, [.40, .36, .085], 0.45 + r() * 0.4) : q < 0.085 ? mixed(c, [.17, .115, .055], 0.4 + r() * 0.4) : c; };
@@ -48,7 +48,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
     }
     if (!own || !flower) return;
     const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
-    head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.04 + r() * 0.62, r, 15, 0.003 + r() * 0.02);
+    head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.04 + r() * 0.62, r, 15, 0.003 + r() * 0.02, 0.60 + r() * 0.16);
   });
   // its lowest leaves hang to the ground all round: from below on a slope they are what is seen
   const low = Math.round(26 + rad * 34);
