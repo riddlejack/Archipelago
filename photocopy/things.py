@@ -69,6 +69,7 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     teocalli  a stepped temple pyramid of Mexico or Guatemala: `size` [across, deep] at its foot, `tall` to the platform, `top` [across, deep] of that, so many `tiers`, each with
             `panels` sunk in its longest face; `stairs` {"sides": ["front", ...], "wide", "rail", "out", "heads"}; `ruined` {"back": .8} for a side nobody rebuilt: teocalli.py
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
+    mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
     stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
             [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
@@ -122,7 +123,7 @@ from . import khmer
 from . import pyramid
 from . import slot
 from . import sphinx
-from . import heaven, teocalli, theatre
+from . import chandi, heaven, teocalli, theatre
 from . import kit as K
 from . import livingrock
 from . import mughal
@@ -317,7 +318,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         **hellas.words(number, several, among, colour, size),
         **teocalli.words(number, several, among, colour, size), **theatre.words(number, several, among, colour, size), **heaven.words(number, several, among, colour, size),
         **standing.words(number, several, among, colour, size),
-        **necropolis.words(number, several, among, colour, size),
+        **necropolis.words(number, several, among, colour, size), **chandi.words(number, several, among, colour, size),
         "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
@@ -423,7 +424,7 @@ def check(parts) -> list[dict]:
 def most(parts: list[dict]) -> int:
     """The triangles a thing may come to: a whole building told in one word may have more."""
     whole = {p["is"] for p in parts}
-    return arena.MOST if "amphitheatre" in whole else heaven.MOST if "roundhall" in whole else PIECES
+    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else PIECES
 
 
 def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
@@ -913,6 +914,8 @@ def _part(p: dict, plain: int = 0) -> K.Kit:
         own = theatre.build(M, p)
     elif s == "teocalli":
         own = teocalli.build(M, p)
+    elif s in ("mandala", "candi"):
+        own = chandi.build(M, p)
     elif s == "mastaba":
         own = necropolis.build(M, p)
     elif s in ("peristyle", "colonnade", "oldwall", "caryatid"):
