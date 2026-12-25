@@ -310,18 +310,18 @@ function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hu
 }
 
 /** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
-export async function names(frame: Frame): Promise<{ part?: string; town?: string; /** the country, by its two letters */ cc?: string }> {
+export async function names(frame: Frame): Promise<{ part?: string; town?: string; /** the country, by its two letters */ cc?: string; /** the state or province, as in US-CO */ rc?: string }> {
   const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
     const of = (s: unknown) => { try { return JSON.parse(String(s)) as Record<string, never>; } catch { return {}; } }, n = of(q.names) as { primary?: string; common?: Record<string, string> };
-    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population, cc: String(q.country ?? '') };
-  }).filter((q) => q.name && q.name.length < 40), beside = [...all].sort((a, b) => a.d - b.d).find((q) => /^[A-Z]{2}$/.test(q.cc))?.cc;
+    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population, cc: String(q.country ?? ''), rc: String(q.region ?? '') };
+  }).filter((q) => q.name && q.name.length < 40), beside = [...all].sort((a, b) => a.d - b.d).find((q) => /^[A-Z]{2}$/.test(q.cc));
   const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
   // A part of town is one that people elsewhere have heard of too: the map is full of housing estates, blocks and squares. Of two, the larger
   // one is meant. Near a town's own middle it is just the town, and a "Town Centre" could be anywhere.
   const near = (q: (typeof all)[0]): number => q.d * ({ macrohood: 0.45, microhood: 1.35 }[q.sort] ?? 1) * (q.counted ? 0.8 : 1);
   const part = all.filter((q) => /hood$/.test(q.sort) && (q.known || q.sort === 'macrohood') && !/square|block/.test(q.local) && !/\d|board|ward$|arrondissement/i.test(q.name)
     && !/^(alt|innen)stadt$|^stadtmitte$|^(town |city |old )?cent(re|er|ro|rum)( ville)?$|^centre-ville$|^zentrum$|^(downtown|uptown|old town)$/i.test(q.name) && near(q) < 1000).sort((a, b) => near(a) - near(b))[0];
-  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name, cc: town?.d < 3000 && town.cc ? town.cc : beside };
+  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name, ...(({ cc, rc }) => ({ cc, rc: cc && rc?.startsWith(`${cc}-`) ? rc : undefined }))(town?.d < 3000 && town.cc ? town : beside ?? { cc: undefined, rc: undefined }) };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -361,7 +361,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   ]);
   join(H.lands);
   // (a small country may have its houses from the one beside it; what is written there is in its own tongue)
-  const { cc: within } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
+  const { cc: within, rc: state } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
   if (within && within !== kit.cc && kit.doc.traffic) kit.doc.traffic = { ...kit.doc.traffic, left: drivesLeft(within) }; // (Laos keeps to the right, whatever Thailand across the river does)
   if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
   const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
@@ -469,7 +469,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
   if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const doc = {
-    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
+    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, ...hour(), look: null,
     // (a fair day of that month, as it usually looks there)
     weather: { temperature_2m: T, cloud_cover: Math.min(100, fair.low + fair.mid + fair.high * 0.5), relative_humidity_2m: fair.rh, dew_point_2m: T - fair.base / 125, cloud_cover_low: fair.low, cloud_cover_mid: fair.mid, cloud_cover_high: fair.high, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: fair.base, mixed_layer: fair.base },
