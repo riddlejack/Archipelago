@@ -1091,7 +1091,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         If(figured.greaterThan(0.5), () => {
           const down2 = p.y.div(oneMinus(n.y.mul(n.y)).max(0.05).sqrt()).negate(), at2 = vec2(floor(dot(p, T).div(0.21)).add(0.5).mul(0.21), floor(down2.div(0.2)).add(0.5).mul(0.2)).toVar();
           const own3 = h2(floor(dot(p, T).div(0.21)), floor(down2.div(0.2))), black2 = vec3(0.022, 0.020, 0.018), gold2 = vec3(0.47, 0.30, 0.055), white2 = vec3(0.60, 0.56, 0.45), green2 = vec3(0.050, 0.125, 0.060), rust2 = vec3(0.20, 0.052, 0.024);
-          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(2.52)).sub(0.5)).mul(6.0)).div(5.6)).mul(14)).toVar(); // fourteen narrow bands to a zigzag, steep ones, more white than anything
+          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(7.56)).sub(0.5)).mul(15.0)).div(12.6)).mul(14)).toVar(); // fourteen narrow bands to a zigzag, steep ones, more white than anything
           const is2 = (a: number, b = a) => step(float(a - 0.5), step2).mul(step(step2, b + 0.5));
           const zig = black2.mul(is2(0, 1).add(is2(5)).add(is2(8, 9))).add(white2.mul(is2(2, 4).add(is2(10, 11)).add(is2(13)))).add(green2.mul(is2(6, 7))).add(gold2.mul(is2(12)));
           const q2 = vec2(at2.x.div(3.4).add(at2.y.div(5)), at2.x.div(3.4).sub(at2.y.div(5))).toVar(), in2 = abs(fract(q2).sub(0.5)).toVar(), rim2 = max(in2.x, in2.y).toVar(), odd2 = mod(floor(q2.x).add(floor(q2.y)), 2).abs();
@@ -1302,10 +1302,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // the panes of an old church or palace: small, set in lead, pale with dust and with what light the blinds behind them throw back. One differs from the next by a shade, whole stretches by more: a checkerboard would look like large pixels
         const leaded = is(11).mul(step(3.5, rec(3).w)).toVar(), leads = max(line(abs(fract(wallA.x.div(0.19)).sub(0.5)).sub(0.5).mul(0.19), 0.012, fwidth(wallA.x).max(1e-3)), line(abs(fract(wallA.y.div(0.24)).sub(0.5)).sub(0.5).mul(0.24), 0.012, fwidth(wallA.y).max(1e-3)));
         const each1 = h2(floor(wallA.x.div(0.19)), floor(wallA.y.div(0.24)));
-        col.assign(mix(col, vec3(0.215, 0.23, 0.245).mul(vec3(1.06, 1, 0.94).sub(1).mul(each1.mul(2).sub(1)).mul(near).add(1)).mul(each1.mul(0.13).mul(near).add(0.70)).mul(old.mul(0.5).add(0.75)).mul(oneMinus(leads.mul(0.62))), leaded));
+        // every 0.7 m an iron bar holds the lead up, and each sheet between two of them hangs a little otherwise, was mended in another century and is dirty in its own way: from across a square that is what tells a window from a gray board
+        const bars1 = line(abs(fract(wallA.y.div(0.72)).sub(0.5)).sub(0.5).mul(0.72), 0.028, fwidth(wallA.y).max(1e-3)).mul(leaded), sheet1 = h2(floor(wallA.x.div(0.57)).add(seed.mul(7)), floor(wallA.y.div(0.72))).toVar();
+        col.assign(mix(col, vec3(0.215, 0.23, 0.245).mul(vec3(1.06, 1, 0.94).sub(1).mul(each1.mul(2).sub(1)).mul(near).add(1)).mul(each1.mul(0.13).mul(near).add(0.70)).mul(old.mul(0.5).add(0.75)).mul(oneMinus(leads.mul(0.62))).mul(sheet1.mul(0.62).add(0.64)).mul(mix(vec3(1), mix(vec3(0.86, 0.97, 1.10), vec3(1.10, 1.02, 0.84), h1(sheet1.mul(41))), 0.8)).mul(oneMinus(bars1.mul(0.72))), leaded));
         rough.assign(float(0.68).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
         metal.assign(float(0.05).mul(is(8)).add(is(9)).add(glazing));
-        metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).add(0.22), leaded));
+        metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).mul(near).add(sheet1.mul(0.2)).add(0.2).add(bars1.mul(0.3)), leaded));
         emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(leaded)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(lamps.mul(6).add(float(sky.day).mul(0.25))).mul(lamp)));
         // the painted beams of a palace (ornament.painted): bay by bay a long panel between two short ones, blue by turns with green, white and gold along every rim
         If(is(8).mul(step(639, wallA.y)).mul(step(wallA.y, 651.5)).greaterThan(0.5), () => {

@@ -338,6 +338,19 @@ def body(q: dict, floor, v: float) -> tuple:
 FINEST, MOST = .2, 260  # metres of a voxel, and how many of them along its line
 
 
+def _rests(f: np.ndarray, y: np.ndarray, ground: np.ndarray, v: float) -> np.ndarray:
+    """The rock without what hangs in the air by itself: a few returns off a bird, or off dust, stood as a boulder in the middle of Delicate Arch. `f` is under nought inside the rock (s, y, d)."""
+    lab, n = ndimage.label(f < 0)
+    if n < 2:
+        return f
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    stands = np.zeros(n + 1, bool)
+    stands[np.unique(lab[y[None, :, None] < ground[:, None, :] + .5])] = True
+    stands[1 + int(size[1:].argmax())] = True
+    stands[0] = True
+    return np.where(stands[lab], f, np.maximum(f, v))
+
+
 def tiles(w, rock, tint, look: dict) -> list:
     """These rocks as tiles of the cliffs' skin: points, normals, colours, sky and bareness, quads."""
     out = []
@@ -351,6 +364,8 @@ def tiles(w, rock, tint, look: dict) -> list:
         size = float(np.interp(q["top"].max() - q["low"].min(), [6, 30], [.35, .6]))
         stands, _, _ = rock.out(x, y[I[1]], z, v, size)
         f[I] = f[I] - np.clip(stands - 1.15 * size, -.8, .5)
+        X, Z = _world(q, *np.meshgrid(s, d, indexing="ij"))
+        f = _rests(f, y, ring.sample(w.ground[0], X, Z), v)
         got = cliffs._nets(f.astype(np.float32))
         if got is None or not len(got[1]):
             continue
@@ -424,7 +439,7 @@ def views(w, reach: float, free) -> list[tuple]:
                 sky = float(np.clip((mid - behind) / 4 + .5, 0, 1))
                 yaw = float(np.degrees(np.arctan2(c[0] - x[i], -(c[1] - z[i])))) % 360
                 lit = .5 if sun[0] <= 0 else .5 - .5 * np.cos(np.radians(yaw - sun[1]))
-                worth = 1.4 * seen + 1.3 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * abs(D[i] / max(long, 1.2 * high) - 1.7) - .05 * max(abs(eye - foot) - 5, 0)
+                worth = 1.4 * seen + 1.6 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * abs(D[i] / max(long, 1.2 * high) - 1.7) - .05 * max(eye - foot - 5, 0) - .012 * max(foot - eye - 10, 0)
                 if len(posts):
                     worth += .5 * float(np.hypot(*(posts - (x[i], z[i])).T).min() < 15)
                 if best is None or worth > best[0]:
@@ -434,5 +449,5 @@ def views(w, reach: float, free) -> list[tuple]:
                     best = worth, float(x[i]), float(z[i]), yaw, lens, (up + down) / 2 + .04 * lens
         if best is not None:
             worth, x, z, yaw, lens, pitch = best
-            out.append((3.6 + 1.2 * worth - .3 * float(np.hypot(x, z)) / reach, x, z, yaw, pitch, None, q["name"], lens))
+            out.append((3.6 + 1.2 * worth + max(1 - float(np.hypot(*c)) / 120, 0) - .3 * float(np.hypot(x, z)) / reach, x, z, yaw, pitch, None, q["name"], lens))
     return out

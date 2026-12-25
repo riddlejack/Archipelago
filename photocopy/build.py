@@ -427,6 +427,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), [*w.grids[:3], far_off], 4)
         w.data["ahead"]["sat"] = None if res[3] is None else res[3][0]
         sats = [None if q is None else q[0] for q in res[:3]]
+        w.data["scenes"] = [[] if q is None else q[1] for q in res[:3]]
         # what lies past the far ring is seen through so much air that each kind of land can wear its average colour
         far_c, far_s, c = covers[2], sats[2], covers[3]
         out = None
@@ -539,8 +540,25 @@ def _lying(w: World, up: np.ndarray) -> np.ndarray:
     h, here = w.data.get("weather") or {}, w.origin_elevation
     if (h.get("snow_depth") or 0) < 0.05 or h.get("temperature_2m") is None:
         return np.zeros(up.shape, bool)
+    if h.get("snow_seen"):  # a photo has it
+        return h["temperature_2m"] - .0065 * (up - here) < 6
     # it speaks for some ten kilometres of hill and valley together: what is thawing is bare by now
     return (h["temperature_2m"] - 0.0065 * (up - here) < 2.5) & (surface.warmth(w.frame.lat, w.when.month, up) < 2)
+
+
+def _frozen(w: World, r: int, shape: tuple) -> np.ndarray | None:
+    """Where the satellite saw snow, told from white rock by the infrared; None if it can't be asked. Seceda's fans of dolomite scree lay under snow in July."""
+    used = w.data.get("scenes") or []
+    if r >= len(used) or not used[r]:
+        return None
+    try:
+        got = imagery.frozen(w.frame, w.grids[r], used[r])
+    except (net.Unavailable, OSError):
+        return None
+    if got is None:
+        return None
+    k = shape[0] // got.shape[0]
+    return ndimage.binary_dilation(np.kron(got, np.ones((k, k), bool)) if k > 1 else got, iterations=max(1, round(20 / w.grids[r].cell * k)) if w.grids[r].cell < 20 else 1)
 
 
 def _thawed(w: World, up: np.ndarray) -> np.ndarray:
@@ -664,9 +682,14 @@ def _classes(w: World):
             # beaches and salt are as bright; snow needs a month cold enough for it at that height
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
             snow &= ~_thawed(w, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation) | (False if cov is None else cov == 70)
+            if snow.any() and (cold := _frozen(w, r, snow.shape)) is not None:
+                snow &= cold
             if r and snow.any() and cov is not None:  # (a glacier hangs as steep as it likes)
                 snow &= _hollows(ground, slope, g.cell) | (cov == 70) | (surface.warmth(w.frame.lat, w.when.month, ground + w.origin_elevation) < 1)
                 snow = ndimage.binary_closing(snow, iterations=1)
+                if r:  # (scraps of a few cells on the ledges of a wall came out as white icicles down a tower of the Torres del Paine)
+                    lab, n = ndimage.label(snow)
+                    snow &= (np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2 >= max(1500, 5 * g.cell**2))[lab]
             if r == 0 and snow.any():  # (near by one sees that a wall holds none: a few cells of it, drawn out down the rock, were rows of white icicles)
                 upright_ = slope > .95 if face is None else (slope > .95) | (ndimage.maximum_filter(np.kron(w.data["cliff_steep"][0], np.ones((2, 2), np.float32)), 7) > .25)
                 snow = ndimage.binary_opening(snow & ~upright_, iterations=2)
