@@ -612,7 +612,7 @@ def podium(M, j, A, m, S, cols) -> bool:
             k = max(q, key=lambda s: s.L)
             F, d = np.array(o.out(k.d)), np.array(k.d)
             w = float((xy @ F).max())
-            room = _room(j, d, F, w) if square else 8.0
+            room = max(_room(replace(j, ground=1e9), d, F, w), 5.0) if square else 8.0  # (whoever set columns on a platform left room for its steps)
             tread = min(.34, (room - .6) / n)
             if tread < .24:
                 continue
@@ -736,10 +736,10 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
         t = min(1.4, q.columns * 0.06)
         with of_wall(M, True if look.grand else M.plain):
             o.moulding(M, p, [(0.22, j.base - 0.4), (0.22, g + t), (0.0, g + t + 0.12)], closed)
-        if q.base:
+        if q.base and y1 > g + q.base:  # (over a low platform it had hung in the air)
             yb = g + q.base
             o.moulding(M, p, [(0, yb - 0.35), (0.16, yb - 0.25), (0.22, yb - 0.05), (0.22, yb), (0, yb + 0.06)], closed)
-    elif low < g + 1 and q.base:  # the plain sides keep the band over the ground storey
+    elif low < g + 1 and q.base and y1 > g + q.base:  # the plain sides keep the band over the ground storey
         for s in joined(C):
             if s.L > .3:
                 M.ledge(s.a, o.at(s.a, s.d, s.L), g + q.base - .3, g + q.base, .16, ends=False)
