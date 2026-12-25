@@ -1298,9 +1298,9 @@
     "skin": "cobbles"
    },
    "colour": [
-    0.2309,
-    0.1756,
-    0.1138
+    0.2084,
+    0.1575,
+    0.1019
    ],
    "rough": 0.84,
    "turns": false,
@@ -1313,7 +1313,7 @@
       "colour": "pave-cobbles.webp",
       "relief": "pave-cobbles-relief.webp"
      },
-     "bytes": 344592
+     "bytes": 345150
     }
    ]
   },

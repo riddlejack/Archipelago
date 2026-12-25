@@ -509,13 +509,15 @@ def _(t):
     jh, jc = bedding(t, "#94805f", "#5d4d36", .3, 1.2)
     bed = .8 * jh + .0165 + .0036 * t.noise(.55, .08, 1.4) + .0010 * t.noise(.09, .02, 1.3)
     on = step(-.0006, .0016, h - bed)
-    own = fired(t.rng(), B, [("#83735f", .28), ("#796b5b", .20), ("#8f7f69", .16), ("#6f665b", .12), ("#867f74", .10), ("#97846a", .07), ("#5f5850", .04), ("#87705b", .03)], .09, .016)
+    own = fired(t.rng(), B, [("#83735f", .28), ("#796b5b", .20), ("#8f7f69", .16), ("#72675a", .12), ("#887d6e", .10), ("#97846a", .07), ("#645a4d", .04), ("#87705b", .03)], .10, .008)
     col = granite(t, own[B.who], .8) * np.exp(.07 * mid)[..., None] * (1 - .16 * step(0, .6, pit))[..., None]
+    col = col * (1 - .34 * step(.016, 0, h - bed))[..., None]  # a stone turns away from the sky at its foot
     top = step(.004, .024, h - bed)  # rubbed paler where feet reach, brown with earth lower down
     col = mix(mix(col, lin("#7d6a4f") * np.exp(.10 * fine)[..., None], .42), col * 1.05, top)
     pebble, tone = strewn(t, .030, .004, .013, 2.0)  # gravel among the earth
     lies = step(.12, .4, pebble)
     bed, jc = bed + .0035 * np.sqrt(np.clip(pebble, 0, 1)), mix(jc, lin("#85796a") * (.65 + .7 * tone)[..., None], lies * .8)
+    jc = jc * (.72 + .28 * step(0, .03, -e))[..., None]
     H = mix(bed, h, on)
     return H, spread(t, tread(t, mix(jc, col, on), H, .62, .014), .3, .6)
 
