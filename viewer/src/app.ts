@@ -3,7 +3,7 @@ import { LESS, PHONE } from './less';
 import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
-import { onlySeen } from './houses-seen';
+import { houses, onlySeen } from './houses-seen';
 import { asKin, together } from './kin';
 import { jointly, waited } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
@@ -1423,7 +1423,9 @@ export class App {
     const small = whole || this.q.get('probe') === 'full' ? [] : [...[this.rooftops, this.trimmings].flatMap((q) => (q ? [q.group] : [])), ...this.paving.group.children.filter((m) => off(m, 90)), ...this.bridges.group.children.filter((m) => off(m, 250)), ...this.buildings.group.children.filter((m) => off(m, 1200))];
     this.screens?.mirrored(true, this.eye);
     this.trees.apart.value = 14;
+    if (small.length) houses.within = { all: new Set(this.paving.group.children), metres: 90 };
     this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, this.eye, this.sky.darkness.value, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
+    houses.within = null;
     this.screens?.mirrored(false);
     this.trees.apart.value = 0;
     this.camera.userData.also = also;

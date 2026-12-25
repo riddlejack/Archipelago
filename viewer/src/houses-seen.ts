@@ -23,8 +23,11 @@ const GAP = 900;
 /** the eye is never quite where it was when the land was looked over, nor a picture's edge where it is in this very frame, metres */
 const ROOM = 1;
 
-/** `whole`: draw the squares whole */
-export const houses = { whole: new URLSearchParams(globalThis.location?.search ?? '').get('houses') === 'whole' };
+/** `whole`: draw the squares whole; `within`: of these things only what is so near the eye (the street's mirror, app.ts `reflect`) */
+export const houses: { whole: boolean; within: { all: Set<THREE.Object3D>; metres: number } | null } = { whole: new URLSearchParams(globalThis.location?.search ?? '').get('houses') === 'whole', within: null };
+/** how many corners of it the eye's own picture had the last time, for whoever weighs what a draw costs (pieces.ts) */
+const drew = new WeakMap<THREE.Object3D, number>();
+export const cornersSeen = (m: THREE.Object3D): number | undefined => drew.get(m);
 /** This mesh is made of these, in the order of its list. */
 export function madeOf(m: THREE.Mesh, parts: Stretch[]): void { if (parts.length > 1) known.set(m, parts); }
 
@@ -47,8 +50,10 @@ export function onlySeen(renderer: THREE.WebGPURenderer, hidden: (c: THREE.Camer
       const parts = houses.whole ? undefined : known.get(mesh);
       if (!parts) { put(from, mesh.geometry.index!.count, 0); continue; }
       end = -Infinity; // (what lies between two of a square may be drawn along with them, but not what lies between two squares)
-      for (const { start, count, box: b } of parts) if (view.intersectsBox(box.copy(b).expandByScalar(ROOM)) && !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y)) put(from + start, count, GAP);
+      const near = houses.within?.all.has(mesh) ? houses.within.metres : Infinity;
+      for (const { start, count, box: b } of parts) if ((near === Infinity || b.distanceToPoint(c.position) <= near) && view.intersectsBox(box.copy(b).expandByScalar(ROOM)) && !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y)) put(from + start, count, GAP);
     }
+    if (one && land) { let sum = 0; for (let i = 0; i < n; i++) sum += counts[i]; drew.set(o, sum); }
     if (!n) return;
     o._multiDrawBytesPerElement = 4;
     o._multiDrawStarts = starts;
