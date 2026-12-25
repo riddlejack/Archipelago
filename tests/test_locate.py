@@ -59,3 +59,70 @@ def test_finds_side_by_side_are_one_spot():
     assert len(s) == 2 and sorted(s[0]["members"]) == [0, 1]
     assert ix.metres(s[0]["at"], np.array([41.8801, -87.63])) < 1
     assert ix.spots(place, np.zeros(4), np.array([0.2, 0.2, 0.3, 0.2]))  # nothing agrees: the most alike still say where
+
+
+def test_cameras_outlive_a_new_source(tmp_path):
+    ix.save(tmp_path / "a", *_photos(30), 16)
+    np.savez(tmp_path / "a/space.npz", of=np.arange(30 * 16).reshape(30, 16).astype("i4"), at=np.zeros((30, 3), "f4"), model=np.arange(30).astype("i2"), tie=np.ones(1))
+    photos, prints, points = _photos(5, seed=1)
+    photos[0]["id"] = "0-4"
+    ix.save(tmp_path / "b", photos, prints, points, 16, onto=tmp_path / "a")
+    z = np.load(tmp_path / "b/space.npz")
+    assert len(z["of"]) == len(z["at"]) == len(z["model"]) == 34
+    assert z["model"].tolist() == [i for i in range(30) if i != 4] + [-1] * 5
+    assert np.isnan(z["at"][-1]).all() and (z["of"][-1] == -1).all()
+
+
+def _street(tmp_path, bent=0.0):
+    """Two hundred points on house fronts to the north, seen by six photos from the ground."""
+    r = np.random.default_rng(3)
+    xyz = np.stack([r.uniform(-60, 60, 200), r.uniform(80, 140, 200), r.uniform(0, 70, 200)], 1)
+    at = np.array([[x, 0, 1.6 + bent] for x in (-20, -10, 0, 10, 20, 30)], "f4")
+    np.savez(tmp_path / "space.npz", xyz=xyz.astype("f4"), group=np.zeros(200, "i2"), of=np.tile(np.arange(200, dtype="i4"), (6, 1)), at=at, model=np.zeros(6, "i2"), origin=np.array([41.88, -87.63]), tie=np.array([1.0]))
+    return xyz
+
+
+def _seen(xyz, at, bearing, pitch, f):
+    b, p = np.radians([bearing, pitch])
+    look = np.array([np.sin(b) * np.cos(p), np.cos(b) * np.cos(p), np.sin(p)])
+    right = np.array([np.cos(b), -np.sin(b), 0])
+    q = (xyz - at) @ np.stack([right, np.cross(look, right), look]).T
+    return q[:, :2] / q[:, 2:] * f + (320, 240)
+
+
+@pytest.mark.parametrize("bearing,pitch,f", [(5, 12, 600), (-12, 3, 480), (0, 20, 1100)])
+def test_the_camera_itself(tmp_path, bearing, pitch, f):
+    pytest.importorskip("cv2"), pytest.importorskip("scipy")
+    from locate.space import Space
+    xyz = _street(tmp_path)
+    xy = _seen(xyz, np.array([6.0, 5.0, 1.7]), bearing, pitch, f) + np.random.default_rng(0).normal(0, 0.5, (200, 2))
+    xy[:40] = np.random.default_rng(1).uniform(0, 480, (40, 2))  # a fifth of the matches are wrong
+    c = Space(tmp_path / "space.npz").camera(xy, (640, 480), [(0, np.stack([np.arange(200)] * 2, 1))])
+    assert ix.metres(np.array([c["lat"], c["lon"]]), np.array(Space(tmp_path / "space.npz").place(6.0, 5.0))) < 2
+    assert abs((c["bearing"] - bearing + 180) % 360 - 180) < 0.5 and abs(c["pitch"] - pitch) < 0.5 and abs(c["roll"]) < 0.5
+    assert c["focal"] == pytest.approx(f / 640, rel=0.03)
+
+
+def test_no_camera_where_nothing_holds_it(tmp_path):
+    pytest.importorskip("cv2"), pytest.importorskip("scipy")
+    from locate.space import Space
+    xyz = _street(tmp_path)
+    s, m = Space(tmp_path / "space.npz"), np.stack([np.arange(200)] * 2, 1)
+    assert s.camera(np.random.default_rng(1).uniform(0, 480, (200, 2)), (640, 480), [(0, m)]) is None  # nothing agrees
+    assert s.camera(_seen(xyz, np.array([0, 5.0, 1.7]), 0, 10, 600), (640, 480), [(0, m[:20])]) is None  # too few points
+    assert s.camera(_seen(xyz, np.array([0, -300.0, 1.7]), 0, 5, 2000), (640, 480), [(0, m)]) is None  # nobody stood near there
+    _street(tmp_path, bent=40)
+    assert Space(tmp_path / "space.npz").camera(_seen(xyz, np.array([0, 5.0, 1.7]), 0, 10, 600), (640, 480), [(0, m)]) is None  # 40 m under everybody else
+
+
+def test_a_group_laid_on_the_map():
+    pytest.importorskip("torch"), pytest.importorskip("cv2")
+    from locate.solve import lay
+    r = np.random.default_rng(0)
+    true = r.uniform(-300, 300, 80) + 1j * r.uniform(-300, 300, 80)
+    given = true + r.normal(0, 10, 80) + 1j * r.normal(0, 10, 80)
+    given[:25] = 500 + 200j  # a third gave the place of what they photographed
+    f = lay(true * 0.01 * np.exp(1j) + 3, given)
+    assert np.median(abs(f["s"] * (true * 0.01 * np.exp(1j) + 3) + f["b"] - true)) < 6
+    assert f["told"] > 0.9 and f["turn"] < 1
+    assert lay(true, r.permutation(given))["worth"] < f["worth"] / 2

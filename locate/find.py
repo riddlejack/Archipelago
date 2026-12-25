@@ -16,6 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import cv2
@@ -24,6 +25,7 @@ import torch
 
 from .index import Index, spots
 from .nets import Nets, picture
+from .space import SURE, Space
 
 LOOK = 12  # finds whose points are compared; twenty find no more
 MOST = 512  # points of each photo in that comparison
@@ -43,6 +45,12 @@ def agree(a: dict, b: dict, m: np.ndarray) -> int:
 class Finder:
     def __init__(self, folder: str, nets: Nets | None = None):
         self.index, self.nets = Index(folder), nets or Nets()
+        solved = Path(folder) / "space.npz"
+        self.space = Space(solved) if solved.exists() else None
+        self.place = self.index.place.copy()
+        if self.space:  # where a photo's own camera was worked out, that is where it was taken, whatever it was given
+            k = np.flatnonzero(self.space.model >= 0)
+            self.place[k] = np.stack(self.space.place(self.space.at[k, 0].astype(float), self.space.at[k, 1].astype(float)), 1)
         self.pool = ThreadPoolExecutor(torch.get_num_threads() if self.nets.device == "cpu" else 1, initializer=torch.set_num_threads, initargs=(1,))
 
     def find(self, photo, near=None, but=None, look: int = LOOK) -> dict:
@@ -60,21 +68,33 @@ class Finder:
         a = {**a, "xy": a["xy"][:MOST], "d": a["d"][:MOST]}
         t.append(time.perf_counter())
 
-        def one(i: int) -> int:
+        def one(i: int) -> tuple[int, np.ndarray]:
             b = self.index.points(i, MOST)
-            return agree(a, b, self.nets.match(a, b))
+            m = self.nets.match(a, b)
+            return agree(a, b, m), m
 
-        n = np.array(list(self.pool.map(one, best)))
+        got = list(self.pool.map(one, best))
+        n = np.array([g[0] for g in got])
+        t.append(time.perf_counter())
+        camera = None
+        if self.space:
+            finds = [(i, g[1]) for i, g in zip(best, got)]
+            here = {int(self.space.model[i]) for i, k in zip(best, n) if k >= SURE} - {-1}
+            if here:  # photos whose own cameras are known: more of them make this one's firmer
+                more = np.argsort(-np.where(np.isin(self.space.model, list(here)) & ~np.isin(np.arange(len(alike)), best), alike, -9))[:look]
+                more = more[alike[more] > -9]
+                finds += [(i, g[1]) for i, g in zip(more, self.pool.map(one, more))]
+            camera = self.space.camera(a["xy"], a["size"], finds)
         t.append(time.perf_counter())
         out = []
-        for s in spots(self.index.place[best], n, alike[best])[:5]:
+        for s in spots(self.place[best], n, alike[best])[:5]:
             seen = sorted(s["members"], key=lambda k: -n[k])
             out.append(dict(
                 lat=round(float(s["at"][0]), 6), lon=round(float(s["at"][1]), 6), spread=round(s["spread"]), weight=round(s["weight"]),
                 points=int(n[seen[0]]), photos=[{**{k: self.index.photos[best[i]].get(k) for k in ("id", "page", "author", "license", "lat", "lon")}, "points": int(n[i]), "alike": round(float(alike[best[i]]), 3)} for i in seen[:5]],
             ))
         ms = np.diff(t) * 1000
-        return dict(spots=out, seconds=round(t[-1] - t[0], 2), ms=dict(fingerprint=round(ms[0]), points=round(ms[1]), compare=round(ms[2])), index=len(self.index))
+        return dict(camera=camera, spots=out, seconds=round(t[-1] - t[0], 2), ms=dict(fingerprint=round(ms[0]), points=round(ms[1]), compare=round(ms[2]), camera=round(ms[3])), index=len(self.index))
 
 
 def circle(text: str) -> tuple[float, float, float]:

@@ -3,6 +3,7 @@
   photos.json   one row a photo: id, page, author, license, lat, lon (and whatever else is known of it)
   prints.npy    its fingerprint, shrunk to 512 numbers; basis.npz how to shrink one
   xy.npy, d.npy its points (a 32nd of a pixel) and what they look like, in bytes; count.npy, size.npy
+  space.npz     where some of the photos were really taken (space.py), if that was worked out
 """
 
 from __future__ import annotations
@@ -69,6 +70,11 @@ class Index:
         self.xy, self.d = np.load(f / "xy.npy", mmap_mode="r"), np.load(f / "d.npy", mmap_mode="r")
         self.count, self.size = np.load(f / "count.npy"), np.load(f / "size.npy")
 
+    @property
+    def most(self) -> int:
+        """How many points of each photo are kept."""
+        return self.xy.shape[1]
+
     def __len__(self) -> int:
         return len(self.photos)
 
@@ -88,7 +94,7 @@ class Index:
 def save(folder: str | Path, photos: list[dict], prints: np.ndarray, points: list[dict], most: int, onto: str | Path | None = None) -> int:
     """Write an index, or the photos of `onto` and these together. A photo already there is replaced. Gives how many it holds."""
     f, n = Path(folder), len(photos)
-    old = Index(onto) if onto else None
+    old, solved = Index(onto) if onto else None, None
     mean, v = (old.mean, old.v) if old else basis(prints)
     new = dict(prints=shrink(prints, mean, v).astype("f2"), xy=np.zeros((n, most, 2), "u2"), d=np.zeros((n, most, 128), "i1"), count=np.zeros(n, "u2"), size=np.zeros((n, 2), "u2"))
     for i, p in enumerate(points):
@@ -102,9 +108,16 @@ def save(folder: str | Path, photos: list[dict], prints: np.ndarray, points: lis
         keep = np.array([p["id"] not in ids for p in old.photos], bool)
         photos = [p for p, k in zip(old.photos, keep) if k] + photos
         new = {k: np.concatenate([np.asarray(getattr(old, k))[keep].astype(a.dtype), a]) for k, a in new.items()}
+        if (Path(onto) / "space.npz").exists():  # the new photos wait for the next `python -m locate.solve`
+            z = dict(np.load(Path(onto) / "space.npz"))
+            solved = z | {k: np.concatenate([z[k][keep], np.full((n, *z[k].shape[1:]), none, z[k].dtype)]) for k, none in (("of", -1), ("at", np.nan), ("model", -1))}
     f.mkdir(parents=True, exist_ok=True)
     np.savez(f / "basis.npz", mean=mean.astype("f4"), v=v.astype("f4"))
     for k, a in new.items():
         np.save(f / f"{k}.npy", a)
+    if solved:
+        np.savez_compressed(f / "space.npz", **solved)
+    else:  # what was worked out for other photos in this folder no longer fits
+        (f / "space.npz").unlink(missing_ok=True)
     (f / "photos.json").write_text(json.dumps(photos, ensure_ascii=False))
     return len(photos)
