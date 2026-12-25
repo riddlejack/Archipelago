@@ -28,7 +28,7 @@ SEEN = {
     "Torre di Pisa": (-45, 42, 9, 0, 27, 50), "Cattedrale di Santa Maria Assunta": (-62, 34, 20, 4, 17, 56), "Battistero di San Giovanni": (-45, 30, 17, 0, 24, 60),
     "St Mark's Basilica": (-72, 8, 5, 0, 18, 52), "St Mark's Campanile": (-80, -12, 6, 0, 46, 74), "Doge's Palace": (-20, -60, 20, 0, 13, 60),
     "Siena Cathedral": (-38, 14, 15, 6, 24, 64), "Orvieto Cathedral": (-38, -10, 6, 0, 22, 66), "Palazzo Pubblico": (-62, 10, 0, -12, 32, 66),
-    "Trevi Fountain": (-26, 8, 0, 0, 11, 70), "Altare della Patria": (-95, 25, 40, 0, 26, 62), "Castel Sant'Angelo": (-75, 0, 40, 0, 18, 55),
+    "Trevi Fountain": (-26, 8, 0, 0, 11, 70), "Altare della Patria": (-95, 25, 40, 0, 26, 62), "Castel Sant'Angelo": (-146, 6, 40, 0, 17, 42),
     "Nelson's Column": (-34, 16, 9, 0, 22, 70), "National Gallery": (-72, -20, 10, 6, 12, 62), "Buckingham Palace": (-48, 26, 5, 0, 11, 66),
     "United States Capitol": (-105, 40, 40, 0, 34, 56), "White House": (-70, 10, 10, 0, 9, 46), "Lincoln Memorial": (-62, 14, 15, 0, 6, 52), "Washington Monument": (-160, 20, 8, 0, 80, 62),
     "Procuratie Vecchie": (-24, 20, 0, 2, 7, 60), "Procuratie Nuove": (-36, 30, 0, -8, 10, 60), "Ala Napoleonica": (-48, 10, 0, 0, 9, 56), "Biblioteca Marciana": (-24, -34, 0, -2, 8, 64), "Torre dell'Orologio": (-32, 6, 0, 0, 14, 50),
