@@ -84,7 +84,7 @@ def _ends(wet: np.ndarray) -> list[tuple[int, int]]:
         q, last = deque([s]), s
         while q:
             i, j = last = q.popleft()
-            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+            for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1), (i + 1, j + 1), (i + 1, j - 1), (i - 1, j + 1), (i - 1, j - 1)):  # (corner to corner as well: a river no wider than a cell goes on that way, and its mouth was once taken to be there)
                 if 0 <= a < d.shape[0] and 0 <= b < d.shape[1] and wet[a, b] and d[a, b] < 0:
                     d[a, b] = d[i, j] + 1
                     q.append((a, b))

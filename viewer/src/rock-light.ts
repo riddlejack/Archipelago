@@ -4,7 +4,7 @@
 // wall sees wall over half its view. Without that light every crack and every shaded side goes black, and rock looks from the middle distance as if somebody had turned its
 // sharpness all the way up. In photographs of canyon and sea cliffs the darkest tenth of the rock is a sixth to a third as bright as the middle of it.
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, max, mix, normalView, normalize, positionViewDirection, select, smoothstep, transformNormalToView, uniform, vec3 } from './nodes';
+import { clamp, dot, float, max, mix, normalView, normalize, positionViewDirection, positionWorld, select, smoothstep, step, texture, transformNormalToView, uniform, vec2, vec3 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -22,6 +22,20 @@ const ROUGH = 0.6, A = 1 / (1 + (0.5 - 2 / (3 * Math.PI)) * ROUGH), B = ROUGH * 
 /** The colour of the land about, which is what the sky's light holds for whatever looks down. Under a lip in a wall it is the wall's own foot that lies there, not the wood or the soil of
  *  the whole valley: grey granite was stained brown under every overhang. */
 export const landAbout = uniform(new THREE.Color(0.16, 0.15, 0.12));
+
+/** What the ground before a wall throws back, as photocopy/thrown.py has it: a map of its lightness, where it lies, and what its brightest pixel says. Without one, nothing is added. */
+const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+blank.needsUpdate = true;
+const strewn = texture(blank), lies = uniform(new THREE.Vector4(0, 0, 1, 0));
+export function thrown(t: THREE.Texture | null, d: { half: number; cx: number; cz: number; full: number } | null): void {
+  strewn.value = t ?? blank;
+  if (t && d) lies.value.set(d.cx - d.half, d.cz - d.half, 2 * d.half, d.full); else lies.value.set(0, 0, 1, 0);
+}
+/** How much lighter the ground some steps out from a wall is than the land about, 0 where it is no lighter. A wall sees most of what lies as far off as it is above it. */
+const lighter = (wall: N): N => {
+  const uv = positionWorld.xz.add(vec2(wall.x, wall.z).mul(28)).sub(lies.xy).div(lies.z), inside = step(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()), 0.5);
+  return max(strewn.sample(uv).level(0).r.mul(lies.w).mul(inside).sub(dot(vec3(landAbout), vec3(0.2126, 0.7152, 0.0722))), 0);
+};
 
 /** hollow.ts asks how much sky a place sees and takes light away by that, which is right for ground and wrong for what looks down: that never saw the sky, and here has the light of the
  *  land already. Taken twice, a small overhang in a sunlit wall was a black scrap stuck to it. This gives back what is taken the second time: of the
@@ -59,6 +73,10 @@ export class RockLight extends THREE.PhysicalLightingModel {
     // and whatever looks down has the sunlit land or sea at the wall's foot before it, some of it hidden by the wall (half was too much: a block's underside in a bright sea cliff was a black hole torn in it, where photographs show a fifth to a quarter of the wall's light)
     const below = max(dot(up, lightDirection), 0).mul(max(dot(normalView, up).negate(), 0)).mul(1.4).mul(mix(float(ABOUT), float(1), max(shade, away)));
     reflectedLight.directDiffuse.addAssign(sun.mul(below).mul(dot(vec3(landAbout), vec3(0.2126, 0.7152, 0.0722))).mul(own).mul(underneath(1.6)).div(Math.PI));
+    // An upright wall sees that land over half its view, and has the light of the usual land from the sky's picture already; what a beach or the surf at its foot has over that is added.
+    // With the sun behind the wall its foot lies in its own shade, the farther out the lower the sun stands.
+    const high = max(dot(up, lightDirection), 0.02).toVar(), behind = max(dot(out, lightDirection).negate(), 0).div(high), seesLand = clamp(dot(normalView, up).oneMinus().mul(0.5), 0, 1);
+    reflectedLight.directDiffuse.addAssign(sun.mul(high).mul(seesLand).mul(lighter(wall)).div(behind.mul(1.2).add(1)).mul(open).mul(own).div(Math.PI));
   }
   override indirect(builder: N): void {
     super.indirect(builder);
