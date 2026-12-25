@@ -23,6 +23,8 @@ export const writing = { ms: 0 };
 
 export class Written {
   readonly on: boolean;
+  /** whether three is as it is known here */
+  readonly can: boolean;
   /** written ahead, and in how many bites */
   readonly made = { ahead: 0, near: 0, bites: 0, ms: 0, longest: 0 };
   private readonly begun = new Map<string, Task>();
@@ -32,7 +34,8 @@ export class Written {
 
   constructor(private readonly r: N, private readonly scene: THREE.Scene) {
     const n = r._nodes;
-    this.on = new URLSearchParams(location.search).get('written') === 'ahead' && !!(n?._createNodeBuilder && n._createNodeBuilderState && n.nodeBuilderCache && n.getForRenderCacheKey && r._objects?.createRenderObject);
+    this.can = !!(n?._createNodeBuilder && n._createNodeBuilderState && n.nodeBuilderCache && n.getForRenderCacheKey && r._objects?.createRenderObject);
+    this.on = this.can && new URLSearchParams(location.search).get('written') === 'ahead';
   }
 
   /** Is there still something to be written? */
@@ -48,6 +51,9 @@ export class Written {
     this.begun.delete(id); this.had.add(id); this.made.near++;
     return true;
   }
+
+  /** Has somebody begun with it and not come to its end? */
+  halfway(object: N, material: N): boolean { return this.begun.size > 0 && this.begun.has(`${object.id}/${material.id}`); }
 
   /** Go on with what nobody has asked for yet, for about so long. */
   ahead(camera: N, lights: N, clipping: N, ms: number): void {
