@@ -1378,7 +1378,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.5 * _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is

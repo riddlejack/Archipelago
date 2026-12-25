@@ -159,6 +159,7 @@ export class Plants {
   private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private byHand: readonly (readonly number[])[] = [];
   private shown: readonly (readonly [number, number, number, number, number?])[] = [];
+  private rushes: readonly (readonly [number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
@@ -231,6 +232,7 @@ export class Plants {
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
     p.shown = d.shown ?? [];
+    p.rushes = d.reeds ?? [];
     p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
     p.shared = shared(p.ground, sky, d, usualRock(doc), molten(doc));
@@ -274,7 +276,7 @@ export class Plants {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
       if (d.edge.sedge) this.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      if (d.edge.reed || d.reeds) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       this.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
     if (this.ground.sheltered && this.ground.wooded) this.kind('driftwood', 13, [1, 1, 1], null, { per: { [SOIL]: 0.02, [GRASS]: 0.012, 5: 0.02, 6: 0.012, [GRAVEL]: 0.03, [SCRUB]: 0.012 }, h: [0.6, 3.6], salt: [0.25, 1.9], reach: 200, slope: 24 }); // (the woods along a fjord end up at its high tide line)
@@ -541,6 +543,10 @@ export class Plants {
       if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r(), lush);
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
+    }
+    const reed = this.rushes.length ? this.kinds.findIndex((K) => K.form === 'reed') : -1;
+    if (reed >= 0) for (const [x, z, h] of this.rushes) {
+      if (Math.floor((x - this.ground.x0) / PLOT) === i && Math.floor((z - this.ground.z0) / PLOT) === j) put(reed, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
     }
     for (const [k, x, z, h] of this.byHand) {
       if (Math.floor((x - this.ground.x0) / PLOT) === i && Math.floor((z - this.ground.z0) / PLOT) === j) put(k, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
