@@ -130,13 +130,15 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     // what is all needles stays needles: fewer of them on each smaller copy, every one still a dot wide, where halving would have run them together into straps
     const wire = slots.get(SPIKES);
     if (wire !== undefined && n <= CELL / 4 && n >= 4) {
-      const x0 = (wire % COLS) * n, y0 = Math.floor(wire / COLS) * n, many = Math.max(2, Math.round(n / 5.2)), lie = mulberry(n * 7 + 3), at = (x: number, y: number) => ((y0 + y) * w + x0 + x) * 4 + 3;
+      const x0 = (wire % COLS) * n, y0 = Math.floor(wire / COLS) * n, many = Math.max(2, Math.round(n / 4)), lie = mulberry(n * 7 + 3), at = (x: number, y: number) => ((y0 + y) * w + x0 + x) * 4 + 3;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[at(x, y)] = 0;
       for (let q = 0; q < many; q++) {
-        const u = (q + 0.2 + lie() * 0.6) / many - 0.5, foot = (0.5 + u * 0.55) * n, tall = n * (0.62 + lie() * 0.34) * (1 - u * u * 1.4), lean = (u * 0.75 + (lie() - 0.5) * 0.5) * n, lit = 0.72 + lie() * 0.62;
+        const u = (q + 0.2 + lie() * 0.6) / many - 0.5, foot = (0.5 + u * 0.55) * n, tall = n * (0.62 + lie() * 0.34) * (1 - u * u * 1.4), lean = (u * 0.42 + (lie() - 0.5) * 0.24) * n, lit = 0.72 + lie() * 0.62;
         for (let y = 0; y < tall; y++) {
-          const p = foot + (lean * y) / n - 0.5, a = Math.floor(p), part = p - a, row = n - 1 - y;
-          for (const [x, much] of [[a, 1 - part], [a + 1, part]]) if (x >= 0 && x < n && much > 0.3) { const i = at(x, row); d[i] = Math.max(d[i], Math.min(255, much * 300)); for (let c = 1; c < 4; c++) d[i - c] = Math.min(255, d[i - c] * (much > 0.5 ? lit : 1)); }
+          const x = Math.round(foot + (lean * y) / n - 0.5), i = at(x, n - 1 - y); // (one dot, never two half ones side by side: those are a blade)
+          if (x < 0 || x >= n) continue;
+          d[i] = 255;
+          for (let c = 1; c < 4; c++) d[i - c] = Math.min(255, d[i - c] * lit);
         }
       }
     }
@@ -486,10 +488,10 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case SPIKES: // stiff round needles, straight as wire, from a broad foot, each its own length: spinifex
-      for (let k = 0; k < 36; k++) { // (few and firm: many finer than a dot run together into blades as wide as a finger)
-        const q = k / 36, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
+      for (let k = 0; k < 40; k++) { // (few and firm, and their ends spread evenly: wherever several lie side by side they run together into one blade as wide as a finger)
+        const q = k / 40, u = ((k * 0.618034 + 0.2) % 1) * 2 - 1, L = (184 + r() * 62) * (1 - 0.30 * u * u) * (r() < 0.2 ? 0.7 : 1), ex = u * 120 + (r() - 0.5) * 6, ey = -L, x0 = u * 62 + (r() - 0.5) * 74, v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10;
         const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.62, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.4), old + 0.04));
-        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
+        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0, 0); g.lineTo(ex, ey); g.stroke();
       }
       break;
     case SHEAF: // half a clump of the same from afar: needles by the hundred out of one foot, dark between, and the longest of them a fringe along its edge
