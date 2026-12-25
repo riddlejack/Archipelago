@@ -681,6 +681,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             f = replace(f, walls=tuple(map(_weathered, f.walls)), trim=tuple(map(_weathered, f.trim)))
             if (not told or (rgb := [int(told[0][i:i + 2], 16) for i in (1, 3, 5)])[0] > 1.4 * rgb[2]) and 47.5 < lat < 50.1 and lon is not None and 7.3 < lon < 9.4:  # the red sandstone of the upper Rhine, the Palatinate and the Main (Freiburg, Speyer, Worms, Basel over the river)
                 f, l = replace(f, walls=("#74503f", "#6b473a", "#7e5848"), trim=("#a48473", "#97766a")), replace(l, laid=True)
+            rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+            if (wall := rgb(f.walls[0]))[0] > 1.4 * wall[2]:  # carved out of the same red stone as the wall, and only a little paler where hands and rain have kept it clean (Strasbourg's had cream lace on it)
+                f = replace(f, trim=tuple("#" + "".join(f"{round(.66 * w + .34 * v):02x}" for w, v in zip(wall, rgb(t))) for t in f.trim))
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f

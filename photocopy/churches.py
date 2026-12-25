@@ -96,6 +96,8 @@ def plan(j, look, rng) -> list[Mass]:
     west = 0 if P(1, 0)[0] > 0 else 1  # which end looks west
     sure = j.tags.get("sure") and j.tags.get("faces")  # (an old church says so only when it is certain)
     front = None if sure else 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
+    if not sure and L > 1.4 * W and (b := (_bent(poly, (-c, -s)), _bent(poly, (c, s)))) and max(b) > .4 and min(b) < .2:  # no doors in the choir (Lyon)
+        front = int(b[0] > b[1])
     if front is None and (way := j.tags.get("faces")):  # (landmarks.faces: the square or the street it turns to)
         front = int(way[0] * c + way[1] * s > 0)
     if front is None:  # a new-world church turns to its street, an old one to the west
@@ -439,6 +441,16 @@ def _as_seen(j, A, look):
             m.__post_init__()
 
 
+def _bent(poly, d) -> float:
+    """How much of one end of a church runs neither along it nor across, as the walls of a choir do that bends round the altar."""
+    P = shapely.get_coordinates(max(getattr(poly, "geoms", [poly]), key=lambda g: g.area).exterior)
+    u, e = P @ np.asarray(d), np.diff(P, axis=0)
+    size = np.hypot(*e.T)
+    end = (u[:-1] + u[1:]) / 2 > u.max() - .13 * np.ptp(u)
+    skew = np.abs(e @ np.asarray(d)) / np.maximum(size, 1e-6)
+    return float(size[end & (skew > .3) & (skew < .954)].sum() / max(size[end].sum(), 1e-6))
+
+
 def _supply(j, A, look, rng):
     """What the map's parts leave out: which way the front is, and a cap on a tower drawn flat."""
     for m in sorted(A, key=lambda m: m.foot):  # a part that starts a little above the roof it stands on is let down to it: nothing hangs in the air
@@ -472,6 +484,9 @@ def _supply(j, A, look, rng):
         d = -d if k > 0.25 * L else d
     if way := j.tags.get("faces"):
         d = d if way[0] * d[0] + way[1] * d[1] > 0 else -d
+    bent = [_bent(j.poly, q * d) for q in (1, -1)]
+    if bent[0] > .4 and bent[1] < .2 and L > 1.4 * W:  # nobody walks in through the choir, however tall the towers beside it (Lyon)
+        d, bent = -d, bent[::-1]
     if len(towers) > 1:  # a pair of them flanks the front, on a long side too, where that looks on the square (Sant'Agnese on Piazza Navona)
         free = [t for t in towers if not any(m.role == "drum" and m.poly.contains(t.poly.centroid) for m in A)]  # (a dome's lantern is drawn as one too)
         most = max(towers, key=lambda t: t.poly.area)
@@ -486,7 +501,7 @@ def _supply(j, A, look, rng):
             n = np.array([-(b - a)[1], (b - a)[0]]) / far
             k = float(((a + b) / 2 - c) @ n)
             reach = np.ptp(shapely.get_coordinates(j.poly) @ n)
-            if abs(k) > .18 * reach and (best is None or far > best[0]):
+            if abs(k) > .18 * reach and (best is None or far > best[0]) and not (bent[1] > .4 and bent[0] < .2 and n @ d * np.sign(k) < -.8):
                 best = far, n * np.sign(k), a, b
         if best:
             _, d, a, b = best
