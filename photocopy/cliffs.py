@@ -418,6 +418,9 @@ def raw(w) -> np.ndarray | None:
     tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
     sheer = (ndimage.mean(s > 1.5, lab, at) > .3) & (ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 5)  # no earth stands like that: it is the wall of a gorge
     torn = tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40) & (ndimage.minimum(over, lab, at) < 6)  # what begins high above the water no water is eating: it is a hillside
+    sea, face = (w.data.get("sea") or {}).get(0), (w.data.get("cliff") or {}).get(0)
+    if sea is not None and face is not None:  # nor does the sea what lies on top of a wall of rock: Kilkee's turf over the cliff was a slope of bare mud
+        torn &= ~((ndimage.mean(sea[i, j], lab, at) > .5) & (ndimage.mean(ndimage.binary_dilation(face, iterations=max(1, round(4 / g.cell))), lab, at) > .2))
     sat = (w.data.get("sats") or [None])[0]
     if air is None and sat is not None:  # where the satellite could see it, it saw it grown over
         torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (ndimage.mean(surface.greenness(sat, g.cell), lab, at) > .7))

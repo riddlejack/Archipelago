@@ -59,7 +59,7 @@ export interface Grounds { /** the rock's beds, for the near square's picture */
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
 /** The classes as the viewer gets them: what lies under a house is a roof's, a step inside its walls, so that nothing that is strewn or set by class comes up through its floor. */
-function roofed(k: Uint8Array<ArrayBuffer>, roof: Uint8Array): Uint8Array<ArrayBuffer> {
+export function floored(k: Uint8Array<ArrayBuffer>, roof: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = k.slice();
   for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) { const q = j * 1024 + i; if (roof[q] && roof[q - 1] && roof[q + 1] && roof[q - 1024] && roof[q + 1024]) for (const o of [0, 1, 2048, 2049]) if (!BUILT.has(k[j * 4096 + i * 2 + o])) out[j * 4096 + i * 2 + o] = ROOFTOP; }
   return out;
@@ -295,7 +295,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
     classes[r] = k;
-    files[`class${r}.gzb`] = r === 0 ? roofed(k, roof) : k;
+    files[`class${r}.gzb`] = r === 0 ? floored(k, roof) : k;
   }
 
   // ---- colours, together, so that a kind of ground is the same colour in all the squares

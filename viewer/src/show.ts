@@ -62,6 +62,7 @@ export class Show {
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
+    this.rig.house = (x, z) => (app.street.plan?.top(x, z) ?? -Infinity) > this.rig.pos.y;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
     // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
     let young: Map<number, number[]> | null = null;
@@ -665,8 +666,17 @@ export class Show {
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
       this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
       const best = doc.views?.[0];
-      // (a slow card takes its time over what is new to it: what grows round the first view is ready before the cover goes, or one would arrive at bare beds)
-      if (best && LESS) { const above = this.rig.pose(); this.rig.set(this.from(best), 'stand'); await this.app.whole(); this.rig.set(above, 'stand'); }
+      // (a slow card takes its time over whatever is new to it. It opens on the first view itself, with what grows there: the town from above as well cost
+      // GitHub's Mac another twenty seconds behind the cover, for a flight of four pictures a second)
+      if (best && LESS) {
+        this.rig.set(this.from(best), 'walk');
+        await this.app.whole();
+        cover();
+        this.ui.current(null, best);
+        this.ui.show(true);
+        this.ui.say(best.name);
+        return this.guide.start();
+      }
       await this.app.whole();
       cover();
       if (best) {
