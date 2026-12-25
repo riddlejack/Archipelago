@@ -62,6 +62,7 @@ export class Show {
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
+    this.rig.house = (x, z) => (app.street.plan?.top(x, z) ?? -Infinity) > this.rig.pos.y;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
     // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
     let young: Map<number, number[]> | null = null;

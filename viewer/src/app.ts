@@ -1006,11 +1006,18 @@ export class App {
   /** metres round the eye where people have no head and chest: in the saddle, for one's own */
   set saddle(m: number) { blind.value = m; }
 
+  /** With one's shoulder at a house wall it stands nearer than anything else may: left out, one would look right through it into an empty house. */
+  private walled({ x, y, z }: THREE.Vector3): boolean {
+    const plan = this.street?.plan, slabs = this.street?.slabs;
+    for (let i = 0; i < 8; i++) { const u = x + Math.sin(i * 0.785) * 0.7, v = z + Math.cos(i * 0.785) * 0.7; if ((plan?.solid(u, v) && plan.top(u, v) > y - 0.7) || slabs?.low(u, v, y - 1.65)) return true; }
+    return false;
+  }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const least = (this.cliffs.near?.squares || blind.value > 0 || this.walled(c.position)) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
