@@ -640,6 +640,8 @@ def lay(w) -> None:
     survey = w.data["survey"]
     if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
+    if told := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:  # and where somebody has told of a floor the survey is older than it: Tyburn Quay fell back into its builders' pit
+        survey = np.where(surface.rasterize(told, g) > 0, w.ground[0], survey).astype(np.float32)
     walk = None
     if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
         walk = walk & ndimage.binary_dilation(town, iterations=3)  # (on a wild shore a path goes out over the flats at low tide: walled and paved it was a ramp of concrete)
