@@ -481,6 +481,8 @@ def test_a_new_world_church_is_met_from_its_street():
     w = SimpleNamespace(data=dict(near={"segment": [seg]}), place=dict(cc="US"), frame=SimpleNamespace(lat=32.1, lon=-81.1))
     f = SimpleNamespace(props={"class": "church"}, geom=shapely.box(-22, -8, 22, 8))
     assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) > .99
+    w.data["near"]["land_use"] = [SimpleNamespace(props={"class": "park"}, geom=shapely.box(-90, -30, -40, 30))]
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) < -.99, "a square goes before a street that is nearer"
     w.place["cc"] = "DE"
     assert views._front(w, f, np.zeros(2), 20.0, 22.0)[0] < 0
 

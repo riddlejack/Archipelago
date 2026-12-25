@@ -11,7 +11,8 @@ import numpy as np
 NEEDLED = ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedrus", "tsuga", "cupressus", "sequoia", "thuja", "calocedrus", "cryptomeria", "araucaria", "taxus")
 NEAREST, FARTHEST = 25.0, 1800.0  # metres from the lens
 APART = .45  # how much darker, as a logarithm, the dark kind has to be before there are two kinds to tell
-GOLD, WARM = .13, .03  # how much redder leaves that have turned are than needles, and how red at least (needles lie at -.2 to -.03, beeches in October at .05 to .4)
+# how much redder leaves that have turned are than needles, and how red at least (needles lie at -.2 to -.03, beeches in October at .05 to .4); redder than GREEN is no needle
+GOLD, GREEN, WARM = .13, -.02, .03
 FEWEST = .06  # of the trees in sight, the least that is a kind and not a few in the shade
 DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away beside its top, of the tree's height, to be a dome or a spire (firs that stand close together are in between, and stay as they were); and of how many trees it has to be seen
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
@@ -128,7 +129,8 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     if image.ndim == 3 and not light:  # in October the one kind is gold and the other green, and the sun lies on both alike
         red = seen(u, trees, image, warmth(image))[1]
         turned = _parted(red[there], n[there] ** .5, GOLD)
-        if turned is not None and np.average(red[there], weights=(red[there] > turned) * n[there] ** .5) < WARM:
+        turned = None if turned is None else max(turned, GREEN)
+        if turned is not None and ((gold := red[there] > turned).mean() < FEWEST or np.average(red[there], weights=gold * n[there] ** .5) < WARM):
             turned = None
     if turned is not None:
         want[there] = red[there] < turned

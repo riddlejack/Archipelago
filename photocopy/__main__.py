@@ -462,6 +462,12 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         from . import flats
         lost |= flats.bared(w, ident, T)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image) if not old else [], ceiling=unfold.ceiling(up, w))
+    if not old and len(bed := unfold.reeds(up, w, image)):
+        near = gone[ident]["bushes"]
+        if len(near):
+            near = near[np.min(np.hypot(near[:, None, 0] - bed[None, :, 0], near[:, None, 1] - bed[None, :, 1]), 1) > 1.0]
+        gone[ident].update(bushes=near, reeds=bed)
+        print(f"  a bed of reeds at the water's edge, {np.median(bed[:, 2]):.1f} m tall")
     from . import touches
     gone[ident]["set"], wrong = touches.in_front(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"))
     for line in wrong:

@@ -351,7 +351,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
       if (!W.splay && lumps(t.p, W.bunch === undefined ? 5 : 9, seed + 11) < (W.bunch ?? -0.32)) continue;
       const len = W.len[0] + (W.len[1] - W.len[0]) * r() ** 1.4, dir = lean.clone().addScaledVector(t.way, W.splay ?? 0.35).add(dirOn(r).multiplyScalar(W.stray ?? 0.16)).normalize(), b = r() * 6.283;
       f.copy(t.p).add(dirOn(r).multiplyScalar(gap * 0.4)).addScaledVector(dir, len * (0.05 - (W.sunk ?? 0)));
-      g.group(0.15 + r() * 0.8, f);
+      g.group(W.cell === PANICLE ? 0.03 + r() * 0.55 : 0.15 + r() * 0.8, f); // (the pale stalks of a sagebrush are what one sees of it across a flat: its leaves go first)
       if (W.stems) { // (one in ten has gone to straw)
         const head = r() < 0.10 ? mixed(bloom!, [.34, .25, .12], 0.4 + r() * 0.4) : scale(bloom!, 0.72 + r() * 0.42, (r() - 0.5) * 0.08), l = len * Math.min(1, 0.35 + 0.6 * H);
         if (i % 6) { // near by each head is a round knot on a stem of its own; every sixth is a drawing of a whole spray, and those are the last to go
