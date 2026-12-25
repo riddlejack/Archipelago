@@ -7,6 +7,7 @@ import { between } from './breath';
 import { packed } from './load';
 import { BOARDS } from './vehicle-names';
 import { bytes, json } from './ask';
+import { ordered } from './order';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
@@ -110,11 +111,12 @@ export function add(m: Mould, g: THREE.BufferGeometry, mat: number, ao = 0.7, uv
 /** Two meshes' geometry over the same points: what is solid, and what one sees through. */
 export function geometries(m: Mould): [THREE.BufferGeometry, THREE.BufferGeometry | null] {
   const at = new THREE.BufferAttribute(m.at, 3), nor = new THREE.BufferAttribute(m.nor, 4, true), part = new THREE.BufferAttribute(m.part, 4, true);
-  const make = (ix: number[]) => {
+  const make = (list: number[], solid = false) => {
+    const n = m.at.length / 3, ix = n > 65535 ? new Uint32Array(list) : new Uint16Array(list);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', at); g.setAttribute('nor', nor); g.setAttribute('part', part);
-    g.setIndex(new THREE.BufferAttribute(m.at.length / 3 > 65535 ? new Uint32Array(ix) : new Uint16Array(ix), 1));
+    g.setIndex(new THREE.BufferAttribute(solid ? ordered(ix, n) : ix, 1));
     return g;
   };
-  return [make(m.solid), m.clear.length ? make(m.clear) : null];
+  return [make(m.solid, true), m.clear.length ? make(m.clear) : null];
 }
