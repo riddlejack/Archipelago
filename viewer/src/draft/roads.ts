@@ -510,7 +510,7 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       const u = Math.sin(a / D), v = -Math.cos(a / D);
       let top = -90, up = 0, seen = 0;
       for (let d = 30; d < 28000; d *= 1.16) { const e = Math.atan2(plot.ground(x0 + u * d, z0 + v * d) - y - (d * d) / 14.7e6, d) * D; if (e > top) { if (top > -89) up += (e - top) * Math.min(1, d / 1500); top = e; seen = d; } }
-      const score = top * 0.8 + up * 0.3 + Math.log10(seen) * 1.4 - (clear(x0, z0, u, v) < 25 ? 9 : 0) - (banked(x0, z0, u, v, y) ? 30 : 0) - (seen < 400 ? 1.3 * Math.max(0, top - 4) : 0);
+      const score = top * 0.8 + up * 0.3 + Math.log10(seen) * 1.4 - (clear(x0, z0, u, v) < 25 ? 9 : 0) - (banked(x0, z0, u, v, y - 0.7) ? 30 : 0) - (seen < 400 ? 1.3 * Math.max(0, top - 4) : 0);
       if (score > best) { best = score; yaw = a; pitch = Math.max(-6, Math.min(14, top * 0.6)); }
     }
     got.push({ x: x0, z: z0, yaw, score: 0, name: `Looking ${'north north-east east south-east south south-west west north-west'.split(' ')[Math.round(yaw / 45) % 8]}`, pitch });

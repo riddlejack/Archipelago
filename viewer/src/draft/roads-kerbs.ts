@@ -31,6 +31,29 @@ function opened(v: number[], ring: boolean): number[] {
   return slide(slide(v, Math.min), Math.max);
 }
 
+/** A bite of a few metres between two corners, where the ends of two streets don't quite cover each other (at the nose of an island most of all): nobody builds a kerb into it and
+ *  out again. It runs straight on from corner to corner, if that way is all tar. Moves the points of the edge (`ox`, `oz`: from the tar to the pavement; `read`: how far off the tar,
+ *  below 0 on it) and hands back how far out on the tar each may then lie. */
+export function bitten(x: number[], z: number[], ox: number[], oz: number[], closed: boolean, step: number, read: (x: number, z: number) => number): Float32Array {
+  const n = x.length, over = new Float32Array(n).fill(1.1), most = Math.min(n >> 1, Math.round(12 / step)), w = (i: number): number => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+  const corner = x.map((_, i) => {
+    if (!closed && (i < 2 || i > n - 3)) return false;
+    const a = w(i - 2), b = w(i + 2), ux = x[i] - x[a], uz = z[i] - z[a], vx = x[b] - x[i], vz = z[b] - z[i], k = Math.hypot(ux, uz) || 1, l = Math.hypot(vx, vz) || 1;
+    return (vx / l - ux / k) * ox[i] + (vz / l - uz / k) * oz[i] > 0.4;
+  });
+  for (let i = 0; i < n; i++) if (corner[i]) for (let k = most; k > 2; k--) {
+    const j = w(i + k);
+    if (!corner[j] || (!closed && i + k >= n)) continue;
+    const dx = x[j] - x[i], dz = z[j] - z[i], l = Math.hypot(dx, dz) || 1, side = Math.sign(-dz * (ox[i] + ox[j]) + dx * (oz[i] + oz[j])), nx = (-dz / l) * side, nz = (dx / l) * side;
+    let deep = 0, back = 0, tar = true;
+    for (let c = 1; c < k; c++) { const o = w(i + c), d = (x[o] - x[i]) * nx + (z[o] - z[i]) * nz; deep = Math.max(deep, d); back = Math.min(back, d); if (read(x[i] + (dx * c) / k, z[i] + (dz * c) / k) > 0.5) tar = false; } // (a corner is rounder than what one reads there)
+    if (!tar || l > (deep < 2 ? 8.5 : 6.6) || deep < 0.25 || deep > 3.5 || back < -1.2) continue;
+    for (let c = 1; c < k; c++) { const o = w(i + c), d = (x[o] - x[i]) * nx + (z[o] - z[i]) * nz; if (d > 0) { x[o] -= nx * d; z[o] -= nz * d; over[o] = 3.6; } } // (what stands out past that way stays: the corner's own roundness)
+    break;
+  }
+  return over;
+}
+
 /** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
  *  `malls`: streets for people on foot; one that runs down the middle between two carriageways is one pavement with those beside it.
  *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside.
@@ -78,6 +101,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
     // (and smoothing has cut the corners: back to where the tar ends)
     for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
+    const over = bitten(x, z, ox, oz, closed, step, (a, b) => field.read(a, b));
     // where a street is a hand broader from one piece of the map to the next, or a crossing leaves a nick in its edge, its kerb would jump: drawn out like
     // a string that may leave the edge towards the tar, never more than a step, and never towards the pavement
     if (n > 12) {
@@ -92,7 +116,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
         }
         copy();
         for (let i = 0; i < n; i++) { const dx = a[i + 3] - a[i + 1], dz = b[i + 3] - b[i + 1], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
-        for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -1.1 ? Math.max(e + 1.1, -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
+        for (let i = 0; i < n; i++) { const e = field.read(x[i], z[i]), d = e > 0 ? Math.min(e, 1.5) : e < -over[i] ? Math.max(e + over[i], -1.5) : 0; x[i] -= ox[i] * d; z[i] -= oz[i] * d; }
       }
       copy();
       for (let i = 0; i < n; i++) { x[i] = (a[i + 1] + 2 * a[i + 2] + a[i + 3]) / 4; z[i] = (b[i + 1] + 2 * b[i + 2] + b[i + 3]) / 4; }
@@ -224,10 +248,16 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         while (b < n && good[b]) b++;
         if (b - a >= 4) {
           const first = out.p.length / POINT, l: number[] = [], r: number[] = [];
+          // (inside a bend an edge would run on past the other arm's and back in a loop, the stones folded over each other: there it waits in the corner)
+          const held: ([number, number] | null)[] = [null, null], edge = (i: number, e: 0 | 1): [number, number] => {
+            const w = sides[e][i], d = e ? w : -w, x = at[i][0] + way[i][0] * d, z = at[i][1] + way[i][1] * d, k = Math.ceil(w / step) + 2, was = held[e];
+            if (was) for (let j = Math.max(a, i - k); j <= Math.min(b - 1, i + k); j++) if (Math.hypot(x - at[j][0], z - at[j][1]) < w - 0.1) return was;
+            return (held[e] = [x, z]);
+          };
           for (let i = a; i < b; i++) {
-            const [x, z] = at[i], [ox, oz] = way[i];
-            out.p.push(x - ox * sides[0][i], z - oz * sides[0][i], ox, oz, sides[0][i] + sides[1][i], high, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
-            l.push(x - ox * sides[0][i], z - oz * sides[0][i]); r.unshift(x + ox * sides[1][i], z + oz * sides[1][i]);
+            const [ox, oz] = way[i], p = edge(i, 0), q = edge(i, 1), dx = q[0] - p[0], dz = q[1] - p[1], w = Math.hypot(dx, dz), ok = w > 0.1;
+            out.p.push(p[0], p[1], ok ? dx / w : ox, ok ? dz / w : oz, w, high, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
+            l.push(...p); r.unshift(...q);
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
@@ -273,10 +303,12 @@ export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (
     if (len < 5) return;
     const hw = q.half + 0.08 /* (up to the kerb's foot and a little under it: a hand's breadth short, and bare ground ran along it like a black ribbon) */, n = Math.max(5, Math.round(len / 1.4) + 1), first = out.p.length / POINT;
     let c = 0;
+    // (inside a bend its edge would run on past the other arm's and back in a loop, the stones folded over each other: there it waits in the corner)
+    const edge: ([number, number] | null)[] = [null, null], held = (e: 0 | 1, x: number, z: number): [number, number] => (edge[e] && q.line.near(x, z).d < hw - 0.1 ? edge[e] : (edge[e] = [x, z]));
     for (let i = 0; i < n; i++) {
-      const s = a + (len * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);
+      const s = a + (len * i) / (n - 1), [dx, dz] = q.line.way(s), [x, z] = held(0, ...q.line.at(s, hw)), [u, v] = held(1, ...q.line.at(s, -hw)), wide = Math.hypot(u - x, v - z);
       if (Math.max(Math.abs(x), Math.abs(z)) > half - 6) { if (c) break; continue; }
-      out.p.push(x, z, dz, -dx, 2 * hw, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
+      out.p.push(x, z, wide > 0.1 ? (u - x) / wide : dz, wide > 0.1 ? (v - z) / wide : -dx, wide, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }
     if (c < 4) { out.p.length = first * POINT; return; }
     const said = q.roads[0].r.said, stone = said.has('unhewn_cobblestone') ? COBBLES : said.has('sett') || (h.setts === COBBLES && said.has('paving_stones')) ? h.hewn ?? SETTS : cast && said.has('paving_stones') ? BLOCKS /* (cast ones: Ubud's street had come out in the setts of Prague) */ : h.setts;
