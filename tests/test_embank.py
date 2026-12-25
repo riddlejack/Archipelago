@@ -646,3 +646,13 @@ def test_a_wall_that_bends_a_little_is_lit_as_one():
     assert np.isnan(n[2, 0])  # a corner has two sides
     assert np.allclose(np.hypot(n[:2, 0], n[:2, 2]), 1) and abs(n[0, 0]) > .03 and abs(n[1, 0]) > .05
     assert (n[:2, 2] > .9).all()
+
+
+def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
+    n = 60
+    good = np.zeros(n, bool)
+    good[5:15] = True  # ten points of a piece of twenty eight: no wall is built there
+    k = dict(at=[0, n], good=good)
+    assert embank._pieces(k, np.zeros(n, bool)) == []
+    good[3:28] = True
+    assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]

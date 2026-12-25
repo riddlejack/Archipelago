@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -287,3 +288,12 @@ def test_nothing_roots_at_the_foot_of_a_quay():
     assert plants._quayed(w(), [canal]) == 0
     assert plants._quayed(w(embanked=[side(-10), side(10)]), [canal]) > .95
     assert .4 < plants._quayed(w(embanked=[side(-10)]), [canal]) < .55
+
+
+def test_every_form_is_one_the_viewer_grows_and_fits_its_genus():
+    src = Path(__file__).parent.parent / "viewer" / "src"
+    drawn = "".join((src / f).read_text() for f in ("plant-grow.ts", "plant-bush.ts", "plants.ts"))
+    assert not [f for f in flora.BUSH if f"'{f}'" not in drawn and not re.search(rf"\b{f}: ", drawn)]
+    genus = {"Phormium": "flax", "Dicksonia": "treefern", "Cyathea": "treefern", "Cibotium": "treefern", "Agave": "rosette", "Dasylirion": "swords"}
+    for q in flora.catalogue():  # New Zealand's flax stood before Mitre Peak as an agave, and Tasmania's tree ferns as yuccas
+        assert q.form == genus.get(q.latin.split()[0], q.form), q.latin

@@ -70,8 +70,10 @@ class Look:
         off = np.radians((self.f.az - yaw + 180) % 360 - 180)
         inside = np.abs(np.tan(np.clip(off, -1.5, 1.5))) <= tall * ASPECT
         row = lambda e: np.clip(np.tan(np.radians(np.clip(e - pitch, -89, 89))) / tall, -1, 1)
-        s = (row(self.hi) - row(self.lo)) / 2 * inside[self.i] / max(inside.sum(), 1)
-        foot = float((row(self.f.best[:, 0]) + 1)[inside].mean() / 2) if inside.any() else 0  # (between the lowest edge and the first ray's end there is nothing)
+        broad = inside / np.cos(np.clip(off, -1.4, 1.4)) ** 2  # (a ray at the picture's edge covers half as much again as one in its middle)
+        broad = broad / max(broad.sum(), 1e-9)
+        s = (row(self.hi) - row(self.lo)) / 2 * broad[self.i]
+        foot = float(((row(self.f.best[:, 0]) + 1) * broad).sum() / 2)  # (between the lowest edge and the first ray's end there is nothing)
         near = float(s[self.stands & ((self.d < 26) | (self.d < 65) & (self.hi < -2))].sum())  # (a roof one looks down on fills as much from twice as far)
         if len(self.wood):
             az, d, r, h = self.wood[np.abs((self.wood[:, 0] - yaw + 180) % 360 - 180) < np.degrees(np.arctan(tall * ASPECT))].T

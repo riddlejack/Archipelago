@@ -8,6 +8,9 @@ const CELL = 0.5, COARSE = 32;
 export class Plan implements Built {
   private readonly n: number;
   private readonly bits: Uint8Array;
+  /** how high what stands there is, in tenths of a metre over `low` */
+  private readonly tops: Uint16Array;
+  private low = 0;
   private readonly m: number;
   private readonly dense: Float32Array;
   private readonly shop: Float32Array;
@@ -16,9 +19,13 @@ export class Plan implements Built {
 
   constructor(private readonly ring: Ring, b: Buildings | null, decks: { p: number[] }[] = []) {
     const n = (this.n = Math.ceil((ring.half * 2) / CELL)), m = (this.m = Math.ceil((ring.half * 2) / COARSE)), bits = (this.bits = new Uint8Array(n * n));
+    this.tops = new Uint16Array(n * n);
     const count = new Float32Array(m * m), shops = new Float32Array(m * m), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
     if (b?.spans) {
       const T = 8, S = b.spans;
+      this.low = Infinity;
+      for (let i = 0; i < S.length / T; i++) this.low = Math.min(this.low, S[i * T + 3]);
+      if (!Number.isFinite(this.low)) this.low = 0;
       for (let i = 0; i < S.length / T; i++) {
         const cx = (S[i * T + 2] + S[i * T + 5]) / 2, cz = (S[i * T + 4] + S[i * T + 7]) / 2, u = Math.floor((cx - x0) / COARSE), v = Math.floor((cz - z0) / COARSE);
         if (u >= 0 && v >= 0 && u < m && v < m && b.facts[i * b.stride + 11] > 0.5) {
@@ -54,13 +61,22 @@ export class Plan implements Built {
     if (Math.abs(D) < 0.05) return;
     for (let j = Math.max(0, Math.ceil(Math.min(az, bz, cz) - 0.5)); j <= Math.min(n - 1, Math.max(az, bz, cz) - 0.5); j++) for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)); i <= Math.min(n - 1, Math.max(ax, bx, cx) - 0.5); i++) {
       const x = i + 0.5, z = j + 0.5, u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / D, v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / D;
-      if (u >= -1e-3 && v >= -1e-3 && u + v <= 1.001) this.bits[j * n + i] = as;
+      if (u < -1e-3 || v < -1e-3 || u + v > 1.001) continue;
+      const k = j * n + i;
+      this.bits[k] = as;
+      if (as) this.tops[k] = Math.max(this.tops[k], Math.min(65535, Math.round((P[a + 1] + (P[b + 1] - P[a + 1]) * u + (P[c + 1] - P[a + 1]) * v - this.low) * 10)));
     }
   }
 
   solid(x: number, z: number): boolean {
     const i = Math.floor((x - this.ring.cx + this.ring.half) / CELL), j = Math.floor((z - this.ring.cz + this.ring.half) / CELL);
     return i >= 0 && j >= 0 && i < this.n && j < this.n && this.bits[j * this.n + i] === 1;
+  }
+
+  /** Of a house its eaves, asked at its wall; but a plinth, a kiosk and a garden wall are solid too, and nothing is hung over their heads. */
+  top(x: number, z: number): number {
+    const i = Math.floor((x - this.ring.cx + this.ring.half) / CELL), j = Math.floor((z - this.ring.cz + this.ring.half) / CELL);
+    return this.solid(x, z) ? this.low + this.tops[j * this.n + i] / 10 : -Infinity;
   }
 
   private read(a: Float32Array, x: number, z: number): number {
