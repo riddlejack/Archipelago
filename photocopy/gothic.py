@@ -1679,6 +1679,17 @@ def stone(w, x: float, z: float) -> str:
     return next((q[1] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN.get((w.place or {}).get("cc"), ("#c4b8a0",))[0])
 
 
+def _ridge(w, poly, at: float) -> float | None:
+    """How high the roof of a church's nave ends, by the laser: what a tenth of the ground it covers lies under. Towers cover less."""
+    from .buildings import _laser
+    seen, _ = _laser(w, poly, at, None, True, True)
+    if seen is None or len(seen[2]) < 200:
+        return None
+    y = np.sort(np.asarray(seen[2], float) - at)
+    high = float(y[int(.88 * len(y))])
+    return high if 14 < high < 60 else None
+
+
 def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     """The scheme for a building of the map, if it is one of FAMOUS, a cathedral whose parts say enough, or a great church whose outline does."""
     parts = parts or []
@@ -1707,8 +1718,12 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
         style["stone"], style["trim"] = known["stone"], "#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5))
     S = read(p, poly, parts, at, style) if parts and p.get("class") == "cathedral" else None
     if S is None or len(S.towers) != 2 and not (S.lantern and not S.towers) or not S.cross or S.ridge - S.eave < 1.1 * S.half:
-        if p.get("class") not in ("church", "cathedral", "abbey", "monastery", "basilica") or w.data.get("lidar") is not None and not parts:
-            return None  # (a laser knows better)
+        if p.get("class") not in ("church", "cathedral", "abbey", "monastery", "basilica"):
+            return None
+        if w.data.get("lidar") is not None and not parts:
+            if p.get("class") != "cathedral" and not known:
+                return None  # (a laser knows better)
+            p = {**p, "height": _ridge(w, poly, at) or p.get("height")}  # (its points lie a metre apart: they tell how high a cathedral is, and make a wall of corrugated iron of its front, as at Troyes)
         S = guess(p, poly, parts, max(at, _ground(w, poly)), style | {"front": "gable", "rose": 0, "lead": "#5f666c", "pair": cc == "FR" and p.get("class") == "cathedral", "old": p.get("class") != "cathedral" and poly.area < 3000})
         if S:
             if S.towers:

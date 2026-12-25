@@ -130,6 +130,21 @@ def test_a_french_cathedral_from_its_outline_has_two_towers_and_shallow_arms():
     assert gothic.guess(known, g, told * 25, 0.0, style) is None, "somebody drew it whole"
 
 
+def test_a_cathedral_keeps_its_front_where_a_laser_has_measured_the_town(monkeypatch):
+    """Troyes: the map has its outline and the laser a point a metre. Raised from the points it was a bare wall; they tell only how high its nave is."""
+    from types import SimpleNamespace as N
+    from photocopy import buildings, geo
+    box = shapely.box
+    g = shapely.union_all([box(0, -17, 70, 17), box(40, -20.5, 54, 20.5), shapely.Point(70, 0).buffer(17), *[box(u - .6, -18.6, u + .6, 18.6) for u in range(3, 70, 5)]])
+    g = shapely.affinity.translate(g, -35, 0)
+    y = np.r_[np.full(500, 18.0), np.full(460, 37.0), np.full(40, 62.0)]
+    monkeypatch.setattr(buildings, "_laser", lambda *a: ((y, y, y, 1.0), 30.0))
+    w = N(frame=geo.Frame(48.3, 4.0817), place={"cc": "FR"}, data={"lidar": object()}, height=lambda x, z: np.zeros(np.shape(x)))
+    S = gothic.find(w, {"class": "cathedral", "height": 12.0}, g, [], 0.0)
+    assert S and S.ridge == 37 and S.towers
+    assert gothic.find(w, {"class": "church", "height": 12.0}, shapely.affinity.translate(g, 900, 0), [], 0.0) is None, "a parish church is as the laser saw it"
+
+
 def test_an_abbey_of_unknown_age_is_plain():
     g = outline()
     S = gothic.guess({}, g, [], 0.0, dict(front="gable", rose=0, old=True))
