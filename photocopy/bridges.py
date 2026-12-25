@@ -232,6 +232,8 @@ def _afar(w, least=50.0) -> list:
     """The bridges over broad water past the streets that are built whole: from the air, and up a river, a town without its bridges is another town. The map is
     asked for lines only out there, so a railway's bridge is the part of its line that lies over the water and is not in a tunnel."""
     from shapely.ops import substring
+
+    from . import farspans
     mid, reach = w.data.get("mid") or {}, w.grids[1].half - 100 if len(w.grids) > 1 else 0
     pools = [shapely.make_valid(f.geom) for f in mid.get("water", []) if f.geom.geom_type.endswith("Polygon") and f.geom.area > least ** 2]
     if not pools:
@@ -250,9 +252,10 @@ def _afar(w, least=50.0) -> list:
         joined = shapely.line_merge(shapely.union_all([f.geom for f in l], grid_size=.01)) if len(l) > 1 else l[0].geom
         for g in getattr(joined, "geoms", [joined]):
             whole.append(replace(max(l, key=lambda f: f.geom.intersection(g).length), geom=g))
+    known = farspans.lines(w)  # the great ones, whose towers and heights are known, stand on the horizon as they are: from the map alone Williamsburg's lay ten metres over the river
     for f in whole:
         g = f.geom
-        if g.length < least:
+        if g.length < least or any(q.buffer(60).intersection(g).length > .5 * min(g.length, q.length) for q in known):
             continue
         rail = f.props.get("subtype") == "rail"
         over = [q for q in _straight(g.intersection(wet)) if q.length > .5]
