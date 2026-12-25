@@ -16,7 +16,7 @@ from ..gothic import Wall as Plain
 
 ROWS = [
     dict(name="Saint Basil's Cathedral", at=(55.7525, 37.6231), front=(55.752394971, 37.622761045), way=62.0),
-    dict(name="Hagia Sophia", at=(41.0086, 28.9802), front=(41.008798581, 28.979487663), way=122.7, yard=(125, 6.0, "#c4baa8", "stone")),
+    dict(name="Hagia Sophia", at=(41.0086, 28.9802), front=(41.008798581, 28.979487663), way=122.7, yard=(62, 6.0, "#c4baa8", "stone", (41.0074, 28.9807))),
     dict(name="Golden Temple", at=(31.6200, 74.8765), front=(31.620027, 74.876437), way=123.2, yard=(150, 9.0, "#ebe6dc", "marble")),
 ]
 
