@@ -9,6 +9,7 @@ import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
 import type { Trim } from './roads-rest';
+import { levelOf } from './roads-ground';
 import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
 import { second } from './second';
@@ -98,6 +99,8 @@ export const JOBS = {
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
   /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */
   yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
+  /** the ground under the streets (roads-ground.ts) */
+  level: levelOf,
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
   /** the ground past the near square, with its pictures, and the far rings' water */
