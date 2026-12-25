@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, spine, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -1517,7 +1517,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     framed = {}  # (the lens and the pitch for a long low bridge)
-    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)) + spine.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
     framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
     hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + islet.views(w, lambda x, z: _open(w, x, z, by=1.5), framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
     gorges = _gorges(w, stood, reach, houses, framed)

@@ -345,7 +345,7 @@ def _near(w, a: dict) -> np.ndarray | None:
     if hills is not None:
         was = knolls.sheet(w, a, was, kinds)
     c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
-    return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell), .5)  # (the picture has the brush that really stands there)
+    return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell, a["ground"]), .5)  # (the picture has the brush that really stands there)
 
 
 def _far(w, a: dict) -> np.ndarray | None:
