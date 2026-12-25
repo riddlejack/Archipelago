@@ -98,6 +98,8 @@ export function lot(bay: number, floor: number, row: number): number {
 }
 /** `lot(SHUT + shop, 0, row)`: over one less the share of shut shops, this one stands behind its roller. facade.ts and wares.ts both ask. */
 export const SHUT = 300;
+/** `lot(ROUND, 0, row)` under ROUND_SHARE: in an old center this wall's door, framed in stone, ends in a round arch. */
+export const ROUND = 71, ROUND_SHARE = 0.45;
 export function lotNode(bay: N, floor: N, row: N): N {
   const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
   let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
@@ -133,7 +135,7 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
   const bright = (doc.screens?.length ?? 0) > 20;
   const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
   const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP KH LA NG KE GH'.includes(cc) ? 0.32 : 'TH VN ID PH MY BR AR MX CO PE EC BO'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05;
-  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.008) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN IN PK BD LK NP BT MM KH LA VN KE UG TZ RW ET GH NG SN ML CI CM MA DZ EG LY JO SY IQ IR SA OM KW BH YE UZ KZ KG TJ TM AF MN'.includes(cc) || doc.flowers ? 0.04 : 0.3, shutBy(doc), bright ? 0.012 : 0.28];
+  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.008) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN IN PK BD LK NP BT MM KH LA VN KE UG TZ RW ET GH NG SN ML CI CM MA DZ EG LY JO SY IQ IR SA OM KW BH YE UZ KZ KG TJ TM AF MN'.includes(cc) || doc.flowers ? 0.04 : doc.old && !/^(IT|ES|PT|GR|CY|BR|CL|AR|CO)$/.test(cc) ? 0.1 : 0.3, shutBy(doc), bright ? 0.012 : 0.28];
 }
 
 /** What the fronts of shops are, as shares of a street: open to the street over a counter, with no glass; an opening in a wall of plaster or stone, no wider than it has
