@@ -73,13 +73,15 @@ export class FarShore {
   update(eye: THREE.Vector3, level: number, now: number, sky: { key: THREE.Vector3; dir: THREE.Vector3; ext: THREE.Vector3; table: { data: Uint16Array; w: number; h: number } }): void {
     if (this.under) { if (this.on(this.at.distanceTo(eye) > JUMP ? Infinity : 1)) return; }
     if (!this.rings.length || now - this.when < 0.1) return;
-    if (this.at.distanceTo(eye) < Math.max(1.5, Math.abs(eye.y - level) * 0.05) && this.sun.distanceToSquared(sky.dir) < 1e-6) return;
+    if (this.at.distanceTo(eye) < Math.max(1.5, Math.abs(eye.y - level) * 0.05, WHOLE ? 0 : Math.min(10, this.first * 0.02)) && this.sun.distanceToSquared(sky.dir) < (WHOLE ? 1e-6 : 1e-5)) return;
     const whole = WHOLE || this.at.distanceTo(eye) > JUMP;
     this.at.copy(eye); this.sun.copy(sky.dir); this.when = now;
     this.under = this.walk(this.at, level, { key: sky.key.clone(), dir: this.sun, ext: sky.ext.clone(), table: sky.table });
     this.on(whole ? Infinity : 1);
   }
   private under: Generator<undefined, void> | null = null;
+  /** metres to the first shore in it: a column of the panorama is a fortieth of that wide there, and until the eye has gone most of one nothing in it has moved */
+  private first = 0;
 
   /** Goes on with what is under way for so many milliseconds. Whether some is left. */
   private on(ms: number): boolean {
@@ -94,6 +96,7 @@ export class FarShore {
     const d = this.next, y0 = 2 * level - eye.y, T = sky.table, one = half(1), lit = [0, 0, 0];
     d.fill(0);
     const tops = new Float32Array(64);
+    let first = 9e4;
     const key = [sky.key.x, sky.key.y, sky.key.z], ext = [sky.ext.x, sky.ext.y, sky.ext.z];
     // the table runs from the sun round to its far side, and up as the cube root
     const seen = (az: number, up: number, c: number) => 20 * from(T.data[(Math.min(T.h - 1, Math.floor((Math.cbrt(up) * 0.5 + 0.5) * T.h)) * T.w + Math.min(T.w - 1, Math.floor(az * T.w))) * 4 + c]);
@@ -120,6 +123,7 @@ export class FarShore {
         let open = false;
         for (let e = Math.floor(foot); e < Math.min(EL, top) && !open; e++) open = !(from(d[(e * AZ + a) * 4 + 3]) >= 1);
         if (!open) continue;
+        if (t < first) first = t;
         const gx = (h[k + 1] - h[k - 1]) / (2 * r.cell), gz = (h[k + r.n] - h[k - r.n]) / (2 * r.cell), l = 1 / Math.hypot(gx, 1, gz);
         const sun = Math.max(0, (sky.dir.y - gx * sky.dir.x - gz * sky.dir.z) * l), air = Math.exp(-Math.max(0, (y + level) / 2) / 1500);
         for (let c = 0; c < 3; c++) {
@@ -137,6 +141,7 @@ export class FarShore {
       tops[a >> 2] += crown / 4;
     }
     this.tops.forEach((v, i) => v.fromArray(tops, i * 4));
+    this.first = first;
     (this.texture.image.data as unknown as Uint16Array).set(d);
     this.texture.needsUpdate = true;
   }
