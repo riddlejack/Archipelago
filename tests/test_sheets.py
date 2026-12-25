@@ -127,3 +127,52 @@ def test_scotland_is_read_flight_by_flight_and_england_not_at_all(monkeypatch):
     got = [u.rsplit("/", 1)[1][:6] for u in sheets._scotland(Frame(55.9486, -3.1999), NEAR, "top")]
     assert got == ["NT27SE", "NT27_1"]
     assert sheets._scotland(Frame(51.5007, -.1246), NEAR, "top") == []
+
+
+def test_a_thin_survey_asks_the_map_what_is_a_house():
+    import shapely
+    flat = np.zeros((NEAR.n, NEAR.n), np.float32)
+    x, z = NEAR.centres()
+    s = sheets.rasters(flat, np.where(np.abs(z) < 60, 9, flat).astype(np.float32), NEAR.cell)  # a wood as smooth as a roof
+    house = shapely.box(-10, -10, 10, 10)
+    sheets.wooded("FR", [s, None], [NEAR, NEAR], [house])
+    assert s.roof[np.abs(z) < 50].min() == 1
+    sheets.wooded("CZ", [s, None], [NEAR, NEAR], [house])
+    on, off = (np.abs(x) < 9) & (np.abs(z) < 9), (np.abs(x) > 12) & (np.abs(z) < 58)
+    assert s.roof[on].min() == 1 and not s.veg[on].any() and not s.roof[off].any() and s.veg[off].min() == 1
+
+
+def test_a_great_sheet_comes_in_pieces_that_fit(monkeypatch):
+    import re
+    from rasterio.io import MemoryFile
+    from rasterio.transform import from_origin
+    asked = []
+
+    def get(url, **k):
+        w, s, e, n = (float(q) for q in re.search(r"bbox=([-\d.,]+)", url)[1].split(","))
+        across, down = (int(q) for q in re.search(r"size=(\d+),(\d+)", url).groups())
+        asked.append((across, down))
+        E, N = np.meshgrid(w + np.arange(across) + .5, n - np.arange(down) - .5)
+        with MemoryFile() as f:
+            with f.open(driver="GTiff", width=across, height=down, count=1, dtype="float32", crs="EPSG:32633", transform=from_origin(w, n, 1, 1)) as out:
+                out.write((E % 1000 + N % 1000 / 10).astype(np.float32), 1)
+            return f.read()
+    monkeypatch.setattr(sheets.net, "get", get)
+    here = Frame(48.8108, 14.3152)
+    a = sheets._served("CZ", here, NEAR, "top")
+    assert len(asked) == 9 and max(max(q) for q in asked) <= sheets.PIECE["CZ"] and np.isfinite(a).all()
+    from pyproj import Transformer
+    x, z = NEAR.centres()
+    E, N = Transformer.from_crs(here.crs, "EPSG:32633", always_xy=True).transform(x + 0 * z, -(z + 0 * x))
+    off = np.abs(a - (E % 1000 + N % 1000 / 10))
+    assert np.median(off) < .15 and (off < 1.2).mean() > .98  # (it jumps where the thousand turns over)
+
+
+def test_a_sheet_wrapped_in_a_letter_is_found_and_an_excuse_is_not():
+    from rasterio.io import MemoryFile
+    with MemoryFile() as f:
+        with f.open(driver="GTiff", width=4, height=3, count=1, dtype="float32") as out:
+            out.write(np.full((3, 4), 7, np.float32), 1)
+        tif = f.read()
+    assert (sheets._tiff(b"--wcs\nContent-Type: text/xml\n\n<gml/>\n--wcs\nContent-Type: image/tiff\n\n" + tif + b"\n--wcs--") == 7).all()
+    assert sheets._tiff(b"<html>Error</html>") is None and sheets._tiff(b"") is None

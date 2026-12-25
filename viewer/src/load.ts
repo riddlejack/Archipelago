@@ -194,6 +194,8 @@ export interface WorldDoc {
   elevated?: import('./trains').ElevatedDoc;
   /** the tracks of ordinary railways on the ground (railway.ts) */
   railways?: import('./railway').RailwayDoc;
+  /** the middle lines of the stone round basins, x and z in turn (basins.py): nobody stands in it */
+  rims?: number[][];
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */

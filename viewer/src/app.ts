@@ -111,7 +111,7 @@ export class App {
   rocks!: Rocks;
   paving!: Paving;
   private outer: OuterStreets | null = null;
-  private far: FarHouses | null = null;
+  far: FarHouses | null = null;
   private lamped = false;
   street!: Street;
   trimmings!: Trimmings;

@@ -68,11 +68,21 @@ function hour(app: App, h: number): void {
   app.time(t + (h - now) * 3.6e6);
 }
 
-/** Every view asked for, one after another. Each goes back as a picture, or as the words of what went wrong. */
+/** Every view asked for, one after another. Each goes back as a picture, or as the words of what went wrong. With `more` in the address the page then stays
+ *  and asks for others until its server is gone: most of the time the first picture takes is spent on opening the place. */
 export async function stills(app: App, q: URLSearchParams): Promise<void> {
   const [w, h, samples] = q.get('still')!.split('x').map(Number);
   app.resize(w, h);
-  for (const [i, line] of q.getAll('view').entries()) {
+  if (!q.has('more')) return void (await each(app, q.getAll('view').map((line, i) => [i, line]), w, h, samples));
+  for (;;) {
+    const next = await fetch('./still/more').then((r) => r.json()) as { again?: boolean; views?: [number, string][] };
+    if (next.again) return location.reload(); // another world lies there now
+    await each(app, next.views ?? [], w, h, samples);
+  }
+}
+
+async function each(app: App, views: [number, string][], w: number, h: number, samples: number): Promise<void> {
+  for (const [i, line] of views) {
     let body: Blob | string;
     try {
       await take(app, line, w / h);
