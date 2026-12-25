@@ -1,41 +1,41 @@
 [
  {
-  "name": "ghent-jack",
+  "name": "ghent-seen",
   "lat": 51.0539,
   "lon": 3.7235
  },
  {
-  "name": "reine-jack",
+  "name": "reine-seen",
   "lat": 67.9324,
   "lon": 13.0887
  },
  {
-  "name": "notre-dame-jack",
+  "name": "notre-dame-seen",
   "lat": 48.853,
   "lon": 2.3499
  },
  {
-  "name": "central-park-jack",
+  "name": "central-park-seen",
   "lat": 40.7741,
   "lon": -73.9709
  },
  {
-  "name": "chicago-jack",
+  "name": "chicago-seen",
   "lat": 41.8885,
   "lon": -87.6233
  },
  {
-  "name": "half-dome-jack",
+  "name": "half-dome-seen",
   "lat": 37.7306,
   "lon": -119.5733
  },
  {
-  "name": "castlepoint-jack",
+  "name": "castlepoint-seen",
   "lat": -40.9006,
   "lon": 176.2313
  },
  {
-  "name": "beacon-hill-jack",
+  "name": "beacon-hill-seen",
   "lat": 42.3588,
   "lon": -71.0707
  },
