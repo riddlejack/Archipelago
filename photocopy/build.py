@@ -1894,6 +1894,7 @@ def build(w: World, log=None) -> World:
     ishigaki.lay(w)
     embank.inland(w)
     embank.afar(w)
+    embank.shores(w)
     bridges.lay(w)
     elevated.lay(w)
     cliffs.find(w)

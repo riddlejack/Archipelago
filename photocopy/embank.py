@@ -930,6 +930,57 @@ def afar(w) -> None:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
 
 
+def _shored(G: np.ndarray, L: np.ndarray, wet: np.ndarray, part: np.ndarray | None = None) -> np.ndarray:
+    """The land beside water in cells of several metres, so that the two meet along a line and not along the cells' corners: a high bank next to a deep bed crossed the water's level now here,
+    now there within each cell, and Chicago's river had teeth of eight metres. From one cell and a half out in the water to as far up the bank the ground goes evenly, as deep and as high as it is there.
+    `part`: how much of each cell the map has under water, which tells the line finer than the cells do."""
+    if part is None:
+        part = wet
+    else:  # (a scan knows better where they differ by more than the shore runs through a cell)
+        near = ndimage.uniform_filter(wet.astype(np.float32), 3)
+        part = np.where((part > .5) == wet, part, np.where((part > .02) & (part < .98) & (near > 0) & (near < 1), part, wet))
+    D = 1 - 2 * ndimage.gaussian_filter(part.astype(np.float32), 1.0, truncate=3)  # -1 out in the water, 1 on land, 0 where they meet
+    by = np.abs(D) < .92
+    # (on an islet or in a ditch there is no cell so far from the shore: there it is as high or as deep as anything close by)
+    most = lambda q, on: ndimage.maximum_filter(np.where(on, q, 0), 5)
+    rise = ndimage.gaussian_filter(np.minimum(_from(G - L, ~wet & ~by), most(G - L, ~wet)), 1.0)
+    fall = ndimage.gaussian_filter(np.minimum(_from(L - G, wet & ~by), most(L - G, wet)), 1.0)
+    even = L + np.where(D > 0, np.clip(rise, .5, None), np.clip(fall, .6, None)) * D
+    much = np.clip((.92 - np.abs(D)) / .2, 0, 1)
+    return np.where(by, G + (even - G) * much, G).astype(G.dtype)
+
+
+def _from(q: np.ndarray, there: np.ndarray) -> np.ndarray:
+    """What the nearest of those cells has."""
+    if not there.any():
+        return q
+    return q[tuple(ndimage.distance_transform_edt(~there, return_distances=False, return_indices=True))]
+
+
+def shores(w) -> None:
+    """The banks of rivers and lakes past the near square, where no wall stands: `_shored`."""
+    g, wet = w.grids[1], (w.data.get("wet") or {}).get(1)
+    levels, n0 = w.data.get("water_level") or [], w.grids[0]
+    if wet is None or len(levels) < 2 or levels[1] is None or not wet.any():
+        return
+    sea = w.data.get("water_sea") or []
+    fresh = wet & ~sea[1] if len(sea) > 1 and sea[1] is not None else wet
+    if not fresh.any():
+        return
+    G = w.ground[1]
+    L = _from(np.asarray(levels[1]), fresh)
+    x, z = g.centres()
+    skip = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) < n0.half + 1.5 * g.cell
+    skip = skip | (ndimage.distance_transform_edt(~(wet & ~fresh)) * g.cell < 40) if (wet & ~fresh).any() else skip
+    walls = [shapely.LineString(q[0]).buffer(2.2 * g.cell) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if walls:
+        skip = skip | (surface.rasterize([(q, 1) for q in walls], g) > 0)
+    many = 4
+    fine = type(g)(g.half, g.n * many, g.cx, g.cz)
+    part = surface.rasterize([(q["poly"], 1) for q in w.data.get("water") or []], fine).reshape(g.n, many, g.n, many).mean((1, 3), dtype=np.float32)
+    w.ground[1] = np.where(skip, G, _shored(G, L, fresh, part)).astype(G.dtype)
+
+
 def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     """Where a wall would lift its ground over the path that runs along it, on a slope that goes on up behind: the path is a shelf in a cliff, and what the survey has as a wall is the cliff over it
     (ledge.py builds what holds such a path)."""
