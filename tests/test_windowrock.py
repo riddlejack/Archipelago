@@ -1,0 +1,62 @@
+import numpy as np
+from scipy import ndimage
+
+from photocopy import windowrock
+from photocopy.raster import Grid
+
+
+class Named:
+    def __init__(self, name, x, z, kind="historic_site"):
+        from shapely.geometry import Point
+        self.name, self.geom, self.props = name, Point(x, z), {"basic_category": kind}
+
+
+class World:
+    def __init__(self, **near):
+        self.data = {"near": near}
+
+
+def flown(open_=True, seed=3):
+    """What a laser that comes in at a slant sees of an arch 24 m long and 4 m thick on a gentle slope: 14 m up, with an opening 12 m wide and 9 m high."""
+    rng = np.random.default_rng(seed)
+    n = 60000
+    x, z = rng.uniform(-40, 40, (2, n))
+    ground = lambda x, z: .08 * x
+    top = lambda s: 14 - .06 * s**2
+    y = np.full(n, np.nan)
+    # down each beam from 20 m: it drifts 8 m sideways on its way
+    for h in np.arange(20, -5, -.1):
+        a, b = x, z + .4 * h
+        rock = (np.abs(a) < 12) & (np.abs(b) < 2) & (h < top(a) + ground(a, b))
+        if open_:
+            rock &= ~((np.abs(a) < 6) & (h < 9 - .08 * a**2 + ground(a, b)))
+        hit = np.isnan(y) & (rock | (h <= ground(a, b)))
+        y[hit] = h
+    return x, y, z + .4 * y
+
+
+def test_an_arch_is_found_with_its_opening_and_a_wall_is_none():
+    g = Grid(40, 160)
+    for open_ in (True, False):
+        P = flown(open_)
+        lab = windowrock.slabs(windowrock._top(*P, g), g.cell)
+        assert lab.max() >= 1
+        big = np.argmax(np.bincount(lab.ravel())[1:]) + 1
+        q = windowrock.through(P, lab == big, g)
+        if not open_:
+            assert q is None
+            continue
+        a, b = q["open"]
+        assert 9 <= b - a <= 15 and np.hypot(*windowrock._mid(q)) < 2.5
+        f, s, y, d = windowrock.body(q, lambda x, z: .08 * x, .3)
+        X, Z = windowrock._world(q, s[:, None], d[None])
+        mid = np.unravel_index(np.argmin(np.hypot(X, Z)), X.shape)
+        at = lambda h: f[mid[0], int((h - y[0]) / .3), mid[1]]
+        assert at(4) > 0 and at(12) < 0 and at(16) > 0  # air, stone, air
+        assert ndimage.label(f < 0)[1] == 1  # in one piece
+
+
+def test_which_names_are_arches():
+    names = {"Delicate Arch": 1, "Landscape Arch": 1, "Delicate Arch Trail": 0, "Arches National Park": 0, "Marble Arch": 0, "La Porte d'Aval": 1, "Rocher Percé": 1, "Arc de Triomphe": 0, "Durdle Door": 1, "Durdle Door Beach": 0}
+    w = World(place=[Named(n, 50 * i, 0) for i, n in enumerate(names)])
+    assert {n for n, *_ in windowrock.named(w)} == {n for n, yes in names.items() if yes}
