@@ -20,7 +20,14 @@ let calm = 0, slowed = 0;
 globalThis.fetch = async (url, o = {}) => {
   for (let go = 0; ; go++) {
     await rest(Math.max(0, calm - Date.now()));
-    const r = await plain(url, { ...o, signal: AbortSignal.timeout(15000) }).then(async (r) => (r.ok || r.status === 404 || r.status === 403 ? new Response(await r.arrayBuffer(), r) : r), () => null);
+    // (a clock of its own: Node lets go of AbortSignal.timeout while a body is still being read, and then nobody ever ended a dead line)
+    const end = new AbortController();
+    let clock;
+    const r = await Promise.race([
+      plain(url, { ...o, signal: end.signal }).then(async (r) => (r.ok || r.status === 404 || r.status === 403 ? new Response(await r.arrayBuffer(), r) : r)).catch(() => null),
+      new Promise((f) => { clock = setTimeout(() => { f(null); end.abort(); }, 15000); }),
+    ]);
+    clearTimeout(clock);
     if (r && (r.ok || r.status === 404 || r.status === 403)) return r;
     if (r) { slowed++; calm = Math.max(calm, Date.now() + 1000 * 2 ** Math.min(go, 5)); await r.body?.cancel(); }
     if (go > 6) { const q = whose.getStore(); if (q) q.failed = true; throw new Error(`no answer: ${url}`); }
