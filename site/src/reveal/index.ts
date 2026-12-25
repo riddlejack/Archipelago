@@ -304,7 +304,7 @@ export class Reveal {
       this.sweep({ split: 1, over: 1, lamp: 0 }, 350);
     } else if (d === 'slide') {
       this.words();
-      this.more.append(word('Line it up again', () => this.does('line')));
+      if (!this.ask.shot.pose) this.more.append(word('Line it up again', () => this.does('line')));
       this.go.textContent = 'Step in';
       this.go.onclick = () => void this.enter();
       this.go.disabled = !this.app;
