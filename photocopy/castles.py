@@ -95,7 +95,7 @@ def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -
     plain_top = w.place.get("cc") in PLAIN and not any(ROMANTIC.search(raw[near[k]][0].get("name") or "") for k in ward)
     coat = {**(plain or {}), **_coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])}
     if not coat.get("facade_color") and w.place.get("cc") in ("GB", "IE"):  # rain and coal smoke on gray and pink stone; the evening sun does the rest (Edinburgh's barracks stood there in butter yellow)
-        coat["facade_color"] = "#aaa297"
+        coat["facade_color"] = "#948d81"
     for k in ward:
         p, *rest = raw[near[k]]
         p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
