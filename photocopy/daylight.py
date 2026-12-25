@@ -12,19 +12,22 @@ import numpy as np
 
 from . import geo
 
-WIDE, RAYS = 30, 31  # degrees to either side, and looks between them
+WIDE, RAYS = 30, 31  # degrees to either side at the most, and looks between them
 LOW, HIGH = 22, 40  # degrees: lower and the shadows fill the streets, higher and nothing has a shape
 
 
 def _filled(w, v: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Points that are seen in a view, which way the ground or the wall turns there, and how much of the picture's height each takes up."""
-    a = np.radians(v["yaw"] + np.linspace(-WIDE, WIDE, RAYS))[:, None]
+    wide = min(WIDE, math.degrees(math.atan(1.6 * math.tan(math.radians(v["lens"] / 2)))) + 2) if v.get("lens") else WIDE
+    a = np.radians(v["yaw"] + np.linspace(-wide, wide, RAYS))[:, None]
     d = np.geomspace(12, 7000, 80)[None]
     x, z = v["x"] + np.sin(a) * d, v["z"] - np.cos(a) * d
     y = w.height(x.ravel(), z.ravel(), "top").reshape(x.shape)
     up = (y - v["y"]) / d
     before = np.maximum.accumulate(np.column_stack([np.full(RAYS, math.tan(math.radians(v["pitch"] - 24))), up]), 1)[:, :-1]
     much = np.clip(up - before, 0, None)
+    if w.data.get("ocean"):  # (nobody comes for the light on the water: it lies there as bright at noon, with the cliff over it black)
+        much = np.where(y + geo.drop(x * x + z * z) < .5 - w.origin_elevation, .1 * much, much)
     seen = much > 1e-4
     x, y, z, step = x[seen], y[seen], z[seen], np.clip(np.broadcast_to(d, up.shape)[seen] * .02, 1.5, 60)
     e, s = [(w.height(x + i * step, z + j * step, "top") - w.height(x - i * step, z - j * step, "top")) / (2 * step) for i, j in ((1, 0), (0, 1))]

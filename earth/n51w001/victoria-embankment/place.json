@@ -11,8 +11,6 @@
     {"url": "https://www.openstreetmap.org/copyright", "for": "the river's edge, the ship's outline and place, the piers and the memorial's place"}
   ],
   "touches": [
-    {"house": "51.505442,-0.122464", "gone": true, "why": "pieces of quay wall and steps that the program set by the map's line of the berths; the wall is told whole instead"},
-    {"house": "51.505494,-0.122513", "gone": true, "why": "pieces of quay wall and steps that the program set by the map's line of the berths; the wall is told whole instead"},
     {"house": "51.505517,-0.122429", "gone": true, "why": "pieces of quay wall and steps that the program set by the map's line of the berths; the wall is told whole instead"},
     {"grove": "Platanus x hispanica", "at": "51.502441,-0.123512", "line": [[5.18, -50.0], [1.617, -16.667], [-1.607, 16.667], [-4.54, 50.0], [-6.74, 50.0], [-3.807, 16.667], [-0.583, -16.667], [2.98, -50.0]], "count": 9, "height": [19, 25], "why": "both sides of the Victoria Embankment are lined with old London planes: seen in photos from the Golden Jubilee Bridge and Westminster Bridge; the exact spots and heights are guessed"},
     {"grove": "Platanus x hispanica", "at": "51.502441,-0.123866", "line": [[5.18, -50.0], [1.617, -16.667], [-1.607, 16.667], [-4.54, 50.0], [-7.54, 50.0], [-4.607, 16.667], [-1.383, -16.667], [2.18, -50.0]], "count": 9, "height": [19, 25], "why": "both sides of the Victoria Embankment are lined with old London planes: seen in photos from the Golden Jubilee Bridge and Westminster Bridge; the exact spots and heights are guessed"},
