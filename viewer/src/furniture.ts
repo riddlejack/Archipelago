@@ -301,10 +301,17 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
+    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint, road) => {
       // what stands on two wheels and a prop is not left on a slope
       // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
-      const y = this.ground.height(x, z), rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
+      let y = this.ground.height(x, z);
+      const lift = this.ground.lift;
+      if (road && lift && lift(x, z) > 0.03) { // (the pavement is told in squares that reach over its kerb: what stands on the tar beside it hung at its height)
+        const by = [0, 1, 2, 3, 4, 5, 6, 7].map((k): [number, number] => [x + Math.sin((k * Math.PI) / 4) * 0.7, z + Math.cos((k * Math.PI) / 4) * 0.7]).find(([u, w]) => lift(u, w) < 0.03);
+        if (!by) return false;
+        y = this.ground.height(...by);
+      }
+      const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
       if (this.before(x, z)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
