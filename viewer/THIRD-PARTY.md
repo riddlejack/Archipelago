@@ -26,3 +26,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## ONNX Runtime Web
+
+https://github.com/microsoft/onnxruntime, an npm package (`onnxruntime-web`), used by `src/lineup/net.ts` to run the depth network. MIT License, Copyright (c) Microsoft Corporation.
+
+## Depth Anything V2 (small)
+
+https://github.com/DepthAnything/Depth-Anything-V2 (Yang et al. 2024), Apache License 2.0, in the form https://huggingface.co/onnx-community/depth-anything-v2-small
+made of it. Not in this repository: `site/tools/network.mjs` fetches it.

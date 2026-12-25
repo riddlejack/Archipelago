@@ -75,6 +75,23 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
     // (and smoothing has cut the corners: back to where the tar ends)
     for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
+    // where a street is a hand broader from one piece of the map to the next, its kerb would jump: drawn out like a string between the two, on the tar's
+    // side of the line, never more than a step from it (a bay for cars stays a bay, and round a corner the string lies against the stones)
+    if (n > 12) {
+      const x0 = [...x], z0 = [...z];
+      for (let k = 0; k < 14; k++) {
+        const a = [...x], b = [...z];
+        for (let i = 0; i < n; i++) {
+          if (!closed && (i < 2 || i > n - 3)) continue;
+          let u = (a[w(i - 2)] + 2 * a[w(i - 1)] + 2 * a[i] + 2 * a[w(i + 1)] + a[w(i + 2)]) / 8, v = (b[w(i - 2)] + 2 * b[w(i - 1)] + 2 * b[i] + 2 * b[w(i + 1)] + b[w(i + 2)]) / 8;
+          let d = (u - x0[i]) * ox[i] + (v - z0[i]) * oz[i]; // how far out over the pavement it would lie
+          if (d > 0) { const e = field.read(u, v); d = e > 0 ? Math.min(d, e) : 0; } else d = Math.min(0, d + 0.6);
+          u -= ox[i] * d; v -= oz[i] * d;
+          x[i] = u; z[i] = v;
+        }
+      }
+      for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
+    }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
     for (const d of [-1, 1]) for (let i = 0; i < n; i++) {
@@ -146,7 +163,7 @@ export function bareStone(r: Road, h: Habit, cc = ''): number | null {
 }
 
 /** Those streets, written as `kerbs` writes a pavement. `taken`: ground that is a road with kerbs or an open square already. Hands back what of them it laid, and where. */
-export function lanes(walks: Way[], stones: number[], taken: (x: number, z: number) => boolean, houses: Houses, h: Habit, half: number, out: Kerbs, solid: (x: number, z: number) => boolean, bands: Kerbs, flag: number): { way: number; stone: number; ring: number[] }[] {
+export function lanes(walks: Way[], stones: number[], taken: (x: number, z: number) => boolean, houses: Houses, h: Habit, half: number, out: Kerbs, solid: (x: number, z: number) => boolean, bands: Kerbs, flag: number, tints: (number[] | undefined)[] = []): { way: number; stone: number; ring: number[] }[] {
   const shapes: { way: number; stone: number; ring: number[] }[] = [], ways = new Files<number>(4);
   walks.forEach((q, k) => { for (let s = 0; s <= q.line.length; s += 2) ways.put(k, ...q.line.at(s)); });
   walks.forEach((q, k) => {
@@ -178,7 +195,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         walls.push(wall);
       }
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
-      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : hue(stone, h) ?? dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
+      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : tints[k] ?? hue(stone, h) ?? dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
       // (a tarred lane ends where a paved one passes: that lies on top)
       const high = stone === TAR ? 0.013 + (k % 5) * 0.0022 : 0.026 + (k % 5) * 0.004; // (below 0.05, which tells a lane from a pavement in `joints` and in the viewer)
       for (let a = 0; a < n;) {
@@ -325,7 +342,7 @@ const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'c
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
 
-export interface Square { p: Float64Array[]; stone: number; area: number }
+export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number }
 /** The open places the map has an outline for, the nearest first. */
 export function squares(plot: Plot, h: Habit, half: number): Square[] {
   const out: Square[] = [], cc = plot.kit.cc ?? '', slabbed = h.foot.filter((q) => q[0] !== TAR && q[0] !== COBBLES); // (the squares of a cobbled town were what it had slabs for)
@@ -377,6 +394,7 @@ export function pave(all: Square[], green: { p: Float64Array[]; area: number }[]
     }
     if (!line) for (let i = 0, j = q.p[0].length - 2, l = 0; i < q.p[0].length; j = i, i += 2) { const d = Math.hypot(q.p[0][i] - q.p[0][j], q.p[0][i + 1] - q.p[0][j + 1]); if (d > l) { l = d; line = [q.p[0][j], q.p[0][j + 1], q.p[0][i], q.p[0][i + 1]]; } }
     const way = Math.atan2(line![3] - line![1], line![2] - line![0]), co = Math.cos(way), si = Math.sin(way), off = line![0] * -si + line![1] * co, tint = hue(q.stone, h) ?? h.tint[Math.floor(((Math.abs(box[0]) * 0.0137 + Math.abs(box[1]) * 0.0291) % 1) * 97) % h.tint.length];
+    q.tint = tint as number[]; q.way = way;
     const known = new Map<number, number>(), put = (x: number, z: number): number => {
       const key = Math.round((x + 2048) * 100) * 524288 + Math.round((z + 2048) * 100);
       let v = known.get(key);
