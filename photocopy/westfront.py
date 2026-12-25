@@ -13,7 +13,7 @@ import shapely
 from . import gothic
 from . import ornament as o
 from . import masses as ms
-from .buildings import BLANK, GLASS, TIMBER, TRIM
+from .buildings import BLANK, GLASS, LEVEL, TIMBER, TRIM
 
 
 def fits(look, s, near) -> bool:
@@ -97,6 +97,10 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
             holes += [("door", x, w * .62, y * .68) for x in (L * .17, L * .83) if free(x, w * .62, 0)]
     sill = y + max(H * .07, .9) if door else H * .22
     w, most = float(np.clip(L * (.44 if L < 16 else .36), 1.8, 9.0)), 3.7 if H > 1.5 * L else 2.5
+    full = look.known.get("fill") if door and upto is None else None
+    if full:  # (Nantes: nearly the whole bay is glass)
+        w = L * full
+        sill = y + max(H * .04, .8)
     room = lambda w: slope(c + w / 2) - .5 - sill
     if free(c, w, sill):
         while w > 1.6 and room(w) < w * 1.45:
@@ -108,7 +112,7 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
         elif room(w) > 2.2:
             holes.append(("window", c, w, sill, sill + min(room(w) * .97, w * most)))
     big = next((q for q in holes if q[0] != "door"), None)
-    if L > 13:  # on either side, before the aisles
+    if L > 13 and not full:  # on either side, before the aisles
         for x in (L * .16, L * .84):
             k = min(L * .11, 2.6)
             y0 = max([q[3] + .7 for q in holes if q[0] == "door" and abs(q[1] - x) < q[2]] + [sill * .8])
@@ -304,16 +308,29 @@ def bays(j, M, A, front, look) -> bool:
                 return False
     veiled = M.__dict__.setdefault("veiled", [])  # (what stands behind it gets no piers and no windows of its own)
     t1, t2, foot = .27 * H, .67 * H, j.base - .4 - j.ground
+    string = t1
     for n in range(len(found)):
         chief = n == c
+        t1 = min(string, .46 * tops[n]) if chief and low else string  # (under a low gable the great window needs the room)
         # the portal: a porch of its own depth, its gable climbing over the string course
         i, k = found[n]
         out = float(np.clip(far - float(np.quantile(stands[ys < t1][:, i + (k - i) // 4:k - (k - i) // 4], .9)) - .7, 1.5, 3.0))
         W = wall(n, out, 0, t1)
         w = min(W.L * .80, 8.4 if chief else 6.0)
         h = min(w * 1.75, t1 * .84)
-        W.plate(shapely.box(0, foot, W.L, t1).difference(gothic.lancet(W.L / 2, w, foot - .1, h, 9)), 0, -.9, BLANK)
-        gothic.portal(W, W.L / 2, w, h, out - .1, (t1 - h) + w * .75, True, n * 3, side=not chief)
+        many = (look.known.get("doors") or [0] * len(found))[n] if len(look.known.get("doors") or found) == len(found) else 0
+        if many:  # bare arches side by side, open to the dark of the porch
+            w = min(W.L * .86 / many - .5, 7.0)
+            h = min(w * 1.9, t1 * .86)
+            xs = [W.L / 2 + (q - (many - 1) / 2) * (w + .6) for q in range(many)]
+            W.plate(shapely.box(0, foot, W.L, t1).difference(shapely.union_all([gothic.lancet(x, w, foot - .1, h, 9) for x in xs])), 0, -.9, BLANK)
+            for x in xs:
+                _door(W, x, w, h, out - .1)
+            if t1 - h > 3:
+                gothic.blind(W, .3, W.L - .3, h + 1.2, t1 - .8, 0, 1.1, .2)
+        else:
+            W.plate(shapely.box(0, foot, W.L, t1).difference(gothic.lancet(W.L / 2, w, foot - .1, h, 9)), 0, -.9, BLANK)
+            gothic.portal(W, W.L / 2, w, h, out - .1, (t1 - h) + w * .75, True, n * 3, side=not chief)
         for q in (0, W.L - .6):  # (it may stand before everything else: Sens)
             W.box(q, q + .6, foot, t1 - .3, -out, -.05, BLANK)
         W.box(0, W.L, t1 - .5, t1, -out, .25, TRIM, top=.2)
@@ -323,8 +340,9 @@ def bays(j, M, A, front, look) -> bool:
         W = wall(n, T, t1, t2)
         x, L = W.L / 2, W.L
         hole, y0, y1 = [], t1 + 1.2, t2 - 1.6
-        if chief and look.rose and j.where != "low":
-            r = min(L * .455, (y1 - y0) * .42)
+        alike = look.known.get("middle") == "roses"
+        if chief and look.rose and j.where != "low" or alike:
+            r = min((min(k - i for i, k in found) * .5 if alike else L) * .455, (y1 - y0) * .42)
             cy = y1 - r * 1.22
             hole.append(shapely.Point(x, cy).buffer(r, quad_segs=12))
             W.plate(shapely.box(0, t1 - .6, L, t2).difference(hole[0]), 0, -T, BLANK)
@@ -333,12 +351,13 @@ def bays(j, M, A, front, look) -> bool:
             if cy - r - y0 > 3.2:
                 gothic.arcade(W, y0 + .4, cy - r - .8, 1.3, z=.3, back=.28, wall=False)
         else:
-            w = min(L * .62, 9.0 if chief else 6.5)
+            w = min(L * (.78 if chief and low else .62), 9.0 if chief else 6.5)
             W.plate(shapely.box(0, t1 - .6, L, t2).difference(gothic.lancet(x, w, y0 + 1.4, y1)), 0, -T, BLANK)
             gothic.window(W, x, w, y0 + 1.4, y1, 2 if w < 2.7 else 3 if w < 4 else 4 if w < 6.6 else 6, T - .6, gable=w * .9 if y1 + w * .55 < t2 else 0)
             gothic.clad(W, .15, L - .15, y0 + .4, t2 - 1.0, [(x - w * .72, x + w * .72, y0, t2)], step=1.0, proud=.2)
         W.ledge(t2, .7, .8)
         if chief and low:
+            M.gable = j.ground + t2  # (from here up the nave's own gable goes on: `end`)
             continue
         # and the highest, where the bells hang
         W = wall(n, T, t2, H)
@@ -355,4 +374,42 @@ def bays(j, M, A, front, look) -> bool:
         gothic.blind(W, .2, L - .2, H - 2.0, H - .5, 0, 1.0, .2)
         W.ledge(H, .8, .8)
         gothic.rail(W, H, 1.4, z=.3, step=1.0)
+        if not chief and look.known.get("crowned"):
+            crowned(M, j.ground, (W.a + W.d * W.L / 2 - W.n * (W.L * .5 + 1)), W.d, min(W.L * .98, 13.0), H, look.known["crowned"])
     return True
+
+
+def crowned(M, ground: float, c, d, side: float, y0: float, y1: float) -> None:
+    """The top of a tower built when Gothic was already remembered (Orleans, Toul): a square storey of open arches between slender shafts, and on it a round one that ends in a wreath of points."""
+    S = SimpleNamespace(w=lambda u, v: (u, v), y=ground, e=np.array([1.0, 0.0]))
+    n, yaw = np.array([-d[1], d[0]]), math.atan2(d[1], d[0])
+    mid = y0 + .56 * (y1 - y0)
+
+    def storey(ring, a, b, many, back):
+        for p, q in zip(ring, np.roll(ring, -1, 0)):
+            W = gothic.Wall(M, S, p, q)
+            w = W.L * .80 / many
+            xs = [W.L / 2 + (i - (many - 1) / 2) * W.L * .88 / many for i in range(many)]
+            G = [gothic.lancet(x, w * .86, a + 1.2, b - 1.6) for x in xs]
+            W.plate(shapely.box(0, a, W.L, b).difference(shapely.union_all(G)), 0, -back, BLANK)
+            for g, x in zip(G, xs):
+                W.plate(gothic.tracery(x, w * .86, a + 1.2, b - 1.6, 2), -.3, -.6, TRIM)
+            W.ledge(b, .6, .6)
+            gothic.rail(W, b, 1.3, z=.1, step=1.0)
+        M.level([tuple(p) for p in ring], b, LEVEL)
+
+    half = side / 2
+    square = np.array([c + d * u * half + n * v * half for u, v in ((-1, -1), (-1, 1), (1, 1), (1, -1))])
+    r = .43 * side
+    round_ = np.array([c + r * np.array([math.cos(t), math.sin(t)]) for t in yaw - np.arange(12) * math.pi / 6])
+    for ring in (square, round_):  # seen from outside, left to right
+        W = gothic.Wall(M, S, ring[0], ring[1])
+        if W.n @ ((ring[0] + ring[1]) / 2 - c) < 0:
+            ring[:] = ring[::-1].copy()
+    storey(square, y0, mid, 3, 1.0)
+    storey(round_, mid, y1 - 3.5, 1, .8)
+    for p in square:
+        q = p + (c - p) * .06
+        gothic.pinnacle(M, S, q[0], q[1], side * .12, y0, mid - y0 + side * .55, shaft=.72, turn=yaw)
+    for p in round_:
+        gothic.pinnacle(M, S, p[0], p[1], side * .06, y1 - 4.5, 4.5, turn=yaw)

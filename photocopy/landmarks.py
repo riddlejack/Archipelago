@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -70,6 +70,7 @@ class Look:
     statues: bool = False
     grand: bool = False  # so large that it is dressed as a palace
     laid: bool = False  # its family's walls are already what the map says of them
+    known: dict = field(default_factory=dict)  # what is on record of this one church (COUNTS)
 
 
 # ------------------------------------------------------------------------------------------------ what a thing is
@@ -659,6 +660,27 @@ def _weathered(c: str, most: float = 1.2) -> str:
     return "#" + "".join(f"{round(v + (y - v) * k):02x}" for v in (r, g, b))
 
 
+# What no map says and everybody counts who has seen the photograph: how many doors, a rose or a window, what the towers end in. (latitude, longitude, facts)
+#   middle   "window" where a rose would be guessed, and `fill`, how much of its bay it takes; "roses" for one in every bay
+#   doors    arches side by side in every bay, open and bare; none: one carved portal each
+#   pierced  its spires are stone lace, whatever the map covers them with
+#   crowned  how high two towers go that the map leaves out over the front: a square storey of open columns, and a round one on it
+#   stone    its walls
+COUNTS = [
+    (47.2181, -1.5507, dict(middle="window", fill=.84, stone="#c9c4b8")),  # Nantes: white tuff of the Loire
+    (47.9017, 1.9103, dict(middle="roses", doors=(2, 1, 2), crowned=82.0, stone="#beb8aa")),  # Orleans
+    (50.8478, 4.3601, dict(middle="window", doors=(1, 2, 1))),  # Brussels
+    (49.0195, 12.0982, dict(pierced=True, stone="#a9a599")),  # Regensburg
+    (51.1660, 13.4710, dict(pierced=True)),  # Meissen
+    (48.2152, 16.3586, dict(pierced=True)),  # Vienna's Votive Church
+    (46.9472, 7.4511, dict(pierced=True)),  # Bern
+]
+
+
+def counted(lat: float, lon: float | None) -> dict:
+    return next((k for a, b, k in COUNTS if lon is not None and abs(lat - a) < .0012 and abs(lon - b) < .0018), {})
+
+
 OFFICES = re.compile(r"\b(city|town|county|shire|civic|municipal|council)\b.*\b(halls?|cent(er|re)|offices?|building)\b|librar|rathaus|stadhuis|gemeentehuis|mairie|h[oô]tel de ville|ayuntamiento|rådhus|r[aá]dhus", re.I)
 PORCHED = re.compile(r"mus[eé]|theat|teatr|théât|op[eé]r|court|justi[czt]|parliament|parlament|librar|bibliot|universit|exchange|borse|bourse|bolsa|pantheon|madeleine|glypt|gall?er|academ", re.I)  # who built temple fronts in the old world: a town hall or a palace has its columns flat on the wall, if any (Nuremberg's became a Greek temple)
 
@@ -690,6 +712,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             rgb = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)]
             if (wall := rgb(f.walls[0]))[0] > 1.4 * wall[2]:  # carved out of the same red stone as the wall, and only a little paler where hands and rain have kept it clean (Strasbourg's had cream lace on it)
                 f = replace(f, trim=tuple("#" + "".join(f"{round(.66 * w + .34 * v):02x}" for w, v in zip(wall, rgb(t))) for t in f.trim))
+        if area > 1500 and (known := counted(lat, lon)):
+            l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") == "roses")
+            if known.get("stone"):
+                f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f

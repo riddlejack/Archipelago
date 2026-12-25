@@ -564,6 +564,18 @@ def window(W: Wall, x, w, y0, y1, many=2, deep=.75, hood=True, gable=0.0, glass=
         gablet(W, x, w * .62, y1 - w * .42, gable, 0, .34)
 
 
+def louvres(W: Wall, x, w, y0, y1, deep=1.0, step=.62):
+    """The boards before a chamber of bells, that let the sound out and keep the rain off: each leans outward and down, in the gray of the wall, with the dark between."""
+    g = lancet(x, w - .1, y0, y1).buffer(0)
+    for y in np.arange(y0 + .25, y1 - .3, step):
+        row = g.intersection(shapely.box(x - w, y, x + w, y + step * .62))
+        if row.is_empty:
+            continue
+        a, _, b, _ = row.bounds
+        top = y + step * .62
+        quad(W.M, [W.P(a, y, -deep + .42), W.P(b, y, -deep + .42), W.P(b, top, -deep + .06), W.P(a, top, -deep + .06)], (W.face[0] * .85, .5, W.face[2] * .85), BLANK)
+
+
 def round_(x, w, y0, y1):
     """An opening under a round arch, from y0 to its top at y1."""
     return shapely.union_all([shapely.box(x - w / 2, y0, x + w / 2, y1 - w / 2), shapely.Point(x, y1 - w / 2).buffer(w / 2, quad_segs=6)])
