@@ -84,7 +84,7 @@ def plan(w) -> None:
         n /= np.maximum(np.hypot(*n.T), 1e-6)[:, None]
         into = g.sample(wet.astype(np.float32), *(p + 5 * n).T) - g.sample(wet.astype(np.float32), *(p - 5 * n).T)
         n = -n if into.mean() > 0 else n
-        on = (at.query(p)[0] < 95) & (np.abs(p - [g.cx, g.cz]).max(1) < half) & (g.sample(wet.astype(np.float32), *(p + 7 * n).T) < .4)
+        on = (at.query(p)[0] < 75) & (np.abs(p - [g.cx, g.cz]).max(1) < half) & (g.sample(wet.astype(np.float32), *(p + 7 * n).T) < .4)
         k = int(70 / step)
         on = ndimage.binary_closing(np.pad(on, k), iterations=k)[k:-k] & (np.abs(p - [g.cx, g.cz]).max(1) < half) if on.any() else on  # one goes on into the next
         lab, m = ndimage.label(on)
@@ -103,6 +103,9 @@ def plan(w) -> None:
                 e = min(j + int(rng.uniform(20, 42) / step), len(idx) - 1)
                 e = len(idx) - 1 if len(idx) - 1 - e < 14 / step else e
                 q = idx[j:e + 1]
+                if np.median(free[j:e + 1]) < 4.5:  # houses that stand with their feet in the water leave no room for any
+                    j = e
+                    continue
                 deep = float(np.clip(np.percentile(free[j:e + 1], 25) - 1.5, 9, 28))
                 y0 = float(np.median(g.sample(level, *p[q].T)))
                 back = float(np.median(ground_at(g, ground, p[q] + (deep + 5) * n[q])))
@@ -205,6 +208,15 @@ def pave(w, k: np.ndarray) -> np.ndarray:
         return k
     k[np.kron(m, np.ones((2, 2), bool)) & (k != surface.BED)] = surface.PAVING
     return k
+
+
+def covers(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which places lie on the stairs or in the water right before them. A tree seen there from above hangs over from the street behind, and none grows out of the steps."""
+    if not w.data.get("ghats"):
+        return np.zeros(len(x), bool)
+    of, d = _where(w, x, z)
+    deep = np.array([q["deep"] for q in w.data["ghats"]])
+    return (of >= 0) & (d > -6) & (d < deep[np.maximum(of, 0)] + 1.2)
 
 
 def treads(w, X: np.ndarray, Z: np.ndarray) -> np.ndarray:

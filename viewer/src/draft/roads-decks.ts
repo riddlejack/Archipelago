@@ -60,6 +60,14 @@ export function ashore(roads: Road[], plot: Plot): Road[] {
   });
 }
 
+/** What lies between two places along a road. */
+export function piece(r: Road, l: Line, s: number, e: number): Road {
+  const p = [...l.at(s)];
+  for (let i = 0; i < l.n; i++) if (l.s[i] > s + 0.05 && l.s[i] < e - 0.05) p.push(l.x[i], l.z[i]);
+  p.push(...l.at(e));
+  return { ...r, p, joins: r.joins.filter((q) => q.at >= s && q.at <= e).map((q) => ({ ...q, at: q.at - s })) };
+}
+
 /** A hiker's path does not run straight down a cliff: the survey and the map lie some metres apart, and it was painted on the rock like a stripe. What falls more
  *  steeply than anyone climbs without a ladder is left out, and so is what is left of the path between two such places. */
 export function climbable(roads: Road[], ground: Plot['ground']): Road[] {
@@ -73,7 +81,7 @@ export function climbable(roads: Road[], ground: Plot['ground']): Road[] {
     for (let a = 0; a <= m; a++) if (!sheer[a]) {
       let b = a; while (b < m && !sheer[b + 1]) b++;
       const s = at(a), e = at(b);
-      if (e - s > 10) { const p = [...l.at(s)]; for (let i = 0; i < l.n; i++) if (l.s[i] > s + 0.05 && l.s[i] < e - 0.05) p.push(l.x[i], l.z[i]); p.push(...l.at(e)); out.push({ ...r, p, joins: r.joins.filter((q) => q.at >= s && q.at <= e).map((q) => ({ ...q, at: q.at - s })) }); }
+      if (e - s > 10) out.push(piece(r, l, s, e));
       a = b;
     }
     return out;

@@ -402,8 +402,8 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   const called = (k: Kit): Kit => {
     const t = k.doc.traffic, us = how === 'suburb' && /^(US|CA)$/.test(k.cc), south = /^(IN|PK|BD|NP|LK)$/.test(k.cc);
     if (!t?.bodies || (!us && !south)) return k;
-    const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, pickup = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan, pickup } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan, keivan: (rest.keivan ?? 0) + pickup }) as typeof t.bodies; };
-    return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open), ...(/^IN-(MH|GA|KL)$/.test(k.rc) && t.livery ? { livery: { ...t.livery, rickshaw: [[1, 'black', 'yellow']] } } : {}) } } };
+    const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, pickup = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan, pickup } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan, rickshaw: (rest.rickshaw ?? 0) * 1.5 /* (seldom out of sight in a town's middle) */, keivan: (rest.keivan ?? 0) + pickup }) as typeof t.bodies; };
+    return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open), ...(us && t.colours ? { colours: { ...t.colours, yellow: 0 } } : {}) /* (a yellow saloon at the curb is taken for a cab) */, ...(/^IN-(MH|GA|KL)$/.test(k.rc) && t.livery ? { livery: { ...t.livery, rickshaw: [[1, 'black', 'yellow']] } } : {}) } } };
   };
   const afield = (k: Kit): Kit => { const o = called(known(k)); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };
   if (row.id === land.id) { const kit = afield(await wild); send(data, kit); return { kit, row, how }; }

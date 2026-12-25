@@ -36,6 +36,7 @@ def test_a_shore_with_ghats_on_the_map_becomes_stairs_down_into_the_water():
     y, low = ghats.treads(w, X, Z), w.grids[0].sample(w.ground[0], X, Z)
     on = y > -1e3
     assert on.sum() > 25 and ((y - low)[on] > .02).all() and ((y - low)[on] < .6).all()  # the ground lies under every tread, and close
+    assert ghats.covers(w, X, Z)[on].all() and not ghats.covers(w, X[:1] - 90, Z[:1]).any()  # and no tree grows out of them
     out = K.Kit()
     ghats.stand(w, out)
     N = np.array(out.N)
@@ -53,3 +54,10 @@ def test_a_raja_builds_a_raja_s_palace():
     k = lambda name, cc="IN", lat=25.3, lon=83., **p: rajput.known({"name": name, **p}, 800, cc, lat, lon)
     assert k("Man Singh Palace") and k("Amber Fort") and k("Hawa Mahal Annexe") and k("Lalgarh Palace")
     assert not k("Palace Hotel") and not k("Buckingham Palace", "GB") and not k("Marble Palace", lat=22.58, lon=88.36) and not k("Town Hall")
+
+
+def test_a_palace_told_by_points_on_a_nameless_outline():
+    f = lambda n: SimpleNamespace(geom=shapely.Point(0, 0), name=n, props={})
+    w = lambda cc, *n: SimpleNamespace(place={"cc": cc}, data={"near": {"place": [f(q) for q in n]}})
+    assert rajput.halls(w("IN", "Bada Mahal", "Cafe Mahal")).geometries.size == 1
+    assert rajput.halls(w("IN", "Taj Mahal Restaurant", "OYO Palace Rooms")) is None and rajput.halls(w("GB", "Bada Mahal")) is None
