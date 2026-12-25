@@ -30,7 +30,7 @@ interface Plan { pages: { cut: boolean; size: number }[]; pieces: { id: number; 
 
 const WIDE = 4096;
 /** small things with a pattern on them that is finer than their corners */
-const PATTERNED = /panel|heater|awning|board|windowUnit|fanUnit/;
+const PATTERNED = /panel|heater|awning|blind|board|windowUnit|fanUnit/;
 const HOLLOW = 0.4; // how much of the dark in the small hollows of rock goes into its colour
 const BARK = 6; // metres of trunk in one picture
 

@@ -340,7 +340,14 @@ export class Roads {
     // ends a few metres apart are one junction: a street that crosses a divided road does it in one go
     const into = pts.map((_, i) => i), root = (i: number): number => (into[i] === i ? i : (into[i] = root(into[i])));
     deg = degree();
-    for (const e of E) if (e.a !== e.b && lengthOf(e.p) < Math.max(13, Math.min(e.w, 12) + 6) && deg[e.a] > 1 && deg[e.b] > 1) {
+    // (and so is a link that lies on the road it runs into from end to end, where two come together at a narrow angle: whoever was on it stood in the way of all on that)
+    const upon = (e: E): boolean => lengthOf(e.p) < 45 && [...at[e.a], ...at[e.b]].some((f) => {
+      if (f === e || gone.has(f) || f.up !== e.up || (RANK[f.c] ?? 0) < (RANK[e.c] ?? 0) || lengthOf(f.p) < lengthOf(e.p)) return false;
+      const on = pathOf(f.p, 1), own = pathOf(e.p, 1);
+      for (let i = 0; i < own.n; i++) { const q = nearestOn(on, own.x[i], own.z[i]); if (q.d > (e.w + f.w) / 2 - 1.5 || q.s < 0.01 && q.d > 1 || q.s > on.len - 0.01 && q.d > 1) return false; }
+      return true;
+    });
+    for (const e of E) if (e.a !== e.b && deg[e.a] > 1 && deg[e.b] > 1 && (lengthOf(e.p) < Math.max(13, Math.min(e.w, 12) + 6) || upon(e))) {
       const a = root(e.a), b = root(e.b);
       if (a !== b && Math.hypot(pts[a].x - pts[b].x, pts[a].z - pts[b].z) < 30) into[a] = b;
       gone.add(e);

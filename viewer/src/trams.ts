@@ -235,7 +235,9 @@ export class Trams {
     let met: { t: Track; s: number; d: number } | null = null;
     for (const [x, z] of this.eyes) { for (const t of this.tracks) { const n = nearestOn(t.path, x, z); if (n.d < 90 && (!met || n.d < met.d - 1)) met = { t, ...n }; } if (met) break; }
     for (const t of this.tracks) {
-      const make = t.make === 'mixed' ? 'modern' : t.make, apart = APART[make] / Math.max(0.15, this.busy), first = met?.t === t ? Math.max(LEN[make] / 2, met.s - 45) % apart : hash(t.id, 903) * apart;
+      const make = t.make === 'mixed' ? 'modern' : t.make, apart = APART[make] / Math.max(0.15, this.busy), by = this.eyes[0] ? nearestOn(t.path, ...this.eyes[0]) : null;
+      // but where one stands right beside the rails it has just gone by, on either track: a car's side a few metres off hides the street (Seville)
+      const first = by && by.d < 14 ? (by.s + LEN[make] + 30) % apart : met?.t === t ? Math.max(LEN[make] / 2, met.s - 45) % apart : hash(t.id, 903) * apart;
       if (t.len < 90 && met?.t !== t) continue;
       for (let s = first; s < t.len - 5; s += apart * (0.85 + 0.3 * hash(t.id * 31 + Math.floor(s), 904))) if (this.list.every((o) => { const p = along(t.path, s, this.at), x = p.x, z = p.z, q = this.on(o, o.s); return Math.hypot(q.x - x, q.z - z) > 60; })) put(t, s);
     }

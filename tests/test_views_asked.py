@@ -129,8 +129,10 @@ def test_a_summit_with_a_name_in_many_languages_turns_the_first_look():
     """The Matterhorn has a name in eighteen; the slope before one, higher in the sky, has none."""
     from types import SimpleNamespace
     az = np.arange(0, 360, views.STEP)
-    f = SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]))
-    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0), dict(x=0.0, y=4478.0, z=8500.0)
+    fan = lambda roofs: SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]), d=np.array([10.0, 100.0, 1000.0, 5000.0]), best=np.full((len(az), 4), roofs))
+    f = fan(1.0)
+    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0, known=18), dict(x=0.0, y=4478.0, z=8500.0, known=18)
+    assert views._famed([horn], fan(16.0))[0] < .4 * views._famed([horn], f)[0]  # (only its tip looks over a hotel's roof)
     v = views._famed([horn], f)
     assert v[0] > 1 and v[views._between(az, 0) > 40].max() == 0 and views._famed([behind], f).max() == 0  # (hidden from here)
 

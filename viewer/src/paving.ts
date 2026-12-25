@@ -254,6 +254,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, normalize(attribute('normal', 'vec3')), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
@@ -279,6 +280,7 @@ function matMaterial(): THREE.Material {
     return vec4(pC, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = float(0.8);
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
   return mat;

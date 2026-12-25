@@ -79,7 +79,8 @@ def narrowed(w, was):
 
 def scoured(n, x, y, z) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """What floods and falling grit leave of a wall of sandstone: beds that slant, each its own way, stand over the next one down as a lip and are scooped out below it, for some paces and
-    then no more; and hollows between, as wide as a table. How far it stands out by that, metres, how much light the hollows lose, and how pale or dark each bed is."""
+    then no more; and hollows between, as wide as a table. How far it stands out by that, metres, how much light the hollows lose, and the colour of each bed as a share of the rock's own: rose,
+    cream, rust and purple, with thin lines in them that run as the beds do."""
     lies = (y + .17 * x + .08 * z + 1.5 * n[0](x / 13, y / 21, z / 13) + .22 * n[1](x / 2.9, y / 7, z / 2.9)) / 3.1
     lies = lies + .27 * np.sin(lies * 2.3 + 1)  # (thin beds among thick ones)
     k = np.floor(lies)
@@ -92,7 +93,15 @@ def scoured(n, x, y, z) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     under = np.exp(-(1 - f) * 3.1 / .55) * np.clip(above / .7, 0, 1)
     scoop = np.clip(n[2](x / 2.7, y / 1.9, z / 2.7) - .12, 0, 1) * 1.15
     out = out - .22 * under * above - scoop
-    return out, np.clip(.62 * under + .55 * scoop, 0, .8), 1 + .62 * (own(k, 3.7) - .5)
+    hues = np.array([[1.62, 1.66, 1.62], [1.22, 1.02, .98], [1.02, .82, .70], [.70, .60, .70], [1.38, 1.30, 1.16], [.90, .74, .72]])
+    fine = lies * 3 + .5 * n[2](x / 1.7, y / 5, z / 1.7)  # (three thin beds to a thick one)
+    j = np.floor(fine)
+    soft = np.clip((fine - j) / .22, 0, 1)[:, None]
+    of = lambda j: hues[(own(j, 7.1) * len(hues)).astype(int) % len(hues)]
+    hue = of(j - 1) * (1 - soft) + of(j) * soft
+    hue = hue * .5 + .5 * hues[(own(k, 3.7) * len(hues)).astype(int) % len(hues)]
+    lines = 1 + .13 * np.sin(fine * 21 + 3 * n[1](x / 2.1, y / 2.1, z / 2.1))
+    return out + .12, np.clip(.62 * under + .55 * scoop, 0, .8), hue * lines[:, None]
 
 
 def tiles(w, rock, tint, room, worn=False) -> list:
@@ -128,12 +137,17 @@ def tiles(w, rock, tint, room, worn=False) -> list:
         c *= (1 - .35 * deep)[:, None]
         A = np.column_stack([np.clip(sky.ravel() * (1 - .5 * deep), .3, 1), np.ones(len(q))])
         if worn:
-            low = np.exp(-np.maximum(y - w.height(x, z), 0) / .4)  # (damp, dust and the shade of the ground itself lie along its foot)
-            c *= (pale * (1 - .62 * shade) * (1 - .45 * low))[:, None]
+            above = np.maximum(y - w.height(*(q + 1.6 * N.reshape(-1, 3))[:, [0, 2]].T), 0)  # (over the floor a step out from it: under the wall itself the ground climbs already)
+            low = np.exp(-above / .4)  # (damp, dust and the shade of the ground itself lie along its foot)
+            up = np.clip((y - P[..., 1].min()) / max(float(np.ptp(P[..., 1])), 1), 0, 1)  # (each metre nearer the strip of sky it is lighter)
+            c *= pale * ((1 - .62 * shade) * (1 - .45 * low) * (1.15 + 1.3 * up ** .7) * np.clip(1 + 1.3 * (M[:, 1] - N.reshape(-1, 3)[:, 1]), .45, 2))[:, None]  # (all light falls in from above: on a wall, however it leans, a lip shines and what hangs over is dark)
             ends = np.vstack([q[[0, -1]] for q in w.data["clefts"]])
             c *= 1 + np.exp(-np.hypot(x[:, None] - ends[:, 0], z[:, None] - ends[:, 1]).min(1) / 6)[:, None] * np.array([.60, .42, .28])  # what the open ground before it throws back on its last paces
             sky = sky * (1 - .85 * shade.reshape(sky.shape)) * (1 - .5 * low.reshape(sky.shape))
         c *= np.clip(sky.ravel(), .3, 1)[:, None] ** .5  # (the page knows only the shade that comes from near by)
+        if worn:  # sand has drifted against it, over the shoe here and to the ankle there
+            drift = np.clip((.22 + .26 * n[1](x / 2.3, y * 0, z / 2.3) - above) / .15, 0, 1)[:, None] * .8
+            c = c * (1 - drift) + drift * np.array([.50, .305, .185]) * (.75 + .3 * np.abs(n[2](x / .5, y / .5, z / .5)))[:, None]
         I = np.arange(len(q)).reshape(shape)
         for a in range(0, shape[0] - 1, SIDE):
             for b in range(0, shape[1] - 1, SIDE):

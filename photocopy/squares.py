@@ -299,8 +299,8 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
                 line = along[max(by, key=by.get)]
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
-            if g.is_empty:
-                continue
+        if g.is_empty:  # (walls or other paving had all of it: Porto)
+            continue
         a, b, c, d = g.bounds
         xs, zs = np.arange(math.floor(a / CELL) * CELL, c, CELL), np.arange(math.floor(b / CELL) * CELL, d, CELL)
         cells = shapely.box(np.repeat(xs, len(zs)), np.tile(zs, len(xs)), np.repeat(xs, len(zs)) + CELL, np.tile(zs, len(xs)) + CELL)
@@ -382,7 +382,7 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         for i, g in enumerate(out):
             if len(at := tree.query(g, "dwithin", 1.2)):
                 x0, z0, x1, z1 = g.bounds  # (only what lies by it: the pavements of a whole quarter are one piece with ten thousand corners)
-                laid = shapely.union_all([shapely.make_valid(q) for q in shapely.clip_by_rect([shapely.make_valid(known[j]) for j in at], x0 - 4, z0 - 4, x1 + 4, z1 + 4) if not q.is_empty])
+                laid = shapely.union_all([shapely.make_valid(q) for q in surface.cut([shapely.make_valid(known[j]) for j in at], x0 - 4, z0 - 4, x1 + 4, z1 + 4) if not q.is_empty])
                 out[i] = shapely.make_valid(g.union(g.buffer(1.2, join_style="mitre").intersection(laid.buffer(1.2, quad_segs=2))).difference(laid))
     if beds:
         soil = shapely.union_all(beds)

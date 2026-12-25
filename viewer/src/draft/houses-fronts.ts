@@ -120,6 +120,7 @@ type Ends = 'step' | 'neck' | 'bell' | 'spout';
 const HABITS: Record<string, [number, [Ends, number][]]> = {
   'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
   'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
+  'hanse brick house': [0.8, [['step', 7], ['spout', 1.5], ['bell', 1]]],
   'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
 };
 /** What the gable of this front ends in, or nothing. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */

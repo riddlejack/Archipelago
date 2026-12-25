@@ -47,7 +47,7 @@ PLACES = """
 40.7255,-73.9967>40.7195,-74.0019 32 3000 .02 shops|Broadway in SoHo
 41.8980,-87.6242>41.8895,-87.6245 40 2600 .02 shops|the Magnificent Mile
 41.8827,-87.6233 55 1500 .12 sights|the Bean
-41.88269,-87.62334 18 1500 .22 sights|the foot of the Bean
+41.88269,-87.62334 18 1500 .38 sights|the foot of the Bean
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
 41.8880,-87.6262>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
@@ -372,5 +372,5 @@ def find(w, p, a) -> list[dict]:
         for q in things.mirrors(w):  # nobody close under polished steel, or a giant lies in its curve
             for c in out:
                 if _far((q.centroid.x, q.centroid.y), c["at"][:2], c["at"][-2:]) < c["r"] + 40:
-                    c.setdefault("off", []).append([round(float(v), 1) for xz in list(q.buffer(4, quad_segs=2).simplify(.3).exterior.coords)[:-1] for v in xz])
+                    c.setdefault("off", []).append([round(float(v), 1) for xz in list(q.simplify(.3).exterior.coords)[:-1] for v in xz])
     return out

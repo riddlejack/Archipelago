@@ -164,10 +164,14 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     // where the street's own ground begins the town has poured the mouth of it in concrete, whatever the rest is
     const mouth = kind !== CONCRETE && !g.paved && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
       // (fine enough to follow the ground where it comes down to the road: a broad slab would let it through in shards)
-      const m = Math.max(2, Math.round((2 * w) / 0.6)), n = Math.max(2, Math.round((till - from) / 0.6)), first = sq.at.length / 9;
+      const m = Math.max(2, Math.round((2 * w) / 0.6)), wide_ = w + (kerb.length && walk < 0.5 ? 0.63 : 0), ends = Array.from({ length: m + 1 }, (_, c) => { // (each strip of it as far as the kerb lies there: on a bend, or where it comes in askew, one corner lay out on the tar)
+        const t = wide_ * ((2 * c) / m - 1);
+        for (let d = -2.4; d < 1.6; d += 0.12) if (field.read(g.x + g.nx * (L + d) + tx * t, g.z + g.nz * (L + d) + tz * t) < 0.02) return d;
+        return 0;
+      }), n = Math.max(2, Math.round((till - from) / 0.6)), first = sq.at.length / 9;
       for (let i = 0; i <= n; i++) {
         const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.042 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 0.6) : 0);
-        for (let c = 0; c <= m; c++) { const t = (w + flare) * ((2 * c) / m - 1); sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, of, r, g_, b_); }
+        for (let c = 0; c <= m; c++) { const t = (w + flare) * ((2 * c) / m - 1), v = s + ends[c] * Math.max(0, 1 - Math.max(0, to - s) / 2.6); sq.at.push(g.x + g.nx * v + tx * t, g.z + g.nz * v + tz * t, y, v, t, of, r, g_, b_); }
         if (i) for (let c = 0; c < m; c++) { const a = first + (i - 1) * (m + 1) + c, b = a + 1, d = a + m + 1, e = d + 1; sq.index.push(a, b, d, b, e, d); }
       }
     };

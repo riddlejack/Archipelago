@@ -255,7 +255,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const lifts1 = step(abs(f0.w.sub(23)), 0.5).mul(step(3.55, rowAt(rowId, 1).x)).mul(step(4.5, rowAt(rowId, 1).y)).mul(oneMinus(plain)).toVar();
       // an old church or a castle knows how far under a ledge each place on its walls lies (soot.py)
       If(wallA.y.greaterThan(99.5), () => {
-        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y))); col.mulAssign(dirt.tint);
+        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y)).mul(oneMinus(step(abs(f0.w.sub(18)), 0.5).mul(0.72)))); col.mulAssign(dirt.tint); // (plaster is painted over every thirty years: on it the tongues are a shade, or a yellow hall looks like planks)
       });
       // what was built since the war and stands three floors high is as often hung with slabs of stone or concrete as rendered: a hand's breadth of shade between them, and no two of one tone
       const young1 = oneMinus(step(0.1, rec(12).x)).toVar();
@@ -660,9 +660,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         fres.mulAssign(oneMinus(burn.mul(0.8)));
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
-        const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
-        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky
-        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.93), jamb));
+        const stuff = mix(wall, trimC, framed.mul(0.7));
+        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky (a lintel and a sill alone lend it no color: seen along the street, pale slabs stood where windows were)
+        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), framed)).mul(0.93), jamb));
         col.assign(mix(col, vec3(0.235, 0.225, 0.21).mul(mix(float(0.88), float(1.04), grime)), jamb.mul(bareSill).mul(step(qy, v0)))); // the slab under it goes in as deep as the window
         N0.assign(mix(N0, n, win));
         ao.assign(mix(ao, smooth, win));
@@ -1088,9 +1088,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         If(figured.greaterThan(0.5), () => {
           const down2 = p.y.div(oneMinus(n.y.mul(n.y)).max(0.05).sqrt()).negate(), at2 = vec2(floor(dot(p, T).div(0.21)).add(0.5).mul(0.21), floor(down2.div(0.2)).add(0.5).mul(0.2)).toVar();
           const own3 = h2(floor(dot(p, T).div(0.21)), floor(down2.div(0.2))), black2 = vec3(0.022, 0.020, 0.018), gold2 = vec3(0.47, 0.30, 0.055), white2 = vec3(0.60, 0.56, 0.45), green2 = vec3(0.050, 0.125, 0.060), rust2 = vec3(0.20, 0.052, 0.024);
-          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(4.6)).sub(0.5)).mul(7.4)).div(8.8)).mul(10)).toVar(); // ten bands to a zigzag
-          const is2 = (a: number) => step(abs(step2.sub(a)), 0.5);
-          const zig = black2.mul(is2(0).add(is2(5)).add(is2(9))).add(gold2.mul(is2(1).add(is2(2)))).add(green2.mul(is2(3).add(is2(4)))).add(white2.mul(is2(6).add(is2(8)))).add(rust2.mul(is2(7)));
+          const step2 = floor(fract(at2.y.add(abs(fract(at2.x.div(2.52)).sub(0.5)).mul(6.0)).div(5.6)).mul(14)).toVar(); // fourteen narrow bands to a zigzag, steep ones, more white than anything
+          const is2 = (a: number, b = a) => step(float(a - 0.5), step2).mul(step(step2, b + 0.5));
+          const zig = black2.mul(is2(0, 1).add(is2(5)).add(is2(8, 9))).add(white2.mul(is2(2, 4).add(is2(10, 11)).add(is2(13)))).add(green2.mul(is2(6, 7))).add(gold2.mul(is2(12)));
           const q2 = vec2(at2.x.div(3.4).add(at2.y.div(5)), at2.x.div(3.4).sub(at2.y.div(5))).toVar(), in2 = abs(fract(q2).sub(0.5)).toVar(), rim2 = max(in2.x, in2.y).toVar(), odd2 = mod(floor(q2.x).add(floor(q2.y)), 2).abs();
           const loz = mix(mix(mix(gold2, mix(rust2, green2, step(0.5, odd2)), step(0.10, rim2)), black2, step(0.36, rim2)), gold2, step(0.42, rim2));
           const fig2 = mix(zig, loz, step(0.32, told2)), much2 = mix(float(0.86), float(0.70), smoothstep(0.45, 0.85, wash)); // (rain, soot and lost glaze)
@@ -1356,6 +1356,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;
