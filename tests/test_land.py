@@ -884,3 +884,32 @@ def test_the_ground_is_kept_behind_a_wall_that_stands_back_from_it():
     cliffs._drawn_back(w)
     lowered = w.data["under"][0] < ground
     assert lowered[mid & (np.abs(x) < 2)].all() and not lowered[(x < -6)].any()  # nor on the earth above the wall, where it was a trench behind the brink
+
+
+def test_a_clifftop_lies_as_high_as_it_was_measured_behind_its_brink():
+    """The skin runs out half a metre under the turf, with a gap in it, and the ground there was drawn back with the wall."""
+    from types import SimpleNamespace
+
+    from photocopy import cliffs
+    from photocopy.raster import Grid
+
+    g = Grid(32, 64)
+    x, z = (np.broadcast_to(v, (64, 64)) for v in g.centres())
+    ground = np.where(x < 0, 20, 0).astype(np.float32)
+    a, b = np.meshgrid(np.arange(-12, 0.1, .5), np.arange(-20, 20.1, .5))
+    at = np.column_stack([a.ravel(), np.full(a.size, 19.4), b.ravel()])
+    n = a.shape[1]
+    first = (np.arange(a.shape[0] - 1)[:, None] * n + np.arange(n - 1)).ravel()
+    quads = np.column_stack([first, first + 1, first + n + 1, first + n])
+    middle = at[quads].mean(1)
+    quads = quads[~((np.abs(middle[:, 0] + 7) < 1.2) & (np.abs(middle[:, 2]) < 1.2))]
+    up = np.broadcast_to([0., 1., 0.], at.shape)
+    w = SimpleNamespace(grids=[g, Grid(128, 64)], ground=[ground], data={"cliffs": [(at, up, at, at[:, :2], quads)], "under": {0: np.where((x < 0) & (x > -10), 14, ground).astype(np.float32)},
+                                                                       "cliff_steep": {0: np.where(np.abs(x) < 2, 1, 0).astype(np.float32), cliffs.WIDE: np.zeros((64, 64), np.float32)}, "sheet": {"grid": g}})
+    cliffs._drawn_back(w)
+    cliffs._shelved(w)
+    under, skin = w.data["under"][0], w.data["cliffs"][0][0]
+    assert (under[(np.abs(x + 7) < 1) & (np.abs(z) < 1)] == 20).all()  # through the gap one sees the turf
+    assert (under[(x > -3) & (x < -1) & (np.abs(z) < 18)] < 19).all()  # behind the brink itself the ground stays away
+    here = lambda lo, hi: skin[(skin[:, 0] > lo) & (skin[:, 0] < hi) & (np.abs(np.abs(skin[:, 2]) - 11) < 6), 1]
+    assert (here(-9, -4) > 19.9).all() and np.allclose(here(-11.9, -11), 19.4)  # it lies where the ground did, and under it where the ground shows

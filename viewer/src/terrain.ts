@@ -671,10 +671,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(fresh).mul(0.7)));
     });
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
+    // (each runs nearly level, for some paces, and gives out: when they rose and fell by a man's height and never ended, the bank was sand with ripples in it)
     const turfy = same(float(1)).add(same(float(10)).mul(0.6)).min(1).mul(smoothstep(0.95, 0.84, n.y)).mul(smoothstep(0.42, 0.6, n.y)).toVar();
     If(turfy.greaterThan(0.01), () => {
-      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(2.6)).add(n3.g.mul(0.7)).div(0.62).toVar(), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
-      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(turfy).toVar();
+      const n3 = texture(noiseTexture(), p.xz.div(19)).toVar(), at = p.y.add(n3.r.mul(0.7)).add(n3.g.mul(0.25)).div(0.62).toVar(), ends = smoothstep(0.4, 0.62, texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)).div(6.7), at.floor().mul(0.381966).add(p.z.sub(p.x.mul(0.6)).div(13)))).level(1).g), fine = smoothstep(0.55, 0.12, max(abs(dx.y), abs(dy.y)).div(0.62));
+      const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(ends).mul(turfy).toVar();
       col.mulAssign(tread.mul(0.34).add(1));
       up.assign(normalize(up.add(vec3(0, tread.mul(0.5), 0))));
       col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(fresh).mul(0.75)));
