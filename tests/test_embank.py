@@ -1118,6 +1118,21 @@ def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
     assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)
 
 
+def test_the_ground_beside_a_street_is_filled_up_to_the_wall_again():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    n = 61
+    k = {"p": np.c_[np.zeros(n), np.linspace(-30, 30, n)], "up": np.tile([1., 0.], (n, 1)), "lines": [np.array([[0., -30.], [0., 30.]])],
+         "top": np.full(n, 2.), "foot": np.full(n, -8.), "good": np.ones(n, bool)}
+    ground = np.where(np.broadcast_to(x, (64, 64)) > 1.6, 1.9, -8.).astype(np.float32)
+    w = SimpleNamespace(data={"tar": shapely.box(2.4, -30, 12, 0)})  # a street along half of it
+    made = embank._shored_up(w, g, k, ground, k["good"])
+    at = lambda x_, z_: float(g.sample(made, np.array([x_]), np.array([z_]))[0])
+    assert at(1.5, -15) == pytest.approx(1.9, abs=.02) and at(-.5, -15) == pytest.approx(-8)  # level under its kerb, and nothing stands out before the wall
+    assert at(1.5, 15) == pytest.approx(-8)  # where no street runs it stays as it was
+    assert (embank._shored_up(w, g, k, ground, ~k["good"]) == ground).all()
+
+
 def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
     q = np.array([[325.13, -426.6], [324.66, -425.56], [325.5, -427.44], [326.3, -430.67]])
     line, top = embank._unspurred(q, np.array([2.5, 2.6, 2.7, 2.8]))
