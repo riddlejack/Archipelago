@@ -691,7 +691,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
-    if (l.open) eave = Math.min(l.told || 4.2, 14) - 0.35;
+    // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
+    if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {
