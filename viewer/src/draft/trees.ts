@@ -34,7 +34,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const palm = (k: Kind): number => { const l = k.kind >= 64 ? (look?.[k.kind - 64] as { look?: string; h?: number } | undefined) : undefined; return l?.look === 'palm' && (l.h ?? 0) >= 12 ? Math.max(k.h[1], 0.8 * l.h!) : 0; };
   // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
   const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
-  const planted = leafy(street).filter((k, _, l) => k.kind !== SHRUB || l.length === 1).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.6 ? { ...k, share: k.share * 0.04 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
+  const planted = leafy(street).filter((k, _, l) => k.kind !== SHRUB || l.length === 1).map((k) => { const under = foot(k) * Math.max(6, Math.min(k.h[1], 12)); return under < 1.6 ? { ...k, share: k.share * 0.04 } : under < 2.2 ? { ...k, share: k.share * 0.4 } : k; }), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;

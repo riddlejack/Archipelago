@@ -78,7 +78,7 @@ WORDS = {
     "obelisk": r"obelis[ckq]|обелиск|オベリスク",
     "column": r"(trajan|triumph|victory|nelson|mari(en|an)|pest|plague|berlin).{0,12}(column|säule)|^colonna |^colonne (de|vend)|mariensäule|pestsäule|colonna (di|traiana)|columna (de|lui)|колонна",
     "colonnade": r"colonn?ad|colonnat|kolonn?ad|portico\b|\bstoa\b",
-    "mosque": r"mosque|moschee|mosquée|mosquee|\bcami(i|si)?\b|masjid|mescid|mezquita|moschea|мечеть|джума|مسجد|جامع|מסגד|мәшіт|џамија|džamija|xhamia",
+    "mosque": r"ayasofya|kariye cami|mosque|moschee|mosquée|mosquee|\bcami(i|si)?\b|masjid|mescid|mezquita|moschea|мечеть|джума|مسجد|جامع|מסגד|мәшіт|џамија|džamija|xhamia",
     "synagogue": r"synagog|sinagog|синагог|בית כנסת",
     "temple": r"\btemple\b(?! bar)|pagoda|\bwat [a-z]|\bmandir\b|\bstupa\b|\bshrine\b|dhamma|\bgompa\b|\bvihara|gurdwara|寺|神社|神宮|寶塔|宝塔|祠|廟|庙|사찰|사\)|\bchùa\b|\bpura\b|candi\b",
     "church": r"church|kirche|kirke\b|kyrka|kyrkja|kirkko|\bkerk\b|église|eglise|chiesa|\biglesia|\bigreja|esglé?[sz]i|cathedral|kathedrale|\bdom\b|domkirke|cattedrale|catedral|cathédrale|\bbasili[ckq]|chapel|kapelle|chapelle|"
@@ -104,6 +104,8 @@ NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
 # what a holy building with no more said of it most likely is, where it is not a church
 HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN DZ MA EH MR ML NE TD SD SO DJ KM SN GM GN TR AZ UZ TM TJ KG KZ ID MY BN XK".split(), "mosque"),
         **dict.fromkeys("IN NP BT LK TH LA KH MM VN CN TW HK MO JP KR KP MN".split(), "temple"), "IL": "synagogue"}
+OTTOMAN = {"TR", "BA", "XK", "AL", "MK", "BG", "CY"}
+TILED_GATES = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK", "PL", "LU"}
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
@@ -265,6 +267,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "canopy"
         if k is None and 0.2 < h <= 1.6 and c is None and any(q.get("dataset") == "OpenStreetMap" for q in p.get("sources") or []):
             k = "platform"
+        if k is None and c is None and s in (None, "civic") and p.get("name") and 14 <= A < 90 and h > 12 and slim > 2.4 and not p.get("num_floors") and cc in TILED_GATES:
+            k = "castle tower"  # the tower over a town's inner gate, whatever its name (Rothenburg's Roederbogen had been a house of six floors, five meters wide)
         if k is None and A < 40 and slim > 2.6 and s in (None, "civic", "monument") and p.get("roof_shape") == "pyramidal":
             k = "obelisk" if slim > 5 else None
         if k in ("church", "castle", "palace") and A < 9:
@@ -622,6 +626,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
+        if cc in OTTOMAN:  # grey stone, thin minarets with pointed hats, and lead over every dome (Istanbul's had been of orange tiles)
+            plaster = re.search(r"ayasofya", name, re.I)
+            f = replace(F, walls=("#c9a183",) if plaster else ("#b8b0a2", "#c1baad", "#b0a899"), skin=fa.STUCCO if plaster else fa.ASHLAR, trim=("#cdc6b8", "#c4bdae"), accent=("#7d858b",), cornice=(.35, .5), roof=("#7d858b", "#848b90"), roof_skin=fa.SEAM, wh=2.6)
+            return Look("mosque", dome="low", sheet=True, ribs=False, tower="pencil", cross="crescent", columns="doric"), f
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
         return Look("mosque", dome="low" if where in ("greece", "balkans") else "dome", sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
     if what == "temple":
@@ -746,6 +754,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         if where == "balkans" and cc in ("HR", "SI", "AL") and not orth:
             f = replace(F, walls=("#d8cdb6", "#cbbd9f", "#e6dcc6"), roof=("#a4603f",), roof_skin=fa.TILE)
             return Look("church", cap="pyramid", slim=1.0, stem=1.9, tower="beside", bells=2, open=True, pitch=.55, corbels=True, glass=.2, high=.34, rose=u > .5), f
+        if p.get("cloister"):  # a monastery's own, on the mainland: courses of stone with brick between, eight-sided domes of brick under tiles, and the bells hang elsewhere
+            f = replace(F, walls=("#b9a07c", "#b0936f", "#c0a988"), skin=fa.ASHLAR, trim=("#9a5f45", "#a56a4e"), roof=("#a4603f", "#b0704c"), roof_skin=fa.TILE, accent=("#9a5f45", "#a0674c"), cornice=(.2, .3), eaves=.3)
+            return Look("church", tower="", cote=False, dome="tiled", pitch=.42, glass=.16, high=.32, cross="latin", lantern=False, old=True, corbels=True, bells=0), f
         isle = cc == "GR" and lat < 37.7 and u < .4 and area < 260  # (white with a blue dome is the southern islands' way: no monastery of Thessaly wears it)
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)
         return Look("church", tower="beside" if area > 260 else "", cap="dome", slim=1.0, stem=.6, dome="low" if area < 120 else "dome", pitch=.42, sheet=True, glass=.18, high=.34, cross="latin", open=True, lantern=False, old=True, shaped=False, bells=1), f

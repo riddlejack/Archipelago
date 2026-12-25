@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -910,7 +910,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w) + chandi.garden(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
@@ -1198,6 +1198,10 @@ def _trees(w: World):
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
+    if foot:  # past the near ring the houses lie on squares of eight metres, and a tree set down beside one of those came up through a roof
+        off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
+        off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
+        P, i = np.delete(P, off, 0), np.delete(i, off)
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
@@ -1660,7 +1664,11 @@ def _hour(w: World, log):
             return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
-    if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
+    if w.data.get("any_hour") and views.skyline(w, w.data["views"][0]) and (t := daylight.dusk(w, cloud)) is not None:
+        w.when = t
+        _skies(w, t, True)
+        log(f"towers across the water: shown as their lights come on, {t:%H:%M} UTC (--when gives any other hour)")
+    elif w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
         w.when = t
         _skies(w, t, True)
         log(f"the sun stands better for that view at {t:%H:%M} UTC")
@@ -1682,6 +1690,7 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    chandi.lay(w)
     above.look(w)
     dossier.unsaid(w)
     surface.open_roads(w)

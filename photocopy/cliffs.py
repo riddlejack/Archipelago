@@ -118,7 +118,8 @@ def sharpen(w) -> None:
             if n >= 12:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
-    done |= _crags(w)
+    if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
+        done |= _crags(w)
     if mapped > 2000:
         w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
     if done or mapped:
@@ -296,9 +297,10 @@ def _cuts(m: np.ndarray, h: np.ndarray, s: np.ndarray, scope: dict, g) -> np.nda
     return out
 
 
-def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
+def banks(w, g: Grid, h: np.ndarray, scope: dict, coarse: np.ndarray | None = None) -> np.ndarray:
     """Where a steep drop is a bank of earth and not a face of rock: low, in land that is flat or rolling, away from the sea and
-    from any rock on the map. Rivers cut such banks in their own mud and gravel."""
+    from any rock on the map. Rivers cut such banks in their own mud and gravel. `coarse`: where the survey is from orbit. It sees nothing sheer, so what
+    is sheer there is the edge at which we let the water in, and no sign of rock."""
     f = ndimage.gaussian_filter(h, .8)
     s = max(1, int(8 / g.cell))  # a few metres is fine enough for the lie of the land
     n = g.n // s
@@ -315,6 +317,8 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     steep, wide = np.hypot(sx, sy)[:n * s, :n * s].reshape(n, s, n, s), max(3, int(160 / (s * g.cell)) | 1)
     share = lambda q: ndimage.uniform_filter(q.astype(np.float32), wide)
     rocky = (share(steep.max((1, 3)) > 1.75) > .004) & (share((steep > 1.75).mean((1, 3))) > .12 * share((steep > 1).mean((1, 3))))
+    if coarse is not None:
+        rocky &= ~coarse[:n * s:s, :n * s:s]
     out = up(((drop < LOW) | (drop < 2.4 * LOW) & ~rocky) & (lie < GENTLE))
     rock = [(q.geom.buffer(120), 1) for q in scope.get("land", []) if q.props.get("class") in ("cliff", "bare_rock", "rock", "stone")]
     if rock:
@@ -487,7 +491,7 @@ def find(w) -> None:
             no |= surface.rasterize([(ward, 1)], g) > 0
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
-        w.data["bank"][r] = bank = banks(w, g, h, scope)
+        w.data["bank"][r] = bank = banks(w, g, h, scope, np.broadcast_to(native(w, r) >= summits.COARSE, h.shape))
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
@@ -640,6 +644,13 @@ def _unit(a: np.ndarray) -> np.ndarray:
 # how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
 COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
 
+# rubble that set hard as it lay, tens of metres of it at a time without a bed: it parts nowhere, so its walls are smooth and round from the crest to the foot (Meteora, Montserrat, Kata Tjuta)
+WASHED = ("conglomerate",)
+
+
+def _washed(w) -> bool:
+    return bool(known := w.fact("rock")) and known.value in WASHED
+
 
 class Rock:
     """How a place's rock breaks. `bedded` is 0 for one mass cut by joints and 1 for flat beds laid one on another."""
@@ -655,6 +666,7 @@ class Rock:
         a = rng.uniform(0, np.pi)
         self.turn = math.cos(a), math.sin(a)
         self.whole = False  # one smooth skin from the crest to the foot, as a desert's bare dome has: what is loose has long gone, and no frost breaks more off
+        self.washed = False  # and one that rain runs down, in the same few places each time
         self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
@@ -738,7 +750,7 @@ class Rock:
         edge = np.minimum(down, self.thick[i] - down)
         fine = sum(a * _unit(ndimage.gaussian_filter1d(rng.standard_normal(n), k, mode="wrap")) for a, k in ((.5, 1.2), (.5, 4), (.4, 11)))
         shut = np.exp(-(edge / .09) ** 2) * np.clip(.3 + self.hard[i], 0, 1)
-        k = .4 + .6 * self.bedded
+        k = .4 + .6 * self.bedded if not self.washed else .16
         c = np.exp(k * (self.pale[i] * .24 + fine * .11 - shut * .55))[:, None]
         rust = np.clip(self.rust[i] + .25 * fine, 0, 1) * .65 * k
         c = c * np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
@@ -1399,7 +1411,9 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     streak = np.clip(n[1](x / 1.7, y / 40, z / 1.7) * .8 + n[2](x / 5.5, y / 60, z / 5.5) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5) * (.3 if real else 1)
     c *= (1 - (.75 - .25 * B) * streak)[:, None]
     dry = _desert(w)
-    if dry and not real and not pile and B < .5:  # where it rains twice a year the same few threads run each time, from the crest to the foot, and what lives in them is black
+    if rock.washed and not real and not pile:
+        c = _rained(n, c, x, y, z, N)
+    elif dry and not real and not pile and B < .5:  # where it rains twice a year the same few threads run each time, from the crest to the foot, and what lives in them is black
         ran = np.clip(n[1](x / 5.5, y / 420, z / 5.5) + .45 * n[2](x / 2.1, y / 160, z / 2.1) - .34, 0, .5) * 2 * np.clip(under / 12, 0, 1) * (N[:, 1] < .75)
         c *= (1 - .5 * dry * (1 - 2 * B) * ran)[:, None]
     if pile and not (real and rock.stone["true"]):
@@ -1699,10 +1713,12 @@ def skin(w, log=None) -> None:
     b = _bedded(w)
     seed = int(abs(w.frame.lat * 1e4) * 7 + abs(w.frame.lon * 1e4) * 13) % 100003
     rock = w.data["rock"] = Rock(seed, b)
-    rock.stone, rock.whole = w.data.get("stone"), bool(w.data.get("domes")) and b < .5
+    known = w.fact("rock")
+    rock.stone, rock.washed = w.data.get("stone"), _washed(w) and b < .5
+    rock.whole = b < .5 and (bool(w.data.get("domes")) or rock.washed)
     if w.data.get("column"):
         rock.dip = w.data["column"]["dip"]
-    if known := w.fact("rock"):
+    if known and not rock.washed:
         rock.courses = max(b, COURSES.get(known.value, 0))
     if stands := w.fact("beds"):
         rock.stand(*stands.value)
@@ -1829,6 +1845,19 @@ def skin(w, log=None) -> None:
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
     if log:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
+
+
+def _rained(n: list, c: np.ndarray, x, y, z, N: np.ndarray) -> np.ndarray:
+    """Dark curtains down a smooth wall, where rain runs over its rim: each a metre to five wide, side by side in some places and none in others, a few of them down to the foot and most
+    of them fading on the way. Between them the stone is as pale as it broke."""
+    steep = np.clip((.72 - N[:, 1]) / .3, 0, 1)
+    many = np.clip(n[0](x / 47, y / 300, z / 47) * 1.5 + .55, 0, 1)
+    broad, thin = (np.clip(n[k](x / a, y / 420, z / a) * 1.7 + n[2](x / b, y / 90, z / b) * .35 - over, 0, .4) / .4 for k, a, b, over in ((1, 6.5, 23, .16), (2, 2.3, 11, .30)))
+    dark = np.maximum(broad, .75 * thin) * many * steep * np.clip(.75 + .9 * n[1](x / 19, y / 55, z / 19), .15, 1)
+    pale = steep * np.clip(n[2](x / 13, y / 170, z / 13) - .1, 0, .5)
+    lum = (c @ np.array([.3, .6, .1]))[:, None]
+    c = c * (1 + .35 * pale)[:, None]
+    return c * (1 - .72 * dark)[:, None] + lum * np.array([.92, 1.0, .98]) * .12 * dark[:, None]
 
 
 def _aged(n: list, c: np.ndarray, x, y, z, under: np.ndarray, tall: np.ndarray) -> np.ndarray:

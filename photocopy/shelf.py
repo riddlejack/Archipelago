@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, spatial
 
-from . import cliffs, surface
+from . import bridges, cliffs, surface
 
 COARSE = 8.0  # metres between the survey's points from which on this is done
 CLIMB = {"motorway": .06, "trunk": .07, "primary": .08, "secondary": .1, "tertiary": .12}  # the steepest for long; else:
@@ -99,9 +99,12 @@ def _bring(w, at: np.ndarray, up: np.ndarray, reach: np.ndarray) -> None:
 
 def cut(w) -> None:
     """Every driven road of a world whose survey is too coarse to hold it."""
+    if not _coarse(w):
+        return
+    bridges.split(w.data["mid"])  # (most have a tunnel only for a stretch: Rio's motorway through the mountain had pulled the quarters at both its mouths up by a hundred metres)
     roads = [s for s in w.data["mid"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and s.props.get("subtype") == "road" and
              s.geom.geom_type == "LineString" and s.geom.length > 8 and not surface.raised(s)]
-    if not roads or not _coarse(w):
+    if not roads:
         return
     at, up, reach = w.data["shelf"] = profile(roads, w.height)
     was = w.height(*at.T)

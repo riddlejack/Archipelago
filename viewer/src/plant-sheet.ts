@@ -5,12 +5,12 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
 export const SHEET_ROWS = 10;
-const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
+const WHOLE = [SOLID, BODY, BARK, SWORD, RIB, FLAX];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
@@ -538,6 +538,23 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       go(0, 0, 0, 82, 3.4, 3); go(0, 0, -0.4, 74, 2.8, 2); go(0, 0, 0.42, 74, 2.8, 2);
       break;
     }
+    case FLAX: { // a leaf of New Zealand flax: fine lines from foot to tip, a pale keel, and a thread of rust along either edge
+      g.fillStyle = grey(112); g.fillRect(-128, -252, 256, 260);
+      for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.07})`; g.fillRect(-128 + r() * 256, -252, 1 + r() * 4, 260); }
+      const q = g.createLinearGradient(-128, 0, 128, 0);
+      for (const [t, v, a] of [[0, 0, 0.20], [0.2, 0, 0], [0.45, 0, 0.16], [0.5, 255, 0.24], [0.55, 0, 0.16], [0.8, 0, 0], [1, 0, 0.20]]) q.addColorStop(t, `rgba(${v},${v},${v},${a})`);
+      g.fillStyle = q; g.fillRect(-128, -252, 256, 260);
+      for (const x of [-128, 121]) { g.fillStyle = 'rgba(110,62,34,0.85)'; g.fillRect(x, -252, 7, 260); }
+      for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(70,50,30,${0.05 + r() * 0.12})`; g.fillRect(-128 + r() * 250, -252 + r() * 250, 2 + r() * 5, 6 + r() * 40); }
+      break;
+    }
+    case FLAXFAN: // a whole fan of it from afar: a dozen long blades out of one foot, the outer ones bent over
+      for (let k = 0; k < 17; k++) {
+        const q = k / 17, side = k & 1 ? 1 : -1, a = side * (0.92 - 0.86 * q) * (0.7 + r() * 0.45), L = 176 + r() * 62, over = (1 - q) * (0.5 + r() * 0.9), x1 = Math.sin(a) * L * 0.62, y1 = -Math.cos(a) * L * 0.78, x2 = Math.max(-122, Math.min(122, x1 + side * L * (0.10 + 0.24 * over))), y2 = Math.max(-246, Math.min(-8, y1 - L * (0.22 - 0.42 * over))), w = 6 + r() * 3.5, v = (66 + r() * 56) * (0.66 + 0.5 * q);
+        const p = g.createLinearGradient(0, 0, x1, y1); p.addColorStop(0, grey(v * 0.45)); p.addColorStop(0.7, grey(v)); p.addColorStop(1, grey(v * 1.12));
+        g.fillStyle = p; g.beginPath(); g.moveTo(-w * 0.5 + side * 5, 0); g.quadraticCurveTo(x1 * 0.62 - w, y1 * 0.9, x2, y2); g.quadraticCurveTo(x1 * 0.62 + w, y1 * 0.9 + w * 0.7, w * 0.5 + side * 5, 0); g.fill();
+      }
+      break;
     case SWORD: { // agave and yucca: thick, waxy, pale along the edge, ending in a dark spine
       const w = 116, q = g.createLinearGradient(-w, 0, w, 0);
       for (const [t, v] of [[0, 176], [0.045, 182], [0.07, 104], [0.3, 116], [0.5, 92], [0.72, 122], [0.93, 112], [0.955, 182], [1, 170]]) q.addColorStop(t, grey(v));
