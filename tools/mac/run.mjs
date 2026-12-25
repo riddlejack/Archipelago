@@ -815,9 +815,10 @@ function clockwork() {
     hold() { at = real(); held = true; },
     step(ms = 1000 / 60) { at += ms; const w = waiting; waiting = []; for (const [, f] of w) f(at); },
     /** so many frames; the last `keep` of them come back as pictures, `crop`: [x, y, width, height], shares of the window */
-    async go(n, keep, [x, y, w, h] = [0, 0, 1, 1]) {
+    async go(n, keep, [x, y, w, h] = [0, 0, 1, 1], turn = 0) {
       const c = document.getElementById('view'), a = window.photocopy, got = [];
       for (let i = 0; i < n; i++) {
+        if (turn) a.show.rig.yaw += turn;
         this.step();
         if (i >= n - keep) {
           const o = new OffscreenCanvas(Math.round(c.width * w), Math.round(c.height * h)); o.getContext('2d').drawImage(c, -Math.round(c.width * x), -Math.round(c.height * y));
@@ -844,7 +845,7 @@ function clockwork() {
 }
 
 /** Somebody on the move, and every frame of the screen kept: "film": [{"name": "windows", "mode": "walk", "beside": [x, z], "yaw": 200, "look": 20, "frames": 12}]. "beside" looks for the nearest spot with a
- *  wall at arm's length that way and turns "look" degrees toward it; "at": [x, z] is the spot itself. "mode": walk, ride or air ("up": metres). "lead": frames gone before the first is kept, "parts":
+ *  wall at arm's length that way and turns "look" degrees toward it; "at": [x, z] is the spot itself. "mode": walk, ride or air ("up": metres). "turn": degrees a frame. "lead": frames gone before the first is kept, "parts":
  *  so many such stretches, "query": switches of this film. Every frame is a sixtieth of a second to the page; `?pieces=3` has a world take three of them, as on a card that needs as long. */
 async function film(world, engine) {
   const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine), shots = [], says = [];
@@ -867,7 +868,7 @@ async function film(world, engine) {
       for (const k of f.keys ?? ['KeyW']) await page.keyboard.down(k);
       let i = 0;
       for (let part = 0; part < (f.parts ?? 1); part++) for (let left = f.lead ?? 20, keep = f.frames ?? 12; keep > 0;) {
-        const some = Math.min(4, keep), got = await within(300, page.evaluate(([n, k, c]) => window.__clock.go(n, k, c), [left + some, some, f.crop])); left = 0; keep -= some;
+        const some = Math.min(4, keep), got = await within(300, page.evaluate(([n, k, c, t]) => window.__clock.go(n, k, c, t), [left + some, some, f.crop, f.turn])); left = 0; keep -= some;
         for (const [b, ...where] of got) { const n = `${world.name}-${f.name}-${String(i++).padStart(2, '0')}.jpg`; await writeFile(join(out, n), Buffer.from(b, 'base64')); shots.push(n); says.push([n, ...where]); }
       }
       for (const k of f.keys ?? ['KeyW']) await page.keyboard.up(k);
