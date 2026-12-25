@@ -1274,7 +1274,7 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], w.height(*P[under, :2].T.astype(float)))  # (at the floor's edge a slab goes down under it)
+        P[under, 2] = np.minimum(P[under, 2], 0)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it
         w.data["squares"] = P, tri[~under[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
 
 

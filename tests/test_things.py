@@ -173,12 +173,13 @@ def test_a_square_of_the_maps_does_not_come_through_a_floor_that_a_thing_lays(mo
     at = lambda i, j: i * 41 + j
     tri = np.array([[at(i, j), at(i + 1, j), at(i, j + 1)] for i in range(40) for j in range(40)] + [[at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)] for i in range(40) for j in range(40)], np.uint32).ravel()
     w = SimpleNamespace(grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], data={"squares": (P, tri), "floored": (abs(x) < 8) & (abs(z) < 8)})
-    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z)) - .05
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z)) - 5.0
     things._unpaved(w)
     Q, new = w.data["squares"]
     assert new.dtype == np.uint32 and new.ndim == 1 and 0 < len(new) < len(tri)
     near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 7
     assert not near[new].any()  # no slab left inside the floor
+    assert Q[new, 2].min() > -.1  # and those at its edge go down under it, not five metres into the ground because the town lies that low
     assert Q[(abs(Q[:, 0]) > 11) | (abs(Q[:, 1]) > 11), 2] == pytest.approx(.1)  # and beside it they lie as they did
 
 
