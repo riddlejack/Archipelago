@@ -4,6 +4,7 @@ import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER,
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { beside, churchfront, westward } from './houses-church';
+import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
@@ -27,6 +28,10 @@ export interface House {
   walk?: { deep: number; arched: boolean };
   /** part of a bridge that the map draws as a building (houses-spans.ts) */
   span?: { of: Span; body: boolean; first: boolean };
+  /** an old palace with battlements, or its tower (palaces.ts) */
+  fort?: Fort;
+  /** its dome is of tiles */
+  clay?: boolean;
   /** no walls: a roof on posts */
   open: boolean;
   /** a roof out on the water stands on a pontoon: the water's level there */
@@ -299,6 +304,7 @@ export function raise(M: Mesh, h: House): boolean {
   // ---- the roof
   let peak = top;
   if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
+  else if (shape === 'dome' && h.use === 'church' && h.area > 12) peak = vault(M, h, top, !!h.clay);
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
   else {
@@ -313,9 +319,10 @@ export function raise(M: Mesh, h: House): boolean {
       }
     }
   }
+  if (h.fort) peak = embattled(M, h, h.fort, top);
   if (near) {
-    above(M, h, shape, top, upstand, sk, roof);
-    if (h.use === 'church' || h.use === 'mosque') towers(M, h, shape, top, peak);
+    if (!h.fort) above(M, h, shape, top, upstand, sk, roof);
+    if (!h.fort && (h.use === 'church' || h.use === 'mosque')) towers(M, h, shape, top, peak);
   }
   // the table says where the wall ends: at a gable, at its peak
   f[33] = roof?.peak.size ? Math.max(...[...roof.peak.values()].map((p) => p[1])) : top;
