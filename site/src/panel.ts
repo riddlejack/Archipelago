@@ -16,7 +16,7 @@ export class Better {
   private readonly copy: HTMLButtonElement;
   private readonly says: HTMLElement;
   private list: { thing: Thing; note: string }[] = [];
-  private hold: { app: App; tap: (x: number, y: number) => void } | null = null;
+  private hold: { app: App; tap: NonNullable<App['show']>['rig']['onTap'] } | null = null;
   private from: Element | null = null;
   private busy = false;
   open = false;
@@ -69,7 +69,7 @@ export class Better {
     void woods(app);
     const rig = app.show.rig;
     this.hold = { app, tap: rig.onTap };
-    rig.onTap = (x, y) => void this.pointed(app, x, y);
+    rig.onTap = (x, y, ask) => { if (ask) void this.pointed(app, x, y); };
     app.renderer.domElement.style.cursor = 'crosshair';
   }
   private release(): void {

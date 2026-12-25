@@ -12,6 +12,8 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { begin } from './reveal';
+import { Rise } from './rise';
+import { WET } from './shore';
 import { Makers } from './makers';
 import { Better, clip } from './panel';
 import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
@@ -42,14 +44,17 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
 // ---------------------------------------------------------------- the page's own pieces
 
 const finder = new Finder({
-  pick: (p, when) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where, undefined, when),
+  pick: async (p, when) => {
+    const was = now, to = await shore(p);
+    if (now === was) go({ name: p.kind === 'point' ? '' : p.name, lat: to.lat, lon: to.lon }, p.kind === 'point' ? '' : p.where, undefined, when);
+  },
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
   tag: (p) => (p.kind !== 'point' && places.world(p) ? places.done(p) ? 'Finished' : 'Not finished yet' : ''),
@@ -58,12 +63,21 @@ const finder = new Finder({
     return t.length < 2 ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
 });
+/** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
+const shores = new Map<string, Promise<{ lat: number; lon: number }>>();
+function shore(p: { lat: number; lon: number; kind?: string }): Promise<{ lat: number; lon: number }> {
+  if (!WET.test(p.kind ?? '') || places.world(p)) return Promise.resolve(p);
+  const key = `${p.lat},${p.lon}`;
+  let to = shores.get(key);
+  if (!to) shores.set(key, (to = earth.shore(p).then((s) => s ?? p)));
+  return to;
+}
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
-function look(p: { lat: number; lon: number } | null): void {
+function look(p: { lat: number; lon: number; kind?: string } | null): void {
   earth.look(p);
   if (!p) return;
   const w = places.world(p);
-  if (w?.picture) new Image().src = w.picture; else void ready(p);
+  if (w?.picture) new Image().src = w.picture; else void shore(p).then(ready);
 }
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
@@ -287,7 +301,7 @@ const row = (part: string, text: string, done: boolean): void => {
 };
 let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
-const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); };
+const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); now?.reveal?.along(far); };
 
 async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string): Promise<void> {
   now?.stop.abort();
@@ -316,7 +330,11 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   goingName.focus({ preventScroll: true });
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
-  const layer = document.getElementById('reveal')!, reveal = photo ? begin({ shot: photo, spot, layer, signal: stop.signal }) : null;
+  const layer = document.getElementById('reveal')!, reveal = photo ? begin({
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
+    elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+  }) : null;
+  if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
   document.body.toggleAttribute('data-reveal', !!reveal);
   try {
@@ -333,10 +351,17 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
-    const files = me.world ? me.world.path : await making(me);
+    // of a rough copy there is a paper model long before it is made: the plan folds up into it
+    const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
+    if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
+    if (me.world && reveal) void onPaper(me);
+    const files = me.world ? me.world.path : await making(me, rise);
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
+    const paper = rise ? await rise.hold() : null;
+    if (gone()) return;
+    if (rise && !paper) earth.asleep = false;
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -357,7 +382,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
-    if (!there && !reveal) overhead(a, across(), spot);
+    if (paper) a.show.rig.set(paper, 'stand');
+    else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
@@ -377,6 +403,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
+    rise?.end();
     if (gone()) return;
     if (reveal) { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); }
     be('there');
@@ -393,13 +420,20 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   }
 }
 
+/** A finished place has no draft; the paper that a photo is lined up on is made for it all the same, and nothing more than that. */
+async function onPaper(me: Going): Promise<void> {
+  const enough = new AbortController(), parts = new Set<string>();
+  await draft(me.spot.lat, me.spot.lon, { signal: AbortSignal.any([me.stop.signal, enough.signal]), onPaper: (p) => { me.reveal!.paper(p); for (const k of Object.keys(p)) parts.add(k); if (parts.has('houses') && parts.has('far') && parts.has('marks')) enough.abort(); } }).catch(() => undefined);
+}
+
 /** Have the draft made, and say what is found as it is found. */
-async function making(me: Going): Promise<Record<string, string>> {
+async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
+    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
     onStep: (s) => {
       if (now !== me) return;
@@ -447,6 +481,7 @@ function trouble(e: unknown, me: Going): void {
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2'), busy = /fetch|network|load failed|no answer|\b(403|404|429|5\d\d)\b/i.test(why), rests = e instanceof Rest;
   stage.close();
   app = null;
+  me.reveal?.end();
   if (me.world) { plate.clear(); earth.asleep = false; void earth.down(me.spot, across()); }
   state.textContent = !navigator.onLine ? 'You are offline, and the maps have to be downloaded.'
     : !shows ? 'This browser can’t draw 3D: WebGPU and WebGL 2 are both missing or turned off. A recent Chrome, Edge, Firefox or Safari will work.'
@@ -513,32 +548,42 @@ function dress(f: HTMLIFrameElement): void {
 body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
 header,.was{display:none}[data-k="link"],[data-k="receipt"],[data-k="shutter"]{display:none!important}
 .dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
-.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
+.dock{padding:0;gap:0;align-items:stretch}.dock>*+*{border-left:1px solid #c9c9c5}.day{padding:12px 14px 10px}
 .day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
-.pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
-.tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
-.spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
-.hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 112px)}
-.ways{padding:0;gap:0;background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}.ways button{height:44px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
+.pass{border-radius:0;opacity:1;align-self:center}.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
+.open{height:50px;padding:0 13px 0 17px;border-radius:0;font-weight:650;font-size:15px}.open[aria-expanded="true"]{background:#131313;color:#f4f4f2}
+.list{background:#f4f4f2;color:#131313;border:0;border-radius:0;padding:0;font-size:15px}.list>button{border-radius:0;min-height:44px;padding:4px 17px 4px 14px}.list>button+button{border-top:1px solid #dededa}.list>[aria-pressed]::after{font-size:14px;color:#585856}.list>[aria-pressed="true"]::after{color:inherit;font-weight:650}.list>button:hover::after{color:inherit}
+.help dt{font-weight:650}.help dd{color:#131313}
+.hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 62px)}
+.ways{gap:0}.ways button{height:50px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
 .stick,.lift button{border:0;border-radius:0;background:#f4f4f2b8}.stick i{border-radius:0;background:#131313}.lift button{background:#f4f4f2;color:#131313}
-.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
+.tools{right:14px}.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
 .story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
-.sky{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0;padding:16px 18px 18px;width:310px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
-.sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}.when{font-weight:650;font-size:14px;color:#131313;opacity:1}
+.sky{border:0;border-top:1px solid #dededa;border-bottom:1px solid #dededa;padding:12px 14px 14px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
+.sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}
 .surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
-@media(hover:hover){.ways button:hover,.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
-@media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}}
+@media(hover:hover){.ways button:hover,.list>button:hover,.open:hover,.pass:hover{background:#131313;color:#f4f4f2}}
+@media(max-width:860px){.dash{top:76px}.dock{bottom:8px;max-width:calc(100vw - 16px)}}
 @media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}}
 .name,.name.of-spot{color:#131313;background:#f4f4f2;padding:1px 7px 3px;text-shadow:none;font-size:13px;font-weight:650}.name::after{border-color:#f4f4f2}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
-[data-side] .dock,[data-side] .ways,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
-@media(max-width:1200px){[data-side] .tools{display:none}}
-@media(max-width:1000px){[data-side] .dock,[data-side] .ways,[data-side] .stick,[data-side] .lift,[data-side] .hint{visibility:hidden}}`;
+[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}
+@media(max-width:1000px){[data-side] .dock,[data-side] .stick,[data-side] .lift,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
   const sky = d.querySelector('.sky');
   if (sky) new MutationObserver(() => { if (document.body.dataset.at === 'there') title(); }).observe(sky, { childList: true, characterData: true, subtree: true });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
 }
+
+/** Whoever has just pressed something in the strip above is still in the place: the keys that walk and fly go down to it. */
+addEventListener('keydown', (e) => {
+  const f = stage.shown, t = e.target as HTMLElement, w = f?.contentWindow as (Window & typeof globalThis) | null | undefined;
+  if (document.body.dataset.at !== 'there' || !f || !w || better.open || e.metaKey || e.ctrlKey || e.altKey || t.closest('input,textarea,select,dialog')) return;
+  if (/^(Tab|Enter|Escape)$/.test(e.key) || (e.code === 'Space' && t.closest('button,a'))) return;
+  e.preventDefault();
+  f.focus();
+  w.document.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true }));
+});
 
 function title(): void {
   const n = now;
@@ -577,4 +622,4 @@ else {
   // (once the globe is there: nobody has typed a name before that)
   setTimeout(() => { if (!now) void ready(); }, 1200);
 }
-(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; } };
+(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };

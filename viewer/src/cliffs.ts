@@ -1,4 +1,5 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
+import { bedded, body, type Nature } from './body';
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, sign, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
@@ -46,6 +47,8 @@ export interface CliffsDoc extends HewDoc {
   shown?: [number, number, number];
   /** the kind of rock it is, among the world's `materials` */
   kind?: string;
+  /** what it is like inside: its beds and joints (photocopy/stones.py `NATURES`, body.ts) */
+  nature?: Nature;
   /** what grows on it, if much does */
   coat?: CoatDoc;
 }
@@ -230,7 +233,13 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
       was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }
-    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    // (where the wall leans back, its picture is no longer one of it: beds come up there one after another as ledges, or the slope between two walls is smooth clay)
+    const inside = G && sun && !S && bedded(d.nature) ? d.nature : undefined, leans = inside ? smoothstep(0.48, 0.7, normalize(skin.bk.xyz).y).toVar() : undefined;
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, built: leans, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    if (inside) {
+      const as = normalize(skin.bk.xyz).toVar(), B = body(now, as, max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)).toVar(), inside, sun, leans!);
+      laid.tint.mulAssign(B.tint); laid.open.mulAssign(B.open); laid.lit.mulAssign(B.lit); laid.lean = laid.lean.add(B.n.sub(as)).toVar();
+    }
     if (G && afar?.column) { // on the flat of a ledge the wall's stone would lie pulled out long, as a combed hem: the slope's ground lies there
       const lay = mix(float(1), smoothstep(0.76, 0.6, nk.y), smoothstep(40, 160, dist)).toVar();
       laid.tint = mix(vec3(1), vec3(laid.tint), lay).toVar(); laid.lean = laid.lean.mul(lay).toVar(); laid.open = mix(float(1), laid.open, lay).toVar();

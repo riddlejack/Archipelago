@@ -14,6 +14,7 @@ import { Stories } from './stories';
 import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
+import { Slabs } from './slabs';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 
@@ -48,9 +49,14 @@ export class Show {
     this.taken = Date.parse(doc.time.utc);
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
+    app.street.slabs = new Slabs(app.bridges.parts);
+    app.street.deep = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
-    this.rig.depth = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
-    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
+    this.rig.depth = app.street.deep;
+    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
+    this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
+    this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
+    this.rig.yard = app.doc.rings[0];
     // a wall beside one, and a lamp close by or in the middle of the view ahead
     this.rig.tight = (x, z) => {
       const a = this.rig.yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a);
@@ -60,7 +66,7 @@ export class Show {
     this.rig.over = (x, z) => Math.max(app.street.plan?.top(x, z) ?? -Infinity, Horizon.roofs?.at(x, z) ?? -Infinity);
     this.rig.onDid = (what) => this.guide.did(what, this.rig.mode);
     let warned = -1e9;
-    this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(`That\u2019s the edge. ${this.ui.touch ? 'Tap Fly to go on' : 'Hold Space to fly on'}`, 3200); } };
+    this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(this.rig.mode === 'air' ? 'This is as far as the place goes. Turn round' : 'That\u2019s the edge. Fly goes on from here', 3200); } };
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
@@ -73,7 +79,7 @@ export class Show {
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
     this.ride.onBump = () => this.sound.step('stone');
-    doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
+    doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'the switch under More; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
     if (!doc.year) { // (one that brings no year along reads each day from the public archive)
       doc.receipt.push({ part: 'the weather of other days', how: 'surveyed', source: 'ERA5 reanalysis', detail: 'hour by hour, when somebody asks for a day; how deep snow lies and where is worked out from what fell' });
       doc.credits.push({ name: "Other days' weather: ERA5, ERA5-Land and CAMS, Copernicus, as kept by Open-Meteo.com (CC BY 4.0)", url: 'https://open-meteo.com/en/license' });
@@ -111,7 +117,8 @@ export class Show {
       if (m !== 'ride' && this.hop) this.alight();
       if (m !== 'stand' && this.comparing) this.leave();
     };
-    this.rig.onTap = (x, y) => this.tap(x, y);
+    this.rig.onTap = (x, y, ask) => this.tap(x, y, ask);
+    this.rig.onPull = (way) => { if (this.ride.on) this.ride.own = way < 0; };
     this.lampHandle();
     if (app.q.has('sound')) this.listen();
     if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
@@ -137,7 +144,7 @@ export class Show {
       else if (e.code === 'KeyM') this.ui.pressed('sound');
       else if (e.code === 'KeyT') this.ui.pressed('pass');
       else if (e.code === 'KeyK') this.ui.pressed('rain');
-      else if (e.code === 'KeyO') this.ui.pressed('when');
+      else if (e.code === 'KeyO') this.ui.open();
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && this.comparing) { this.rig.drop('Space'); void this.sweep(this.lampAt > 0.5 ? 0 : 1); } // (elsewhere it takes one up: controls.ts)
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
@@ -393,7 +400,7 @@ export class Show {
     if (d.shutter && !calm) { this.ui.tip(`The shutter is open, as it was for ${Math.round(d.shutter) || 'half a'} second${d.shutter >= 1.5 ? 's' : ''}.`); await a.expose(d.shutter); }
     if (this.run !== id) return;
     await this.sweep(1);
-    if (this.comparing) this.ui.tip('Drag the light across. Scroll back or press F to rise up from here.');
+    if (this.comparing) this.ui.tip('Drag the light across. Fly takes you up from here.');
   }
 
   /** Off the spot: the photo stays on what it saw, and thins as one goes. */
@@ -466,7 +473,7 @@ export class Show {
     rig.setMode('ride');
     app.saddle = 0.01; // posts and people are at one's elbow: this lets one see things that near
     app.street.trams.bell();
-    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look around; Walk lets you off.' : 'Hold on. Drag to look around, B for the bell, W to hop off.');
+    this.ui.tip('Hold on. Drag to look around; Walk lets you off.');
     setTimeout(() => this.ui.tip(null), 7000);
   }
   private alight(): void {
@@ -496,7 +503,7 @@ export class Show {
   /** Something to bring to somebody a few streets away; again to give it up. */
   private async errand(): Promise<void> {
     if (this.errands.on) { this.errands.end(); this.ride.reroute(); return this.ui.say('Another time, then'); }
-    if (!this.ride.on) await this.mountUp();
+    if (!this.ride.on) await this.mountUp(true);
     if (!this.ride.on) return;
     if (!this.errands.begin(this.ui.miles)) return this.ui.say('Nobody near here is waiting for anything');
     this.ride.reroute();
@@ -506,14 +513,16 @@ export class Show {
   private riding(code: string): boolean {
     const r = this.ride;
     if (code === 'KeyV') r.own = !r.own;
-    else if (code === 'KeyG') { r.led = !r.led && r.leads; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.leads ? 'Yours to steer' : 'No way on from here'); }
+    else if (code === 'KeyG') { r.led = !r.led && r.leads; r.loose = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.leads ? 'Yours to steer' : 'No way on from here'); }
     else if (code === 'KeyB') this.sound.bell();
     else return false;
     return true;
   }
 
-  private tap(x: number, y: number): void {
+  /** Two clicks go there; one alone only says so, for whoever means to look about must not be sent off. */
+  private tap(x: number, y: number, ask: boolean): void {
     if (this.ride.on || this.hop) return;
+    if (ask) return this.ui.say(`Double-${this.ui.touch ? 'tap' : 'click'} to ${this.rig.mode === 'air' ? 'land' : 'go'} there`, 1600);
     const { camera, terrain, renderer, street } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
@@ -668,7 +677,7 @@ export class Show {
     if (a.shutter.open.value) { a.shut(); this.ui.tip(null); return; }
     const s = (this.comparing && a.photo.current?.shutter) || 15;
     this.ui.tip(`The shutter is open for ${s < 1.5 ? 'a second' : `${Math.round(s)} seconds`}. Stand still.`);
-    this.ui.tip((await a.expose(s)) ? 'A long exposure. Move, or press L, to let time run again.' : null);
+    this.ui.tip((await a.expose(s)) ? 'A long exposure. Move to let time run again.' : null);
   }
 
   /** The view as it is, drawn finer than any screen; standing at a photo, the photo and the place side by side. */
@@ -721,7 +730,7 @@ export class Show {
     };
     a.drawn = () => clip.frame();
     if (going) {
-      this.ui.say(matchMedia('(pointer: coarse)').matches ? 'Filming the ride. Touch the camera again to stop' : 'Filming the ride. J again to stop');
+      this.ui.say('Filming the ride. Choose it again under More to stop');
       const stop = new Promise<void>((r) => { this.cut = r; }), most = setTimeout(() => this.cut?.(), 90_000);
       clip.start();
       await stop;
