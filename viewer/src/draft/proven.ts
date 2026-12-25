@@ -2,7 +2,7 @@
 // with it. A town keeps such a view until a better one is found there; elsewhere the rules in `chosen` (make.ts) find one by themselves.
 import type { Frame } from './frame';
 
-const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alone, which then is taken as it stands */ pitch?: number][] = [
+const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alone, which then is taken as it stands; or the street's name where the map has none */ pitch?: number | string][] = [
   [39.95005, -75.1701, 94], // Walnut Street, Philadelphia
   [40.72738, -73.98471, 298], // Saint Marks Place, New York
   [64.14473, -21.92416, 294], // Laugavegur, Reykjavik
@@ -28,7 +28,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [14.58839, 120.98470, 156], // San Marcelino Street, Manila
   [53.48878, -10.02160, 56], // Main Street, Clifden
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
-  [49.44125, 1.09218, 113], // Rue du Gros-Horloge to the cathedral, Rouen (chosen by eye)
+  [49.44125, 1.09218, 113, 'Rue du Gros-Horloge'], // Rue du Gros-Horloge to the cathedral, Rouen (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
   [19.99661, 73.79133, 99], // Fadke Road, Nashik
@@ -43,11 +43,11 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
 ];
 
 /** The streets of them in the middle of a draft: where one stands, and which way one looks. */
-export const pinned = (frame: Frame): { x: number; z: number; yaw: number }[] =>
-  PROVEN.filter(([la, lo, , pitch]) => pitch === undefined && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02).map(([la, lo, yaw]) => { const [x, z] = frame.plan(la, lo); return { x: +x.toFixed(2), z: +z.toFixed(2), yaw }; }).filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < 480);
+export const pinned = (frame: Frame): { x: number; z: number; yaw: number; name?: string }[] =>
+  PROVEN.filter(([la, lo, , pitch]) => typeof pitch !== 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02).map(([la, lo, yaw, name]) => { const [x, z] = frame.plan(la, lo); return { x: +x.toFixed(2), z: +z.toFixed(2), yaw, ...(name ? { name: `Along ${name}` } : {}) }; }).filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < 480);
 
 /** The lookout by eye there is within the middle of a draft: over houses and out to the peaks a rule finds the nearest slope as good as the famous one. */
 export function lookout(frame: Frame): { x: number; z: number; yaw: number; pitch: number } | null {
-  for (const [la, lo, yaw, pitch] of PROVEN) if (pitch !== undefined && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch }; }
+  for (const [la, lo, yaw, pitch] of PROVEN) if (typeof pitch === 'number' && Math.abs(la - frame.lat) < 0.01 && Math.abs(lo - frame.lon) < 0.02) { const [x, z] = frame.plan(la, lo); if (Math.max(Math.abs(x), Math.abs(z)) < 500) return { x, z, yaw, pitch }; }
   return null;
 }
