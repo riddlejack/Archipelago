@@ -53,8 +53,10 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
         // (on a wall a block further out than the next shows the same beds at the same height, so nothing jogs there)
         // How much of the slope is the riser: all of the climb is done there. A soft bed has worn back to a slope of its own
         const plumb = mix(float(PLUMB), float(1.6), soft), r = tan.div(plumb).mul(1.05).add(0.02).clamp(0.02, 1).toVar();
-        // where ground is cut right across its beds, as on a shore of upended slate, one rib in a few stands proud, most are planed nearly level with their neighbours, and in some places all of them are
-        const tall_ = chaos(bed.at, int(89 + k)), stout = mix(float(1), tall_.mul(tall_).mul(1.1).add(0.08).mul(smoothstep(0.36, 0.6, broad.b).mul(0.8).add(0.2)), smoothstep(0.5, 1.4, tan)).toVar(), seen = w.mul(stout).toVar();
+        // where ground is cut right across its beds, as on a shore of upended slate, one rib in a few stands proud, most are planed nearly level with their neighbours, and in some places all of them are.
+        // And a hillside is no stair from top to bottom: rubble and sand lie over most of its steps, and the hard ones come out of that, here many and there none. (All of them drawn alike were corduroy)
+        const tall_ = chaos(bed.at, int(89 + k)).toVar(), ribs = tall_.mul(tall_).mul(1.1).add(0.08).mul(smoothstep(0.36, 0.6, broad.b).mul(0.8).add(0.2)), out_ = smoothstep(0, 0.28, tall_.mul(0.5).add(broad.b.sub(0.5).mul(1.7)).add(block.sub(0.5).mul(0.3)).add(0.05)).mul(0.92).add(0.08);
+        const stout = mix(float(1), mix(out_, ribs, smoothstep(0.5, 1.4, tan)), smoothstep(0.35, 0.6, abs(n.y))).toVar(), seen = w.mul(stout).toVar();
         const px = foot.mul(sin).mul(size).div(thick).max(0.004).toVar(), blur = max(px, r.mul(B.worn * 0.35)).toVar();
         const riser = smoothstep(r.add(blur.mul(0.5)), r.sub(blur.mul(0.5)), f).mul(smoothstep(0, px, f)).toVar();
         const side = normalize(u.mul(plumb).add(b.mul(select(c.lessThan(0), float(-1), float(1))))).toVar(), lean = chaos(i.at.add(j.at.mul(int(5))), int(97 + k)).sub(0.5).mul(0.12), top = normalize(b.add(u.mul(0.07)).add(e1.mul(lean)).add(e2.mul(block.sub(0.5).mul(0.12)))).toVar();
@@ -63,7 +65,7 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
         // the foot of a step lies in its corner, dark; and when the sun stands behind the step it throws its shade out over the tread below
         const run = f.oneMinus().mul(thick).div(max(sin, 0.05)).toVar(), tall = thick.mul(smoothstep(0.02, 0.3, tan)).toVar(), corner = exp(run.div(tall.mul(0.3).add(0.004)).negate()).mul(riser.oneMinus()).toVar();
         open.mulAssign(max(corner, exp(f.mul(thick).div(tall.mul(0.12).add(0.004)).negate()).mul(riser)).mul(0.62).mul(seen).mul(smoothstep(0.03, 0.2, tan)).oneMinus());
-        const behind = dot(u, sun).negate().toVar(), over = max(dot(b, sun), 0.12), reach = tall.mul(behind).div(over).toVar();
+        const behind = dot(u, sun).negate().toVar(), over = max(dot(b, sun), 0.12), reach = tall.min(1.1).mul(behind).div(over).min(2.5).toVar(); // (a step taller than a man would be in the ground itself, and its shade with it: thrown from none, that was a patch of camouflage)
         lit.mulAssign(smoothstep(reach.add(foot), reach.sub(foot).min(reach.mul(0.8)), run).mul(step(0.02, behind)).mul(riser.oneMinus()).mul(seen).oneMinus());
         // on a wall the beds are told by the gaps between them, and by the soft ones that lie back in the shade
         const wall = smoothstep(1.5, 3.5, tan).toVar(), gap = f.mul(thick).toVar(), gape = chaos(bed.at, int(101 + k)).mul(T * 0.05).add(0.003).toVar(), wide = max(foot.mul(0.8), gape).toVar();
