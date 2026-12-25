@@ -1,33 +1,27 @@
 // WHILE A ROUGH COPY IS MADE: some four seconds after the click its houses and hills are known, long before their walls and trees are. So the plan of the
 // streets that lies on the glass folds up into a paper model, which can be turned by hand meanwhile. When the copy is there it stands behind the glass, seen
 // from the very same spot, and the lamp turns the paper into the place.
+// How it moves and is drawn is in paper-model.ts, which a worker has; here is what of it belongs to the page.
 import type { Paper } from '../../viewer/src/draft/paper';
 import type { Pose } from '../../viewer/src/load';
 import { calm, el, fingers, wait } from './dom';
-import { Sheet } from './reveal/sheet';
-import type { Camera } from './reveal/view';
+import { PaperModel, type Pace, type PaperSays, type PaperWord, type Setting } from './paper-model';
+import PaperWorker from './paper-worker?worker';
 
-const D = Math.PI / 180, FLAT = 30, LENS = 46, TILT = 27;
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t, ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-interface Land { half: number; cell: number; n: number; h: Float32Array }
+/** milliseconds a worker has for its first word: then the page draws the paper itself */
+const PATIENCE = 4000;
 
 export class Rise {
   readonly root = el('div', { class: 'rise', 'aria-hidden': 'true' });
-  private sheet: Sheet | null = null;
-  private lands: Land[] = [];
-  /** the way one looks round the middle: from which side, how steeply, from how far */
-  private yaw = 0; private tilt = TILT; private far = 1;
-  /** how far the plan has folded up, 0 to 1 */
-  private up = 0;
-  private foot = 0;
-  private begun = 0;
-  private last = 0;
-  private slow = 0;
-  private late = 0;
-  private stood = false;
-  private held = false;
+  /** where words to the model go; until somebody listens they are kept */
+  private tell: ((w: PaperWord) => void) | null = null;
+  private kept: PaperWord[] = [];
+  private worker: Worker | null = null;
+  private canvas: HTMLCanvasElement | null = null;
   private still = false;
   private ended = false;
+  /** how it went, once it stands, and whether a worker drew it */
+  pace: (Pace & { aside: boolean }) | null = null;
   private shown!: (ok: boolean) => void;
   /** true once the paper covers what is under it; false if it never will */
   readonly there = new Promise<boolean>((f) => { this.shown = f; });
@@ -37,65 +31,77 @@ export class Rise {
     signal.addEventListener('abort', () => this.end(), { once: true });
     addEventListener('resize', this.fit);
     this.hands();
-    try { this.sheet = new Sheet(); this.sheet.sun = true; this.sheet.warm(); this.root.append(this.sheet.canvas); this.fit(); } catch { this.sheet = null; } // (no card for it: the plan stays)
+    if (new URLSearchParams(location.search).get('paper') === 'page' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) { this.here(); return; }
+    try {
+      const worker = (this.worker = new PaperWorker()), canvas = el('canvas'), off = canvas.transferControlToOffscreen();
+      const late = setTimeout(() => this.here(), PATIENCE);
+      worker.onerror = () => { clearTimeout(late); if (this.tell) this.end(); else this.here(); };
+      worker.onmessage = ({ data }: MessageEvent<PaperSays>) => {
+        if (!('ready' in data)) return this.hear(data);
+        clearTimeout(late);
+        if (this.tell || this.ended) return;
+        if (!data.ready) return this.here();
+        this.listen((w) => worker.postMessage(w));
+      };
+      this.root.append((this.canvas = canvas));
+      worker.postMessage({ canvas: off, as: this.setting }, [off]);
+    } catch { this.here(); }
+  }
+  private get setting(): Setting { return { metres: this.metres, calm, small: matchMedia('(pointer: coarse)').matches, w: innerWidth, h: innerHeight, dots: devicePixelRatio }; }
+  /** The page draws it, for want of a worker that can. */
+  private here(): void {
+    if (this.tell || this.ended) return;
+    this.worker?.terminate();
+    this.worker = null;
+    this.canvas?.remove();
+    try {
+      const model = new PaperModel(this.setting, (w) => this.hear(w));
+      this.root.append((this.canvas = model.canvas));
+      this.listen((w) => model.hear(w));
+    } catch { this.end(); } // (no card for it: the plan stays)
+  }
+  private listen(tell: (w: PaperWord) => void): void {
+    this.tell = tell;
+    for (const w of this.kept.splice(0)) tell(w);
+  }
+  private send(w: PaperWord): void { if (this.ended) return; if (this.tell) this.tell(w); else this.kept.push(w); }
+
+  private hear(w: PaperSays): void {
+    if (this.ended) return;
+    if ('begun' in w) {
+      this.root.setAttribute('data-on', '');
+      void wait(calm ? 30 : 320).then(() => this.shown(!this.ended));
+    } else if ('pose' in w) {
+      if (w.pose) this.root.setAttribute('data-still', '');
+      this.posed?.(w.pose);
+    } else if ('stands' in w) {
+      this.pace = { ...w.pace, aside: !!this.worker };
+      if (w.stands) {
+        const { width, height } = w.stands, still = el('canvas', { width: String(width), height: String(height) });
+        still.getContext('bitmaprenderer')!.transferFromImageBitmap(w.stands);
+        this.canvas!.after(still);
+        this.leave();
+        this.canvas = still;
+      }
+      this.stood();
+    }
+  }
+  /** The card has its memory back. */
+  private leave(): void {
+    const { worker } = this;
+    this.tell?.({ quit: true });
+    if (worker) setTimeout(() => worker.terminate(), this.tell ? 1000 : 0); // (it closes itself, if it still hears)
+    this.tell = () => {};
+    this.canvas?.remove();
+    this.worker = null;
   }
 
   /** One more piece of the model (viewer/src/draft/paper.ts). */
-  add(p: Paper): void {
-    if (this.ended || this.still) return;
-    if (!this.sheet) { this.end(); return; }
-    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
-    if (p.houses && this.begun && !calm) this.sheet.grow = 0; // (late as they are, they rise all the same)
-    this.sheet.add(p);
-    if (!this.begun && this.lands.length) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 1500); } // (the houses come a moment after the ground)
-    this.ask();
-  }
-  private begin(): void {
-    if (this.begun || this.ended || !this.sheet) return;
-    this.begun = performance.now();
-    [this.yaw, this.tilt] = this.side();
-    this.sheet.grow = calm ? 1 : 0;
-    this.up = calm ? 1 : 0;
-    this.paint();
-    this.root.setAttribute('data-on', '');
-    void wait(calm ? 30 : 320).then(() => this.shown(!this.ended));
-    this.ask();
-  }
-
-  private ground(x: number, z: number): number {
-    for (const l of this.lands) {
-      if (Math.max(Math.abs(x), Math.abs(z)) > l.half - l.cell * 2) continue;
-      return l.h[Math.floor((z + l.half) / l.cell) * l.n + Math.floor((x + l.half) / l.cell)];
-    }
-    return this.foot;
-  }
-  /** From which side the middle is seen best: from the south, as it lay on the plan, unless a hill stands there. */
-  private side(): [number, number] {
-    for (const tilt of [TILT, 38, 55]) for (const yaw of [0, 30, -30, 60, -60, 90, -90, 135, -135, 180]) {
-      const c = this.at(yaw, tilt, 1, 1);
-      let free = true;
-      for (let i = 1; i <= 24 && free; i++) { const t = i / 26; free = mix(c.y, this.foot, t) > this.ground(c.x * (1 - t), c.z * (1 - t)) + (t < 0.8 ? 30 * (1 - t) : 0); }
-      if (free) return [yaw, tilt];
-    }
-    return [0, 70];
-  }
-  private at(yaw: number, tilt: number, far: number, up: number): Camera {
-    const w = innerWidth, h = innerHeight, high = (this.metres * h) / Math.min(w, h) / 2 / Math.tan((FLAT / 2) * D);
-    const t = ease(up), pitch = mix(90, tilt, t), y = yaw * t, lens = mix(FLAT, LENS, t), R = mix(high, Math.min(high, 0.62 * high * (Math.tan((FLAT / 2) * D) / Math.tan((LENS / 2) * D)) * 1.5), t) * mix(1, far, t);
-    const back = Math.cos(pitch * D) * R;
-    return { x: -Math.sin(y * D) * back, z: Math.cos(y * D) * back, y: this.foot + Math.sin(pitch * D) * R, yaw: y, pitch: -pitch, roll: 0, vfov: lens };
-  }
-  private get camera(): Camera {
-    const c = this.at(this.yaw, this.tilt, this.far, this.up);
-    c.y = Math.max(c.y, this.ground(c.x, c.z) + 12);
-    return c;
-  }
-
-  // -------------------------------------------------------------- by hand
+  add(p: Paper): void { if (!this.still) this.send({ add: p }); }
 
   private hands(): void {
     const on = new Map<number, [number, number]>(), { root } = this;
-    root.addEventListener('pointerdown', (e) => { on.set(e.pointerId, [e.clientX, e.clientY]); try { root.setPointerCapture(e.pointerId); } catch { /* gone already */ } this.held = true; });
+    root.addEventListener('pointerdown', (e) => { on.set(e.pointerId, [e.clientX, e.clientY]); try { root.setPointerCapture(e.pointerId); } catch { /* gone already */ } this.turn(0, 0); }); // (held, it no longer turns by itself)
     root.addEventListener('pointermove', (e) => {
       const p = on.get(e.pointerId);
       if (!p || this.still) return;
@@ -107,86 +113,35 @@ export class Rise {
     const off = (e: PointerEvent): void => { on.delete(e.pointerId); };
     root.addEventListener('pointerup', off);
     root.addEventListener('pointercancel', off);
-    root.addEventListener('wheel', (e) => { e.preventDefault(); if (this.still) return; this.held = true; if (e.ctrlKey || !fingers(e)) this.nearer(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); else this.turn(-e.deltaX * 0.15, -e.deltaY * 0.1); }, { passive: false });
+    root.addEventListener('wheel', (e) => { e.preventDefault(); if (this.still) return; if (e.ctrlKey || !fingers(e)) this.nearer(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); else this.turn(-e.deltaX * 0.15, -e.deltaY * 0.1); }, { passive: false });
   }
-  private turn(yaw: number, tilt: number): void { this.yaw += yaw; this.tilt = Math.max(9, Math.min(85, this.tilt + tilt)); this.ask(); }
-  private nearer(by: number): void { this.far = Math.max(0.25, Math.min(3, this.far / by)); this.ask(); }
+  private turn(yaw: number, tilt: number): void { this.send({ turn: [yaw, tilt] }); }
+  private nearer(by: number): void { this.send({ nearer: by }); }
+  private readonly fit = (): void => this.send({ size: [innerWidth, innerHeight, devicePixelRatio] });
 
-  // -------------------------------------------------------------- drawing
-
-  private readonly fit = (): void => { this.sheet?.size(innerWidth, innerHeight); this.ask(); };
-  private asked = 0;
-  private ask(): void { if (!this.asked && this.begun && !this.ended) this.asked = requestAnimationFrame(this.step); }
-  private readonly step = (now: number): void => {
-    this.asked = 0;
-    if (this.ended || !this.sheet) return;
-    const gap = this.last ? now - this.last : 16, dt = Math.min(gap, 50) / 1000;
-    this.last = now;
-    // a card that can't keep up is spared the rest of the way: one last picture, and then only what a hand asks for
-    this.slow = gap > 90 ? this.slow + 1 : Math.max(0, this.slow - 0.25);
-    if (gap > 34 && gap < 400) this.late++;
-    if (this.late > 5 && this.sheet.share > 0.3) { this.late = 0; this.sheet.share *= 0.6; this.fit(); }
-    if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
-    if (now - this.begun > 300) { const quick = this.still ? 3 : 1; this.up = Math.min(1, this.up + (dt * quick) / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + (dt * quick) / 3.2); }
-    if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); } // (the shadows stay from now on, so there is more to spare)
-    const drifts = !this.held && !this.still && !calm && this.slow <= 6;
-    if (this.up >= 1 && drifts) this.yaw += dt * 1.6;
-    this.paint();
-    if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask();
-    else { this.last = 0; if (this.sheet.share < 1) { this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); this.paint(); } } // (at rest it is sharp)
-  };
-  private paint(): void {
-    const w = innerWidth, h = innerHeight;
-    if (this.sheet?.there) this.sheet.draw({ camera: this.camera, rect: { x: 0, y: 0, w, h }, split: 0, photo: 0, over: 0, paper: 1, lamp: 0, ring: null });
-  }
-
-  /** From now on it is a picture, and the card has its memory back: the copy needs all of it. */
-  private leave(): void {
-    const { canvas } = this.sheet!, still = el('canvas', { width: String(canvas.width), height: String(canvas.height) });
-    still.getContext('2d')?.drawImage(canvas, 0, 0);
-    canvas.after(still);
-    this.sheet!.quit();
-    this.sheet = null;
-  }
+  private posed: ((p: Pose | null) => void) | null = null;
   /** No hand turns it from now on, and it says from where it will be seen: the copy is put up behind it for just that view, while it still folds up, quicker now (`stands`). Null where there is no paper. */
-  hold(): Pose | null {
-    if (this.lands.length) this.begin(); // (it was there all at once)
-    if (!this.begun || this.ended) return null;
-    const { up } = this;
+  hold(): Promise<Pose | null> {
     this.still = true;
-    this.root.setAttribute('data-still', '');
-    this.up = 1;
-    const c = this.camera;
-    this.up = up;
-    void this.settle();
-    return { position: [c.x, c.y, c.z], yaw: ((c.yaw % 360) + 360) % 360, pitch: c.pitch, roll: 0, vfov: c.vfov };
+    if (this.ended) return Promise.resolve(null);
+    const pose = new Promise<Pose | null>((f) => { this.posed = f; });
+    this.send({ hold: true });
+    void wait(6000).then(() => { this.posed?.(null); this.stood(); }); // (nobody waits for a paper that says no more)
+    return pose;
   }
-  private async settle(): Promise<void> {
-    const until = performance.now() + 3500;
-    while (!this.ended && (this.up < 1 || this.sheet!.grow < 1) && performance.now() < until) await wait(30);
-    if (!this.ended) {
-      this.up = 1;
-      this.sheet!.grow = 1;
-      this.sheet!.share = 1;
-      this.fit();
-      this.paint();
-      this.leave();
-    }
-    this.stood_();
-  }
-  private stood_!: () => void;
+  private stood!: () => void;
   /** once it stands, after `hold` */
-  readonly stands = new Promise<void>((f) => { this.stood_ = f; });
+  readonly stands = new Promise<void>((f) => { this.stood = f; });
 
   end(): void {
     if (this.ended) return;
     this.ended = true;
     this.shown(false);
-    cancelAnimationFrame(this.asked);
+    this.posed?.(null);
+    this.stood();
     removeEventListener('resize', this.fit);
-    this.sheet?.quit();
-    this.sheet = null;
-    this.lands = [];
+    this.leave();
+    this.kept = [];
     this.root.remove();
   }
 }

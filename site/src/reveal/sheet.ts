@@ -159,7 +159,7 @@ interface Mass { vao: WebGLVertexArrayObject; count: number; blocks: Blocks }
 export interface Look { camera: Camera; rect: Rect; /** 0 to 1: so much of the photo is still the photo, from the left */ split: number; photo: number; /** the drawing over the photo */ over: number; paper: number; lamp: number; /** a corner to be pulled, in the page's pixels */ ring: [number, number] | null }
 
 export class Sheet {
-  readonly canvas = document.createElement('canvas');
+  readonly canvas: HTMLCanvasElement;
   /** Drawn by the processor, for want of a graphics card. */
   readonly slow: boolean;
   private readonly gl: GL;
@@ -186,7 +186,9 @@ export class Sheet {
   /** nothing is kept of it: the card has let go of it, or it was put away */
   gone = false;
 
-  constructor(private readonly small = matchMedia('(pointer: coarse)').matches) {
+  /** `canvas`: one that lies on the page and is drawn from a worker (paper-model.ts); without it the sheet makes its own */
+  constructor(private readonly small = matchMedia('(pointer: coarse)').matches, canvas?: OffscreenCanvas) {
+    this.canvas = (canvas as unknown as HTMLCanvasElement | undefined) ?? document.createElement('canvas');
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl;
@@ -295,8 +297,8 @@ export class Sheet {
   get there(): boolean { return this.lands.length > 0; }
   get blocks(): Blocks[] { return this.masses.map((m) => m.blocks); }
 
-  size(w: number, h: number): void {
-    const most = this.small ? 1.6e6 : 4.2e6, r = Math.min(devicePixelRatio || 1, 2, Math.sqrt(most / (w * h))) * Math.sqrt(this.share);
+  size(w: number, h: number, dots = devicePixelRatio): void {
+    const most = this.small ? 1.6e6 : 4.2e6, r = Math.min(dots || 1, 2, Math.sqrt(most / (w * h))) * Math.sqrt(this.share);
     if (this.canvas.width === Math.round(w * r) && this.canvas.height === Math.round(h * r)) return;
     this.dpr = r;
     this.canvas.width = Math.round(w * r);
@@ -453,6 +455,6 @@ export class Sheet {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
     this.canvas.width = this.canvas.height = 1;
     this.lands = []; this.masses = [];
-    this.canvas.remove();
+    this.canvas.remove?.(); // (a worker's lies on the page)
   }
 }

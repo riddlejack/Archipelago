@@ -680,7 +680,8 @@ async function visit(place, engine) {
     }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     const late = place.way === 'pace' ? await within(20, page.evaluate(() => window.__late)).catch(() => null) : undefined;
-    if (place.brief) return { spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
+    const paper = await within(20, page.evaluate(() => window.photocopySite?.rise?.pace)).catch(() => null) ?? undefined; // (how the paper model went, in its worker or on the page)
+    if (place.brief) return { paper, spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
