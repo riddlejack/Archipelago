@@ -1,7 +1,7 @@
 // Lamps hidden round the feet of great monuments, that throw light up their walls after dark (floodlight.py says where such a one stands,
 // how broad and how high it is, and in what colour it is lit). Nothing is asked of the graphics card by day.
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, abs, clamp, cos, dot, exp, length, max, normalize, oneMinus, renderGroup, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { Fn, If, Loop, abs, clamp, cos, dot, exp, float, length, max, mix, normalize, oneMinus, renderGroup, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3 } from './nodes';
 import { indoors } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,12 +34,13 @@ export const flood = (p0: N, n0: N, n1: N): N => (Fn as N)(() => {
       If(length(p.xz.sub(w.xz)).lessThan(w.w).and(up.greaterThan(-1.5)).and(up.lessThan(c.w.add(3))), () => {
         // a lamp stands before the wall a third as far off as that is high, on the ground: it meets the foot squarely and the top at a slant, so that every ledge and carving there
         // stands out by what lies under it; what looks up gets nothing
-        const back = clamp(c.w.mul(0.34), 3, 40).toVar(), h = max(up, 0).div(back).toVar(), way = normalize(vec3(out.x.mul(step(0.05, side)), h.negate().sub(0.25), out.y.mul(step(0.05, side)))).toVar();
+        // (a television tower carries its own, all the way up)
+        const mast = smoothstep(90, 200, c.w).toVar(), back = max(c.w.mul(mix(float(0.34), float(1.3), mast)), 3).toVar(), h = max(up, 0).div(back).toVar(), way = normalize(vec3(out.x.mul(step(0.05, side)), h.negate().sub(0.25), out.y.mul(step(0.05, side)))).toVar();
         const meets = max(dot(m, way), 0).toVar();
         // others stand close under it, one every few metres: tongues of light that run together higher up
         const each = clamp(c.w.mul(0.16), 3.2, 11).toVar(), near = exp(max(up, 0).div(each).mul(-1.1)).toVar(), tongue = abs(cos(along.div(each).mul(Math.PI))).pow(3).toVar();
         const much = meets.div(h.mul(h).mul(0.16).add(1)).mul(0.85).add(tongue.mul(near).mul(side).mul(0.9)).add(0.03);
-        sum.addAssign(c.rgb.mul(much).mul(smoothstep(-0.1, 0.5, up)));
+        sum.addAssign(c.rgb.mul(much).mul(mast.mul(1.7).add(1)).mul(smoothstep(-0.1, 0.5, up)));
       });
     });
     sum.mulAssign(indoors.mul(0.42));
