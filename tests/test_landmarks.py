@@ -478,3 +478,34 @@ def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
     assert landmarks._on_a_drum({"parts": havana}, 10000)
     steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
     assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)
+
+
+def test_a_town_hall_takes_the_name_of_the_pin_inside_it():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.sources.overture import Feature
+    named = lambda n: {"names": {"primary": n}}
+    hall, other, held = Feature(shapely.box(0, 0, 30, 25), {"class": "civic"}), Feature(shapely.box(50, 0, 80, 25), {"class": "civic"}), Feature(shapely.box(100, 0, 130, 25), {"class": "civic", **named("Waag")})
+    pins = [Feature(shapely.Point(10, 10), named("Stadhuis Delft") | {"basic_category": "government_office"}), Feature(shapely.Point(60, 10), named("Stadhuis Café") | {"basic_category": "cafe"}),
+            Feature(shapely.Point(110, 10), named("Stadhuis Delft"))]
+    w = SimpleNamespace(data={"near": {"building": [hall, other, held], "place": pins}})
+    assert landmarks.signed_halls(w) == 1 and landmarks.signed_halls(w) == 0
+    assert hall.name == "Stadhuis Delft" and hall.props["class"] == "townhall" and other.name is None and held.name == "Waag"
+
+
+def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.sources.overture import Feature
+    make = lambda: Feature(shapely.box(0, 0, 45, 32), {"id": "h", "class": "civic", "subtype": "civic"})
+    spire = Feature(shapely.box(20, 0, 26, 6), {"building_id": "h", "height": 92.0, "min_height": 37.0, "roof_shape": "pyramidal"})
+    hall = make()
+    assert landmarks.signed_halls(SimpleNamespace(place={"cc": "BE"}, data={"near": {"building": [hall], "building_part": [spire]}})) == 1 and hall.props["class"] == "townhall" and hall.name
+    young = make()
+    assert landmarks.signed_halls(SimpleNamespace(place={"cc": "US"}, data={"near": {"building": [young], "building_part": [spire]}})) == 0 and young.name is None
+    shaft, body = ({"height": 37.0}, shapely.box(18, 0, 27, 9)), ({"id": "b"}, shapely.box(0, 0, 45, 32))
+    said = landmarks.under_the_bell(hall.props, [shaft, body], "BE")
+    assert said[0] == shaft and said[1][0]["castle"] and said[1][0]["height"] > 15 and said[1][0]["roof_shape"] == "hipped"
+    assert landmarks.under_the_bell(hall.props, [body], "BE") == [body]
