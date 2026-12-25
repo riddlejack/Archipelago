@@ -786,8 +786,11 @@ def raise_masses(j, M, A, look, rng, measured=False):
         solid = [m for m in A if m.role not in ("column", "pole")] or A
     main = max(solid, key=lambda m: m.poly.area * max(m.eave - max(m.foot, g), 0.1))
     top = main.eave - g
-    colonnade = len(cols) > 24
-    reach = [m.eave - g for m in cols if m.foot < g + 2]
+    low = [m for m in cols if m.foot < g + 5]
+    colonnade = len(low) > 24 or len(cols) > 24 and not look.grand  # (those round a drum are no colonnade: the Pantheon's porch had bare posts for columns)
+    if len(low) > 3 and look.grand:
+        spots = np.array([(m.poly.centroid.x, m.poly.centroid.y) for m in low])
+    reach = [m.eave - g for m in cols if m.foot < g + 5]
     order = float(np.median(reach)) if reach and not colonnade else None
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
@@ -856,7 +859,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
             H = m.eave - max(m.foot, g)
             r = max(math.sqrt(m.poly.area / math.pi), H / 20.5)
             foot = m.foot if m.foot > g + 1 or colonnade else g
-            if colonnade:
+            if colonnade and (look.what != "church" or not j.near):
                 pier(M, c, foot, m.eave, r)
             else:
                 o.column(M, c, foot, m.eave, r, look.columns, (front[1], -front[0]))
