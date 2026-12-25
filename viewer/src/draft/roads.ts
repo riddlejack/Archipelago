@@ -20,6 +20,7 @@ import { layTar } from './roads-tar';
 import { borders } from './plantings';
 import { carparks } from './carparks';
 import { setbacks, verges } from './verges';
+import { streetThings, type Thing } from './street-things';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
 
 const HALF = 512, N = 2048;
@@ -230,6 +231,8 @@ export async function roads(plot: Plot): Promise<Roads> {
   doc.streets = streets(all, plot, raised);
   doc.things = points.filter((s) => String(s.props.class) in POINTS && !(s.props.class === 'bollard' && inside(s.p[0][0], s.p[0][1]))).map((s) => { const [x, z] = s.p[0]; return [POINTS[String(s.props.class)], +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]; });
   doc.things.push(...docks(plot));
+  const stood = streetThings(K, strip.first, field, plot, trade, passed, doc.things as unknown as Thing[]);
+  doc.things.push(...stood as unknown as typeof doc.things);
   // (the ground has their ballast: `ground` in roads-ground.ts)
   const tracks = all.filter((r) => r.rail && !r.up && !r.deep && !/^(tram|subway|monorail|funicular)$/.test(r.cls) && lengthOf(r.p) > 6).map((r) => r.p.map((v) => +v.toFixed(2)));
   if (tracks.length) doc.railways = { gauge: GAUGES.find(([c]) => c.test(cc))?.[1] ?? 1.435, ties: /^(US|CA|NG|KE|UG|MM|PH|BO|PE|CU)$/.test(cc) ? 'wood' : 'concrete', lines: tracks };
@@ -240,6 +243,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(curb ? [{ part: 'pavements and kerbs', how: 'inferred' as const, source: 'Overture Maps', detail: `${(curb / 1000).toFixed(1)} km of kerb where the map has streets between houses; how broad and of what is the habit of the country` }] : []),
     ...(laid.length || sq.index.length ? [{ part: 'squares and lanes', how: 'inferred' as const, source: 'Overture Maps', detail: `${laid.length} lanes paved from wall to wall and ${open.length} squares with an outline on the map; the stone is what such places are laid with there unless the map says` }] : []),
     ...(rows.length ? [{ part: 'road markings', how: 'inferred' as const, source: 'Overture Maps', detail: `${cross.length} crossings, ${crossings.length} of them mapped; lanes and lines as such roads have them in this country` }] : []),
+    ...(stood.length ? [{ part: 'bins, benches and bicycle stands', how: 'invented' as const, source: 'Photocopy', detail: `${stood.length} on broad pavements before shops, where the map has none, as often as the country has them` }] : []),
     ...(climbs > 1 ? [{ part: 'steps', how: 'inferred' as const, source: 'Overture Maps', detail: `${Math.round(climbs)} m of climbing on streets that the map says are stairs` }] : []),
     ...(walls > 20 ? [{ part: 'walls along the streets', how: 'inferred' as const, source: 'Overture Maps, Mapterhorn', detail: `${Math.round(walls)} m where a street crosses a slope too steep to lie on without them` }] : []),
     ...(gardens && gardens.told > 20 ? [{ part: 'hedges, fences and garden walls', how: 'mapped' as const, source: 'Overture Maps', detail: `${Math.round(gardens.told)} m where the map draws them; what the map does not say they are made of is as the country has it` }] : []),

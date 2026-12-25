@@ -164,14 +164,19 @@ export function windowUnit(): THREE.BufferGeometry {
 export function fanUnit(): THREE.BufferGeometry {
   const s = new Shape(), w = 0.80, h = 0.55, d = 0.28, z0 = 0.1, cx = -0.1, cy = h / 2 + 0.02, r = 0.21, o: V3 = [0, 0, 0];
   s.block(w, h, d, 0, 0.02, z0);
-  const z = z0 + d, ring = (r0: number, r1: number, dz: number): void => {
-    for (let j = 0; j < 14; j++) {
-      const a = (j / 14) * Math.PI * 2, b = ((j + 1) / 14) * Math.PI * 2, at = (q: number, t: number): [V3, V3] => [o, [cx + Math.cos(t) * q, cy + Math.sin(t) * q, z + dz]];
-      s.face(r0 ? [at(r0, a), at(r1, a), at(r1, b), at(r0, b)] : [at(0, 0), at(r1, a), at(r1, b)], [0, 0, 1]);
+  const z = z0 + d, spot = (t: number, q: number, dz: number): [V3, V3] => [o, [cx + Math.cos(t) * q, cy + Math.sin(t) * q, z + dz]];
+  const ring = (r0: number, r1: number, dz: number, n: number): void => {
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2, b = ((j + 1) / n) * Math.PI * 2;
+      s.face(r0 ? [spot(a, r0, dz), spot(a, r1, dz), spot(b, r1, dz), spot(b, r0, dz)] : [spot(0, 0, dz), spot(a, r1, dz), spot(b, r1, dz)], [0, 0, 1]);
     }
   };
-  s.look(1, GLOW.dark); ring(0, r, 0.002);
-  s.look(0.75); ring(r * 0.93, r * 1.04, 0.012); ring(r * 0.60, r * 0.66, 0.012); ring(0, r * 0.26, 0.012);
+  // (a dark well with three broad gray blades in it behind a grille of thin bars: rings in it made it a target to shoot at)
+  s.look(0.2); ring(0, r, 0.002, 16);
+  s.look(0.42); for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.4; s.face([spot(a, 0.04, 0.005), spot(a - 0.1, r * 0.92, 0.005), spot(a + 0.55, r * 0.94, 0.005), spot(a + 0.75, r * 0.5, 0.005)], [0, 0, 1]); }
+  s.look(0.6); ring(0, r * 0.2, 0.008, 8);
+  s.look(0.8); ring(r * 0.97, r * 1.04, 0.012, 16);
+  s.look(0.7); for (let k = -4; k <= 4; k++) { const y = k * r * 0.21, half = Math.sqrt(Math.max(r * r - y * y, 0)); s.face([[o, [cx - half, cy + y - 0.003, z + 0.012]], [o, [cx + half, cy + y - 0.003, z + 0.012]], [o, [cx + half, cy + y + 0.003, z + 0.012]], [o, [cx - half, cy + y + 0.003, z + 0.012]]], [0, 0, 1]); }
   s.look(0.85).face([[o, [w / 2 - 0.15, 0.08, z + 0.004]], [o, [w / 2 - 0.05, 0.08, z + 0.004]], [o, [w / 2 - 0.05, h - 0.05, z + 0.004]], [o, [w / 2 - 0.15, h - 0.05, z + 0.004]]]);
   s.look(0.6, GLOW.metal).block(0.035, 0.035, z0 + d, -0.26, -0.015, 0).block(0.035, 0.035, z0 + d, 0.26, -0.015, 0).block(0.03, 0.3, 0.03, -0.26, -0.3, 0).block(0.03, 0.3, 0.03, 0.26, -0.3, 0);
   s.look(0.9).bar([[w / 2 - 0.02, 0.18, z0 + 0.1], [w / 2 + 0.07, 0.14, z0 + 0.08], [w / 2 + 0.08, 0.02, 0.05], [w / 2 + 0.08, -0.5, 0.025]], 0.018, 4);
