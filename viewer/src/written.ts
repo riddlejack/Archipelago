@@ -27,6 +27,9 @@ export class Written {
   readonly made = { ahead: 0, near: 0, bites: 0, ms: 0, longest: 0 };
   private readonly begun = new Map<string, Task>();
   private list: { o: N; m: N }[] | null = null;
+  /** one thing for each shader that has been written, for the card to draw with it once (side-by-side.ts) */
+  readonly fresh: { o: N; m: N }[] = [];
+  private readonly texts = new Set<unknown>();
   /** materials and things that have been, so that nothing is gone over twice */
   private readonly had = new Set<string>();
 
@@ -36,7 +39,9 @@ export class Written {
   }
 
   /** Is there still something to be written? */
-  get left(): boolean { return this.on && (!this.list || this.list.length > 0 || this.begun.size > 0); }
+  get left(): boolean { return this.on && (!this.list || this.list.length > 0 || this.begun.size > 0 || this.fresh.length > 0); }
+  /** Is all of it written? */
+  get done(): boolean { return !!this.list && !this.list.length && !this.begun.size; }
   /** More of the world is there than before: look over all of it again. */
   again(): void { this.list = null; }
 
@@ -80,6 +85,14 @@ export class Written {
     });
     return out.sort((a, b) => a.far - b.far);
   }
+  private anew(state: N, o: N, m: N): void {
+    if (this.texts.has(state)) return;
+    this.texts.add(state);
+    const text = `${state.vertexShader}${state.fragmentShader}`;
+    if (this.texts.has(text)) return;
+    this.texts.add(text);
+    this.fresh.push({ o, m });
+  }
   /** the lights of the pass, for they are part of what a shader is known by */
   lights: N = null;
 
@@ -111,7 +124,7 @@ export class Written {
     o.onDispose = () => all._renderObjects.delete(o);
     try {
       const key = nodes.getForRenderCacheKey(o);
-      if (nodes.nodeBuilderCache.has(key)) return;
+      if (nodes.nodeBuilderCache.has(key)) { this.anew(nodes.nodeBuilderCache.get(key), object, material); return; }
       const b = nodes._createNodeBuilder(o, material);
       b.prebuild();
       yield;
@@ -128,6 +141,7 @@ export class Written {
       b.setBuildStage(null); b.setShaderStage(null);
       b.buildCode(); b.buildUpdateNodes();
       if (!nodes.nodeBuilderCache.has(key)) nodes.nodeBuilderCache.set(key, nodes._createNodeBuilderState(b));
+      this.anew(nodes.nodeBuilderCache.get(key), object, material);
     } finally { o.dispose(); }
   }
 }
