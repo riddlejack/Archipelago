@@ -53,9 +53,9 @@ function traded({ lat, lon, far, thrifty }: Trade): Traded {
   const key = `${lat} ${lon} ${far}`, f = new Frame(lat, lon);
   let t = trades.get(key);
   if (!t) trades.set(key, (t = {
-    places: survey(f, 'places', ['place'], far, 14).catch(() => []),
+    places: survey(f, 'places', ['place'], far, 14, false, far).catch(() => []),
     // (which house a shop is in: by its house number, and by a second map of the same shops)
-    doors: survey(f, 'addresses', ['address'], far + 60, 14).catch(() => []),
+    doors: survey(f, 'addresses', ['address'], far + 60, 14, false, far + 320).catch(() => []),
     twice: thrifty ? Promise.resolve([]) : second(f, far).catch(() => []),
   }));
   return t;

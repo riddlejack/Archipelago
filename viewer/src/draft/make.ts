@@ -77,12 +77,12 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     key: keyOf(lat, lon), frame, rows, hears, thrifty,
     // (small, and everything waits for it: which country this is. Asked for after the rest it came last of all, half a second behind the heights)
     called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
-    roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14),
+    roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14, false, REACH),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
-    outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
-    segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
-    base: survey(frame, 'base', NEAR, REACH, 13),
+    outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true, AFIELD).catch(() => []),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
+    base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
     trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
     // (its houses' years and walls, where the country tells)
