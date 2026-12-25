@@ -1085,7 +1085,8 @@ def afar(w) -> None:
     L = L[i, j]
     back = ndimage.distance_transform_edt(~wet) * g.cell
     i, j = ndimage.distance_transform_edt(~((back > 14) & (back < 44)), return_distances=False, return_indices=True)
-    top = np.clip(ndimage.gaussian_filter(G[i, j], 3), L + 1.6, L + 7)
+    top = _as_inside(w, g, ndimage.gaussian_filter(G[i, j], 3))
+    top = np.clip(top, L + 1.6, L + 7)
     by = ~wet & (surface.rasterize([(shapely.LineString(c).buffer(13), 1) for c in lines], g) > 0)
     front = wet & (surface.rasterize([(shapely.LineString(c).buffer(1.6 * g.cell), 1) for c in lines], g) > 0)  # (a bed that shelved up to the shore lay before the wall as a bank of earth)
     w.ground[1] = np.where(by, top, np.where(front, np.minimum(G, L - 1.4), G)).astype(np.float32)
@@ -1105,6 +1106,30 @@ def afar(w) -> None:
             _to_the_rim(w, ln, g, top)
     if total:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
+
+
+def _as_inside(w, g, top: np.ndarray) -> np.ndarray:
+    """How high the streets lie behind the walls past the near square, brought to what the finer ground has just inside its edge: from cells of eight metres, smoothed, Tower Bridge's south bank had
+    its walk half a metre lower beyond the edge than before it."""
+    n, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any():
+        return top
+    back = ndimage.distance_transform_edt(~wet) * n.cell
+    land = (back > 8) & (back < 40)
+    x, z = g.centres()
+    x, z = np.broadcast_arrays(x - n.cx, z - n.cz)
+    t = np.clip(1.25 - (np.maximum(np.abs(x), np.abs(z)) - n.half) / 48, 0, 1)
+    j, i = np.nonzero(t > 0)
+    if not land.any() or not len(j):
+        return top
+    m = n.half - 6  # (where the two grounds meet, the finer is already drawn to the coarser)
+    r, c = (np.clip(np.rint(q).astype(int), 0, n.n - 1) for q in n.rc(np.clip(x[j, i], -m, m) + n.cx, np.clip(z[j, i], -m, m) + n.cz))
+    far = ndimage.distance_transform_edt(~land)
+    near = far[r, c] * n.cell < 24  # (else there is no such bank inside)
+    fine = ndimage.gaussian_filter(_from(w.ground[0], land), 2)[r, c]
+    out = np.array(top)
+    out[j, i] += np.where(near, (fine - out[j, i]) * t[j, i], 0).astype(out.dtype)
+    return out
 
 
 def _to_the_rim(w, ln, g, top: np.ndarray) -> None:

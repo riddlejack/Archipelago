@@ -84,8 +84,10 @@ def test_open_country_has_no_walls():
     assert not w.data["embanked"] and np.array_equal(before, w.ground[0])
 
 
-def river_miles_off(houses, shelving=False):
+def river_miles_off(houses, shelving=False, inside=None):
     w = quay(3.0)
+    if inside is not None:
+        w.ground[0] = np.where(w.data["wet"][0], w.ground[0], inside).astype(np.float32)
     far = Grid(2048, 512)
     x, z = far.centres()
     wet = abs(x) < 60
@@ -123,6 +125,16 @@ def test_behind_them_the_fine_ground_is_level_out_to_the_near_squares_edge():
         assert near.sample(before, at, np.full(4, rim)).min() < -6
         assert near.sample(w.ground[0], at, np.full(4, rim)).min() > -3.6
     assert np.array_equal(w.ground[0][60:-60], before[60:-60])  # farther in the square's own walls hold it
+
+
+def test_they_are_as_high_at_the_near_squares_edge_as_the_streets_inside_it():
+    """Past Tower Bridge the walk behind the parapet lay half a metre lower beyond the edge than before it."""
+    houses = range(-2000, 2000, 50)
+    was, now = river_miles_off(houses)[0], river_miles_off(houses, inside=1.2)[0]
+    tops = lambda w, far: np.concatenate([top[abs(line[:, 1] - far) < 30] for line, top, *_ in w.data["embanked"]])
+    half = now.grids[0].half
+    assert tops(was, half).max() < .2 and abs(tops(now, half) - 1.2).max() < .3
+    assert np.allclose(tops(was, half + 300), tops(now, half + 300))
 
 
 def test_no_bank_of_earth_lies_before_them():
