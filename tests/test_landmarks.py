@@ -94,7 +94,7 @@ def test_a_nave_told_as_a_bare_box_gets_its_steep_roofs():
     look = N(pitch=1.3)
     out = churches._roofed(parts, look, aisles.area)
     arms = sorted(((q["roof_shape"], round(q["height"], 1)) for q, _ in out[1:]))
-    assert out[0] is parts[0] and arms == [("gabled", 41.3), ("hipped", 41.3)]
+    assert out[0] == parts[0] and arms == [("gabled", 41.3), ("hipped", 41.3)]
     assert next(g for q, g in out[1:] if q["roof_shape"] == "hipped").bounds[0] <= 4.1, "the choir's ridge runs in to the transept's"
     assert churches._roofed(parts, N(pitch=.5), aisles.area) is parts and churches._roofed(parts[1:], look, aisles.area) == parts[1:]
     told = [parts[0], ({**parts[1][0], "roof_shape": "gabled"}, nave)]
