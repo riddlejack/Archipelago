@@ -29,7 +29,7 @@ from .surface import FIELD, FOREST, GRASS, GRAVEL, ROCK, SAND, SCRUB, SOIL
 GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, "V": GRAVEL, "C": FIELD, "M": 16}  # 16: plants.MOWN
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
-            rosette=.8, swords=.8, flax=.7, treefern=.9, rush=.4, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
+            rosette=.8, swords=.8, flax=.7, treefern=.9, rush=.4, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, hedgehog=.6, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
 FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 
@@ -458,9 +458,9 @@ def _mix(a: tuple, b: tuple, t: float) -> tuple:
     return tuple(round(x + (y - x) * t, 4) for x, y in zip(a, b))
 
 
-def dressed(q: Plant, season: int, cold: float, turned: float | None = None) -> tuple[tuple, tuple | None]:
+def dressed(q: Plant, season: int, cold: float, turned: float | None = None, day: float = .5) -> tuple[tuple, tuple | None]:
     """A bush's leaf colour this month, and its flowers' if it is in bloom. cold: 0 to 1, how early its autumn comes and how late its spring. `turned`: how far along
-    autumn is in a photo of the very day, 0 to 1, which is better than the calendar."""
+    autumn is in a photo of the very day, 0 to 1, which is better than the calendar. `day`: how much of the month is over; a bush is green on the first of the month it turns in."""
     k, leaf = q.known, q.leaf
     aut = k.get("aut", _rgb(OCHRE))
     aut = tuple(.60 * v + .08 * sum(aut) / 3 for v in aut)  # the colour told is a leaf's own; a whole bush of them, some gone and some in shade, is no lamp
@@ -472,7 +472,7 @@ def dressed(q: Plant, season: int, cold: float, turned: float | None = None) -> 
     elif k.get("bare") and (season >= fall and (turned is None or turned > .85) or season < bud):
         leaf = TWIG
     elif (season in (turn, fall) or turned is not None and season > 7) and ("aut" in k or k.get("bare")):
-        leaf = _mix(leaf, aut, .1 + .75 * turned if turned is not None else .6 if season == turn else .85)
+        leaf = _mix(leaf, aut, .1 + .75 * turned if turned is not None else float(np.interp(day, [0, .3, .6, 1], [0, .1, .5, .8])) if season == turn else .85)
     return leaf, k["bloom"][0] if "bloom" in k and within(season, k["bloom"][1]) else None
 
 
