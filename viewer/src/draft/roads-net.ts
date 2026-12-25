@@ -390,7 +390,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
     for (const r of l) r.w = Math.min(r.w, w);
   }
   // (and nobody built it three metres broader for the length of two houses: its kerb went out and back in like a bite)
-  for (let k = 0; k < 4; k++) for (const [r] of guessed) if (lengthOf(r.p) < 45) for (const o of next.get(r)!) r.w = Math.min(r.w, o.w + 1.5);
+  for (let k = 0; k < 4; k++) for (const [r] of guessed) if (lengthOf(r.p) < 45) for (const o of next.get(r)!) if (r.w > o.w + 3) r.w = o.w + 1.5;
   streetcars(out);
   return out;
 }

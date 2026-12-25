@@ -46,9 +46,9 @@ export function bitten(x: number[], z: number[], ox: number[], oz: number[], clo
     if (!corner[j] || (!closed && i + k >= n)) continue;
     const dx = x[j] - x[i], dz = z[j] - z[i], l = Math.hypot(dx, dz) || 1, side = Math.sign(-dz * (ox[i] + ox[j]) + dx * (oz[i] + oz[j])), nx = (-dz / l) * side, nz = (dx / l) * side;
     let deep = 0, back = 0, tar = true;
-    for (let c = 1; c < k; c++) { const o = w(i + c), d = (x[o] - x[i]) * nx + (z[o] - z[i]) * nz; deep = Math.max(deep, d); back = Math.min(back, d); if (read(x[i] + (dx * c) / k, z[i] + (dz * c) / k) > 0.15) tar = false; }
-    if (!tar || l > 7.5 || deep < 0.25 || deep > 3.5 || back < -0.3) continue;
-    for (let c = 1; c < k; c++) { const o = w(i + c); x[o] = x[i] + (dx * c) / k; z[o] = z[i] + (dz * c) / k; over[o] = 3.6; }
+    for (let c = 1; c < k; c++) { const o = w(i + c), d = (x[o] - x[i]) * nx + (z[o] - z[i]) * nz; deep = Math.max(deep, d); back = Math.min(back, d); if (read(x[i] + (dx * c) / k, z[i] + (dz * c) / k) > 0.5) tar = false; } // (a corner is rounder than what one reads there)
+    if (!tar || l > (deep < 2 ? 8.5 : 6.6) || deep < 0.25 || deep > 3.5 || back < -1.2) continue;
+    for (let c = 1; c < k; c++) { const o = w(i + c), d = (x[o] - x[i]) * nx + (z[o] - z[i]) * nz; if (d > 0) { x[o] -= nx * d; z[o] -= nz * d; over[o] = 3.6; } } // (what stands out past that way stays: the corner's own roundness)
     break;
   }
   return over;
