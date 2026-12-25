@@ -226,3 +226,13 @@ def test_a_map_of_broad_words_leaves_room_for_the_other(monkeypatch):
 def test_shale_lies_as_it_was_laid_and_slate_stands_on_edge():
     assert stones.nature("slate", folded=False)["pole"][1] > .99 and stones.nature("slate")["pole"][1] < .7
     assert stones.FOLDED.search("Damara Supergroup: metasedimentary schist") and not stones.FOLDED.search("mudstone, siltstone, sandstone")
+
+
+def test_a_wall_seen_far_too_dark_was_seen_in_its_shade():
+    from types import SimpleNamespace as S
+    from photocopy import cliffs
+    w = lambda kind, wet=.3: S(fact=lambda k: {"rock": S(value=kind, shares={kind: 1.}), "climate.wet": S(value=wet)}.get(k))
+    times, much = cliffs._shaded(w("sandstone"), .06, 0.)
+    assert .13 < .06 * times < .29 and much > .6, "ocher sandstone is never as black as coal"
+    assert cliffs._shaded(w("sandstone"), .2, 0.) == (1., 0.) and cliffs._shaded(w("basalt"), .06, 0.)[0] == 1, "stained sandstone and lava are as dark as they were seen"
+    assert 1 < cliffs._shaded(w("sandstone", .6), .06, 0.)[0] < times, "and lichens are dark where it rains on most days"
