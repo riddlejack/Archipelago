@@ -29,6 +29,11 @@ SEEN = {
     "Trevi Fountain": (-26, 8, 0, 0, 11, 70), "Altare della Patria": (-95, 25, 40, 0, 26, 62), "Castel Sant'Angelo": (-75, 0, 40, 0, 18, 55),
     "Nelson's Column": (-34, 16, 9, 0, 22, 70), "National Gallery": (-72, -20, 10, 6, 12, 62), "Buckingham Palace": (-48, 26, 5, 0, 11, 66),
     "United States Capitol": (-105, 40, 40, 0, 34, 56), "White House": (-70, 10, 10, 0, 9, 46), "Lincoln Memorial": (-62, 14, 15, 0, 6, 52), "Washington Monument": (-160, 20, 8, 0, 80, 62),
+    "Procuratie Vecchie": (-24, 20, 0, 2, 7, 60), "Procuratie Nuove": (-36, 30, 0, -8, 10, 60), "Ala Napoleonica": (-48, 10, 0, 0, 9, 56), "Biblioteca Marciana": (-24, -34, 0, -2, 8, 64), "Torre dell'Orologio": (-32, 6, 0, 0, 14, 50),
+    "Loggetta del Sansovino": (-17, 8, 5, 0, 4.5, 50), "Column of Saint Mark": (14, -10, 0, 0, 9.5, 64), "Column of Saint Theodore": (-13, 5, 0, 0, 10, 64),
+    "Empire State Building": (-30, -40, 14, 0, 27, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
+    "Hungarian Parliament Building": (165, -45, 110, -4, 27, 62), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
+    "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
 }
 
 
@@ -55,6 +60,8 @@ def ground_of(w, m: dict) -> float | None:
 
 
 def told(w, poly) -> dict | None:
+    if getattr(w, "frame", None) is None:
+        return None
     c = poly.centroid
     lat, lon = map(float, w.frame.latlon(c.x, c.y))
     for m in AT:
@@ -65,6 +72,8 @@ def told(w, poly) -> dict | None:
 
 def gone(w, poly) -> bool:
     """Is it a piece of one of them that the map has as a building of its own?"""
+    if getattr(w, "frame", None) is None:
+        return False
     c = poly.centroid
     lat, lon = map(float, w.frame.latlon(c.x, c.y))
     return any(poly.buffer(.5).contains(shapely.Point(*map(float, w.frame.xz(*q)))) for m in AT if abs(m["at"][0] - lat) < .004 and abs(m["at"][1] - lon) < .005 for q in m.get("gone", ()))
