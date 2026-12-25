@@ -1810,6 +1810,20 @@ def _bridges_own(w) -> list:
     return own
 
 
+def _stands_on(w, poly, decks) -> float | None:
+    """How high the deck lies that a small house stands on out over the water, such as the towers of Boston's Longfellow Bridge: their ground is the river's bed."""
+    wet = (w.data.get("wet") or {}).get(0)
+    if wet is None or poly.area > 250:
+        return None
+    c = poly.centroid
+    if not float(w.grids[0].sample(wet.astype(np.float32), np.array([c.x]), np.array([c.y]))[0]) > .5:
+        return None
+    for b in decks:
+        if not b.more.get("aloft") and b.outline.intersection(poly).area > .9 * poly.area:
+            return float(b.deck(np.array([shapely.LineString(b.c).project(c)]))[0])
+    return None
+
+
 def _beside_decks(poly, decks):
     """A great house whose corner the map has under a famous deck ends beside it (a hotel of eleven floors stood up through Porto's)."""
     for b in decks:
@@ -1966,6 +1980,8 @@ def raise_all(w, log) -> None:
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
+        if (deck := _stands_on(w, poly, decks)) is not None:
+            g = np.maximum(g, deck)
         key = p["id"]
         seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
         rng = np.random.default_rng(seed)

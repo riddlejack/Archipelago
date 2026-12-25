@@ -46,8 +46,9 @@ async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kep
     tick('judge');
     // how much of what scored well looks the same way: the direction is often sure when the spot is not
     const votes = [...other.map((o) => [o.score - other[0].score, o.view[3]]), ...sum.map((q, i) => [q - sum[a], views[i][3]])].map(([d, yaw]) => [Math.exp(d / 0.15), yaw]), agree = votes.reduce((t, [q, yaw]) => t + (turned(yaw, views[a][3]) < 10 ? q : 0), 0) / votes.reduce((t, [q]) => t + q, 0);
-    // on fifty photos of Chicago: every one with a sum over 2.6 whose rivals all looked the same way was right, and no sum alone could tell
-    const sure = depth && sum[a] > 2.6 && agree > 0.9 ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
+    // on fifty photos of Chicago 18 of 19 with a sum over 2.6 whose rivals all looked the same way were right, and no sum alone could tell. Lines alone never
+    // make a 'yes': no right one had a shape under 1.77, and among white blocks one at 1.61 stood 35 m off
+    const sure = depth && sum[a] > 2.6 && shape[a] > 1.7 && agree > 0.9 ? 'yes' : sum[a] > 2.2 && agree > 0.75 ? 'maybe' : 'no';
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
     return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], agree, others: top.slice(1).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
