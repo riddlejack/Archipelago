@@ -24,10 +24,13 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   const tight = apart < 0.8;
   const L = e.L, nx = -e.dz, nz = e.dx, OFF = 0.02;
   let count = 0;
-  const bar = (u0: number, y0: number, u1: number, y1: number, wide: number, off = OFF): void => {
-    const l = Math.hypot(u1 - u0, y1 - y0), own = 500 + ((L * 10) | 0) * 7 + count++;
+  const bar = (U0: number, Y0: number, U1: number, Y1: number, wide: number, off = OFF): void => {
+    const own = 500 + ((L * 10) | 0) * 7 + count++, stands = Math.abs(U1 - U0) < Math.abs(Y1 - Y0), edge = Math.min(U0, U1) < 0.2 || Math.max(U0, U1) > L - 0.2;
+    // (hewn with an axe and settled since: a post leans by a thumb or two, a rail sags by one, and either end has its own width)
+    const lean = (k: number): number => (sketch || (stands && edge) ? 0 : (roll(seed, own + k) - 0.5) * (stands ? 0.055 : 0.03));
+    const u0 = stands ? U0 + lean(9000) : U0, u1 = stands ? U1 + lean(12000) : U1, y0 = stands ? Y0 : Y0 + lean(9000), y1 = stands ? Y1 : Y1 + lean(12000), l = Math.hypot(u1 - u0, y1 - y0);
     if (l < 0.05) return;
-    const w0 = wide * (0.46 + 0.1 * roll(seed, own)), w1 = wide * (0.46 + 0.1 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
+    const w0 = wide * (0.42 + 0.19 * roll(seed, own)), w1 = wide * (0.42 + 0.19 * roll(seed, own + 3000)), su = -(y1 - y0) / l, sy = (u1 - u0) / l, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * off, y, e.z + e.dz * u + nz * off];
     M.flat4([at(u0 - su * w0, y0 - sy * w0), at(u1 - su * w1, y1 - sy * w1), at(u1 + su * w1, y1 + sy * w1), at(u0 + su * w0, y0 + sy * w0)], nx, 0, nz, TRIM, 700.5 + 99 * roll(seed, own + 6000));
   };
   const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);

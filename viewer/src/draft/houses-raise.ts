@@ -50,6 +50,8 @@ export interface House {
   posts?: number;
   /** how many of such houses have windows in little houses of their own on the roof, and whether those are broad ones at the eaves (France) or small ones halfway up (Franconia) */
   dormers?: [number, boolean];
+  /** how many carpenters' houses there show the street a gable, where that is not as usual */
+  fronted?: number;
   /** a church of a country where they built with pointed arches */
   pointed?: boolean;
   /** the way the front runs, left to right */
@@ -68,7 +70,7 @@ export const roll = (seed: number, n: number): number => {
 export function storeys(k: KitHouse, facts: ArrayLike<number>, ground: number, eave: number, crown: number, told: number): Grid {
   const H = Math.max(eave - ground, 1), use = Math.max(H - crown, 1), fh = Math.max(k.storey, k.use === 'civic' ? 3.7 : 2.3), gh = facts[31] > 1 ? facts[31] : 0;
   let n = gh ? Math.max(1, Math.round((use - gh) / fh + ((use - gh) / fh < 0.5 && use > 5 ? 0.14 : 0)) + 1) : Math.max(1, Math.round(use / fh)); // (two meters of blank wall over a shop are a low second floor)
-  if (told && H / told > 2.4 && H / told < 5.6) n = told;
+  if (told && H / told > 2.4 && H / told < (told === 1 ? 4.6 : 5.6)) n = told;
   const whole = gh ? gh + (n - 1) * fh : n * fh, slack = use - whole, q = !facts[37] && slack > 0 && slack < 0.55 * fh ? 1 : use / whole;
   if (n === 1 && gh) return { ground, first: ground + (q === 1 ? gh : use), storey: fh, floors: 0 };
   return { ground, first: ground + gh * q, storey: fh * q, floors: gh ? n - 1 : n };
@@ -210,6 +212,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     if (i === west) n = beside(e);
+    if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
@@ -345,7 +348,7 @@ const FRONTED: [RegExp, number][] = [[/^franconian/, 0.9], [/^half timbered/, 0.
 
 /** The skeleton of a house of four walls whose ridge runs from the street to the yard; null where it is none. */
 function fronted(h: House): Skeleton | null {
-  const { edges } = h, share = FRONTED.find(([k]) => k.test(h.kit.family))?.[1] ?? 0;
+  const { edges } = h, usual = FRONTED.find(([k]) => k.test(h.kit.family))?.[1] ?? 0, share = usual && (h.fronted ?? usual);
   if (edges.length !== 4 || h.rings.length !== 1 || h.far > 1 || h.hung || /^(church|temple|mosque|civic|shed)$/.test(h.use) || roll(h.seed, 52) > share) return null;
   const i = edges.reduce((a, e, j) => (e.face === FRONT && (a < 0 || e.L > edges[a].L) ? j : a), -1);
   if (i < 0) return null;
@@ -663,11 +666,12 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
   }
 }
 
+const belfry = (h: House, top: number): boolean => h.use === 'church' && Math.sqrt(h.area) < 13 && top - h.foot > 5 && top - h.ground > 1.6 * Math.sqrt(h.area) && top - h.ground > 13;
 /** A church's tower, a mosque's dome and minaret, where the map draws none. */
 function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
   // (a tower the map does know, or a storey of one: where its bells hang there are openings on every side, and narrow lights up the stair)
   const body = top - h.foot, across = Math.sqrt(h.area);
-  if (h.use === 'church' && across < 13 && body > 5 && top - h.ground > 1.6 * across && top - h.ground > 13) {
+  if (belfry(h, top)) {
     const high = Math.min(6.5, body * 0.32, across * 0.9), y1 = top - Math.max(0.7, high * 0.22);
     for (const e of h.edges) {
       if (e.L < 1.5) continue;
