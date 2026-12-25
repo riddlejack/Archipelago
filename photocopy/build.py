@@ -1886,6 +1886,7 @@ def build(w: World, log=None) -> World:
     apron.even(w)
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
     kerbline.true(w)
+    kerbline.parted(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

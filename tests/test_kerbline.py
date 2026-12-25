@@ -61,3 +61,14 @@ def test_the_ground_that_meets_a_deck_is_left():
     kerbline.true(w)
     x, z = w.grids[0].centres()
     assert (w.ground[0] == was)[(x > 45.5) & (x < 49)].all()
+
+
+def test_a_kerb_ends_at_a_wall_across_the_street():
+    w = world(lambda x, z: hill(x, z) - np.where((x > 10.5) & (z > 0), 5, 0))
+    kerbline.true(w)
+    kerbline.parted(w)
+    k, runs = w.data["kerbs"], w.data["kerb_runs"]
+    assert len(runs) == 3 and sum(r[1] for r in runs) == len(k) > 245
+    assert [r[0] for r in runs] == list(np.cumsum([0] + [r[1] for r in runs])[:-1])
+    for r in runs:
+        assert np.abs(np.diff(w.height(*k[r[0]:r[0] + r[1], :2].T.astype(float)))).max() < 1.5
