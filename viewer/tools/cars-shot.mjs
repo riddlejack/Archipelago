@@ -19,6 +19,7 @@ for (const p of plan) {
     const hex = (c) => (typeof c === 'string' ? parseInt(c.slice(1), 16) : c);
     if (p.hour !== undefined) window.bench.hour(p.hour);
     if (p.cars) await window.bench.stand(p.cars.map((c) => ({ ...c, colour: hex(c.colour), second: hex(c.second) })));
+    if (p.things) await window.bench.things(p.things.map((c) => ({ ...c, one: hex(c.one), two: hex(c.two) })));
     return window.bench.shot(...(p.size ?? [1280, 800]), p.n ?? 8, p.at, p.to, p.fov ?? 35);
   }, p);
   writeFileSync(`${out}_${p.name}.png`, Buffer.from(r.url.split(',')[1], 'base64'));
