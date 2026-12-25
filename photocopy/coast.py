@@ -222,6 +222,19 @@ def _spanned(stacks: np.ndarray, decks: list, g: Grid, native: np.ndarray) -> np
 QUAY = 2.0  # metres that a town's edge stands over the sea, at the least
 
 
+def _trodden(w, g: Grid, sea: np.ndarray) -> np.ndarray:
+    """Where cars drive and stand beside the sea lies no beach, however bare the satellite saw it: a harbour's streets and its yard, whose lanes lie a few steps apart, were all painted as
+    shore rock, bumps and all (Reine). A track that is told to be sand or dirt stays the beach's."""
+    said = lambda f: {q.get("value") for q in f.props.get("road_surface") or [] if not q.get("guessed")}
+    near = w.data["near"]
+    lanes = [(f.geom.buffer(surface.width_of(f) / 2 + .7), 1) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and not said(f) & {"dirt", "sand", "unpaved", "ground"}]
+    lanes += [(f.geom, 1) for key in ("land_use", "infrastructure") for f in near.get(key, []) if f.geom.area > 0 and f.props.get("class") in ("parking", "quay", "dock")]
+    if not lanes:
+        return np.zeros_like(sea)
+    on = surface.rasterize(lanes, g) > 0
+    return (on | closed(on, max(1, round(7 / g.cell)))) & ~sea
+
+
 def _town(w, g, sea) -> tuple[np.ndarray, np.ndarray]:
     """Where a town comes down to the sea and no beach is mapped: there the land ends at a wall, and what is as pale as sand from above is
     concrete. And the piers, where houses stand out over the water."""
@@ -366,7 +379,7 @@ def shape(w) -> None:
         foot = ~sea & ~town & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
-        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole
+        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole & ~_trodden(w, g, sea)
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:
