@@ -44,7 +44,7 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin> }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
@@ -301,7 +301,7 @@ const row = (part: string, text: string, done: boolean): void => {
 };
 let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
-const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); };
+const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; plate.far(far); now?.reveal?.along(far); };
 
 async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string): Promise<void> {
   now?.stop.abort();
@@ -330,7 +330,11 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   goingName.focus({ preventScroll: true });
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
-  const layer = document.getElementById('reveal')!, reveal = photo ? begin({ shot: photo, spot, layer, signal: stop.signal }) : null;
+  const layer = document.getElementById('reveal')!, reveal = photo ? begin({
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
+    elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
+  }) : null;
+  if (reveal) me.reveal = reveal;
   stop.signal.addEventListener('abort', () => { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); });
   document.body.toggleAttribute('data-reveal', !!reveal);
   try {
@@ -350,6 +354,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
     const rise = me.world || photo ? null : new Rise(across(), stop.signal);
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
+    if (me.world && reveal) void onPaper(me);
     const files = me.world ? me.world.path : await making(me, rise);
     if (gone()) return;
     if (!me.world) along_(0.72);
@@ -415,6 +420,12 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   }
 }
 
+/** A finished place has no draft; the paper that a photo is lined up on is made for it all the same, and nothing more than that. */
+async function onPaper(me: Going): Promise<void> {
+  const enough = new AbortController(), parts = new Set<string>();
+  await draft(me.spot.lat, me.spot.lon, { signal: AbortSignal.any([me.stop.signal, enough.signal]), onPaper: (p) => { me.reveal!.paper(p); for (const k of Object.keys(p)) parts.add(k); if (parts.has('houses') && parts.has('far') && parts.has('marks')) enough.abort(); } }).catch(() => undefined);
+}
+
 /** Have the draft made, and say what is found as it is found. */
 async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
@@ -422,7 +433,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
-    onPaper: rise ? (p) => { if (now === me) rise.add(p); } : undefined,
+    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
     onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
     onStep: (s) => {
       if (now !== me) return;
@@ -470,6 +481,7 @@ function trouble(e: unknown, me: Going): void {
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2'), busy = /fetch|network|load failed|no answer|\b(403|404|429|5\d\d)\b/i.test(why), rests = e instanceof Rest;
   stage.close();
   app = null;
+  me.reveal?.end();
   if (me.world) { plate.clear(); earth.asleep = false; void earth.down(me.spot, across()); }
   state.textContent = !navigator.onLine ? 'You are offline, and the maps have to be downloaded.'
     : !shows ? 'This browser can’t draw 3D: WebGPU and WebGL 2 are both missing or turned off. A recent Chrome, Edge, Firefox or Safari will work.'

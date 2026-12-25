@@ -130,6 +130,6 @@ export function paper(from: { ground: Promise<{ lands: Land[]; up: number }>; ho
   const over = land.then(({ lands, up }) => { const g = overland(lands); give({ ground: { lands: lands.map((l) => ({ ...l, h: l.h.slice() })), up } }); return g; });
   over.catch(nothing);
   Promise.all([over, from.houses]).then(([g, all]) => give({ houses: raise(blocks(all, reach), g) })).catch(nothing);
-  Promise.all([over, from.far, from.houses]).then(([g, all, near]) => { if (all.length) give({ far: raise(blocks(skyline(all, near), reach), g) }); }).catch(nothing);
+  Promise.all([over, from.far, from.houses]).then(([g, all, near]) => { give({ far: raise(blocks(skyline(all, near), reach), g) }); }).catch(nothing);
   from.map.then(({ near, mid }) => give({ marks: [marks(512, 1024, near), marks(4096, 1024, [...mid, ...near])].filter((m): m is Marks => !!m) })).catch(nothing);
 }

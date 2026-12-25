@@ -1826,6 +1826,7 @@ def build(w: World, log=None) -> World:
     stairs.doorstep(w)
     elevated.find(w)
     bridges.split(w.data["near"])
+    bridges.split(w.data["mid"])  # (a wall is left out where a road runs, and Zion's stood open from top to bottom over the tunnel inside it)
     lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
     surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)

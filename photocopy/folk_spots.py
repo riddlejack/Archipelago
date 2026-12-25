@@ -841,8 +841,14 @@ def harbours(L, S, p, a, P):
     # where they stand: a step from a heap of net or a boat drawn up, or on the quay above those that are moored
     by = [(q["at"][0], q["at"][2], 5.) for q in gear] + [(b["at"][0], b["at"][2], 5. if b["ashore"] else 14.) for b in boats]
     near = np.zeros_like(L.open)
-    for x, z, reach in by:
-        near |= np.hypot(L.x - x, L.z - z) < reach
+    for reach in {q[2] for q in by}:  # (one map of distances for all of a kind, not one for each of three hundred boats)
+        x, z, _ = np.array([q for q in by if q[2] == reach]).T
+        here = (np.abs(x - L.g.cx) < L.g.half) & (np.abs(z - L.g.cz) < L.g.half)
+        if not here.any():
+            continue
+        far = np.ones_like(L.open)
+        far[L.rc(x[here], z[here])] = False
+        near |= ndimage.distance_transform_edt(far) * L.g.cell < reach
     mask = near & (L.off * L.g.cell > 1.3) & (np.hypot(L.x, L.z) < 420)
     heads = np.array([(x, z) for x, z, _ in by])
     face = lambda x, z: tuple(heads[int(np.hypot(heads[:, 0] - x, heads[:, 1] - z).argmin())] - (x, z) + 1e-3)
