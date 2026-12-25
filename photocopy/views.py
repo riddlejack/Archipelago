@@ -719,7 +719,7 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
                 size = wide, float(np.median(tall))
         if best:
             v, *spot = best
-            if framed is not None and high < .5 * b.length and b.kind not in ("suspension", "stayed", "towers", "cantilever", "through", "arch", "canopy") and not b.more.get("tower"):  # a long low one fills three quarters of the breadth, and lies a little under the middle with its reflection: not a thread under a sheet of sky
+            if framed is not None and high < .5 * b.length and b.kind not in ("suspension", "stayed", "towers", "cantilever", "through", "arch", "canopy") and not b.more.get("tower") and not b.more.get("iron"):  # a long low one fills three quarters of the breadth, and lies a little under the middle with its reflection: not a thread under a sheet of sky
                 lens = 2 * math.degrees(math.atan(math.tan(math.radians(min(size[0] / .75, 90) / 2)) / frame.ASPECT))
                 lens = float(np.clip(lens, 24, 48))
                 framed[spot[0], spot[1]] = round(lens, 1), round(size[1] + .1 * lens, 1)
