@@ -787,6 +787,18 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
     return [best] if best else []
 
 
+def _own_tower(houses: list, tall: np.ndarray) -> list[tuple[int, int]]:
+    """The great houses with a name that have their tower beside them as an outline of its own: which house, and which outline is the tower."""
+    tree, out = shapely.STRtree([f.geom for f in houses]), []
+    for i, f in enumerate(houses):
+        if not f.name or f.geom.area < 400 or f.props.get("subtype") not in ("religious", "civic") and f.props.get("class") not in SIGHTS:
+            continue
+        beside = [k for k in tree.query(f.geom, "dwithin", 1.0) if houses[k].geom.area < .25 * f.geom.area and tall[k] > max(1.3 * tall[i], 25, 1.5 * math.sqrt(houses[k].geom.area))]
+        if beside:
+            out.append((i, int(max(beside, key=lambda k: tall[k]))))
+    return out
+
+
 def _above(w, g) -> float:
     """How high most of a building stands over its lowest ground, courts left out: a palace climbs its hill."""
     x0, z0, x1, z1 = g.bounds
@@ -860,6 +872,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
                     if len(r):
                         X, Z = w.grids[0].centres()
                         tips[i] = [(float(np.median(X[r, k])), float(np.median(Z[r, k])))]
+    for i, k in _own_tower(near, tall):  # (the Westerkerk is thirty-five metres high, and the tower at its front, a house of its own on the map, seventy-eight)
+        tall[i], tips[i] = tall[k], [mid[k]]
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
     all_ = eastern.outlines(w.data["near"], near)

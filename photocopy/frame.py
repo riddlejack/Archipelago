@@ -39,13 +39,17 @@ class Seen:
 
 
 def _hulls(w) -> list[dict]:
-    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger."""
+    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger. And the houseboats."""
     out = []
     for b in w.data.get("boats") or []:
         if b["ashore"]:
             (x, y, z), way = b["at"], np.array(b["way"]) * b["long"] / 2
             for v in (way, np.array([-way[1], way[0]]) * .36):
                 out.append(dict(line=np.array([[x, z] - v, [x, z] + v]), foot=(y, y), top=(y + 1.15, y + 1.15)))
+    for s in w.data.get("sheer") or []:  # and those that people live in (from a quay in Amsterdam one looked through a cabin's windows)
+        if s["is_"] in ("barge", "pontoon"):
+            q = np.asarray(s["g"].convex_hull.exterior.coords)[:, :2]
+            out.append(dict(line=q, foot=[s["at"]] * len(q), top=[s["at"] + 3.2] * len(q)))
     return out
 
 
