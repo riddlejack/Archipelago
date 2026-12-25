@@ -1,5 +1,6 @@
 // The ground's cover: grass about the eye in three rings, and stones where nothing roots. A tile of blades is drawn many
 // times over; the vertex shader plants each blade, asks the ground what grows there and drops the ones that don't.
+import { fill as buried } from './snow';
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, cos, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
@@ -318,7 +319,7 @@ export class Sward {
   }
 
   select(eye: THREE.Vector3, view: THREE.Frustum): void {
-    for (const t of this.litter) t.mesh.visible = this.S.lying.value > 0.05;
+    for (const t of this.litter) t.mesh.visible = this.S.lying.value > 0.05 && buried.value < 0.5; // (a hand's breadth of snow lies over the autumn's leaves)
     for (const t of this.tiles) if (t.mesh.visible || !this.litter.includes(t)) t.select(eye, view, this.ball, this.S.ground);
   }
 }
