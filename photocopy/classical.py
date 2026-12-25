@@ -1188,7 +1188,7 @@ def broletto(j, M, A, big, look):
             W.box(0, s.L, s.eave - .3, s.eave, 0, .34, TRIM)
     ms.roof(j, M, big, .5, j.near)
     ms.soffit(M, big)
-    return big.peak, True
+    return big.peak, False, True
 
 
 def undercroft(j, M, A, m, S) -> None:
