@@ -6,7 +6,7 @@ import { along, hash, type Arm, type At, type Node, type Road } from './roads';
 import { PRIORITY, paint } from './roadside-look';
 import { SignAtlas } from './sign-atlas';
 import { Edge, Plates, type Plate } from './sign-plates';
-import { TALLEST, signPost } from './roadside-shapes';
+import { TALLEST, ownPost, signPost } from './roadside-shapes';
 import type { Furniture, Spot } from './furniture';
 import type { Hand } from './sign-letters';
 
@@ -37,6 +37,9 @@ export function givers(n: Node, priority: string): { arms: Arm[]; all: boolean }
 
 const SHORT: [RegExp, string][] = [[/ Street$/, ' St'], [/ Avenue$/, ' Ave'], [/^Avenue /, 'Ave '], [/ Boulevard$/, ' Blvd'], [/ Place$/, ' Pl'], [/ Road$/, ' Rd'], [/ Drive$/, ' Dr'], [/ Lane$/, ' Ln'], [/ Court$/, ' Ct'], [/ Terrace$/, ' Ter'], [/ Parkway$/, ' Pkwy'], [/ Square$/, ' Sq'], [/ Highway$/, ' Hwy'], [/^(West) /, 'W '], [/^(East) /, 'E '], [/^(North) /, 'N '], [/^(South) /, 'S '], [/ Alley$/, ' Aly']];
 
+/** metres round a sign that a photo shows, where nobody makes up another */
+const ALONE = 12;
+
 interface Stand { x: number; z: number; y: number; top: number; yaw: number; node: Node | null; /** which of the posts it is */ post: number }
 const sink = (top: number): number => -Math.max(0, TALLEST - Math.max(1.25, top));
 
@@ -55,10 +58,22 @@ export class Signs {
 
   /** The streets' own signs. After the lamps and signals are up, so that names can hang on them. */
   lay(): void {
+    this.posted();
     for (const n of this.f.roads.nodes) this.junction(n);
     for (const r of this.f.roads.roads) this.street(r);
     for (const n of this.f.roads.nodes) this.names(n);
     this.crossings();
+  }
+
+  /** Those that a photo shows, each on its own post; none is made up beside them. */
+  private posted(): void {
+    (this.f.doc.posted ?? []).forEach((q, i) => {
+      const y = this.f.ground.height(q.x, q.z), hue = parseInt(q.post.slice(1), 16), s = this.f.stock(`post ${q.post} ${q.broad}`, () => ownPost(hue, q.broad)), out = q.broad / 2 + 0.012;
+      s.add(q.x, y, q.z, q.yaw, { stretch: q.y + q.h / 2 - 0.03 - TALLEST });
+      this.f.take(q.x, q.z, 0.3);
+      this.plates.face(this.atlas.picture(`photo ${i}`, q.face, q.out, q.w, q.h, 256), { x: q.x + Math.sin(q.yaw) * out, y: y + q.y, z: q.z + Math.cos(q.yaw) * out, yaw: q.yaw, seed: 0.02 });
+      this.f.count.signs++;
+    });
   }
 
   private luck(...n: number[]): number { return hash(n[0] * 131 + (n[1] ?? 0), 400 + (n[2] ?? 0)); }
@@ -98,6 +113,8 @@ export class Signs {
   /** Room for a post beside a road near s, on the pavement and clear of what is there; if it can be, with no pole before it for those who come from `to`. */
   room(r: Road, s: number, side: number, out = 0.5, r0 = 0.25, to: { dx: number; dz: number } | null = null): Spot | null {
     let any: Spot | null = null;
+    const own = this.f.kerb(r, s, side, out);
+    if (this.f.doc.posted?.some((q) => Math.hypot(q.x - own.x, q.z - own.z) < ALONE)) return null;
     for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6, ...(to ? [3.4, -3.4] : [])]) {
       const q = this.f.kerb(r, s + d, side, out);
       if (!this.f.open(q.x, q.z, r) || !this.f.clear(q.x, q.z, r0)) continue;

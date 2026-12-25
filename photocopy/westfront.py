@@ -211,3 +211,142 @@ def plain(j, M, A, m, s, look, door: bool) -> None:
     """The front of a round-arched or classical church that somebody drew in parts."""
     from . import churches
     churches.facade(j, M, A, m, s, look, np.random.default_rng(j.tags.get("seed") or 1), [t for t in A if t.role == "tower"])
+
+
+def relief(A, front, ground: float, wide: tuple[float, float], far: float, high: float, step: float = .5, tall: float = 1.5):
+    """How far out a front stands, stretch by stretch: (places across it, heights over the ground, metres along `front` for every height and place)."""
+    across = np.array([-front[1], front[0]])
+    vs, ys = np.arange(wide[0] + step / 2, wide[1], step), np.arange(tall / 2, high, tall)
+    D = np.full((len(ys), len(vs)), -np.inf)
+    rays = shapely.linestrings([[front * (far + 9) + across * v, front * (far - 22) + across * v] for v in vs])
+    for m in A:
+        if m.role == "pole" or m.poly.area < .8:
+            continue
+        g = shapely.intersection(m.poly, rays)
+        k = (ys > m.foot - ground) & (ys < m.eave - ground)
+        for i in np.flatnonzero(~shapely.is_empty(g)):
+            D[k, i] = np.maximum(D[k, i], (shapely.get_coordinates(g[i]) @ front).max())
+    return vs, ys, D
+
+
+def bays(j, M, A, front, look) -> bool:
+    """The great front that somebody drew as a block with its piers and nothing between them (Strasbourg): between two piers and two a deep portal under
+    its gable, over it a tall window, or the rose in the middle, and high up the lights of the bell chambers. Says whether there was such a front."""
+    top = max((m.peak for m in A if m.poly.area > 60), default=j.ground) - j.ground
+    if top < 40:
+        return False
+    across = np.array([-front[1], front[0]])
+    P = shapely.get_coordinates(shapely.union_all([m.poly for m in A if m.eave - j.ground > 14 and m.foot < j.ground + 3 and m.poly.area > 6]))
+    if len(P) < 4:
+        return False
+    v, far = P @ across, (P @ front).max()
+    near_ = v[P @ front > far - 9]
+    if not 18 < near_.max() - near_.min() < 75:
+        return False
+    vs, ys, D = relief(A, front, j.ground, (near_.min(), near_.max()), far, min(top, 90))
+    stands = np.where(np.isfinite(D), D, far - 99)
+    mid = np.median(stands[(ys > .35 * ys.max() * .7) & (ys < 40)], 0) if (ys < 40).any() else stands[0]
+    under = np.median(stands[(ys > 6) & (ys < 20)], 0)  # (between two towers the nave ends lower)
+    mid = np.where(mid > far - 20, mid, under)
+    found, deep = [], []
+    for proud, least in ((2.2, 3.5), (1.4, 2.4)):  # what stands farthest out, from the ground up
+        pier, runs, i = mid > far - proud, [], 0
+        while i < len(vs):
+            k = i
+            while k < len(vs) and pier[k] == pier[i]:
+                k += 1
+            runs.append((bool(pier[i]), i, k))
+            i = k
+        found = [(i, k) for (p, i, k), a, b in zip(runs[1:-1], runs, runs[2:]) if not p and least < (k - i) * .5 < 22 and a[2] - a[1] >= 3 and b[2] - b[1] >= 3]
+        deep = [float(np.median(mid[i + (k - i) // 3:k - (k - i) // 3])) for i, k in found]
+        if len(found) in (3, 5) and all(proud < far - u < 9 for u in deep):
+            break
+    else:
+        return False
+    c = len(found) // 2
+    # the front goes up as one wall as high as every bay does
+    tops = [float(ys[np.flatnonzero(stands[:, (i + k) // 2] > u - 1.2).max()]) + .75 for (i, k), u in zip(found, deep)]
+    H = min(t for n, t in enumerate(tops) if n != c or t > .8 * max(tops))
+    if H < 32 or H < .74 * (vs[found[-1][1] - 1] - vs[found[0][0]]) or tops[c] < .36 * H:
+        return False
+    low = tops[c] < .8 * H  # between two towers stands only the gable of the nave (Brussels)
+    turn = 1.0 if o.out(across)[0] * front[0] + o.out(across)[1] * front[1] > 0 else -1.0
+
+    def reach(n: int, out: float, y0: float, y1: float) -> tuple[int, int, float]:
+        """From where to where nothing hides a wall that far out, and how far along `front` that is."""
+        (i, k), row = found[n], (ys > y0) & (ys < y1)
+        at, third = (i + k) // 2, (k - i) // 4
+        u = max(float(np.quantile(stands[row][:, i + third:k - third], .9)), deep[n] - 1) + out
+        hides = np.quantile(stands[row], .8, axis=0) > u - .15
+        lo = at - next((t for t in range(at) if hides[at - t]), at) + 1
+        hi = at + next((t for t in range(len(vs) - at) if hides[at + t]), len(vs) - at)
+        return lo, hi, u
+
+    def wall(n: int, out: float, y0: float, y1: float):
+        """The stretch between two piers at that depth, as a wall one can cut."""
+        lo, hi, u = reach(n, out, y0, y1)
+        a, b = across * (vs[lo] - .45) + front * u, across * (vs[hi - 1] + .45) + front * u
+        veiled.append(shapely.Polygon([a + front * .6, b + front * .6, b - front * (out + 1.6), a - front * (out + 1.6)]))
+        if turn < 0:
+            a, b = b, a
+        return gothic.Wall(M, SimpleNamespace(w=lambda x, z: (x, z), y=j.ground, e=np.array([1.0, 0.0])), a, b)
+
+    for n, (i, k) in enumerate(found):  # the piers must bound each bay from the ground up, or it is no such front (Bayeux from the side)
+        for y0, y1 in ((0, .27 * H), (.27 * H, .67 * H if n != c or not low else tops[n])):
+            lo, hi, _ = reach(n, 1.5, y0, y1)
+            if hi - lo > (k - i) + 9:
+                return False
+    veiled = M.__dict__.setdefault("veiled", [])  # (what stands behind it gets no piers and no windows of its own)
+    t1, t2, foot = .27 * H, .67 * H, j.base - .4 - j.ground
+    for n in range(len(found)):
+        chief = n == c
+        # the portal: a porch of its own depth, its gable climbing over the string course
+        i, k = found[n]
+        out = float(np.clip(far - float(np.quantile(stands[ys < t1][:, i + (k - i) // 4:k - (k - i) // 4], .9)) - .7, 1.5, 3.0))
+        W = wall(n, out, 0, t1)
+        w = min(W.L * .80, 8.4 if chief else 6.0)
+        h = min(w * 1.75, t1 * .84)
+        W.plate(shapely.box(0, foot, W.L, t1).difference(gothic.lancet(W.L / 2, w, foot - .1, h, 9)), 0, -.9, BLANK)
+        gothic.portal(W, W.L / 2, w, h, out - .1, (t1 - h) + w * .75, True, n * 3, side=not chief)
+        for q in (0, W.L - .6):  # (it may stand before everything else: Sens)
+            W.box(q, q + .6, foot, t1 - .3, -out, -.05, BLANK)
+        W.box(0, W.L, t1 - .5, t1, -out, .25, TRIM, top=.2)
+        # the storey over it
+        T = 1.5
+        t2 = tops[n] if chief and low else .67 * H
+        W = wall(n, T, t1, t2)
+        x, L = W.L / 2, W.L
+        hole, y0, y1 = [], t1 + 1.2, t2 - 1.6
+        if chief and look.rose and j.where != "low":
+            r = min(L * .455, (y1 - y0) * .42)
+            cy = y1 - r * 1.22
+            hole.append(shapely.Point(x, cy).buffer(r, quad_segs=12))
+            W.plate(shapely.box(0, t1 - .6, L, t2).difference(hole[0]), 0, -T, BLANK)
+            gothic.rose(W, x, cy, r, deep=T - .6, petals=16 if r > 4.5 else 12)
+            W.plate(gothic.rib(gothic.lancet(x, min(r * 2.5, L * .97), cy - r * 1.1, min(cy + r * 1.42, t2 - .5), 9), .4).intersection(shapely.box(0, cy - r, L, t2 - .4)), .3, 0, TRIM)
+            if cy - r - y0 > 3.2:
+                gothic.arcade(W, y0 + .4, cy - r - .8, 1.3, z=.3, back=.28, wall=False)
+        else:
+            w = min(L * .62, 9.0 if chief else 6.5)
+            W.plate(shapely.box(0, t1 - .6, L, t2).difference(gothic.lancet(x, w, y0 + 1.4, y1)), 0, -T, BLANK)
+            gothic.window(W, x, w, y0 + 1.4, y1, 2 if w < 2.7 else 3 if w < 4 else 4 if w < 6.6 else 6, T - .6, gable=w * .9 if y1 + w * .55 < t2 else 0)
+            gothic.clad(W, .15, L - .15, y0 + .4, t2 - 1.0, [(x - w * .72, x + w * .72, y0, t2)], step=1.0, proud=.2)
+        W.ledge(t2, .7, .8)
+        if chief and low:
+            continue
+        # and the highest, where the bells hang
+        W = wall(n, T, t2, H)
+        x, L = W.L / 2, W.L
+        k = max(2, round(L / 3.4)) if L > 5 else 1
+        w, y0, y1 = L * .72 / k * (.86 if k > 1 else .8), t2 + 1.3, H - 2.4
+        if chief:  # over the rose a row of apostles, and lower lights over them
+            gothic.arcade(W, t2 + .5, t2 + 5.0, 1.45, z=.35, back=.33, figures=2.9, wall=False)
+            y0 = t2 + 6.4
+        xs = [x + (q - (k - 1) / 2) * L * .80 / k for q in range(k)]
+        W.plate(shapely.box(0, t2, L, H).difference(shapely.union_all([gothic.lancet(q, w, y0, y1) for q in xs])), 0, -T, BLANK)
+        for q in xs:
+            gothic.window(W, q, w, y0, y1, 2 if w > 1.4 else 1, T - .6)
+        gothic.blind(W, .2, L - .2, H - 2.0, H - .5, 0, 1.0, .2)
+        W.ledge(H, .8, .8)
+        gothic.rail(W, H, 1.4, z=.3, step=1.0)
+    return True
