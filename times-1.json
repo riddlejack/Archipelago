@@ -1,0 +1,477 @@
+[
+ {
+  "name": "wengen",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Wengen",
+    "country": "Switzerland",
+    "cc": "CH",
+    "rc": "CH-BE"
+   },
+   "views": [
+    [
+     "Looking south",
+     95.76,
+     -442.43,
+     166,
+     30
+    ],
+    [
+     "Along the road",
+     -31.12,
+     -43.51,
+     330.3,
+     3.696
+    ],
+    [
+     "Along Senggasse",
+     151.34,
+     178.63,
+     259.7,
+     1.74
+    ],
+    [
+     "Along Waldschluecht",
+     24.03,
+     -155.62,
+     359.2,
+     2.029
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 50.4,
+  "there": 68.6,
+  "stops": [
+   {
+    "at": 1236,
+    "ms": 339,
+    "card": []
+   },
+   {
+    "at": 1671,
+    "ms": 628,
+    "card": []
+   },
+   {
+    "at": 4444,
+    "ms": 254,
+    "card": []
+   },
+   {
+    "at": 15729,
+    "ms": 987,
+    "card": []
+   },
+   {
+    "at": 21829,
+    "ms": 836,
+    "card": [
+     "writeTexture 22 160",
+     "createTexture 13 14"
+    ]
+   },
+   {
+    "at": 27603,
+    "ms": 9234,
+    "card": [
+     "writeTexture 83 5876",
+     "createBindGroup 729 303",
+     "submit 225 59",
+     "createBuffer 608 22",
+     "createShaderModule 46 22"
+    ]
+   },
+   {
+    "at": 36837,
+    "ms": 5667,
+    "card": [
+     "writeTexture 58 1263",
+     "submit 328 146",
+     "createShaderModule 20 19",
+     "getMappedRange 623 11"
+    ]
+   },
+   {
+    "at": 42504,
+    "ms": 265,
+    "card": [
+     "writeTexture 13 163"
+    ]
+   },
+   {
+    "at": 42769,
+    "ms": 1325,
+    "card": [
+     "writeTexture 13 507",
+     "copyExternalImageToTexture 1 22"
+    ]
+   },
+   {
+    "at": 44094,
+    "ms": 278,
+    "card": [
+     "writeTexture 2 57",
+     "copyExternalImageToTexture 2 18",
+     "submit 21 13"
+    ]
+   },
+   {
+    "at": 57553,
+    "ms": 313,
+    "card": []
+   },
+   {
+    "at": 58931,
+    "ms": 355,
+    "card": []
+   },
+   {
+    "at": 59329,
+    "ms": 272,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":791,\"map\":943,\"called\":1196,\"sat\":1854,\"close\":4147,\"heights\":4171,\"places\":4405,\"rise\":4405,\"water\":7914,\"roads\":13756,\"near\":14583,\"ground\":14583,\"trees\":17060,\"houses\":17917,\"views\":18547,\"afield\":18654,\"pictures\":20771,\"yards\":20771,\"all\":20775}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "hydra",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Hydra",
+    "country": "Greece",
+    "cc": "GR",
+    "rc": "GR-I"
+   },
+   "views": [
+    [
+     "Looking east",
+     -209.22,
+     -28.89,
+     99,
+     29.65
+    ],
+    [
+     "Along Ακτή Ναυάρχου Π. Κουντουριώτου",
+     54.63,
+     -53.88,
+     235.8,
+     4.316
+    ],
+    [
+     "Along the road",
+     -43.11,
+     107.23,
+     257.4,
+     2.687
+    ],
+    [
+     "Along Γεωργίου Σαχτούρη",
+     145.8,
+     -10.07,
+     254.4,
+     3.227
+    ],
+    [
+     "Beside Αιγαίον Πέλαγος / Ege Denizi",
+     -77.5,
+     -95.01,
+     94.4,
+     5.006
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/34.json",
+   "404 http://127.0.0.1:49172/site/data/skies/35.json",
+   "404 https://s3.dualstack.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/6-36-24.pmtiles"
+  ],
+  "opened": 21.3,
+  "there": 40.7,
+  "stops": [
+   {
+    "at": 347,
+    "ms": 258,
+    "card": []
+   },
+   {
+    "at": 1193,
+    "ms": 295,
+    "card": []
+   },
+   {
+    "at": 1643,
+    "ms": 387,
+    "card": []
+   },
+   {
+    "at": 2140,
+    "ms": 354,
+    "card": []
+   },
+   {
+    "at": 9133,
+    "ms": 455,
+    "card": []
+   },
+   {
+    "at": 12042,
+    "ms": 1438,
+    "card": [
+     "writeTexture 20 1005",
+     "getMappedRange 87 34",
+     "createBuffer 92 14"
+    ]
+   },
+   {
+    "at": 15484,
+    "ms": 1847,
+    "card": [
+     "writeTexture 92 382",
+     "submit 315 24"
+    ]
+   },
+   {
+    "at": 17332,
+    "ms": 298,
+    "card": [
+     "writeTexture 8 59",
+     "createBuffer 81 10"
+    ]
+   },
+   {
+    "at": 17629,
+    "ms": 732,
+    "card": [
+     "writeTexture 62 399",
+     "submit 237 12"
+    ]
+   },
+   {
+    "at": 18362,
+    "ms": 398,
+    "card": [
+     "writeTexture 15 88"
+    ]
+   },
+   {
+    "at": 18760,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 19077,
+    "ms": 343,
+    "card": []
+   },
+   {
+    "at": 19420,
+    "ms": 839,
+    "card": [
+     "submit 102 53"
+    ]
+   },
+   {
+    "at": 20259,
+    "ms": 950,
+    "card": [
+     "submit 99 24"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":590,\"called\":868,\"map\":997,\"close\":3198,\"heights\":3232,\"places\":3294,\"rise\":3294,\"water\":4392,\"sat\":5117,\"roads\":7814,\"near\":8574,\"ground\":8574,\"trees\":9578,\"houses\":10540,\"views\":10831,\"afield\":10868,\"pictures\":14424,\"yards\":14424,\"all\":14426}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "hallstatt",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Hallstatt",
+    "country": "Austria",
+    "cc": "AT",
+    "rc": "AT-4"
+   },
+   "views": [
+    [
+     "Looking south",
+     -76.89,
+     -43.63,
+     171,
+     26.29
+    ],
+    [
+     "Along Oberer Marktplatz",
+     -55.71,
+     67.42,
+     118.3,
+     3.389
+    ],
+    [
+     "Beside Hallstätter See",
+     58.9,
+     -32.38,
+     359,
+     4.673
+    ],
+    [
+     "Along Seestraße",
+     -6.21,
+     44.86,
+     218.6,
+     3.851
+    ],
+    [
+     "Along Gosaumühlstraße",
+     5.09,
+     -61.26,
+     334.9,
+     3.672
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/33.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json",
+   "404 gs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/T/UN/2026/7/S2B_33TUN_20260718_0_L2A/S2B_33TUN_20260718_0_L2A.json"
+  ],
+  "opened": 24.8,
+  "there": 43.5,
+  "stops": [
+   {
+    "at": 1175,
+    "ms": 264,
+    "card": []
+   },
+   {
+    "at": 2697,
+    "ms": 324,
+    "card": []
+   },
+   {
+    "at": 3078,
+    "ms": 291,
+    "card": []
+   },
+   {
+    "at": 12366,
+    "ms": 852,
+    "card": []
+   },
+   {
+    "at": 17206,
+    "ms": 625,
+    "card": [
+     "writeTexture 25 219"
+    ]
+   },
+   {
+    "at": 19788,
+    "ms": 2590,
+    "card": [
+     "writeTexture 91 646",
+     "submit 316 24"
+    ]
+   },
+   {
+    "at": 22378,
+    "ms": 4202,
+    "card": [
+     "writeTexture 55 3540"
+    ]
+   },
+   {
+    "at": 26580,
+    "ms": 795,
+    "card": [
+     "writeTexture 32 590"
+    ]
+   },
+   {
+    "at": 27375,
+    "ms": 1436,
+    "card": [
+     "writeTexture 6 121",
+     "copyExternalImageToTexture 4 117",
+     "submit 273 17"
+    ]
+   },
+   {
+    "at": 29130,
+    "ms": 442,
+    "card": [
+     "submit 62 79",
+     "createRenderPipelineAsync 15 10"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":666,\"called\":1588,\"map\":1838,\"sat\":2665,\"close\":5600,\"heights\":5662,\"places\":5759,\"rise\":5760,\"water\":6651,\"roads\":10038,\"near\":10899,\"ground\":10900,\"trees\":12573,\"houses\":13530,\"views\":14005,\"afield\":14078,\"pictures\":16006,\"yards\":16006,\"all\":16007}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
