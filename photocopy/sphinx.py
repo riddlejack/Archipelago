@@ -61,37 +61,37 @@ def head(X, Y, Z, worn: float):
     # the cloth: flat on top, wide beside the jaw and cut off there, its front edges a sharp fold that falls nearly straight behind the ears (measured in a photograph from the side:
     # from the lips 4.1 m back to the fold at the crown, 4.9 at the hem, and 9.2 to the back of the cloth, whose hem is level with the mouth. With the fold drawn forward over the brow
     # and the back as round as a ball it was a man in a bathing cap)
-    w = _curve(Y, (15.2, 4.35), (16.0, 4.40), (17.0, 4.12), (18.0, 3.66), (19.0, 3.08), (19.7, 2.6), (20.2, 1.9))
-    fore = _curve(Y, (15.4, -4.95), (17.0, -4.75), (18.4, -4.55), (19.4, -4.30), (20.2, -4.05)) - .16 * np.maximum(A - 2.1, 0)
+    w = _curve(Y, (15.2, 4.35), (16.0, 4.40), (17.0, 4.12), (18.0, 3.74), (19.0, 3.28), (19.7, 2.92), (20.3, 2.45))
+    fore = _curve(Y, (15.4, -4.95), (17.0, -4.75), (18.4, -4.45), (19.4, -4.02), (20.3, -3.62)) - .16 * np.maximum(A - 2.1, 0)
     back = _curve(Y, (15.2, -9.0), (16.1, -9.2), (16.8, -8.96), (17.9, -8.15), (19.15, -6.95), (19.85, -5.95), (20.2, -4.9))
     hem = 15.72 - .16 * np.maximum(A - 2.4, 0) + worn * (.16 * np.sin(X * 2.1 + .8) + .12 * np.sin(Z * 1.7))
     fore = fore - .34 * np.clip((w - .50 - A) / .25, 0, 1)  # its edge stands forward of what lies within: a line of light down either side of the face
-    cloth = np.maximum(np.maximum(_ring(X, Z, w, fore + 1.4, back, 2.7), Z - fore), np.maximum(Y - 20.18 + .03 * A ** 2, hem - Y))
-    cloth = cloth + .034 * np.sin((Y + .20 * (Z + 4.5)) * 13.5) * np.clip((-4.6 - Z) / .5, 0, 1) * (1 - .25 * worn)  # its pleats
-    wide = _curve(Y, (14.4, 1.35), (14.9, 1.85), (15.8, 2.18), (17.2, 2.32), (18.8, 2.30), (19.6, 2.24), (20.2, 2.05))
+    cloth = np.maximum(np.maximum(_ring(X, Z, w, fore + 1.4, back, 2.7), Z - fore), np.maximum(Y - 20.36 + .035 * A ** 2, hem - Y))
+    cloth = cloth + .016 * np.sin((Y + .20 * (Z + 4.5)) * 16.5) * np.clip((-4.6 - Z) / .5, 0, 1) * (1 - .25 * worn)  # its pleats
+    wide = _curve(Y, (14.4, 1.35), (14.9, 1.85), (15.8, 2.18), (17.2, 2.32), (18.8, 2.30), (19.6, 2.18), (20.2, 1.85))
     out = _curve(Y, (14.45, -.72), (14.85, -.24), (15.3, -.18), (15.9, -.10), (16.5, -.30), (17.6, -.46), (18.3, -.42), (19.0, -.62), (19.6, -.95), (20.2, -1.45))
-    face = np.maximum(_ring(X, Z, wide, out, out - 6.5, 2.7), np.maximum(14.4 - Y, Y - 20.02 + .018 * A ** 2 + .05 * np.maximum(Z + 3, 0) ** 2))
+    face = np.maximum(_ring(X, Z, wide, out, out - 6.5, 2.7), np.maximum(14.4 - Y, Y - 20.17 + .034 * A ** 2 + .045 * np.maximum(Z + 3, 0) ** 2))
+    face = face - .09 * np.clip((Y - 19.0) / .16, 0, 1) * np.clip((20.1 - Y) / .9, 0, 1)  # the band over his brow: an edge below, and above it is lost in the cloth
     # brow, sockets, lids, cheeks, lips and chin
-    face = _join(face, _ball((A, Y, Z), (1.05, 18.36 - .10 * (A - 1.0) ** 2, -.80), (.80, .20, .42)), .25)
-    face = _less(face, _ball((A, Y, Z), (1.02, 17.82, -.10), (.92, .46, .74)), .20)
-    face = _join(face, _ball((A, Y, Z), (1.04, 17.72, -1.02), (.68, .30, .60)), .03)
+    face = _join(face, _ball((A, Y, Z), (1.05, 18.36 - .10 * (A - 1.0) ** 2, -.80), (.84, .22, .36)), .25)
+    face = _less(face, _ball((A, Y, Z), (1.02, 17.82, -.06), (.92, .46, .74)), .20)
+    face = _join(face, _ball((A, Y, Z), (1.04, 17.74, -.96), (.70, .32, .60)), .03)
     face = _join(face, _ball((A, Y, Z), (1.04, 18.01, -.86), (.78, .09, .50)), .04)
     face = _join(face, _ball((A, Y, Z), (1.20, 16.75, -.78), (.75, .62, .50)), .5)
-    face = _join(face, _ball((X, Y, Z), (0, 16.13 - .05 * A ** 2, -.20), (.98, .17, .32)), .10)
-    face = _join(face, _ball((X, Y, Z), (0, 15.80 + .05 * A ** 2, -.22), (.80, .17, .30)), .14)
-    face = _less(face, _ball((X, Y, Z), (0, 15.965, .02), (1.05, .05, .10)), .03)
+    face = _join(face, _ball((X, Y, Z), (0, 16.13 - .05 * A ** 2, -.14), (.98, .17, .32)), .10)
+    face = _join(face, _ball((X, Y, Z), (0, 15.80 + .05 * A ** 2, -.17), (.80, .17, .30)), .14)
+    face = _less(face, _ball((X, Y, Z), (0, 15.965, .06), (1.05, .05, .10)), .03)
     face = _join(face, _ball((X, Y, Z), (0, 15.05, -.42), (.70, .36, .40)), .25)
     nose = _join(_ball((X, Y, Z), (0, 16.72, -.12), (.50, .32, .50)), _ball((X, Y, Z), (0, 17.3, -.25), (.26, .80, .38)), .15)
     if worn > .3:  # of Giza's a scar is left
-        face = _less(face, _ball((X, Y, Z), (.05, 16.85, .02), (.46, .58, .46)), .10)
+        face = _less(face, _ball((X, Y, Z), (.05, 16.95, .06), (.62, .72, .62)), .14)
     else:
         face = _join(face, nose, .12)
     # behind the jaw the rock goes in under the cloth: the hollow there is always in shade
     face = _less(face, _ball((A, Y, Z), (2.75, 16.35, -4.15), (.95, 1.35, .85)), .12)
     ear = np.maximum(_ball((A, Y, Z), (2.42, 18.05, -3.95), (.46, .98, .62)), -_ball((A, Y, Z), (2.86, 18.12, -3.80), (.26, .62, .34)))
-    band = np.maximum(np.maximum(_ring(X, Z, wide + .05, out + .05, out - 6.5, 2.7), 19.12 - Y), Y - 19.5)  # the band over his brow
-    f = np.minimum(_join(cloth, face, .12), np.minimum(ear, band))
-    neck = np.maximum(_ring(X, Z, _curve(Y, (11.0, 5.0), (12.2, 4.5), (13.2, 3.8), (14.2, 3.45), (15.8, 3.5)), _curve(Y, (11.0, .3), (12.3, -.75), (13.2, -1.6), (14.2, -1.95), (15.5, -2.0)) - 3.1 * np.clip((A - 1.7) / 1.0, 0, 1) * np.clip((Y - 13.3) / 1.7, 0, 1),
+    f = np.minimum(_join(cloth, face, .12), ear)
+    neck = np.maximum(_ring(X, Z, _curve(Y, (11.0, 4.9), (11.9, 4.15), (12.8, 3.85), (14.2, 3.75), (15.8, 3.9)), _curve(Y, (11.0, .3), (12.3, -.75), (13.2, -1.6), (14.2, -1.95), (15.5, -2.0)) - 3.1 * np.clip((A - 1.7) / 1.0, 0, 1) * np.clip((Y - 13.3) / 1.7, 0, 1),
                             _curve(Y, (11.0, -10.0), (12.2, -9.1), (13.4, -8.6), (15.0, -8.75), (15.8, -8.95)), 2.2), Y - 16)
     return f, neck
 
@@ -99,7 +99,7 @@ def head(X, Y, Z, worn: float):
 def body(X, Y, Z):
     A = np.abs(X)
     w = _curve(Z, (-60, 6.0), (-52, 6.6), (-42, 5.9), (-28, 5.0), (-14, 5.3), (-5, 5.9), (6, 5.6)) * (1 - .42 * np.clip((Y - 3) / 9.2, 0, 1.1) ** 2.2)
-    top = _curve(Z, (-60, 9.0), (-54, 11.2), (-46, 12.0), (-30, 11.0), (-16, 11.3), (-8, 12.0), (2, 12.2))
+    top = _curve(Z, (-60, 9.0), (-54, 11.2), (-46, 12.0), (-30, 11.0), (-16, 10.9), (-8, 11.1), (2, 11.2))
     fore = _curve(Y, (0, 5.2), (4, 4.3), (7, 2.7), (9.5, .9), (11, -.4), (12.5, -1.4))
     trunk = np.maximum(A - w, np.maximum(Y - top, np.maximum(Z - fore + .045 * A ** 2, -58.5 - Z + .05 * A ** 2)))
     trunk = _join(trunk, _ball((A, Y, Z), (4.6, 3.9, -46.5), (4.5, 6.4, 10.5)), 1.4)  # the haunch
