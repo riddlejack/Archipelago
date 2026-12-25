@@ -835,13 +835,6 @@ def _barred(f, yaw: float, near: float) -> float:
 FLATS = re.compile(r"\b(apart\w*|condo\w*|appart\w*|residen\w*|flats|towers? [a-z]|tower \d|parking|garage)\b", re.I)
 
 
-def _hemmed(f, yaw: float) -> float:
-    """How much of a wide picture is a house within a few steps of the eye, 0 to 1: a third of York Minster's was the upstairs windows of the shop next to one."""
-    m = np.abs((f.az - yaw + 180) % 360 - 180) < 46
-    up = f.elev[np.ix_(m, (f.d > 1.5) & (f.d < 13))]
-    return float(np.clip(((up.max(1) > 20).mean() - .08) / .22, 0, 1)) if up.size else 0.0
-
-
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -929,7 +922,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             v -= .8 * min(math.hypot(x, z) / 300, 1) if meant else 0  # before its doors, and not from across the river (Strasbourg)
             v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
-            v -= .7 * _hemmed(q, math.degrees(math.atan2(to[0], -to[1])))
+            v -= .7 * frame.hemmed(q, math.degrees(math.atan2(to[0], -to[1])))
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
@@ -1433,7 +1426,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) in hung and (x, z) in framed and fall:
             one = dict(one, lens=framed[x, z][0], pitch=framed[x, z][1])
         if (x, z) not in hung:
-            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z))
+            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z), beside=.4 if fall and (x, z) in tops else 0)
             one, held = frame.forward(w, one), False
             if fall and (w.data.get("overlook") or {}).get("walls") and name == w.data["overlook"]["name"]:  # its walls and towers from end to end, and not the sky over them
                 one = dict(one, lens=min(one.get("lens") or 48, float(np.clip(w.data["overlook"].get("wide", 60) / 1.45, 30, 48))))
