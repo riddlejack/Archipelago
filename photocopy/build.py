@@ -618,9 +618,9 @@ def _classes(w: World):
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
         taken = None
-        if r < 2 and cov is not None and (pool := (w.data.get("water_wet") or [None] * 2)[r]) is not None and pool.any():
-            was, cov = cov, surface.ashore(cov, pool)
-            taken = (was == 80) & (cov != 80)
+        if r < 2 and cov is not None:
+            was, cov = cov, surface.dried(cov, w.data.get("wet", {}).get(r))
+            taken = (was == 80) & (cov != 80) if cov is not was else None
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
@@ -681,7 +681,7 @@ def _classes(w: World):
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         k = coast.washed(w, r, knolls.show(w, r, k))
         if taken is not None and w.data.get("ocean"):
-            k = surface.unseen(k, taken, grid.cell)
+            k = surface.unseen(k, taken, grid.cell, slope)
         if r:  # nothing loose lies steeper than some forty degrees, whatever a map calls the whole mountainside
             k[(k == surface.GRAVEL) & (slope > .82)] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)
@@ -1293,7 +1293,8 @@ def _trees(w: World):
              if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w)
     P = trees.off_road(P, T[i, 5] == 0, roads)
-    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot], roads)
+    lines = [q.geom.buffer(.22) for q in w.data["near"].get("infrastructure", []) if q.props.get("class") in ("wall", "retaining_wall", "city_wall") and q.geom.geom_type in ("LineString", "MultiLineString")]  # (cypresses stood on top of the wall opposite the Colosseum)
+    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot] + lines, roads)
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone

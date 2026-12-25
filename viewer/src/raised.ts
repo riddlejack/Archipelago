@@ -15,6 +15,8 @@ export class Raised {
     performance.mark(`raised: ${step}`);
     this.to(BY[step]);
   }
+  /** What a step was held up by, for whoever looks. */
+  static note(what: string): void { performance.mark(`raised: . ${what}`); }
   /** The first picture, `n` of `of` shaders or thereabouts: what is left after `ready`. */
   drawing(share: number): void { this.to(BY.ready + (1 - BY.ready) * Math.min(1, share) * 0.98); }
   whole(): void { performance.mark('raised: whole'); this.value = 1; }

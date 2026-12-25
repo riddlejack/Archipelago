@@ -72,13 +72,13 @@ function five(g: Plant, s: Seat, rad: number, c: C3, rank: number, r: R, column:
 }
 
 /** A round head of small flowers, `rad` metres from its middle to its edge, facing `dir`: a hydrangea's, a geranium's. `c` as petals wear it. */
-export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: number, c: C3, sky: number, rank: number, r: R, n = 15): void {
+export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: number, c: C3, sky: number, rank: number, r: R, n = 15, core = rank * 0.2): void {
   const x = new V(1, 0, 0).cross(dir).normalize(), z = dir.clone().cross(x), spin = r() * 6.283, d = new V();
   // its inside, seen between the clusters, and all of it from far off
   for (const [see, y] of [[x.clone().multiplyScalar(Math.cos(spin)).addScaledVector(z, Math.sin(spin)), dir.clone()], [x.clone().multiplyScalar(-Math.sin(spin)).addScaledVector(z, Math.cos(spin)), dir.clone()], [dir.clone(), x.clone()]]) {
     const k = rad * 0.92, w = y.clone().cross(see).multiplyScalar(k);
-    g.group(rank * 0.2, at);
-    g.card(at.clone().addScaledVector(y, -k), y.clone().multiplyScalar(2 * k), w, MOPHEAD, d.copy(dir).add(UP).normalize().clone(), scale(c, 0.66), 0.35 + 0.5 * sky, scale(c, 0.92), 0.7);
+    g.group(core, at);
+    g.card(at.clone().addScaledVector(y, -k), y.clone().multiplyScalar(2 * k), w, MOPHEAD, d.copy(dir).add(UP).normalize().clone(), scale(c, 0.80), 0.42 + 0.5 * sky, scale(c, 1.02), 0.8);
   }
   for (let i = 0; i < n; i++) {
     const v = 1 - (i + 0.35) * (1.42 / n), s = Math.sqrt(1 - v * v), a = i * GOLDEN + spin;

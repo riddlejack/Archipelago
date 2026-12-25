@@ -66,7 +66,7 @@ export interface PlantsDoc {
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
+  bushes: { form: string; latin?: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   /** `top`: a cattail's brown head, or a plume */
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb; top?: 'head' | 'plume' } | null;
@@ -231,7 +231,9 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
-  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string };
+  /** the hour and the weather it will have, near enough: the sky and the lens are made with them while the maps are on their way (App.dawn) */ eve?: Eve }
+export type Eve = Pick<WorldDoc, 'anchor' | 'place' | 'weather' | 'time' | 'sun' | 'moon'> & { /** the squares its ground lies on, but for the innermost */ lies: { cx: number; cz: number; half: number }[] };
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 /** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };

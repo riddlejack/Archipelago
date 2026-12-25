@@ -180,9 +180,9 @@ type Ware = keyof typeof WARES;
 
 /** what stands before a shop that sells these, by goods.ts */
 const OUT: Record<string, Ware[]> = {
-  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
+  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'board'],
   fabrics: ['bolts', 'table', 'folded'], general: ['table', 'table', 'plastics'], luggage: ['luggage'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
-}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts'] };
+}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'plastics', 'plastics', 'board'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 /** where no shop leaves its cloth or its toys on a table in the street: whoever sells there keeps it behind glass */
 const BEHIND: Partial<Record<string, Ware[]>> = { clothes: ['board', 'planter', 'planter', 'rail'], general: ['planter', 'board'], toys: ['planter', 'board'], fabrics: ['planter', 'bolts'], books: ['books', 'board', 'planter'], shoes: ['planter', 'board'], luggage: ['planter', 'luggage'] };
@@ -191,6 +191,8 @@ const MUCH: Record<string, number> = {
   'IN PK BD NP LK MM TH VN KH LA ID PH MY EG SD MA DZ TN YE IQ SY IR AF JO PS LB NG GH SN CI ML BF BJ TG NE TD CM CD CG AO ET ER SO KE UG TZ RW BI MZ MG ZM MW HT GT HN BO PE EC GN SL LR GM': 0.88,
   'CN TW HK MO TR UZ TJ TM KG AZ GE AM MX CO VE SV NI PY DO CU': 0.78, 'JP KR IT ES PT GR FR BE NL MT CY AL MK BA RS BG RO BR': 0.5, 'GB IE DE AT CH LU DK PL CZ SK HU SI HR UA': 0.34, 'US CA AU NZ ZA AR CL UY SE NO FI IS EE LV LT IL SG': 0.26, 'AE QA KW BH SA OM RU KZ BY': 0.2,
 };
+/** how far from where a visitor arrives a thing stands at least, meters: shoes, tyres and heaps of fruit are made to be seen from across the street */
+const CLOSE: Partial<Record<Ware, number>> = { board: 8, shoes: 15, tyres: 15, crates: 10, cases: 8, few: 8, sacks: 8 };
 const POTS = [0x8a4a30, 0x3a3e40, 0xb0a890, 0x5a6a5a, 0x2c3033], CLOTHS = [0x2f4f3f, 0x8a2f2a, 0x2f4a6a, 0xe0d8c4, 0x6a4a3a, 0xc9a04a], CRATES = [0xb3261e, 0x1f4f9a, 0xd9a41e, 0x2f6b3a, 0x6a3a22, 0xc9c5ba], RIMS = [0x6b4a30, 0x24282a, 0x8a6a48, 0x2f4a3a];
 interface Put { what: Ware; x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number }; one: number; two: number; from: number; till: number }
 
@@ -213,7 +215,7 @@ export class Wares {
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
-        if (/\b(bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
+        if (/\b(home|bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
         const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (much < 0.4 ? BEHIND[sold] : undefined) ?? (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
         if (hash(seed, 1) > much * (sold === 'florist' || (sold === 'grocer' && !eats) ? 1.5 : sold || eats ? 1 : 0.35)) continue;
         // as many as there is front for, on both sides of the door in its middle
@@ -228,6 +230,8 @@ export class Wares {
           if (w === 'rail' && this.list.some((o) => o.what === 'rail' && Math.hypot(o.x - mx, o.z - mz) < 45)) w = 'folded';
           // (and one blackboard, one table: the same one before every third shop gave drafts away)
           if ((w === 'board' || w === 'folded' || w === 'table') && !open && this.list.some((o) => o.what === w && Math.hypot(o.x - mx, o.z - mz) < 38)) w = 'planter';
+          // (tires stand before who mends them, on a road with traffic, not on the promenade of an old town: Krakow, Oaxaca)
+          if (w === 'tyres' && (doc.old || !/tyre|tire|puncture|vulcan|llanta|pneu/i.test(said))) w = open ? 'plastics' : 'planter';
           if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
           // (nor the same tub of leaves every few steps)
           if (w === 'planter' && this.list.some((o) => o.what === 'planter' && Math.hypot(o.x - mx, o.z - mz) < 24)) return;
@@ -235,7 +239,7 @@ export class Wares {
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
           const [x, z] = at(off), y = Math.min(...[[0.1, -0.5], [0.1, 0.5], [0.4, 0], [0.75, -0.5], [0.75, 0.5]].map(([q, v]) => ground(...at(off + q, v)))) - 0.01; // (it stands on the lowest of its corners, never over it)
-          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' ? 8 : 4))) return; // (a blackboard before the lens is all one sees)
+          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (CLOSE[w] ?? 4))) return; // (a blackboard before the lens is all one sees)
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);
