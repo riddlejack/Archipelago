@@ -140,6 +140,8 @@ export class App {
   /** how far it has been put up (raised.ts) */
   readonly up = new Raised();
   get raised(): number { return this.up.value; }
+  /** what its card is busy with, for whoever waits for the place (side-by-side.ts) */
+  get atWork(): string | null { return this.shaders?.atWork ?? null; }
   /** Told when the graphics card lets go of the page (out of memory, asleep, a new driver): nothing is drawn any more after that. */
   onLost: ((why: string) => void) | null = null;
   /** seconds, for everything that moves; runs with the clock unless the page is held */

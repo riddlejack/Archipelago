@@ -163,6 +163,9 @@ export class SideBySide {
   private waited(o: THREE.Object3D): void { const n = turnOf(o); if (n >= 0) this.lacking.any = true; if (n > 0) this.lacking.first = true; }
   private behind(o: THREE.Object3D): boolean { const n = turnOf(o); return n < 0 ? this.lacks.any : n === 0 && this.lacks.first; }
 
+  private drawing = false;
+  /** what the card is at while the page itself has nothing to do: how many shaders it still makes, and how many times it has drawn with new ones; null: nothing */
+  get atWork(): string | null { return this.waits.size || this.drawing ? `${this.waits.size} ${this.made.uses}` : null; }
   /** how many shaders new to the card go into one frame now */
   private pace = FIRST;
   /** Draw with every shader once, a few to a frame that is never shown. */
@@ -174,7 +177,8 @@ export class SideBySide {
       const begun = performance.now();
       try { this.as('whole', frame); } finally { this.room = null; }
       const from = performance.now();
-      await this.done();
+      this.drawing = true;
+      await this.done().finally(() => { this.drawing = false; });
       const ms = performance.now() - from;
       this.made.uses++; this.made.page += from - begun; this.made.card += ms;
       // (every map of shadows drawn anew each time was most of what this took)
