@@ -144,7 +144,7 @@ def _steep(w, houses: np.ndarray, step: float = 14.0) -> np.ndarray:
     return np.hypot(w.height(x + step, z) - w.height(x - step, z), w.height(x, z + step) - w.height(x, z - step)) / (2 * step)
 
 
-CASCADE = 3.0  # what a look is worth that is full of houses going down a slope into the water
+CASCADE = 4.0  # what a look is worth that is full of houses going down a slope into the water
 
 
 def _cascade(f, houses: np.ndarray, steep: np.ndarray) -> np.ndarray:
@@ -161,7 +161,11 @@ def _cascade(f, houses: np.ndarray, steep: np.ndarray) -> np.ndarray:
     under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
     size = np.minimum(np.minimum(np.sqrt(houses[q, 3]), 16) * 5 / d[q] ** 2 * 3283, 40)  # a front of two floors, in square degrees
     size *= np.clip((steep[q] - .15) / .3, 0, 1) * np.clip((under + 32) / 10, 0, 1)
-    return 1 - np.exp(-((_between(to[None], f.az[:, None]) < WIDE * .42) @ size) / 250)
+    within = _between(to[None], f.az[:, None]) < WIDE * .42
+    full = within @ size
+    mean = within @ (size * under) / np.maximum(full, 1e-6)
+    piled = np.sqrt(np.maximum(within @ (size * under ** 2) / np.maximum(full, 1e-6) - mean ** 2, 0))  # degrees that they reach up and down: a row along the foot of the picture is no cascade
+    return (1 - np.exp(-full / 250)) * np.clip((piled - 1.5) / 4, 0, 1)
 
 
 DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
