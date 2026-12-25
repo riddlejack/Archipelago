@@ -110,6 +110,9 @@ export class PMTiles {
   /** How many bytes some tiles are together, before any of them is fetched. */
   async weigh(l: [number, number, number][]): Promise<number> { return (await Promise.all(l.map((t) => this.find(...t)))).reduce((a, t) => a + (t?.size ?? 0), 0); }
 
+  /** Whether the map has a tile, without fetching it. */
+  async has(z: number, x: number, y: number): Promise<boolean> { return !!(await this.find(z, x, y)); }
+
   /** A tile's bytes, unpacked; null where the map has none. */
   async tile(z: number, x: number, y: number, later = false): Promise<ArrayBuffer | null> {
     const h = await this.head(), t = await this.find(z, x, y);

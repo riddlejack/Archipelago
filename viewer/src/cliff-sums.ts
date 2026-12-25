@@ -13,6 +13,12 @@ export interface CliffAsk {
 }
 export interface CliffTile { xyz: Float32Array; nk: Int8Array; rgba: Uint8Array; wk: Int8Array | null; ok: Float32Array | null; gk: Int8Array | null; idx: Uint32Array }
 
+/** metres by which the shape of a tile's coarser steps may be out (coarser-sums.ts) */
+export const OUT = [0.2, 0.6, 1.8, 5.4] as const;
+
+/** A tile's own list of triangles, without the coarser ones behind it (Cliffs.thin). */
+export const fine = (g: { userData: Record<string, unknown>; index: { array: ArrayLike<number> } | null }): Uint32Array => (g.userData.fine ?? g.index!.array) as Uint32Array;
+
 export function cliffTiles({ pos, nor, col, quads, ways, whose, tiles, faces: turned, column }: CliffAsk): CliffTile[] {
   const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads), W = ways && new Int8Array(ways), O = whose && new Uint8Array(whose);
   const n = tiles.reduce((s, t) => s + t.points, 0);

@@ -131,9 +131,9 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
                     mid, wide = (low + up_) / 2, .62 * (up_ - low)
             if best is None or v > best[0]:
                 lens = float(np.clip(max(wide / .72, (1.4 if mid else 2.1) * float(np.quantile(sky, .95))), 24, 46))
-                best = v, float(e[0]), float(e[2]), (yaw + mid) % 360, lens, up
+                best = v, float(e[0]), float(e[2]), (yaw + mid) % 360, lens, up, mid != 0
     if best is None:
         return []
-    v, x, z, yaw, lens, up = best
-    framed[x, z] = round(lens, 1), round(min(.10 * lens, 4.0), 1)
+    v, x, z, yaw, lens, up, beside = best
+    framed[x, z] = round(lens, 1), round(min((.04 if beside else .10) * lens, 4.0), 1)  # (with a bridge there is less that stands up, and more shore)
     return [(5.2 + v, x, z, yaw, up, None, _name(w, own, 0))]
