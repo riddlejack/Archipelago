@@ -211,6 +211,9 @@ export class SideBySide {
     for (const t of this.unsent.keys()) { this.send(t); if (performance.now() - from > ms) return; }
   }
 
+  /** When the card has done all it was given. */
+  async through(): Promise<void> { await this.done?.(); }
+
   again(draw: () => void): void {
     this.mode = this.want;
     try { draw(); } finally { this.mode = 'wait'; }

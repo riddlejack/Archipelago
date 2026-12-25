@@ -75,6 +75,10 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
+/** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
+const UNSEEN = 0.2;
+/** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
+const HEAVY = 34, FITS = 20;
 
 export class App {
   readonly q = new URLSearchParams(location.search);
@@ -610,8 +614,12 @@ export class App {
 
   /** how many pixels tall the world is drawn */
   private tall(): number {
+    if (this.asTall) return this.asTall;
     return this.renderer.getDrawingBufferSize(new THREE.Vector2()).y * (this.world?.getResolutionScale() ?? 1);
   }
+
+  /** while it is drawn small: how tall it will be, by which is chosen how finely each thing is drawn */
+  private asTall = 0;
 
   /** metres a drawn pixel covers, a metre away */
   private metres(c: THREE.PerspectiveCamera): number {
@@ -722,13 +730,54 @@ export class App {
   async whole(): Promise<void> {
     if (unseen()) await this.shaders.sparing(() => this.frame());
     const rock = this.cliffs.ready(this.camera.position); // (cut aside while the shaders are made)
-    await this.shaders.whole(() => this.draw());
-    if (await rock) await this.shaders.whole(() => this.draw());
+    const own = this.ratio, small = !this.open && !!this.temporal && !unseen() && !this.q.has('hold') && !this.q.has('still') && this.q.get('first') !== 'full';
+    if (small) { this.asTall = this.tall(); this.ratio = Math.min(own, UNSEEN); this.resize(); }
+    try {
+      await this.shaders.whole(() => this.draw());
+      if (await rock) await this.shaders.whole(() => this.draw());
+    } finally {
+      if (small) {
+        const few = this.ratio, ms = await this.takes();
+        this.ratio = own; this.asTall = 0;
+        this.resize();
+        await this.fit(few, ms);
+        await this.shaders.whole(() => this.draw());
+      }
+    }
     this.sky.street?.again(); // (what glass mirrors was drawn first of all, with half the town still missing)
     this.open = true;
     this.up.whole();
     this.bring();
   }
+
+  /** How long the card and the page take over one frame, milliseconds: the quickest of a few, for a card that was idle is slow at first. */
+  private async takes(): Promise<number> {
+    let best = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const from = performance.now();
+      this.shaders.moving(() => this.draw());
+      await this.shaders.through();
+      best = Math.min(best, performance.now() - from);
+      if (best < HEAVY / 2 || (i && best > 400)) break;
+    }
+    return best;
+  }
+
+  /** With how many pixels it can begin: a weak card, or one that another program keeps busy, came down to those only while one was already flying, a second or two a frame.
+   *  `few`: another number of them, and what a frame took with those; the rest of a frame is not the pixels' doing, and giving more of them up would bring nothing. */
+  private async fit(few: number, ms: number): Promise<void> {
+    if (Number(this.q.get('pixels'))) return;
+    const all = await this.takes();
+    if (all < HEAVY || few >= this.ratio) return;
+    const each = Math.max(1e-6, (all - ms) / (this.ratio ** 2 - few ** 2)), room = Math.max(FITS, ms * 1.25) - ms;
+    const to = Math.max(0.4, Math.min(this.ratio, Math.sqrt(few ** 2 + room / each)));
+    this.fitted = { all: Math.round(all), few: Math.round(ms), from: this.ratio, to };
+    if (to > this.ratio * 0.95) return;
+    this.ratio = to;
+    this.resize();
+  }
+  /** what that came to, for whoever asks */
+  fitted: { all: number; few: number; from: number; to: number } | null = null;
 
   /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */
   async lay(d: PhotoDoc, more?: () => void): Promise<void> {
