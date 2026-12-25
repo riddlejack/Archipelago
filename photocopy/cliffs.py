@@ -1690,6 +1690,14 @@ def _lush(w, r: int) -> np.ndarray | None:
     return (ndimage.gaussian_filter(seen * land, s) / np.maximum(ndimage.gaussian_filter(land, s), 1e-6)).astype(np.float32)
 
 
+def _gale(w) -> float:
+    """What is left of the bushes on walls that stand in the sea's spray, 1 for all: round a warm sea they hold on everywhere (Liguria), on the Channel and the cold oceans
+    salt and gales leave turf on the brink and the wall bare (Etretat, Durdle Door, Moher)."""
+    from . import stones
+    warm = w.fact("climate.warm")
+    return 1 - stones._salt(w) * (1 - float(np.interp(warm.value, [12.5, 15], [.04, 1]))) if warm else 1.0
+
+
 def hung(w) -> np.ndarray | None:
     """Where bushes hold on in the walls of the near ground: in green country that is not cold, on ledges and in hollows, above the spray, in clumps, the fewer the steeper it is."""
     face, sea = (w.data.get("cliff") or {}).get(0), (w.data.get("sea") or {}).get(0)
@@ -1713,7 +1721,9 @@ def hung(w) -> np.ndarray | None:
     sheer = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 5 / g.cell), g.cell))[::4, ::4]
     w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1]) * np.interp(sheer, [1.5, 2.6], [1, .06])]).astype(np.float32)
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
-        likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
+        left = _gale(w)
+        w.data["hangs"][2] *= left
+        likely = left * likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
     if over := [(falls.gap(f).buffer(1), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # (nor where a river goes over)
         likely = np.where(surface.rasterize(over, g) > 0, 0, likely)
     return face & (rng.random(h.shape) < likely)

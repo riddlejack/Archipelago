@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { landAbout } from './rock-light';
+import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
@@ -294,6 +294,7 @@ export class App {
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     landAbout.value.copy(this.terrain.mean);
+    thrown(doc.thrown ? await this.src.texture(doc.thrown.map, false) : null, doc.thrown ?? null);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
     await Promise.all([settled(), this.sky.dark.load(new Source(''))]);
     hold(false);
@@ -375,14 +376,15 @@ export class App {
   /** seconds the clock is behind the page's */
   private lost = 0;
   /** Move the clock on to now. It starts with the first picture: a world that took a quarter of a minute to load had its whole street walk through that
-   *  quarter before anybody saw it. And no picture is more than a quarter of a second after the last: whatever holds the page up, or a tab that was left
+   *  quarter before anybody saw it. And no picture is more than a tenth of a second after the last (on a slow page
+   *  everybody goes slower, rather than in leaps): whatever holds the page up, or a tab that was left
    *  and is come back to, goes on from where it was, rather than having to make up for the time it lost, which holds it up again. */
   private tick(): void {
     const now = performance.now() / 1000;
     if (!this.moves && this.ticks) { this.lost = now - this.clock; return; }
     if (!this.ticks && !this.lost) this.lost = now - this.clock;
     this.ticks = true;
-    this.lost = Math.max(this.lost, now - this.clock - 0.25);
+    this.lost = Math.max(this.lost, now - this.clock - 0.1);
     this.clock = now - this.lost;
   }
   private ticks = false;
