@@ -31,7 +31,7 @@ const LONG = new Set<Job>(['paved', 'treeSheet']);
 /** Whose turn is first: what the first picture can't be without; then what else it shows; then what is only seen from near by, which comes in while one is on the way down (App.bring). */
 const TURN: Partial<Record<Job, number>> = {
   ground: 0, treeField: 0, treeSheet: 0, cliffTiles: 0, bulge: 0, standing: 0, airTables: 0, noisePixels: 0, unturn: 0, leans: 0, cutLayers: 0,
-  paved: 2, surface: 3, pebbles: 4, heap: 4, sprayPixels: 4, letterEdges: 4, goodsPixels: 5, bakePoses: 5, patternPixels: 5, soundOf: 6,
+  paved: 2, surface: 3, pebbles: 4, heap: 4, coarser: 4, sprayPixels: 4, letterEdges: 4, goodsPixels: 5, bakePoses: 5, patternPixels: 5, soundOf: 6,
 };
 const turn = (job: Job): number => TURN[job] ?? 1;
 /** Until the first picture is there, what it doesn't need gets one worker at most: else all of them were at the pictures of brick when the ground came in to be laid. */

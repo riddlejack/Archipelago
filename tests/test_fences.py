@@ -64,6 +64,8 @@ def test_a_wall_the_map_draws_along_a_bridge_is_the_bridges_own_parapet():
     line = [(-30, 8.2), (30, 8.2)]
     assert fences.lines(_world(_line("wall", line)))
     assert not fences.lines(_world(_line("wall", line), bridges=[deck]))
+    told = {"told_land": [shapely.box(-50, -20, 50, 20)]}  # a place file that tells the land tells its walls; a railing on it is still the map's to say
+    assert not fences.lines(_world(_line("wall", line), **told)) and fences.lines(_world(_line("fence", line), **told))
 
 
 def test_posts_stand_at_ends_and_bends_and_no_further_apart_than_told():
