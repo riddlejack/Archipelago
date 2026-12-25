@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, weathered, windowrock
+from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, stairs, steepwood, stones, strata, summits, surface, upright, weathered, windowrock
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -418,6 +418,9 @@ def raw(w) -> np.ndarray | None:
     tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
     sheer = (ndimage.mean(s > 1.5, lab, at) > .3) & (ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 5)  # no earth stands like that: it is the wall of a gorge
     torn = tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40) & (ndimage.minimum(over, lab, at) < 6)  # what begins high above the water no water is eating: it is a hillside
+    sea, face = (w.data.get("sea") or {}).get(0), (w.data.get("cliff") or {}).get(0)
+    if sea is not None and face is not None:  # nor does the sea what lies on top of a wall of rock: Kilkee's turf over the cliff was a slope of bare mud
+        torn &= ~((ndimage.mean(sea[i, j], lab, at) > .5) & (ndimage.mean(ndimage.binary_dilation(face, iterations=max(1, round(4 / g.cell))), lab, at) > .2))
     sat = (w.data.get("sats") or [None])[0]
     if air is None and sat is not None:  # where the satellite could see it, it saw it grown over
         torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (ndimage.mean(surface.greenness(sat, g.cell), lab, at) > .7))
@@ -564,6 +567,8 @@ def find(w) -> None:
         no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope, np.broadcast_to(native(w, r) >= summits.COARSE, h.shape))
         no |= bank
+        if r == 0 and (planted := stairs.banks(w, g)) is not None:
+            no |= planted
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
@@ -2002,14 +2007,85 @@ def _drawn_back(w) -> None:
                     np.minimum.at(low, r[on] * g.n + c[on], p[on, 1].astype(np.float32))
         low = low.reshape(g.n, g.n)
         over = ndimage.binary_closing(np.isfinite(low), iterations=1)
-        inner = ndimage.binary_erosion(over, np.ones((3, 3)), iterations=2)
-        if (steep := w.data.get("cliff_steep")) is not None:
-            sheer = steep[0] if key == 0 else steep[WIDE] if key == "near" else under_sheet(w, steep[WIDE])
-            inner &= ndimage.maximum_filter(sheer, 2 * max(1, round(2 / g.cell)) + 1) > .3
+        steep = w.data.get("cliff_steep")
+        sheer = None if steep is None else steep[0] if key == 0 else steep[WIDE] if key == "near" else under_sheet(w, steep[WIDE])
+        by = True if sheer is None else ndimage.maximum_filter(sheer, 2 * max(1, round(2 / g.cell)) + 1) > .3
+        # a gap in the skin over level ground was left for the ground to show in, and it lies there where it always did
+        if sheer is not None and (lies := _lies(w, key)) is not None:
+            lean = np.hypot(*np.gradient(lies, g.cell))
+            level = (lean < 1) & (sheer < .15)
+            shown = w.data["under"][key]
+            gap = level & (~np.isfinite(low) | _open(g, tiles, lies, level & np.isfinite(low) & (by | (shown < lies - .3))))
+            over &= ~gap
+            away = ndimage.binary_dilation(~np.isfinite(low) & (sheer > .3), np.ones((3, 3)), iterations=2)  # (not where the wall itself went further in)
+            gap = ndimage.binary_dilation(gap & ~away, np.ones((3, 3))) & (lean < 1.6) & (sheer < .15)
+            w.data["under"][key] = np.where(gap, np.maximum(shown, lies), shown).astype(shown.dtype)
+        inner = ndimage.binary_erosion(over, np.ones((3, 3)), iterations=2) & by
         if inner.any():
             a = w.data["under"][key]
             low = ndimage.minimum_filter(low, 3)
             w.data["under"][key] = np.where(inner & np.isfinite(low), np.minimum(a, low - .3), a).astype(a.dtype)
+
+
+def _open(g: Grid, tiles: list, lies: np.ndarray, ask: np.ndarray, m: int = 4) -> np.ndarray:
+    """Which of the cells that are asked about the skin leaves partly open to the sky, or goes through more than a metre under the ground."""
+    r, c = np.nonzero(ask)
+    if not len(r):
+        return ask
+    nr = np.full(ask.shape, -1, np.int32)
+    nr[r, c] = np.arange(len(r))
+    full = np.zeros((len(r), m, m), bool)
+    about = ndimage.binary_dilation(ask, np.ones((3, 3)))
+    cell = lambda p: tuple(np.clip(((p[..., k] - o + g.half) / g.cell).astype(int), 0, g.n - 1) for k, o in ((2, g.cz), (0, g.cx)))
+    for at, _, _, _, quads, *_ in tiles:
+        at, quads = np.asarray(at), np.asarray(quads)
+        q = at[quads[about[cell(at)][quads].any(1)]]
+        if not len(q):
+            continue
+        k = min(16, 2 + int(1.5 * m * np.percentile(np.hypot(*(q[:, 0] - q[:, 2])[:, [0, 2]].T), 95) / g.cell))
+        for u in np.linspace(0, 1, k):
+            for v in np.linspace(0, 1, k):
+                p = (q[:, 0] * (1 - u) + q[:, 1] * u) * (1 - v) + (q[:, 3] * (1 - u) + q[:, 2] * u) * v
+                p = p[p[:, 1] > lies[cell(p)] - 1]
+                i, (a, b) = nr[cell(p)], (((p[:, e] - o + g.half) / g.cell % 1 * m).astype(int) % m for e, o in ((2, g.cz), (0, g.cx)))
+                full[i[i >= 0], a[i >= 0], b[i >= 0]] = True
+    out = np.zeros(ask.shape, bool)
+    out[r, c] = ~full.all((1, 2))
+    return out
+
+
+def _lies(w, key) -> np.ndarray | None:
+    """Where the ground of a ring lay before it was drawn back behind the walls."""
+    a = w.ground[key] if key in (0, 1) else ((w.data.get("lands") or {}).get(key) or {}).get("ground")
+    return a if a is not None and a.shape == w.data["under"][key].shape else None
+
+
+def _shelved(w) -> None:
+    """The skin goes half a metre under wherever it runs out on level ground, for the ground to show there. But behind a brink the ground was drawn back too, and neither lay where the land does:
+    the turf broke off in a curtain along every clifftop and the skin beneath it stood out as thin slabs (Kilkee). Where the ground is gone, the skin lies as high as the ground did."""
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    g0, q = w.grids[0], grid(w, WIDE)
+    rings = [(0, g0, lambda x, z: g0.contains(x, z, 2))]
+    if "near" in w.data["under"] and _lies(w, "near") is not None and w.data["under"]["near"].shape == (q.n, q.n):
+        rings.append(("near", q, lambda x, z: ~g0.contains(x, z, 2) & q.contains(x, z, 2)))
+    out = []
+    for at, N, *rest in w.data["cliffs"]:
+        x, y, z = np.asarray(at).T
+        up = np.zeros(len(x))
+        for key, g, within in rings:
+            m = within(x, z) & (N[:, 1] > .6)
+            if not m.any() or (lies := _lies(w, key)) is None:
+                continue
+            true, shown = g.sample(lies, x[m], z[m]), g.sample(w.data["under"][key], x[m], z[m])
+            steep = g.sample(w.data["cliff_steep"][0 if key == 0 else WIDE], x[m], z[m])
+            lean = g.sample(np.hypot(*np.gradient(lies, g.cell)), x[m], z[m])
+            short = true - .03 - y[m]
+            up[m] = np.maximum(short, 0) * ramp(short, 3.5, 2.5) * ramp(lean, 1.3, .9) * ramp(N[m, 1], .6, .8) * ramp(steep, .6, .3) * ramp(true - shown, .05, .25)
+        if up.any():
+            at = np.asarray(at).copy()
+            at[:, 1] += up
+        out.append((at, N, *rest))
+    w.data["cliffs"] = out
 
 
 def _hemmed(w) -> None:
@@ -2207,6 +2283,7 @@ def skin(w, log=None) -> None:
         w.data["cliffs"] = _no_hem(w, w.data["cliffs"])
     _drawn_back(w)
     _hemmed(w)
+    _shelved(w)
     _cache.clear()
     n = sum(len(q[4]) for q in w.data["cliffs"])
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")

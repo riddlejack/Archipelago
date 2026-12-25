@@ -191,11 +191,14 @@ def _city(f, walls: np.ndarray) -> np.ndarray:
 def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     """The middles of the bridges that people walk over high above the ground: x, z and how high the deck lies. Many a place is looked at from one."""
     out = []
+    towers = [f.geom for f in w.data["near"].get("building", []) if f.props.get("class") == "bridge_structure"]
     for b in w.data.get("bridges") or []:
         if b.road is not None or b.rail or b.length < 25:
             continue
         s = np.array([b.length / 2])
         (x, z), y = b.at(s)[0], float(b.deck(s)[0])
+        if any(q.distance(shapely.Point(x, z)) < 2 for q in towers):  # the walk along Tower Bridge goes through its tower: a view there opened in a wall
+            continue
         if math.hypot(x, z) < reach and w.grids[0].contains(x, z, 30) and y - float(w.height(x, z)[0]) > 5:
             out.append((float(x), float(z), y))
     return out
@@ -719,6 +722,8 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
+        if not b.name and b.kind == "boardwalk":  # nobody comes for the planks along a quay (Copenhagen's first view was called "The bridge" and had none in it)
+            continue
         high = float(np.median(b.y) - np.min(b.low))  # Ronda's bridge is 59 m long and stands 98 over the river
         if max(b.length, 1.5 * high) < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or max(b.length, 1.5 * high) < 140 and not b.name:
             continue

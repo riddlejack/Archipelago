@@ -28,6 +28,8 @@ HILLS = (42.2, 44.15, 9.9, 13.4)  # south, north, west, east: Tuscany, Umbria an
 SIENA = (43.318, 11.331, .12)  # and how far, in degrees, they burnt bricks for want of good stone
 STONE = ("#c39c62", "#ba9259", "#caa66f")  # (the sandstone of the hills has gone brown and gold with age; pictures of rough stone take color away)
 BRICK = ("#a5664a", "#ad7152", "#9c5f45")
+TRAVERTINE = "#b9ab95"
+TRODDEN = "#947464"  # (bricks underfoot are rubbed and gray with dust: Sentinel-2 has the Campo at 140, 122, 108, its haze and pale lines with it)
 
 
 def called(p: dict) -> str:
@@ -39,6 +41,44 @@ def of(lat: float, lon: float) -> str:
     if math.hypot(lat - SIENA[0], (lon - SIENA[1]) * .73) < SIENA[2]:
         return "siena"
     return "stone" if lat < HILLS[1] else "plain"
+
+
+FIELDS = 9  # of brick, for the Nine who ruled Siena when its Campo was laid
+RIB = .55  # metres: how broad the lines of pale stone between them are
+
+
+def shell(w) -> int:
+    """The floor of the square before such a palace, where they burnt bricks for want of good stone: red brick on edge, laid herringbone, with lines of travertine that run
+    together at the palace's foot. The map knows the outline of it, and at most says "paving_stones". Gives how many square metres."""
+    f, near = w.frame, w.data["near"]
+    if (w.place or {}).get("cc") != "IT" or of(f.lat, f.lon) != "siena":
+        return 0
+    halls = [q.geom for q in near.get("building", []) if one(q.props, q.geom.area, "IT", f.lat, f.lon)]
+    seen = shapely.union_all([q["geom"] for q in w.data.get("grounds") or []])
+    done = []
+    for q in sorted((q for q in near.get("land_use", []) if (q.props.get("class") or "") in ("plaza", "pedestrian") and q.geom.geom_type == "Polygon" and
+                     q.props.get("surface") in ("paving_stones", "bricks", "brick")), key=lambda q: q.geom.area):
+        g = shapely.make_valid(q.geom).difference(shapely.union_all([seen, *done]))
+        hall = min(halls, key=g.distance, default=None)
+        if hall is None or g.is_empty or g.area < 900 or g.distance(hall) > 14:
+            continue
+        done.append(g)
+        # its lines run from the lowest point, before the middle of the palace's front
+        foot = shapely.shortest_line(g, hall)
+        front = shapely.boundary(hall).intersection(g.buffer(16))
+        foot = np.array(shapely.shortest_line(g, front.centroid if not front.is_empty else foot).coords[0])
+        v = shapely.get_coordinates(shapely.segmentize(g.exterior if g.geom_type == "Polygon" else g.convex_hull.exterior, 1.0)) - foot
+        far = np.hypot(*v.T) > 8
+        mid = np.array(g.centroid.coords[0]) - foot
+        turn = np.arctan2(*np.stack([mid[0] * v[:, 1] - mid[1] * v[:, 0], v @ mid]))[far]
+        lo, hi, at = turn.min(), turn.max(), math.atan2(mid[1], mid[0])
+        long = np.hypot(*v.T).max() + 5
+        ways = at + lo + (hi - lo) * np.arange(1, FIELDS) / FIELDS
+        lines = shapely.union_all([shapely.LineString([foot + 4 * d, foot + long * d]).buffer(RIB / 2, cap_style="flat") for d in np.column_stack([np.cos(ways), np.sin(ways)])]).intersection(g)
+        parts = lambda q: [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1]
+        w.data.setdefault("grounds", []).extend([dict(geom=p, laid="stone", colour=TRAVERTINE, along=None) for p in parts(lines)] +
+                                                [dict(geom=p, laid="herringbone", colour=TRODDEN, along=None) for p in parts(g.difference(lines))])
+    return round(sum(g.area for g in done))
 
 
 def one(p: dict, area: float, cc: str, lat: float, lon: float) -> bool:

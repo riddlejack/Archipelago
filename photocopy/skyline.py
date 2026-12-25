@@ -380,6 +380,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             if q.pop("stately", False):  # the clock tower of a town hall or a college
                 kept[len(out)] = dict(what="civic tower")
             out += [(q, h, near) for h in getattr(g, "geoms", [g]) if h.geom_type == "Polygon" and h.area > 3]
+    if more := barges.tied(w, [q["g"] for q in sheer if q["is_"] in ("barge", "ship", "pontoon")]):
+        sheer += more
+        w.note("barges at the quays", "invented", "", f"{len(more)} tied up along the river's walls, where the map draws none")
     w.data["sheer"], w.data["taken apart"] = sheer, n
     return out, kept
 

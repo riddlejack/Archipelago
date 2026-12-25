@@ -62,6 +62,7 @@ export class Show {
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
+    this.rig.house = (x, z) => (app.street.plan?.top(x, z) ?? -Infinity) > this.rig.pos.y;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
     // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
     let young: Map<number, number[]> | null = null;
@@ -99,7 +100,7 @@ export class Show {
       const y = app.street.upper(x, z), round = (d: number, is: (u: number, v: number) => boolean): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => is(x + Math.sin(k * 0.785) * d, z + Math.cos(k * 0.785) * d)).length;
       return round(4, (u, v) => !this.rig.room(u, v)) * 2 + round(2.5, (u, v) => this.ride.car(u, v, y)) * 4 + ([0, 1, 2, 3, 4, 5, 6, 7].every((k) => this.rig.view(x, z, k * 45) < 9) ? 60 : 0) + ([0, 2, 4, 6, 8, 10].some((d) => !app.street.clear(x + fx * d, z + fz * d, d ? 0.4 + d * 0.12 : 1.5)) ? 8 : 0);
     };
-    this.rig.over = (x, z) => Math.max(app.street.plan?.top(x, z) ?? -Infinity, Horizon.roofs?.at(x, z) ?? -Infinity);
+    this.rig.over = (x, z) => Math.max(app.street.plan?.top(x, z) ?? -Infinity, Horizon.roofs?.at(x, z) ?? -Infinity, app.far?.over(x, z) ?? -Infinity);
     this.rig.onDid = (what) => this.guide.did(what, this.rig.mode);
     let warned = -1e9;
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(this.rig.mode === 'air' ? 'This is as far as the place goes. Turn round' : 'That\u2019s the edge. Fly goes on from here', 3200); } };

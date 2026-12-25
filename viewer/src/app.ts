@@ -33,6 +33,7 @@ import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { OuterStreets } from './outskirt-street';
+import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
@@ -109,6 +110,8 @@ export class App {
   rocks!: Rocks;
   paving!: Paving;
   private outer: OuterStreets | null = null;
+  far: FarHouses | null = null;
+  private lamped = false;
   street!: Street;
   trimmings!: Trimmings;
   screens!: Screens;
@@ -318,6 +321,8 @@ export class App {
       this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky, (x, z) => lift(x, z) || crown(x, z));
       this.up.done('life');
       await breath();
+      this.far = await FarHouses.load(this.src, doc.far_houses);
+      add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
@@ -326,6 +331,8 @@ export class App {
       // the quarter of a minute it has been going on for before anybody looks; and what went by on the clock meanwhile
       for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock));
       this.street = street;
+      if (this.outer) await this.terrain.rings[1].streets?.there;
+      this.lampAfar();
       add(street, this.life);
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
@@ -800,6 +807,8 @@ export class App {
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure, sunlit: 0.45 + 0.55 * this.sky.darkness.value }); // (what is bright after dark is not lit by the sun, and is hidden from its light like all else)
   }
 
+  /** How many rows of pixels the world is drawn in, no more than the window has: what is thinner than one of them is held to its width (instances.ts). */
+  private get rows(): number { return innerHeight * Math.min(1, this.ratio); }
   resize(w = innerWidth, h = innerHeight): void {
     this.pieces?.drop();
     const want = this.q.has('hold') || this.q.has('still') ? 1 : this.ratio;
@@ -989,6 +998,13 @@ export class App {
     try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z), draw); } finally { this.cliffs.hew?.let(); }
   }
 
+  /** Once it is dark, the lamps of the streets past the near ring: from the air a town by night is its streets. */
+  private lampAfar(): void {
+    if (this.lamped || !this.outer?.ready || !((this.sky.darkness.value as number) > 0.01)) return;
+    this.lamped = true;
+    this.street.afar(this.outer.lamps());
+  }
+
   prepare(c: THREE.PerspectiveCamera): void {
     this.aim();
     this.terrain.update(c);
@@ -1006,11 +1022,18 @@ export class App {
   /** metres round the eye where people have no head and chest: in the saddle, for one's own */
   set saddle(m: number) { blind.value = m; }
 
+  /** With one's shoulder at a house wall it stands nearer than anything else may: left out, one would look right through it into an empty house. */
+  private walled({ x, y, z }: THREE.Vector3): boolean {
+    const plan = this.street?.plan, slabs = this.street?.slabs;
+    for (let i = 0; i < 8; i++) { const u = x + Math.sin(i * 0.785) * 0.7, v = z + Math.cos(i * 0.785) * 0.7; if ((plan?.solid(u, v) && plan.top(u, v) > y - 0.7) || slabs?.low(u, v, y - 1.65)) return true; }
+    return false;
+  }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const least = (this.cliffs.near?.squares || blind.value > 0 || this.walled(c.position)) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -1185,7 +1208,7 @@ export class App {
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
     this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks?.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
-    this.street.update(this.camera, this.clock); // (who stands before the mirror was drawn as the mirror sees them)
+    this.street.update(this.camera, this.clock, this.rows); // (who stands before the mirror was drawn as the mirror sees them)
     this.water.group.visible = true;
     this.camera.userData.also = also;
     this.terrain.update(this.camera);
@@ -1198,7 +1221,7 @@ export class App {
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
-    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
+    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
@@ -1268,8 +1291,10 @@ export class App {
     this.life.update(this.camera);
     yield;
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
+    this.far?.update(this.camera.position, this.metres(this.camera), Horizon.now);
     yield* this.street.steps(this.camera, this.clock);
-    this.street.update(this.camera, this.clock);
+    this.street.update(this.camera, this.clock, this.rows);
+    this.lampAfar();
     if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
     this.trimmings?.update(this.camera, this.clock);

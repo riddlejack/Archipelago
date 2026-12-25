@@ -14,6 +14,7 @@ import numpy as np
 import shapely
 
 from . import lanes, suburb, surface
+from . import nd as ndimage
 
 # what a strip is for, as the viewer counts them
 USES = ("cars", "turn", "bus", "cycle", "park", "angled", "square", "half", "edge", "tram", "junction", "verge")
@@ -124,7 +125,7 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         much = suburb.poured(w) if s.props.get("lawn") else look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1)
-        if look.concrete < .05 and cls not in MINOR:  # where it is that rare it is some back street: the great road past the Colosseum came out of concrete
+        if look.concrete < .05 and (cls not in MINOR or at > 150):  # where it is that rare it is some short back street: the great road past the Colosseum came out of concrete, and Reine's harbour road
             much = 0
         kind = CONCRETE if town and luck(11) < much else TAR
         if town and s.props.get("subclass") == "driveway" and poured:
@@ -228,10 +229,34 @@ def _at(q: Way, s, t):
     return p + (r - p) * np.asarray(t)[..., None]
 
 
+def hung(w, steep: float = .85, least: float = 1.0):
+    """Where the ground falls away under the map's round breadths of streets: over a quay, down to an underpass, beside a bridge's landing. No street of the world climbs half as steeply as that,
+    and tar draped over such a brink hung there like a black cloth. Gives the outline of those banks that are `least` metres high, or None."""
+    from rasterio.features import shapes
+    from rasterio.transform import Affine
+    g, y = w.grids[0], w.ground[0].astype(np.float32)
+    # (from the middle of a cell to the middle of the next the ground is a ramp, and only that ramp is steep: a slope taken over a cell on either side would nibble at the street)
+    dx, dz = np.diff(y, axis=1), np.diff(y, axis=0)
+    on = np.hypot(dx[1:] + dx[:-1], dz[:, 1:] + dz[:, :-1]) / 2 > steep * g.cell
+    lab, n = ndimage.label(on, np.ones((3, 3)))
+    if not n:
+        return None
+    each, four = np.arange(1, n + 1), np.stack([y[:-1, :-1], y[1:, :-1], y[:-1, 1:], y[1:, 1:]])
+    high = ndimage.maximum(four.max(0), lab, each) - ndimage.minimum(four.min(0), lab, each)
+    on = np.r_[False, (high > least) & (ndimage.sum_labels(on, lab, each) * g.cell**2 >= 3)][lab]
+    if not on.any():
+        return None
+    at = Affine(g.cell, 0, g.cx - g.half + g.cell / 2, 0, g.cell, g.cz - g.half + g.cell / 2)
+    return shapely.union_all([shapely.geometry.shape(q).simplify(.75 * g.cell).buffer(0) for q, v in shapes(on.astype(np.uint8), mask=on, transform=at) if v])
+
+
 def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     """w.data gets `carriage`: the points, the triangles, and a row for every street."""
     bed = Bed()
     asphalt = plan.asphalt
+    if (off := hung(w)) is not None:
+        bank, asphalt = asphalt.intersection(off), shapely.union_all([q for q in shapely.get_parts(asphalt.difference(off)) if q.geom_type == "Polygon" and q.area > 1])
+        w.data.setdefault("laid", []).append((bank, surface.PAVING))  # and the bank under it is faced with stone
     brick = shapely.union_all(plan.brick) if getattr(plan, "brick", None) else None
     if brick is not None:  # the drives and side streets of a brick street stop at its bricks
         # nothing is left bare between the two, nor between bricks and gutter

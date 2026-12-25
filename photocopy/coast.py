@@ -206,7 +206,33 @@ def _decks(w, ocean) -> list:
     return out
 
 
+def _spanned(stacks: np.ndarray, decks: list, g: Grid, native: np.ndarray) -> np.ndarray:
+    """What of the rocks in the sea is a bridge. A survey from the air that nobody cleared of houses has its deck for ground, smeared as broad as
+    its own cells are: Copenhagen's harbour bridge stood on a cliff from quay to quay. A rock that a bridge goes over to is broader than the bridge."""
+    if not decks or not stacks.any():
+        return np.zeros_like(stacks)
+    on, coarse = surface.rasterize([(d, 1) for d in decks], g) > 0, stacks & (native > 2.5)
+    if coarse.any():
+        on |= coarse & (surface.rasterize([(d.buffer(float(native[coarse].max())), 1) for d in decks], g) > 0)
+    lab, n = ndimage.label(stacks, np.ones((3, 3)))
+    under = np.bincount(lab[on], minlength=n + 1) / np.maximum(np.bincount(lab.ravel(), minlength=n + 1), 1)
+    return stacks & (under > .6)[lab]
+
+
 QUAY = 2.0  # metres that a town's edge stands over the sea, at the least
+
+
+def _trodden(w, g: Grid, sea: np.ndarray) -> np.ndarray:
+    """Where cars drive and stand beside the sea lies no beach, however bare the satellite saw it: a harbour's streets and its yard, whose lanes lie a few steps apart, were all painted as
+    shore rock, bumps and all (Reine). A track that is told to be sand or dirt stays the beach's."""
+    said = lambda f: {q.get("value") for q in f.props.get("road_surface") or [] if not q.get("guessed")}
+    near = w.data["near"]
+    lanes = [(f.geom.buffer(surface.width_of(f) / 2 + .7), 1) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and not said(f) & {"dirt", "sand", "unpaved", "ground"}]
+    lanes += [(f.geom, 1) for key in ("land_use", "infrastructure") for f in near.get(key, []) if f.geom.area > 0 and f.props.get("class") in ("parking", "quay", "dock")]
+    walks = [(f.geom.buffer(surface.width_of(f) / 2 + .3), 1) for f in near.get("segment", []) if f.props.get("class") in ("footway", "cycleway", "pedestrian") and not surface.raised(f) and said(f) & {"paved", "gravel", "paving_stones"}]
+    on = surface.rasterize(lanes, g) > 0 if lanes else np.zeros_like(sea)
+    on |= closed(on, max(1, round(7 / g.cell)))
+    return (on | (surface.rasterize(walks, g) > 0) if walks else on) & ~sea
 
 
 def _town(w, g, sea) -> tuple[np.ndarray, np.ndarray]:
@@ -252,6 +278,7 @@ def shape(w) -> None:
         curve = _curve(g)
         h = cliffs.ground(w, r) + curve - level  # above the sea
         stacks = _stacks(h, sea, g.cell)  # (rocks no map has, found by their steep tops)
+        stacks &= ~_spanned(stacks, decks, g, cliffs.native(w, r))
         rock = stacks.copy()
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
@@ -352,7 +379,7 @@ def shape(w) -> None:
         foot = ~sea & ~town & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
-        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole
+        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole & ~_trodden(w, g, sea)
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:

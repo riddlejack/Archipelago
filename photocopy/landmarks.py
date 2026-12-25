@@ -17,7 +17,7 @@ import shapely.ops
 
 from . import facades as fa
 from .counts import counted
-from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -263,6 +263,9 @@ def know(w, raw) -> dict[int, dict]:
             continue
         if communes.one(p, poly.area, cc, w.frame.lat, w.frame.lon):
             out[i] = dict(what="commune", at=(w.frame.lat, w.frame.lon))
+            continue
+        if loggia.one(p, poly.area, cc):
+            out[i] = dict(what="loggia", at=(w.frame.lat, w.frame.lon))
             continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
             out[i] = dict(what="civic tower")
@@ -725,6 +728,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), spans.family(p["bridge"], where, F)
     if what == "commune":
         return Look(what), communes.family(*p["at"], p)
+    if what == "loggia":
+        return Look(what), loggia.family(cc, *p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
         vast = l.arch == 2 and not l.order and not l.dome and any(q.get("roof_shape") in ("dome", "onion") and g.area > 600 for q, g in p.get("parts") or [])  # (Copenhagen's Marble Church, round-arched as the parishes of the country are)
@@ -1033,6 +1038,8 @@ def build(j, M, rng):
         return forecourt.filling_station(j, M, l, rng)
     if l.what == "commune":
         return communes.raise_one(j, M, l, rng)
+    if l.what == "loggia":
+        return loggia.raise_one(j, M, l, rng)
     if l.what == "triumphal arch":
         return arches.raise_arch(j, M, l, rng)
     if l.what == "paifang":

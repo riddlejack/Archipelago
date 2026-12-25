@@ -6,7 +6,7 @@ import * as P from './props';
 import { Litter } from './litter';
 import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
-import { Rows, motorcycle, scooter } from './scooters';
+import { PARKED, Rows, type Put } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
@@ -81,6 +81,7 @@ export class Furniture {
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
   glow!: Glow;
   private halo: THREE.Mesh | null = null;
+  private beyond: THREE.Mesh | null = null;
   private maps: Maps | null = null;
   private readonly posts: Post[] = [];
   private last = new THREE.Vector3(1e9, 0, 0);
@@ -225,7 +226,8 @@ export class Furniture {
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
       if (this.small && d * ahead > 5 && d * d * (1 - ahead * ahead) > 0.8) continue;
-      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
+      // (a bicycle right beside one shows half a wheel in the corner of the picture)
+      if (d < (this.squat ? 3.2 : 1.2) || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
   }
@@ -299,12 +301,12 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
       // what stands on two wheels and a prop is not left on a slope
       const y = this.ground.height(x, z);
       if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
+      this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
     };
     this.squat = true;
@@ -421,6 +423,15 @@ export class Furniture {
     this.take(at.x, at.z, 0.35, true);
   }
   private readonly shapes: Record<string, P.LampShape> = {};
+
+  /** The lamps of the streets past these (outskirt-street.ts), as the lights they are from the air: x, y, z of each foot. In the colours of those that stand here. */
+  afar(at: Float32Array): void {
+    const own = this.glows.filter((h) => h.glow === P.GLOW.lamp), n = at.length / 3;
+    if (!own.length || !n) return;
+    this.beyond = halos(Array.from({ length: n }, (_, i) => { const like = own[Math.floor(hash(i, 71) * own.length)]; return { ...like, x: at[i * 3], y: at[i * 3 + 1] + 8.2, z: at[i * 3 + 2] }; }), this.glow, 70);
+    this.beyond.visible = this.sky.darkness.value > 0.01;
+    this.group.add(this.beyond);
+  }
 
   private lampNear(x: number, z: number, r: number): boolean {
     let near = false;
@@ -971,6 +982,7 @@ export class Furniture {
     g.pixel.value = (2 * tan) / height;
     lampPower(this.sky);
     this.scraps.update(camera.position);
+    if (this.beyond) this.beyond.visible = this.sky.darkness.value > 0.01;
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
     const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;
