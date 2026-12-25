@@ -773,6 +773,7 @@ class Rock:
         self.fluted = False  # cut into fins and needles, by water that runs down it and not along its beds
         self.whole = False  # one smooth skin from the crest to the foot, as a desert's bare dome has: what is loose has long gone, and no frost breaks more off
         self.washed = False  # and one that rain runs down, in the same few places each time
+        self.red = 0.0  # how red with iron it is (`_iron`)
         self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
@@ -867,7 +868,7 @@ class Rock:
         k = np.interp(self.bedded, [0, .4, 1], [.08, .64, 1]) if not self.washed else .12  # (granite has no beds to be told apart)
         c = np.exp(k * (self.pale[i] * .24 + fine * .11 - shut * .55))[:, None]
         rust = np.clip(self.rust[i] + .25 * fine, 0, 1) * .65 * k
-        c = c * np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+        c = c * _stain(rust, self.red)
         out = self.hard[i] * 1.1 + fine * .05 - shut * .25  # metres it stands out
         lean = -np.gradient(ndimage.gaussian_filter1d(out, 1.0, mode="wrap"), PILE / n)
         return np.clip(np.column_stack([c * 128, 128 + 60 * k * np.tanh(lean / 2.5)]) + .5, 0, 255).astype(np.uint8)
@@ -972,6 +973,13 @@ def _desert(w) -> float:
 def _iron(c: np.ndarray) -> float:
     """0 to 1, how much the rock is red with iron, by its colour."""
     return float(np.clip((c[0] / max(c[1], 1e-3) - 1.35) / .15, 0, 1))
+
+
+def _stain(rust: np.ndarray, red: float) -> np.ndarray:
+    """What to multiply the colour of a rock by where so much rust is in it. In red rock it is red; in a pale one it is ochre. (Red on white chalk is pink,
+    and in the blue light of the shade pink is violet: the streaks across Durdle Door.)"""
+    much = .02 + .08 * red
+    return np.stack([1 + much * rust, 1 - much * rust, 1 - .34 * rust], 1)
 
 
 def _rusted(c: np.ndarray) -> np.ndarray:
@@ -1599,7 +1607,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         much = bands.times(seen, x, y + rock.sway(x, y, z), z)
         c, soil = c * much, soil * much ** .7
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
-    c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+    c *= _stain(rust, _iron(tint))
     if not real:
         c *= (1 + .10 * n[0](x / max(5, 2.6 * v), y / max(5, 2.6 * v), z / max(5, 2.6 * v)) + .07 * min(1, .45 / v) * n[2](x / max(1.1, 2.6 * v), y / max(1.1, 2.6 * v), z / max(1.1, 2.6 * v)))[:, None]
     c *= (1 + (.35 if real else 1) * (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
@@ -1997,6 +2005,8 @@ def skin(w, log=None) -> None:
     rock = w.data["rock"] = Rock(seed, b)
     known = w.fact("rock")
     rock.stone, rock.washed = w.data.get("stone"), _washed(w) and b < .5
+    if (own := rock.stone["mean"] if rock.stone is not None else w.data.get("tint")) is not None:
+        rock.red = _iron(own)
     rock.fluted = w.data.get("fins") is not None and not w.data.get("column")
     rock.whole = b < .5 and (bool(w.data.get("domes")) or rock.washed)
     if w.data.get("column"):

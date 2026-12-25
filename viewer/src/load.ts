@@ -83,6 +83,7 @@ type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
 /** x, z of its foot, its middle `y` over the ground, the way it faces, its size in metres, its post's colour and breadth, and its face as a picture */
 export interface PostedDoc { x: number; z: number; y: number; yaw: number; w: number; h: number; out: 'rect' | 'disc' | 'up' | 'down'; post: string; broad: number; face: string }
+export interface CalledDoc { n: string; k: 'worship' | 'school' | 'civic'; x: number; z: number; /** the way its board looks */ yaw: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -91,6 +92,8 @@ export interface WorldDoc {
   /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
+  /** churches, schools and other public houses with their names, before the wall that looks on the street (draft/places.ts) */
+  called?: CalledDoc[];
   /** road signs that a photo shows (photocopy/posted.py) */
   posted?: PostedDoc[];
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };

@@ -11,6 +11,9 @@ const text = new TextDecoder(), LETTER = Array.from({ length: 128 }, (_, i) => S
 const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels',
   'addresses', 'taxonomy', 'brand', 'subclass_rules', 'destinations', 'routes', 'prohibited_transitions']);
 
+/** But of a place it is said there which house it is in, what it is, and who says so (places.ts). */
+const HEARD: Record<string, Set<string>> = { place: new Set(['addresses', 'taxonomy', 'sources']) };
+
 export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer> {
   const b = new Uint8Array(buf), dv = new DataView(buf);
   let p = 0;
@@ -60,7 +63,7 @@ export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer
       }
     }
     if (want && !want.has(name)) { p = end; continue; }
-    const features: Raw[] = [];
+    const features: Raw[] = [], heard = HEARD[name];
     for (let i = 0; i < at.length; i += 2) {
       p = at[i];
       const props: Props = {};
@@ -71,7 +74,7 @@ export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer
           case 2: { const e = v() + p;
             while (p < e) {
               const k = keys[v()], q = v();
-              if (IDLE.has(k)) continue;
+              if (IDLE.has(k) && !heard?.has(k)) continue;
               if (values[q] === undefined) { const was = p; p = from[q * 2]; values[q] = value(from[q * 2 + 1]); p = was; }
               props[k] = values[q]!;
             }

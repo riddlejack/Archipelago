@@ -53,6 +53,41 @@ def _faces(geom, b, e) -> bool:
     return False
 
 
+def _before(w, p: np.ndarray) -> float:
+    """How broad the flight p is if it climbs square to the middle of a great front: nobody laid a garden path before a cathedral, whatever the map leaves untold (Brussels). 0 if it does not."""
+    a, b = p[0], p[-1]
+    run = math.dist(a, b)
+    if run < 1.2:
+        return 0.0
+    best = 0.0
+    for f in _great(w):
+        if f.geom.area < 1500 or f.geom.distance(shapely.Point(b)) > 40:
+            continue
+        c = np.asarray(f.geom.convex_hull.simplify(2).exterior.coords)[:, :2]
+        for q, r in zip(c, c[1:]):
+            d, L = r - q, float(np.hypot(*(r - q)))
+            if not 16 < L < 80:
+                continue
+            d = d / L
+            n = np.array([-d[1], d[0]])
+            for lo, hi in ((a, b), (b, a)):
+                e = (hi - lo) / run
+                off = float((hi - (q + r) / 2) @ d)  # how far from the middle of that wall
+                ahead = float((q - hi) @ n) / (float(e @ n) or 1e-9)
+                if abs(e @ d) < .2 and 0 < ahead < 40 and abs(off) < .16 * L:
+                    best = max(best, min(.72 * L, 2 * (.48 * L - abs(off))))
+    if best:  # between the walls of its terrace
+        mid = (a + b) / 2
+        e = (b - a) / run
+        n = np.array([-e[1], e[0]])
+        for q in w.data.get("embanked") or []:
+            r = shapely.get_coordinates(shapely.segmentize(shapely.LineString(np.asarray(q[0], float)[:, :2]), .5)) - mid
+            u, v = r @ e, r @ n
+            if (k := np.abs(u) < run / 2 + 1).any():
+                best = min(best, 2 * float(np.abs(v[k]).min()) - .6)
+    return best if best > 3 else 0.0
+
+
 def climb(w) -> None:
     """A church or palace that long steps lead up to stands at their head. Ten or thirty metres between a survey's points
     flatten that, so the ground is lifted: a slope under the steps, a level place before the front, and the building on it."""
@@ -176,6 +211,10 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             while wide > 2.6 and any(t is not None and len(t.query(f.geom.buffer(wide / 2, cap_style="flat"), predicate="intersects")) for t in (roads, shut)):
                 wide = max(2.6, wide * 0.8)  # but not over a street, nor into a house
             wide = _even(w, p, wide)
+        if not told and (more := _before(w, p)) > wide:
+            wide = more
+            while wide > 2.6 and any(t is not None and len(t.query(f.geom.buffer(wide / 2, cap_style="flat"), predicate="intersects")) for t in (roads, shut)):
+                wide = max(2.6, wide * 0.85)
         s = np.linspace(0, L, max(3, int(L / 0.25)))
         at = np.array([f.geom.interpolate(x).coords[0][:2] for x in s])
         d = np.gradient(at, axis=0)

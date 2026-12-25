@@ -28,9 +28,6 @@ export interface Guess {
   eye?: number;
 }
 export interface Placed { position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number }
-/** A net of w by h points laid over the picture, corner to corner, row after row from the top. The world's line at a point lies in the photo at that point
- *  plus (dx, dy), in shares of its width and height (down is more). Draw the photo so bent and its lines lie on the world's. */
-export interface Bend { w: number; h: number; dx: Float32Array; dy: Float32Array }
 export interface Lined {
   pose: Placed;
   /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
