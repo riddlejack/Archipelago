@@ -1,12 +1,15 @@
-// The globe of the front page: the Earth as it stands this minute, places people have made better as lights on it, and, closer in,
+// The globe of the front page: the Earth in toner, with a small spot of color round each place that is finished, and, closer in,
 // a map of every street. The same projection runs all the way down to one square, so choosing a place is one unbroken fall.
 import { Atlas } from '../../viewer/src/atlas';
+import { fingers } from './dom';
 import { Streets, type View } from './map';
 import type { Spot } from './places';
 
 const EARTH = 6371000, D = Math.PI / 180;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FONT = 'Franklin, "Helvetica Neue", Arial, sans-serif', INK = '#131313', PAPER = '#f4f4f2', GO = '#087a3c';
+/** how far the color goes round a finished place, pixels */
+const SPOT = 17;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export interface Light extends Spot { by: string[] }
@@ -27,17 +30,30 @@ export class Earth extends Atlas {
   private mark: { lat: number; lon: number; since: number } | null = null;
   private pointer: [number, number] | null = null;
   private near: Light | null = null;
+  /** told when the whole Earth has been left, or is back */
+  onNear: (near: boolean) => void = () => {};
+  /** told where the whole globe hangs, for what lies under it */
+  onHang: (x: number, y: number, R: number) => void = () => {};
   private rest: [number, number] = [0, 0];
-  private slide: { from: [number, number]; to: [number, number]; t: number; s: number } | null = null;
+  private isNear = false;
+  private hung = '';
+  private grip = false;
+  /** seconds a frame takes while something moves, and the share of its points the picture of the Earth has then */
+  private pace = 0.016;
+  private fine = 1;
+  private stirred = 0;
+  private late = 0;
   private bound = false;
-  /** the globe is out of sight */
+  private bare = false;
+  /** nothing of it is seen, or nothing of it need move */
   asleep = false;
 
   constructor(into: HTMLElement) {
     super({ atlas: 1, worlds: [] }, () => {}, true);
     into.append(this.root);
     this.cv.setAttribute('aria-label', 'The globe. Drag to turn it, scroll to come closer, click a street to go there. The search does the same from the keyboard.');
-    this.streets = new Streets(() => { this.dirty = true; });
+    // (on the way to a place, what comes in one after another is drawn together)
+    this.streets = new Streets(() => { if (!this.bound) this.dirty = true; else this.late ||= window.setTimeout(() => { this.late = 0; this.dirty = true; }, 350); });
     this.lat = 24;
     // the visitor's own side of the Earth, as near as the clock says
     this.lon = -new Date().getTimezoneOffset() / 4;
@@ -55,18 +71,19 @@ export class Earth extends Atlas {
     setInterval(() => { if (!this.asleep) this.dirty = true; }, 30000);
   }
 
-  /** Places that people have worked on are in color, and the color runs a little way round them. */
+  /** The finished places, each in a small spot of color that keeps its size on the page: it says where they are, and nothing of the country round them. */
   shine(l: Light[]): void {
     this.lights = l;
-    this.globe.color(l);
     this.dirty = true;
   }
   /** The lamp goes over the globe once, and shows it in color where it is. */
   scan(): void { if (!calm && this.pass < 0) this.pass = 0; }
   write(l: Label[]): void { this.labels = l; this.dirty = true; }
 
+  /** The whole Earth hangs beside the words; the closer one comes, the more it is in the middle. */
   private settle(): void {
-    this.shift = [...this.rest];
+    const k = clamp(Math.log(this.R / this.whole) / 1.1, 0, 1), left = 1 - k * k * (3 - 2 * k);
+    this.shift = [this.rest[0] * left, this.rest[1] * left];
   }
   /** Where the whole globe hangs in the window, beside the words. */
   private lay(): void {
@@ -76,23 +93,16 @@ export class Earth extends Atlas {
     // (where the words end: `.ask` in style.css. The globe makes room for them, and rather runs off the page on its other side)
     const words = clamp(this.w * 0.034, 18, 56) + Math.min(520, this.w * 0.4);
     this.rest = tall ? [this.w * 0.12, said ? said + 12 + this.whole - this.h / 2 : this.h * 0.25] : [Math.max(this.w * 0.2, words + 26 + this.whole - this.w / 2), this.h * 0.285];
-    if (!this.flight && !this.mark && !this.bound) { this.R = this.whole; this.settle(); }
+    if (!this.flight && !this.bound && !this.isNear) this.R = this.whole;
+    this.settle();
     this.dirty = true;
   }
   private get whole(): number { return this.h > this.w * 1.15 ? Math.min(this.w * 0.74, this.h * 0.36) : Math.min(this.h * 0.52, this.w * 0.32); }
-  protected override size(): void { super.size(); if (this.rest) this.lay(); }
+  protected override size(): void { super.size(); this.fine = 1; if (this.rest) this.lay(); }
 
   private live(dt: number, now: number): void {
-    if (this.slide) {
-      const s = this.slide;
-      s.t = Math.min(1, s.t + dt / s.s);
-      const k = s.t < 0.5 ? 4 * s.t ** 3 : 1 - (-2 * s.t + 2) ** 3 / 2;
-      this.shift = [s.from[0] + (s.to[0] - s.from[0]) * k, s.from[1] + (s.to[1] - s.from[1]) * k];
-      this.dirty = true;
-      if (s.t >= 1) this.slide = null;
-    }
     // it turns in steps, as if copied anew each time
-    if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
+    if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500 && this.pace < 0.034) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
     if (this.mark && !calm && now - this.mark.since < 600) this.dirty = true;
     if (this.pass >= 0) {
       this.pass += dt / 1.5;
@@ -102,7 +112,54 @@ export class Earth extends Atlas {
       this.dirty = true;
     }
   }
-  private glide(to: [number, number], s: number): void { this.slide = { from: [...this.shift], to, t: 0, s: calm ? 0.01 : s }; }
+
+  /** What moves is drawn in fewer points where the computer can't keep up, and once more in all of them when it has come to rest. */
+  protected override step(dt: number): void {
+    if (this.asleep) return;
+    if (this.globe) {
+      const now = performance.now();
+      if (this.flight || this.grip || Math.abs(this.spin) > 1e-4 || now - this.stirred < 220) { this.pace += (Math.min(dt, 0.1) - this.pace) * 0.12; if (this.pace > 0.024 && this.fine > 0.5) this.sharp(this.fine - 0.25); } else if (this.fine < 1) { this.sharp(1); this.pace = 0.02; }
+    }
+    super.step(dt);
+  }
+  private sharp(k: number): void { this.fine = k; this.globe.size(Math.round(this.cv.width * k), Math.round(this.cv.height * k)); this.dirty = true; }
+
+  protected override draw(): void {
+    this.settle();
+    const near = this.R > this.whole * 1.04, hang = `${this.shift.map(Math.round)} ${Math.round(this.R)} ${this.w} ${this.h}`;
+    if (!near && hang !== this.hung) { this.hung = hang; this.onHang(this.w / 2 + this.shift[0], this.h / 2 + this.shift[1], this.R); }
+    if (near !== this.isNear) { this.isNear = near; this.onNear(near); }
+    const s0 = Math.sin(this.lat * D), c0 = Math.cos(this.lat * D);
+    this.globe.spots = this.lights.flatMap((l): [number, number, number, number][] => {
+      const s = Math.sin(l.lat * D), c = Math.cos(l.lat * D), a = (l.lon - this.lon) * D, z = s0 * s + c0 * c * Math.cos(a);
+      return z > 0.02 ? [[c * Math.sin(a), c0 * s - s0 * c * Math.cos(a), z, SPOT]] : [];
+    });
+    super.draw();
+  }
+  protected override get covered(): boolean { return this.px > 0.0016; }
+
+  /** Closer or farther by so many times, about the middle. */
+  nearer(by: number): void { this.held = performance.now(); const [lat, lon, z] = this.flight?.b ?? [this.lat, this.lon, Math.log(this.R)]; void this.fly(lat, lon, clamp(Math.exp(z) * by, this.whole, this.scale(300)), 0.35); }
+  protected override zoom(by: number, x: number, y: number): void {
+    const at = (): [number, number] => { const a = (x - this.w / 2 - this.shift[0]) / this.R, b = (y - this.h / 2 - this.shift[1]) / this.R; return Math.hypot(a, b) < 0.95 ? [a, b] : [0, 0]; }, a = at();
+    this.R = clamp(this.R * by, this.whole, this.scale(300));
+    this.settle();
+    const b = at();
+    this.lon += (a[0] - b[0]) / D / Math.max(0.2, Math.cos(this.lat * D));
+    this.lat = clamp(this.lat - (a[1] - b[1]) / D, -88, 88);
+    this.stirred = performance.now();
+    this.dirty = true;
+  }
+  /** Two fingers turn it, as a drag does; a pinch, and the wheel of a mouse, come closer. */
+  protected override wheel(e: WheelEvent): void {
+    if (this.bound) return;
+    this.held = this.stirred = performance.now();
+    if (e.ctrlKey) return this.zoom(Math.exp(-clamp(e.deltaY, -60, 60) * (fingers(e) ? 0.011 : 0.0032)), e.clientX, e.clientY);
+    if (!fingers(e)) return super.wheel(e);
+    this.lon += e.deltaX / this.R / D / Math.max(0.2, Math.cos(this.lat * D));
+    this.lat = clamp(this.lat - e.deltaY / this.R / D, -88, 88);
+    this.dirty = true;
+  }
 
   /** The scale at which the window's shorter side is so many metres. */
   span(m: number): number { return this.scale(m); }
@@ -115,47 +172,66 @@ export class Earth extends Atlas {
     this.mark = p ? { ...p, since: performance.now() } : null;
     this.dirty = true;
     if (!p) { this.held = performance.now(); if (this.R > this.whole * 1.2) void this.up(); return; }
-    void this.fly(clamp(p.lat, -62, 66), p.lon, Math.max(this.whole, Math.min(this.R, this.whole * 1.12)), 1.1);
+    void this.fly(clamp(p.lat, -62, 66), p.lon, this.whole, 1.1);
   }
 
-  /** Fall to a place, until the window's shorter side is so many metres. */
-  async down(p: { lat: number; lon: number }, metres: number): Promise<void> {
-    this.mark = { ...p, since: performance.now() };
+  /** TO A PLACE. The page is about to be busy with it, so nothing is drawn for the way there: a picture of the Earth as it is now is blown up over the spot and fades, both of
+   *  which the browser does by itself, and under it lies the plan of the streets, drawn as its parts come in and otherwise left alone (none where a picture will lie there). */
+  async down(p: { lat: number; lon: number }, metres: number, plan = true): Promise<void> {
+    const ghost = document.createElement('canvas'), [x, y, z] = this.project(p.lat, p.lon), seen = z > 0.1 && !this.bound;
+    if (!calm && !this.bound) {
+      ghost.width = Math.min(1600, this.cv.width); ghost.height = Math.round((ghost.width * this.h) / this.w);
+      const g = ghost.getContext('2d')!;
+      if (!this.covered) g.drawImage(this.globe.cv, 0, 0, ghost.width, ghost.height);
+      g.drawImage(this.cv, 0, 0, ghost.width, ghost.height);
+      ghost.className = 'ghost';
+      ghost.style.transformOrigin = seen ? `${x}px ${y}px` : '50% 50%';
+      this.root.after(ghost);
+    }
+    const from = this.R;
+    this.flight?.done();
+    this.spin = 0;
+    this.mark = { ...p, since: 0 };
     this.bound = true;
-    const R = this.scale(metres);
-    this.streets?.want({ lat: p.lat, lon: p.lon, px: R / EARTH, w: this.w, h: this.h });
-    // and the town round it, for the way down
-    this.streets?.want({ lat: p.lat, lon: p.lon, px: 0.05, w: 700, h: 500 });
-    const s = clamp(2.2 + Math.log(R / this.R) * 0.26, 1.2, 5.2);
-    this.glide([0, 0], s * 0.55);
-    await this.fly(p.lat, p.lon, R, s);
+    this.flight = null;
+    this.lat = p.lat; this.lon = p.lon; this.R = this.scale(metres);
+    this.bare = !plan;
+    if (plan) this.streets?.want(this.view);
+    this.dirty = true;
+    if (!ghost.className) return;
+    const far = clamp((this.R / from) ** 0.25, 1.5, 9);
+    await ghost.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.35 }, { transform: `scale(${seen ? far : 1.6})`, opacity: 0 }], { duration: 1100, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' }).finished.catch(() => undefined);
+    ghost.remove();
   }
   /** Stand over a place at once. */
   cut(p: { lat: number; lon: number }, metres: number): void {
     this.mark = { ...p, since: performance.now() };
     this.bound = true;
-    this.flight = null; this.slide = null;
-    this.shift = [0, 0];
+    this.bare = false;
+    this.flight = null;
     this.lat = p.lat; this.lon = p.lon; this.R = this.scale(metres);
     this.dirty = true;
   }
   /** Back out to the whole Earth. */
   async up(): Promise<void> {
     this.mark = null;
-    this.bound = false;
+    this.bound = this.bare = false;
     const s = clamp(1.4 + Math.log(Math.max(1, this.R / this.whole)) * 0.2, 1.2, 4);
-    this.glide(this.rest, s);
     await this.fly(clamp(this.lat, -40, 45), this.lon, this.whole, s);
     this.held = performance.now();
   }
-  unmark(): void { this.mark = null; this.dirty = true; }
   get lost(): boolean { return !!this.streets?.lost; }
 
   protected override hands(): void {
     super.hands();
     let down: { x: number; y: number; t: number; moved: boolean } | null = null, soon = 0;
     const c = this.root;
-    c.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.held = performance.now(); this.onTouch(); });
+    // (Safari tells of a pinch in its own way)
+    let was = 1;
+    c.addEventListener('gesturestart', (e) => { e.preventDefault(); was = 1; });
+    c.addEventListener('gesturechange', (e) => { e.preventDefault(); const g = e as unknown as { scale: number; clientX: number; clientY: number }; if (!this.bound) this.zoom(g.scale / was, g.clientX, g.clientY); was = g.scale; });
+    for (const k of ['pointerup', 'pointercancel'] as const) c.addEventListener(k, () => { this.grip = false; });
+    c.addEventListener('pointerdown', (e) => { this.grip = true; down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.held = performance.now(); this.onTouch(); });
     c.addEventListener('pointermove', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down.moved = true; this.held = performance.now(); }
       this.pointer = e.pointerType === 'mouse' && !down ? [e.clientX, e.clientY] : null;
@@ -173,6 +249,13 @@ export class Earth extends Atlas {
       clearTimeout(soon);
       soon = window.setTimeout(() => this.tap(e.clientX, e.clientY), 230);
     });
+    this.cv.addEventListener('keydown', (e) => {
+      const turn = ({ ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0] } as Record<string, number[]>)[e.key];
+      if (this.bound || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (turn) { e.preventDefault(); this.stop(); this.held = performance.now(); const far = (60 / this.R) / D; this.lat = clamp(this.lat + turn[0] * far, -88, 88); this.lon += (turn[1] * far) / Math.max(0.2, Math.cos(this.lat * D)); this.dirty = true; }
+      else if (e.key === '+' || e.key === '=') this.nearer(1.8);
+      else if (e.key === '-') this.nearer(1 / 1.8);
+    });
     c.addEventListener('dblclick', () => clearTimeout(soon));
   }
   /** near enough that a click means one spot */
@@ -184,7 +267,6 @@ export class Earth extends Atlas {
     if (l) return this.onPick({ lat: l.lat, lon: l.lon, light: l });
     if (!at) return;
     if (this.close) return this.onPick(at);
-    this.glide([0, 0], 1.2);
     void this.fly(at.lat, at.lon, this.scale(this.px < 0.0009 ? 700000 : 12000), 1.7); // a country, then a town, then a street
   }
   private under(x: number, y: number): Light | null {
@@ -206,10 +288,10 @@ export class Earth extends Atlas {
     const { g } = this, r = this.cv.width / this.w, v = this.view, px = v.px;
     // the picture of the Earth is coarse from near by, and makes way for the drawing
     if (px > 0.0003) { g.globalAlpha = clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
-    document.body.toggleAttribute('data-map', px > 0.0012); // (whose map it is, said while it is seen)
-    if (px > 0.0012) {
+    document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
+    if (px > 0.0012 && !this.bare) {
       if (!this.flight) this.streets.want(v);
-      if (this.streets.draw(g, r, v, (a, b) => this.project(a, b), calm)) this.dirty = true;
+      if (this.streets.draw(g, r, v, (a, b) => this.project(a, b), calm || this.bound)) this.dirty = true;
       g.setTransform(r, 0, 0, r, 0, 0);
     }
     this.names(px);
@@ -221,7 +303,7 @@ export class Earth extends Atlas {
   private names(px: number): void {
     const { g } = this;
     if (px < 0.00016 || px > 0.12 || this.bound) return;
-    const all = clamp((Math.log(px) + 8.8) * 1.2, 0, 1), taken: number[][] = [], tall = this.h > this.w * 1.15, words = tall ? [this.w, 140] : [this.w * 0.05 + 540, this.h * 0.15 + 145]; // (where the search stands)
+    const all = clamp((Math.log(px) + 8.7) * 4, 0, 1), taken: number[][] = [], tall = this.h > this.w * 1.15, words = tall ? [this.w, 140] : [this.w * 0.05 + 540, this.h * 0.15 + 145]; // (where the search stands)
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.font = `650 13px ${FONT}`;
     for (const l of this.labels) {
@@ -242,7 +324,7 @@ export class Earth extends Atlas {
     const { g } = this;
     const n = this.near;
     if (!n) return;
-    const [x, y] = this.project(n.lat, n.lon), who = n.by.length ? `made better by ${n.by.slice(0, 2).join(' and ')}${n.by.length > 2 ? ` and ${n.by.length - 2} more` : ''}` : 'built in full';
+    const [x, y] = this.project(n.lat, n.lon), who = `Finished${n.by.length ? `, made by ${n.by.slice(0, 2).join(' and ')}${n.by.length > 2 ? ` and ${n.by.length - 2} more` : ''}` : ''}`;
     g.textBaseline = 'alphabetic';
     g.font = `650 15px ${FONT}`;
     const side = x > this.w - 260 ? -1 : 1;
@@ -276,6 +358,6 @@ export class Earth extends Atlas {
       g.stroke();
     }
     g.font = `650 15px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillStyle = GO; g.fillRect(x + 24, y - 14, g.measureText('Copy this spot').width + 20, 28); g.fillStyle = '#fff'; g.fillText('Copy this spot', x + 34, y + 1);
+    g.fillStyle = GO; g.fillRect(x + 24, y - 14, g.measureText('Make a rough copy here').width + 20, 28); g.fillStyle = '#fff'; g.fillText('Make a rough copy here', x + 34, y + 1);
   }
 }
