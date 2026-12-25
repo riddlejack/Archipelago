@@ -126,54 +126,73 @@ function ways(plot: Plot): Uint8Array {
   return got;
 }
 
-/** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). */
-export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number): Grounds & { asides: { name: string; ask: Aside }[] } {
-  const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), red = iron(plot.frame.lat, plot.frame.lon), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
-  // where houses stand, how thick
-  const roof = houses.on, H = RINGS[0].half;
-  const thick = Float32Array.from(roof);
+/** What the squares have in common: how thickly houses stand, and how people keep the ground between them. */
+interface Lie { thick: Float32Array; dry: boolean; mown: number; yard: Float32Array | null; from: Float32Array | null }
+function lie(plot: Plot, sat: Seen | null, { on: roof }: Roofs): Lie {
+  const thick = Float32Array.from(roof), city = plot.living === 'city';
   blur(thick, 1024, 22);
-  let built = 0;
-  for (const v of roof) built += v;
   // where even the country is hardly green, bare earth lies wherever nobody waters it
-  const city = plot.living === 'city', sandy = city && SANDY.test(plot.kit.cc), dry = !!sats[1] && usual(sats[1]) < 0.16;
-  const prairie = kit.biome === 8 && lat > 0;
-  // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
-  const tidal = !!plot.shore?.level.some((v, o) => plot.shore!.wet[o] === 1 && Math.abs(v - plot.sea) < 1.2); // (by the sea a bank is rock or wall)
+  const dry = !!sat && usual(sat) < 0.16;
   // (round the houses of a suburb the grass is mown, whatever the map's coarse cover takes it for)
   // (and out of town, in the countries of lawns, a smaller piece round every house)
-  const mown = plot.living === 'suburb' ? 22 : !city && !dry && LAWNS.test(plot.kit.cc) ? 15 : 0, yard = mown ? distance((o) => roof[o] > 0, 1024, 1, mown + 2) : null;
-  const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
+  const mown = plot.living === 'suburb' ? 22 : !city && !dry && LAWNS.test(plot.kit.cc) ? 15 : 0;
+  return { thick, dry, mown, yard: mown ? distance((o) => roof[o] > 0, 1024, 1, mown + 2) : null, from: city ? null : distance((o) => roof[o] > 0, 1024, 1, 5) };
+}
+
+/** A square as it lay before there were streets: what covers it, by the map and by what the satellite saw. */
+interface Bare { k: Uint8Array<ArrayBuffer>; told: Uint8Array; cover: Uint8Array }
+/** ... of the near one, with the squares of a metre where the grass is cut: nothing in it hangs on the streets, so somebody else makes it while they are laid (helper.ts). */
+export interface Early extends Bare { lies: Lie; low: Uint8Array<ArrayBuffer> }
+export function early(plot: Plot, layer: Shape[], sat: Seen | null, houses: Roofs): Early {
+  const lies = lie(plot, sat, houses), low = new Uint8Array(1024 * 1024);
+  return { lies, low, ...begun(plot, 0, layer, sat, lies, low) };
+}
+function begun(plot: Plot, r: number, layer: Shape[], s: Seen | null, { thick, dry, from }: Lie, low: Uint8Array): Bare {
+  const { kit } = plot, city = plot.living === 'city', earthen = EARTHEN.test(kit.cc), sandy = city && SANDY.test(kit.cc), lat = plot.frame.lat, prairie = kit.biome === 8 && lat > 0, [ex, ez] = plot.frame.corner, H = RINGS[0].half;
+  const l = plot.lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n);
+  const cover = new Uint8Array(n * n);
+  for (const q of layer) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
+  // on the great plains of the north the map takes tall grass for shrubs; those stand in thickets, far apart
+  if (prairie) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (k[o] === SCRUB) { const x = (i + 0.5) * cell - l.half - ex, z = (j + 0.5) * cell - l.half - ez; if (lumps(x, z, 45) * 0.7 + lumps(x, z, 11, 2) * 0.3 < 0.74) k[o] = GRASS; }
+  // ---- a town between its houses: green where the satellite sees green, else what towns are floored with there
+  if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
+    if (k[o] !== PAVING) continue;
+    const x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half, t = Math.max(Math.abs(x), Math.abs(z)) < H - 1 ? at(thick, 1024, H, x, z) : 0.3, g = s ? green(s, x, z) : 0.35, wob = lumps(x - ex, z - ez, 9) * 0.6 + lumps(x - ex, z - ez, city ? 5 : 2.7, 2) * 0.4;
+    if (t > (sandy ? 0.62 : 0.42 - (g > 0.55 ? 0 : 0.06))) continue;
+    // among walls people pave the ground; round houses that stand by themselves it is a garden's
+    const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
+    k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : (sandy ? wob > 0.2 + t * 0.45 : city && earthen && t < 0.3 && wob > 0.5) ? SOIL : PAVING;
+    // (round the houses of a suburb where it rains enough lie lawns, whatever a dot of the satellite's saw of drives and shade there)
+    if (k[o] === SOIL && plot.living === 'suburb' && !dry && !earthen) k[o] = GRASS;
+    if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
+  }
+  // ---- what the map says, the widest first
+  const said: { a: number; c: number; q: Shape; w: string }[] = [];
+  for (const q of layer) if (q.kind === 3 && q.layer !== 'land_cover' && q.layer !== 'water') {
+    const w = String(q.props.class ?? q.props.subtype ?? ''), c = OPEN.has(w) ? LAID[String(q.props.surface ?? '')] ?? (SMALL_STONES.has(kit.cc) && ['plaza', 'pedestrian', 'marketplace'].includes(w) ? COBBLE : USE[w]) : USE[w] ?? USE[String(q.props.subtype ?? '')];
+    if (c === undefined || (q.layer === 'infrastructure' && !['pier', 'jetty', 'quay', 'breakwater', 'groyne', 'mole', 'runway', 'taxiway', 'apron'].includes(w))) continue;
+    said.push({ a: Math.abs(turn(q.p[0])), c, q, w });
+  }
+  for (const { c, q, w } of said.sort((a, b) => b.a - a.a)) {
+    fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
+    if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
+  }
+  return { k, told, cover };
+}
+
+/** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). `begun_`: the near one as far as it goes without streets, if somebody has made that. */
+export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number, begun_: Early | null = null): Grounds & { asides: { name: string; ask: Aside }[] } {
+  const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), red = iron(plot.frame.lat, plot.frame.lon), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = begun_?.low ?? new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
+  // where houses stand, how thick
+  const roof = houses.on, lies = begun_?.lies ?? lie(plot, sats[1], houses), { thick, dry, mown, yard } = lies;
+  let built = 0;
+  for (const v of roof) built += v;
+  const city = plot.living === 'city', sandy = city && SANDY.test(plot.kit.cc);
+  // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
+  const tidal = !!plot.shore?.level.some((v, o) => plot.shore!.wet[o] === 1 && Math.abs(v - plot.sea) < 1.2); // (by the sea a bank is rock or wall)
 
   for (let r = first; r < last; r++) {
-    const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
-    const cover = new Uint8Array(n * n);
-    for (const q of layers[r]) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
-    // on the great plains of the north the map takes tall grass for shrubs; those stand in thickets, far apart
-    if (prairie) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (k[o] === SCRUB) { const x = (i + 0.5) * cell - l.half - ex, z = (j + 0.5) * cell - l.half - ez; if (lumps(x, z, 45) * 0.7 + lumps(x, z, 11, 2) * 0.3 < 0.74) k[o] = GRASS; }
-    // ---- a town between its houses: green where the satellite sees green, else what towns are floored with there
-    if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
-      if (k[o] !== PAVING) continue;
-      const x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half, t = Math.max(Math.abs(x), Math.abs(z)) < H - 1 ? at(thick, 1024, H, x, z) : 0.3, g = s ? green(s, x, z) : 0.35, wob = lumps(x - ex, z - ez, 9) * 0.6 + lumps(x - ex, z - ez, city ? 5 : 2.7, 2) * 0.4;
-      if (t > (sandy ? 0.62 : 0.42 - (g > 0.55 ? 0 : 0.06))) continue;
-      // among walls people pave the ground; round houses that stand by themselves it is a garden's
-      const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
-      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : (sandy ? wob > 0.2 + t * 0.45 : city && earthen && t < 0.3 && wob > 0.5) ? SOIL : PAVING;
-      // (round the houses of a suburb where it rains enough lie lawns, whatever a dot of the satellite's saw of drives and shade there)
-      if (k[o] === SOIL && plot.living === 'suburb' && !dry && !earthen) k[o] = GRASS;
-      if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
-    }
-    // ---- what the map says, the widest first
-    const said: { a: number; c: number; q: Shape; w: string }[] = [];
-    for (const q of layers[r]) if (q.kind === 3 && q.layer !== 'land_cover' && q.layer !== 'water') {
-      const w = String(q.props.class ?? q.props.subtype ?? ''), c = OPEN.has(w) ? LAID[String(q.props.surface ?? '')] ?? (SMALL_STONES.has(kit.cc) && ['plaza', 'pedestrian', 'marketplace'].includes(w) ? COBBLE : USE[w]) : USE[w] ?? USE[String(q.props.subtype ?? '')];
-      if (c === undefined || (q.layer === 'infrastructure' && !['pier', 'jetty', 'quay', 'breakwater', 'groyne', 'mole', 'runway', 'taxiway', 'apron'].includes(w))) continue;
-      said.push({ a: Math.abs(turn(q.p[0])), c, q, w });
-    }
-    for (const { c, q, w } of said.sort((a, b) => b.a - a.a)) {
-      fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
-      if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
-    }
+    const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, s = sats[r], f = n / l.n, { k, told, cover } = r === 0 && begun_ ? begun_ : begun(plot, r, layers[r], s, lies, low);
     if (r === 0 && yard && !dry && !earthen) {
       // (an old suburb is all crowns from above, and the coarse cover calls it a forest; under them lie lawns, and the trees stand as many as the satellite sees leaves, none of them on a sidewalk)
       const road = plot.living === 'suburb' && laid ? distance((o) => laid.of[(o >> 10) * 4096 + (o & 1023) * 2] !== 255, 1024, 1, 16) : null;
