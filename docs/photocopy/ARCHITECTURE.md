@@ -33,6 +33,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `mughal.py` | the pointed niche, the domed kiosk and the swelling dome of Mughal India and Persia (`iwan`, `chattri`, `cupola`) |
 | `khmer.py` | platforms, vaulted galleries, lotus towers, steep stairs and snake railings of Angkor (`podium`, `gallery`, `prasat`, `stair`, `naga`) |
 | `ironwork.py` | open iron towers, girders and arches in a word (`truss`, `girder`, `arch` in things.py), made of members that the page draws no thinner than a pixel and fainter the thinner they are |
+| `wheels.py` | observation wheels: the part `wheel` in things.py (rim, capsules, spokes, axle, legs, stays from a radius and a number of capsules), and the rule that finds the map's own by name and shape and stands one in its place, unless a place file tells it by hand |
 | `place.py` | the maker's side of the shared world: begin a place, check it, see it as the review will, send it (`skills/photocopy/PLACES.md`) |
 | `referee.py` | the review of a place: looks at the file, builds and draws without it and with it, asks blind judges which is closer to photos, and the rules for what comes of it |
 | `keeper.py` | the shared world's side on GitHub: picks what to review, answers, merges what may be merged (`.github/workflows/places.yml`, `earth/README.md`) |

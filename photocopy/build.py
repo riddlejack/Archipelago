@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -416,7 +416,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             if sky := heights.maps(fr, w.grids):
                 near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
-                made = infill.fill(sky, w.data["near"], w.data["mid"])
+                made = infill.fill(sky, w.data["near"], w.data["mid"], [ground for _, ground in things.over(w)])
                 n, k = heights.lift(sky, near_, mid_)
                 w.credits["heights"] = heights.CREDIT
                 log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
@@ -1783,6 +1783,7 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    wheels.find(w)
     chandi.lay(w)
     above.look(w)
     dossier.unsaid(w)
@@ -1884,6 +1885,7 @@ def build(w: World, log=None) -> World:
     cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
+    wheels.find(w)  # (`aboard` puts every house of the map back with the ships, and the wheels among them)
     B.raise_all(w, log)
     if gone := bridges.buried(w):
         log(f"footbridges that lay in the ground, taken away: {len(gone)}")

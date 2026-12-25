@@ -48,6 +48,11 @@ def test_a_pond_behind_the_beach_and_a_pool_are_not_sea():
     assert water._tidal(w, out, SEA) is SEA and len(out) == 2
 
 
+def test_a_reservoir_behind_a_barrage_is_not_sea():
+    w, out = Coast(lambda up: -.5 + 0 * up), [dict(poly=shapely.box(-900, -900, 100, -5), kind="reservoir", cls="reservoir", name="Marina Reservoir")]
+    assert water._tidal(w, out, SEA) is SEA and len(out) == 1
+
+
 def test_the_foot_of_a_bridge_has_no_beach():
     g = Grid(256, 512, 0, 0)
     x, z = np.broadcast_arrays(*g.centres())
