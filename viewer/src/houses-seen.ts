@@ -10,6 +10,7 @@
 // Switch: ?houses=whole draws the squares whole.
 import * as THREE from 'three/webgpu';
 import type { Horizon } from './horizon';
+import { kept, type Kept } from './kin';
 
 /** a stretch of a mesh's list of corners, and the box it is in */
 export interface Stretch { start: number; count: number; box: THREE.Box3 }
@@ -32,16 +33,21 @@ const clip = new THREE.Matrix4(), view = new THREE.Frustum(), box = new THREE.Bo
 export function onlySeen(renderer: THREE.WebGPURenderer, hidden: (c: THREE.Camera) => Horizon | null): void {
   const backend = renderer.backend as unknown as { draw(ro: Drawn, info: unknown): void }, draw = backend.draw.bind(backend), starts: number[] = [], counts: number[] = [];
   backend.draw = (ro, info) => {
-    const o = ro.object, parts = known.get(o), c = ro.camera as THREE.PerspectiveCamera;
-    if (!parts || houses.whole || ro.group || !(c.isPerspectiveCamera || (c as unknown as THREE.OrthographicCamera).isOrthographicCamera)) return draw(ro, info);
+    const o = ro.object, c = ro.camera as THREE.PerspectiveCamera, one = known.get(o), all: Kept[] | null = one ? [{ mesh: o, start: 0 }] : kept(o, c);
+    if (!all || (one && (houses.whole || ro.group || !(c.isPerspectiveCamera || (c as unknown as THREE.OrthographicCamera).isOrthographicCamera)))) return draw(ro, info);
     view.setFromProjectionMatrix(clip.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, c.reversedDepth);
     const land = hidden(c);
     let n = 0, end = -Infinity;
-    for (const { start, count, box: b } of parts) {
-      if (!view.intersectsBox(box.copy(b).expandByScalar(ROOM)) || land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y)) continue;
-      if (start - end <= GAP) counts[n - 1] = start + count - starts[n - 1] / 4;
+    const put = (start: number, count: number, gap: number): void => {
+      if (start >= end && start - end <= gap) counts[n - 1] = start + count - starts[n - 1] / 4;
       else { starts[n] = start * 4; counts[n++] = count; }
       end = start + count;
+    };
+    for (const { mesh, start: from } of all) {
+      const parts = houses.whole ? undefined : known.get(mesh);
+      if (!parts) { put(from, mesh.geometry.index!.count, 0); continue; }
+      end = -Infinity; // (what lies between two of a square may be drawn along with them, but not what lies between two squares)
+      for (const { start, count, box: b } of parts) if (view.intersectsBox(box.copy(b).expandByScalar(ROOM)) && !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y)) put(from + start, count, GAP);
     }
     if (!n) return;
     o._multiDrawBytesPerElement = 4;
