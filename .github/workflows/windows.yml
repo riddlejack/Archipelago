@@ -6,10 +6,16 @@ name: Windows
 on:
   workflow_dispatch:
   push:
+    # (a branch that merges another's changes would run all of it once more, and twelve of them held every machine there is for half an hour)
+    branches: [main, claude/project-thread-vkfffv]
     paths: [.github/workflows/windows.yml, tools/windows/**, photocopy/look.py]
 
 permissions:
   contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   worlds:
