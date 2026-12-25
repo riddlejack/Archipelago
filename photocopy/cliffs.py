@@ -1019,6 +1019,13 @@ def _out_of_shade(w) -> None:
         at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
         k = k[np.ix_(at, at)]
         l = c[..., :3] @ lum
+        # (rock of a strong colour tells by its hue alone where it lay in shade: slate gray patches in orange granite are the sky's light on it)
+        if (red := float(tint[0] / max(tint[2], 1e-3))) > 1.5:
+            rock = np.isin(k, (surface.ROCK, surface.GRAVEL))
+            hue = c[rock, 0] / np.maximum(c[rock, 2], 1e-3)
+            much = (np.interp((hue - 1) / (red - 1), [.12, .4], [1, 0]) * np.interp(l[rock] / own, [.55, .9], [1, 0]))[:, None]
+            c[rock, :3] = (c[rock, :3] * (1 - much) + tint * (.5 + .5 * l[rock] / own)[:, None] * much).astype(c.dtype)
+            l = c[..., :3] @ lum
         on = np.isin(k, (surface.SOIL, surface.ROCK, surface.GRAVEL)) & (l < .4 * own) & (c[..., 2] > .92 * c[..., 0])
         if not on.any():
             continue

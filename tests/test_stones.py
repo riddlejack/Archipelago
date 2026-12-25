@@ -236,3 +236,15 @@ def test_a_wall_seen_far_too_dark_was_seen_in_its_shade():
     assert .13 < .06 * times < .29 and much > .6, "ocher sandstone is never as black as coal"
     assert cliffs._shaded(w("sandstone"), .2, 0.) == (1., 0.) and cliffs._shaded(w("basalt"), .06, 0.)[0] == 1, "stained sandstone and lava are as dark as they were seen"
     assert 1 < cliffs._shaded(w("sandstone", .6), .06, 0.)[0] < times, "and lichens are dark where it rains on most days"
+
+
+def test_red_rock_that_lay_in_shade_gets_its_hue_back():
+    from types import SimpleNamespace as S
+    from photocopy import cliffs, surface
+    c = np.full((4, 4, 3), (.35, .19, .09), np.float32)
+    c[0], c[1] = (.07, .075, .072), (.30, .29, .28)  # slate gray and dark: the sky's light. As pale as the rest and gray: another stone
+    k = np.full((4, 4), surface.ROCK)
+    k[:, 3] = surface.GRASS
+    cliffs._out_of_shade(S(data=dict(tint=np.array([.35, .19, .09]), colours=[c], classes=[k])))
+    assert c[0, 0, 0] / c[0, 0, 2] > 3 and .1 < c[0, 0, 0] < .3
+    assert np.allclose(c[1, 0], (.30, .29, .28)) and np.allclose(c[0, 3], (.07, .075, .072)) and np.allclose(c[2, 0], (.35, .19, .09))
