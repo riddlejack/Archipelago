@@ -1,0 +1,35 @@
+"""The world's best-known squares and domes, built from known measures (photocopy/marvels): every row stands up, on its own ground, and is found by the spot."""
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import kit as K
+from photocopy import marvels
+from photocopy.sources.overture import Frame
+
+
+def world(m):
+    f = Frame(*m["at"])
+    return NS(frame=f, data={}, place={}, height=lambda x, z, kind="ground": np.zeros(np.shape(x)))
+
+
+def test_no_two_share_a_name():
+    names = [m["name"] for m in marvels.AT]
+    assert len(names) == len(set(names)) and set(marvels.SEEN) <= set(names)
+
+
+@pytest.mark.parametrize("m", marvels.AT, ids=[m["name"] for m in marvels.AT])
+def test_it_stands_on_its_ground(m):
+    w = world(m)
+    S = marvels.scheme(w, m, 0.0)
+    ground = shapely.Polygon([S.w(*q) for q in S.style["outline"]])
+    assert ground.is_valid and ground.distance(shapely.Point(*map(float, w.frame.xz(*m["at"])))) < 12
+    assert marvels.told(w, shapely.convex_hull(ground).buffer(3)) is not None
+    M = marvels.raise_(S, False)
+    P = np.concatenate([np.asarray(p, float).reshape(-1, 3) for p in M.P])
+    assert np.isfinite(P).all() and 30 < len(P) / 3 < 160_000
+    assert P[:, 1].max() > 5 and np.abs(P[:, [0, 2]]).max() < 500  # it has a height, and no corner flew off
+    assert marvels.by(*m["at"]) and marvels.by(*m["front"])

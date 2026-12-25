@@ -1284,12 +1284,13 @@ def floors(w) -> None:
         low[at] = y
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
-        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
-        _unpaved(w)
+        was = w.ground[0]
+        w.ground[0] = np.where(low > -1e3, np.minimum(was, low), was).astype(was.dtype)
+        _unpaved(w, was - w.ground[0])
 
 
-def _unpaved(w) -> None:
-    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+def _unpaved(w, sunk: np.ndarray | None = None) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains. `sunk`: how much lower the ground is laid there."""
     if not w.data.get("squares"):
         return
     P, tri = w.data["squares"]
@@ -1299,7 +1300,8 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], .02)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
+        rise = g.sample(sunk, P[under, 0], P[under, 1]).clip(0, .05) if sunk is not None else 0.  # (most of the way up to that floor again: all the way down, there was a dark slit along its whole edge)
+        P[under, 2] = np.minimum(P[under, 2], .02) + rise  # over the ground, which lies lower there: at the floor's edge a slab goes down under it (but at 0 it is none to the viewer, and the ground stood through it in shards)
         deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
         deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
         w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])

@@ -18,9 +18,10 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import barges, facades, gothic, landmarks
+from . import barges, facades, gothic, landmarks, marvels
 from . import ornament as o
 from . import platforms as station
+from . import plinths
 from . import ships
 from .buildings import BLANK, IRON, NAMED, TRIM
 
@@ -255,12 +256,18 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
+        if marvels.gone(w, poly):
+            continue
         if scheme := gothic.find(w, p, poly, sub, p.get("stands")):
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
             west = [scheme.w(*q) for q in ((4, -scheme.wide), (4, scheme.wide), (-14, scheme.wide), (-14, -scheme.wide))]
             w.data.setdefault("minster", []).extend([poly.buffer(4.5), shapely.Polygon(west)])  # no tree in its porches or before its doors
-            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
+            continue
+        if plinths.is_one(p, poly, sub):
+            rows = [(number(q.get("min_height")), number(q.get("height")), g) for q, g in sub or [] if number(q.get("height")) - number(q.get("min_height")) > .1] or [(0.0, max(number(p.get("height")), .3), poly)]
+            sheer.append(dict(is_="plinth", at=p.get("stands") if p.get("stands") is not None else _level(w, poly), colour=hue(p.get("facade_color")), parts=rows))
             continue
         platforms = tracks_between(p, sub)
         if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
@@ -573,6 +580,10 @@ def stand(w, out: K.Kit) -> int:
             continue
         if s["is_"] == "cathedral":
             out.join(gothic.raise_(s["scheme"], s["near"]))
+            made += 1
+            continue
+        if s["is_"] == "plinth":
+            out.join(plinths.raise_(s))
             made += 1
             continue
         if s["is_"] == "barge":
