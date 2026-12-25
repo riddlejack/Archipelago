@@ -606,6 +606,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('views');
   if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
   if (beds) low(beds, way.hedges!.kinds, views);
+  way.greet(views);
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views, way.doc.bays) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)

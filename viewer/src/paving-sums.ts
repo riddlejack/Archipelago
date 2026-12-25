@@ -22,7 +22,7 @@ export const STONE = 0.15, CHANNEL = 0.32, EDGING = 0.06;
 /** a kerb and its gutter cast in one, two feet over all, before a strip of grass; and what a kerb's points say of what ends them there (photocopy/suburb.py) */
 const BROAD = 0.45, LAWN = 3;
 /** a kerb with no more pavement than this has none; how far the turf behind it takes to come down to the lawn, and its colour, twice as light as it is drawn (it is laid as tar is) */
-const BARE = 0.21, VERGE = 0.85, TURF = [0.13, 0.17, 0.07];
+const BARE = 0.21, VERGE = 0.42, TURF = [0.155, 0.235, 0.09];
 
 /** how deep the slope behind a kerb let down is */
 const RAMP = 1.4;
@@ -364,7 +364,7 @@ export class Laid {
             // (paint is for drivers to see: the stone along the back of a pavement has none)
             if (back) t.v.kerbA.push(kr, kg, kb, 0); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
-            if (turf) t.v.tint.push(...TURF, 9); else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
+            if (turf) { const k = 0.86 + 0.28 * (Math.abs(Math.sin(px * 12.9 + pz * 78.2) * 43758.5) % 1); t.v.tint.push(TURF[0] * k, TURF[1] * k, TURF[2] * k, 9); } else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
           };

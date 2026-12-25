@@ -39,6 +39,12 @@ export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), ELBOW);
+/** Where nobody chose the first view, no car stands parked beside it with its flank across a quarter of the picture. */
+export const beside = (doc: WorldDoc): ((x: number, z: number) => boolean) => {
+  const v = doc.photos.length ? undefined : doc.views?.[0], a = ((v?.yaw ?? 0) * Math.PI) / 180, p = Math.sin(a), q = -Math.cos(a);
+  if (!v || v.score === undefined) return () => false;
+  return (x, z) => { const on = (x - v.x) * p + (z - v.z) * q, off = Math.abs((z - v.z) * p - (x - v.x) * q); return on > -1 && Math.hypot(Math.max(0, on - 2.3), Math.max(0, off - 0.9)) < 6.5 - 2.3 * Math.min(1, Math.max(0, on) / 6); };
+};
 /** Whoever walks by comes nearer than whoever stands about: a main street with nobody on it is no street. */
 export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), STRIDE);
 /** The same for people, who keep further off from the view that is seen first. */
