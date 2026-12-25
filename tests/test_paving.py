@@ -597,3 +597,15 @@ def test_no_trunk_stands_in_a_parks_walk():
     T = trees.off_road(np.array([[0, 100.4, 15, 4], [10, 104, 15, 4], [20, 110.2, 15, 4]], np.float32), np.ones(3, bool), paving.trodden(w))
     assert T[0, 3] == 4 and 1.3 < T[0, 1] - 100 < 1.8  # beside it now
     assert (T[1:, :2] == np.float32([[10, 104], [20, 110.2]])).all()  # a street's own tree has a pit in the pavement
+
+
+def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
+    """Before the street it crosses houses stand close along it, and there it was laid from wall to wall; beyond there are none, and nothing at all was laid."""
+    lane, over = road([(-110, 100), (110, 100)], "service"), road([(-70, 60), (-70, 118)])
+    w = town("VE", [lane, over])
+    w.data["near"]["building"] += [Feature(shapely.box(x, z, x + 6, z + 8), {"id": f"n{x}{z}"}) for x in range(-110, -76, 7) for z in (89, 103)]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
+    laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
+    assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
