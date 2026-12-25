@@ -278,23 +278,25 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+    const stood: [number, number][] = [], put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
       // what stands on two wheels and a prop is not left on a slope
       const y = this.ground.height(x, z);
       if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
       if (this.before(x, z)) return;
       this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
-      this.count.bikes++;
+      this.count.bikes++; stood.push([x, z]);
     };
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
+    for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
 
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(at: Spot, y: number, i: number): void {
     this.stock('racks', P.racks).add(at.x, y, at.z, at.yaw);
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw), town = Math.min(1, this.built.density(at.x, at.z) / 0.3);
+    for (const u of [-0.9, 0.9]) this.take(at.x + c * u, at.z - s * u, 0.8);
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
@@ -661,11 +663,12 @@ export class Furniture {
   private poles(): void {
     const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
     if (side.wires < 0.03) return;
-    const bright = this.doc.screens ?? [];
+    // (from Manila to São Paulo the main streets have more of them than any other)
+    const bright = this.doc.screens ?? [], hung = !us && side.wires >= 0.8;
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
-      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
+      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
       // and a street at the edge of a downtown, by a lake say, had its wires buried with the rest
