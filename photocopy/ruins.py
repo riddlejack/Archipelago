@@ -18,6 +18,7 @@ SITES = {"historic_site", "archaeological_site", "ruin", "ruins", "monument"}  #
 STREETS = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street"}
 LEFT = 1.7, 3.3  # metres: how much of a wall is left
 DOOR = 1.1  # metres
+THIN = 1.6  # metres: no house is as narrow as that all through
 TIMBER = {"JP", "KR", "KP", "CN", "TW", "HK", "MO", "VN"}  # where houses are of wood no walls are left of one: what has an outline there has a roof
 
 
@@ -35,6 +36,16 @@ def _lived_in(f) -> bool:
     """Does the map know anything of a building that only one in use has? A guard's hut and a hotel stand among the ruins too."""
     p = f.props
     return bool(p.get("has_parts") or p.get("class") or p.get("subtype") or p.get("num_floors") or p.get("roof_material") or p.get("roof_shape")) or bool(p.get("names") and re.search(r"(?i)hotel|lodge|museum|museo|caf|office|toilet|baño|church|iglesia", str(p["names"].get("primary"))))
+
+
+def _bare(f) -> bool:
+    """Did somebody draw the walls themselves and not the house they stood round? A comb or a maze of strips a metre wide: the gladiators' barracks beside
+    the Colosseum stood there in yellow plaster with shutters and shops, and no roof, for there was none to put on."""
+    g = f.geom
+    if g.geom_type != "Polygon" or g.area < 20 or (f.props.get("height") or 0) > 4 or _lived_in(f):
+        return False
+    round_ = g.length  # (inner rings too)
+    return 2 * g.area / round_ < THIN and len(g.exterior.coords) + sum(len(q.coords) for q in g.interiors) > 14
 
 
 def fallen(near: dict, cc: str = "") -> list:
@@ -56,7 +67,7 @@ def fallen(near: dict, cc: str = "") -> list:
 
     out = []
     for f in houses:
-        if _said(f):
+        if _said(f) or _bare(f):
             out.append(f)
             continue
         if _lived_in(f) or f.props.get("height"):

@@ -768,6 +768,22 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const f = sampleLayer(L, vec2(u, v).div(0.9), int(14)), g = smoothstep(0.03, 0.005, px);
       tilt.assign(f.relief.xy.mul(g).mul(0.18)); col.mulAssign(mix(vec3(1), f.tint, g.mul(0.25)));
       rough.assign(0.86);
+      // blue-green like this is no paint: it is copper that has stood in the rain for a century. Sheets a man could carry, riveted edge over edge, each beaten
+      // and tanned a little otherwise; washed pale where the sky falls on it, brown-black still in the lee of every fold, and streaked from the one to the other
+      const verd = step(tone.r.mul(1.55), tone.g).mul(step(tone.r.mul(1.3), tone.b)).mul(step(0.06, tone.g)).toVar();
+      If(verd.greaterThan(0.5), () => {
+        const tall5 = 1.32, wide5 = 1.74, wave5 = blot.sub(0.5).mul(0.05), r5 = p.y.add(wave5).div(tall5).toVar(), row5 = floor(r5).toVar(), c5 = u.add(wave5).div(wide5).add(h1(row5.mul(0.37).add(0.11)).mul(3)).toVar(), own5 = h2(floor(c5), row5).toVar();
+        const ey5 = float(0.5).sub(abs(fract(r5).sub(0.5))).mul(tall5), ex5 = float(0.5).sub(abs(fract(c5).sub(0.5))).mul(wide5), edge5 = min(ex5, ey5).toVar(), seen5 = smoothstep(0.35, 0.05, px).toVar();
+        const lap5 = smoothstep(max(px, 0.011).mul(1.5), 0.0, min(ey5, ex5.add(0.006))).mul(min(float(0.022).div(max(px, 0.022)), 1)).toVar(), nail5 = smoothstep(0.014, 0.008, vec2(edge5.sub(0.035), abs(fract(select(ex5.lessThan(ey5), p.y, u).div(0.11)).sub(0.5)).mul(0.11)).length()).mul(smoothstep(0.012, 0.004, px)).toVar();
+        const fall5 = texture(noiseTexture(), vec2(u.div(1.15).add(0.3), p.y.div(23))).rg.toVar(), thin5 = texture(noiseTexture(), vec2(u.div(0.31), p.y.div(9)).add(0.7)).b.toVar(), lee5 = smoothstep(0.25, -0.35, n.y).toVar();
+        const dark5 = smoothstep(0.50, 0.86, fall5.r.mul(0.55).add(thin5.mul(0.25)).add(lee5.mul(0.30))).toVar(), pale5 = smoothstep(0.05, 0.65, n.y.add(fall5.g.sub(0.5).mul(0.5))).toVar();
+        col.mulAssign(own5.sub(0.5).mul(0.16).mul(seen5).add(1)).mulAssign(mix(vec3(1), mix(vec3(0.94, 1.0, 1.04), vec3(1.06, 1.0, 0.93), h1(own5.mul(31))), seen5));
+        col.assign(mix(col, tone.g.mul(vec3(0.36, 0.41, 0.345)), dark5.mul(0.62)));
+        col.assign(mix(col, tone.g.mul(vec3(0.80, 1.07, 0.94)), pale5.mul(0.45)));
+        col.mulAssign(oneMinus(lap5.mul(0.30))).mulAssign(oneMinus(nail5.mul(0.25)));
+        tilt.assign(tilt.mul(0.5).add(vec2(own5.sub(0.5), h1(own5.mul(57)).sub(0.5)).mul(0.07).mul(seen5)).add(vec2(blot.sub(0.5), cloud.sub(0.5)).mul(0.16).mul(smoothstep(0.2, 0.03, px))));
+        rough.assign(mix(float(0.66), float(0.84), dark5));
+      });
     }).ElseIf(stuff.equal(SOIL), () => { // dug earth, or bark on it: crumbs and lumps with dark between them, and paler where it has dried
       const g = smoothstep(0.05, 0.008, px), big = sampleLayer(L, vec2(u, v).div(1.7), int(10)), fine = sampleLayer(L, vec2(v, u).div(0.61).add(0.31), int(3));
       col.mulAssign(blot.sub(0.5).mul(0.35).add(1)).mulAssign(mix(vec3(1), big.tint.mul(fine.tint), g.mul(0.85)));

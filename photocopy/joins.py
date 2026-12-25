@@ -311,6 +311,46 @@ def _worse(w, B, ways, was, to, here) -> None:
     to[lost], here[lost] = was[lost], False
 
 
+def _held(g, G, p: np.ndarray, o: np.ndarray) -> np.ndarray:
+    """How much higher the ground lies on the one side of a wall than on the other. p: points along it, o: square to it, a metre long."""
+    return np.abs(g.sample(G, *(p + o * 2.4).T) - g.sample(G, *(p - o * 2.4).T))
+
+
+def _walls(w, was, more) -> None:
+    """A wall beside a street that was brought up to a deck goes up with it, coping and all. Where the street now runs over it, it holds up nothing any more and is none:
+    left standing, its brink was dug out again (embank.again) in the middle of a lane."""
+    g, G = w.grids[0], w.ground[0]
+    none = lambda p, o, tall: (np.abs(g.sample(more, *p.T)) + np.abs(g.sample(more, *(p + o * 2.4).T)) + np.abs(g.sample(more, *(p - o * 2.4).T)) > .3) & (
+        _held(g, G, p, o) < np.minimum(np.maximum(.3, .25 * tall), .6 * _held(g, was, p, o)))
+    out = []
+    for q in w.data.get("embanked") or []:
+        line = np.asarray(q[0], float)[:, :2]
+        if len(line) < 2 or not np.abs(g.sample(more, *np.asarray(shapely.segmentize(shapely.LineString(line), 1).coords).T)).max() > .004:
+            out.append(q)
+            continue
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+        a = np.unique(np.r_[s, np.linspace(0, s[-1], max(int(s[-1]) + 1, 2))])
+        p = np.column_stack([np.interp(a, s, line[:, i]) for i in (0, 1)])
+        top, foot = (np.interp(a, s, v) for v in q[1:3])
+        t = np.gradient(p, axis=0)
+        o = np.column_stack([-t[:, 1], t[:, 0]]) / np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        gone = none(p, o, top - foot)
+        top = top + np.where(np.abs(g.sample(was, *p.T) - top) < 1.2, g.sample(more, *p.T), 0)
+        if not gone.any():
+            i = np.searchsorted(a, s)
+            out.append((q[0], top[i], *q[2:]))
+            continue
+        runs, n = ndimage.label(~gone)
+        for j in range(1, n + 1):
+            k = np.flatnonzero(runs == j)
+            if a[k[-1]] - a[k[0]] > 1.5:
+                out.append((p[k], top[k], foot[k], *q[3:]))
+    if w.data.get("embanked"):
+        w.data["embanked"] = out
+    if k := w.data.get("ledges"):
+        k["good"] = k["good"] & ~none(k["p"], k["up"], k["top"] - k["foot"])
+
+
 def lay(w) -> list[dict]:
     """Bring the near ground to every deck that lands on it. Returns what was found at each end, by how much it was off and whether it was cured."""
     B = w.data.get("bridges") or []
@@ -404,9 +444,7 @@ def lay(w) -> list[dict]:
     _worse(w, B, ways, was, to, here)
     w.ground[0] = to.astype(w.ground[0].dtype)
     more = w.ground[0] - was
-    for q in w.data.get("embanked") or []:  # a wall beside the road goes up with it, coping and all
-        if len(q[0]) > 1 and (by := g.sample(more, *np.asarray(q[0])[:, :2].T)).any():
-            q[1][...] = q[1] + np.where(np.abs(g.sample(was, *np.asarray(q[0])[:, :2].T) - q[1]) < 1.2, by, 0)
+    _walls(w, was, more)
     if (face := (w.data.get("cliff") or {}).get(0)) is not None:  # nor is there a rock face any more where the survey had a drop: the ground is drawn back behind one
         w.data["cliff"][0] = face & ~here
         steep = w.data["cliff_steep"]

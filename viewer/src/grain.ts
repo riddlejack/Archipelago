@@ -438,15 +438,14 @@ export class Grain {
 
   /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
   async broad(): Promise<Broad> {
-    await this.set.there;
-    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array;
-    const read = (layer: number) => {
-      const o = layer * SIDE * SIDE * 4, out = new Float32Array(side * side);
-      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) out[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
+    const s = this.steps[0], side = SIDE / 8;
+    const read = async (layer: number) => {
+      const from = await this.set.shape(layer), out = new Float32Array(side * side);
+      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) out[(j >> 3) * side + (i >> 3)] += from[(j * SIDE + i) * 4 + 2] / (64 * 255);
       return out;
     };
-    const heights = read(s.layer);
-    return { heights, other: s.other === undefined ? heights : read(s.other), side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
+    const [heights, other] = await Promise.all([read(s.layer), s.other === undefined ? null : read(s.other)]);
+    return { heights, other: other ?? heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
   }
 
   /** The deepest and highest it may stand, metres. */
