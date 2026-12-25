@@ -284,3 +284,15 @@ def test_a_stony_beach_has_no_road_shoulder():
     chips[:], sand[28:] = True, False  # nor have they where somebody told of the beach
     assert not floor.ashore(chips, sand) and floor.ashore(chips, sand, np.kron(sand, np.ones((2, 2), bool)))
     assert not floor.ashore(chips, np.zeros((64, 64), bool)) and not floor.ashore(chips, None)
+
+
+def test_the_lanes_of_a_village_by_the_water_are_no_beach():
+    k = np.full((256, 256), 1, np.uint8)
+    k[126:130] = 7  # a lane
+    way = SimpleNamespace(geom=shapely.LineString([(-64, 0), (64, 0)]), props={"subtype": "road", "class": "service", "width_rules": [{"value": 4}]})
+    w = SimpleNamespace(data=dict(near=dict(segment=[way], building=[]), fine=Grid(64, 256)))
+    assert floor.driven(w, k) > .9
+    k[200:240] = 7  # and a wide beach
+    assert floor.driven(w, k) < .2
+    w.data["near"]["segment"] = []
+    assert floor.driven(w, k) == 0
