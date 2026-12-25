@@ -613,7 +613,7 @@ export class App {
   pieces: Pieces | null = null;
   private pacer: Pacer | null = null;
   private even: Whole | null = null;
-  private get apart(): boolean { return !!this.pieces && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  private get apart(): boolean { return !!this.pieces && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -640,11 +640,14 @@ export class App {
   }
   /** how the camera, and whoever rides below it, have moved of late: metres, and turns about each axis, a second */
   private readonly going = { at: new THREE.Vector3(), look: new THREE.Quaternion(), v: new THREE.Vector3(), w: new THREE.Vector3(), yaw: 0, turn: 0, beat: 1 / 60, had: false };
+  /** One goes so far while a world is drawn, for how near things are, that a picture shown from elsewhere comes apart: a rider among parked cars, a flight to another street
+   *  (GitHub's Mac beside other work, 2026-12-25). Then every frame of the screen has the world whole, however few there are of them. */
+  private fast = false;
   private follow(dt: number): void {
     const { going: g, camera: c } = this, k = 1 - Math.exp(-dt / 0.05), d = c.quaternion.clone().multiply(g.look.clone().invert()), rider = this.street.rider;
     if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
     const half = Math.hypot(d.x, d.y, d.z), angle = 2 * Math.atan2(half, d.w), step = c.position.clone().sub(g.at);
-    if (!g.had || angle > 0.4 || step.length() > 60) { g.v.set(0, 0, 0); g.w.set(0, 0, 0); } // (put somewhere else at once)
+    if (!g.had || angle > 0.4 || step.length() > 60) { g.v.set(0, 0, 0); g.w.set(0, 0, 0); if (angle > 0.8 || step.length() > 60) this.last = null; } // (put somewhere else at once: the last picture is of no use there)
     else {
       g.v.lerp(step.divideScalar(dt), k);
       g.w.lerp(new THREE.Vector3(d.x, d.y, d.z).multiplyScalar(half > 1e-9 ? angle / half / dt : 0), k);
@@ -654,6 +657,8 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.15 : 0.35;
+    if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
@@ -732,11 +737,9 @@ export class App {
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => this.pacer?.card(ms, shown));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
+      if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
-      // how far one goes while a world is drawn, against how near things are: past a third of it a picture shown from elsewhere comes apart (a rider among parked cars,
-      // GitHub's Mac beside other work, 2026-12-25)
-      const e = this.camera.position, far = (this.going.v.length() * Math.max(g.cost, g.world)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5);
-      if (far > 0.35) g.most = 1; else if (far < 0.2) g.most = Infinity;
+      g.most = this.fast ? 1 : Infinity;
       this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
