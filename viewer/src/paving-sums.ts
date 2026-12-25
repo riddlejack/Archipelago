@@ -275,6 +275,33 @@ export function banked(P: Float32Array, C: number, first: number, count: number,
   }
 }
 
+/** And a lane that is paved from wall to wall ends at the brink where on one side there is no wall: from its middle out to where the ground falls off or climbs. */
+export function brinks(P: Float32Array, C: number, first: number, count: number, ground: Ground): void {
+  const sides: [number[], number[]] = [[], []];
+  let cut = false;
+  for (let i = first; i < first + count; i++) {
+    const o = i * C, w = P[o + 4], mid = w / 2;
+    for (const e of [0, 1]) {
+      const way = e ? 1 : -1, at = (s: number): number => ground.height(P[o] + P[o + 2] * (mid + way * s), P[o + 1] + P[o + 3] * (mid + way * s));
+      let last = at(0), s = 0.4;
+      for (; s < mid; s += 0.4) { const g = at(s); if (Math.abs(g - last) > STEEP * 0.4) break; last = g; }
+      if (s >= mid && Math.abs(at(mid) - last) > STEEP * 0.4) s = mid - 0.01;
+      sides[e].push(s < mid ? Math.max(0.4, s - 0.5) : mid);
+      cut ||= s < mid;
+    }
+  }
+  if (!cut) return;
+  const [left, right] = sides.map((side) => { // (its edge runs true, and does not follow every square of the ground)
+    const least = side.map((_, i) => Math.min(...side.slice(Math.max(0, i - 2), i + 3)));
+    return side.map((v, i) => { const near = least.slice(Math.max(0, i - 2), i + 3); return Math.min(v, near.reduce((a, q) => a + q, 0) / near.length); });
+  });
+  for (let i = 0; i < count; i++) {
+    const o = (first + i) * C, mid = P[o + 4] / 2, a = mid - left[i], b = mid - right[i];
+    if (a > 0.05) { P[o] += P[o + 2] * a; P[o + 1] += P[o + 3] * a; P[o + 4] -= a; }
+    if (b > 0.05) { P[o + 4] -= b; P[o + 7] = 0; }
+  }
+}
+
 export class Laid {
   readonly up: Uint8Array;
   readonly stones: Piece[] = [];
@@ -300,13 +327,15 @@ export class Laid {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
-      if (!flat) banked(P, POINT, first, count, ground);
+      if (!flat) banked(P, POINT, first, count, ground); else if (P[first * POINT + 4] > 1.2) brinks(P, POINT, first, count, ground);
       const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
       // a street is a hand's breadth higher in its middle, and comes down to what it opens into: a pavement alone falls to one side
       const from = P[first * POINT + 6], till = P[(first + count - 1) * POINT + 6];
       const bow = (s: number, off: number, wide: number): number => Math.min(0.05, 0.012 * Math.max(0, Math.min(off, wide - off))) * Math.min(1, Math.max(0, Math.min(s - from, till - s)) / 3);
       for (let i = first; i < first + count - 1; i++) {
-        const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
+        const o = i * POINT, q = o + POINT;
+        if (flat && Math.abs(ground.height(P[o] + P[o + 2] * P[o + 4] / 2, P[o + 1] + P[o + 3] * P[o + 4] / 2) - ground.height(P[q] + P[q + 2] * P[q + 4] / 2, P[q + 1] + P[q + 3] * P[q + 4] / 2)) > 1.2 * Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]) + 0.1) continue; // (nor does one hang down a cliff)
+        const t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
         const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, grass = !flat && P[o + 7] === LAWN && P[q + 7] === LAWN, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), turfed = edged && Math.max(P[o + 4], P[q + 4]) <= BARE && P[o + 7] < 0.5 && P[q + 7] < 0.5, row = 8 + more + (edged ? 5 : 1) + (turfed ? 2 : 0);
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
