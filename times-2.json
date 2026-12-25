@@ -1,0 +1,63 @@
+[
+ {
+  "name": "gion",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   35.6
+  ],
+  "pictures": [
+   113.5
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "bruges",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   22.4
+  ],
+  "pictures": [
+   74.2
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "havana",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   20.9
+  ],
+  "pictures": [
+   73.2
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "savannah",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   22.4,
+   130.4
+  ],
+  "pictures": [
+   187.5
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":91196,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"3166 67651 renderContext_5:   1536x1024 rgba16float (1)\",\"3226 68744 renderContext_15:  temporal picture a 1920x1080 rgba16float (1)\",\"3227 68744 renderContext_9:   1920x1080 bgra8unorm (1)\",\"3228 68745 :  (0)\",\"3229 68745 :  (0)\"],\"of\":5,\"last\":[\"67544 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_109\",\"67563 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_130\",\"67603 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_23\",\"67615 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_126\",\"67628 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_126\",\"67643 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_26\",\"67936 createRenderPipeline renderPipeline_MeshPhysicalNodeMaterial_71\",\"68456 createTexture  {\\\"width\\\":12,\\\"height\\\":20,\\\"depthOrArrayLayers\\\":1} rgba32float 1\",\"68456 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_81\",\"68475 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_128\",\"68598 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_127\",\"68621 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_127\",\"68636 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_170\",\"68654 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_174\"],\"textures\":1157,\"buffers\":367,\"most\":1559,\"longest\":[{\"n\":3167,\"at\":67834,\"sure\":19018,\"ms\":19038,\"what\":\"clear: draw  1536x1024 rgba16float (1)\"},{\"n\":2775,\"at\":45940,\"sure\":4070,\"ms\":4104,\"what\":\"renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\"},{\"n\":3152,\"at\":62349,\"sure\":3356,\"ms\":3359,\"what\":\"renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\"},{\"n\":2912,\"at\":55092,\"sure\":1430,\"ms\":1470,\"what\":\"renderContext_11:  output 1920x1080 rgba16float, texture to texture 1920x1080 rgba16float, texture to texture 1920x1080 depth32float (4)\"},{\"n\":531,\"at\":22774,\"sure\":1354,\"ms\":2369,\"what\":\"renderContext_11:  output 1920x1080 rgba16float (1)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
