@@ -439,7 +439,7 @@ def views(w, reach: float, free) -> list[tuple]:
                 sky = float(np.clip((mid - behind) / 4 + .5, 0, 1))
                 yaw = float(np.degrees(np.arctan2(c[0] - x[i], -(c[1] - z[i])))) % 360
                 lit = .5 if sun[0] <= 0 else .5 - .5 * np.cos(np.radians(yaw - sun[1]))
-                worth = 1.4 * seen + 1.3 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * abs(D[i] / max(long, 1.2 * high) - 1.7) - .05 * max(abs(eye - foot) - 5, 0)
+                worth = 1.4 * seen + 1.6 * sky + .8 * lit + .5 * np.cos(T[i]) - .25 * abs(D[i] / max(long, 1.2 * high) - 1.7) - .05 * max(eye - foot - 5, 0) - .012 * max(foot - eye - 10, 0)
                 if len(posts):
                     worth += .5 * float(np.hypot(*(posts - (x[i], z[i])).T).min() < 15)
                 if best is None or worth > best[0]:
@@ -449,5 +449,5 @@ def views(w, reach: float, free) -> list[tuple]:
                     best = worth, float(x[i]), float(z[i]), yaw, lens, (up + down) / 2 + .04 * lens
         if best is not None:
             worth, x, z, yaw, lens, pitch = best
-            out.append((3.6 + 1.2 * worth - .3 * float(np.hypot(x, z)) / reach, x, z, yaw, pitch, None, q["name"], lens))
+            out.append((3.6 + 1.2 * worth + max(1 - float(np.hypot(*c)) / 120, 0) - .3 * float(np.hypot(x, z)) / reach, x, z, yaw, pitch, None, q["name"], lens))
     return out
