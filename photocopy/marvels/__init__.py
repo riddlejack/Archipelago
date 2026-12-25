@@ -7,17 +7,17 @@ walks in, S.y its ground; `wear(which)`, what its stuffs are; and `ground(which)
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import math
+import pkgutil
 
 import numpy as np
 import shapely
 
-FILES = ("florence", "pisa", "venice", "siena")
+FILES = sorted(m.name for m in pkgutil.iter_modules(__path__))
 
 # Each file's ROWS: name; `at` a spot inside the building of the map it stands for; `front` where the middle of its front stands, on the ground; `way` which way one walks in
 # there, in degrees from north; `gone` spots in other buildings of the map that are a part of it
-AT: list[dict] = [{**row, "by": f} for f in FILES if importlib.util.find_spec(f"{__name__}.{f}") for row in importlib.import_module(f".{f}", __name__).ROWS]
+AT: list[dict] = [{**row, "by": f} for f in FILES for row in importlib.import_module(f".{f}", __name__).ROWS]
 
 
 def told(w, poly) -> dict | None:
