@@ -2,6 +2,7 @@
 // water.ts reads: which way it runs, how far the shore is. Has to be done before anything else stands on the ground.
 import { Earcut } from 'three/src/extras/Earcut.js';
 import type { WaterDoc } from '../water';
+import { banked, brim, quantile, shored, terraced } from './brims';
 import { falls, type Named, type Stream } from './falls';
 import { drop } from './frame';
 import type { Files, Part, Plot, Rgb, Shape, Shore } from './plot';
@@ -36,7 +37,6 @@ function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
 }
 
 const median = (a: number[]): number => a.sort((p, q) => p - q)[a.length >> 1] ?? 0;
-const quantile = (a: number[], f: number): number => a.sort((p, q) => p - q)[Math.floor((a.length - 1) * f)] ?? 0;
 export const tagOf = (s: Shape): string => String(s.props.subtype ?? s.props.class ?? 'water');
 /** A town's drinking water, kept up on a hill in a tank with a lid: the map has it as a lake, and nobody there sees any water. */
 export function lidded(plot: Plot, s: Shape): boolean {
@@ -68,7 +68,7 @@ export function piersOf(plot: Plot): Float64Array[][] {
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
 const english = (names: unknown): string | undefined => { try { return (JSON.parse(String(names)) as { common?: { en?: string } }).common?.en; } catch { return undefined; } };
-interface Body { /** all of it lies in another water of the map: drawn once is enough */ twice?: boolean; name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
+interface Body { /** a stream, or a river that is but a line on the map: how many steps from its middle its banks are. It lies as low as the lower of them */ thin?: number; /** all of it lies in another water of the map: drawn once is enough */ twice?: boolean; name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
 
 /** `layers`: the map's water, near, middle and far. */
 /** The tools both steps work with: `gather` takes a ring's map in, `likeRivers` tells rivers from lakes, `ring` lays a ring's water. */
@@ -130,10 +130,26 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (b.sea) own[o] = 1; else if (b.runs) { run[o] = 1; fresh[r] = true; } else { fresh[r] = true; const s = sums[k - 1], x = ((o % n) + 0.5) * l.cell - l.half, z = (Math.floor(o / n) + 0.5) * l.cell - l.half; if (s.length < 4000) s.push(l.h[o] + drop(x, z)); }
     }
     if (!any) return;
-    list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && Number.isNaN(b.level)) b.level = +quantile(sums[i], 0.25).toFixed(2); });
+    // (a lake that reaches out of the nearer square is as high here as there: each measured by its own cells, Moraine Lake had two surfaces a man's height apart)
+    const prior = r ? wet[r - 1] : null, before = stillLevel[r - 1];
+    if (prior && before) {
+      const m = lands[r - 1], seen: number[][] = list.map(() => []);
+      for (let o = 0; o < n * n; o++) {
+        const k = of[o];
+        if (!k || list[k - 1].runs || list[k - 1].sea || !Number.isNaN(list[k - 1].level)) continue;
+        const x = ((o % n) + 0.5) * l.cell - l.half, z = (Math.floor(o / n) + 0.5) * l.cell - l.half, i = Math.floor((x + m.half) / m.cell), j = Math.floor((z + m.half) / m.cell);
+        if (i < 0 || j < 0 || i >= m.n || j >= m.n || !prior[j * m.n + i]) continue;
+        seen[k - 1].push(before[j * m.n + i] + drop(x, z));
+      }
+      list.forEach((b, i) => { if (seen[i].length > 3) b.level = +median(seen[i]).toFixed(2); });
+    }
+    const low = (b: Body): number => Math.min(...b.parts.filter((q) => q.ring === 0).map(({ p }) => brim(p, l.h, l.half, n) + drop(p[0][0], p[0][1])));
+    list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && Number.isNaN(b.level)) b.level = +Math.min(quantile(sums[i], 0.25), r || b.area > 2e4 ? Infinity : low(b)).toFixed(2); });
     // (a basin the map has twice, or a pond told again inside its lake, gets no cell of its own)
     for (const [b, k] of num) if (!b.runs && !b.sea && Number.isNaN(b.level)) { let own = 0, all = 0; for (const { p } of b.parts.filter((q) => q.ring <= r)) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { all++; if (!of[o] || of[o] === k) own++; } }); b.twice = all > 0 && !own; }
     if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (S.sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), S.sea ? seaAt : NaN);
+    if (!r) for (const b of list) if (!b.runs && !b.sea && b.area < 3000 && Number.isFinite(b.level)) b.level = +Math.min(b.level, low(b)).toFixed(2); // (a fountain's basin is no part of a canal)
+    for (const b of list) if (b.runs && !b.sea) b.thin ??= Math.max(...b.parts.map(({ p }) => { let round = 0; for (const q of p) round += long([...q, q[0], q[1]]); const w = Math.abs(turn(p[0])) / round; return w < SLIM ? stepsTo(w) : 99; }));
     const d = distance((o) => !on[o], n, l.cell, 400);
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
@@ -164,6 +180,8 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
         }
         if (some) { const g = surface(2, 4); for (let o = 0; o < n * n; o++) if (slim[o]) f[o] = Math.max(f[o], g[o]); }
       }
+      // (and no higher than the lower of its two banks)
+      if (!r) banked(f, l.h, n, (o) => { const t = run[o] ? (list[of[o] - 1]?.thin ?? 99) : 99; return t < 99 ? t : 0; });
       runLevel[r] = f;
       if (S.sea) for (let o = 0; o < n * n; o++) f[o] = Math.max(f[o], seaAt - 0.02 - 0);
     }
@@ -193,6 +211,9 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     // (a bank next to it stands a hand's breadth out of it at least)
     const N4 = [1, -1, n, -n, n + 1, n - 1, -n + 1, -n - 1];
     for (let o = n + 1; o < n * n - n - 1; o++) if (!on[o] && dl[o] < l.cell * 1.6) { let up = -1e9; for (const k of N4) if (on[o + k]) up = Math.max(up, lev[o + k]); if (up > -1e8 && l.h[o] < up + 0.12) l.h[o] = up + 0.12; }
+
+    if (!r) shored(l.h, lev, n, (o) => on[o] === 1, (o) => !run[o] && !own[o]);
+    if (!r) for (const b of list) if (!b.runs && !b.sea && (b.kind === 'pool' || b.area < 3000) && Number.isFinite(b.level)) for (const q of b.parts) if (q.ring === 0) terraced(q.p, b.level - drop(q.p[0][0], q.p[0][1]), l.h, l.half, n, b.kind === 'pool', (o) => on[o] === 1);
 
     // ---- the map: which way it flows, how far the shore is
     const m = new Uint8Array(n * n * 4).fill(128, 0, n * n * 2);
@@ -228,9 +249,9 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
   const gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
   const brooks: Float64Array[] = [];
   for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
-    const ring = strip(q, w / 2, over);
+    const ring = strip(finer(q, 4), w / 2, over);
     if (ring && w > 3) brooks.push(ring);
-    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: NaN });
+    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, thin: stepsTo(w), parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: NaN });
   }
   if (sheer) held.doc.falls = sheer;
   // which cells are wet, whose they are, and at what level
@@ -292,8 +313,8 @@ export function waterAfar(plot: Plot, held: Held, beyond: Shape[][], sats: (Seen
     // (there is room for so many: what lies before one's feet comes before the lakes of the next province)
     lakes = still.filter((b) => !b.runs && !b.twice).sort((a, b) => near0(b) - near0(a) || b.area - a.area).slice(0, 230).sort((a, b) => b.area - a.area), sheet = (b: Body, k: number): void => {
     for (const { p, ring } of b.parts) {
-      const l = lands[Math.min(2, ring)], side = b.runs ? (ring ? 160 : 24) : ring > 1 ? 4000 : 600;
-      tiles(p, side, l.half, ring ? lands[ring - 1].half : 0, (tri) => {
+      const l = lands[Math.min(2, ring)], inner = ring ? lands[ring - 1].half : 0, side = b.runs ? (ring ? 128 : (b.thin ?? 99) < 99 ? 6 : 24) : inner || 600; // (pieces that end where the nearer square does, or a lake lay there twice)
+      tiles(p, side, l.half, inner, (tri) => {
         const o = pos.length / 3;
         for (let i = 0; i < tri.v.length; i += 2) {
           const x = tri.v[i], z = tri.v[i + 1];
@@ -405,6 +426,9 @@ function evened(list: Body[], seaAt: number): void {
 }
 
 /** How long a line is, in metres. */
+const SLIM = 9;
+/** From the middle of a stream so many meters wide to its bank, in cells of a meter. */
+const stepsTo = (w: number): number => Math.min(8, Math.max(2, Math.ceil(w / 2) + 1));
 const long = (p: ArrayLike<number>): number => { let s = 0; for (let i = 0; i + 3 < p.length; i += 2) s += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); return s; };
 /** Two banks for a line. */
 function strip(p_: Float64Array, h: number, over: Uint8Array | null = null): Float64Array | null {

@@ -117,6 +117,8 @@ export interface WorldDoc {
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;
+  /** a draft of a famous old center (photocopy/oldtowns.py) */
+  old?: boolean;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
