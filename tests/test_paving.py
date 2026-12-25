@@ -620,3 +620,14 @@ def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
     bars = [shapely.LineString([r[:2], r[2:4]]).buffer(r[4] / 2, cap_style="flat") for r in p.astype(float) if r[4] > .4 and np.hypot(*(r[:2] - r[2:4])) > 2]
     assert len(bars) > 5
     assert max(a.intersection(b).area for i, a in enumerate(bars) for b in bars[:i]) < .05
+
+
+def test_a_lane_of_stones_ends_at_the_wall_of_its_quay():
+    w = quayside(under=False, z=33.0)
+    w.data["near"]["segment"][-1] = road([(-100, 30), (100, 30)], "living_street", road_surface=[{"value": "sett", "between": None}])
+    w.data["near"]["building"] += [Feature(shapely.box(x, 24, x + 8, 26.5), {"id": f"q{x}"}) for x in range(-90, -10, 9)]
+    paving.lay(w)
+    laid = [q for r in w.data["kerb_runs"] for q in [rows(w, r)] if np.abs(q[:, 1] - 30).min() < 6 and np.ptp(q[:, 0]) > 20]
+    assert laid
+    for q in laid:
+        assert np.concatenate([q[:, 1], q[:, 1] + q[:, 3] * q[:, 4]]).max() < 33.1

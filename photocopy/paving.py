@@ -880,6 +880,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     if road.geom_type == "GeometryCollection":  # areas that only just meet leave a stray line among them, and nothing can be cut by such a mixture
         road = shapely.union_all([g for g in road.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
     P, runs, count = [], [], first
+    banks = np.asarray(ledges(w), object)
+    brink = shapely.STRtree(banks) if len(banks) else None
     plan.walled = set()  # those that were laid so; the rest get tar of their own breadth, as any street
     for k, (s, laid) in enumerate(pick):
         line, before, whole, done = _less(s.geom.intersection(plan.box), road), (len(P), len(w.data["laid"]), count), 0.0, 0.0
@@ -906,7 +908,13 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 np.minimum.at(hit, a, shapely.distance(pts[a], shapely.intersection(rays[a], solid[b])))
                 wall = np.isfinite(hit)
                 wide = np.where(wall, hit, np.median(hit[wall]) if wall.mean() > .15 else half + .3)
-                sides.append(np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0))
+                wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0)
+                if brink is not None:  # nor does it go on past the wall of a quay, to hang over the water
+                    a, b = brink.query(rays, predicate="intersects")
+                    d = np.full(n, np.inf)
+                    np.fmin.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
+                    wide = np.where(d > .5, np.minimum(wide, d + .12), wide)
+                sides.append(wide)
                 walls.append(wall)
             if laid == TAR and (walls[0] | walls[1]).mean() < .4:  # a drive or a yard
                 continue
