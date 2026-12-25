@@ -1386,7 +1386,7 @@ export class App {
     this.rocks?.update(camera, true); // (and a stone laid down half way through is the ghost of one)
     await this.cliffs.ready(camera.position); // (the ledges are cut aside, and a picture taken before they were there was of another mountain)
     try {
-      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) { await this.shaders.whole(() => this.draw()); this.sky.street?.again(); } // (all at once, a first frame can keep the card so long that it is taken away)
+      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) { const mirrors = (): void => { this.sky.street?.again(); this.bridges.shine?.stale(); }; mirrors(); await this.shaders.whole(() => this.draw(), mirrors); mirrors(); } // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();

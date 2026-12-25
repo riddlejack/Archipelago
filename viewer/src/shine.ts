@@ -67,6 +67,8 @@ export class Shine {
   /** Draw the next `n` squares. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */
   draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, n: number, look: (c: THREE.PerspectiveCamera) => void, way: unknown): void {
     const c = this.camera, t = this.target, r = renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
+    // (the kind of target that the street's glass and the water's mirror draw on too, or every material is made ready a second time, for this one)
+    if (!t.depthTexture) (t.depthTexture = new THREE.DepthTexture(1, 1)).type = r.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
