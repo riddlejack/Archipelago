@@ -1869,6 +1869,7 @@ def build(w: World, log=None) -> World:
     blocks.crags(w)
     relief.cleave(w)
     rills.cut(w)
+    relief.meet(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):

@@ -105,12 +105,12 @@ def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None, name
     return snap(best[1], best[2])
 
 
-def joined(h: np.ndarray, g: Grid, inner: np.ndarray, q: Grid) -> np.ndarray:
+def joined(h: np.ndarray, g: Grid, inner: np.ndarray, q: Grid, reach: float = 100.0) -> np.ndarray:
     """The ground `h` of one square made to meet that of a finer one that lies in it, `inner`, all along its edge. Two surveys, or one that was mended twice, differ by a few metres of height
     or place, which no one sees on a meadow; but where the edge crosses El Capitan the sky stood between the two."""
     x, z = g.centres()
     far = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) - q.half
-    reach = max(100.0, 4 * g.cell)
+    reach = max(reach, 4 * g.cell)
     at = (far > -3 * g.cell) & (far < reach)
     if not at.any():
         return h
@@ -258,6 +258,35 @@ def cleave(w) -> None:
         cut = max(cut, float((d > 2).sum()) * a["grid"].cell**2 / 1e4)
     if cut:
         w.note("clefts in the mountain walls", "inferred", "", f"where the survey has a gully in a wall it is cut deeper, up to 11 m, over {cut:.0f} ha: a map of heights cannot show one with upright sides")
+
+
+TOOTH = 1.5  # metres that a spot may stand over everything two metres round it, or lie under it
+
+
+def combed(h: np.ndarray, cell: float) -> np.ndarray:
+    """Without teeth: a spot that stands over all that is two metres round it, or lies under it, by more than any bank or wall does, which go on for some way. No laser
+    says such a thing of the ground; it is a mast, a bollard or a slip in the survey, or a sliver that was left between two things that were levelled."""
+    k, ways = max(1, round(2 / cell)), [(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1) if i or j]
+    for _ in range(2):
+        round_ = [np.roll(h, (i * k, j * k), (0, 1)) for i, j in ways]
+        low, high = np.minimum.reduce(round_), np.maximum.reduce(round_)
+        tame = np.where(h > high + TOOTH, high, np.where(h < low - TOOTH, low, h))
+        tame[:k], tame[-k:], tame[:, :k], tame[:, -k:] = h[:k], h[-k:], h[:, :k], h[:, -k:]
+        h = tame
+    return h
+
+
+def meet(w) -> None:
+    """The two rings about the middle, made to meet once more. They were laid to when their heights came, and since then each has had its own roads cut, quays walled, hills under great buildings taken
+    away and cliffs stood up: in one place out of three a step of 2 to 20 m was left along the near ground's edge."""
+    if not w.data.get("pillars") and w.data.get("fins") is None:  # (a country of needles has them)
+        w.ground[0] = combed(w.ground[0], w.grids[0].cell).astype(w.ground[0].dtype)
+    was = w.ground[1]
+    now = joined(was, w.grids[1], w.ground[0], w.grids[0], 40.0)
+    wet, level = (w.data.get(k) for k in ("wet", "water_level"))
+    if wet is not None and level is not None and wet[1] is not None and level[1] is not None:  # (no quay runs out into the water there)
+        now = np.where(wet[1], np.minimum(now, np.maximum(was, level[1] - .6)), now)
+    w.ground[1] = now.astype(was.dtype)
 
 
 def settle(w) -> None:
