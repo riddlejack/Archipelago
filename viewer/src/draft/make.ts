@@ -18,11 +18,10 @@ import { infill } from './infill';
 import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import type { Props } from './mvt';
-import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
+import { byNow, dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { worded } from './laid';
 import { roads } from './roads';
 import { enter, registers, REGISTERS, type Known } from './registers';
-import { second } from './second';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
 import { trams } from './trams';
@@ -65,8 +64,6 @@ export async function ready(data: string, at: { lat: number; lon: number } | nul
 const keyOf = (lat: number, lon: number): string => `${lat} ${lon}`;
 /** How far out shops have their own names. */
 const trade = (): number => (halves ? 300 : 620);
-/** Something the draft can do without, if it has not come by now. */
-const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);
 /** Everything a draft fetches of its place, each asked for at once. `hears`: who is told how far the heights are. */
 function gather(data: string, lat: number, lon: number, lend: Lend) {
   const frame = new Frame(lat, lon), rows = indexed(data).then((all) => find(all, all.cells, lat, lon, false)), hears = { step: (_done: number): void => undefined };
@@ -74,7 +71,7 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
   const close = new Promise<Close>((f) => { nearby = f; }); // (the two near squares, before the wide ones)
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
   const all = {
-    key: keyOf(lat, lon), frame, rows, hears,
+    key: keyOf(lat, lon), frame, rows, hears, thrifty,
     // (small, and everything waits for it: which country this is. Asked for after the rest it came last of all, half a second behind the heights)
     called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
     roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14),
@@ -83,12 +80,10 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
     segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
     base: survey(frame, 'base', NEAR, REACH, 13),
-    places: survey(frame, 'places', ['place'], trade(), 14).catch(() => []),
-    // (which house a shop is in: by its house number, and by a second map of the same shops)
-    doors: survey(frame, 'addresses', ['address'], trade() + 60, 14).catch(() => []),
+    // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
+    trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
     // (its houses' years and walls, where the country tells)
     entries: rows.then(({ cc }) => (thrifty || halves ? [] : registers(frame, cc))).catch((e) => { console.warn('draft: no register', e); return []; }),
-    others: thrifty ? Promise.resolve([]) : second(frame, trade()).catch(() => []),
     mid: survey(frame, 'base', FAR, 4200, 12),
     heights: lend('heights', { lat, lon }, (d, c) => { if (c) nearby(c); hears.step(d); }), close,
     colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
@@ -405,16 +400,16 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const called = fetched.called.then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); mark('called'); return n; });
   let maps = 0;
   fetched.hears.step = (d) => step({ part: 'heights', done: d * 0.98 });
-  const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 6 }); return v; });
+  const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 5 }); return v; });
   const roofs = asked(fetched.roofs), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs, called.then((n) => n.cc)));
-  const surveys = Promise.all([roofs, asked(fetched.segments), asked(fetched.base), asked(fetched.places), asked(fetched.mid)]);
+  const surveys = Promise.all([roofs, asked(fetched.segments), asked(fetched.base), asked(fetched.mid)]);
   void fetched.close.then(() => mark('close'));
   const looking = fetched.colours.then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   // (what lies past the middle square, a third of all there is to fetch, somebody else sees to: when the near map is in, for nothing near the spot waits for it)
   void Promise.all([rows, surveys]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, , mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
-  const [{ kit, row, how }, H, [buildings, segments, base, places, mid]] = await Promise.all([
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
       o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', life: { cc: k.kit.cc, folk: k.kit.doc.folk as WorldDoc['folk'], traffic: k.kit.doc.traffic as WorldDoc['traffic'] }, lib, whole: halves ? whole : null });
@@ -432,10 +427,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
   const sat = await looking;
   const map: Plot['map'] = {};
-  for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
-  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), far = trade();
+  for (const s of [...buildings, ...segments, ...base]) (map[s.layer] ??= []).push(s);
+  const entered = enter(buildings, await byNow<Known>(fetched.entries)), far = trade();
   // (which shop is in which house is half a second's work in the middle of a city, and nobody asks before its yards are laid)
-  const housing = o.lend('shops', { places, doors, twice, far, cc: kit.cc, streets: segments.filter((s) => s.kind === 2 && (s.props.subtype ?? 'road') === 'road').map(({ layer, kind, id, p, props }) => ({ layer, kind, id, p, props: { '@name': props['@name'] } })),
+  const housing = o.lend('shops', { lat, lon, thrifty: !!fetched.thrifty, far, cc: kit.cc, streets: segments.filter((s) => s.kind === 2 && (s.props.subtype ?? 'road') === 'road').map(({ layer, kind, id, p, props }) => ({ layer, kind, id, p, props: { '@name': props['@name'] } })),
     buildings: buildings.filter((s) => s.layer === 'building' && s.kind === 3 && s.props.is_underground !== true && meets(s, far)).map(({ layer, kind, id, p }) => ({ layer, kind, id, p, props: {} })) });
   housing.catch(() => null);
   map.place = [];
