@@ -125,7 +125,7 @@ export function hewn(at: { p: N; n: N; px: N; tone: N; hard: N }, out: Look): vo
   const hollow = (q: N): N => smoothstep(0.50, 0.30, all(q, 2.9, 0.55).r).mul(0.6).add(smoothstep(0.52, 0.30, all(q, 1.73, 0.83).b).mul(0.4)), here = hollow(p).toVar(), e = max(px.mul(1.5), 0.05).toVar(); // (a shorter step finds only the steps of the picture the noise is kept in, and speckles)
   col.mulAssign(oneMinus(here.mul(some).mul(rough).mul(0.30))); out.ao.mulAssign(oneMinus(here.mul(some).mul(rough).mul(0.34)));
   out.tilt.assign(vec2(hollow(p.add(T.mul(e))).sub(here), hollow(p.add(B.mul(e))).sub(here)).div(e).mul(0.062).clamp(-0.6, 0.6).mul(close).mul(rough));
-  out.tilt.addAssign(vec2(grit.r.sub(0.5), grit.b.sub(0.5)).mul(0.55).mul(touch).mul(rough.mul(0.7).add(0.3)).add(vec2(hand.r.sub(0.5), hand.b.sub(0.5)).mul(0.8).mul(some).mul(rough)));
+  out.tilt.addAssign(vec2(grit.r.sub(0.5), grit.b.sub(0.5)).mul(0.55).mul(touch).mul(rough.mul(0.7).add(0.3)).add(vec2(hand.r.sub(0.5), hand.b.sub(0.5)).mul(0.5).mul(some).mul(rough)));
   col.mulAssign(oneMinus(smoothstep(0.60, 0.80, grit.b).mul(touch).mul(0.20)));
   col.assign(mix(col, tone.mul(vec3(1.12, 1.09, 1.02)), smoothstep(0.55, 0.95, n.y).mul(0.55))); // dust and sand on what looks up
   out.col.assign(col); out.rough.assign(0.95);

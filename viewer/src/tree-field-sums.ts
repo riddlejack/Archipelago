@@ -109,10 +109,15 @@ function part(t: Records, most: number, kinds: Species[], on: Floor[] = []): Rec
 /** What the ground is, square by square, the finest sheet first: where a tree that is not in the survey may stand. */
 export interface Floor { classes: Uint8Array; n: number; half: number; cx: number; cz: number }
 const SHUT = new Set([3, 4, 7, 11, 12, 13, 14, 15]); // tar, paving, gravel, beds of rivers, cobbles, pitches, roofs, planks (plant-ground.ts)
+const ROOF = 14;
 function open(on: Floor[], x: number, z: number): boolean {
   for (const { classes, n, half, cx, cz } of on) {
     const u = Math.floor(((x - cx + half) / (2 * half)) * n), v = Math.floor(((z - cz + half) / (2 * half)) * n);
-    if (u >= 0 && v >= 0 && u < n && v < n) return !SHUT.has(classes[v * n + u]);
+    if (u < 0 || v < 0 || u >= n || v >= n) continue;
+    if (SHUT.has(classes[v * n + u])) return false;
+    // (nor right against a house)
+    const step = Math.round((2.2 * n) / (2 * half));
+    return !step || ![[-1, 0], [1, 0], [0, -1], [0, 1]].some(([a, b]) => classes[Math.min(n - 1, Math.max(0, v + b * step)) * n + Math.min(n - 1, Math.max(0, u + a * step))] === ROOF);
   }
   return true;
 }
