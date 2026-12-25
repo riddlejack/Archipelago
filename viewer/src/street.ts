@@ -280,7 +280,7 @@ export class Street {
     s.ring = ring;
     await breath();
     if (doc.screens?.length) s.told = () => { throw_(); s.lit = -1; s.lamps(); };
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), even: () => false, classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), even: () => false, classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, bare: (x, z) => s.ground(x, z, false), lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();

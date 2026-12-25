@@ -36,10 +36,22 @@ def _axes(b):
     return (b.c[0] + b.c[-1]) / 2, d, np.array([-d[1], d[0]])
 
 
+def bank_to_bank(w, mid, d, n, a0, a1, reach):
+    """The ground a survey made of a bridge, and what it must be instead: from a0 to a1 along it, `reach` to each side, as it lies left and right of
+    the bridge and evenly between. Returns which cells of the finest grid, how far along and across they lie, and their new height."""
+    from .surface import rasterize
+    g = w.grids[0]
+    m = rasterize([(shapely.LineString([mid + d * a0, mid + d * a1]).buffer(reach, cap_style="flat"), 1)], g, all_touched=True) > 0
+    x, z = (q[m] for q in g.centres())
+    p = np.column_stack([x, z]) - mid
+    s, v = p @ d, p @ n
+    left, right = (w.height(*(mid + s[:, None] * d + e * (reach + 1.5) * n).T) for e in (-1, 1))
+    return m, s, v, left + (right - left) * np.clip(v / (2 * (reach + 1.5)) + .5, 0, 1)
+
+
 def settle(w, B) -> None:
     """Find the river under it, carry the deck on over the side arches, and take the masonry out of the ground."""
     from .bridges import _longer
-    from .surface import rasterize
     for b in B:
         if b.more.get("build") != "ronda":
             continue
@@ -61,15 +73,8 @@ def settle(w, B) -> None:
                 b.y = np.r_[y, np.full(len(b.c) - k, ends)] if e else np.r_[np.full(len(b.c) - k, ends), y]
         half = float(np.median(b.half))
         # the gorge as it is beside the bridge, from one side to the other, in place of the ridge
-        g, G = w.grids[0], w.ground[0]
-        reach = half + 5.5
-        m = rasterize([(shapely.LineString([mid - d * 32, mid + d * 32]).buffer(reach, cap_style="flat"), 1)], g, all_touched=True) > 0
-        x, z = (q[m] for q in g.centres())
-        p = np.column_stack([x, z]) - mid
-        s, v = p @ d, p @ n
-        left, right = (w.height(*(mid + s[:, None] * d + e * (reach + 1.5) * n).T) for e in (-1, 1))
-        u = np.clip(v / (2 * (reach + 1.5)) + .5, 0, 1)
-        new = left + (right - left) * u
+        G = w.ground[0]
+        m, s, v, new = bank_to_bank(w, mid, d, n, -32, 32, half + 5.5)
         new = np.where((np.abs(s) > OFF - SIDE - 1) & (np.abs(v) < half + .6), np.minimum(new, street + TERRACE - .3), new)
         G[m] = np.minimum(G[m], new)
         b.low = np.minimum(w.height(*b.c.T), b.y)
