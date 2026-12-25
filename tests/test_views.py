@@ -544,3 +544,10 @@ def test_a_cathedral_that_stands_apart_from_the_houses_is_as_high_as_its_towers(
     f = Feature(shapely.box(0, -20, 90, 20), {"subtype": "religious", "class": "cathedral", "height": 21.0})
     (high, tips), = views._built(w, [f]).values()
     assert high == 73 and sorted(tips) == [(6.0, -12.0), (6.0, 12.0)]
+
+
+def test_nobody_stands_in_a_dry_moat():
+    from types import SimpleNamespace as N
+    ground = lambda x, z, kind=None: np.where(np.abs(np.asarray(z, float)) < 5, -2.4, 0.0)
+    w = N(height=ground, data={"near": {"building": [0] * 40}})
+    assert views._open(w, np.array([0.0, 0.0]), np.array([0.0, 30.0]), by=1.5).tolist() == [False, True]

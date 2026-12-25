@@ -29,6 +29,9 @@ def _open(w, x: np.ndarray, z: np.ndarray, by: float = 3) -> np.ndarray:
     ok = top - y < .5
     for dx, dz in ((by, 0), (-by, 0), (0, by), (0, -by)):
         ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
+    if ok.any() and len((w.data.get("near") or {}).get("building", [])) > 30:  # nor down in a town's dry moat, with its wall before the lens (the Invalides)
+        up = np.array([np.max([w.height(x + d * math.sin(t), z - d * math.cos(t)) for d in (5, 8, 11)], 0) - y for t in np.arange(8) * math.pi / 4])
+        ok &= ~((np.minimum(up[:4], up[4:]) > 1.2) & (np.maximum(up[:4], up[4:]) < 6)).any(0)
     for q in [f.geom for f in (w.data.get("near") or {}).get("infrastructure", []) if f.props.get("class") == "fountain"]:  # nor in a fountain, whose jets would cross the lens
         ok &= ~(shapely.distance(q, shapely.points(x, z)) < (3 if q.geom_type.endswith("Polygon") else 6))
     wet = w.data.get("wet", {}).get(0)
