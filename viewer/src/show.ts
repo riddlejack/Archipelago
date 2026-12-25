@@ -17,6 +17,7 @@ import { Sound } from './sound';
 import { Slabs } from './slabs';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
+import { kept, type Tunable } from './quality-sheet';
 
 const HOUR = 3600000;
 /** how far the place's colours lean to the photo's */
@@ -120,6 +121,12 @@ export class Show {
     this.rig.onTap = (x, y, ask) => this.tap(x, y, ask);
     this.rig.onPull = (way) => { if (this.ride.on) this.ride.own = way < 0; };
     this.lampHandle();
+    const able = app as unknown as Partial<Tunable>;
+    if (able.quality) { // (what was chosen on this computer last time holds again)
+      const q = kept();
+      if (Object.keys(q).length) able.quality(q);
+      this.ui.tunes(able as Tunable);
+    }
     if (app.q.has('sound')) this.listen();
     if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
     if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
