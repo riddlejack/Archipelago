@@ -40,7 +40,7 @@ const SELLS: [string, RegExp][] = [
 const USUAL: string[][] = [[], ['bakery'], ['bar'], ['grocer', 'grocer', 'grocer', 'butcher'], ['clothes', 'clothes', 'clothes', 'clothes', 'fabrics', 'shoes'], ['chemist', '', ''], ['chemist', '', ''],
   ['books', 'hardware', 'general', 'shoes', 'general', 'fabrics', 'luggage', 'clothes', 'jewels', 'electric', 'florist', 'toys'], []];
 /** ... and one whose name is on the map, but says nothing to these tables: what it may well be, and nothing that would look a mistake */
-const NAMED: string[][] = [[], ['bakery'], ['bar'], ['grocer'], ['clothes'], ['chemist', ''], [''], ['general', 'general', 'clothes'], []];
+const NAMED: string[][] = [[], ['bakery'], ['bar'], ['grocer'], ['clothes'], ['chemist', ''], [''], ['', '', 'general'], []]; // (a name that tells no trade: dim glass, rather than cloth behind the sign of a radio shop)
 
 /** always the same for the same shop, and spread evenly from 0 to 1 */
 function lot(s: string): number {

@@ -34,6 +34,8 @@ export interface House {
   garage?: Garage | null;
   /** how many of the pitched roofs there have a chimney */
   stacks: number;
+  /** and how one is built there: pots on it, how long and how wide it is, metres */
+  stack?: [number, number, number];
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -122,7 +124,7 @@ export function raise(M: Mesh, h: House): boolean {
   let door = false;
   // which fronts stand on piers over the pavement: those with houses' walls square to them at both ends, long enough to give up so much of their ground floor
   const under = edges.map((e, i) => {
-    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 2.8 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
+    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 5.6 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
     const p = edges[(i + edges.length - 1) % edges.length], q = edges[(i + 1) % edges.length], g = storeys(k, f, Math.max(e.ga, e.gb), top + upstand, crown, h.floors);
     if (g.first - g.ground < (g.floors < 1 ? 3.2 : 2.7) || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
     // (both corners stand out from the house)
@@ -469,11 +471,11 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
     let best = 0;
     for (let i = 3 * edges.length; i < N.length; i += 3) if (!best || N[i + 2] > N[best + 2] - 0.05 * roll(h.seed, i)) best = i;
     if (best) {
-      const [dx, dz] = [-h.way[1], h.way[0]], x = N[best] + dx * 0.25, z = N[best + 1] + dz * 0.25, y = roof.at(N[best], N[best + 1]), thin = h.area < 60, l = thin ? 0.3 : 0.5, w = thin ? 0.3 : 0.32, up = thin ? 0.85 : 1.1;
+      const [dx, dz] = [-h.way[1], h.way[0]], x = N[best] + dx * 0.25, z = N[best + 1] + dz * 0.25, y = roof.at(N[best], N[best + 1]), thin = h.area < 60, [pots, long, broad] = h.stack ?? [2, 0.5, 0.32], l = thin ? Math.min(0.5, long * 0.7) : long, w = thin ? broad * 0.9 : broad, up = thin ? 0.85 : 1.1, set = thin ? Math.ceil(pots / 2) : pots;
       if (sound(x, z, 0.8)) {
         M.box(x, z, dx, dz, l, w, y - 1.1, y + up, h.facts[3] === 18 || h.facts[3] === 19 ? BLANK : BRICKS);
         M.box(x, z, dx, dz, l + 0.06, w + 0.06, y + up - 0.15, y + up + 0.02, thin ? BRICKS : TRIM);
-        if (!h.far) for (const t of thin ? [0] : [-0.28, 0.28]) M.turned(x + dx * t, z + dz * t, [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
+        if (!h.far) for (let i = 0; i < set; i++) M.turned(x + (dx * ((2 * i + 1) / set - 1) * (l - 0.08)), z + (dz * ((2 * i + 1) / set - 1) * (l - 0.08)), [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
       }
     }
   }
