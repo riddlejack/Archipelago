@@ -405,9 +405,9 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     const watch = setInterval(() => {
       const a = (next.frame.contentWindow as unknown as { photocopy?: App & { /** how much of it is put up, 0 to 1 */ raised?: number } } | null)?.photocopy, src = a?.src, from = me.world ? 0 : 0.72;
       if (!src?.total) return;
-      // (nothing more has come, and nothing more was put up, for forty seconds in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short)
+      // (nothing more has come, and nothing more was put up, for three minutes in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short. Not sooner: a weak card makes its shaders for more than a minute while the page itself is idle)
       const is = `${src.done} ${src.total} ${a?.raised}`;
-      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > 80) stops(new Error('it came to a stop'));
+      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > 360) stops(new Error('it came to a stop'));
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
