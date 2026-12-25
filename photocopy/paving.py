@@ -1194,16 +1194,19 @@ MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that c
 
 def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
     """Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: each lying level across itself, they met
-    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the broadest street within MOUTH, and how far off its edge is."""
-    broadest, off = np.zeros((g.n, g.n), np.float32), np.full((g.n, g.n), MOUTH, np.float32)
+    in a step as high as the street climbs in the alley's breadth. For every cell half the breadth of the two broadest streets within MOUTH, and how far off their edges are."""
+    # (the broadest first, and in a second layer the broadest of the rest: an alley minds them both, or the ground makes a step where the first one's reach ends)
+    broadest, off = np.zeros((2, g.n, g.n), np.float32), np.full((2, g.n, g.n), MOUTH, np.float32)
     by = {}
     for q, half in streets:
         if half > 2:
             by.setdefault(round(half * 2) / 2, []).append((q.buffer(half, cap_style="flat"), 1))
-    for half in sorted(by):
+    for half in sorted(by, reverse=True):
         d = ndimage.distance_transform_edt(surface.rasterize(by[half], g) == 0) * g.cell
-        on = d < MOUTH
-        broadest[on], off[on] = half, d[on]
+        first = (d < MOUTH) & (broadest[0] == 0)
+        then = (d < MOUTH) & ~first & (broadest[1] == 0)
+        for k, on in enumerate((first, then)):
+            broadest[k][on], off[k][on] = half, d[on]
     return broadest, off
 
 
@@ -1272,13 +1275,23 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     if mouths:
-        halves, (wide, off) = np.concatenate(halves), (q[near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
-        here = np.flatnonzero((halves[i] < wide[:, None] - .8).any(1))
+        halves, (wide, off) = np.concatenate(halves), (q[:, near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
+        here = np.flatnonzero((halves[i] < wide[0][:, None] - .8).any(1))
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
-            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
-            k = np.where(halves[i] < wide[c, None] - .8, np.clip((off[c, None] - WALKED) / (MOUTH - WALKED), 0, 1) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
-            target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
+            d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(60, len(at)))
+            say = np.ones(i.shape)
+            for q in (0, 1):
+                f = np.clip((off[q][c, None] - WALKED) / (MOUTH - WALKED), 0, 1)
+                say *= np.where(halves[i] < wide[q][c, None] - .8, f * f * (3 - 2 * f), 1)
+            reached = np.clip((broad[i] + soft - d) / soft, 0, 1)
+            k = np.maximum(reached, 1e-6) / np.maximum(d, .3) ** 3
+            # (what gives way is reckoned by itself and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
+            leads, gives = k * (say > .999), k * say * (say <= .999)
+            high, low = ((up[i] * v).sum(1) / np.maximum(v.sum(1), 1e-12) for v in (leads, gives))
+            told = np.where((leads * (reached > 0)).any(1), np.where(gives > 0, say * (reached > 0), 0).max(1), 1)
+            told = np.where((gives > 0).any(1), told, 0)
+            target[c], t[c] = high + (low - high) * told, reached.max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river

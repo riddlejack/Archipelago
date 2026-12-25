@@ -183,7 +183,8 @@ function witness() {
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
-    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    // (one that the page itself puts away, as the one it tries a card's strength with, is not lost: for a morning every opening in Safari's engine was called off for it)
+    void d.lost.then((l) => { if (l.reason !== 'destroyed') w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
     void d.lost.then((l) => { if (l.reason !== 'destroyed') console.warn(`THE CARD WAS LOST ${JSON.stringify({ ...w.lost, longest: w.long?.slice(0, 5) })}`); }); // (the page may open the place anew, and then nobody can ask this one)
     return d;
   };
