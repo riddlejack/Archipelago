@@ -197,6 +197,24 @@ def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     return out
 
 
+def _ice(w, f, seen: np.ndarray) -> np.ndarray:
+    """Snow that lies on far mountains over land that has none, best in the middle of the picture: Lake Louise ends under its glacier, and the first look went to the gray wall beside it."""
+    kinds, (x, _, z) = w.data.get("classes") or [], f.eye
+    a, white = np.radians(f.az)[:, None], np.zeros(f.elev.shape)
+    X, Z = x + np.sin(a) * f.d, z - np.cos(a) * f.d
+    for r in range(len(kinds) - 1, 0, -1):
+        g, step = w.grids[r], kinds[r].shape[0] // w.grids[r].n
+        inside = g.contains(X.ravel(), Z.ravel(), g.cell).reshape(X.shape)
+        white[inside] = g.sample((kinds[r][::step, ::step] == surface.SNOW).astype(np.float32), X[inside], Z[inside]) > .5
+    share = seen * np.maximum(f.elev - np.maximum(f.best, -40), 0)  # degrees of the picture that each stretch takes up
+    if (white * share * (f.d < 700)).sum() > .15 * (share * (f.d < 700)).sum():
+        return np.zeros(len(f.az))  # winter
+    up = (white * share * (f.d > 900) * (f.elev > 1)).sum(1)
+    n = int(round(WIDE / STEP)) | 1
+    k = np.interp(np.arange(n), [0, n // 2, n - 1], [0, 2, 0]) / n
+    return np.clip(np.convolve(np.concatenate([up[-(n // 2):], up, up[:n // 2]]), k, "valid") / 2.5, 0, 1)
+
+
 def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float | None = None):
     """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays. `floor`: what one stands on, if not the ground."""
     eye = np.array([x, (float(w.height(x, z)[0]) if floor is None else floor) + EYE, z])
@@ -236,6 +254,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
     value += .6 * _horn(f, wall)
     value += 2.2 * _trough(f, wall) * np.clip((reach - 700) / 900, 0, 1)
+    value += 1.3 * _ice(w, f, seen)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
