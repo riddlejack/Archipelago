@@ -42,3 +42,15 @@ def rows(w) -> list[dict]:
     """The greatest of them, as one sees them from the middle of the world, for the bundle."""
     F = sorted(w.data.get("floodlit") or [], key=lambda q: -q["high"] / (60 + float(np.hypot(q["x"], q["z"]))))
     return [{k: v for k, v in q.items() if k != "name"} for q in F[:MOST]]
+
+
+# of the old buildings among the houses, which share of each kind a town lights up; in the new world fewer churches are
+PROUD = {"castle": 1.0, "civic tower": 1.0, "bell tower": .8, "palace": .7, "church": .7, "mosque": .8, "temple": .5, "city wall": .8}
+
+
+def proud(j, top: float) -> bool:
+    """Whether a building of the town's own mesh is lit from its feet after dark. The viewer knows it by its record, not by the list above, so there may be any number."""
+    from .landmarks import NEW
+    look = j.tags.get("look")
+    share = PROUD.get(getattr(look, "what", None), 0) * (.4 if (j.tags.get("cc") or "") in NEW else 1)
+    return bool(share and top - j.ground > 9 and (j.poly.area > 240 or top - j.ground > 18) and j.seed // 13 % 100 < 100 * share)

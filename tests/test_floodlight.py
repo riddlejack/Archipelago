@@ -32,3 +32,11 @@ def test_no_more_than_the_viewer_looks_through():
         floodlight.add(w, "", block(i * 100, 40), 5)
     F = floodlight.rows(w)
     assert len(F) == floodlight.MOST and max(q["x"] for q in F) < 1300, "the near ones first"
+
+
+def test_a_towns_old_church_is_lit_and_its_houses_are_not():
+    import shapely
+    job = lambda seed, what=None, size=20, cc="IT": NS(tags=dict(cc=cc, look=what and NS(what=what)), ground=2.0, poly=shapely.box(0, 0, size, size), seed=seed)
+    share = lambda **k: sum(floodlight.proud(job(s, **k), 20.0) for s in range(1300)) / 1300
+    assert .6 < share(what="church") < .8 and share(what="castle") == 1 and share() == 0
+    assert share(what="church", cc="US") < .4 and share(what="church", size=8) == 0, "no chapel by the road"

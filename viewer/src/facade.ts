@@ -15,6 +15,7 @@ import type { Sky } from './sky';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
 import { dressed } from './skylights';
+import { footlights } from './floodlight';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
@@ -1493,6 +1494,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     pR.assign(rough);
     pM.assign(metal);
     pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), p.y.sub(f8.x)).add(thrownLight(p, N0, p.y.sub(f8.x)).mul(ao)))));
+    // a church or a castle that its town lights from below (floodlight.py)
+    If(f8.w.greaterThan(1.5).and(lamps.greaterThan(0)), () => {
+      pE.addAssign(col.mul(oneMinus(metal)).mul(ao).mul(footlights(p, n, N0, p.y.sub(f8.x), f8.y.sub(f8.x))));
+    });
     // (what a pane mirrors has the houses across the street in it already)
     // (and what of the sky the houses hide is hollow.ts's to say where it is asked; said twice, a street's shaded walls went black)
     // (the side of a window looks along its own wall, which hides nothing from it: it sees out of the opening, as the wall does. Asked along the wall it was black, a dark slab beside every pane of a steep street)
