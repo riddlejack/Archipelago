@@ -999,10 +999,13 @@ def test_the_near_squares_colours_go_over_into_the_ring_round_it():
     near, ring = np.float32([.06, .13, .04]) * fine, np.broadcast_to(np.float32([.11, .10, .05]), (1024, 1024, 3))
     k = np.full((2048, 2048), surface.GRASS, np.uint8)
     k[:, :300] = surface.BED
-    c = relief.hued(near, k, g, ring, o)
+    c = relief.hued(near, k, g, [(ring, o)])
     rim = c[-6:, 200:].mean((0, 1)) / ring[0, 0]
     assert np.abs(rim - 1).max() < .06, "no ruled edge from the air"
     assert np.array_equal(c[200:800, 200:800], near[200:800, 200:800]), "the middle keeps its own"
     assert np.array_equal(c[:, :150], near[:, :150]), "and so does the water"
     grain = lambda a: np.std(np.log(a[-40:, 200:, 1]))
     assert abs(grain(c) / grain(near) - 1) < .1, "what is fine stays as it was seen"
+    sheet = Grid(1024, 1024, 700.0, 0.0)  # a finer sheet lies over the ring east of -324 and is what one sees there
+    c = relief.hued(near, k, g, [(np.broadcast_to(np.float32([.05, .05, .03]), (1024, 1024, 3)), sheet), (ring, o)])
+    assert np.abs(c[300:700, -6:].mean((0, 1)) / [.05, .05, .03] - 1).max() < .06
