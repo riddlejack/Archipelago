@@ -74,7 +74,8 @@ export function qualitySheet(app: Tunable, close: () => void): HTMLElement {
     n++;
     if (now - since > 1000) {
       const fps = Math.round(app.pace?.world ?? (n * 1000) / (now - since)); // (the slower of the two is the honest one)
-      pace.textContent = `${fps} pictures a second right now.${busy ? ' Your computer is busy, so some of this was turned down by itself.' : ''}`;
+      const said = fps ? `${fps} ${fps > 1 ? 'pictures' : 'picture'} a second right now.` : app.quality().motion ? 'Less than one picture a second right now.' : 'Nothing is moving, so your computer rests.';
+      pace.textContent = `${said}${busy ? ' Your computer is busy, so some of this was turned down by itself.' : ''}`;
       n = 0; since = now;
     }
     requestAnimationFrame(count);
