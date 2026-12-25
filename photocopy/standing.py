@@ -102,8 +102,10 @@ def _smooth(rng, shape, size) -> np.ndarray:
     return a / max(float(a.std()), 1e-9)
 
 
-def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine: float, flat=False) -> None:
-    """One stone on its outline between two heights. `flat`: a lintel, dressed level above and below."""
+def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine: float, flat=False, bears=False) -> None:
+    """One stone on its outline between two heights. `flat`: a lintel, dressed level above and below. `bears`: it carries one, so its head is level too."""
+    if flat:  # straight along both sides, whatever the hand did that drew it from the air
+        poly = shapely.minimum_rotated_rectangle(poly).buffer(-.05, join_style="mitre").intersection(poly.convex_hull.buffer(.12))
     poly = poly.buffer(-.12, join_style="round").buffer(.12) if poly.buffer(-.12).area > .5 * poly.area else poly
     c = np.array(poly.representative_point().coords[0]) if not poly.contains(poly.centroid) else np.array(poly.centroid.coords[0])
     tall, edge = top - foot, np.asarray(shapely.segmentize(poly.exterior, .06).coords)[:-1]
@@ -116,7 +118,7 @@ def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine
         ring = ring[::-1]
     narrow = math.sqrt(poly.area)
     dressed = not flat and tall > 2.9 and fine < 3  # squared with mauls once: its edges are still edges
-    soft = min(.24 * narrow, .45 * tall, .38) * (.45 if flat else .42 if dressed else 1)  # how far the weather has rounded its shoulders
+    soft = min(.24 * narrow, .45 * tall, .38) * (.40 if flat else .20 if bears else .42 if dressed else 1)  # how far the weather has rounded its shoulders
     t = np.linspace(0, 1, rows + 1)
     lay = _smooth(rng, (rows + 1, n), (max(rows * .16, 1), max(n * .07, 1))) * .072 + _smooth(rng, (rows + 1, n), (max(rows * .06, .7), max(n * .025, .7))) * .030
     lay += _smooth(rng, (rows + 1, n), (rows * .5, .8)) * .024  # runnels, worn from top to foot
@@ -128,10 +130,15 @@ def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine
             h, u, wide, high = rng.uniform(.3, tall), rng.uniform(0, poly.length), rng.uniform(.16, .5), rng.uniform(.18, .75)
             du = np.abs(along_ - u)
             lay -= rng.uniform(.05, .17) * np.exp(-((np.minimum(du, poly.length - du) / wide) ** 2 + ((up - h) / high) ** 2) ** 1.6)
-    lay *= min(narrow / 1.3, 1.25) * (.55 if flat else 1)
-    lean = rng.normal(0, .012, 2) * tall * (0 if flat else 1)
-    tip = rng.normal(0, .10, 2).clip(-.17, .17) * (0 if flat else 1)  # no top is level
-    taper = 1 - (0 if flat else rng.uniform(.05, .15))
+    lay *= min(narrow / 1.3, 1.25) * (.42 if flat else 1)
+    if flat:  # where one stone lies on another both are flat: whatever weather did to their sides ends before it
+        lay *= np.clip(t * tall / .28, 0, 1)[:, None]
+    if bears:
+        lay *= np.clip((1 - t) * tall / .45, 0, 1)[:, None]
+        lay += (.05 * np.sin(np.pi * np.clip(t * 1.1, 0, 1)) * narrow)[:, None]  # and it is fullest at half its height
+    lean = rng.normal(0, .012, 2) * tall * (0 if flat else .4 if bears else 1)
+    tip = rng.normal(0, .10, 2).clip(-.17, .17) * (0 if flat or bears else min(1, max(tall / 2.6, .2)))  # no top is level
+    taper = 1 - (0 if flat else rng.uniform(.03, .08) if bears else rng.uniform(.05, .15))
     G = np.zeros((rows + 1, n, 3))
     out = ring - c
     far = np.linalg.norm(out, axis=1, keepdims=True)
@@ -144,19 +151,32 @@ def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine
         r = np.maximum(far * k - inset + lay[i][:, None], far * .25)
         p = c + out / np.maximum(far, 1e-6) * r + lean * s
         G[i] = np.column_stack([p[:, 0], foot + y + s ** 5 * (p - c - lean * s) @ tip, p[:, 1]])
-    G[-1, :, 1] += _smooth(rng, (3, n), (.1, max(n * .06, 1)))[1] * min(.05 * tall, .07) * (.4 if flat else 1)
-    _skin(M, G, tone, ground, rng, cap=(.35, .7, 1.0) if fine < 3 else (.6, 1.0), under=flat)
+    G[-1, :, 1] += _smooth(rng, (3, n), (.1, max(n * .06, 1)))[1] * min(.05 * tall, .07) * (.4 if flat else 0 if bears else 1)
+    # a dark skin of lichen and soot sits on the upper third or half of a stone and runs down it in tongues; below, where sheep and hands have rubbed it for ages, it is pale
+    reach = np.clip(rng.uniform(.52, .74) + .10 * _smooth(rng, (3, n), (.1, max(n * .07, 1)))[1] + .055 * _smooth(rng, (3, n), (.1, .8))[1], .3, .95) if tall > 1.5 and not flat else np.full(n, .35 if flat else .75)
+    dark = np.clip((t[:, None] - reach + .16) / .34, 0, 1)
+    dark = dark * dark * (3 - 2 * dark)
+    _skin(M, G, tone, ground, rng, cap=(.35, .7, 1.0) if fine < 3 else (.6, 1.0), under=flat, level=bears, dark=dark)
 
 
-def _skin(M, G, tone: str, ground: float, rng, cap=(.35, .7, 1.0), under=False) -> None:
+def _shade(tone: str, k: float) -> str:
+    """The stone's colour, from its pale foot (0) to its dark crown (1), in sixteen steps."""
+    k = round(k * 15) / 15
+    return "#" + "".join(f"{int(min(255, int(tone[i:i + 2], 16) * (1.09 + (by - 1.09) * k))):02x}" for i, by in ((1, .66), (3, .67), (5, .66)))
+
+
+def _skin(M, G, tone: str, ground: float, rng, cap=(.35, .7, 1.0), under=False, level=False, dark=None) -> None:
+    """`level`: its top is flat, for another stone lies on it. `dark`: how far the dark lichen has taken each spot of it"""
     n = G.shape[1]
     rings = [G]
-    mid = G[-1].mean(0) + [0, .02, 0]
+    mid = G[-1].mean(0) + [0, 0 if level else .02, 0]
     if cap:  # its top falls away to all sides, a little hollow
-        rings.append(np.stack([G[-1] + (mid - G[-1]) * k + [0, .035 * math.sin(math.pi * min(k, .9)), 0] + rng.normal(0, .012, (n, 3)) * (k < 1) for k in cap]))
+        rings.append(np.stack([G[-1] + (mid - G[-1]) * k + [0, 0 if level else .035 * math.sin(math.pi * min(k, .9)), 0] + rng.normal(0, .012, (n, 3)) * (k < 1 and not level) for k in cap]))
     if under:
         low = G[0].mean(0)
         rings.insert(0, np.stack([G[0] + (low - G[0]) * k for k in (1.0, .5)]))
+    if dark is not None:
+        dark = np.concatenate([np.full((2 if under else 0, n), .35), dark, np.repeat(dark[-1:], len(cap) if cap else 0, 0)])
     G = np.concatenate(rings)
     A = np.concatenate([G[:, -1:], G, G[:, :1]], 1)
     N = np.cross(np.gradient(G, axis=0), A[:, 2:] - A[:, :-2])
@@ -183,7 +203,7 @@ def _skin(M, G, tone: str, ground: float, rng, cap=(.35, .7, 1.0), under=False) 
             M.U.append((float(u[k]), float(p[1])))
             M.F.append(CODE - max(float(p[1]) - ground, 0) - 10)
     m = len(G) * w_
-    M.S += [K.LICHEN] * m; M.C += [tone] * m; M.G += [WHOLE] * m; M.K += [BLANK] * m; M.R += [0] * m
+    M.S += [K.LICHEN] * m; M.C += [tone] * m if dark is None else [_shade(tone, dark[i, k % n]) for i in range(len(G)) for k in range(w_)]; M.G += [WHOLE] * m; M.K += [BLANK] * m; M.R += [0] * m
     P = np.asarray(M.P[first:])
     for i in range(len(G) - 1):
         for k in range(n):
@@ -244,6 +264,9 @@ def stand(w, out) -> int:
         edge = np.asarray(poly.exterior.coords)[:, :2]
         ground = np.asarray(w.height(edge[:, 0], edge[:, 1]), float)
         low, base = float(ground.min()), float(np.median(ground))
+        side = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
+        if q["tall"] < 2 and not q["n"] and q["how"] in ("guessed", "told"):  # one that lies there: a fifth as high as it is long, and never a film on the grass
+            q = {**q, "tall": max(min(q["tall"], .2 * max(math.dist(side[0], side[1]), math.dist(side[1], side[2])) + .12), .24)}
         tone = q["colour"] or (SARSEN if poly.area > 1.7 or q["tall"] > 2.6 else BLUE)
         rgb = np.array([int(tone[i:i + 2], 16) for i in (1, 3, 5)]) * (1 + rng.normal(0, .035)) + rng.normal(0, 1.5, 3)
         tone = "#%02x%02x%02x" % tuple(int(v) for v in rgb.clip(0, 255))
@@ -251,10 +274,10 @@ def stand(w, out) -> int:
         if q["n"]:
             r = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
             long = max(math.dist(r[0], r[1]), math.dist(r[1], r[2]))
-            n, wide = q["n"], min(.8 * long / q["n"], .52 * (q["tall"] - q["thick"]), 2.45)
+            n, wide = q["n"], min(long / q["n"] - .5, .48 * (q["tall"] - q["thick"]), 2.5)
             mids = np.linspace(wide / 2, long - wide / 2, n)
-            for m, p in zip(mids, _strips(poly, [(m - wide / 2 * rng.uniform(.88, 1.02), m + wide / 2 * rng.uniform(.88, 1.02)) for m in mids])):
-                _stone(M, p.buffer(-.06), low - .4, base + q["tall"] - q["thick"] + .03, tone, rng, base, fine)
+            for m, p in zip(mids, _strips(poly, [(m - wide / 2 * rng.uniform(.88, 1.0), m + wide / 2 * rng.uniform(.88, 1.0)) for m in mids])):
+                _stone(M, p.buffer(-.06), low - .4, base + q["tall"] - q["thick"] - .012, tone, rng, base, fine, bears=True)  # (a dark joint of a finger is left)
             ends = [0.0, *mids[1:-1], long]
             for p in _strips(poly, [(s + (.02 if i else 0), e - (.02 if i < len(ends) - 2 else 0)) for i, (s, e) in enumerate(zip(ends, ends[1:]))]):
                 _stone(M, p, base + q["tall"] - q["thick"], base + q["tall"] * rng.uniform(.99, 1.0), tone, rng, base, fine, flat=True)

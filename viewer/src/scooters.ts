@@ -183,4 +183,32 @@ export class Rows {
       }
     }
   }
+
+  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors. */
+  courts(put: Put, free: (x: number, z: number, road: Road) => boolean, span: (r: Road) => [number, number]): void {
+    if (this.share < 0.18) return;
+    const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const r of this.roads.roads) {
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary'].includes(r.c) || r.line.len < 14) continue;
+      const [s0, s1] = span(r);
+      for (const side of [0, 1] as const) {
+        const sign = side ? 1 : -1;
+        for (let s = s0 + hash(r.id * 2 + side, 430) * 5, run = 0; s < s1; run++) {
+          const id = r.id * 137 + side * 59 + run, many = 4 + Math.floor(hash(id, 431) * 10), busy = this.built.density(along(r.line, s, p).x, p.z);
+          if (hash(id, 432) < Math.min(0.8, this.share * 1.7) * Math.min(1, busy / 0.2)) for (let j = 0; j < many && s < s1; j++, s += 0.76) {
+            along(r.line, s, p);
+            const at = (o: number): [number, number] => [p.x - p.dz * o * sign, p.z + p.dx * o * sign];
+            let wall = r.w / 2 + 5;
+            if (this.built.solid(...at(wall - 2.5)) || this.built.solid(...at(wall))) { s += 1.5; continue; }
+            while (wall < r.w / 2 + 14 && !this.built.solid(...at(wall))) wall += 0.4;
+            if (wall >= r.w / 2 + 14) { s += 1.5; continue; }
+            const [x, z] = at(wall - 2.7);
+            if (hash(id * 19 + j, 433) < 0.14 || !free(x, z, r)) continue;
+            this.one(put, x, z, Math.atan2(p.dx, p.dz) - (sign * Math.PI) / 2);
+          }
+          s += 2.5 + hash(id, 434) * 9;
+        }
+      }
+    }
+  }
 }

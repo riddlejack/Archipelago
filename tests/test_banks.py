@@ -120,6 +120,19 @@ def test_the_wall_of_a_gorge_is_no_earth():
         assert (m is not None and m[:, 74:80].mean() > .8) == earth
 
 
+def test_the_edge_at_the_water_makes_no_rock_of_a_plain_seen_from_orbit():
+    """The Yamuna behind the Taj Mahal: a bank of ten metres in silt, sheer only because the river's own bed was let into it."""
+    g = Grid(256.0, 512)
+    x, _ = g.centres()
+    x = np.broadcast_to(x, (512, 512))
+    h = np.interp(x, [-300, 0, 1, 40, 300], [0, 0, 9, 11, 12]).astype(np.float32)
+    w = N(data={}, origin_elevation=160.0)
+    by = (np.abs(x) < 30) & (np.abs(x.T) < 100)
+    seen = lambda metres: cliffs.banks(w, g, h, {}, np.full(h.shape, metres >= 20))[by].mean()
+    assert seen(30) > .99  # nothing else says that this is rock
+    assert seen(1) < .5  # a laser has seen it stand like that
+
+
 def test_a_hillside_over_the_gorge_is_no_bank():
     # the same slope of earth at the water's edge, and on top of a wall forty metres above it
     g = Grid(64, 128)

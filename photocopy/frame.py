@@ -18,6 +18,7 @@ LENS, ASPECT = 48.0, 1.6  # degrees from top to bottom, and the shape of a windo
 LONG = (48.0, 40.0, 33.0)
 STEPS = (4, 9, 16, 26)  # metres to walk
 FLOORS = (surface.ASPHALT, surface.PAVING, surface.GRASS, surface.PITCH, surface.DECK)
+PAVED = (surface.ASPHALT, surface.PAVING)
 
 
 @dataclass

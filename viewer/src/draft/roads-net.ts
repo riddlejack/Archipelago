@@ -286,6 +286,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
       }
     }
   }
+  abreast(out);
   unsaid(plot, out);
   // one street is about as wide all along, and no wider than most of it can be
   for (const l of alike.values()) if (l.length > 1) {
@@ -295,6 +296,24 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
     for (const r of l) r.w = Math.min(r.w, w);
   }
   return out;
+}
+
+/** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */
+function abreast(roads: Road[]): void {
+  const at = new Map<number, [x: number, z: number, dx: number, dz: number, r: Road][]>(), key = (x: number, z: number): number => Math.floor((x + 8192) / 16) * 1024 + Math.floor((z + 8192) / 16), ways = roads.filter((r) => r.one && CARRIAGE.has(r.cls) && !r.up && !r.deep && !r.rail && r.cls !== 'service');
+  const on = (r: Road, by: number, f: (x: number, z: number, dx: number, dz: number) => void): void => { for (let i = 0; i + 3 < r.p.length; i += 2) { const dx = r.p[i + 2] - r.p[i], dz = r.p[i + 3] - r.p[i + 1], d = Math.hypot(dx, dz); for (let s = Math.min(by, d) / 2; s < d; s += by) f(r.p[i] + (dx * s) / d, r.p[i + 1] + (dz * s) / d, dx / d, dz / d); } };
+  for (const r of ways) on(r, 5, (x, z, dx, dz) => { const k = key(x, z), l = at.get(k); if (l) l.push([x, z, dx, dz, r]); else at.set(k, [[x, z, dx, dz, r]]); });
+  for (const r of ways) {
+    const gaps: number[] = [];
+    let n = 0;
+    on(r, 7, (x, z, dx, dz) => {
+      n++;
+      let best = 15;
+      for (const a of [-16, 0, 16]) for (const b of [-16, 0, 16]) for (const [u, v, ex, ez, o] of at.get(key(x + a, z + b)) ?? []) if (o !== r && Math.abs(dx * ex + dz * ez) > 0.94 && Math.abs((u - x) * dx + (v - z) * dz) < 4) { const d = Math.abs((u - x) * dz - (v - z) * dx); if (d > 2.4 && d < best) best = d; }
+      if (best < 15) gaps.push(best);
+    });
+    if (gaps.length > 0.5 * n) { gaps.sort((c, d) => c - d); r.w = +Math.min(r.w, Math.max(3.2, gaps[Math.floor(gaps.length * 0.35)] - 0.3)).toFixed(2); }
+  }
 }
 
 /** What roads nobody described are laid with: as those of their kind round here that somebody did, each street the same from end to end. */
