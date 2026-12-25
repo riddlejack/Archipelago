@@ -135,7 +135,8 @@ def lay(w) -> dict:
         GRASS: ["straw", earth, .25, .25] if dry else ["mown-turf", "mown-turf", 0., .10] if mown > .5 else ["thin-turf", earth, .40, .20] if parched else ["mown-turf", "thin-turf" if bald else "turf", .25, .10] if straw < .4 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
         SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
-        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, leafy(k, w.data["colours"][0])],
+        # (only a cool, wet country's plough turns up earth that dark)
+        FIELD: ["tilth" if earth in ("loam", "dark-grit") else earth, "straw", .5 if season in (8, 9, 10) else .15, leafy(k, w.data["colours"][0])],
     }
     black = earth == "dark-grit"
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
