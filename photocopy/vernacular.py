@@ -543,18 +543,21 @@ COVERS = (
     ("LU", (49.4, 50.2, 5.7, 6.6), .93),
     ("BE", (49.4, 50.45, 4.3, 6.5), .9),
 )
+ENGLISH_TILES = ("#6f5a4c", "#7a5f50", "#66544a", "#80614f", "#5f5048")
 SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("#7a5a48", "#8a5a45", "#84604c", "#96543e", "#6f5446")
 
 
 def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
     """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
+    if cc == "FR" and f.name == "half timbered":  # (between French timbers lies lime with sand in it, cream and buff; one panel in nine is a faded rose, none is orange)
+        f = replace(f, walls=("#e9e2d0", "#e3d6b8", "#e6dcc4", "#d8c8a8", "#e4dccb", "#cfbd9f", "#c6c5b2", "#e9e2d0", "#cfb5a2"))
     share = next((s for c, (a, b, u, v), s in COVERS if c == cc and a <= lat <= b and u <= lon <= v), None)
     if share and share >= .5 and f.name == "church" and f.roof_skin in (TILE, SLATE):  # (where the houses have slate the church has)
         return replace(f, roof_skin=SLATE, roof=SLATES)
     if share is None or f.roof_skin not in (TILE, SLATE) or f.wall != fa.PUNCHED or not f.pitched or f.pitch < .6 or f.roofed or f.kind == "mansard":
         return f
-    n = round(20 * share)
-    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(FLAT_TILES[i % len(FLAT_TILES)] for i in range(20 - n)))
+    n, tiles = round(20 * share), ENGLISH_TILES if cc == "GB" else FLAT_TILES
+    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(tiles[i % len(tiles)] for i in range(20 - n)))
     if f.name == "half timbered" and cc == "DE" and share > .8:
         f = replace(f, walls=("#ece8dc", "#e9e4d6", "#f0ece2", "#e6e0d0"), trim=("#2b2624", "#2f2824", "#332a24", "#5c2a24"), accent=("#3a5a40", "#7a2a26", "#8a3028", "#41584a"))
     return f

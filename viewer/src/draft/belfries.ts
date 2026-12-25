@@ -20,7 +20,7 @@ export const HOOD: readonly Pt[] = [[1.06, 0], [0.86, 0.1], [0.74, 0.24], [0.66,
 /** Tells every church tower among the houses what it is. `at` gives latitude and longitude of the middle. */
 export function belfries(all: House[], cc: string, lat: number, lon: number): void {
   if (!LANDS.test(cc)) return;
-  const some = all.filter((h) => h.use === 'church' && h.far < 2 && h.area > 4 && h.area < 330 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < 25 && compact(h)), k = 111195 * Math.cos((lat * Math.PI) / 180);
+  const some = all.filter((h) => h.use === 'church' && !h.fort && h.far < 2 && h.area > 4 && h.area < 330 && h.rings.length === 1 && h.edges.length > 3 && h.edges.length < 25 && compact(h)), k = 111195 * Math.cos((lat * Math.PI) / 180);
   // the same tower told twice: once as it is, and once more as a plain shaft up to its tip or as slices of its spire (Cologne). Only the first is raised
   const twice = new Set<House>();
   for (const o of some) if (o.hung && o.roof === 'pyramidal' && o.rise > 2 * Math.sqrt(o.area)) for (const h of all) {

@@ -3,6 +3,8 @@
 import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
+import { beside, churchfront, westward } from './houses-church';
+import { embattled, vault, type Fort } from './palaces';
 import { arcade, pier, type Span } from './houses-spans';
 import { HOOD, belfry, type Belfry } from './belfries';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
@@ -33,6 +35,10 @@ export interface House {
   hooded?: boolean;
   /** the map draws its towers: it gets none that nobody recorded */
   towered?: boolean;
+  /** an old palace with battlements, or its tower (palaces.ts) */
+  fort?: Fort;
+  /** its dome is of tiles */
+  clay?: boolean;
   /** no walls: a roof on posts */
   open: boolean;
   /** a roof out on the water stands on a pontoon: the water's level there */
@@ -51,6 +57,10 @@ export interface House {
   posts?: number;
   /** how many of such houses have windows in little houses of their own on the roof, and whether those are broad ones at the eaves (France) or small ones halfway up (Franconia) */
   dormers?: [number, boolean];
+  /** how many carpenters' houses there show the street a gable, where that is not as usual */
+  fronted?: number;
+  /** a church of a country where they built with pointed arches */
+  pointed?: boolean;
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -158,7 +168,7 @@ export function raise(M: Mesh, h: House): boolean {
     return g.floors > 0 && g.first - g.ground > 2.35 && g.first - g.ground < 4.6 ? out_ : 0;
   });
   // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
-  const terraces = new Set<number>();
+  const terraces = new Set<number>(), west = near ? westward(h, roof?.peak) : -1;
   if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
     let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
     const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);
@@ -209,6 +219,8 @@ export function raise(M: Mesh, h: House): boolean {
     let n = e.L > 1.5 ? Math.max(1, Math.round(seenL / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
     else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
+    if (i === west) n = beside(e);
+    if (belfry(h, top)) n = 0; // (a tower has its own lights, cut by `towers`: laid over a nave's windows they stood across them. Rouen)
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
@@ -279,6 +291,7 @@ export function raise(M: Mesh, h: House): boolean {
     }
     if (!near) continue;
     // ---- what stands out from it
+    if (i === west) churchfront(M, h, i, rim(peak, wallTop, e.L));
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
@@ -302,6 +315,7 @@ export function raise(M: Mesh, h: House): boolean {
   // ---- the roof
   let peak = top;
   if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); if (near && (k.family === 'cape cod house' || h.dormers)) dormers(M, h, roof, top); }
+  else if (shape === 'dome' && h.use === 'church' && h.area > 12) peak = vault(M, h, top, !!h.clay);
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
   else {
@@ -316,9 +330,10 @@ export function raise(M: Mesh, h: House): boolean {
       }
     }
   }
+  if (h.fort) peak = embattled(M, h, h.fort, top);
   if (near) {
-    above(M, h, shape, top, upstand, sk, roof);
-    if (h.use === 'church' || h.use === 'mosque') towers(M, h, shape, top, peak);
+    if (!h.fort) above(M, h, shape, top, upstand, sk, roof);
+    if (!h.fort && (h.use === 'church' || h.use === 'mosque')) towers(M, h, shape, top, peak);
   }
   // the table says where the wall ends: at a gable, at its peak
   f[33] = roof?.peak.size ? Math.max(...[...roof.peak.values()].map((p) => p[1])) : top;
@@ -341,7 +356,7 @@ const FRONTED: [RegExp, number][] = [[/^franconian/, 0.9], [/^half timbered/, 0.
 
 /** The skeleton of a house of four walls whose ridge runs from the street to the yard; null where it is none. */
 function fronted(h: House): Skeleton | null {
-  const { edges } = h, share = FRONTED.find(([k]) => k.test(h.kit.family))?.[1] ?? 0;
+  const { edges } = h, usual = FRONTED.find(([k]) => k.test(h.kit.family))?.[1] ?? 0, share = usual && (h.fronted ?? usual);
   if (edges.length !== 4 || h.rings.length !== 1 || h.far > 1 || h.hung || /^(church|temple|mosque|civic|shed)$/.test(h.use) || roll(h.seed, 52) > share) return null;
   const i = edges.reduce((a, e, j) => (e.face === FRONT && (a < 0 || e.L > edges[a].L) ? j : a), -1);
   if (i < 0) return null;
@@ -659,11 +674,12 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
   }
 }
 
+const belfry = (h: House, top: number): boolean => h.use === 'church' && Math.sqrt(h.area) < 13 && top - h.foot > 5 && top - h.ground > 1.6 * Math.sqrt(h.area) && top - h.ground > 13;
 /** A church's tower, a mosque's dome and minaret, where the map draws none. */
 function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
   // (a tower the map does know, or a storey of one: where its bells hang there are openings on every side, and narrow lights up the stair)
   const body = top - h.foot, across = Math.sqrt(h.area);
-  if (h.use === 'church' && across < 13 && body > 5 && top - h.ground > 1.6 * across && top - h.ground > 13) {
+  if (belfry(h, top)) {
     const high = Math.min(6.5, body * 0.32, across * 0.9), y1 = top - Math.max(0.7, high * 0.22);
     for (const e of h.edges) {
       if (e.L < 1.5) continue;
