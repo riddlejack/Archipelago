@@ -25,7 +25,6 @@ import { ASKED, EDGE, FINE, SIDEWALK, TIMES } from './outskirt-sums';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
-import { Raised } from './raised';
 import type { Sheet } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,13 +143,13 @@ class RingMesh {
 
   /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
   constructor(readonly ring: Ring, lie: Ground, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null, /** false: its classes are still on their way, and come into the same list */ filled = true) {
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null) {
     const n = ring.height.n;
     this.h = lie.h; this.off = lie.off; this.shows = lie.shows; this.spans = lie.spans;
     this.heightTex = new THREE.DataTexture(lie.top ?? lie.h, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = streets?.both ?? new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
-    if (streets || filled) this.classTex.needsUpdate = true;
+    this.classTex.needsUpdate = true;
 
     const mat = new THREE.MeshStandardNodeMaterial();
     mat.userData.snow = 'open';
@@ -741,8 +740,6 @@ export class Terrain {
   private slip = 0;
   /** what the land hides from the eye (?horizon=off: nothing) */
   readonly horizon = new Horizon();
-  /** when the near ground has its picture, and it is known what lies there: before that nobody may see it, or ask what lies where */
-  there: Promise<void> = Promise.resolve();
   /** how many times it has been looked at */
   looks = 0;
   readonly hiding = new URLSearchParams(location.search).get('horizon') !== 'off';
@@ -775,16 +772,9 @@ export class Terrain {
     t.lying = floor_;
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const parts = await Promise.all(doc.rings.map(async (r, i) => {
-      // (THE PICTURE OF THE NEAR GROUND IS PAINTED LAST in a rough copy, once its yards are laid, and all that stands on the ground waited for it: 0.6 s on Jack's MacBook, 2026-12-25. So the near ring is
-      // made without, and `there` says when it has it. Its height is known, and all the rest hangs on that)
-      if (i === 0 && src.missing(r.colour) && src.missing(r.classes.file)) {
-        const { is: colour, there } = src.blank(r.colour, true), cls = new Uint8Array(r.classes.n ** 2);
-        return { r, land: await lands.rings[i], colour, cls, late: Promise.all([there, src.bin(r.classes.file).then((b) => cls.set(new Uint8Array(b)))]) };
-      }
       const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true), src.bin(r.classes.file)]);
-      return { r, land, colour, cls: new Uint8Array(cls), late: null };
+      return { r, land, colour, cls: new Uint8Array(cls) };
     }));
-    Raised.note('rings');
     const sheets = await Promise.all(reliefs.filter((q) => q.doc.height).map(async (q) => ({ q, land: (await lands.sheets[doc.reliefs!.indexOf(q.doc)])! })));
     const S = doc.cliffs?.stone, stone = S ? { doc: S, seen: await loadStone(src, S) } : null;
     t.seen.push(...parts.map((p) => ({ was: p.colour.image as ImageBitmap, shows: p.colour, classes: p.cls.slice(), n: p.r.classes.n })));
@@ -793,7 +783,6 @@ export class Terrain {
     const px = g.getImageData(0, 0, 32, 32).data, lin = [0, 0, 0];
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
-    Raised.note('mean');
     const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
       t.group.add(m.mesh, m.glass);
       for (const c of m.cast) t.group.add(c);
@@ -803,27 +792,19 @@ export class Terrain {
     const fine: Ring | null = doc.close ? { ...parts[0].r, ...doc.close } : null;
     if (fine) {
       const q = (await lands.near)!, p = parts[0];
-      t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_, null, null, !p.late));
+      t.close = add(new RingMesh(fine, q, [], p.colour, p.cls, layers, mk, 0, bed, null, !!doc.paving, p.r, null, null, floor_));
     }
     const inside: Square[] = fine ? [fine] : [], outer = parts[1] ? Streets.lay(src, parts[1].r, parts[1].cls, doc.roads?.tar ?? [0.125, 0.122, 0.118]) : null;
     if (outer) parts[0].r = Object.assign({}, parts[0].r, { ends: LAID });
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
-        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, floor_, grain, i === 1 ? outer : null, !p.late));
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, floor_, grain, i === 1 ? outer : null));
         inside.push(own.q.doc);
       }
-      t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain, i === 1 ? outer : null, !p.late)));
+      t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain, i === 1 ? outer : null)));
       inside.push(p.r);
     });
-    const { late, colour, cls } = parts[0];
-    if (late) {
-      t.there = late.then(() => {
-        for (const m of t.all) if (m.classTex.image.data === cls) m.classTex.needsUpdate = true;
-        Object.assign(t.seen[0], { was: colour.image, classes: cls.slice() });
-      });
-      t.there.catch(() => undefined); // (whoever waits for it hears of it)
-    }
     return t;
   }
 

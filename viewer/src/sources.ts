@@ -6,11 +6,9 @@
 // All of it may be missing, and so may the file. Each worker is told of it once (`settle`); where nobody was told, all stays as it is written in the code.
 export interface Sources { drafts?: 'on' | 'resting'; moved?: Record<string, string>; release?: string; hourly?: number }
 
-let told: Promise<Sources> | null = null, at = '';
-/** The folder that file lies in, with the kits: '' where nobody was told. */
-export const folder = (): string => at;
+let told: Promise<Sources> | null = null;
 /** Reads the file, once; `data`: the whole address of the folder it lies in. */
-export const settle = (data: string): Promise<Sources> => ((at ||= data), told ??= fetch(`${data}sources.json`, { cache: 'no-cache' }).then((r) => (r.ok && /json/.test(r.headers.get('content-type') ?? '') ? (r.json() as Promise<Sources>) : {})).then((s) => s ?? {}, () => ({})));
+export const settle = (data: string): Promise<Sources> => (told ??= fetch(`${data}sources.json`, { cache: 'no-cache' }).then((r) => (r.ok && /json/.test(r.headers.get('content-type') ?? '') ? (r.json() as Promise<Sources>) : {})).then((s) => s ?? {}, () => ({})));
 /** Takes over what the page around this one has read. */
 export const heard = (s: Promise<Sources>): void => { told ??= s; };
 export const sources = async (): Promise<Sources> => (await told) ?? {};

@@ -1324,7 +1324,6 @@ def stumps(w) -> None:
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True
         level[lump] = lev[lump]
-        flooded(w, lump)
 
 
 def _dammed(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray, air: np.ndarray | bool) -> np.ndarray:
@@ -2079,26 +2078,6 @@ def _rises(w, ex: float, ez: float) -> float:
 SPAN = 1000.0  # metres, the widest a sheet of still water is laid flat: it lies two centimetres off the round Earth there
 
 
-def flooded(w, more) -> None:
-    """Take these cells into the water that lies beside them. By the sea, or a river the tide comes up, that is the sea: called a pond's they had no sheet of water over them, and one looked
-    down through a hole in the East River at its bed all along the quay (Dumbo)."""
-    fresh, salt = ((w.data.get(q) or [None])[0] for q in ("water_wet", "water_sea"))
-    if salt is not None and salt.any() and more.any():
-        far = lambda m: ndimage.distance_transform_edt(~m) if m is not None and m.any() else np.inf
-        by = more & (far(salt) <= far(fresh))
-        w.data["water_sea"][0], more = salt | by, more & ~by
-    if fresh is not None:
-        w.data["water_wet"][0] = fresh | more
-
-
-def owned(w) -> None:
-    """Water that counts neither as the sea's nor as a river's or a lake's has no sheet either: it goes to what lies beside it."""
-    wet = (w.data.get("wet") or {}).get(0)
-    known = [m[0] for m in (w.data.get("water_wet"), w.data.get("water_sea")) if m and m[0] is not None]
-    if wet is not None and known and (lost := wet & ~np.logical_or.reduce(known)).any():
-        flooded(w, lost)
-
-
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -2107,7 +2086,6 @@ def pack(w, out) -> dict | None:
     from rasterio import features
     from rasterio.transform import Affine
     from scipy.spatial import cKDTree
-    owned(w)
     bodies = w.data["water"]
     pos, idx, who, meta, n = [], [], [], [], 0
     boxes = [shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half) for g in w.grids[:3]]

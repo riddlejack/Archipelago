@@ -20,7 +20,7 @@ import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
 import { cityLight, cityShare, paneShare } from './probe';
-import { goodsFor, shelved, type Goods } from './goods';
+import { goodsFor, type Goods } from './goods';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -72,8 +72,6 @@ function table(data: Float32Array, each: number, wide: number): THREE.DataTextur
 }
 
 export class Buildings {
-  /** what all of them are drawn with */
-  walls: Walls | null = null;
   readonly group = new THREE.Group();
   /** a record per building, a row per wall, and per building: first index, count, low corner, high corner */
   facts!: Float32Array;
@@ -89,7 +87,7 @@ export class Buildings {
   /** Which of them the sun's near maps are to be shown: called when it is settled where those lie, before they are drawn. */
   shade(maps: SunMaps): void { for (const { group, ball: { center: c, radius } } of this.near) group.visible = (maps.touches(c.x, c.y, c.z, radius) & 3) > 0; }
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null, walls: Walls | null = null): Promise<Buildings> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
     if (!b?.rows) return out;
     const [pos, org, nor, uv, kind, idx, bid, row, rows, facts, spans] = await Promise.all([b.position, b.origin, b.normal, b.uv, b.kind, b.index, b.building, b.row, b.rows, b.facts, b.spans].map((f) => src.bin(f)));
@@ -109,8 +107,7 @@ export class Buildings {
     // what each shop sells goes beside its colour, where a wall has its storeys
     const goods = goodsFor(b.shops, doc.era ?? new Date(doc.time.utc).getUTCFullYear());
     if (goods) b.shops.forEach((s, i) => out.rows.set(goods.of(s, i), (b.shop_row + i) * ROW + 4));
-    const own = walls?.as === Walls.as(lent, doc, !!goods) ? walls : new Walls(layers, sky, lent, doc, !!goods), mat = (out.walls = own).mat;
-    own.fit(table(widened(out.facts, b.stride), FACTS, FACTS_WIDE), table(out.rows, ROW, ROWS_WIDE), doc, goods);
+    const mat = facadeMaterial(table(widened(out.facts, b.stride), FACTS, FACTS_WIDE), table(out.rows, ROW, ROWS_WIDE), layers, sky, lent, rollers(doc), fronts(doc), goods);
 
     // tiles of the plan, so that what is off screen costs nothing
     const cells = new Map<string, number[]>(), S = out.spans, T = 8;
@@ -205,49 +202,7 @@ function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spa
   });
 }
 
-/** THE WALLS OF ALL HOUSES ARE ONE MATERIAL, the longest shader there is, and it hangs on the kit alone: how people build there, and how they keep shop. So it can be made while the houses are
- *  still being told (App.dawn); what is known of each house, `fit` hangs in later. */
-export class Walls {
-  readonly mat: THREE.MeshStandardNodeMaterial;
-  readonly as: string;
-  private readonly facts = texture(table(new Float32Array(FACTS), FACTS, FACTS_WIDE)) as N;
-  private readonly rows = texture(table(new Float32Array(ROW), ROW, ROWS_WIDE)) as N;
-  private readonly sheet: N | null;
-  private readonly rolled = uniform(0) as N;
-  /** is this one of the old centers (WorldDoc.old)? */
-  private readonly old = uniform(0) as N;
-  /** `fronts`, each added to those before it: an old center has other shares than its country, and that must not cost it another shader */
-  private readonly shares = uniform(new THREE.Vector4()) as N;
-  constructor(layers: Layers, sky: Sky, lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean) {
-    this.as = Walls.as(lent, doc, stocked);
-    this.sheet = stocked ? texture(shelved(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1))) : null;
-    const [, ...kept] = rollers(doc as WorldDoc);
-    this.mat = facadeMaterial(this.facts, this.rows, layers, sky, lent, [this.rolled, ...kept], fronts({ place: doc.place } as WorldDoc), this.shares, this.old, this.sheet);
-  }
-  /** What the shader itself hangs on. */
-  static as(lent: Surfaces | null, doc: Pick<WorldDoc, 'anchor' | 'place' | 'time'>, stocked: boolean): string { return JSON.stringify([lent?.id ?? null, rollers(doc as WorldDoc).slice(1), fronts({ place: doc.place } as WorldDoc), stocked]); }
-  /** One triangle of nothing with this on it, for whoever wants its shaders made before there are houses. */
-  blind(): THREE.Group {
-    const g = new THREE.BufferGeometry(), out = new THREE.Group();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    g.setAttribute('nk', new THREE.BufferAttribute(new Int8Array(12), 4, true));
-    g.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(12), 4));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1));
-    const seen = new THREE.Mesh(g, this.mat);
-    seen.receiveShadow = true;
-    out.add(seen, caster(g, this.mat, FOR_KEPT), caster(g, this.mat, FOR_LIVE));
-    for (const m of out.children) { m.frustumCulled = false; m.renderOrder = -1000; }
-    return out;
-  }
-  fit(facts: THREE.DataTexture, rows: THREE.DataTexture, doc: WorldDoc, goods: Goods | null): void {
-    this.facts.value = facts; this.rows.value = rows; this.rolled.value = 1 - rollers(doc)[0]; this.old.value = doc.old ? 1 : 0;
-    const [open, walled, small, sliding] = fronts(doc);
-    this.shares.value.set(open, open + walled, open + walled + small, open + walled + small + sliding);
-    if (this.sheet && goods) this.sheet.value = goods.sheet;
-  }
-}
-
-function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces | null, [rolled, tags, shutAt, nights]: [N, number, number, number], [, , smallBy, slideBy]: [number, number, number, number], shares: N, old: N, store: N | null): THREE.MeshStandardNodeMaterial {
+function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: Layers, sky: Sky, lent: Surfaces | null, [rollers, tags, shutAt, nights]: [number, number, number, number], [openBy, walledBy, smallBy, slideBy]: [number, number, number, number], store: Goods | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
   const pN = property('vec3', 'bN'), pR = property('float', 'bR'), pM = property('float', 'bM'), pE = property('vec3', 'bE'), pA = property('float', 'bA'), pS = property('float', 'bS'), pW = property('vec4', 'bW');
@@ -488,7 +443,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const ww = min(f5.x.mul(mix(float(1), float(0.86), step(face, 1.5))), bw.sub(mix(float(0.36), float(0.05), curtain))).max(0.3).toVar();
         const wh = min(f5.y, ch.sub(f5.z).sub(mix(float(0.28), float(0.02), curtain))).max(0.4).toVar();
         const sill = min(f5.z.add(under.mul(lift)), ch.sub(wh).sub(0.1)).max(0.05).toVar();
-        const x0 = bw.sub(ww).mul(0.5).toVar(), x1 = x0.add(ww).toVar(), D = min(f6.z.mul(select(face.lessThan(1.5), float(0.8), float(1))), ww.mul(0.22).max(0.1)).toVar(); // (deeper than that, a slender window along a lane shows nothing but its own cheek, like a niche)
+        const x0 = bw.sub(ww).mul(0.5).toVar(), x1 = x0.add(ww).toVar(), D = f6.z.mul(select(face.lessThan(1.5), float(0.8), float(1))).toVar();
         // how windows share a tall wall, and its balconies; openings.ts has the same sums
         const rhythm = mod(f10.x, 8).toVar(), sleeve = floor(f10.x.div(8)).toVar(), sym = min(iu, bays.sub(1).sub(iu)).toVar(), each = mod(f12.y, 16), guard = floor(f12.y.div(256)).toVar();
         const cutIn = step(0.5, each).mul(step(0.5, iv)).mul(step(2.2, bw)).mul(step(1.5, bays)).mul(step(mod(sym.add(mod(floor(f12.y.div(16)), 16)), max(each, 1)), 0.5)).toVar(), inset = cutIn.mul(step(guard, 2.5)).toVar();
@@ -928,11 +883,11 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const gq = sx.add(V.x.div(V.z).mul(0.18)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.18)).toVar();
             const mid = w_.mul(0.5).add(select(sr.lessThan(0.33), w_.mul(-0.28), select(sr.lessThan(0.66), w_.mul(0.28), float(0))).mul(oneMinus(lobby))).toVar();
             // which kind of front it has goes by country (openings.ts `fronts`)
-            const sortF = h1(sr.add(95)).toVar(), pick4 = (a: N, b: N): N => step(a, sortF).mul(step(sortF, b.sub(1e-5))).mul(oneMinus(lobby)).toVar(); // (told, not written: a town's habits would each make another shader of the longest there is)
-            const openF = pick4(float(-1e-3), shares.x), walledF = pick4(shares.x, shares.y), smallF = pick4(shares.y, shares.z), slideF = pick4(shares.z, shares.w);
+            const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => step(uniform(a), sortF).mul(step(sortF, uniform(b > a ? b : -9))).mul(oneMinus(lobby)).toVar(); // (told, not written: a town's habits would each make another shader of the longest there is)
+            const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
             // (where most fronts are the wall itself, a broad one always is: nobody spans eight metres of an old house with one shutter. Trastevere)
             // (nor has one without a name a front of painted boards, and a blank one over it: its window is in the wall. A draft says so by a quarter over its trade's number)
-            const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = step(0.5, shares.y.sub(shares.x)).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
+            const nameless = step(0.2, fract(sort.add(0.05))).mul(oneMinus(lobby)).toVar(), broad = uniform(walledBy > 0.5 ? 1 : 0).mul(step(7.2, w_)).mul(oneMinus(lobby)).max(nameless).toVar();
             walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
             const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), pw.mul(0.16).clamp(0.2, 0.55), w_.sub(2.9).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
@@ -940,7 +895,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
             const sxP = sx.sub(floor(sx.div(pw)).clamp(0, cells.sub(1)).mul(pw)).toVar(), span = cover(sxP, pierF, pw.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
             const dr = cover(gq, mid.sub(0.52), mid.add(0.52), du).toVar(), plate = cover(yq, riser, headY.sub(0.06), dv).mul(oneMinus(dr)).add(dr.mul(max(max(cover(yq, float(0.12), float(2.2), dv), openF), cover(yq, float(2.36), headY.sub(0.06), dv)))).toVar();
-            const cellW = w_.div(mix(max(floor(w_.div(1.7)), 1), floor(w_.div(2).sub(0.05)).add(1), old)); // (no pane in an old center is broader than two metres)
+            const cellW = w_.div(max(floor(w_.div(1.7)), 1));
             const mull = max(line(abs(fract(gq.div(cellW)).sub(0.5)).sub(0.5).mul(cellW), 0.03, du).mul(oneMinus(step(abs(gq.sub(mid)), 0.53).mul(step(yq, 2.3)))), max(line(abs(gq.sub(mid)).sub(0.54), 0.045, du), line(yq.sub(2.3), 0.035, dv))).mul(oneMinus(openF)).toVar();
             const offDoor = oneMinus(step(abs(gq.sub(mid)), 0.56).mul(step(yq, 2.3)));
             if (smallBy > 0) mull.assign(max(mull, max(line(abs(fract(gq.div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.014, du), line(abs(fract(yq.sub(riser).div(0.46)).sub(0.5)).sub(0.5).mul(0.46), 0.014, dv)).mul(smallF).mul(offDoor)));
@@ -951,9 +906,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const leafIn = cover(dx, float(-0.483), float(0.483), du).mul(cover(yq, float(0.02), float(2.235), dv)).mul(span).mul(behind).mul(oneMinus(max(openF, slideF))).toVar(), pane2 = cover(dx, stile.sub(0.483), oneMinus(stile).sub(0.517), du).mul(cover(yq, low2, high2, dv)).toVar();
             const leaf2 = leafIn.mul(oneMinus(pane2)).toVar(), ajar = max(oneMinus(leafIn).mul(cover(dx, float(-0.497), float(0.497), du)).mul(cover(yq, float(0.005), float(2.262), dv)).mul(span).mul(behind).mul(oneMinus(max(openF, slideF))), 0).toVar(), sillD = cover(dx, float(-0.60), float(0.60), du).mul(cover(yq, float(-2), float(0.005), dv)).mul(span).toVar();
             g2.mulAssign(oneMinus(max(leaf2, max(ajar, sillD))));
-            // where the foot of the house is painted, the brush went over the piers between the shops too (Chefchaouen)
-            const dadoS = floor(f7.z.div(10)).mul(0.1), footed = step(yg, dadoS.add(sin(u.mul(1.7).add(seed)).mul(0.03))).mul(step(0.05, dadoS)).mul(oneMinus(step(6, dadoS))).toVar();
-            const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), mix(wall, trimC, footed).mul(s.tint), max(walledF, openF.mul(0.8))).toVar();
+            const skinC = mix(mix(hue.mul(1.1).add(0.006), wall.mul(0.9), lobby.mul(0.6)), wall.mul(s.tint), max(walledF, openF.mul(0.8))).toVar();
             // the room behind the glass, seen by carrying the ray on: things in the window, tables or racks in the middle of
             // the floor, then shelves along the walls and at the back, under a ceiling with its lamps
             const day = float(sky.day), go = vec2(V.x, V.y).div(max(V.z, 0.06)).toVar(), kindIs = (k: number): N => step(abs(sort.sub(k)), 0.5).mul(oneMinus(lobby)), eat = step(sort, 2.5).mul(oneMinus(lobby)).toVar(), cloth4 = kindIs(4).toVar(), grocer = kindIs(3).toVar();
@@ -998,7 +951,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const zB = mix(float(1.7), float(2.6), h1(sr.add(23))).toVar(), B = at(zB).toVar(), cellB = floor(B.x.div(1.45)), bx = fract(B.x.div(1.45)).sub(0.5).mul(1.45).toVar(), idB = h2(cellB, sr.mul(53)).toVar(), inB = step(zB, tR);
             // real goods, where it is known what the shop sells (goods.ts): photographs of shelves and of what stands in a window, each a layer
             const sold = store ? rowAt(int(r2.w.add(si).add(0.5)), 1).toVar() : vec4(0), has = store ? step(0.5, sold.x).mul(oneMinus(lobby)).toVar() : float(0), shelves = store ? int(sold.x.sub(0.5)).toVar() : int(0), row1 = store ? int(max(sold.z.sub(0.5), 0)).toVar() : int(0), row2 = store ? int(max(sold.w.sub(0.5), 0)).toVar() : int(0), shows = step(0.5, sold.z).toVar();
-            const real = (uv: N, wide: N, high: N, of: N): N => { const c = (texture as N)(store, uv).depth(of).grad(vec2(wide, 0), vec2(0, high)).toVar(); return vec4(c.rgb.mul(c.rgb), c.a); };
+            const real = (uv: N, wide: N, high: N, of: N): N => { const c = texture(store!.sheet, uv).depth(of).grad(vec2(wide, 0), vec2(0, high)).toVar(); return vec4(c.rgb.mul(c.rgb), c.a); };
             // a pixel is so much larger on what lies z metres behind the glass
             const farther = (z: N): N => z.div(max(dist.mul(V.z), 0.3)).add(1);
             const boardsN = vec4(0).toVar(), rackN = vec4(0).toVar(), tallN = vec4(0).toVar(), lowN = vec4(0).toVar();
@@ -1100,7 +1053,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             const sheetC = mix(mix(vec3(0.62, 0.60, 0.55), dyed, step(0.66, tone2)), mix(vec3(0.06, 0.07, 0.10), dyed.mul(0.8).add(0.06), step(tone2, 0.3)), max(step(abs(pv.div(big1).sub(tone3.mul(0.34).sub(0.12))), tone2.mul(0.13).add(0.035)).mul(step(abs(pu.div(big1)), tone3.mul(0.07).add(0.12))), step(0.5, fract(pv.mul(17))).mul(step(0.45, tone3)).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
             const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)).mul(step(h1(sr.add(51)), 0.3)) /* (on every door of a street it was one hand's mark) */, stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
             // a few are shut behind a roller by day, more by night
-            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(rolled, nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
+            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(uniform(1 - rollers), nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
             const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(uniform(1 - tags), h1(st.add(61)));
@@ -1118,7 +1071,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             // (how far the picture of the street taken at the eye can be trusted here: not where the eye stands close to this very wall, and there the sky came in for it, like milk)
             const backS = view.sub(n.mul(dot(view, n).mul(2))).toVar(), shareS = paneShare(p, n, yg.max(0), backS).toVar();
             const f = facing.mul(0.86).add(0.14).mul(mix(oneMinus(day.mul(0.62)).mul(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), shareS))).mul(oneMinus(openF)).toVar(); // across the street stand houses, not sky, and by day they are told below
-            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, mix(float(0.06), pierF.sub(0.3).max(0.06), walledF), w_.sub(mix(float(0.06), pierF.sub(0.3).max(0.06), walledF)), du)).mul(oneMinus(lobby)).mul(oneMinus(nameless)).mul(mix(float(1), smoothstep(110, 150, dist), old)); // (in an old center the board is no longer than its name, trimmings-lay.ts, and there is plain wall beside it. On a wall with openings no wider than the opening, a hand over at each end)
+            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, mix(float(0.06), pierF.sub(0.3).max(0.06), walledF), w_.sub(mix(float(0.06), pierF.sub(0.3).max(0.06), walledF)), du)).mul(oneMinus(lobby)).mul(oneMinus(nameless)); // (on a wall with openings no wider than the opening, a hand over at each end)
             const body = mix(skinC, mix(skinC, hue, 0.7), board).mul(mix(float(0.85), float(1), grime)).toVar();
             // under the glass: panelled wood, glazed tiles, brick or stone
             const under2 = span.mul(behind).mul(oneMinus(dr)).mul(cover(yq, float(-1), riser, dv)).mul(oneMinus(lobby)).toVar(), sortU = h1(sr.add(37)), pX = abs(fract(sx.div(0.85)).sub(0.5)).mul(0.85), frameU = cover(pX, float(-1), float(0.34), du).mul(cover(yg, float(0.09), riser.sub(0.09), dv));
@@ -1175,29 +1128,6 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
             sunny.assign(oneMinus(span.mul(0.45)));
             ao.assign(smoothstep(headY.add(0.4), headY.sub(1.4), yg).mul(0.25).add(0.72));
             N0.assign(normalize(mix(N0, vec3(0, 1, 0), roll.mul(near).mul(sin(rib2.mul(6.283)).mul(0.18)))));
-            // what is no shop among the shops of an old street: the house's own door or a gate for carts, in a frame of stone, and a window with bars or shut
-            // boards beside it (a draft says so by a half over the trade's number: shops.ts NO_SHOP)
-            const homely = step(0.4, fract(sort)).mul(oneMinus(lobby)).toVar();
-            If(homely.greaterThan(0.5), () => {
-              const two = step(3.2, w_).toVar(), gate = step(0.66, h1(sr.add(61))).mul(two).toVar(), half = mix(float(0.52), float(1.02), gate).toVar(), side = step(h1(sr.add(62)), 0.5), at = mix(w_.mul(0.5), mix(w_.mul(0.3), w_.mul(0.7), side), two).toVar();
-              const inward = vec2(V.x, V.y).div(V.z).mul(0.16).toVar(), dx = sx.sub(at).toVar(), dp = dx.add(inward.x).toVar(), yp = yg.add(inward.y).toVar(), high = min(mix(float(2.2), float(2.85), gate), zone.sub(0.3)).toVar(), over = (x: N): N => high.sub(x.mul(x).mul(gate).mul(0.42));
-              const hole = line(dx, half, du).mul(cover(yg, float(-1), over(dx), dv)).toVar(), casing = line(dx, half.add(0.15), du).mul(cover(yg, float(-1), over(dx).add(0.16), dv)).toVar(), leaf = line(dp, half, du).mul(cover(yp, float(-1), over(dp), dv)).toVar();
-              const wood = mix(accent, vec3(0.115, 0.058, 0.028), step(0.45, h1(sr.add(64)))).toVar(), px = abs(abs(dp).sub(half.mul(mix(float(0), float(0.5), gate)))).toVar(), panelW = half.mul(mix(float(0.74), float(0.36), gate)), row1 = abs(fract(yp.sub(0.12).div(0.68)).sub(0.5)).mul(0.68).toVar();
-              const panel = cover(px, float(-1), panelW, du).mul(cover(row1, float(-1), float(0.27), dv)).toVar(), rim = panel.mul(oneMinus(cover(px, float(-1), panelW.sub(0.025), du).mul(cover(row1, float(-1), float(0.245), dv)))).toVar(), slit = max(line(dp, 0.008, du).mul(gate), oneMinus(leaf));
-              // the window
-              const wx = sx.sub(w_.sub(at)).toVar(), wp = wx.add(inward.x).toVar(), pane = line(wx, float(0.46), du).mul(cover(yg, float(1.05), float(2.3), dv)).mul(two).toVar(), sillS = line(wx, float(0.58), du).mul(cover(yg, float(0.95), float(2.42), dv)).mul(two).toVar();
-              const boarded = step(0.66, h1(sr.add(63))).toVar(), slat = smoothstep(0.2, 0.8, abs(fract(yp.div(0.062)).sub(0.5)).mul(2)), back = line(wp, float(0.42), du).mul(cover(yp, float(1.1), float(2.25), dv)).mul(oneMinus(line(wp, 0.02, du))).mul(oneMinus(line(yp.sub(1.72), 0.015, dv))).toVar();
-              const bars = max(line(abs(fract(wx.div(0.125)).sub(0.5)).sub(0.5).mul(0.125), 0.0085, du), line(abs(fract(yg.sub(1.05).div(0.42)).sub(0.5)).sub(0.5).mul(0.42), 0.012, dv)).toVar();
-              const lit3 = mix(mix(sash, vec3(0.022, 0.026, 0.03), back), mix(wood, sash, 0.5).mul(mix(float(0.62), float(1.06), slat)), boarded), glass3 = pane.mul(back).mul(oneMinus(boarded)).toVar(), barred = pane.mul(bars).mul(oneMinus(boarded)).toVar();
-              const stone3 = mix(trimC, wall, 0.25).mul(mix(float(0.86), float(1.04), grime));
-              col.assign(skinC.mul(mix(float(0.88), float(1.04), grime)));
-              col.assign(mix(col, stone3, max(casing, sillS)));
-              col.assign(mix(col, mix(wood.mul(mix(float(0.86), float(1.05), panel)).mul(oneMinus(rim.mul(0.45))), mix(stone3.mul(0.5), vec3(0.012), leaf), slit), hole)); // (past the leaf one sees the side of the opening, in the shade)
-              col.assign(mix(col, lit3, pane)); col.assign(mix(col, vec3(0.018, 0.018, 0.02), barred));
-              rough.assign(mix(mix(float(0.92), float(0.6), max(hole, pane)), float(0.09), glass3.mul(oneMinus(barred)))); metal.assign(0); emit.assign(vec3(0)); sunny.assign(oneMinus(max(hole, pane).mul(0.5)));
-              N0.assign(normalize(n.add(vec3(0, 1, 0).mul(slat.sub(0.5)).mul(pane).mul(boarded).mul(near).mul(0.5))));
-              ao.assign(mix(float(1), float(0.7), max(hole.mul(oneMinus(leaf)), pane.mul(0.3))).mul(smoothstep(-0.1, 0.5, yg).mul(0.15).add(0.85)));
-            });
           });
         });
       });

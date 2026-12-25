@@ -15,7 +15,7 @@ type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'> & { name?: string };
 export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number; /** how much of the middle half of the picture ends at a shop 15 to 60 metres off */ street: number; /** how much of all of it at a wall without one, within 15 metres */ blank: number; /** the share of the picture that the largest house in it takes */ most: number; /** how much of its middle is houses square to the eye within thirty metres */ square: number; /** metres one sees straight on before a wall, at most 60 */ deep: number }
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
-export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand, lookout?: boolean) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number; /** how well houses stand along the poorer side of what lies ahead, 0 to 1 */ flank: (v: Stand) => number; /** a church or a tower over the end of the street, 0 to 2 */ closes: (v: Stand) => number; /** whether a wall stands in the way of one who walks so far on (or back), or at one's elbow there */ stuck: (v: Stand, on: number) => boolean } {
+export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand, lookout?: boolean) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number; /** how well houses stand along the poorer side of what lies ahead, 0 to 1 */ flank: (v: Stand) => number; /** a church or a tower over the end of the street, 0 to 2 */ closes: (v: Stand) => number } {
   const among = keeping(plot), faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
   for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   // (a house keeps its shops on the street; the end wall that it turns to a corner is as blank as any)
@@ -146,13 +146,6 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     }
     return to;
   };
-  const stuck = (v: Stand, on: number): boolean => {
-    const a = (v.yaw * Math.PI) / 180, e = on < 0 ? -1 : 1, ux = Math.sin(a) * e, uz = -Math.cos(a) * e, far = on * e, x = v.x + ux * far, z = v.z + uz * far;
-    return wallAt(v.x, v.z, ux, uz, far + 0.8) < far + 0.8 || faces.near(x, z, 1).some((f) => {
-      const dx = f[2] - f[0], dz = f[3] - f[1], t = Math.max(0, Math.min(1, ((x - f[0]) * dx + (z - f[1]) * dz) / (dx * dx + dz * dz || 1)));
-      return f[4] > 1.2 && Math.hypot(f[0] + dx * t - x, f[1] + dz * t - z) < 0.7;
-    });
-  };
   // (a church's tower is a part of it with a height of its own: Kraków's is told 80 m, the church nothing)
   const parts = (plot.map.building_part ?? []).flatMap((b) => { const h = Number(b.props.height ?? 0), p = b.p[0]; return b.kind === 3 && p && h > 18 ? [[p[0], p[1], h]] : []; });
   const marks = (plot.map.building ?? []).flatMap((b) => {
@@ -168,7 +161,6 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
   }), told = new Map<string, number>();
 
   return {
-    stuck,
     flank: (v) => {
       const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), k = `f${v.x} ${v.z} ${v.yaw}`, had = told.get(k);
       if (had !== undefined) return had;
