@@ -154,7 +154,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? step(0.01, B.w).mul(0.3).add(1) : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(6, 26, dist.add(n2.g.sub(0.5).mul(9))))));
+    dens.mulAssign(oneMinus(square.mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(mix(float(6), float(3), mown), mix(float(26), float(13), mown), dist.add(n2.g.sub(0.5).mul(mix(float(9), float(4), mown)))))));
     // (and any closed sward from far above: the few tufts still standing there were bright specks on it)
     dens.mulAssign(oneMinus(square.mul(smoothstep(0.3, 0.7, full)).mul(smoothstep(60, 130, dist))));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
@@ -232,7 +232,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // (the light of the sky goes in from above and round from blade to blade: under cloud, where there is no other, a sward is as light as the ground it was measured as)
     // (from above there is no dark foot to make up for its lit tips, and the ground beside it is turf as it was measured)
     pAO.assign(mix(mix(float(1.5), deep.mul(1.45).add(0.45), vUp.w), deep.mul(0.35).add(1.05), vAlong.w));
-    col.mulAssign(mix(mix(float(1), deep.mul(0.74).add(0.45), vUp.w), deep.mul(0.80).add(0.56), vAlong.w));
+    // (and where a tuft is a few dots high its dark foot is all one sees of it: on turf that was a dash)
+    col.mulAssign(mix(mix(float(1), deep.mul(0.74).add(0.45), vUp.w), mix(deep.mul(0.80).add(0.56), float(1.08), smoothstep(46, 14, vUV.w)), vAlong.w));
     // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
     col.mulAssign(mix(mix(vec3(1.06, 1.06, 1.14), vec3(1.06, 1.06, 1.06), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w).max(oneMinus(vUp.w))));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong.xyz));
