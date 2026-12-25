@@ -281,9 +281,10 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
       const plain = bareTop.mul(oneMinus(brickTop)).toVar(); // rendered over, and painted
       const laid = lent ? step(0.5, f14.x).mul(oneMinus(plain)).toVar() : float(0);
       const s = sampleLayer(L, skinAt.div(select(f0.w.greaterThan(24.5), float(3.2), float(2))), int(f0.w.add(0.5)));
-      const amt = near.mul(0.9).mul(laid.oneMinus()).mul(oneMinus(plain.mul(0.85)));
+      const timber = step(abs(f0.w.sub(15)), 0.5).toVar(); // boards keep their grain's mean from afar: with the bare color a village of dark chalets was orange across the valley
+      const amt = max(near, timber).mul(0.9).mul(laid.oneMinus()).mul(oneMinus(plain.mul(0.85)));
       col.assign(wall.mul(mix(vec3(1), s.tint, amt)));
-      const rel = s.relief.xy.mul(amt).mul(select(abs(f0.w.sub(18)).lessThan(0.5), float(0.16), float(1))).toVar(); // render is smooth to anyone not touching it
+      const rel = s.relief.xy.mul(min(amt, near)).mul(select(abs(f0.w.sub(18)).lessThan(0.5), float(0.16), float(1))).toVar(); // render is smooth to anyone not touching it
       rough.assign(mix(float(0.88), s.relief.z, near));
       // rain and years: darker under edges and near the pavement, streaks between
       // (only on some stretches, never dead straight, and broad: even stripes from eaves to pavement made a church of planks)
@@ -345,7 +346,7 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         // (a white wall is painted, one coat over bricks and joints alike: of what one brick differs from the next only a shade is left, or it is a bathroom's tiles)
         // the walls of a shed are sheets out of a mill, painted there: every rib alike, a line where one sheet laps the next, and no clouds on them
         const sheet1 = step(abs(f0.w.sub(22)), 0.5).toVar(), rib1 = abs(fract(u.div(0.25)).sub(0.5)).mul(0.25), ribbed1 = smoothstep(0.05, 0.015, fwidth(u));
-        col.mulAssign(mix(vec3(1), pow(even1, vec3(great1.mul(-0.40).add(1).mul(oneMinus(sheet1.mul(0.7))).mul(oneMinus(lifts1.mul(0.6))).mul(oneMinus(kept.mul(0.6))).mul(oneMinus(pale1.mul(0.72))))), mix(mix(float(0.55), float(0.72), great1), float(1), smoothstep(42, 6, dist))));
+        col.mulAssign(mix(vec3(1), pow(even1, vec3(great1.mul(-0.40).add(1).mul(oneMinus(sheet1.mul(0.7))).mul(oneMinus(lifts1.mul(0.6))).mul(oneMinus(kept.mul(0.6))).mul(oneMinus(pale1.mul(0.72))))), mix(mix(float(0.55), float(0.72), great1), float(1), max(timber, smoothstep(42, 6, dist)))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, f12.x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).mul(oneMinus(sheet1)).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;

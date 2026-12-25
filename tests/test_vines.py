@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import shapely
+import shapely.affinity
 
 from photocopy import garden, surface, vines
 from photocopy.raster import Grid
@@ -49,6 +50,7 @@ def test_a_cool_coast_has_none_unless_the_map_tells_of_a_vineyard():
     w = hill("FR", at=(49.71, .2))  # Étretat, where they stood in a row on the brink of the chalk
     assert not len(vines.rows(w))
     w.data["mid"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=shapely.box(-64, -64, 64, 64))]}
+    w._vines = None  # (asked for anew)
     assert len(vines.rows(w)) > 500
 
 
@@ -95,3 +97,33 @@ def test_a_vineyard_and_its_own_fields_are_not_planted_twice():
 def test_the_garden_hands_them_on():
     got = garden.plant(hill())
     assert got["kinds"][int(got["stand"][0, 0])]["latin"] == "Vitis vinifera" and got["stand"].shape[1] == 8
+
+
+@pytest.mark.parametrize("mapped", [False, True])
+def test_each_row_is_one_line_of_plants_turned_along_it(mapped):
+    """The canes are tied to a wire, so a plant is turned the way its row runs, and the wires go up from plant to plant (they once stood across it in every field that ran aslant)."""
+    w = hill("FR" if mapped else "IT", at=(44.1, 9.7))
+    if mapped:
+        w.data["drywalls"] = []
+        w.ground[0][:] = 0
+        slant = shapely.affinity.rotate(shapely.box(-50, -18, 50, 18), 30)  # x to the east, z to the south
+        w.data["near"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=slant)]}
+    A = vines.rows(w)
+    L = vines.lines(A)
+    assert sum(map(len, L)) > .9 * len(A)
+    ends = np.array([v[-1] - v[0] for v in L if len(v) > 6])
+    ways = np.degrees(np.arctan2(ends[:, 1], ends[:, 0])) % 180
+    assert np.abs(ways - (30 if mapped else 90)).max() < 4
+    assert max(np.hypot(*np.diff(v, axis=0).T).max() for v in L) < 3
+    a = np.degrees(A[:, 4]) % 180
+    assert np.abs(a - (30 if mapped else 90)).max() < 8
+
+
+def test_a_row_has_its_posts_and_wires():
+    from photocopy import fences, kit as K
+    w = hill()
+    w.height = lambda x, z: np.zeros(len(x))
+    F = K.Kit({"wire": (K.METAL, "#8e9290", 0)})
+    fences._trellis(w, F)
+    M = np.array([m[:6] for m in F.members], float) if not hasattr(F.members, "shape") else F.members
+    assert len(M) > 100

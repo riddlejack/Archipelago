@@ -17,7 +17,9 @@ const SHRUB = 4;
 /** Countries whose towns in the wet tropics have grown solid: few yards are left for a palm. */
 const DENSE = /^(SG|HK|MO|TW|JP|CN|US)$/;
 
-export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+/** What it asks of the ground. */
+export type Soil = Pick<Grounds, 'classes' | 'low' | 'built'>;
+export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -237,7 +239,7 @@ function crowns(s: Seen, x: number, z: number, park = false): number {
 }
 
 /** Whether houses stand round a spot: the share of a ring of points that are built on. */
-function around(on: Grounds, x: number, z: number): number {
+function around(on: Soil, x: number, z: number): number {
   const H = RINGS[0].half;
   if (Math.max(Math.abs(x), Math.abs(z)) > H - 26) return on.built;
   let s = 0;

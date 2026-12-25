@@ -170,7 +170,9 @@ const BLADES: Record<string, Look['each']> = {
   Butea: [3, 0.120, 0.42, 2, LEATHER], Calotropis: [1, 0.150, 0.29, 4, LEATHER], Piliostigma: [1, 0.100, 0.52, 4, LEATHER], Annona: [1, 0.110, 0.34, 4, LEATHER], Byrsonima: [1, 0.170, 0.28, 3, LEATHER],
   Curatella: [1, 0.170, 0.30, 3, LEATHER], Talipariti: [1, 0.120, 0.52, 3, LEATHER], Cordia: [1, 0.080, 0.40, 4, LEATHER], Clerodendrum: [1, 0.190, 0.42, 3],
 };
-export const bladed = (form: string, latin = ''): Look | undefined => (form === 'broadshrub' && BLADES[latin.split(' ')[0]] ? { ...LOOKS[form], each: BLADES[latin.split(' ')[0]] } : undefined);
+/** a juniper's needles are no longer than a fingernail is wide, and stand off shoots that all turn up at the end; it was drawn with a pine's */
+const JUNIPER: Partial<Look> = { cells: [HEATH], len: [.11, .19], aspect: .38, gap: .088, rough: .035, even: .60, up: .95, out: .55, stray: .24, gaps: .08, lead: .34, wood: [.120, .088, .068] };
+export const bladed = (form: string, latin = ''): Look | undefined => form === 'krummholz' && /^(Juniperus|Podocarpus)/.test(latin) ? { ...LOOKS[form], ...JUNIPER } : (form === 'broadshrub' && BLADES[latin.split(' ')[0]] ? { ...LOOKS[form], each: BLADES[latin.split(' ')[0]] } : undefined);
 
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {

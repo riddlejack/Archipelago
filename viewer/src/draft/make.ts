@@ -16,8 +16,7 @@ import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, floored, gr
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { oneCourt } from './pitches';
-import { cleared } from './cleared';
-import { centre } from './centre';
+import { ASKED, lined } from './lines';
 import { infill } from './infill';
 import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
@@ -29,7 +28,6 @@ import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
-import { trees } from './trees';
 import { bare, doorsteps } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
@@ -203,6 +201,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   const lanes = (plot.map.segment ?? []).filter((q) => q.kind === 2 && /^(trunk|primary|secondary|tertiary|residential|unclassified)/.test(String(q.props.class))).flatMap((q) => q.p);
   const stand = (v: (typeof views)[0]) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
+    // (one steps 34 m at the most, and what is meant below stands less than eleven before one)
+    const poles = posts.filter(([x, z]) => Math.hypot(x - v.x, z - v.z) < 60);
     // (no tree farther off than 26 m counts, and one steps 18 m on at the most and is then moved on by 16)
     const trunks = every.filter((q) => Math.hypot(q[0] - v.x, q[1] - v.z) < 64);
     // (lowest boughs that come into the top of the picture less than four metres off: each of their leaves is as big as a head there)
@@ -223,7 +223,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     const over = lanes.flatMap((p) => { const out: [number, number, number, number][] = []; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1]; if (Math.hypot(p[i] - v.x, p[i + 1] - v.z) < Math.hypot(dx, dz) + 24 && Math.abs(dx * uz - dz * ux) > 0.5 * Math.hypot(dx, dz)) out.push([p[i], p[i + 1], dx, dz]); } return out; });
     const strayed = (s: number): boolean => s !== 0 && over.some(([x, z, dx, dz]) => { const px = v.x + ux * s - x, pz = v.z + uz * s - z, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - dx * t, pz - dz * t) < 4.8; });
     // (a lamp post three steps before the middle cuts the picture in two)
-    const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
+    const cut = (s: number): number => poles.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
     // (nor does a young tree stand there, right before the houses one came to see)
     const sapling = (s: number): number => trunks.reduce((sum, [x, z, , r, h]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > 1 && f < 15 && r < 2.5 && h < 9 ? sum + 2.2 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.36 * f)) / Math.max(4, f) : sum; }, 0);
     const leaves = (s: number): number => shut(s) + cut(s) + sapling(s), spoilt = (s: number, by = leaves(s)): number => by + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
@@ -492,12 +492,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
 
+  const lining = o.lend('lines', { plot: { lat, lon, kit: { cc: kit.cc, doc: { roads: kit.doc.roads } } as Kit, living: how, old, known: false, seed: plot.seed, lands: [], sea: plot.sea, sun: null, reach: REACH, yards: null, shore: null, map: { segment: pack(map.segment ?? []), building: pack(map.building, ASKED) } } });
+  lining.catch(() => null);
   const wet = water(plot, layers.map((l) => l.filter((s) => s.layer === 'water' && !lidded(plot, s))), air?.wind ?? 3);
   Object.assign(files, wet.files); mark('water');
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
-  centre(plot); // (before anything is laid beside a street)
-  cleared(plot);
+  const lines = await lining;
+  lined(map, lines); // (before anything is laid beside a street)
   const housedBy = await housing;
   map.place = housedBy.places; plot.known = housedBy.known;
   const unseen = infill(plot);
@@ -540,7 +542,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const lots = (skies: Shape[]) => ({ ...sent, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, map: { ...packed({ building: [...map.building, ...skies], building_part: map.building_part, place: map.place, land_use: map.land_use }), segment: pack(map.segment ?? [], ['class', 'subtype', 'subclass']) } });
   const tall = await Promise.race([beyond.then((t) => skyline(t, map.building)), new Promise<null>((f) => setTimeout(f, 0, null))]);
   if (tall) void o.lend('stand', lots(tall)).catch(() => null);
-  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), seen: skied });
+  const way = await roads(plot, { level: (ask) => o.lend('level', ask), tar: (ask) => o.lend('tar', ask), edges: (ask) => o.lend('edges', ask), free: o.free ?? (() => 0), seen: skied, mapped: unseen ? null : lines.roads });
   const { sat, around, begun } = await skied, sats = [sat, sat];
   // (between two ways laid into one bank a spike of it was left standing, up to four metres high: by Cologne's bridge. A brook's bed is no pit)
   whole(soil.h, soil.n, soil.cell, needles, wet.wet[0]);
@@ -608,10 +610,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (const { name, got: p } of drawing) void p.then((b) => piece({ [`${name}.webp`]: b }), () => undefined);
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
-  const green = trees(plot, { ...land, classes: [strewn, ...land.classes.slice(1)] }, sats, way.barred);
-  Object.assign(files, green.files); mark('trees');
-  piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
-  step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
+  // (somebody else sees to the trees, while it is thought over here where one stands first)
+  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).slice(0, 1), []) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+    Object.assign(files, green.files); mark('trees');
+    piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
+    step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
+    return green;
+  });
+  growing.catch(() => null);
   const raised = raising.then((built) => {
     Object.assign(files, built.files); mark('houses');
     piece(built.files, { buildings: built.doc.buildings });
@@ -624,7 +630,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
-  const frame_ = framing(plot, way.screens, s, stones), rocks = mountains(plot, land, green.trunks, H.up), choice = chosen(way.views(), green.trunks, plot, frame_, busy, rocks);
+  const frame_ = framing(plot, way.screens, s, stones), lookouts = way.views(), green = await growing, rocks = mountains(plot, land, green.trunks, H.up), choice = chosen(lookouts, green.trunks, plot, frame_, busy, rocks);
   await trod;
   const outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls, rocks), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls);
   const built = await raised, B = built.doc.buildings, beds = way.hedges ? (files[way.hedges.file] as Float32Array).slice() : null; // (the page has them as they were)

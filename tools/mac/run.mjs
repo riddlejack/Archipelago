@@ -620,7 +620,7 @@ async function visit(place, engine) {
   page.on('console', (m) => { if (cdp && /draft made/.test(m.text()) && !steps.length) void cdp.send('Profiler.start').catch(() => {}); });
   const missed = []; page.on('response', (r) => { if (r.status() >= 400) missed.push(`${r.status()} ${r.url().split('?')[0].slice(-120)}`); });
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
-  // "way": "film" takes a picture every half second on the way there, "pace" says when the page's frames came late meanwhile, and what was on the glass
+  // "way": "film" takes a picture every half second on the way there (and for as many seconds after it as "on" says), "pace" says when the page's frames came late meanwhile, and what was on the glass
   if (place.way === 'pace') await page.evaluate(() => { const l = (window.__late = []); let was = 0; const on = (t) => { if (was && t - was > 40 && l.length < 600) l.push([Math.round(t), Math.round(t - was), document.querySelector('.rise[data-still]') ? 'paper still' : document.querySelector('.rise[data-on]') ? 'paper' : document.body.hasAttribute('data-crossing') ? 'lamp' : document.body.dataset.at]); was = t; requestAnimationFrame(on); }; requestAnimationFrame(on); }).catch(() => {});
   let filming = place.way === 'film';
   const film = filming ? (async () => { for (let i = 0; filming && i < 60; i++) { const at = sec(t0), b = await within(20, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null); if (b) await writeFile(join(out, `${place.name}-${engine}-way-${String(i).padStart(2, '0')}-${at.toFixed(1)}s.jpg`), b); await new Promise((ok) => setTimeout(ok, 350)); } })() : null;
@@ -634,7 +634,7 @@ async function visit(place, engine) {
       if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0); filming = false;
+    const there = sec(t0); if (filming && place.on) await new Promise((ok) => setTimeout(ok, place.on * 1000)); filming = false;
     const stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops || place.functions ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
     const busy = await whose(browser, page, engine, place.whose);
     if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
@@ -752,16 +752,16 @@ async function stay(world, engine) {
     const way = async (w) => { const b = page.locator(`[data-way="${w}"]`).first(); await b.click({ timeout: 15000 }).catch((e) => trouble.push(`the button ${w}: ${String(e).slice(0, 160)}`)); };
     const press = async (keys, s) => { for (const q of keys) await k.down(q); await sleep(s); for (const q of keys) await k.up(q); };
 
-    await now('standing'); await sleep(8); await shot('standing'); await sleep(7);
+    await now('standing'); await sleep(1); await shot('arriving'); await sleep(1.5); await shot('arriving'); await sleep(4.5); await shot('standing'); await sleep(7);
     await now('two fingers'); await m.move(W / 2, H * 0.55); await wheel(6, 0, 2); await sleep(1); await wheel(0, -5, 2.5); await sleep(1); await shot('two-fingers'); await wheel(0, 5, 2.5); await sleep(2);
     await now('pinch'); await k.down('Control'); await wheel(0, -3, 2); await wheel(0, 3, 2); await k.up('Control'); await sleep(2); await shot('pinch');
     await way('walk'); await sleep(4);
-    await now('dragging'); for (const d of [420, -420, -420, 420]) { await drag(d, d / 6); await sleep(1); } await shot('dragging');
+    await now('dragging'); for (const d of [420, -420, -420, 420]) { await drag(d, d / 6); await sleep(1); } await shot('dragging'); for (const d of [900, -900]) { const t = drag(d, 0, 1.1); await sleep(0.6); await shot('turning'); await t; }
     await now('walking');
     for (let i = 0; i < 5; i++) { await press(['KeyW'], 7); await drag(i % 2 ? -330 : 260); if (i % 2 === 0) await shot('walking'); }
     await now('riding'); await way('ride'); await sleep(10); await shot('riding'); await press(['KeyW'], 12); await shot('riding'); await press(['KeyW', 'KeyD'], 3); await press(['KeyW'], 8); await shot('riding');
     await now('flying'); await way('fly'); await sleep(5); await shot('flying'); await press(['KeyW'], 8); await drag(380, 60); await press(['KeyW', 'ShiftLeft'], 6); await shot('flying'); await press(['Space'], 4); await drag(-500, 80); await press(['KeyW'], 6); await shot('flying');
-    await now('coming down'); await way('walk'); await sleep(8); await shot('down'); await press(['KeyW'], 5);
+    await now('coming down'); await way('walk'); await sleep(1.5); await shot('landing'); await sleep(6); await shot('down'); await press(['KeyW'], 5);
     await now('standing after'); await sleep(12); await shot('after');
     const got = await within(60, page.evaluate(() => { const { by, stops, rows } = window.__pace; return { by, stops, rows, says: document.getElementById('status')?.textContent || undefined }; })), c = await card(page), parts_ = {};
     for (const [what, g] of Object.entries(got.by)) {
