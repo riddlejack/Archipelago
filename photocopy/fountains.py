@@ -176,7 +176,8 @@ def raise_fountain(j, M, look, rng):
         M.level([tuple(v) for v in q], p.pool - 0.02, GLASS)
         return rim, False, False
     if p.style == "spout":
-        o.lathe(M, c, [(.09, j.base - .1), (.09, rim), (0, rim)], 8, IRON)
+        thick = max(.04, p.jets[0][4] ** 2 / 2 / 9.81 * .006)  # a garden's nozzle is no thicker than a wrist
+        o.lathe(M, c, [(thick, j.base - .1), (thick, rim - .04), (thick * .75, rim), (0, rim)], 8, IRON)
         return rim, False, False
     n, h = o.sides_for(r, j.near), rim - g
     if p.style == "plaza":
