@@ -569,7 +569,9 @@ def dress(j, M, A, look, rng):
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]
-    chosen = westfront.choose(j, A, E, front) if near and not (look.portico and not j.tags.get("parts")) and not any(m.tags.get("between") for m in A) else None
+    M.__dict__["faces"] = tuple(front / max(float(np.hypot(*front)), 1e-9))
+    whole = near and look.arch == 3 and look.buttress and bool(j.tags.get("parts")) and westfront.bays(j, M, A, front / max(float(np.hypot(*front)), 1e-9), look)
+    chosen = (0, 0) if whole else westfront.choose(j, A, E, front) if near and not (look.portico and not j.tags.get("parts")) and not any(m.tags.get("between") for m in A) else None
     for m in A:
         if m.role in ("pole",):
             c = m.poly.centroid
@@ -698,6 +700,8 @@ def flank(j, M, m, s, look, gabled, A=()):
     """A side wall, an apse's face, a gable's end."""
     H = s.eave - s.low
     a, d = s.a, s.d
+    if any(b.contains(shapely.Point(*o.at(a, d, s.L * t, .1))) for b in M.__dict__.get("veiled", ()) for t in (.25, .5, .75)):
+        return  # (a great front has been set before it)
     if m.role in ("vestry", "porch") or H < 3.2 and s.L < 9:
         if s.L > 2 and H > 1.9:
             o.opening(M, a, d, s.L / 2, min(0.9, s.L * 0.3), s.low + H * 0.35, s.low + min(H * 0.85, H * 0.35 + 1.5), look.arch, frame=0.12)
@@ -1037,6 +1041,12 @@ def tower(j, M, A, m, look, front, rng):
     c = np.array([m.poly.centroid.x, m.poly.centroid.y])
     side = math.sqrt(m.poly.area)
     ground, y1 = j.ground, m.eave
+    if look.arch == 3 and look.buttress and near and not m.tags.get("carries") and m.foot < ground + 2 and 5.5 < side < 20 and y1 - ground > max(3.1 * side, 32) and len(P) < 40 and ms.compact(m.poly) > .6:
+        # one tall box on the map, and in truth a bare foot, a great window and the chamber of the bells (Tours, Brussels, Nantes)
+        stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front, "foot", pair=any(q is not m and q.role == "tower" and q.foot < ground + 2 and .7 < q.poly.area / m.poly.area < 1.4 and 2 < q.poly.distance(m.poly) < 3 * side for q in A))
+        if m.cap or m.kind != roofs.FLAT:
+            cap(j, M, m, P, c, look, front, near)
+        return
     H = y1 - ground
     round_ = ms.rounded(m.poly) and len(P) > 7
     if look.lace and side > 5 and m.cap and m.rise > 2 * side and m.peak - ground > 84 and near and m.foot > ground + 20:
