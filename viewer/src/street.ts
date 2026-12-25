@@ -481,6 +481,8 @@ export class Street {
     this.hush(camera.position);
     yield* this.going(time, camera);
   }
+  /** when the street was first looked at, by the page's clock */
+  private first = 0;
   private *going(time: number, camera?: THREE.PerspectiveCamera): Generator<void, void> {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
     if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (this.again || time === this.at || Math.abs(time - this.at) > 1))) {
@@ -488,6 +490,7 @@ export class Street {
       this.t0 = (time < 180 ? 0 : Math.floor(time / 60) * 60) - WARM * DT;
       this.k = 0;
       this.stale = this.again = false;
+      this.traffic.since = this.first = time;
     }
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; this.seen.fill(NaN); }
@@ -496,6 +499,8 @@ export class Street {
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     if (up < 60) this.traffic.anchor = { x, z };
+    // (who is still coming down has not arrived)
+    if (up > 12 && this.traffic.arriving && time < this.first + 15) this.traffic.since = time;
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
     // (and while one still looks down from the air the first view is kept clear, or whoever has walked into it by then stands before one's face on landing)
     this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;

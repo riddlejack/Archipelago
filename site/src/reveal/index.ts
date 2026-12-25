@@ -288,6 +288,8 @@ export class Reveal {
       this.unsure = r.sure === 'no';
       this.others = r.others.map(camera);
       await this.found(camera(r.pose), this.unsure ? 'maybe' : r.sure);
+      // (the network and its place on the graphics card are given back while the copy is made; whoever wants to look once more waits a second longer)
+      if (r.sure === 'yes') cool();
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
       this.missed = !best && !this.touched;
@@ -666,6 +668,7 @@ export class Reveal {
     await new Promise(requestAnimationFrame);
     uncover();
     document.body.dataset.reveal = 'copy';
+    if (this.seeking === 'done') cool();
     if (this.doing === 'wait') this.begin();
     this.along(1);
     this.sweep({ paper: 0 }, 900);

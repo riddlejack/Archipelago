@@ -41,7 +41,6 @@ def _wide(f) -> tuple[float, bool]:
     return (float(told), True) if told else (2.0 if f.geom.length < 25 else 2.6, False)
 
 
-ROOM = 3, 2.4, 1.8, 1.4, 1.1, .8, .5, .25
 CURB = .32  # metres of pavement that stay between a kerb and the steps beside it
 
 
@@ -75,19 +74,27 @@ def beside(w, points: np.ndarray, runs: list, houses: list) -> tuple[np.ndarray,
         if along.sum() < 5:
             continue
         hit = lambda q, broad: 0 if homes is None else sum(homes.geometries[j].intersection(q.buffer(broad / 2, cap_style="flat")).area for j in homes.query(q.buffer(broad / 2, cap_style="flat")))
-        for broad in (wide, wide * .8, 1.6, 1.2, .9) if not told else (wide,):  # clear of the carriageway, and still out of the houses
+        best = None
+        for broad in (wide, wide * .8, 1.6, 1.2, 1.0, .9) if not told else (wide,):  # clear of the carriageway, and still out of the houses
             lack = np.where(along, np.clip(CURB + broad / 2 - off, 0, None), 0)
             lack = np.maximum(ndimage.gaussian_filter1d(ndimage.maximum_filter1d(lack, 7), 3), lack)
             if homes is not None:  # (where a house stands so near the kerb that there is no room, the steps squeeze past it)
-                room = [next((o for o in ROOM if not len(homes.query(shapely.LineString([a, a + v * (o + broad / 2 + .1)]), predicate="intersects"))), 0.) for a, v in zip(at, k[:, 2:4])]
-                room = ndimage.minimum_filter1d(np.array(room), 5)
-                lack = np.minimum(lack, np.minimum(ndimage.gaussian_filter1d(room, 1.5), room + .1))
+                rays = shapely.linestrings(np.stack([at, at + k[:, 2:4] * (3 + broad / 2)], 1))
+                u, v = homes.query(rays, predicate="intersects")
+                room = np.full(len(at), 3.0)
+                np.minimum.at(room, u, shapely.distance(shapely.points(at[u]), shapely.intersection(rays[u], homes.geometries[v])) - broad / 2 - .04)
+                room = ndimage.minimum_filter1d(np.maximum(room, 0), 3)
+                lack = np.minimum(lack, np.minimum(ndimage.gaussian_filter1d(room, 1.5), room))
+            short = np.where(along & (off + lack > .55), CURB + broad / 2 - off - lack, 0).max()  # how far they still stand over the kerb where narrower ones would not
             new = at + k[:, 2:4] * lack[:, None]
             line = shapely.LineString(new).simplify(.03)
-            if hit(line, broad) < .01:
-                break
-        else:
+            if hit(line, broad) < .01 and (best is None or short < best[0] - .02):
+                best = short, line, new, broad
+                if short < .08:
+                    break
+        if best is None:
             continue
+        _, line, new, broad = best
         near[i] = replace(f, geom=line, props={**f.props, "width_rules": [{"value": broad}], "pavement": True})
         cut = np.r_[0, np.nonzero(np.diff(along))[0] + 1, len(at)]
         mine += [shapely.LineString(new[a:b]).buffer(broad / 2 + .02, cap_style="flat") for a, b in zip(cut, cut[1:]) if along[a] and b - a > 3]
@@ -102,7 +109,7 @@ def beside(w, points: np.ndarray, runs: list, houses: list) -> tuple[np.ndarray,
             continue
         ray = shapely.linestrings(np.stack([p[:, :2], p[:, :2] + p[:, 2:4] * p[:, 4:5]], 1))
         gap = shapely.distance(shapely.points(p[:, :2]), shapely.intersection(ray, steps))  # nan where none of them stands in the way
-        gap = np.where(np.isfinite(gap), np.maximum(gap, CURB), p[:, 4])
+        gap = np.where(np.isfinite(gap), np.maximum(gap, .17), p[:, 4])
         points[r[0]:r[0] + r[1], 4] = np.minimum(p[:, 4], gap)
         rest = was.difference(shapely.union_all([strip(points[r[0]:r[0] + r[1]].astype(float)), steps.buffer(.01)])).buffer(-.15, join_style="mitre").buffer(.15, join_style="mitre")
         out += [(q, r[2]) for q in getattr(rest, "geoms", [rest]) if q.geom_type == "Polygon" and q.area > .6]
@@ -258,7 +265,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
     roads = shapely.STRtree(roads) if roads else None
     laid = [q for q, _ in w.data.get("laid") or [] if q.is_valid and not q.is_empty]
     laid = shapely.STRtree(laid) if laid else None
-    walks = [q for q in w.data.get("sidewalks") or [] if q.is_valid and not q.is_empty]
+    walks = [q if q.is_valid else q.buffer(0) for q in w.data.get("sidewalks") or [] if not q.is_empty]  # (a strip that fans round a corner crosses itself)
     walks = shapely.STRtree(walks) if walks else None
     whole = lambda q: [g for g in getattr(q, "geoms", [q]) if g.geom_type == "LineString"]
     flights = []
