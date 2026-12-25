@@ -1,0 +1,64 @@
+// Writes down every shader the places of a built site ask for, so that a visitor's browser can make them while the globe turns (viewer/src/ahead).
+// The places are opened on a card that takes everything and draws nothing (tests/mock-gpu.js). Run it after each build, when all else is in its place:
+//   node site/tools/ahead.mjs OUT.gzb [--built DIR] [--data DIR] [--dist DIR] [--by 2] [ID | LAT,LON ...]
+import { spawn, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const args = process.argv.slice(2), opt = {}, rest = [];
+for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i]; else rest.push(args[i]);
+const out = rest.shift(), here = fileURLToPath(new URL('..', import.meta.url)), port = Number(opt.port ?? 8397), mock = readFileSync(join(here, '../tests/mock-gpu.js'), 'utf8');
+if (!out) throw new Error('where to?');
+let pw;
+for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}/`]) for (const name of ['playwright', 'playwright-core']) if (!pw) try { pw = createRequire(at)(name); } catch { /* the next one */ }
+
+const server = spawn(process.execPath, [join(here, 'tools/serve.mjs'), '--port', String(port), ...['built', 'data', 'dist'].flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []))], { stdio: 'ignore' });
+await new Promise((f) => setTimeout(f, 700));
+const index = await fetch(`http://127.0.0.1:${port}/worlds/index.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+// (three rough copies, for what those have that finished places have not: a city, a suburb, open country)
+const asked = rest.length ? rest : [...index.map((w) => w.id), '51.5136,-0.1318', '41.752,-88.16', '44.5588,-72.5778'];
+const got = new Map();
+
+async function open(what) {
+  const path = index.find((w) => w.id === what)?.path;
+  if (path && !(await fetch(`http://127.0.0.1:${port}/${path}world.json`, { method: 'HEAD' })).ok) return console.log(what, 'is not here');
+  // (a browser for each: one that draws several pages at once leaves all but one of them standing still)
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined }), world = index.find((w) => w.id === what), [lat, lon] = world?.at ?? what.split(',').map(Number), page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
+  page.setDefaultTimeout(120000);
+  await page.addInitScript(mock);
+  try {
+    await page.goto(`http://127.0.0.1:${port}/?at=${lat},${lon}`, { waitUntil: 'commit' });
+    await page.waitForFunction(() => document.body.dataset.at === 'there' && !!document.querySelector('iframe')?.contentWindow?.photocopy);
+    const frame = page.frames().find((f) => /view/.test(f.url()));
+    await frame.evaluate(async () => { const a = window.photocopy; await a.all?.(); await new Promise((f) => setTimeout(f, 2500)); });
+    got.set(world ? what : 'draft', [...(got.get(world ? what : 'draft') ?? []), ...(await frame.evaluate(() => window.__gpu.pipes))]);
+    console.log(what, new Set(got.get(world ? what : 'draft')).size);
+  } catch (e) { console.log(what, 'did not open:', String(e).split('\n')[0]); }
+  await browser.close();
+}
+const left = [...asked];
+await Promise.all(Array.from({ length: Number(opt.by ?? 2) }, async () => { for (let w = left.shift(); w; w = left.shift()) await open(w); }));
+server.kill();
+
+const number = () => { const m = new Map(); return { all: m, of: (k) => m.get(k) ?? (m.set(k, m.size), m.size - 1) }; };
+const lines = number(), codes = number(), groups = number(), pipes = number(), places = {}, uses = new Map();
+for (const [id, list] of got) {
+  const own = new Set();
+  for (const text of list) {
+    const { label, ...d } = JSON.parse(text);
+    void label;
+    if (d.layout) d.layout = d.layout.map((g) => groups.of(JSON.stringify(g)));
+    for (const k of ['vertex', 'fragment', 'compute']) if (d[k]) d[k] = { ...d[k], module: codes.of(d[k].module) };
+    own.add(pipes.of(JSON.stringify(d)));
+  }
+  places[id] = [...own];
+  for (const k of own) uses.set(k, (uses.get(k) ?? 0) + 1);
+}
+const order = [...pipes.all.values()].sort((a, b) => uses.get(b) - uses.get(a) || a - b), all = { codes: [...codes.all.keys()].map((c) => c.split('\n').map(lines.of)), lines: null, groups: [...groups.all.keys()], pipes: [...pipes.all.keys()], order, places };
+all.lines = [...lines.all.keys()];
+const file = gzipSync(JSON.stringify(all), { level: 9 });
+writeFileSync(out, file);
+console.log(`${pipes.all.size} pipelines of ${got.size} places, ${codes.all.size} shaders, ${(file.length / 1e6).toFixed(2)} MB`);
