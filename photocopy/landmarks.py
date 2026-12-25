@@ -178,6 +178,21 @@ def beneath(p: dict, bell: dict | None) -> dict:
 TOWN_HALL = re.compile(r"^(oud |het )?stadhuis\b|^(altes? |neues )?rathaus\b|^(ancien )?h[oô]tel de ville\b|\b(old )?town hall$|^(stará |staré )?radnice\b|^ratusz\b|^(stari )?(rotovž|magistrat)\b", re.I)
 
 
+def signed_halls(w) -> int:
+    """The map knows Delft's town hall as "civic", with no name, and has its name on a pin inside it: whoever asked for the market place was never shown it. The outline takes the name."""
+    near, n = w.data.get("near") or {}, 0
+    pins = [f for f in near.get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in (None, "government_office", "city_hall", "town_hall") and TOWN_HALL.search(f.name or "")]
+    if not pins:
+        return 0
+    for f in near.get("building", []):
+        if f.name or f.props.get("class") not in ("civic", "townhall", "government") or not 250 < f.geom.area < 9000:
+            continue
+        if (pin := next((q for q in pins if f.geom.contains(q.geom)), None)) is not None:
+            f.props |= {"names": pin.props["names"], "class": "townhall", "subtype": "civic"}
+            n += 1
+    return n
+
+
 def town_halls(w, raw) -> int:
     """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
     older than any brick house round it: a few tall floors of pale stone under a steep roof."""

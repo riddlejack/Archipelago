@@ -478,3 +478,17 @@ def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
     assert landmarks._on_a_drum({"parts": havana}, 10000)
     steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
     assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)
+
+
+def test_a_town_hall_takes_the_name_of_the_pin_inside_it():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.sources.overture import Feature
+    named = lambda n: {"names": {"primary": n}}
+    hall, other, held = Feature(shapely.box(0, 0, 30, 25), {"class": "civic"}), Feature(shapely.box(50, 0, 80, 25), {"class": "civic"}), Feature(shapely.box(100, 0, 130, 25), {"class": "civic", **named("Waag")})
+    pins = [Feature(shapely.Point(10, 10), named("Stadhuis Delft") | {"basic_category": "government_office"}), Feature(shapely.Point(60, 10), named("Stadhuis Café") | {"basic_category": "cafe"}),
+            Feature(shapely.Point(110, 10), named("Stadhuis Delft"))]
+    w = SimpleNamespace(data={"near": {"building": [hall, other, held], "place": pins}})
+    assert landmarks.signed_halls(w) == 1 and landmarks.signed_halls(w) == 0
+    assert hall.name == "Stadhuis Delft" and hall.props["class"] == "townhall" and other.name is None and held.name == "Waag"
