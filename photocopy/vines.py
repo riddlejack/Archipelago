@@ -26,13 +26,19 @@ BETWEEN, STEEP, SEEN = 2.1, .14, 230.0  # metres from row to row in a vineyard; 
 KEPT, MOST = .68, 20_000  # of all terraces, those still worked; plants at most
 
 
+BARE = {**KIND, "form": "stock", "leaf": (.115, .092, .072)}  # from November to March: an old stem and its canes
+
+
+def kind(w) -> dict:
+    """The plant as it stands in this month: in leaf, or pruned."""
+    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
+    return dict(KIND if 4 <= month <= 10 else BARE)
+
+
 def grown(w) -> tuple[bool, list]:
-    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of. In months without leaves, neither."""
+    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of."""
     near = (w.data.get("near") or {}).get("land_use", []) + (w.data.get("mid") or {}).get("land_use", [])
     lat = w.frame.lat
-    month = w.when.month if lat > 0 else (w.when.month + 5) % 12 + 1
-    if not 4 <= month <= 10:
-        return False, []
     here = bool(w.data.get("drywalls")) and (w.place.get("cc") or "").upper() in LAND and 36 < lat < 51 and float(months(lat, w.frame.lon, w.origin_elevation)["warm"][3:10].mean()) >= RIPENS
     return here, [f.geom for f in near if f.props.get("class") == "vineyard"]
 

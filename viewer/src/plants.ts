@@ -254,7 +254,7 @@ export class Plants {
     if (d.garden && garden) {
       const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
-      const vine = d.garden.kinds.findIndex((k) => k.form === 'vine'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
+      const vine = d.garden.kinds.findIndex((k) => k.form === 'vine' || k.form === 'stock'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
       for (let q = 0; q < p.planted.length; q += 8) {
         if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 2.2)) continue; // (one stands between the rows to look, and not in the leaves)
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
@@ -507,8 +507,15 @@ export class Plants {
         const open = K.closed ? (c === GRAVEL ? 1 : [1.3, 2.8, 4.5].reduce((t, l) => t + AROUND8.reduce((n, [u, v]) => n + (stones(g.classAt(x + u * l, z + v * l)) ? 1 : 0), 0) / 12, 0)) : 0;
         if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
-        put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
-          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1), r); // (on bare stones they are this year's seedlings)
+        const kin = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'hedgehog', 'pricklypear'].includes(K.form); // brush of dry country comes up in the lee of its elders: a big one, a few of half its size against it, and then bare ground
+        if (kin && ((a * 6151) % 1) < 0.45) continue;
+        const tall = short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
+          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1); // (on bare stones they are this year's seedlings)
+        put(k, x, z, tall, r);
+        for (let v = kin ? Math.floor(((s * 7919) % 1) ** 1.5 * 4.6) : 0; v > 0; v--) {
+          const way = r() * 6.283, off = tall * (0.45 + 0.75 * r()) + 0.12, u = x + Math.sin(way) * off, y = z + Math.cos(way) * off;
+          if (g.classAt(u, y) === c && !g.built(u, y) && !g.mark(u, y)) put(k, u, y, Math.max(0.16, tall * (0.22 + 0.48 * r())), r);
+        }
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow

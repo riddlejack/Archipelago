@@ -240,6 +240,7 @@ dwarf birch | Betula nana | dwarf | #4c6230 | .3-.9 | .8 | S.6 G.02 F.12 | fell!
 resin birch | Betula glandulosa | dwarf | #4a6132 | .4-1.3 | .7 | S.5 G.08 F.12 | borealna! tundra:.5 | aut=#b0481c bare lon=-180..-20
 downy willow | Salix lapponum | shrub | #78846c | .5-1.4 | 1 | S.12 G.035 F.02 | fell! taiga:.3 scotalp:.1 | aut=#a89a50 bare
 woolly willow | Salix lanata | dwarf | #868f7a | .3-1 | .8 | S.22 G.012 V.03 | iceland! fell:.4 | aut=#b5a040 bare
+downy birch scrub | Betula pubescens czerepanovii | shrub | #5d7434 | .7-2.4 | 1 | S.12 G.02 F.05 R.01 | fell! iceland:.5 taiga:.25 | aut=#c8962c bare t=-900..80
 tea-leaved willow | Salix phylicifolia | shrub | #5e7050 | .6-1.9 | 1 | S.09 G.02 V.012 F.02 | iceland fell:.6 taiga:.5 | aut=#c0a030 bare
 feltleaf willow | Salix alaxensis | wand | #7a8a68 | .4-1.8 | 1 | V.18 G.03 | borealna tundra:.5 aleutian:.5 | fed aut=#c4a434 lon=-180..-100
 diamond-leaf willow | Salix pulchra | dwarf | #52683a | .4-1.2 | .8 | S.30 G.10 | tundra! borealna:.3 aleutian | aut=#b88a2c bare

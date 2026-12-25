@@ -269,6 +269,8 @@ def at(lat: float, lon: float) -> Place:
         if below and far < 80:
             line = floras()[below[0][0]].treeline(lat)
             homes = below + [(n, (0.0, 1.0, line - 700, line - 300)) for n, _ in homes]
+    if home.name == "Scandinavian coastal conifer forests" and lat > 65:  # (Lofoten: the spruce stays behind south of it, and birch scrub and willow of the fells come down to the sea)
+        homes = [(n, (.45, .45, 0, 1)) for n, _ in homes] + [("fell", (.75, .75, 0, 1))]
     return Place(region, km, tuple(homes), lat, lon, natives.lands(round(lat, 2), round(lon, 2)))
 
 

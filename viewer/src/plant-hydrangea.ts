@@ -17,7 +17,7 @@ function blade(g: Plant, foot: THREE.Vector3, way: THREE.Vector3, len: number, c
   g.strap([foot, mid, tip], () => k, wide, (t) => scale(c, 0.78 + 0.26 * t), () => sky, OVATE);
 }
 
-export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
+export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, R: number, share = 0.62): Grown {
   const r = mulberry(seed), g = new Plant(), rad = R * H, shoots: Tuft[] = [], n = Math.round(Math.min(110, Math.max(22, (6.3 * rad * rad + 3 * rad * H) / 0.040))), ph = r() * 6.283, sag = (a: number) => 0.86 + 0.10 * Math.sin(a * 2 + ph) + 0.07 * Math.sin(a * 5 + ph * 2);
   for (let i = 0; i < n; i++) {
     const v = 1 - (i + 0.5) / n, a = i * GOLDEN + ph, s = Math.sqrt(1 - v * v) ** 0.9, k = sag(a) * (0.90 + r() * 0.16), p = new V(Math.cos(a) * s * rad * k, H * (0.20 + 0.70 * v) * k + gauss(r) * 0.03, Math.sin(a) * s * rad * k);
@@ -26,11 +26,12 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   }
   const air = new Airy(0.13, 0.42);
   for (const t of shoots) air.add(t.p);
-  const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.40) : leaf, tone = 0.94 + r() * 0.12;
+  g.trim = true; // (a leaf that grew to stand for its neighbors would be larger than a head of flowers)
+  const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.14) : leaf, tone = 0.94 + r() * 0.12;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
-  g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.17, 0.31, leaf, mulberry(seed + 2));
+  g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.15, 0.31, leaf, mulberry(seed + 2));
   // which shoots flower, and where their heads will be: no leaf grows through one, nor cuts into it with its side
-  const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < 0.52 ? { big: 0.062 + r() * 0.036, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
+  const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < share ? { big: 0.064 + r() * 0.036, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
   heads.forEach((h, i) => h?.at.copy(shoots[i].p).addScaledVector(shoots[i].way, h.big * 0.95));
   const inHead = (foot: THREE.Vector3, way: THREE.Vector3, len: number) => heads.some((h) => h && [0.35, 0.65, 0.95].some((u) => Math.hypot(foot.x + way.x * len * u - h.at.x, foot.y + way.y * len * u - h.at.y, foot.z + way.z * len * u - h.at.z) < h.big + len * 0.16));
   /** One leaf in twelve has turned, or been eaten at. */
@@ -47,7 +48,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
     }
     if (!own || !flower) return;
     const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
-    head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.05 + r() * 0.80, r);
+    head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.04 + r() * 0.62, r, 15, 0.003 + r() * 0.02);
   });
   // its lowest leaves hang to the ground all round: from below on a slope they are what is seen
   const low = Math.round(26 + rad * 34);
@@ -59,9 +60,9 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   const coat = Math.round(Math.min(260, 90 + 190 * rad));
   for (let i = 0; i < coat; i++) {
     const v = ((i + 0.5) / coat) ** 1.35, a = i * GOLDEN + ph * 2, k = sag(a) * (0.78 + r() * 0.20), s = v < 0.3 ? 0.94 + v * 0.2 : Math.sqrt(1 - ((v - 0.3) / 0.75) ** 2), out = new V(Math.cos(a), 0, Math.sin(a)), side = new V(-out.z, 0, out.x);
-    const foot = out.clone().multiplyScalar(rad * k * s).setY(H * (0.06 + 0.78 * v) * (0.9 + r() * 0.2) + 0.03), len = 0.15 + r() * 0.07, way = out.clone().multiplyScalar(0.28 + v * 0.3 + r() * 0.4).addScaledVector(UP, -0.75 + v * 0.8 + r() * 0.3).addScaledVector(side, (r() - 0.5) * 1.1).normalize();
+    const foot = out.clone().multiplyScalar(rad * k * s).setY(H * (0.06 + 0.78 * v) * (0.9 + r() * 0.2) + 0.03), len = 0.12 + r() * 0.05, way = out.clone().multiplyScalar(0.28 + v * 0.3 + r() * 0.4).addScaledVector(UP, -0.75 + v * 0.8 + r() * 0.3).addScaledVector(side, (r() - 0.5) * 1.1).normalize();
     if (inHead(foot, way, len)) continue;
-    g.group(0.016 + 0.03 * ((i * 0.618) % 1), foot);
+    g.group(0.02 + 0.07 * ((i * 0.618) % 1), foot);
     g.card(foot, way.clone().multiplyScalar(len), new V().crossVectors(way, out.clone().addScaledVector(UP, 0.6)).normalize().multiplyScalar(len * (0.28 + r() * 0.05)), OVATE, out.clone().addScaledVector(UP, 0.5 + v).addScaledVector(dirOn(r), 0.35).normalize(), scale(leaf, tone * (0.70 + r() * 0.42), (r() - 0.5) * 0.12), 0.46 + 0.42 * v, undefined, 0.75);
   }
   const feet = Array.from({ length: 9 }, (_, i) => { const a = i * 0.698 + ph, q = 0.05 + r() * 0.08; return { p: new V(Math.cos(a) * q, -0.04, Math.sin(a) * q), way: new V(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7) }; });

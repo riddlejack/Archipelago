@@ -1288,7 +1288,8 @@ def _trees(w: World):
              if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w)
     P = trees.off_road(P, T[i, 5] == 0, roads)
-    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot], roads)
+    lines = [q.geom.buffer(.22) for q in w.data["near"].get("infrastructure", []) if q.props.get("class") in ("wall", "retaining_wall", "city_wall") and q.geom.geom_type in ("LineString", "MultiLineString")]  # (cypresses stood on top of the wall opposite the Colosseum)
+    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot] + lines, roads)
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
