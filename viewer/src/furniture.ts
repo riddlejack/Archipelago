@@ -320,6 +320,7 @@ export class Furniture {
 
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(at: Spot, y: number, i: number): void {
+    if (this.doc.views?.some((v) => Math.hypot(at.x - v.x, at.z - v.z) < 4.2)) return; // (half a wheel in the corner of the first picture)
     this.stock('racks', P.racks).add(at.x, y, at.z, at.yaw);
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw), town = Math.min(1, this.built.density(at.x, at.z) / 0.3);
     for (const u of [-0.9, 0.9]) this.take(at.x + c * u, at.z - s * u, 0.8);

@@ -570,7 +570,7 @@ export class Water {
           const off = select(g.greaterThan(0), 0, 9).toVar(), step_ = 5;
           for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const y = this.swellAt(p.add(vec2(i * step_, j * step_))).y.max(-1.5).toVar(); off.assign(select(y.lessThan(0), min(off, m.y.div(m.y.sub(y).max(0.05)).clamp(0, 1).mul(step_)), off)); }
           const high = this.size(p, id).mul(m.z).mul(tall).toVar(), reach = high.min(2.5).mul(2.4).add(1.5), torn = texture(noiseTexture(), p.div(19).add(id.mul(0.17))).level(0).r.add(0.5).mul(texture(noiseTexture(), p.div(5.3).sub(id.mul(0.11))).level(0).g.add(0.5));
-          splash.assign(oneMinus(m.w).mul(exp(off.div(reach).mul(-1.1))).mul(exp(f.mul(-3.5)).mul(0.75).add(0.32)).mul(smoothstep(0.02, 0.4, high)).mul(torn).mul(oneMinus(smoothstep(0.05, 0.3, g)))); // (behind a mole or in a basin the swell only lifts and wets the rock)
+          splash.assign(oneMinus(m.w).mul(exp(off.div(reach).mul(-1.1))).mul(exp(f.mul(-3.5)).mul(0.75).add(0.32)).mul(smoothstep(0.02, 0.4, high)).mul(torn).min(mix(float(0.5), float(0.95), smoothstep(0.3, 1.6, high))).mul(oneMinus(smoothstep(0.05, 0.3, g)))); // (only a heavy sea leaves it white all over; behind a mole or in a basin the swell only lifts and wets the rock)
         });
         out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
       });
@@ -865,7 +865,7 @@ out.assign(vec3(e.at, 1));
         const shoal = float(1).toVar();
         If(m.w.lessThan(0.75).and(m.y.lessThan(3)), () => {
           const y = (i: number, j: number) => this.swellAt(P.xz.add(vec2(i, j))).y, steep = length(vec2(y(2.5, 0).sub(y(-2.5, 0)), y(0, 2.5).sub(y(0, -2.5)))).div(5);
-          shoal.assign(oneMinus(smoothstep(0.2, 0.6, steep).mul(oneMinus(smoothstep(0.4, 0.75, m.w)))));
+          shoal.assign(oneMinus(smoothstep(0.08, 0.32, steep).mul(oneMinus(smoothstep(0.4, 0.75, m.w)))));
         });
         const film = this.sheet(P.xz, m, dist).toVar();
         over.assign(film.x);

@@ -504,6 +504,13 @@ def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.n
 UNTERRACED = {"US", "CA", "AU", "NZ", "IS", "GL", "AQ", "FK"}  # where hardly anybody ever cut a hillside into steps to farm it
 
 
+def _brinks(h: np.ndarray, cell: float) -> np.ndarray:
+    """A cliff of fourteen metres and more, and eight metres round it. Nobody lays a terrace wall where one step more is the last: Étretat had a slab of one over the chalk."""
+    span = max(3, int(9 / cell) | 1)
+    sheer = ndimage.maximum_filter(h, span) - ndimage.minimum_filter(h, span) > 14
+    return ndimage.distance_transform_edt(~sheer) * cell < 8 if sheer.any() else sheer
+
+
 def _tilled(w, g, reach: float = 250.0) -> np.ndarray | None:
     """Where steps in a hillside can be terraces, or None if anywhere. In a country without the custom they are only where the map has crops: the ledges round Vernal Fall's pool, in the middle of Yosemite,
     stood as four kilometres of dry stone with a coping and a strip of lawn behind it."""
@@ -584,6 +591,8 @@ def find(w) -> None:
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
                 dry = ndimage.distance_transform_edt(~sea) * g.cell > 30
                 walls, land = walls & dry, land & dry
+            back = ~_brinks(h, g.cell)
+            walls, land = walls & back, land & back
             if (tilled := _tilled(w, g)) is not None:
                 walls, land = walls & tilled, land & tilled
             tillable = h + w.origin_elevation < surface.tillage(w.frame.lat)

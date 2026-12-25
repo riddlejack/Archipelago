@@ -1,0 +1,121 @@
+"""Buildings half the world would know from a postcard and no rule comes near: each is laid out by hand from its known measures, in a file of its own.
+
+A row of AT says which building of the map it stands in the place of, where its own plan begins and which way it runs. Its file has
+`raise_(M, S, fine)`, which puts it into the kit M: `S.w(u, v)` is u metres along its axis from the middle of its front and v metres to the right of one who
+walks in, S.y its ground; `wear(which)`, what its stuffs are; and `ground(which)`, its outline in (u, v). `fine` False is for one seen from a long way off."""
+
+from __future__ import annotations
+
+import importlib
+import math
+import pkgutil
+
+import numpy as np
+import shapely
+
+FILES = sorted(m.name for m in pkgutil.iter_modules(__path__))
+
+# Each file's ROWS: name; `at` a spot inside the building of the map it stands for; `front` where the middle of its front stands, on the ground; `way` which way one walks in
+# there, in degrees from north; `level` where its ground is measured, if not all round it: a spot, or "front"; `gone` spots in other buildings of the map that are a part of it
+AT: list[dict] = [{**row, "by": f} for f in FILES for row in importlib.import_module(f".{f}", __name__).ROWS]
+
+
+# Where people stand to look at it: u and v on its own plan, what they look at (u, v, metres up), and the lens
+SEEN = {
+    "Florence Cathedral": (-42, -30, 10, 8, 32, 62), "Florence Baptistery": (-22, 14, 10, 0, 14, 64),
+    "Torre di Pisa": (-45, 42, 9, 0, 27, 50), "Cattedrale di Santa Maria Assunta": (-62, 34, 20, 4, 17, 56), "Battistero di San Giovanni": (-45, 30, 17, 0, 24, 60),
+    "St Mark's Basilica": (-72, 8, 5, 0, 18, 52), "St Mark's Campanile": (-80, -12, 6, 0, 46, 74), "Doge's Palace": (-20, -60, 20, 0, 13, 60),
+    "Siena Cathedral": (-38, 14, 15, 6, 24, 64), "Orvieto Cathedral": (-38, -10, 6, 0, 22, 66), "Palazzo Pubblico": (-62, 10, 0, -12, 32, 66),
+    "Trevi Fountain": (-26, 8, 0, 0, 11, 70), "Altare della Patria": (-95, 25, 40, 0, 26, 62), "Castel Sant'Angelo": (-75, 0, 40, 0, 18, 55),
+    "Nelson's Column": (-34, 16, 9, 0, 22, 70), "National Gallery": (-72, -20, 10, 6, 12, 62), "Buckingham Palace": (-48, 26, 5, 0, 11, 66),
+    "United States Capitol": (-105, 40, 40, 0, 34, 56), "White House": (-70, 10, 10, 0, 9, 46), "Lincoln Memorial": (-62, 14, 15, 0, 6, 52), "Washington Monument": (-160, 20, 8, 0, 80, 62),
+    "Procuratie Vecchie": (-24, 20, 0, 2, 7, 60), "Procuratie Nuove": (-36, 30, 0, -8, 10, 60), "Ala Napoleonica": (-48, 10, 0, 0, 9, 56), "Biblioteca Marciana": (-24, -34, 0, -2, 8, 64), "Torre dell'Orologio": (-32, 6, 0, 0, 14, 50),
+    "Loggetta del Sansovino": (-17, 8, 5, 0, 4.5, 50), "Column of Saint Mark": (14, -10, 0, 0, 9.5, 64), "Column of Saint Theodore": (-13, 5, 0, 0, 10, 64),
+    "Empire State Building": (-30, -40, 14, 0, 27, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
+    "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
+    "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
+}
+
+
+def by(lat: float, lon: float, reach: float = 170.0) -> bool:
+    """Does the spot lie at one of them?"""
+    return any(math.hypot((lat - q[0]) * 111200, (lon - q[1]) * 111320 * math.cos(math.radians(lat))) < reach for m in AT for q in (m["at"], m["front"]))
+
+
+def views(w, reach: float = 170.0) -> list[dict]:
+    """Where to stand before those that the spot lies at, the best known first."""
+    out = []
+    for m in AT:
+        x, z = map(float, w.frame.xz(*m["at"]))
+        if m["name"] not in SEEN or math.hypot(x, z) > 600:
+            continue
+        S = scheme(w, m, 0.0)
+        r = shapely.Polygon([S.w(*q) for q in S.style["outline"]]).distance(shapely.Point(0, 0))
+        if r < reach:
+            u, v, tu, tv, up, lens = SEEN[m["name"]]
+            a, b = S.w(tu, tv)
+            # there, or a few steps off if a bench, a tree or a wall is in the way
+            spots = [S.w(u + d * math.cos(t), v + d * math.sin(t)) for d in (0, 4, 8, 13, 19) for t in np.linspace(0, 2 * math.pi, 1 if not d else 10, endpoint=False)]
+            out.append(((r > 0, r > 110, list(SEEN).index(m["name"])), dict(name=m["name"], spots=spots, to=(a, b), up=float(up), lens=float(lens), at=ground_of(w, m))))
+    return [v for _, v in sorted(out, key=lambda q: q[0])]  # (the one typed in, then what a square is known for)
+
+
+def ground_of(w, m: dict) -> float | None:
+    """How high its plan's ground lies, where its row says where to measure that."""
+    spot = m.get("level")
+    return float(np.ravel(w.height(*(np.array([float(v)]) for v in w.frame.xz(*(m["front"] if spot == "front" else spot)))))[0]) if spot else None
+
+
+def told(w, poly) -> dict | None:
+    if getattr(w, "frame", None) is None:
+        return None
+    c = poly.centroid
+    lat, lon = map(float, w.frame.latlon(c.x, c.y))
+    for m in AT:
+        if abs(m["at"][0] - lat) < .003 and abs(m["at"][1] - lon) < .004 and poly.buffer(1).contains(shapely.Point(*map(float, w.frame.xz(*m["at"])))):
+            return m
+    return None
+
+
+def gone(w, poly) -> bool:
+    """Is it a piece of one of them that the map has as a building of its own?"""
+    if getattr(w, "frame", None) is None:
+        return False
+    c = poly.centroid
+    lat, lon = map(float, w.frame.latlon(c.x, c.y))
+    return any(poly.buffer(.5).contains(shapely.Point(*map(float, w.frame.xz(*q)))) for m in AT if abs(m["at"][0] - lat) < .004 and abs(m["at"][1] - lon) < .005 for q in m.get("gone", ()))
+
+
+def holds(w, spot) -> bool:
+    """Does one of them stand there? What the map's own dots tell of it, its statues and lions, it has already."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return False
+    grounds = w.data.get("marvels")
+    if grounds is None:
+        grounds = w.data["marvels"] = []
+        for m in AT:
+            x, z = map(float, w.frame.xz(*m["at"]))
+            if math.hypot(x, z) < 3000:
+                S = scheme(w, m, 0.0)
+                grounds.append(shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(1.5))
+    return any(g.contains(spot) for g in grounds)
+
+
+def scheme(w, m: dict, at: float):
+    from ..gothic import Scheme
+    a = math.radians(m["way"])
+    out = np.array(importlib.import_module(f".{m['by']}", __name__).ground(m["name"]), float)
+    return Scheme(np.array([float(v) for v in w.frame.xz(*m["front"])]), np.array([math.sin(a), -math.cos(a)]), at, float(out[:, 0].max()), 5.0, 10.0, 15.0, [(float(np.abs(out[:, 1]).max()), 10.0)], None, [],
+                  float(np.abs(out[:, 1]).max()), 5.0, square=True, style=dict(front="marvel", name=m["name"], by=m["by"], outline=out))
+
+
+def raise_(S, fine: bool):
+    from .. import kit as K
+    from .. import soot
+    own = importlib.import_module(f".{S.style['by']}", __name__)
+    M = K.Kit(own.wear(S.style["name"]))
+    M.fine = fine
+    own.raise_(M, S, fine)
+    if fine:
+        soot.lay(M)
+    return M

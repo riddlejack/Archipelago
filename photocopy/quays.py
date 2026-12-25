@@ -361,8 +361,15 @@ NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAV
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """The floor of a harbour, but for the lawn, the sand or the gravel that somebody has seen there and told of."""
     out = _floor(w, r, k)
-    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")] if r == 0 else []
-    return np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype) if told else out
+    if r:
+        return out
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")]
+    if told:
+        out = np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype)
+    # (nor are flagstones laid over a street that the map says is gravel: it runs on through the yards of a fishing village as it came)
+    grit = [(line.buffer(surface.width_of(f) / 2), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") in surface.CARRIAGE | {"track", "footway", "path", "cycleway"} and not surface.raised(f)
+            and {q.get("value") for q in f.props.get("road_surface") or [] if not q.get("guessed")} & {"gravel", "unpaved"} for line, laid in surface._surfaces(f) if laid == surface.GRAVEL]
+    return np.where((surface.rasterize(grit, w.data["fine"]) > 0) & (k == surface.GRAVEL), k, out).astype(k.dtype) if grit else out
 
 
 def _floor(w, r: int, k: np.ndarray) -> np.ndarray:
