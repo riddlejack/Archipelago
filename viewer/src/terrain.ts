@@ -401,7 +401,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const tint = mix(M.tint, O.tint, k).toVar(), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar(), hides = float(1).toVar(), turns = vec3(0).toVar();
 
-    const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
+    // (with its height in it, twice over and each time another way: laid out on the map alone, a patch on a wall is a stripe from its brink to its foot)
+    const big = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, 0.8))).div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept

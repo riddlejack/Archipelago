@@ -85,7 +85,7 @@ export class Afar {
     const facing = dot(out, this.sun.xz).toVar(), lit = smoothstep(0.02, 0.2, facing).toVar(), drop = this.sun.y.div(facing.max(0.12)).clamp(0.1, 3).toVar(), aside = dot(way, this.sun.xz).div(facing.max(0.12)).clamp(-2.5, 2.5).toVar();
     const over = sight.y.negate().max(0).div(dot(sight.xz, out).negate().max(0.2)).min(2.5).toVar(), soft = foot.mul(0.6).add(0.02).toVar();
     // (a cliff has bays that are all steps, and others that broke off in one smooth face)
-    const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
+    const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(-0.5, 0.8))).div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
     for (const [tall, wide, deep, salt] of [[11.5, 31, 5.2, 5.9], [4.1, 10, 2.2, 3.1], [1.35, 4.2, 0.75, 8.7]] as const) {
       const shown = w.mul(smoothstep(tall * 0.32, tall * 0.12, foot)).mul(mass.mul(-0.88).add(1)).toVar();
       If(shown.greaterThan(0.02), () => {
@@ -355,7 +355,7 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
     const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(sheer.mul(0.5)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
     const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
     snow.assign(smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)));
-    bare.assign(mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)));
+    bare.assign(mix(seen, grey.mul(texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)));
   });
   return { snow, bare };
 }

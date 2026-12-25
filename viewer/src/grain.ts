@@ -319,6 +319,8 @@ export class Grain {
     const spread = at.p2 && !at.loose ? pick(this.sides(p, at.g ?? at.n).map((q, k) => ({ w: select(odd.greaterThan(0.5), q.w, sided[k].w).toVar(), T: select(odd.greaterThan(0.5), q.T, sided[k].T).toVar(), B: select(odd.greaterThan(0.5), q.B, sided[k].B).toVar(), uv: select(odd.greaterThan(0.5), q.uv, sided[k].uv).toVar() }))) : now;
     // (what is itself a bed shows no edges of beds: laid on the underside of a ledge they ran across it like fibres in split wood)
     const bare = this.turns || this.lie || at.loose ? null : smoothstep(0.6, 0.8, abs(stands.y).add(at.p2 ? step(stands.y, -0.3).mul(0.5) : 0)).toVar();
+    // (no step ends in a plane sawn square: its edge has worn round, and what light falls on its side goes over into that of the wall. Lit as one flat facet it was a bright tape laid round each step)
+    if (at.p2 && at.b && !at.loose) grad.addAssign(at.n.sub(at.b).mul(odd.mul(0.55)).mul(bare ? bare.oneMinus() : 1));
     const spread_ = length(cross(dx, dy)).max(1e-12).toVar(); // the ground a pixel covers
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : i === 1 ? spread : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
@@ -326,8 +328,21 @@ export class Grain {
       // what is coarser than this was measured, and is taken out of it again: nothing but its mean shade, where the whole square is finer
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
       // The side of a step, square to the wall, shows none of the wall's cracks. But it stands in the same stain as the wall about it: with neither it was a pale ribbon round every step, ragged
-      // where one triangle still had them and the next had not. So its colour goes on there, a hand's width blurred
+      // where one triangle still had them and the next had not. So its colour and its shade go on there, a hand's width blurred
       const flank = spot.p2 && !at.loose && i < 2 ? (was ? (was.held ?? float(1)).oneMinus() : max(odd, bare ?? 0, fit.oneMinus())).toVar() : null;
+      // (and so with the hand-wide ones: the facet's own grain, in the shade that its neighbours have there)
+      const about = spot.p2 && !at.loose && i > 1 && i < last ? vec3(0).toVar() : null;
+      if (about) If(odd.greaterThan(0.5), () => {
+        const all = float(0.001).toVar();
+        for (const q of spread) If(q.w.greaterThan(0.02), () => {
+          const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, true);
+          if (!this.turns) this.joined(bay, s, uv, foot.div(s.metres));
+          const of = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar();
+          about.addAssign(S.broad(this.which(s, of), uv.mul(of.zw).add(of.xy), float(6.5)).tint.mul(q.w));
+          all.addAssign(q.w);
+        });
+        about.divAssign(all);
+      });
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
         const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
         // (how much of the picture a pixel takes, to the ground it covers: where that is next to nothing the picture is drawn out into a comb, and rather none of it is laid there)
@@ -354,8 +369,8 @@ export class Grain {
             slope.subAssign(b.slope.mul(over).mul(rubbed));
             op.assign(mix(op, 1, rubbed.mul(i > 1 ? 0.1 : 0.35)));
           });
-          if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05))); });
-          if (spot.p2 && i === 1) { slope.mulAssign(odd.oneMinus()); op.assign(mix(op, 1, odd)); }
+          if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05)).mul(about!)); });
+          if (spot.p2 && i === 1) slope.mulAssign(odd.oneMinus());
           c.addAssign(col.mul(w));
           g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
           o.addAssign(op.mul(w));
@@ -384,7 +399,7 @@ export class Grain {
       grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
       // a crack inside a crack is not darker for each size it is drawn in
       // (what lies level among the bumps sees a little less of the sky than their tops do: on a day without sun that is all there is to show them)
-      open.assign(min(open, mix(float(1), min(smoothstep(0.18, 0.66, o).mul(0.94).add(0.2), 1), w)));
+      open.assign(min(open, mix(float(1), min(smoothstep(0.18, 0.66, o).mul(0.94).add(0.2), 1), flank ? all : w)));
     }));
     // the stains of a wall, which in a square would come back with it: drawn out along the beds, and nowhere twice
     if (this.stain && !at.loose) {
