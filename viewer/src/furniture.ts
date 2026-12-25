@@ -92,7 +92,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** how high the street lies, whatever passes over it */ bare?(x: number, z: number): number; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -184,6 +184,9 @@ export class Furniture {
     this.paths.near(x, z, 4, (p) => { if (Math.hypot(p.x - x, p.z - z) < p.half + 0.15) on = true; });
     return on;
   }
+  /** How high a road on the ground lies here: a rail beside it stays under the bridge that crosses it. */
+  low(x: number, z: number): number { return this.ground.bare && this.ground.under?.(x, z) ? this.ground.bare(x, z) : this.ground.height(x, z); }
+
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;
     if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
