@@ -501,3 +501,25 @@ def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeyp
     pick, tint, _ = paving._stone(w, SimpleNamespace())
     kind = pick(shapely.box(0, 0, 9, 9))
     assert kind in paving.SKIN and len(tint(kind, 4, 4)) == 3
+
+
+def test_an_old_town_is_paved_with_the_stones_that_lay_about():
+    from types import SimpleNamespace as At
+    w = town("BR")
+    assert paving.said_to_be("sett", paving.habit(w)) == paving.ROWS and paving.said_to_be("paving_stones", paving.habit(w)) == paving.BLOCKS
+    w.frame = At(lat=-23.2203, lon=-44.7130)  # Paraty: the map folds its cobbles into "paving stones"
+    h = paving.habit(w)
+    assert paving.said_to_be("paving_stones", h) == paving.said_to_be("unhewn_cobblestone", h) == h.setts == paving.COBBLES
+    paving.lay(w)
+    laid = {r[2] for r in w.data["kerb_runs"]}
+    assert paving.COBBLES in laid and paving.laid_in(w)[paving.COBBLES] == "pave-cobbles"
+
+
+def test_drafts_know_the_same_cobbled_towns():
+    import re
+    from pathlib import Path
+    code = (Path(paving.__file__).parents[1] / "viewer/src/draft/roads-net.ts").read_text(encoding="utf-8")
+    block = code[code.index("const COBBLED"):]
+    block = block[block.index("= [\n"):block.index("\n];")]
+    drafts = sorted(tuple(float(v) for v in m) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", block) if abs(float(m[0])) > 1)
+    assert drafts == sorted((la, lo, km) for la, lo, km, _, _ in paving.COBBLED)
