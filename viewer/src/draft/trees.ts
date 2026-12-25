@@ -159,6 +159,13 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
   const reach = (l: Kind[]): number => { let a = 0, b = 0; for (const k of l) { a += k.share * (0.4 * k.h[0] + 0.6 * k.h[1]) * k.r; b += k.share; } return b ? Math.max(1.6, a / b) : 3; }, broadG = reach(garden), broadW = reach(wood);
   const rows = (plot.map.land_use ?? []).filter((q) => q.props.class === 'vineyard'), sheets = rows.length ? [H, M].map((half) => { const on_ = new Uint8Array(1024 * 1024); for (const q of rows) fill(q.p, half, 1024, (j, a, e) => { on_.fill(1, j * 1024 + a, j * 1024 + e + 1); }); return on_; }) : null;
   const vined = (x: number, z: number): boolean => { if (!sheets) return false; const r = Math.max(Math.abs(x), Math.abs(z)) < H ? 0 : 1, half = [H, M][r]; return sheets[r][Math.floor(((z + half) / (2 * half)) * 1024) * 1024 + Math.floor(((x + half) / (2 * half)) * 1024)] === 1; };
+  // (the lawn before a cathedral is kept open for the look at it, whatever its green is taken for: Pisa's stood in a wood. A tree the map tells of stays)
+  const before: number[][] = [];
+  for (const b of plot.map.building ?? []) if (b.kind === 3 && /^(cathedral|basilica|church|abbey|monastery|minster)$/.test(String(b.props.class ?? '')) && b.p[0]?.length > 7) {
+    const o = b.p[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, a = 0;
+    for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) { x0 = Math.min(x0, o[i]); x1 = Math.max(x1, o[i]); z0 = Math.min(z0, o[i + 1]); z1 = Math.max(z1, o[i + 1]); a += o[j] * o[i + 1] - o[i] * o[j + 1]; }
+    if (Math.abs(a / 2) > 1500 && Math.max(Math.abs(x0), Math.abs(z0)) < 1000) before.push([x0 - 60, z0 - 60, x1 + 60, z1 + 60]);
+  }
   // one net of squares for all of them: farther off, only some of its squares count, always the same ones
   const NET = 5.2, i0 = Math.floor((-M - ex) / NET), i1 = Math.ceil((M - ex) / NET), j0 = Math.floor((-M - ez) / NET), j1 = Math.ceil((M - ez) / NET), thin = [1, (NET / 7.5) ** 2, (NET / far) ** 2];
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
@@ -193,6 +200,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
         keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
       }
     }
+    if (before.length && c !== FOREST && before.some(([p, q, r, t]) => X > p && X < r && Z > q && Z < t)) keep *= 0.03;
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = lush && palm(k) ? 1.6 /* (a palm has its crown over the roofs, and stands close beside a wall) */ : k.h[1] * k.r * size;
     if (c !== FOREST && !clear(X, Z, plot.living === 'city' && !lush ? Math.min(4.4, Math.max(1.6, r * 0.85)) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(lush ? 2.2 : 3, Math.max(lush ? 1.2 : 1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop; and a small one grew inside its wall, which is told only by the metre)

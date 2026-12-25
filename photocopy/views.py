@@ -1250,11 +1250,42 @@ def _thing(w, reach: float) -> list[tuple]:
     return [(3.8 + best[0], *best[1:], f.name)] if best else []
 
 
+KSAR = re.compile(r"\b(ksar|ksour|qsar|ighrem|kasbah|casbah)\b", re.I)
+
+
+def _ksar(w) -> tuple[list, str | None]:
+    """The houses of a walled village of clay on its hill, at the desert's edge from Morocco to Libya: it is one great castle, and seen from over the river bed
+    as one. From its own roofs one looked out on a plain, and Aït Benhaddou itself was behind the camera."""
+    if (w.place.get("cc") or "") not in ("MA", "DZ", "TN", "LY", "MR"):
+        return [], None
+    houses = [f for f in w.data["near"].get("building", []) if f.geom.area > 12]
+    if len(houses) < 40:
+        return [], None
+    c, best = np.array([f.geom.centroid.coords[0][:2] for f in houses]), (0.0, [], None)
+    for f in w.data["near"].get("place", []):
+        if not (f.name and KSAR.search(f.name) and f.props.get("basic_category") in ("historic_site", "monument", "national_park", "castle", "fort", "landmark")):
+            continue
+        m = np.array(f.geom.centroid.coords[0][:2])
+        for _ in range(3):  # (its point lies on the hill, or at the gate)
+            near = np.hypot(*(c - m).T) < 130
+            m = c[near].mean(0) if near.any() else m
+        if near.sum() < 40 or np.hypot(*m) > 420:
+            continue
+        a = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+        ring = np.concatenate([w.height(m[0] + r * np.cos(a), m[1] + r * np.sin(a)) for r in (0, 50, 100, 150)])
+        if (rise := float(np.ptp(ring))) > 15 and (k := rise * float(near.sum())) > best[0]:
+            best = k, [h for h, q in zip(houses, near) if q], f.name
+    return best[1], best[2]
+
+
 def _castle(w):
     """For the castle whose own place was given: a sum that says of a spot how much of the castle shows from there (0 to 1), which way it lies, how many
     degrees of the look it takes up and how high its top and its foot stand. Whoever asks for Eilean Donan comes to see it over the water, and not the water from its windows."""
-    if not (walls := castles.asked(w)):
-        return None
+    walls, called = castles.asked(w), None
+    if not walls:
+        walls, called = _ksar(w)
+        if not walls:
+            return None
     c = np.array([f.geom.centroid.coords[0][:2] for f in walls])
     a = np.sqrt([f.geom.area for f in walls])
     foot = np.array([float(w.height(*q)[0]) for q in c])
@@ -1276,7 +1307,7 @@ def _castle(w):
             up = max(min(up, float(q.skyline[across].max())), down + 1)
         return float((seen * a).sum() / a.sum()), yaw, wide, up, down
     named = [f for f in [*walls, *w.data["near"].get("place", [])] if f.name and castles.NAME.search(f.name) and f.geom.distance(shapely.Point(0, 0)) < 60]
-    of.name = max(named, key=lambda f: ("castle" in (f.props.get("class"), f.props.get("basic_category")), round(f.props.get("confidence") or 0, 1), -len(f.name))).name if named else "The castle"
+    of.name = max(named, key=lambda f: ("castle" in (f.props.get("class"), f.props.get("basic_category")), round(f.props.get("confidence") or 0, 1), -len(f.name))).name if named else called or "The castle"
     return of
 
 
