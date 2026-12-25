@@ -114,5 +114,6 @@ open().catch((e) => {
   if (q.has('joined')) Stage.of(q)?.failed(e instanceof Error ? e.message : String(e));
   status.textContent = why;
   // whoever waits for pictures of it is told so, and not left waiting
+  if (q.has('more')) void fetch('./still/broken', { method: 'POST', body: why });
   if (q.has('still')) q.getAll('view').forEach((_, i) => { void fetch(`./still/${i}`, { method: 'POST', body: why }); });
 });
