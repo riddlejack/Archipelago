@@ -25,6 +25,7 @@ export class Streets {
   private readonly worker = new MapWorker();
   private readonly tiles = new Map<string, Held>();
   private readonly asked = new Map<number, string>();
+  private readonly shores = new Map<number, (at: { lat: number; lon: number } | null) => void>();
   private seq = 0;
   private broken = 0;
   private readonly now = () => performance.now();
@@ -32,6 +33,7 @@ export class Streets {
   constructor(private readonly changed: () => void) {
     this.worker.postMessage({ settle: DATA });
     this.worker.onmessage = (e: MessageEvent<MapAnswer>) => {
+      if ('shore' in e.data) { this.shores.get(e.data.id)?.(e.data.shore); this.shores.delete(e.data.id); return; }
       const key = this.asked.get(e.data.id);
       this.asked.delete(e.data.id);
       const t = key ? this.tiles.get(key) : undefined;
@@ -41,6 +43,10 @@ export class Streets {
       if (e.data.tile) this.fill(t, e.data.tile); else t.dead = true;
       this.changed();
     };
+  }
+  /** Where to stand for a name that lies in the water (shore.ts); null where it can stay, or where nobody says in time. */
+  shore(at: { lat: number; lon: number }): Promise<{ lat: number; lon: number } | null> {
+    return new Promise((done) => { const id = ++this.seq; this.shores.set(id, done); this.worker.postMessage({ id, shore: { lat: at.lat, lon: at.lon } }); setTimeout(() => done(null), 6000); });
   }
   /** nothing can be had from the map just now */
   get lost(): boolean { return this.broken > 5; }

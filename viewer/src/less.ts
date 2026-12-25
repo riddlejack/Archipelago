@@ -1,0 +1,10 @@
+// HOW MUCH IS PUT ON THE CARD. A phone gets less of everything that lies there. So does a computer whose graphics card has given up on a
+// place once (`?less`, asked for by whoever opens it again): the largest copy of every picture is left out, the sun's maps are smaller, and
+// the picture has at most a pixel for each of the window's own.
+
+const q = new URLSearchParams(location.search);
+
+/** a phone or a tablet */
+export const PHONE = matchMedia('(pointer: coarse)').matches;
+/** a computer that has to do with less */
+export const LESS = !PHONE && q.has('less');

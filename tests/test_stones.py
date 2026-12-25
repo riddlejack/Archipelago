@@ -41,7 +41,7 @@ def test_a_maps_words_find_their_kind():
 def place(lat, lon, colour, bedded, notes, **told):
     known = rock.at(lat, lon)
     facts = {"rock": dossier.Fact(value=next(iter(known["kinds"])), how="counted", sure=known["sure"], source="GLiM", shares=known["kinds"])} | told
-    return SimpleNamespace(note=lambda *a: notes.append(a), fact=facts.get, data=dict(cliffs=[(None, None, np.full((50, 3), colour, np.float32), None, None)], rock=SimpleNamespace(bedded=bedded)))
+    return SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon), note=lambda *a: notes.append(a), fact=facts.get, data=dict(cliffs=[(None, None, np.full((50, 3), colour, np.float32), None, None)], rock=SimpleNamespace(bedded=bedded)))
 
 
 def test_map_colour_and_beds_together_tell_the_rock(monkeypatch):
@@ -85,6 +85,7 @@ def test_a_world_with_cliffs_is_lent_its_rock(tmp_path, monkeypatch):
     w, doc = place(44.1, 9.73, (.14, .14, .14), .2, notes, rock=dossier.Fact(value="slate", how="told", sure=.95, source="a map")), dict(cliffs=dict(tiles=[]))
     stones.lend(w, doc, tmp_path)
     assert doc["cliffs"]["kind"] == "slate" and notes[1][1] == "surveyed"
+    assert doc["cliffs"]["nature"]["bed"] < .2 and doc["cliffs"]["nature"]["pole"][1] < .8  # thin, and standing on edge
     assert stones.lend(w, {}, tmp_path) == 0
 
 
