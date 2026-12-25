@@ -197,6 +197,11 @@ def _cantilever(M, name, S, ends, at, top, deck, half, y, rise, ground, water, d
             M.bar(at(q, e * half, y(q, rise(q)) - deep), at(q, e * half, y(q, top)), 2.4, 2.6, K.BOX, ACCENT)
 
 
+def lines(w) -> list:
+    """Where on the plan those within sight run, from end to end."""
+    return [shapely.LineString(np.stack(w.frame.xz(np.array([p[0] for p in (e[0], *t, e[-1])]), np.array([p[1] for p in (e[0], *t, e[-1])])), 1)) for _, _, t, e, *_ in seen(w.frame.lat, w.frame.lon)]
+
+
 def stand(w, out: K.Kit) -> list[str]:
     """Put those within sight on the horizon, among what carries the bridges near by. Their names."""
     names, here = [], [(b, shapely.LineString(b.c)) for b in w.data.get("bridges") or [] if b.length > 150]

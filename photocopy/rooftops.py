@@ -391,6 +391,13 @@ def _compound(j, M, r, rng, d) -> bool:
         return False
     y, high = r.y(*s), float(rng.uniform(2.5, 3.6))
     e = (-d[1], d[0])
+    if rng.random() < .3:  # a machine room behind louvres all round, with a lid
+        M.box(s, d, (a * .8, b), y, y + high, B.LOUVRE, top=B.LEVEL)
+        M.box(s, d, (a * .8 + .12, b + .12), y + high, y + high + .22, B.TRIM, top=B.TRIM)
+        if j.near:
+            for i in range(n := max(1, int(a * 1.6 // 3.2))):
+                r.put("fan", *r.local(*s, (i - (n - 1) / 2) * 2.8, 0), (1.5, .4, 1.5), pack("#a9a9a4", rng), up=high + .2)
+        return True
     for u, v, w, t in ((0, -b, a, 0), (0, b, a, 0), (-a, 0, b, 1), (a, 0, b, 1)):  # the screen stands on posts, a hand off the roof
         c = r.local(*s, u, v)
         M.box(c, e if t else d, (w, .06), y + .3, y + high, B.LOUVRE, top=B.TRIM)

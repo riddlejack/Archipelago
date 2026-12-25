@@ -450,6 +450,8 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     beds = [q for q in w.data.get("beds") or [] if q.area > 0]
     if beds:
         planted |= surface.rasterize([(q, 1) for q in beds], grid) > 0
+    if banked := [q for q in w.data.get("banked") or [] if q.area > 0]:  # (a bank beside a flight of steps is small, and all paved round about)
+        planted |= surface.rasterize([(q.buffer(.4), 1) for q in banked], grid) > 0
     green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.GRAVEL)) & ~planted
     at, count = ndimage.label(green)
     if count:

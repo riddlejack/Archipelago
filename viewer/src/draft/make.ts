@@ -5,7 +5,7 @@ import type { CrushDoc } from '../crush';
 import { proven } from './proven';
 import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
-import { EACH, afield, crossings } from './afield';
+import { crossings, EACH } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
@@ -77,12 +77,12 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     key: keyOf(lat, lon), frame, rows, hears, thrifty,
     // (small, and everything waits for it: which country this is. Asked for after the rest it came last of all, half a second behind the heights)
     called: names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>),
-    roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14),
+    roofs: survey(frame, 'buildings', ['building', 'building_part'], REACH, 14, false, REACH),
     rising: (thrifty ? Promise.resolve(null) : risen(data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; }),
     beyond: towers(data, frame, REACH).catch(() => []),
-    outer: thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []),
-    segments: survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v)),
-    base: survey(frame, 'base', NEAR, REACH, 13),
+    outer: thrifty ? null : lend('outer', { lat, lon, to: AFIELD }).catch(() => undefined),
+    segments: survey(frame, 'transportation', ['segment'], REACH, 14, false, REACH).then((v) => worded(frame, v)),
+    base: survey(frame, 'base', NEAR, REACH, 13, false, REACH),
     // (who is in which house: forty thousand entries in the middle of a city, so somebody else reads them, and works that out; helper.ts)
     trade: lend('trade', { lat, lon, far: trade(), thrifty: !!thrifty }).catch(() => undefined),
     // (its houses' years and walls, where the country tells)
@@ -297,7 +297,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
       // (houses along one side only are the edge of a car park or an apron: seven of eight views that lost to an older one did so by that. And a street with a church or a tower at its end beats the same street without)
       - (homes || plot.living === 'country' ? 0 : (plot.old && !moored(v) ? 4.5 * Math.max(0, 0.85 - flank(v)) : 3.2 * Math.max(0, 0.62 - flank(v))) + (plot.old && life < 1 ? 8 * Math.max(0, s.bare - 0.7) * Math.max(0, 0.6 - flank(v)) /* (an old town is its lanes, not the empty middle of its square) */ : 0)) + 1.5 * closes(v) * Math.max(0, Math.min(1, (s.built - 0.1) / 0.12)) + 2.2 * known(v) - (island(v) ? 2 : 0) - (homes ? 0 : 5 * Math.max(0, s.square - 0.3)) /* (a wall right across a square, handsome as it is) */ - (homes ? 0 : (plot.old ? 1 : 3) * Math.max(0, 1 - s.deep / 42)) + (plot.old && s.bare > 0.7 ? 0.9 * Math.min(1, s.street / 0.4) * Math.max(0, flank(v) - 0.7) / 0.3 : 0) /* (a lane of shops paved from wall to wall is what one came for) */ - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
   };
-  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (liked(q.v) ? 2.5 : 0) + (moored(q.v) ? (ditches ? -6 /* (ahead of nothing but bare walls: how near it comes hangs on the day of the satellite's picture) */ : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (liked(q.v) ? 6 : 0) + (moored(q.v) ? (ditches ? -6 /* (ahead of nothing but bare walls: how near it comes hangs on the day of the satellite's picture) */ : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (with a wall at one's shoulder one turns a little to the other side)
   for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }
@@ -524,6 +524,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const rest = await around, land = { ...near, rings: [near.rings[0], ...rest.rings.slice(1)], classes: [near.classes[0], ...rest.classes.slice(1)], column: rest.column };
   Object.assign(files, rest.files, rest.water.files); mark('ground');
   for (const [k, h] of rest.heights.entries()) H.lands[k + 2].h = h; // (with its lakes' beds)
+  // (the blocks past the near mile look like the houses in it, and stand on ground that is as it will be)
+  const yonder = raising.then(async ({ files: f, doc: { buildings: B } }) => {
+    const facts = f['b_facts.gzb'] as Float32Array | undefined;
+    if (!facts || !B || !outer) return null;
+    const tall = skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 }));
+    return o.lend('afield', { lat, lon, lands: H.lands.slice(1, 3), had: (map.building ?? []).map((b) => b.id), facts, stride: B.stride, spans: f['b_spans.gzb'] as Float32Array, tall, from: REACH, to: AFIELD });
+  });
+  yonder.catch(() => null);
   const drawing = [...near.asides, ...rest.asides].map(({ name, ask }) => ({ name, got: ask.sum === 'colour' && ask.ring === 0 ? kerbs.then(() => o.lend('picture', { ...ask, beds: rest.beds })) : o.lend('picture', ask) }));
   for (const { got } of drawing) got.catch(() => null);
   step({ part: 'ground', done: 1, say: groundOf(kit) });
@@ -533,7 +541,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const built = await raising;
   Object.assign(files, built.files); mark('houses');
   step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
-  const facts = built.files['b_facts.gzb'] as Float32Array | undefined, B = built.doc.buildings, blocks = facts && B ? afield(plot, await outer, facts, B.stride, built.files['b_spans.gzb'] as Float32Array, skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 })), REACH, AFIELD) : null;
+  const blocks = await yonder, B = built.doc.buildings;
   const spans = crossings(plot, 512, REACH), yon = blocks || spans.length || walls.length ? Float32Array.from([...(blocks ?? []), ...spans, ...walls]) : null;
   if (yon) files['afield.gzb'] = yon;
   mark('afield');
