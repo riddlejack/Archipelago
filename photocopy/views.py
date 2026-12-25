@@ -1656,7 +1656,11 @@ def _found(w, reach: float, many: int) -> list[dict]:
     asked, lapped = [*map(tuple, P), *decks, *map(tuple, signs)], _lapped(w)
     with ThreadPoolExecutor(4) as hands:
         told = list(hands.map(lambda at: _score(w, *at, houses, decks.get(at), lapped), asked))
-    for (x, z), (v, wet, f) in zip(asked, told):
+    # houses down a slope: with a third of the look water it is as good as with all of it, and without any (Setenil goes down into a gorge) worth half
+    falling = [_cascade(f, houses, steep) * (.4 + .6 * np.sqrt(np.clip(wet / .35, 0, 1))) for _, wet, f in told]
+    crest = max((float(c.max()) for c in falling), default=0.0)
+    known = float(np.clip((crest - .35) / .3, 0, 1))  # 1 in a town that is known for it
+    for (x, z), (v, wet, f), cascade in zip(asked, told, falling):
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
@@ -1669,9 +1673,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
             v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
-        over = _village(f, houses) * np.clip(wet, 0, 1)
+        over = _village(f, houses) * np.clip(wet, 0, 1) * (1 - .8 * known * (1 - np.clip(cascade / max(.6 * crest, .1), 0, 1)))  # (there a plain of roofs over the sea is the back of the town)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
-        v = v + CASCADE * _cascade(f, houses, steep) * (.4 + .6 * np.sqrt(np.clip(wet, 0, 1)))  # (Setenil goes down into a gorge)
+        v = v + CASCADE * cascade * (1.4 if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10 else 1)  # (and where it is best somebody has marked the spot on the map)
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
