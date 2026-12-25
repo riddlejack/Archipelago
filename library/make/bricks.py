@@ -97,6 +97,11 @@ def _(t):
     return bricks(t, common(t, .216, 24), .010, [("#97503c", .36), ("#8a4433", .26), ("#a65d45", .16), ("#7f3f31", .13), ("#a96449", .07)], "#94877a", slop=.02, wear=1.0, soot=.65, grit=.6, burnt=.012, own=.7)
 
 
+@material("brick-tuscan", "Old thin brick of Siena, Bologna and Toulouse, hand made, in pale lime", 1.74, "#a8735a", .92, dict(skin="brick", families=["sienese house", "toulouse house"], regions=["IT", "ES", "PT"], to=1940))
+def _(t):
+    return bricks(t, flemish(t, .29, .145, 28), .009, [("#b27a5f", .34), ("#a96f55", .28), ("#bb876b", .20), ("#9f654d", .12), ("#c4977a", .06)], "#b5a087", slop=.026, wear=1.35, soot=.4, grit=.7, cream=.18, burnt=0, wander=.002, own=.6)
+
+
 @material("brick-buff-face", "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930", 1.728, "#c39a5e", .82, dict(skin="brick", families=["tenement", "prewar apartments"], regions=["US", "CA"], to=1935, by="colour"))
 def _(t):
     return bricks(t, stretcher(t, .216, 28), .0055, [("#c99f64", .34), ("#c4995e", .28), ("#cfa76f", .18), ("#be925a", .14), ("#c39057", .06)], "#a48c66", slop=.008, wear=.45, cut=True, recess=.0018, soot=.4, grit=.3, burnt=0, corner=.002, wander=.0006, own=.55)

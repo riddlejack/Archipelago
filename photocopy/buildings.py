@@ -65,6 +65,15 @@ WEB = {"#483d8b": "#454d5c", "#6a5acd": "#5f6a80", "#7b68ee": "#7a86a0", "#9370d
        "#0000ff": "#3f5f8c", "#0000cd": "#3b5680", "#191970": "#2c3448", "#8a2be2": "#6d5d7c", "#4b0082": "#443b52", "#00ffff": "#8fb8bd", "#7fffd4": "#9cc4b4", "#ff00ff": "#a26a8e"}
 
 
+def _slate(v) -> bool:
+    """A bluish gray, as lead and slate have it."""
+    v = str(v or "").strip().lower().lstrip("#")  # (who writes "blue" means blue)
+    if not re.fullmatch("[0-9a-f]{6}", v):
+        return False
+    r, g, b = (int(v[i:i + 2], 16) for i in (0, 2, 4))
+    return 16 <= b - r <= 40 and r <= g <= b < 190
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
@@ -1673,6 +1682,9 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
                 if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14 and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
                     p[k] = max(t)[1]
+            if p.get("what") == "church" and not p.get("roof_color") and _slate(p.get("facade_color")):  # nobody builds a church of blue-gray stone: that is its roof's, told of a part that is mostly roof (Utrecht's Dom)
+                p["roof_color"] = p.pop("facade_color")
+                p["parts"] = sub = [({k: v for k, v in q.items() if k != "facade_color"}, g) if _slate(q.get("facade_color")) else (q, g) for q, g in sub or []]
             c = [(q, g) for q, g in sub or [] if g.area < 14]
             if len(c) > 24:  # many columns: each stands on its own bit of ground
                 y = w.height(np.array([g.centroid.x for _, g in c]), np.array([g.centroid.y for _, g in c]))

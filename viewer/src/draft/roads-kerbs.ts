@@ -450,8 +450,13 @@ const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? 
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
 
 export interface Square { p: Float64Array[]; stone: number; area: number; /** its colour and the way its courses run, once it is laid */ tint?: number[]; way?: number }
+/** Squares that are known by what they are laid with, and of which the map says only that it is stone: a spot on each, the kind, its colour. */
+const RENOWNED: [lat: number, lon: number, kind: number, tint: number[]][] = [
+  [43.31844, 11.33170, BLOCKS, [0.27, 0.155, 0.105]], // the shell of Siena's Campo: bricks on edge
+];
 /** The open places the map has an outline for, the nearest first. */
 export function squares(plot: Plot, h: Habit, half: number): Square[] {
+  const famed = RENOWNED.filter(([la, lo]) => Math.abs(la - plot.frame.lat) < 0.01 && Math.abs(lo - plot.frame.lon) < 0.02).map(([la, lo, kind, tint]) => [...plot.frame.plan(la, lo), kind, tint] as const);
   const out: Square[] = [], cc = plot.kit.cc ?? '', slabbed = h.foot.filter((q) => q[0] !== TAR && q[0] !== COBBLES); // (the squares of a cobbled town were what it had slabs for)
   for (const layer of ['land_use', 'land', 'infrastructure']) for (const s of plot.map[layer] ?? []) {
     const said = String(s.props.surface ?? '');
@@ -461,7 +466,8 @@ export function squares(plot: Plot, h: Habit, half: number): Square[] {
     for (let i = 0; i < s.p[0].length; i += 2) far = Math.min(far, Math.max(Math.abs(s.p[0][i]), Math.abs(s.p[0][i + 1])));
     if (far > half || area < 12) continue;
     const luck = (Math.abs(x) * 0.0137 + Math.abs(z) * 0.0291) % 1;
-    out.push({ p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(slabbed.length ? slabbed : h.foot, luck) });
+    const is = famed.find(([x, z]) => area < 9000 && within(s.p, x, z));
+    out.push(is ? { p: s.p, area, stone: is[2], tint: is[3] } : { p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(slabbed.length ? slabbed : h.foot, luck) });
   }
   return out.sort((a, b) => a.area - b.area);
 }
@@ -500,7 +506,7 @@ export function pave(all: Square[], green: { p: Float64Array[]; area: number }[]
       if (l > best && [2, 5, 8].some((d) => { const ex = ((s[3] - s[1]) / l) * d, ez = (-(s[2] - s[0]) / l) * d; return is(mx + ex, mz + ez) || is(mx - ex, mz - ez); })) { best = l; line = s; }
     }
     if (!line) for (let i = 0, j = q.p[0].length - 2, l = 0; i < q.p[0].length; j = i, i += 2) { const d = Math.hypot(q.p[0][i] - q.p[0][j], q.p[0][i + 1] - q.p[0][j + 1]); if (d > l) { l = d; line = [q.p[0][j], q.p[0][j + 1], q.p[0][i], q.p[0][i + 1]]; } }
-    const way = Math.atan2(line![3] - line![1], line![2] - line![0]), co = Math.cos(way), si = Math.sin(way), off = line![0] * -si + line![1] * co, tint = hue(q.stone, h) ?? h.tint[Math.floor(((Math.abs(box[0]) * 0.0137 + Math.abs(box[1]) * 0.0291) % 1) * 97) % h.tint.length];
+    const way = Math.atan2(line![3] - line![1], line![2] - line![0]), co = Math.cos(way), si = Math.sin(way), off = line![0] * -si + line![1] * co, tint = q.tint ?? hue(q.stone, h) ?? h.tint[Math.floor(((Math.abs(box[0]) * 0.0137 + Math.abs(box[1]) * 0.0291) % 1) * 97) % h.tint.length];
     q.tint = tint as number[]; q.way = way;
     const known = new Map<number, number>(), put = (x: number, z: number): number => {
       const key = Math.round((x + 2048) * 100) * 524288 + Math.round((z + 2048) * 100);

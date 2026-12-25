@@ -37,6 +37,31 @@ def kind(w) -> dict:
     return dict(KIND if 4 <= month <= 10 else BARE)
 
 
+TRAINED = {**KIND, "form": "trellis", "h": (1.66, 1.82)}  # a field's row in leaf: a wall of it on its own stems, posts and wires (viewer/src/plant-trellis.ts, one piece PIECE metres long)
+PIECE = 5.0
+
+
+def trained(w) -> tuple[np.ndarray, np.ndarray]:
+    """The vines that stand by themselves, and the rows of mapped fields in leaf, which are drawn by the piece: (n, 7) both. A tractor keeps those as narrow as a hedge; pruned, and on terraces, each is a plant."""
+    A = rows(w)
+    if kind(w)["form"] != "vine" or not len(A):
+        return A, np.zeros((0, 7), np.float32)
+    rng, out, loose = np.random.default_rng(53), [], A[~w._mapped]
+    for line in lines(A[w._mapped]):
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))] + APART / 2
+        n = int((s[-1] + APART / 2) // PIECE)
+        if not n:
+            continue
+        t = (s[-1] + APART / 2 - n * PIECE) / 2 + PIECE * np.arange(n + 1)
+        ends = np.column_stack([np.interp(t, s, line[:, i]) for i in (0, 1)])
+        way = line[-1] - line[0]
+        way = way / np.hypot(*way)
+        ends[[0, -1]] += np.outer(t[[0, -1]] - np.clip(t[[0, -1]], s[0], s[-1]), way)  # (it reaches half a step past its last stems)
+        to = np.diff(ends, axis=0)
+        out.append(np.column_stack([np.zeros(n), (ends[1:] + ends[:-1]) / 2, rng.uniform(*TRAINED["h"], n), np.arctan2(to[:, 1], to[:, 0]), np.ones(n), rng.uniform(.93, 1.07, n) * rng.uniform(.92, 1.08)]))
+    return loose, np.vstack(out).astype(np.float32) if out else np.zeros((0, 7), np.float32)
+
+
 def lines(A: np.ndarray, reach: float = 2.9) -> list[np.ndarray]:
     """The rows these plants stand in, end to end: each goes on with the next one along its own direction, unless that is farther than two are missing."""
     if len(A) < 2:
@@ -140,6 +165,7 @@ def rows(w) -> np.ndarray:
 def _rows(w) -> np.ndarray:
     walls, out = w.data.get("drywalls") or [], []
     here, yards = grown(w)
+    w._mapped = np.zeros(0, bool)
     if not here and not yards:
         return np.zeros((0, 7), np.float32)
     here = flight(walls) & here if walls else np.zeros(0, bool)
@@ -194,5 +220,6 @@ def _rows(w) -> np.ndarray:
     if not told + walled:
         return np.zeros((0, 7), np.float32)
     A = np.vstack([*out, *yards_])
-    A = A[np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]].astype(np.float32)
-    return A
+    near = np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]
+    w._mapped = near >= walled  # which of them the map's fields bear
+    return A[near].astype(np.float32)
