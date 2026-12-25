@@ -4,7 +4,7 @@ import { settle, sweep, type Fit, type Ground, type Outline, type Rough } from '
 export type Settled = Fit & { g: number };
 export type Job = { sweep: { gi: number; spots: Float64Array; focals: number[]; keep: number; grid: number } } | { settle: { list: Rough[]; spacing: number; lens?: number; quick: boolean } };
 export type Got<J extends Job> = J extends { sweep: unknown } ? Rough[] : Settled[];
-export type Task = { outline: Outline } | { ground: Ground; name: string } | { id: number; on: string; job: Job };
+export type Task = { outline: Outline; of: number } | { ground: Ground; name: string } | { id: number; on: string; of: number; job: Job };
 export interface Done { id: number; got?: Rough[] | Settled[]; error?: string }
 
 export function work<J extends Job>(g: Ground, o: Outline, job: J): Got<J> {

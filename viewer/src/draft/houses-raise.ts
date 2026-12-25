@@ -162,6 +162,8 @@ export function raise(M: Mesh, h: House): boolean {
       } else M.upright(ax, az, bx, bz, from, wallTop, wallTop, kind, row);
     };
     if (h.span && !party) { put(BLANK, 0, h.foot); arcade(M, h.span.of, e, wallTop); continue; }
+    // (where it stands far over the roof next door it is told of as a wall, for the pipes and small windows that such walls have: trimmings-lay.ts, `flank`)
+    if (party && near && f[15] < 0.5 && e.L > 4.2 && e.beside > -1e8 && wallTop - e.beside > 3.4) { const at = Math.min(e.ga, e.gb); M.row(e.L, storeys(k, f, at, wallTop, crown, h.floors), 0, SIDE, -1, 0, 0, 0, ax, az, e.dx, e.dz); }
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
