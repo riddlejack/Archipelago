@@ -3,6 +3,7 @@
 // than their pixels is the grain of such rock (grain.ts).
 import * as THREE from 'three/webgpu';
 import { RockLight, keeps } from './rock-light';
+import { reuse } from './reuse';
 import { solid } from './casters';
 import { Fn, attribute, cameraPosition, dFdx, dFdy, dot, float, length, max, normalize, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import type { Source } from './load';
@@ -176,5 +177,6 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
   keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
+  reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, null, () => { pS.assign(1); pW.assign(normalize(vec3(looks.x, 0, looks.y))); pC.assign(texture(colour, uv).rgb); });
   return mat;
 }

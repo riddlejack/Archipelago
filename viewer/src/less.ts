@@ -6,5 +6,5 @@ const q = new URLSearchParams(location.search);
 
 /** a phone or a tablet */
 export const PHONE = matchMedia('(pointer: coarse)').matches;
-/** a computer that has to do with less */
-export const LESS = !PHONE && q.has('less');
+/** a computer that has to do with less (`?less=crags,…` is something else: parts of the ground's shader left out, to see what each costs) */
+export const LESS = !PHONE && q.has('less') && !/[a-z]/.test(q.get('less') ?? '');
