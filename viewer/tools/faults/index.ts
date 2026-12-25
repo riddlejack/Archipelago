@@ -236,7 +236,7 @@ class Checks {
       else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
       else {
         let by = 0; // a house's: along a garden's fence trees do grow
-        for (let k = 0; k < 8 && !by; k++) { const t = this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22); if (t >= 0 && this.soup.whose[t] >= 0) by = 1; }
+        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22, (t) => this.soup.whose[t] >= 0) >= 0) by = 1;
         if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a house`);
       }
       const w = this.deep(x, z, g);

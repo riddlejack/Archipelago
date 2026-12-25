@@ -39,7 +39,13 @@ const bad = await page.evaluate(async () => {
   await broken('tree through a house', ['trees'], hx, hz, tree(hx, g(hx, hz) - sunk, hz));
   await broken('tree in the road', ['trees'], sx, sz, tree(sx, g(sx, sz) - sunk, sz));
   await broken('tree in the air', ['trees'], sx, sz, tree(sx, g(sx, sz) - sunk + 2, sz));
-  await broken('tree against a wall', ['trees'], sx, sz, () => { const t = tree(sx + 0.4 + 0.15, g(sx, sz) - sunk, sz)(), b = built(box(sx - 0.6, g(sx, sz) - 1, sz, 1.5, 3))(); return () => { t(); b(); }; });
+  // (outwards from the middle of the house, then back to its wall: not where that is a shop's glass)
+  let wx = NaN, wz = NaN;
+  for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (Number.isNaN(wx)) {
+    let d = 0; while ([0, 0.5, 1, 1.5, 2].some((e) => S.plan.solid(hx + u * (d + e), hz + v * (d + e)))) d += 0.05;
+    for (let e = d + 1; e > d - 1; e -= 0.03) { const x = hx + u * e, z = hz + v * e; if (photocopyLast.soup.touching(x, g(x, z) + 0.8, z, 0.05, (t) => photocopyLast.soup.whose[t] >= 0) >= 0) { const f = [0.3, 0.35, 0.4, 0.45].find((f) => !S.plan.solid(x + u * f, z + v * f)); if (f) { wx = x + u * f; wz = z + v * f; } break; } }
+  }
+  await broken('tree against a wall', ['trees'], wx, wz, tree(wx, g(wx, wz) - sunk, wz));
   const person = (x, y, z) => () => { const draw = a.draw; a.draw = () => undefined; Object.defineProperty(S, 'about', { configurable: true, get: () => [{ x, y, z, yaw: 0, seed: 0.5, speed: 0, act: 'stand' }] }); return () => { delete S.about; a.draw = draw; }; };
   const top = (x, z) => photocopyLast.floor(x, z);
   await broken('person sunk', ['goers'], sx, sz, person(sx, top(sx, sz) - 0.5, sz), 0.5);
