@@ -351,9 +351,9 @@ function high(plot: Plot): number {
 }
 /** On a hillside nobody builds one block from the lowest corner to a roof as high as the highest: the house goes down it in steps, each a floor
  *  or two on its own ground, and what the map draws as one long outline there is several houses side by side. */
-function terraces(all: Lot[], plot: Plot): Lot[] {
+function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which way, and how many there are */ how: number[] = []): Lot[] {
   const flat = plot.kit.houses.filter((k) => k.roof === 'flat').length > 0.4 * plot.kit.houses.length, out: Lot[] = [], tall = high(plot);
-  for (const l of all) {
+  for (const [who, l] of all.entries()) {
     const o = l.rings[0];
     if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
     // how the ground falls under it, by all its corners and the middles of its walls
@@ -372,6 +372,7 @@ function terraces(all: Lot[], plot: Plot): Lot[] {
     const reach = (ax: number, az: number): [number, number] => { let a = Infinity, b = -Infinity; for (let i = 0; i < o.length; i += 2) { const v = o[i] * ax + o[i + 1] * az; a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
     const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / (3 * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > 13 ? Math.round((b1 - b0) / 8) : 1, got: Lot[] = [];
     if (a1 - a0 < 6.4) { out.push(l); continue; }
+    how.push(who, ux, uz, n);
     for (let j = 0; j < m; j++) {
       const jog = m > 1 ? (dice(l.group, 'jog', j) - 0.5) * 0.7 * ((a1 - a0) / n) : 0; // neighbours' steps do not line up
       for (let i = 0; i < n; i++) {
@@ -653,8 +654,10 @@ function beside(p: number[], x: number, z: number): number {
   return least;
 }
 
-/** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that. */
-export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
+type Built = Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] };
+/** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that; and which of them go down a hillside in steps
+ *  is nearly always the same before and after, so all of them are thought out on the ground as it lies, and once more if it was another. */
+export async function houses(plot: Plot, laid?: Promise<void>): Promise<Built> {
   const said = lots(plot);
   // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
   if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
@@ -662,9 +665,19 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   for (const l of said) if ((l.use === 'civic' || (l.use === '' && plot.old && STEEPLED.test(plot.kit.cc))) && l.told > 19 && l.told < 110 && l.area > 12 && l.area < 340 && l.told > 2.3 * Math.sqrt(l.area)) l.use = 'church';
   const near = roads(plot);
   main(said, plot, near);
-  const apart = plots(said, plot), kit = plot.kit;
-  await laid;
-  const all = terraces(apart, plot);
+  const apart = plots(said, plot);
+  if (laid) {
+    const before: number[] = [], after: number[] = [];
+    let again: Lot[] = [];
+    const built = await up(terraces(apart.map((l) => ({ ...l, rings: [...l.rings] })), plot, before), plot, near, laid.then(() => { again = terraces(apart, plot, after); return after.length === before.length && after.every((v, i) => v === before[i]); }));
+    return built ?? (await up(again, plot, near))!;
+  }
+  return (await up(terraces(apart, plot), plot, near))!;
+}
+
+/** Puts them up. `still`: when the ground lies for good, and whether these are still the houses on it; nothing comes of it if they are not. */
+async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boolean>): Promise<Built | null> {
+  const kit = plot.kit;
   blunted(all);
   // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
   if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
@@ -758,9 +771,11 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   // (Spain's land register draws a house as pieces side by side, by their floors: in an old town each has its own small roof of tiles. All of Granada lay under flat ones)
   const tiled = (l: Lot): boolean => !!plot.old && flats < 0.3 && l.from < 1 && l.area > 24 && l.area < 600 && (l.told || l.floors * 3.2) < 17 && /^(house|flats|shop|)$/.test(l.use);
   const bustling = plot.living === 'city' && BUSTLE.test(plot.kit.cc);
+  const theirs = all.map((l, i) => pick(l, i, flatness(l, round[i])));
+  if (still && !(await still)) return null;
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
-    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use);
+    const holy = east && l.use === 'temple' && !flatly, k0 = tame(theirs[i], l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use);
     let k: KitHouse = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0;
     // (the counts of roof shapes come from houses that somebody drew one by one, which are the odd ones: in the suburbs of the North and the Midwest nearly every roof has gables)
     const sided = plot.living === 'suburb' && /^(US|CA)$/.test(kit.cc) && k.roof === 'hipped' && l.far < 2 && (/^(us house|new england house|shingle cottage|suburb house)$/.test(k.family) ? roll(l.seed, 64) < 0.88 : /^(prairie|suburb) brick$/.test(k.family) && roll(l.seed, 64) < 0.5);
@@ -788,6 +803,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     for (const r of l.rings) { const n = r.length / 2; for (let q = 0; q < n; q++) edges[o + q].gb = edges[o + ((q + 1) % n)].ga; o += n; }
     g.sort((a, b) => a - b);
     let ground = g[g.length >> 1];
+    // (a hut or a small house on a steep meadow stands on a base of stone, its floor hardly under the ground at the uphill wall: two of Wengen's lay in the slope up to their eaves)
+    if (!l.part && l.area < 220 && plot.living !== 'city') ground = Math.max(ground, Math.min(ground + 2, g[g.length - 1] - 0.8));
     // (parts of one building have one floor, but a block of the town mapped as one goes down the hill, and each of its houses has a door at its own street)
     let off = 0;
     if (l.part) { const was = grounds.get(l.group); if (was === undefined) grounds.set(l.group, ground); else if (l.from >= 1 || Math.abs(was - ground) < 0.8) ground = was; else off = was - ground; }
@@ -816,6 +833,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
+    // (a house on a slope is dug in on one side, but not up to its eaves: a door's height of it stands out of the ground there. Huts at Wengen lay in humps of earth)
+    if (!l.open && !l.part && !l.step && l.from < 1 && l.far < 2 && l.area > 12) eave += Math.min(3, Math.max(0, Math.max(...g) + (l.told ? 2.1 : 2.4) - ground - eave));
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {
       const pool = roof === 'flat' ? by.flat : by.sloped, r = pool.length ? pool.reduce((a, b) => (Math.abs(b.area - l.area) + (b.family === k.family ? 0 : 300) + (b.use === 'church' || b.use === 'civic' ? 900 : 0) < Math.abs(a.area - l.area) + (a.family === k.family ? 0 : 300) + (a.use === 'church' || a.use === 'civic' ? 900 : 0) ? b : a)) : null;
@@ -832,7 +851,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       for (const q of [0, 1, 2]) { f[8 + q] = a[8 + q]; f[12 + q] = b[12 + q]; f[16 + q] = d[16 + q]; }
       f[19] = d[19]; f[20] = Math.min(f[20] * (0.9 + 0.22 * roll(l.seed, 56)), 0.8 * k.bay); f[21] *= 0.93 + 0.13 * roll(l.seed, 57);
       // (and some lost their mouldings when they were done up)
-      if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
+      if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && l.area < 500 && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
     }
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }

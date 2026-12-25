@@ -1080,3 +1080,47 @@ def test_the_ground_does_not_come_up_through_the_flagstones_behind_a_wall():
             for b in np.linspace(0, 1, 5):
                 q = (Q[:, :-1] * (1 - b) + Q[:, 1:] * b).reshape(-1, 3)
                 assert (w.height(q[:, 0], q[:, 2]) - q[:, 1]).max() < 0
+
+
+def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
+    line = np.array([[0., 0.], [10., 0.], [20., 0.]])
+    room = lambda tar: max(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    one = lambda tar: min(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
+    street = shapely.box(-9, -9, 30, -2.4)
+    assert 1.7 <= one(street) < 2.4 and room(street) == np.inf  # it lies behind the one, and before the other
+
+
+def test_a_mill_stream_between_houses_is_filled_from_wall_to_wall():
+    """Colmar's Lauch is mapped as a stream, and of its seven metres the survey knew three."""
+    g = Grid(64, 128)
+    X, _ = g.centres()
+    stream = lambda broad: SimpleNamespace(geom=shapely.box(-broad / 2, -60, broad / 2, 60), props={"subtype": "stream"})
+    w = lambda broad: SimpleNamespace(data={"near": {"water": [stream(broad)]}})
+    town, wild = np.abs(X) > 5, np.zeros(X.shape, bool)
+    lane = embank._dug(w(8.), g, town)
+    assert lane[30:-30][:, np.abs(X[0]) < 3.5].all() and not lane[np.abs(X) > 5].any()
+    assert embank._dug(w(8.), g, wild) is None and embank._dug(w(40.), g, town) is None  # not in a meadow, and no river with shores
+
+
+def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    p = np.column_stack([np.zeros(61), np.arange(30., -31., -1)])
+    def after(tar):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x < 0, 2.0, .6)], data={"near": {}, "embanked": [(p, np.full(61, 2.0), np.full(61, .6), False, False)], "tar": tar,
+                            "ledges": {"lines": [p], "p": p, "up": np.tile([-1., 0.], (61, 1)), "good": np.ones(61, bool), "top": np.full(61, 2.0), "foot": np.full(61, .6)}})
+        embank.again(w)
+        return w.ground[0]
+    behind = (x > -1.2) & (x < -.4) & (abs(z) < 25)
+    dug = after(None)
+    assert dug[behind].max() < .7
+    assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)
+
+
+def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
+    q = np.array([[325.13, -426.6], [324.66, -425.56], [325.5, -427.44], [326.3, -430.67]])
+    line, top = embank._unspurred(q, np.array([2.5, 2.6, 2.7, 2.8]))
+    assert np.array_equal(line, q[[0, 2, 3]]) and np.array_equal(top, [2.5, 2.7, 2.8])
+    square = np.array([[0., 0.], [8., 0.], [8., 1.], [16., 1.]])
+    assert embank._unspurred(square)[0].shape == (4, 2)

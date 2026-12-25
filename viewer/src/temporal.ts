@@ -146,6 +146,8 @@ export interface Temporal {
   late: (from: PerspectiveCamera | null, steps?: number) => void;
   /** How far the camera is from where the picture shown was seen: metres, and the turn in radians. */
   away: (camera: PerspectiveCamera) => { metres: number; turn: number };
+  /** how far the window reaches out over the edge of the picture that is shown, seen from here, in halves of its width or height: 0 where all of it lies within */
+  over: (camera: PerspectiveCamera) => number;
   /** Metres off the eye within which all goes with the eye, as one's own hands on the bars do, 0 for none. */
   own: number;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
@@ -247,6 +249,8 @@ class TemporalPasses extends TempNode {
 /** How many places are looked at for what lies past the edge of the last picture. */
 const SOFT = 16;
 /** Where beside a thing to look for what is behind it, and how far off, of the way that things near by have gone. */
+/** corners and middles of a window's edges */
+const RIM = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const;
 const BESIDE = [0.25, 0.7, 1.5].map((r) => [[1, 0, r], [-1, 0, r], [0, 1, r], [0, -1, r]] as const);
 /** Where round a pixel to look for somebody who will have come to it, pixels. */
 const AROUND = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [9, 0], [-9, 0], [18, 0], [-18, 0]] as const;
@@ -957,6 +961,17 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     const a = camera.matrixWorld.elements, b = seenFrom.elements;
     return { metres: Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]), turn: Math.acos(Math.min(1, Math.max(-1, a[8] * b[8] + a[9] * b[9] + a[10] * b[10]))) };
   };
+  const spin = new Matrix4();
+  const over = (camera: PerspectiveCamera): number => {
+    const a = camera.projectionMatrix.elements, b = uThen.value, m = spin.multiplyMatrices(seenTo, camera.matrixWorld).elements;
+    let most = 0;
+    for (const [i, j] of RIM) {
+      const x = (i + a[8]) / a[0], y = (j + a[9]) / a[5], z = -(m[2] * x + m[6] * y - m[10]);
+      if (z < 0.05) return 9;
+      most = Math.max(most, Math.abs((b.x * (m[0] * x + m[4] * y - m[8])) / z - b.z) - 1, Math.abs((b.y * (m[1] * x + m[5] * y - m[9])) / z - b.w) - 1);
+    }
+    return most;
+  };
 
   return {
     picture,
@@ -979,6 +994,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     },
     late,
     away,
+    over,
     reset: () => {
       forget = true;
       count = 0;

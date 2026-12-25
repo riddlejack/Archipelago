@@ -26,13 +26,44 @@ BETWEEN, STEEP, SEEN = 2.1, .14, 230.0  # metres from row to row in a vineyard; 
 KEPT, MOST = .68, 20_000  # of all terraces, those still worked; plants at most
 
 
-BARE = {**KIND, "form": "stock", "leaf": (.115, .092, .072)}  # from November to March: an old stem and its canes
+BARE = {**KIND, "form": "stock", "leaf": (.115, .092, .072), "h": (1.28, 1.36)}  # from November to March: an old stem and its canes, all pruned to one height
+WIRE, WIRES, POST = .62, (.62, .95, 1.28), 5.5  # metres: over the ground the wire that canes are tied to (viewer/src/plant-stock.ts has the same number), all of a row's wires, and from post to post
+STRUNG = 120.0  # metres round the middle in which a row's posts and wires are put up: farther off none is as wide as a dot
 
 
 def kind(w) -> dict:
     """The plant as it stands in this month: in leaf, or pruned."""
     month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
     return dict(KIND if 4 <= month <= 10 else BARE)
+
+
+def lines(A: np.ndarray, reach: float = 2.9) -> list[np.ndarray]:
+    """The rows these plants stand in, end to end: each goes on with the next one along its own direction, unless that is farther than two are missing."""
+    if len(A) < 2:
+        return []
+    p, a = A[:, 1:3].astype(float), A[:, 4].astype(float)
+    way = np.column_stack([np.cos(a), np.sin(a)])
+    way[(way[:, 0] < -1e-6) | ((np.abs(way[:, 0]) <= 1e-6) & (way[:, 1] < 0))] *= -1  # (half of them were turned about)
+    d, j = cKDTree(p).query(p, k=min(9, len(p)), distance_upper_bound=reach)
+    ok = np.isfinite(d) & (d > .2)
+    to = p[np.minimum(j, len(p) - 1)] - p[:, None]
+    on, off = (to * way[:, None]).sum(2), np.abs(to[..., 0] * way[:, None, 1] - to[..., 1] * way[:, None, 0])
+    on = np.where(ok & (on > .2) & (off < .22 * on + .12), on, np.inf)
+    best = on.argmin(1)
+    ahead = np.where(np.isfinite(on.min(1)), j[np.arange(len(p)), best], -1)
+    first = np.ones(len(p), bool)
+    seen = np.zeros(len(p), bool)
+    first[ahead[ahead >= 0]] = False
+    out = []
+    for i in np.flatnonzero(first):
+        row = []
+        while i >= 0 and not seen[i]:
+            seen[i] = True
+            row.append(i)
+            i = ahead[i]
+        if len(row) > 2:
+            out.append(p[row])
+    return out
 
 
 def grown(w) -> tuple[bool, list]:
@@ -95,12 +126,18 @@ def fields(w, yards: list) -> list[np.ndarray]:
             if leaf is not None:
                 ok &= ~((leaf.top[r, c] > 2.5) & (leaf.cover[r, c] > .15))
             if ok.any():
-                out.append(_as_plants(p[ok], np.arctan2(-along[1], along[0]), rng))
+                out.append(_as_plants(p[ok], np.arctan2(along[1], along[0]), rng))
     return out
 
 
 def rows(w) -> np.ndarray:
-    """(n, 7): all vines, those of mapped vineyards and those on the terraces nobody has mapped."""
+    """(n, 7): all vines, those of mapped vineyards and those on the terraces nobody has mapped. Asked for twice: their wires go up with the fences, and they themselves are planted later."""
+    if getattr(w, "_vines", None) is None:
+        w._vines = _rows(w)
+    return w._vines
+
+
+def _rows(w) -> np.ndarray:
     walls, out = w.data.get("drywalls") or [], []
     here, yards = grown(w)
     if not here and not yards:
