@@ -70,6 +70,9 @@ def plan(j, look, rng) -> list[Mass]:
     w = v1 - v0
     if n1 - n0 < 0.45 * (a1 - a0):
         n0, n1 = a0, a1
+    if w > 14 and min(n0 - a0, a1 - n1) < 2.4 and max(n0 - a0, a1 - n1) > .1:  # half of a broad front stands a step before the other: one front all the same, and no porch as wide as a house (Cusco)
+        a0, a1 = n0 if n0 - a0 < 2.4 else a0, n1 if a1 - n1 < 2.4 else a1
+        T = max(roofs._parts(T.intersection(shapely.box(a0, b0 - 1, a1, b1 + 1)), 1.0), key=lambda q: q.area, default=T)
     ends, wide = [], []
     for k, (x0, x1) in enumerate(((a0, n0), (n1, a1))):
         g = max(roofs._parts(T.intersection(shapely.box(x0 - 0.01, b0 - 1, x1 + 0.01, b1 + 1)), 1.0), key=lambda q: q.area, default=None) if x1 - x0 > 0.8 else None
@@ -785,7 +788,7 @@ def facade(j, M, A, m, s, look, rng, towers):
     w = float(np.clip(0.17 * L, 1.2, 4.2))
     h = min(w * 2.0, H * 0.52)
     o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=look.hood and h < H * 0.5, y_ground=j.base)
-    under = [any(t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
+    under = [any(t.foot < g + 2 and t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
     if L > 17 and H > 9:
         for u, taken in zip((0.19, 0.81), under):
             if taken:
