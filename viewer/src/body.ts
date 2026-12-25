@@ -70,8 +70,8 @@ export function body(p: N, n: N, foot: N, B: Nature, sun: N, on: N = float(1)): 
         const line = exp(gap.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(wall).mul(w).toVar();
         open.mulAssign(line.mul(0.8).oneMinus().mul(soft.mul(wall).mul(0.3).mul(w).oneMinus()));
         tint.mulAssign(line.mul(0.45).oneMinus());
-        // each bed has its own shade, and so, less, has each block
-        tint.mulAssign(hard.sub(0.5).mul(B.turns * 0.45 + 0.08).mul(smoothstep(1.2, 3.5, tan).mul(0.5).oneMinus()).add(block.sub(0.5).mul(0.14)).mul(k === 2 ? 0.4 : 1).mul(stout.mul(0.6).add(0.4)).mul(w).add(1));
+        // each bed has its own shade, and so, less, has each block (but the tops of two beds have weathered alike: on level rock their outlines were the patches of a camouflage net)
+        tint.mulAssign(hard.sub(0.5).mul(B.turns * 0.45 + 0.08).mul(smoothstep(1.2, 3.5, tan).mul(0.5).oneMinus()).mul(smoothstep(0.1, 0.7, tan).mul(0.7).add(0.3)).add(block.sub(0.5).mul(0.14)).mul(k === 2 ? 0.4 : 1).mul(stout.mul(0.6).add(0.4)).mul(w).add(1));
         // the joints, open on a bed's top where water has stood in them, and no more than a crack in its side
         for (const [q, e, J_, along, many] of [[i, e1, J, y, k === 1 ? 0.62 : 0.4], [j, e2, J * 1.35, x, k === 1 ? 0.5 : 0.3]] as const) {
           // (none runs for ever: it is open for some blocks' length, and healed or never broken for as many. The great ones go through bed after bed, the others end at them)

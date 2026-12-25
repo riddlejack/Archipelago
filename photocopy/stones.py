@@ -106,7 +106,7 @@ NATURES = {
     "sandstone": dict(bed=.5, turns=.35, apart=3., gapes=.4, worn=.6, dips=5),
     "slate": dict(bed=.12, turns=.4, apart=4., gapes=.3, worn=.1, dips=50),
     "turbidite": dict(bed=.22, turns=.9, apart=1.5, gapes=.5, worn=.2, dips=22),
-    "tuff": dict(bed=1.5, turns=.2, apart=3., gapes=.3, worn=.9, dips=5),
+    "tuff": dict(bed=4., turns=.2, apart=1.4, gapes=.3, worn=.9, dips=5),
     "chalk": dict(bed=.6, turns=.25, apart=1.1, gapes=.35, worn=.6, dips=4),
     "conglomerate": dict(bed=1.6, turns=.3, apart=2.5, gapes=.3, worn=.9, dips=8),
     "basalt": dict(bed=3.2, turns=.3, apart=.35, gapes=.5, worn=.35, dips=3),
