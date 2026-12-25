@@ -19,7 +19,9 @@ export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'alsatian
 /** The frame of a half-timbered wall, as carpentry.py has it: a sill along every floor, heavy posts at the corners, a post on either side of each window with a rail
  *  under and over it, no more than an arm's span from one post to the next, and braces that run from a sill to a post, where no shutter covers them. No two timbers are
  *  of one tone or quite straight. `top`: the wall's height along it; `peak`: its highest; `shops`: the frame begins over the ground floor. */
-export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, sketch: boolean): void {
+export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, /** the bay its door is in, or -1 */ door: number, sketch: boolean, /** metres from post to post at the most */ apart = 1.35): void {
+  // (in France post stands by post, a hand or two of plaster between them, and hardly a rail; a field broader than it is high is German)
+  const tight = apart < 0.8;
   const L = e.L, nx = -e.dz, nz = e.dx, OFF = 0.02;
   let count = 0;
   const bar = (u0: number, y0: number, u1: number, y1: number, wide: number, off = OFF): void => {
@@ -38,27 +40,33 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   else if (glazed) {
     for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
     // (and between two windows as many more as it takes)
-    for (let i = 0; i <= m; i++) { const a = i ? (i - 0.5) * bw + half : end, b = i < m ? (i + 0.5) * bw - half : L - end, k = Math.ceil((b - a) / 1.35); for (let j = 1; j < k; j++) posts.push(a + ((b - a) * j) / k); }
-  } else for (let i = 1, k = Math.round(L / 1.2); i < k; i++) posts.push((L * i) / k);
+    for (let i = 0; i <= m; i++) { const a = i ? (i - 0.5) * bw + half : end, b = i < m ? (i + 0.5) * bw - half : L - end, k = Math.ceil((b - a) / apart); for (let j = 1; j < k; j++) posts.push(a + ((b - a) * j) / k); }
+  } else for (let i = 1, k = Math.round(L / (tight ? apart : 1.2)); i < k; i++) posts.push((L * i) / k);
   posts.sort((a, b) => a - b);
-  for (const y of levels) bar(0, y, L, y, 0.23);
+  // (nobody steps over a beam to his own door)
+  const gate = !shops && door >= 0 && levels[0] === foot ? [(door + 0.5) * bw - 0.6, (door + 0.5) * bw + 0.6] : null;
+  for (const y of levels) if (gate && y === foot) { if (gate[0] > 0.1) bar(0, y, gate[0], y, 0.23); if (gate[1] < L - 0.1) bar(gate[1], y, L, y, 0.23); } else bar(0, y, L, y, 0.23);
   if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.18);
   for (let k = 0; k + 1 < levels.length && !sketch; k++) {
     const y0 = levels[k], y1 = levels[k + 1], own = roll(seed, 80 + k);
     if (y1 - y0 < 0.8) continue;
-    posts.forEach((u, i) => bar(u, y0, u, y1, i && i < posts.length - 1 ? 0.18 : 2 * end));
+    posts.forEach((u, i) => bar(u, y0, u, y1, i && i < posts.length - 1 ? (tight ? 0.13 : 0.18) : 2 * end));
+    // (one long brace leans to either corner, over the posts)
+    if (tight && own < 0.6 && (n ? bw / 2 - half - leaf : L / 2) > 0.75 && L > 3) for (const s of [0, 1]) { const o = Math.min(1.3, n ? bw / 2 - half - leaf : 1.3), at = (v: number): number => (s ? L - v : v); if (!gate || k) bar(at(o), y0 + 0.08, at(end), Math.min(y1 - 0.2, y0 + o * 1.7), 0.14, OFF + 0.005); }
     const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21], panes = (a: number, b: number): boolean => glazed && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
     for (let i = 0; i + 1 < posts.length; i++) {
       const a = posts[i], b = posts[i + 1], W = b - a;
-      if (W < 0.34) continue;
+      if (W < 0.34 || (gate && k === 0 && b > gate[0] + 0.12 && a < gate[1] - 0.12)) continue;
       if (panes(a, b)) {
         if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.15);
         if (y1 - head > 0.2) bar(a, head, b, head, 0.15);
         // (what fills the field under a window: a cross, or two short feet that lean on the posts)
         if (sill - y0 > 0.5 && own < 0.34) { bar(a + 0.05, y0 + 0.1, b - 0.05, sill - 0.06, 0.11); bar(a + 0.05, sill - 0.06, b - 0.05, y0 + 0.1, 0.11, OFF + 0.004); }
+        else if (tight) { for (let j = 1, q = Math.ceil(W / apart); j < q && sill - y0 > 0.35; j++) bar(a + (W * j) / q, y0, a + (W * j) / q, sill, 0.12); }
         else if (sill - y0 > 0.5 && own < 0.62) { bar((a + b) / 2 - 0.05, y0 + 0.1, a + 0.07, sill - 0.12, 0.12); bar((a + b) / 2 + 0.05, y0 + 0.1, b - 0.07, sill - 0.12, 0.12); }
         continue;
       }
+      if (tight) continue;
       // what an open shutter leaves bare of the field
       const hidL = i && panes(posts[i - 1], a) ? leaf - 0.06 : 0, hidR = i + 2 < posts.length && panes(b, posts[i + 2]) ? leaf - 0.06 : 0, bare = W - Math.max(0, hidL) - Math.max(0, hidR), outer = !i || i + 2 === posts.length;
       if (bare < 0.5) { if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.14); continue; }
@@ -79,7 +87,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
   if (peak - top(0) > 1) bar(0.02, top(0) - down, ridge, peak - down, 0.18, OFF + 0.006);
   if (peak - top(L) > 1) bar(ridge, peak - down, L - 0.02, top(L) - down, 0.18, OFF + 0.006);
   if (sketch) return;
-  for (const s of [-1, 1]) for (let u = ridge + s * 0.62; u > 0.3 && u < L - 0.3; u += s * 1.13) if (top(u) - y > 0.7) bar(u, y, u, top(u) - down, 0.16);
+  for (const s of [-1, 1]) for (let u = ridge + s * 0.62; u > 0.3 && u < L - 0.3; u += s * (tight ? apart * 1.1 : 1.13)) if (top(u) - y > 0.7) bar(u, y, u, top(u) - down, tight ? 0.13 : 0.16);
   for (let q = y + 1.75; q < peak - 0.9; q += 1.6) { // (as long as the roof lets it be, and no longer)
     const span = (from: number, to: number): number => { let a = from, b = to; for (let i = 0; i < 18; i++) { const c = (a + b) / 2; if (top(c) > q + down) b = c; else a = c; } return b; };
     if (top(ridge) > q + down) bar(span(0, ridge), q, span(L, ridge), q, 0.16);

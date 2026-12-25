@@ -7,6 +7,7 @@ import { Litter } from './litter';
 import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
 import { PARKED, Rows, type Put } from './scooters';
+import { platesOf } from './bike-plates';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
@@ -134,7 +135,7 @@ export class Furniture {
     this.pits(trunks);
     yield;
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
-    const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
+    const mat = propMaterial(this.glow, false, this.plated), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
     this.scraps.build(mat, this.group);
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
@@ -299,12 +300,20 @@ export class Furniture {
     for (const [i, at] of stops.entries()) this.stop(at, i, stops);
   }
 
+  private plated: THREE.DataTexture | null = null;
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
+    const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint, road) => {
       // what stands on two wheels and a prop is not left on a slope
       // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
-      const y = this.ground.height(x, z), rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
+      let y = this.ground.height(x, z);
+      const lift = this.ground.lift;
+      if (road && lift && lift(x, z) > 0.03) { // (the pavement is told in squares that reach over its kerb: what stands on the tar beside it hung at its height)
+        const by = [0, 1, 2, 3, 4, 5, 6, 7].map((k): [number, number] => [x + Math.sin((k * Math.PI) / 4) * 0.7, z + Math.cos((k * Math.PI) / 4) * 0.7]).find(([u, w]) => lift(u, w) < 0.03);
+        if (!by) return false;
+        y = this.ground.height(...by);
+      }
+      const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
       if (this.before(x, z)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
@@ -312,6 +321,7 @@ export class Furniture {
       return true;
     };
     this.squat = true;
+    this.plated = platesOf(this.doc);
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));

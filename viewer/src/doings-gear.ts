@@ -1,6 +1,7 @@
 // Draws what people have with them: one mesh for each kind of thing and level of detail, filled again every frame with
 // whichever are in reach. Nothing is made while it runs.
 import * as THREE from 'three/webgpu';
+import { PLATE, isPlate, numbered, readPlate } from './bike-plates';
 import { solid } from './casters';
 import { Fn, If, attribute, cameraPosition, clamp, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, property, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import { indoors, lampLight } from './lamplight';
@@ -12,7 +13,7 @@ type N = any;
 
 const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
 
-function material(): THREE.MeshStandardNodeMaterial {
+function material(plates: THREE.DataTexture | null): THREE.MeshStandardNodeMaterial {
   const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const at = attribute('at', 'vec4') as N, rot = attribute('rot', 'vec4') as N, more = attribute('more', 'vec4') as N, spin = attribute('spin', 'vec3') as N, stuff = varying(attribute('stuff', 'vec3')) as N;
   const turn = (v: N): N => v.add(cross(rot.xyz, cross(rot.xyz, v).add(v.mul(rot.w))).mul(2));
@@ -32,12 +33,13 @@ function material(): THREE.MeshStandardNodeMaterial {
   const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1), lie = property('vec3', 'gearLie') as N, col = property('vec3', 'gearOwn') as N, rough = property('float', 'gearRough') as N;
   m.normalNode = transformNormalToView(normalize(lie)).mul(faceDirection);
   // (its color is worked out at its corners: a card hands sixteen things on from there to a pixel and no more)
-  const kind = attribute('stuff', 'vec3').z as N, one = unpack(more.x), two = unpack(more.y), own = step(kind, 0.5).add(step(3.5, kind)), second = step(1.5, kind).mul(step(kind, 2.5)), alight = step(2.5, stuff.z);
-  const coat = varying(vec3(attribute('paint', 'vec3')).mul(mix(mix(one.mul(one), two.mul(two), second), vec3(1), own))) as N, flat = varying(vec4(n, at.x.mul(0.31).add(at.z.mul(0.17)))) as N;
+  const kind = attribute('stuff', 'vec3').z as N, one = unpack(more.x), two = unpack(more.y), own = step(kind, 0.5).add(step(3.5, kind)), second = step(1.5, kind).mul(step(kind, 2.5)), alight = step(2.5, stuff.z).mul(step(stuff.z, PLATE - 0.5));
+  const coat = varying(numbered(vec3(attribute('paint', 'vec3')).mul(mix(mix(one.mul(one), two.mul(two), second), vec3(1), own)), mod(more.x, 1021), plates)) as N, flat = varying(vec4(n, at.x.mul(0.31).add(at.z.mul(0.17)))) as N;
   m.colorNode = Fn(() => {
     col.assign(coat); rough.assign(stuff.x); lie.assign(normalize(flat.xyz));
     // (boards, awnings and iron out in the street are worn as the street's own things are; nothing else says what it is of)
     If(skin.greaterThan(0.5), () => { const o = normalize(nO).toVar(); lie.addAssign(turn(worn(pO, o, flat.w, skin, positionWorld.sub(cameraPosition).length(), col, rough).sub(o))); });
+    if (plates) If(isPlate(stuff.z), () => { col.assign(readPlate(plates, coat)); rough.assign(stuff.x); });
     return vec4(col, 1);
   })();
   m.roughnessNode = rough;
@@ -63,13 +65,13 @@ export class Things<K extends string = GearName> {
   private readonly ball = new THREE.Sphere();
   count = 0;
 
-  constructor(private readonly shapes = GEAR as unknown as Record<K, () => Gear>) {}
+  constructor(private readonly shapes = GEAR as unknown as Record<K, () => Gear>, /** the number plates of those with a motor */ private readonly plates: THREE.DataTexture | null = null) {}
 
   /** Make ready to draw a kind, so that nothing has to be when it first comes into view. */
   need(name: K): Kind {
     let k = this.kinds.get(name);
     if (k) return k;
-    this.mat ??= material();
+    this.mat ??= material(this.plates);
     const gear = this.shapes[name](), part = (base: THREE.BufferGeometry, most: number): Part => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;

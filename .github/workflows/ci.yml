@@ -258,6 +258,7 @@ jobs:
       - run: node tests/rig.mjs
       - run: node tests/shops.mjs
       - run: node --experimental-strip-types --no-warnings tests/copies.mjs
+      - run: node --experimental-transform-types --no-warnings tests/bikes.mjs
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
         working-directory: site
       - run: node --experimental-strip-types --no-warnings tests/pieces.mjs

@@ -381,7 +381,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): (() => Grown)[] => Array.from({ length: n }, (_, i) => () => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => () => hedge(seed + i * 7, leaf, extra, h[1], box, face));
   if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => () => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66, .64][i], i < 3 ? 0.62 : 0.22)); // (and one bush in four has only its first heads)
-  if (form === 'mum') return [0, 1, 2].map((i) => () => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
+  if (form === 'mum') return [0.62, 0.72, 0.82, 0.70].map((R, i) => () => mum(seed + i * 7, leaf, extra, at([0.5, 0.35, 0.4, 0.7][i]), R));
   if (form === 'fountain') return [0, 1].map((i) => () => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => () => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);

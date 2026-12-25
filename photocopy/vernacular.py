@@ -71,6 +71,9 @@ HOUSES = (
     # the plastered houses that stand between the timbered ones in Colmar and Strasbourg: windows framed in the pink sandstone of the Vosges, wooden shutters, the same steep roof
     F("alsatian town house", "#e4c98f #dba97c #ead9b4 #c98468 #d6b06a #b4bfae #a3b5c2 #efe4cc #cc9156 #b5675a #e2bda4", skin=STUCCO, trim="#cfab9b #c49f90 #d8bbab #d9cdb8", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28 #8a8478", fh=2.85, gh=3.3, bay=2.2, ww=1.0, wh=1.6, sill=.75, panes=(2, 2), surround=FRAME, reveal=.11, shutters=.8, band=.18, cornice=(.18, .28),
       pitched=1, pitch=1.05, eaves=.3, gable=.25, chimney=.8, roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
+    # the plastered houses of Franconia's and Swabia's old towns: their gable to the street, storey over storey of small attic windows in it, under very steep red beaver tails (Rothenburg, Dinkelsbuehl)
+    F("franconian town house", "#e8dcc0 #dfc9a0 #e3cfae #d9b48c #d8a58a #cdd0b8 #c8d0d0 #ece6d6 #d4a96c #e6d6c4", skin=STUCCO, trim="#e9e2d2 #d9cdb8 #cfc0a4 #d8c8b4", sash="#efece2", accent="#4a6a4a #5a4030 #6b3a24 #7a2f28 #4a5a5a", fh=2.75, gh=3.2, bay=2.0, ww=.95, wh=1.4, sill=.8, panes=(2, 3), surround=FRAME, reveal=.1, shutters=.4, band=.12, cornice=(.14, .16),
+      pitched=1, pitch=1.4, eaves=.22, gable=.78, chimney=.6, roof="#9a4a32 #a3573c #8e4430 #ab6246 #84503c", roof_skin=TILE),
     # --- France and the Low Countries
     F("old french town", "#e3dccb #d9d1bf #ece6d8 #d6cfc2 #e6d9bc #cfcabf #dfd6c6 #e8e2d6", skin=STUCCO, trim="#e3dccb #d9d1bf", sash="#eeeade #d9d4c6 #cfd2cf", accent="#d6d2c6 #b9bdb9 #8f958f #6f6a60 #e3dfd4", fh=2.95, gh=3.7, bay=2.2, ww=1.0, wh=2.0, sill=.3, panes=(2, 3), surround=NONE, reveal=.2, shutters=.6, band=.3, cornice=(.28, .3), pitched=.95, pitch=.8, kind="mansard", eaves=0, balcony=JULIET, balconies=.75, chimney=.9, sides=.15, shops=.45, thick=.1, roof="#7b838a #6d757d #8a5a48 #7a4e3e", roof_skin=SEAM),
     # the small houses round Paris, built by the hundred thousand from 1900 to 1940: cream render, or the rough rusty millstone of the Marne with bands of brick, under steep flat tiles
@@ -518,6 +521,43 @@ def local(place: dict, lat: float, lon: float) -> Local | None:
 
 
 GRANITE = {"breton granite", "granite village"}
+
+
+# What lies on the steep roofs of north-western Europe: slate where it is quarried or came by river, small flat tiles of brown clay elsewhere, and hollow ones only in the
+# lowlands to the north. (countries, box, how much of it is slate; the rest is flat tile.) A house of timber or plaster wears its region's roof, whatever its kind has at home:
+# under one brown tile for all, Monschau and Dinan were towns of Alsace.
+COVERS = (
+    ("FR", (47.15, 51.0, -5.3, .35), .95),  # Brittany, Anjou, Maine, the west of Normandy
+    ("FR", (48.6, 50.2, .35, 1.75), .8),  # Rouen and the country of Caux
+    ("FR", (49.5, 50.3, 4.0, 5.4), .92),  # the Ardennes
+    ("FR", (46.5, 48.05, .35, 2.75), .5),  # Touraine, Berry, the Sologne
+    ("FR", (46.4, 48.75, 2.75, 5.7), .1),  # Burgundy and Champagne
+    ("FR", (47.4, 49.1, 6.8, 8.35), .03),  # Alsace
+    ("DE", (49.9, 50.62, 6.0, 8.35), .93),  # the Eifel, the Moselle, the Hunsrueck, the Taunus and the Lahn
+    ("DE", (50.62, 51.45, 7.15, 8.6), .93),  # Siegerland, Sauerland, the hills of Berg
+    ("DE", (50.45, 50.70, 6.1, 6.65), .95),  # Monschau and its valley
+    ("DE", (51.75, 51.95, 10.25, 10.75), .5),  # Goslar and the Harz
+    ("DE", (50.25, 50.75, 10.6, 11.8), .85),  # the forest of Thuringia
+    ("DE", (47.3, 49.9, 8.35, 13.9), .03),  # Swabia, Franconia, Bavaria
+    ("GB", (50.6, 54.9, -3.0, 1.8), .12),  # England: small flat tiles of clay (its ribbed ones, by the North Sea, are no rule for York, Stratford and Lavenham)
+    ("LU", (49.4, 50.2, 5.7, 6.6), .93),
+    ("BE", (49.4, 50.45, 4.3, 6.5), .9),
+)
+SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("#7a5a48", "#8a5a45", "#84604c", "#96543e", "#6f5446")
+
+
+def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
+    """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
+    share = next((s for c, (a, b, u, v), s in COVERS if c == cc and a <= lat <= b and u <= lon <= v), None)
+    if share and share >= .5 and f.name == "church" and f.roof_skin in (TILE, SLATE):  # (where the houses have slate the church has)
+        return replace(f, roof_skin=SLATE, roof=SLATES)
+    if share is None or f.roof_skin not in (TILE, SLATE) or f.wall != fa.PUNCHED or not f.pitched or f.pitch < .6 or f.roofed or f.kind == "mansard":
+        return f
+    n = round(20 * share)
+    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(FLAT_TILES[i % len(FLAT_TILES)] for i in range(20 - n)))
+    if f.name == "half timbered" and cc == "DE" and share > .8:
+        f = replace(f, walls=("#ece8dc", "#e9e4d6", "#f0ece2", "#e6e0d0"), trim=("#2b2624", "#2f2824", "#332a24", "#5c2a24"), accent=("#3a5a40", "#7a2a26", "#8a3028", "#41584a"))
+    return f
 
 
 def quarried(home: Local | None, f: Family) -> Family:

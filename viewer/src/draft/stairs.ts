@@ -2,9 +2,72 @@
 // each as high as the ground under its upper edge, with a handrail along one side of a long flight.
 import { dice, type Plot } from './plot';
 import type { Quad } from './quays';
-import { Line, type Houses, type Road } from './roads-net';
+import { piece } from './roads-decks';
+import { Line, type Houses, type Road, type Way } from './roads-net';
 
 const STONE = 1, CONCRETE = 2, METAL = 5, MOST = 7000;
+
+/** Where the ground jumps along a line, by more than `sharp` within a metre: from which place to which it has to be dug for the line to climb no steeper than `slope`, in at most `long` metres, and how high it lies at both. As much of
+ *  that lies above the jump as below, as far as there is room. `shut`: nothing is dug there. */
+function jumps(l: Line, plot: Plot, sharp: number, slope: number, long: number, shut: (x: number, z: number) => boolean): { from: number; to: number; a: number; b: number }[] {
+  const m = Math.round(l.length * 2), half = plot.lands[0].half, at = (i: number): number => (l.length * i) / m, out: { from: number; to: number; a: number; b: number }[] = [];
+  if (m < 8) return out;
+  const y = Array.from({ length: m + 1 }, (_, i) => plot.ground(...l.at(at(i)))), rise = (a: number, b: number): number => Math.abs(y[b] - y[a]);
+  let no: boolean[] | null = null;
+  for (let i = 1; i < m; i++) {
+    if (rise(i - 1, i + 1) <= sharp) continue;
+    no ??= y.map((_, j) => { const [x, z] = l.at(at(j)); return Math.max(Math.abs(x), Math.abs(z)) > half - 8 || shut(x, z); });
+    if (no[i]) continue;
+    let a = i - 1, b = i + 1;
+    while (b < m && rise(b - 1, b + 1) > sharp) b++;
+    while (rise(a, b) > slope * (at(b) - at(a)) && at(b) - at(a) < long) { const c = a > 0 && !no[a - 1], d = b < m && !no[b + 1]; if (c) a--; if (d) b++; if (!c && !d) break; }
+    const last = out[out.length - 1];
+    if (rise(a, b) <= 1.25 * slope * (at(b) - at(a)) && rise(a, b) > 0.8 * sharp && !no[a] && !no[b] && !(last && last.to >= at(a))) out.push({ from: at(a), to: at(b), a: y[a], b: y[b] });
+    i = Math.max(i, b);
+  }
+  return out;
+}
+
+/** Digs the ground to one slope along a line, `wide` metres to either side, and over `soft` more it goes back to what it was. */
+function dig(line: Line, plot: Plot, a: number, b: number, wide: number, soft: number, shut: (x: number, z: number) => boolean): void {
+  const { h, n, cell, half } = plot.lands[0], far = wide + soft, box = (v: Float64Array | number[]): [number, number] => [Math.max(0, Math.floor((Math.min(...v) - far + half) / cell)), Math.min(n - 1, Math.floor((Math.max(...v) + far + half) / cell))], [i0, i1] = box(line.x), [j0, j1] = box(line.z);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = (i + 0.5) * cell - half, z = (j + 0.5) * cell - half, q = line.near(x, z);
+    if (q.d >= far || shut(x, z)) continue;
+    const k = q.d <= wide ? 1 : 1 - (q.d - wide) / soft, o = j * n + i;
+    h[o] += (a + ((b - a) * Math.min(line.length, Math.max(0, q.s))) / line.length - h[o]) * k;
+  }
+}
+
+/** Where a path goes up or down a bank that no path climbs at a walk, somebody has built a flight of steps: the ground is dug to its slope there, and the road is parted in three. (The map often says
+ *  so, and as often it doesn't: such a path went over the edge of the wall that holds the street up.) */
+export function flights(all: Road[], plot: Plot, shut: (x: number, z: number) => boolean): void {
+  for (let k = all.length - 1; k >= 0; k--) {
+    const r = all[k];
+    if (r.up || r.deep || r.rail || r.alley || r.sub || !['footway', 'path'].includes(r.cls)) continue;
+    const l = new Line(r.p), got = jumps(l, plot, 0.8, 0.6, 15, shut);
+    if (!got.length) continue;
+    const parts: Road[] = [];
+    let from = 0;
+    for (const g of got) {
+      const way = piece(r, l, g.from, g.to);
+      if (g.from - from > 1) parts.push(piece(r, l, from, g.from));
+      parts.push({ ...way, cls: 'steps' }); from = g.to;
+      dig(new Line(way.p), plot, g.a, g.b, Math.min(3.2, Math.max(1.3, r.w || 2)) / 2 + 0.75, 0, shut);
+    }
+    if (l.length - from > 1) parts.push(piece(r, l, from, l.length));
+    all.splice(k, 1, ...parts);
+  }
+}
+
+/** A drive that leaves the shelf of a greater street, or comes to its pavement from below, does so on a ramp: it went over the edge there. `shut`: where nothing is dug for the way with this number. */
+export function ramped(ways: readonly Way[], plot: Plot, shut: (x: number, z: number, way: number) => boolean): void {
+  ways.forEach((q, i) => {
+    if (q.cls !== 'service' || q.kerbed) return;
+    const no = (x: number, z: number): boolean => shut(x, z, i);
+    for (const g of jumps(q.line, plot, 0.42, 0.26, 26, no)) dig(new Line(piece(q.roads[0].r, q.line, g.from, g.to).p), plot, g.a, g.b, q.half + 0.6, 2.5, no);
+  });
+}
 
 /** How many metres of climbing it laid. */
 export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half: number, /** where cars drive, or people walk along beside them: no flight reaches out there, though the map's line ends in the middle of the street */ street: (x: number, z: number) => boolean): number {
