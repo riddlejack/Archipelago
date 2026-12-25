@@ -1981,7 +1981,7 @@ def raise_all(w, log) -> None:
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1, "beneath": True}
         small = False  # a hut that the map only outlines
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
-        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts"):
+        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts") and not (laser and height > 45):  # (no tree is as high as that: it is a tower's own step)
             laser, height = None, 4.0  # what was measured is the tree over a hut
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
             height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
