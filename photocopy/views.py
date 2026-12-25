@@ -8,7 +8,7 @@ import re
 import numpy as np
 import shapely
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, roofs, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -795,10 +795,6 @@ def _above(w, g) -> float:
     return float(np.percentile(w.height(*q.T, "top"), 85) - np.percentile(w.height(*q.T), 15)) if len(q) else 0.0
 
 
-OLD_WORLD = set("AD AL AM AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split())
-STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian", "trunk")
-
-
 def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
     """Which way a church or a mosque turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
     if f.props.get("class") == "mosque":  # its people face Mecca, so its court and its great door lie the other way (the Blue Mosque had been seen from the car park below its back)
@@ -811,15 +807,10 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
         way = np.average([[q.x - c[0], q.y - c[1]] for q, _ in tall], axis=0, weights=[a for _, a in tall])
         if (r := float(np.hypot(*way))) > .2 * long:
             return way / r
-    if w.place.get("cc") in OLD_WORLD:
+    if w.place.get("cc") in landmarks.OLD_WORLD:
         return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
-    ang, half, _ = roofs.principal(max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))  # elsewhere it turns to its street or its square, with one end or the other (Savannah's were met at the bare side)
-    u = np.array([math.cos(ang), math.sin(ang)])
-    streets = [q.geom for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "road" and q.props.get("class") in STREETS] + [q.geom for q in w.data["near"].get("land_use", []) if q.props.get("class") in ("plaza", "park", "pedestrian")]
-    if not streets:
-        return np.zeros(2)
-    far = [min(shapely.distance(streets, shapely.Point(*(c + u * s * half / 2)))) for s in (-1, 1)]
-    return u * (1 if far[1] < far[0] else -1) if abs(far[1] - far[0]) > 5 and min(far) < 60 else np.zeros(2)
+    way = landmarks.faces(w, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))  # elsewhere it turns to its square or its street, with one end or the other (Savannah's were met at the bare side)
+    return np.zeros(2) if way is None else np.array(way)
 
 
 def _barred(f, yaw: float, near: float) -> float:
@@ -827,6 +818,9 @@ def _barred(f, yaw: float, near: float) -> float:
     m = np.abs((f.az - yaw + 180) % 360 - 180) < 15
     up = f.elev[np.ix_(m, (f.d > 3) & (f.d < near))]
     return float(np.clip((np.median(up.max(1)) - 3) / 10, 0, 1)) if up.size else 0.0
+
+
+FLATS = re.compile(r"\b(apart\w*|condo\w*|appart\w*|residen\w*|flats|towers? [a-z]|tower \d|parking|garage)\b", re.I)
 
 
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
@@ -880,6 +874,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             grand, h = grand or any(f.geom.distance(p.geom) < 12 for p in listed) or f.geom.area > 1500 and f.props.get("subtype") in ("religious", "civic"), max(h, _above(w, f.geom))
         if not f.name or h < (10 if grand and asked else 18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
             continue
+        if not (grand or asked) and h < 120 and (f.props.get("class") in ("apartments", "residential", "dormitory") or f.props.get("subtype") == "residential" or FLATS.search(f.name)):
+            continue  # nobody comes to Savannah for a block of flats, however far it stands out over the old town
         others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
         above = h / max(float(np.quantile(others, .9)) if len(others) > 5 else 12.0, 8.0)
         if above < 1.6 and not (grand or asked):

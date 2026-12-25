@@ -84,6 +84,8 @@ def plan(j, look, rng) -> list[Mass]:
     is_tower = [g is not None and not a and square(g) and g.bounds[3] - g.bounds[1] < 0.72 * w for g, a in zip(ends, is_apse)]
     west = 0 if P(1, 0)[0] > 0 else 1  # which end looks west
     front = 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
+    if front is None and (way := j.tags.get("faces")):  # (landmarks.faces: the square or the street it turns to)
+        front = int(way[0] * c + way[1] * s > 0)
     if front is None:  # a new-world church turns to its street, an old one to the west
         front = west
         if j.edges is not None and not look.old:
@@ -291,6 +293,8 @@ def from_laser(j, look, rng) -> list[Mass]:
         t = -(E[1][:, 1] * d[0] - E[1][:, 0] * d[1])
         score = [float((E[2] * (j.edges[:, 0] == B.FRONT) * np.clip(q * t, 0, 1)).sum()) for q in (1, -1)]
         front = d if score[0] >= score[1] else (-d[0], -d[1])
+    if way := j.tags.get("faces"):
+        front = d if way[0] * d[0] + way[1] * d[1] > 0 else (-d[0], -d[1])
     for m in out:
         m.tags = {**m.tags, "front": front}
     big.role = "nave"
