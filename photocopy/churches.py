@@ -991,7 +991,7 @@ def stage(j, M, m, others, front, part="middle", pair=False):
             westfront._door(D, x, w, top - j.ground, 1.1)
             gothic.gablet(D, x, w * .74, top - j.ground - w * .34, w * 1.35, 0, .4)
         W.plate(wall, 0, -.9, BLANK)
-        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3 and (m.tags.get("carries") or j.family.skin != fa.BRICK):  # (a buttress at the foot is a plain block, and bricklayers left the wall between two windows bare)
+        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3 and (m.tags.get("carries") or "stone" in str(j.tags.get("facade_material")) or not _bricks(j.family)):  # (a buttress at the foot is a plain block, and bricklayers left the wall between two windows bare)
             gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
     if m.foot < j.ground + 2 and not (pair and part == "foot"):
         i = ahead
@@ -1012,6 +1012,12 @@ def stage(j, M, m, others, front, part="middle", pair=False):
         if all(math.hypot(*(p - q)) > side * .15 for q in kept):
             kept.append(p)
             gothic.pinnacle(M, S, p[0], p[1], side * .11, y1 - .3, side * (.85 if math.hypot(*(p - c)) > .5 * side else .6), turn=turn)
+
+
+def _bricks(f) -> bool:
+    """Of brick, or as red as that where the map gives only the color."""
+    r, g, b = (int(f.walls[0][i:i + 2], 16) for i in (1, 3, 5))
+    return f.skin == fa.BRICK or r - b > 48 and r - g > 38
 
 
 def _lace(j, M, m, P, c, side):
