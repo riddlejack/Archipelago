@@ -1,0 +1,54 @@
+// What goes into the finding of a photo's exact camera, and what comes out.
+
+/** Heights on a square grid: point (i, j) lies at x0 + i * step east and z0 + j * step south. NaN where there is nothing. */
+export interface Grid { x0: number; z0: number; step: number; w: number; h: number; height: Float32Array }
+/** A house as an outline (x, z, x, z … in meters east and south, not closed) with the heights of its foot and its roof. */
+export interface House { ring: ArrayLike<number>; foot: number; roof: number }
+/** Triangles in meters: east, up, south. What is no house and stands nearer than a few steps from the eye is looked past. */
+export interface Solid { position: Float32Array; index: Uint32Array; kind?: 'house' | 'ground' | 'other' }
+export interface Scene {
+  houses?: House[];
+  solids?: Solid[];
+  /** the ground, finest first; where a finer one has a height the coarser ones are not drawn */
+  ground: Grid[];
+  /** more levels a person can stand on: an upper street, a bridge, a quay */
+  floors?: Grid[];
+}
+export interface Guess {
+  x: number; z: number;
+  /** how far off that may be, in meters */
+  error: number;
+  /** more places it may be, searched as well */
+  also?: { x: number; z: number; error: number }[];
+  /** degrees clockwise from north, and how far off (25 if not said) */
+  bearing?: number | null; bearingError?: number;
+  /** degrees from the top of the picture to its bottom, one or several to try */
+  vfov?: number | number[] | null;
+  /** the eye's height over the ground, 1.6 if not said */
+  eye?: number;
+}
+export interface Placed { position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number }
+export interface Lined {
+  pose: Placed;
+  /** 'yes': the page may say that it fits. 'maybe': show it and let the person decide. 'no': it is only the best of nothing. */
+  sure: 'yes' | 'maybe' | 'no';
+  /** how well the edges of photo and world lie on each other, 0 to 1 */
+  match: number;
+  /** how alike their shapes are (near and far, sky, outlines), about 2 where it fits */
+  shape: number;
+  /** other cameras worth offering, best first */
+  others: Placed[];
+  /** whether the depth network took part */
+  net: boolean;
+  seconds: Record<string, number>;
+}
+/** What a photo says before any place is known, on a grid of w by h. */
+export interface Reading {
+  w: number; h: number;
+  /** one over the distance, in the network's own measure, with 1 for the nearest; null without the network */
+  near: Float32Array | null;
+  /** 1 where there is sky */
+  sky: Uint8Array;
+  /** the lowest row of the open sky in each column of the photo's own pixels, NaN where there is none */
+  skyline: Float32Array;
+}
