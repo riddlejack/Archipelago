@@ -30,6 +30,12 @@
  ],
  "touches": [
   {
+   "clear": "trees",
+   "at": "32.657083,51.676782",
+   "within": 24,
+   "why": "nothing but low clipped bushes stands before the palace in photos"
+  },
+  {
    "thing": "Ali Qapu",
    "at": "32.657098,51.676568",
    "turn": 259,
