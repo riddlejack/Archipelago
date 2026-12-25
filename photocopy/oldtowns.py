@@ -229,8 +229,9 @@ TOWNS = (
     O("it-bologna", ((44.4940, 11.3430, 2.0), (44.8380, 11.6200, 1.5), (44.6460, 10.9260, 1.3)), "city", "Bologna", "bolognese house 1", "bolognese house 1", 9.0, 5),
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
-    # Verona and to the pastel fronts under tiles of Plaka, Nafplio and Corfu, which are nothing like the concrete round them)
-    O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.9725, 23.7290, .4), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6)), "city"),
+    # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
+    O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
+    O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6)), "city"),
     O("it-venezia", ((45.4375, 12.3350, 3.0),), "city"),
     O("it-napoli", ((40.8495, 14.2575, 1.2),), "city"),
     O("it-genova", ((44.4090, 8.9300, .8),), "city"),
