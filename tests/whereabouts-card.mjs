@@ -27,15 +27,15 @@ const got = await page.evaluate(async ([few, many]) => {
   const lat = 46.5, lon = 8, g = country(F, lat, lon, 25000, 11), o = photo(F, g, 46.6, 8.1, 2.2, 1.8, 3), focals = Array.from({ length: 13 }, (_, k) => 1.16 ** k), M = 40075016.686 * Math.cos((lat * Math.PI) / 180);
   const spots = (n, wide) => { const s = new Float64Array(2 * n), a = Math.ceil(Math.sqrt(n)); for (let i = 0; i < n; i++) { s[2 * i] = F.mercX(lon) + (((i % a) / a - 0.5) * wide) / M; s[2 * i + 1] = F.mercY(lat) + ((Math.floor(i / a) / a - 0.5) * wide) / M; } return s; };
   let t = performance.now();
-  const c = await card(o); if (!c) return { none: true };
+  const c = await card(); if (!c) return { none: true };
   const made = performance.now() - t, at = spots(few, 30000);
-  const a = await c.sweep(g, 0, at, focals, few, 250);
+  const a = await c.sweep(o, g, 0, at, focals, few, 250);
   t = performance.now(); const b = F.sweep(g, 0, at, o, focals, few, 250), slow = performance.now() - t, by = new Map(b.map((r) => [`${r.x},${r.y}`, r]));
   const off = a.map((r) => Math.abs(r.score - by.get(`${r.x},${r.y}`).score)).sort((p, q) => p - q), times = [], stops = [];
   if (many) for (let k = 0; k < 3; k++) {
     // how long the page's own frames wait meanwhile
     let on = true, last = performance.now(), worst = 0; const beat = () => { const n = performance.now(); worst = Math.max(worst, n - last); last = n; if (on) requestAnimationFrame(beat); }; requestAnimationFrame(beat);
-    t = performance.now(); await c.sweep(g, 0, spots(many, 44000), focals, 2000, 250); times.push(Math.round(performance.now() - t)); on = false; stops.push(Math.round(worst));
+    t = performance.now(); await c.sweep(o, g, 0, spots(many, 44000), focals, 2000, 250); times.push(Math.round(performance.now() - t)); on = false; stops.push(Math.round(worst));
   }
   c.close();
   return { made, slow: slow / few, few, half: off[few >> 1], most: off[Math.floor(few * 0.98)], times, stops };

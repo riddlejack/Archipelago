@@ -15,9 +15,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-LIST = """51.0530,3.7270,BE,low 51.0539,3.7228,BE,low 50.8478,4.3603,BE,low 51.2203,4.4015,BE,low 47.0823,2.3980,FR,france 45.7607,4.8273,FR,france 49.1201,6.1756,FR,france
+LIST = """49.2762,-0.7038,FR,france 51.0530,3.7270,BE,low 51.0539,3.7228,BE,low 50.8478,4.3603,BE,low 51.2203,4.4015,BE,low 47.0823,2.3980,FR,france 45.7607,4.8273,FR,france 49.1201,6.1756,FR,france
 47.2181,-1.5508,FR,france 47.9018,1.9100,FR,france 44.8378,-0.5776,FR,france 45.8288,1.2663,FR,france 46.5809,0.3489,FR,france 47.3214,5.0345,FR,france 48.6750,5.8960,FR,france
-49.4402,1.0950,FR,france 47.3955,0.6945,FR,france 48.1979,3.2838,FR,france 43.6111,3.8735,FR,france 43.5999,1.4430,FR,france 49.2756,-0.7033,FR,france 48.1070,-1.6825,FR,france
+49.4402,1.0950,FR,france 47.3955,0.6945,FR,france 48.1979,3.2838,FR,france 43.6111,3.8735,FR,france 43.5998,1.4504,FR,france 49.2756,-0.7033,FR,france 48.1115,-1.6832,FR,france
 42.3407,-3.7044,ES,iberia 39.8571,-4.0240,ES,iberia 40.9501,-4.1254,ES,iberia 40.9606,-5.6664,ES,iberia 41.3839,2.1762,ES,iberia 42.5994,-5.5667,ES,iberia 37.3859,-5.9930,ES,iberia
 39.5675,2.6483,ES,iberia 41.1429,-8.6112,PT,iberia 38.7098,-9.1326,PT,iberia 52.6320,1.3010,GB,britain 53.9621,-1.0820,GB,britain 54.7734,-1.5757,GB,britain 53.2343,-0.5361,GB,britain
 51.0649,-1.7975,GB,britain 52.3988,0.2636,GB,britain 51.2798,1.0828,GB,britain 51.2104,-2.6437,GB,britain 55.8629,-4.2346,GB,britain 53.3395,-6.2715,IE,britain 49.0195,12.0985,DE,germany

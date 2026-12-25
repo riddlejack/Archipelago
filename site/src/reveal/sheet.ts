@@ -160,6 +160,8 @@ export interface Look { camera: Camera; rect: Rect; /** 0 to 1: so much of the p
 
 export class Sheet {
   readonly canvas = document.createElement('canvas');
+  /** Drawn by the processor, for want of a graphics card. */
+  readonly slow: boolean;
   private readonly gl: GL;
   private readonly made = new Map<string, { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>();
   private lands: Land[] = [];
@@ -179,6 +181,8 @@ export class Sheet {
   grow = 1;
   /** whether the sun shines on it and throws shadows; the drawing over a photo does without */
   sun = false;
+  /** how many of its pixels are drawn, 1 for all: a slow card is spared some while things move */
+  share = 1;
   /** nothing is kept of it: the card has let go of it, or it was put away */
   gone = false;
 
@@ -186,6 +190,8 @@ export class Sheet {
     const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl;
+    const card = gl.getExtension('WEBGL_debug_renderer_info');
+    this.slow = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     this.empty = gl.createVertexArray()!;
     this.pick = { fb: gl.createFramebuffer()!, t: this.texture(gl.RGBA8, 1, 1) };
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pick.fb);
@@ -201,14 +207,23 @@ export class Sheet {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   }
+  /** Has a program made. Whether it is any good is asked only when it is wanted: until then the browser makes it beside everything else. */
+  private build(name: string, v: string, f: string): void {
+    const { gl } = this, p = gl.createProgram()!;
+    for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s); }
+    gl.linkProgram(p);
+    this.fresh.set(name, p);
+  }
+  private readonly fresh = new Map<string, WebGLProgram>();
+  /** All that the paper needs, long before there is anything to draw. */
+  warm(): void { this.build('cast', CAST_V, CAST_F); this.build('blocks', BLOCK_V, BLOCK_F); this.build('ground', GROUND_V, GROUND_F); this.build('last', LAST_V, LAST_F); }
   private use(name: string, v: string, f: string): (n: string) => WebGLUniformLocation | null {
     const { gl } = this;
     let m = this.made.get(name);
     if (!m) {
-      const p = gl.createProgram()!;
-      for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(s)}`); gl.attachShader(p, s); }
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`);
+      if (!this.fresh.has(name)) this.build(name, v, f);
+      const p = this.fresh.get(name)!;
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)} ${(gl.getAttachedShaders(p) ?? []).map((s) => gl.getShaderInfoLog(s)).join(' ')}`);
       this.made.set(name, (m = { p, at: new Map() }));
     }
     gl.useProgram(m.p);
@@ -265,7 +280,7 @@ export class Sheet {
   get blocks(): Blocks[] { return this.masses.map((m) => m.blocks); }
 
   size(w: number, h: number): void {
-    const most = this.small ? 1.6e6 : 4.2e6, r = Math.min(devicePixelRatio || 1, 2, Math.sqrt(most / (w * h)));
+    const most = this.small ? 1.6e6 : 4.2e6, r = Math.min(devicePixelRatio || 1, 2, Math.sqrt(most / (w * h))) * Math.sqrt(this.share);
     if (this.canvas.width === Math.round(w * r) && this.canvas.height === Math.round(h * r)) return;
     this.dpr = r;
     this.canvas.width = Math.round(w * r);
