@@ -109,7 +109,7 @@ export class Streets {
    *  True where it has to be drawn again. */
   draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, wider = 1): boolean {
     if (this.plan) { this.whole = this.plan.ready(v); return this.plan.draw(g, r, v, calm); }
-    const over = busy ? (wider > 1 ? 1.5 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
+    const over = busy ? 1.5 : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
     const is = [v.lat, v.lon, view.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
     if (!this.out && (last?.for !== is || last.moving)) {
       this.out = { id: ++this.seq, view, for: is };
