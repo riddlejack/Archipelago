@@ -658,7 +658,7 @@ function pace() {
       if (g > 250 && p.stops.length < 200) p.stops.push([p.now, Math.round(t), Math.round(g)]);
       if (a?.show && (!p.rows.length || t - p.rows.at(-1)[1] > 1000)) {
         const r = a.show.rig, q = r.pos, f = r.floor(q.x, q.z, q.y - 1.65);
-        p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2), a.pace?.world ?? 0, a.pieces?.every ?? 1]);
+        p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2), a.pace?.world ?? 0, a.pieces?.every ?? 1, Math.round(a.pacer?.cost ?? 0), +(a.pacer?.show ?? 0).toFixed(1), Math.round(a.pieces?.busy ?? 0)]);
       }
     }
     was = p.off ? 0 : t;
