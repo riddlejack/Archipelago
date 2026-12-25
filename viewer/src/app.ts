@@ -5,7 +5,7 @@ import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { asKin, together } from './kin';
-import { jointly } from './joint';
+import { jointly, waited } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -38,6 +38,7 @@ import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
+import { panesNear } from './cars-material';
 import { loadKit } from './person-kit';
 import { blind } from './person-look';
 import { Rain } from './rain';
@@ -66,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Whole, cardTime, type Look } from './pacing';
+import { Pacer, Tardy, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -84,10 +85,10 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
-/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (App.tardy); `auto`, from the start; a number, over so many frames always. */
-const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
-/** pictures a second under which a card is too slow for the whole world in each */
-const TARDY = 40;
+/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'when';
+/** `?rides=own`, being tried: whoever rides has the camera go at its own pace too, where `whole` draws the whole world in every frame for a rider, however long that takes. */
+const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -409,6 +410,7 @@ export class App {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
+    waited.in = p.renderTarget;
     if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
@@ -622,11 +624,12 @@ export class App {
       this.anew = false;
       this.show?.update(dt);
       if (this.pieces) this.follow(dt);
+      panesNear.value = this.apace && RIDES ? 10 : 0;
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
-      this.card?.ask(!this.anew);
+      if (this.odd) this.odd = false; else this.card?.ask(!this.anew);
       this.work = performance.now() - from;
     });
   }
@@ -634,6 +637,8 @@ export class App {
   private work = 0;
   /** something of the world was drawn in this frame, and not only shown */
   private anew = false;
+  /** the world was drawn whole between two that are drawn in pieces */
+  private odd = false;
   /** tells the pacer how long the card was at each frame */
   private card: { ask(shown: boolean): void } | null = null;
 
@@ -643,18 +648,7 @@ export class App {
   private even: Whole | null = null;
   /** Is it used? `?pieces=when`: only once the card has shown itself too slow to draw the whole world in every frame, and from then on. Where it is not, all stays as it is without. */
   private apace = false;
-  /** seconds in a row that this has been so, and the frames of the one under way: how many, how long, and what the page did in them, ms */
-  private readonly lag = { for: 0, n: 0, s: 0, work: 0 };
-  /** The world has as few pixels as it may, or nearly, and still comes less than forty times a second (TARDY), and it isn't the page that takes so long. */
-  private tardy(dt: number): void {
-    const l = this.lag, sharp = this.asked_.look === 'sharp';
-    if (dt > 0.5) return;
-    l.n++; l.s += dt; l.work += this.work;
-    if (l.s < 1) return;
-    const slow = l.n / l.s < (sharp ? TARDY / 2 : TARDY) && this.ratio <= 0.66 && l.work < l.s * 600;
-    l.for = slow ? l.for + 1 : 0; l.n = l.s = l.work = 0;
-    if (l.for >= 2) { this.apace = true; this.rest.worlds = 0; }
-  }
+  private readonly tardy = new Tardy();
   private get apart(): boolean { return !!this.pieces && this.apace && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
@@ -668,14 +662,21 @@ export class App {
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
-    if (off.turn > 0.9 || off.metres > 0.6 * this.clear(c.position)) this.last = null;
-    if (!this.last) this.shaders.moving(() => this.draw());
-    if (this.last) {
-      this.photo.shifted(this.camera);
-      t.held = true;
-      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
-      try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
+    // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
+    const held = dt > 0.2 ? 0.3 : 1;
+    if (off.turn > 0.9 * held || off.metres > (RIDES && this.street.rider ? 1.2 : 0.6) * held * this.clear(c.position)) this.last = null;
+    if (!this.last) {
+      // (that is this frame's work, and no measure of what a piece costs)
+      this.shaders.moving(() => this.draw());
+      this.beats.screen--;
+      this.anew = this.odd = true;
+      r.worlds++; r.since = now; r.shown = false;
+      return;
     }
+    this.photo.shifted(this.camera);
+    t.held = true;
+    t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
+    try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
     this.anew = true;
@@ -712,7 +713,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? 0.06 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? (RIDES ? 1.2 : 0.06) : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
@@ -741,7 +742,7 @@ export class App {
 
   // ---------------------------------------------------------------- how much is asked of the computer
 
-  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement, then the people */
+  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement */
   private asked_: Quality = { people: 'still', motion: true, look: 'auto' };
   private shed = 0;
   /** what somebody set by hand: that is not taken away again */
@@ -759,7 +760,7 @@ export class App {
       this.strain = { since: 0, ease: 0, wait: 20 };
       this.settleOn('you');
     }
-    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
+    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 1 && a.people === 'all' ? 'still' : a.people;
     return { people, motion: this.moves, look: a.look };
   }
   private get moves(): boolean { return this.asked_.motion && (this.shed < 2 || this.chosen.has('motion')); }
@@ -777,7 +778,8 @@ export class App {
     const p = this.pacer, s = this.strain;
     if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
-    if (s.since > 1.5 && this.shed < 3) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
+    // (never the people themselves: standing still they cost a card little, and of all who had come to Skógafoss nobody was there any more)
+    if (s.since > 1.5 && this.shed < 2) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
   }
 
@@ -806,7 +808,7 @@ export class App {
       const g = (this.even ??= new Whole(this.ratio, lo, hi));
       this.card ??= cardTime(queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look;
-      if (this.pieces && this.open) this.tardy(dt);
+      if (this.pieces && this.open && this.tardy.frame(dt, this.work, this.ratio, this.asked_.look === 'sharp')) { this.apace = true; this.rest.worlds = 0; }
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
