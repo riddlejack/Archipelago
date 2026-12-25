@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73, LEATHER = 74;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -794,6 +794,22 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         }
       }
       break;
+    case LEATHER: { // one leathery leaf with a whole edge, drawn as wide as the cell is: a pale rib, side veins hardly to be seen, and a sheen down either half
+      const N = 22, half = (t: number) => 118 * Math.sin(Math.PI * Math.min(1, t * 1.005) ** 0.94) ** 0.62;
+      for (const s of [-1, 1]) {
+        const q = g.createLinearGradient(0, 0, s * 118, 0); q.addColorStop(0, grey(s < 0 ? 90 : 104)); q.addColorStop(0.45, grey(s < 0 ? 116 : 146)); q.addColorStop(0.75, grey(s < 0 ? 110 : 124)); q.addColorStop(1, grey(s < 0 ? 98 : 112, 0.03)); g.fillStyle = q;
+        g.beginPath(); g.moveTo(0, -4); for (let k = 1; k <= N; k++) g.lineTo(s * half(k / N), -4 - (k / N) * 246); g.lineTo(0, -250); g.fill();
+        g.save(); g.globalCompositeOperation = 'source-atop';
+        for (let k = 1; k < 9; k++) {
+          const t = 0.04 + k * 0.095, w = half(Math.min(0.97, t + 0.14)) * 0.9, y = -4 - t * 246;
+          g.strokeStyle = 'rgba(0,0,0,0.08)'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * w * 0.6, y - 8, s * w, y - 34); g.stroke();
+          g.strokeStyle = 'rgba(255,255,225,0.14)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * w * 0.6, y - 8, s * w, y - 34); g.stroke();
+        }
+        g.restore();
+      }
+      g.fillStyle = 'rgb(176,182,138)'; g.beginPath(); g.moveTo(-7, -2); g.lineTo(7, -2); g.lineTo(1, -246); g.lineTo(-1, -246); g.fill();
+      break;
+    }
     case PETAL: { // one petal, as wide as the cell is: fine veins fanning out from its foot, a soft fold or two, and a rim that is thin and a little ragged
       const edge = (s: number) => { g.bezierCurveTo(s * 96, -6, s * 128, -96, s * 118, -164); g.bezierCurveTo(s * 108, -226, s * 62, -252, s * 26, -245); };
       const q = g.createLinearGradient(0, 0, 0, -250); q.addColorStop(0, grey(92)); q.addColorStop(0.45, grey(116)); q.addColorStop(0.86, grey(132)); q.addColorStop(1, grey(152)); g.fillStyle = q;
