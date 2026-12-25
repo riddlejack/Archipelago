@@ -286,6 +286,12 @@ def _basin(q) -> bool:
     return q.get("works", False) or q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
 
 
+def _keeps(q, town: bool) -> bool:
+    """Whether a body lies just where the map has it: a basin, a hot spring, and any small standing water of a town, whatever it is called. The square round it is as level as its water, and
+    the 330 m2 on Chicago's Cityfront Plaza ran out over all of it, to 1,900: a sheet that hung over the edge, seven metres above the lower streets."""
+    return bool(_basin(q) or q.get("hot") or town and q["kind"] not in RUNS and q["poly"].area < 5000)
+
+
 def _waterworks(out: list) -> None:
     """A small pool with no word on what it is, right beside a basin in a town, belongs to it: laid by the same masons."""
     great = [q["poly"] for q in out if _basin(q) and q["poly"].area > 300]
@@ -1042,7 +1048,7 @@ def fill(w) -> None:
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q) or q.get("hot")])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _keeps(q, town)])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             free = wet & ~basin
             if (wet & basin).any() and free.any():  # (nor does it run over into the hollow that a pond beside it may fill: the great basin of the Trocadero, a tank, stood round itself in two wings)

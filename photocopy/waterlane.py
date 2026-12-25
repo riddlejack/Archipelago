@@ -14,11 +14,16 @@ from . import nd as ndimage
 BROAD = 42.0  # metres from bank to bank; beyond that it is a river with a town on it
 LONG = np.arange(6, 91, 4.0)  # metres ahead at which a look is asked
 MOST = 160  # spots tried
+FAR = 90.0  # metres from end to end that a canal has at least
 
 
 def _lane(w) -> np.ndarray:
-    """The water that is narrow."""
+    """The water that is narrow, and goes on past the houses it runs between: a long pool in a square is no canal (the one on Chicago's Cityfront Plaza was)."""
     g, wet = w.grids[0], np.asarray(w.data["wet"][0], bool)
+    lab, n = ndimage.label(wet, np.ones((3, 3)))
+    if n:
+        goes_on = [math.hypot(*(s.stop - s.start for s in b)) * g.cell > FAR for b in ndimage.find_objects(lab)]
+        wet = np.array([False, *goes_on])[lab]
     broad = ndimage.binary_opening(wet, np.ones((int(BROAD / g.cell),) * 2)) if wet.any() else wet  # (what a square of that size fits into)
     return wet & ~ndimage.binary_dilation(broad, iterations=max(1, int(round(6 / g.cell))))
 

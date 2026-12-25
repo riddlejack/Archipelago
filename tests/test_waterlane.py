@@ -49,3 +49,11 @@ def test_a_spot_at_the_canal_means_the_canal_and_one_in_the_town_hall_the_hall()
     assert much > 2 and over(6, 0, 300) and not over(6, 0, 90)
     w.data["near"]["building"].append(Feature(shapely.box(-10, -10, 10, 10), {"names": {"primary": "Stadhuis"}}))
     assert waterlane.meant(w)[0] < 1
+
+
+def test_a_long_pool_in_a_square_is_no_canal():
+    """The one on Chicago's Cityfront Plaza, 49 metres long, became a view "Along the canal"."""
+    w, stands = _town()
+    _, Z = w.grids[0].centres()
+    w.data["wet"][0] = w.data["wet"][0] & (np.abs(Z) < 24)
+    assert not waterlane.views(w, 380, stands) and waterlane.meant(w)[0] == 0
