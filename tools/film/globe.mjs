@@ -22,7 +22,7 @@ for (const s of ask.globe.filter((q) => !arg('only') || arg('only') === q.name))
   await page.waitForFunction(() => window.globe?.earth.globe.ready && window.globe.earth.land, null, { polling: 300 });
   await page.evaluate(() => document.fonts.load('650 26px Franklin'));
   if (s.lights) await page.evaluate((l) => window.globe.shine(l), s.lights.map((l) => ({ name: '', by: [], ...l })));
-  await page.evaluate((k) => window.globe.ready(k), s.keys.filter((k, i, a) => k.span < 1e6 && a.findIndex((q) => q.span === k.span && q.lat === k.lat) === i));
+  if (s.keys.some((k) => k.span < 1e6)) await page.evaluate((k) => window.globe.ready(k), s.keys);
   const stills = arg('stills')?.split(',').map(Number), n = Math.round(s.seconds * fps);
   const show = (t) => page.evaluate(([t, s]) => window.globe.at(t, s.keys, s.names, s.shift), [t, s]);
   if (stills) { for (const t of stills) { await show(t); await page.screenshot({ path: join(out, `${s.name}-${t}.jpg`), type: 'jpeg', quality: 90 }); } continue; }

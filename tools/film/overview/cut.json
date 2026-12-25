@@ -1,0 +1,43 @@
+{
+  "seconds": 57.5, "fps": 60,
+  "photo": { "file": "adams", "from": 0, "lamp": [2.5, 4.0] },
+  "shots": [
+    { "name": "adams", "from": 2.5, "to": 9.5, "into": 0, "air": 0.05 },
+    { "name": "rise", "from": 9.0, "to": 13.5, "sound": "none" },
+    { "name": "reine", "from": 13.5, "to": 17.0 },
+    { "name": "canyon", "from": 17.0, "to": 20.5 },
+    { "name": "tower", "from": 20.5, "to": 24.0 },
+    { "name": "taj", "from": 24.0, "to": 27.5 },
+    { "name": "skoga", "from": 27.5, "to": 31.0 },
+    { "name": "dumbo", "from": 31.0, "to": 34.5 },
+    { "name": "chicago", "from": 34.5, "to": 38.0 },
+    { "name": "ts-july", "from": 38.0, "to": 41.0 },
+    { "name": "ts-snow", "from": 41.0, "to": 43.5 },
+    { "name": "ts-after", "from": 43.5, "to": 46.0 },
+    { "name": "end", "from": 45.5, "to": 54.0, "sound": "none" },
+    { "name": "card", "from": 54.0, "to": 57.5, "sound": "none" }
+  ],
+  "lamps": [[2.5, 1.5], [9.0, 0.5], [45.5, 0.5]],
+  "keys": [2.0],
+  "stamps": [10.5],
+  "end": 54.0,
+  "band": [[4.5, 9.0, "hold"], [9.5, 13.5, "rise"], [13.5, 20.5, "first"], [20.5, 38.0, "full"], [38.0, 45.5, "ticks"], [46.0, 54.0, "full"]],
+  "card": ["Photocopy", "photocopy.world", "Free and open source", "Filmed in Photocopy itself. Photo: Ansel Adams, U.S. National Archives. Weather: Open-Meteo, CC BY 4.0. Maps: Overture Maps, OpenStreetMap contributors, Mapterhorn, Copernicus."],
+  "strips": [
+    { "text": "Ansel Adams, 1942", "from": 0, "to": 2.5, "row": 0, "still": true },
+    { "text": "The same spot, in 3D", "from": 4.0, "to": 8.5, "row": 0 },
+    { "text": "Photocopy", "from": 10.5, "to": 13.5, "at": [96, 372], "look": "name" },
+    { "text": "Turn any photo into\nthe real place, in 3D.", "from": 11.0, "to": 13.5, "at": [104, 588], "look": "say" },
+    { "text": "Reine, Norway", "from": 13.5, "to": 17.0, "row": 0, "typed": true },
+    { "text": "Grand Canyon, Arizona", "from": 17.0, "to": 20.5, "row": 0, "typed": true },
+    { "text": "Tower Bridge, London", "from": 20.5, "to": 24.0, "row": 0, "typed": true },
+    { "text": "Taj Mahal, India", "from": 24.0, "to": 27.5, "row": 0, "typed": true },
+    { "text": "Skógafoss, Iceland", "from": 27.5, "to": 31.0, "row": 0, "typed": true },
+    { "text": "Washington Street, Brooklyn", "from": 31.0, "to": 34.5, "row": 0, "typed": true },
+    { "text": "Chicago River", "from": 34.5, "to": 38.0, "row": 0, "typed": true },
+    { "text": "The real weather of any day since 1940", "from": 38.0, "to": 45.5, "row": 1, "look": "small" },
+    { "text": "Times Square, July 5, 2025, 8:30 AM", "from": 38.0, "to": 41.0, "row": 0, "typed": true },
+    { "text": "Times Square, December 16, 2020, 9:30 PM", "from": 41.0, "to": 43.5, "row": 0, "keep": "Times Square, " , "typed": true },
+    { "text": "Times Square, December 17, 2020, 11 AM", "from": 43.5, "to": 45.5, "row": 0, "keep": "Times Square, ", "typed": true }
+  ]
+}
