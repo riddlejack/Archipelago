@@ -1,0 +1,232 @@
+[
+ {
+  "name": "taj",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   36.3
+  ],
+  "pictures": [
+   92.2,
+   101.5
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "gates",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   29.6
+  ],
+  "pictures": [
+   98.8,
+   113.6,
+   117.3
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "Levittown",
+  "what": "visit",
+  "engine": "chrome",
+  "opened": 41.9,
+  "there": 56.6,
+  "stops": [
+   {
+    "at": 2451,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 3009,
+    "ms": 584,
+    "card": []
+   },
+   {
+    "at": 3900,
+    "ms": 412,
+    "card": []
+   },
+   {
+    "at": 4492,
+    "ms": 302,
+    "card": []
+   },
+   {
+    "at": 4795,
+    "ms": 1292,
+    "card": []
+   },
+   {
+    "at": 7589,
+    "ms": 1879,
+    "card": [
+     "writeTexture 78 291",
+     "submit 81 33"
+    ]
+   },
+   {
+    "at": 9469,
+    "ms": 853,
+    "card": [
+     "writeTexture 26 429",
+     "submit 47 11"
+    ]
+   },
+   {
+    "at": 10375,
+    "ms": 1787,
+    "card": [
+     "createShaderModule 4 34"
+    ]
+   },
+   {
+    "at": 12162,
+    "ms": 822,
+    "card": []
+   },
+   {
+    "at": 12984,
+    "ms": 1597,
+    "card": [
+     "submit 60 300",
+     "writeTexture 16 187",
+     "createShaderModule 4 29"
+    ]
+   },
+   {
+    "at": 14743,
+    "ms": 259,
+    "card": []
+   },
+   {
+    "at": 15143,
+    "ms": 480,
+    "card": [
+     "submit 19 19"
+    ]
+   },
+   {
+    "at": 15622,
+    "ms": 1288,
+    "card": [
+     "writeTexture 24 657",
+     "submit 60 151"
+    ]
+   },
+   {
+    "at": 23083,
+    "ms": 285,
+    "card": []
+   },
+   {
+    "at": 23368,
+    "ms": 449,
+    "card": []
+   },
+   {
+    "at": 27031,
+    "ms": 3280,
+    "card": [
+     "writeTexture 25 2262",
+     "createBuffer 134 41",
+     "createBindGroup 161 13",
+     "submit 75 11"
+    ]
+   },
+   {
+    "at": 31517,
+    "ms": 577,
+    "card": []
+   },
+   {
+    "at": 32093,
+    "ms": 645,
+    "card": [
+     "writeTexture 5 42"
+    ]
+   },
+   {
+    "at": 32900,
+    "ms": 273,
+    "card": []
+   },
+   {
+    "at": 34078,
+    "ms": 2341,
+    "card": [
+     "writeTexture 54 1205",
+     "submit 287 44",
+     "copyExternalImageToTexture 2 29"
+    ]
+   }
+  ],
+  "profile": null,
+  "busy": {},
+  "webgpu": true,
+  "settled": 1.4211999999999534,
+  "still": {
+   "ms": 25.1955555555553,
+   "mid": 25,
+   "page": 16.863333333334108,
+   "pageMid": 15.900000000023283,
+   "slow": 32.90000000002328,
+   "triangles": 3728469,
+   "draws": 371,
+   "drawn": "1152x648"
+  },
+  "cost": {},
+  "without": {},
+  "tried": {},
+  "asks": {
+   "passes": 23,
+   "setPipeline": 167,
+   "setBindGroup": 325,
+   "setVertexBuffer": 1090,
+   "drawIndexed": 484,
+   "draw": 14
+  },
+  "life": {
+   "people": 0,
+   "cars": 200,
+   "tenth": 0.28199999999953435,
+   "cores": 3,
+   "sums": 280.3999999999651
+  },
+  "ride": {
+   "ms": 47.946000000000154,
+   "mid": 40.40000000002328,
+   "page": 34.42866666666504,
+   "pageMid": 29.5,
+   "slow": 93,
+   "triangles": 3077326,
+   "draws": 398,
+   "drawn": "1451x816"
+  },
+  "seen": {
+   "fps": 52.975384370269936,
+   "slow": 33.20000000001164,
+   "worst": 73.10000000000582,
+   "ratio": 0.4,
+   "drawn": "1152x648"
+  },
+  "faults": [],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":2288,\"map\":2861,\"sat\":3305,\"called\":3427,\"close\":5907,\"heights\":6430,\"places\":6506,\"rise\":6507,\"water\":7456,\"roads\":19943,\"near\":21084,\"ground\":21932,\"houses\":22410,\"trees\":25124,\"views\":26131,\"afield\":26293,\"pictures\":30085,\"yards\":30085,\"all\":30098}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
