@@ -2,7 +2,7 @@
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
-import { hold, middle, shelves, terraces, type Hold } from './hold';
+import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
@@ -11,7 +11,7 @@ import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wi
 import { ashore, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -149,12 +149,16 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (let o = 0; o < laid_.length; o++) if (laid_[o]) was[o] = plot.lands[0].h[o]; // (no wall holds up the heap that a square was in the survey)
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
-  const held = [...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
+  const held = [...parting(plot, low, field, houses), ...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
     K = mended(K, from, again, now, curbs(again.map((l) => edge[l]), now, again.map((l) => run_[l])));
   }
+
+  // (nor does one run on in the wall between two streets)
+  const cut = cuts(held);
+  if (cut) K = without(K, (x, z) => offCut(cut, x, z) < cut.bare + 0.4);
 
   await turn();
   // ---- squares, lanes
@@ -233,7 +237,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   }
   const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF, [...new Set(laid.filter((v) => v.stone === TAR).map((v) => walks[v.way])), ...tars.filter((q) => q.town && !q.kerbed)], (q) => { const r = q.roads[0].r, laid = stoneOf.get(q) ?? bareStone(r, H, plot.kit.cc); return laid !== null && laid !== TAR; });
   ramps(K, cross.filter((c) => !c.q.deck).map((c) => [c.q, c.at]), H);
-  const tarring = by.tar(tarAsk(low, tars, decked, knots, look, HALF, sheet, N));
+  const tarring = by.tar(tarAsk(low, tars, decked, knots, look, HALF, sheet, N, cut));
   tarring.catch(() => null); // (whoever asks for it below hears of it)
 
   await turn();
@@ -253,6 +257,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
+  bared(held, of, HALF, N, 0);
   for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS || stone >= COBBLES ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
   for (const r of strip.rings) area(of, [r], 0, HALF, N);

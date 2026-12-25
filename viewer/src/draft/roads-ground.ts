@@ -157,8 +157,11 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
     laid.push({ q, step: L / (m - 1), p, r, up, lean: [new Float32Array(m), new Float32Array(m)] });
   }
   crossings(laid);
-  for (const { q, p, r, up, lean } of laid) {
-    const street = CARRIAGE.has(q.cls), m = p.length, reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), out = q.half + MOUTH;
+  // Two streets in one bank, metres apart in height, have nothing to do with each other: shaded into one another, the upper one's tar hung down to the lower like
+  // a cloth. There the nearest alone says how high it lies, with those that lie about as high. (first: who that is, and where they differ so much)
+  const low = new Float32Array(n * n).fill(1e9), high = new Float32Array(n * n).fill(-1e9), brink = new Float32Array(n * n).fill(99), its = new Float32Array(n * n), firm = new Uint8Array(n * n);
+  const lay = (torn: Uint8Array | null): void => { for (const { q, p, r, up, lean } of laid) {
+    const street = CARRIAGE.has(q.cls), m = p.length, reach = q.half + (q.kerbed ? 3.2 : 1.6), strong = might(q), out = q.half + MOUTH, walk = q.kerbed ? 2.4 : 0.5, /** (the shelf a street lies on is broader than its tar, or the foot of the bank is) */ rim = q.half + (street ? 1 : 0), true_ = p.map(([x, z], i) => street && Math.abs(up[i] - ground(x, z)) < 1.5);
     const wider = [-1, 1].map((e) => { if (!q.kerbed || !q.town || !roof.length) return null; const w = p.map(([x, z], i) => broad(x, z, r[i][0] * e, r[i][1] * e, up[i], reach)); return w.map((_, i) => { let a = 0, b = 0; for (let d = -3; d <= 3; d++) if (w[i + d]) { a += w[i + d]; b++; } return a / b; }); });
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
@@ -169,23 +172,30 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
         const z = (j + 0.5) * cell - half - az, zz = z * dz;
         for (let c = i0, o = j * n + i0; c <= i1; c++, o++) {
           const x = (c + 0.5) * cell - half - ax, f = (x * dx + zz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
-          if (d2 >= f2 || (!street && kept[o])) continue;
+          if (d2 >= f2 || (torn && !torn[o]) || (!street && kept[o])) continue;
           const side = ox * rx + oz * rz, over = side > 0, ends = over ? (right ? r0 * (1 - g) + r1 * g : reach) : left ? l0 * (1 - g) + l1 * g : reach, d = Math.sqrt(d2), t_ = (ends + soft - d) / soft;
           if (t_ <= 0) continue;
           const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, own = say(o, strong);
           if (own < 0.001) continue;
-          const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own, l = lean[over ? 1 : 0], v = (f < 0 && past & 1) || (f > 1 && past & 2) ? f : g, y = u0 * (1 - v) + u1 * v + (l[i] * (1 - g) + l[i + 1] * g) * Math.min(out, Math.max(-out, side));
+          let w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own; const l = lean[over ? 1 : 0], v = (f < 0 && past & 1) || (f > 1 && past & 2) ? f : g, y = u0 * (1 - v) + u1 * v + (l[i] * (1 - g) + l[i + 1] * g) * Math.min(out, Math.max(-out, side));
+          if (torn) { const like = 2.5 - Math.abs(y - its[o]); if (like <= 0) continue; if (like < 1) w *= like; }
+          else { if (y < low[o]) low[o] = y; if (y > high[o]) high[o] = y; if (d - rim < brink[o]) { brink[o] = d - rim; its[o] = y; } if (street && d < q.half + walk && firm[o] !== 1) firm[o] = true_[i] && true_[i + 1] ? 1 : 2; }
           // (what gives way to a broader street is reckoned by itself, and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
           if (own > 0.999) { sum[o] += y * w; all[o] += w; } else { less[o] += y * w; few[o] += w; if (own > told[o]) told[o] = own; }
           if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
         }
       }
     }
-  }
+  } };
+  lay(null);
+  const torn = new Uint8Array(n * n); let tears = 0;
+  for (let o = 0; o < n * n; o++) if (high[o] - low[o] > 1.5) { torn[o] = 1; tears++; sum[o] = all[o] = less[o] = few[o] = told[o] = 0; }
+  if (tears) lay(torn);
   const goal = new Float32Array(n * n).fill(NaN), left: number[] = [];
   for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
-    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, h_ = h[o], more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
-    h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
+    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, h_ = h[o], more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, sure = firm[o] === 1 || (firm[o] === 2 && torn[o]), same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+    // (where the middle of a street lies as the survey has it, all of it does: its edge in the survey's picture of a cliff or a wall was left lying metres below it, or above)
+    h[o] += sure ? more - keep : Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
     if (t > 0.98) { goal[o] = h_ + more; if (Math.abs(goal[o] - h[o]) > 0.4) left.push(o); }
   }
   // (a street does not leave its own level for a few steps: where the survey has a heap too high to be cut, or two streets lie in one bank, a ridge stood across the tar)
