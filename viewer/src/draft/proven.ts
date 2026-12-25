@@ -35,6 +35,7 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [51.53889, -0.14290, 230], // Britannia Junction, London
   [-33.89576, 151.17797, 153], // Australia Street, Sydney
   [-8.51251, 115.26092, 182], // Jalan Monkey Forest, Ubud
+  [46.60550, 7.92405, 18], // Looking north over the village, Wengen (chosen by eye)
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */
