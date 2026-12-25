@@ -229,7 +229,7 @@ const DOG: Beast = {
 const HARE: Beast = {
   len: 1.72, top: [[0, .56], [.06, .80], [.16, 1.02], [.30, 1.13], [.46, 1.10], [.62, .98], [.76, .90], [.87, .86], [.95, .80], [1, .68]], low: [[0, .44], [.06, .32], [.16, .25], [.30, .23], [.5, .25], [.70, .28], [.84, .34], [.93, .44], [1, .58]],
   wide: [[0, .10], [.06, .22], [.16, .31], [.30, .335], [.46, .30], [.62, .25], [.78, .21], [.92, .16], [1, .08]], box: 1,
-  neck: { f: .90, y: .72, len: .24, a: [40, 62], deep: [.20, .16], wide: [.15, .125] }, head: { len: .54, jaw: .190, nose: .05, wide: .155, a: -20, snub: 1 }, ear: { len: .56, wide: .095, out: 14, up: 72 },
+  neck: { f: .90, y: .72, len: .22, a: [34, 52], deep: [.27, .19], wide: [.21, .150] }, head: { len: .54, jaw: .190, nose: .05, wide: .155, a: -20, snub: 1 }, ear: { len: .56, wide: .095, out: 14, up: 72 },
   fore: { joint: 4, ankle: 6, at: [[0, .62, .13, .05], [0, .52, .13, .07], [-.01, .42, .10, .065], [-.02, .32, .07, .055], [-.01, .24, .055, .048], [0, .16, .05, .046], [.01, .10, .05, .048], [.03, .06, .052, .052], [.07, .035, .052, .055], [.15, .006, .035, .045]] },
   hind: { joint: 3, ankle: 6, at: [[0, .66, .22, .07], [.05, .54, .30, .11], [.14, .42, .25, .11], [.20, .29, .14, .085], [.04, .20, .09, .065], [-.11, .13, .07, .058], [-.20, .075, .062, .056], [-.06, .05, .055, .060], [.14, .035, .052, .062], [.32, .008, .035, .050]] },
   stance: [.12, .22], foreAt: .84, hindAt: .24, tail: { len: .14, r: .085, tip: .06, a: 150, droop: -20 }, hoof: 0, stride: 1.9, hop: 1, rear: 14, graze: .8,
@@ -277,7 +277,7 @@ const FORMS: Record<string, Beast> = {
     wide: CATTLE.wide.map(([t, v]) => [t, v * 1.12]), neck: { f: .89, y: .72, len: .34, a: [18, 26], deep: [.265, .200], wide: [.180, .140] }, head: { len: .58, jaw: .190, nose: .118, wide: .150, a: -7, crown: .85 }, ear: { len: .08, wide: .045, out: 62, up: 40 },
     fore: bulk(.58, 1.3, .95), hind: bulk(.62, 1.35, 1.25, 1), stance: [.13, .15], hoof: 0, sole: 1, tail: { len: .02, r: .012, tip: .01, a: -110, droop: 0 }, stride: .46, graze: 1 },
   gopher: { ...MARMOT, len: 2.1, low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .78]), tail: { len: 1.0, r: .05, tip: .10, a: 178, droop: 4, brush: 1 }, rear: 60 },
-  squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.62, r: .07, tip: .20, a: 158, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
+  squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.55, r: .12, tip: .24, a: 146, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
   deer: DEER,
   // the great deer: deep in the chest, thick in the neck and maned
   elk: { ...DEER, len: 1.08, low: swell(D0.low, -.055), wide: D0.wide.map(([t, v]) => [t, v * 1.14]), neck: { f: .84, y: .77, len: .50, a: [38, 64], deep: [.205, .098], wide: [.105, .060], ruff: .05 }, head: { len: .36, jaw: .088, nose: .049, wide: .063, a: -24 },
