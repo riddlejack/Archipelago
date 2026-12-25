@@ -388,6 +388,11 @@ export class Street {
     const y = d !== null && d > g - 0.3 && (d < by + 0.9 || d - g < STEP_ON) ? d : g;
     return Math.max(y, this.slabs?.top(x, z, y + 0.06, by + 0.5) ?? y);
   }
+  /** Whether feet or wheels have a road, a path or a paved place here, and be it one that only its picture knows of. */
+  laid(x: number, z: number): boolean {
+    const c = this.terrain.classAt(x, z), y = this.terrain.height(x, z);
+    return this.isRoad(c) || stony(c) || (this.slabs?.top(x, z, y - 0.05, y + 1.2) ?? null) !== null;
+  }
   /** The street one sees here from above: where one lies over another the upper one, and not what somebody could only be under. */
   upper(x: number, z: number): number {
     const g = this.terrain.height(x, z), wet = this.deep(x, z, g), by = g + wet + 9;
