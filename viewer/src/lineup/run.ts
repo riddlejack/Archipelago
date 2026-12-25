@@ -38,10 +38,12 @@ export async function find(photo: Picture, scene: Scene, guess: Guess, by: Steps
     let sharp = await go(f.climb(lead.map((l) => l.view), 11, [2.5, 0.8, 0.5, 0.03], both(5)), 'lines');
     by.onStep?.('lines', 0.5, placed(sharp.reduce((a, b) => (b.score > a.score ? b : a)).view));
     sharp = await go(f.climb(sharp.map((l) => l.view), 9, [0.8, 0.25, 0.2, 0.01], both(2)), 'lines');
-    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + (line[i] > 0.2 ? 3 * line[i] : -1)), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0], lone = top.length < 2 ? 1 : sum[a] - sum[top[1]];
-    const good = depth ? 1.85 : 1.6, sure = shape[a] > good && line[a] > 0.3 && lone > 0.12 ? 'yes' : shape[a] > good - 0.25 && line[a] > 0.2 ? 'maybe' : 'no'; tick('judge');
+    const views = sharp.map((s) => s.view), shape = f.alike(views), line = f.along(views, 2), sum = views.map((_, i) => shape[i] + 3 * line[i] - (line[i] < 0.12 ? 0.5 : 0)), top = sum.map((_, i) => i).sort((a, b) => sum[b] - sum[a]), a = top[0];
+    tick('judge');
     // how much of what scored well looks the same way: the direction is often sure when the spot is not
     const votes = [...other.map((o) => [o.score - other[0].score, o.view[3]]), ...sum.map((q, i) => [q - sum[a], views[i][3]])].map(([d, yaw]) => [Math.exp(d / 0.15), yaw]), agree = votes.reduce((t, [q, yaw]) => t + (turned(yaw, views[a][3]) < 10 ? q : 0), 0) / votes.reduce((t, [q]) => t + q, 0);
+    // on fifty photos of Chicago: every one with a sum over 2.6 whose rivals all looked the same way was right, and no sum alone could tell
+    const sure = depth && sum[a] > 2.6 && agree > 0.9 ? 'yes' : sum[a] > 2.5 || (agree > 0.9 && sum[a] > 2.2) ? 'maybe' : 'no';
     seconds.drawings = f.drawn; seconds.millions = draw.drawn / 1e6; seconds.card = draw.busy;
     return { pose: placed(views[a]), sure, match: line[a], shape: shape[a], agree, others: top.slice(1).map((i) => placed(views[i])), net: !!depth, seconds };
   } finally { if (!kept) draw.close(); }
