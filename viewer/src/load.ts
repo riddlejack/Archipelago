@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
 import { ask, Missing } from './ask';
 
@@ -93,6 +94,7 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
+  /** a great city's houses that have no front of their own */ far_houses?: FarHousesDoc;
   /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;

@@ -56,8 +56,8 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
   };
   const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
   const built = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H && on.low[Math.floor(z + H) * 1024 + Math.floor(x + H)] === 255;
-  // no crown through a wall
-  const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 6; i++) if (built(x + Math.cos(i * 1.047) * r, z + Math.sin(i * 1.047) * r)) return false; return !built(x, z); };
+  // no crown through a wall (asked all round and half-way: a shed two metres wide slipped through between six spots)
+  const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 12; i++) if (built(x + Math.cos(i * 0.5236) * r, z + Math.sin(i * 0.5236) * r) || (i & 1 && built(x + Math.cos(i * 0.5236) * r * 0.5, z + Math.sin(i * 0.5236) * r * 0.5))) return false; return !built(x, z); };
   const pent = (x: number, z: number): boolean => { const q = cls(x, z); return q === PAVING || q === 12 || q === 3; };
   const taken = new Set<number>(), cell = (x: number, z: number) => Math.floor((x + 6000) / 4) * 4000 + Math.floor((z + 6000) / 4);
 
