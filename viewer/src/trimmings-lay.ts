@@ -27,7 +27,7 @@ const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL P
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
 /** where little lamps on bent necks lean over a painted board */
-const NECKS = set('GB IE US CA AU NZ');
+const NECKS = set('GB IE US CA');
 const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
 /** and where a few people do; in Kanazawa or Nashik nobody hangs geraniums out of a window */
 const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA RO BG AL MK ME LT LV EE UA RU GE');
@@ -43,7 +43,7 @@ const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX
 const ROOFED = set('AU NZ');
 /** Where nearly every shop has a printed sheet lit from behind for a board. */
 const SHEETS = set('IN PK BD NP LK TH LA KH VN MM ID PH MY CN KE TZ UG RW ET NG GH CI SN CM EG MA DZ TN BR PE BO CO EC');
-const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
+const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ'), ANDES = set('PE BO EC CO');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], dim = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
@@ -813,10 +813,30 @@ export class Layout {
     }
   }
 
+  /** Timber in the old towns of the Andes: a short balcony to a window or two, painted blue, green or brown, on corbels, with turned balusters, and over some a little roof on posts. */
+  private corbelled(mark: (k: number, c0: number, c1: number, v: number) => void): void {
+    const { w } = this, f = w.f, deep = 0.72, R = 150, paint = f.accent, pair = this.house(81) < 0.4 && w.bays > 3 ? 2 : 1, roofed = this.house(84) < 0.45, y = w.first + 0.02, H = Math.min(2.35, w.storey - 0.25);
+    for (let c = this.house(83) < 0.5 ? 0 : 1; c + pair <= w.bays; c += pair + 1) {
+      const u = (c + pair / 2) * w.bw, W = Math.min(pair * w.bw - 0.3, pair * 1.9), a = u - W / 2, b = u + W / 2;
+      if (W < 1.1 || a < 0.1 || b > w.L - 0.1 || !this.free(a, b, deep)) continue;
+      mark(0, c, c + pair - 1, 1);
+      this.put('box', u, y - 0.07, 0, W, 0.07, deep, dim(paint, 0.8), SKIN.timber, R);
+      this.put('box', u, y - 0.17, deep - 0.05, W, 0.13, 0.055, paint, SKIN.timber, R);
+      const n = Math.max(2, Math.round(W / 0.8));
+      for (let i = 0; i <= n; i++) { this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.2, 0, 0.11, 0.14, deep - 0.08, dim(paint, 0.7), SKIN.timber, 90); this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.36, 0, 0.11, 0.17, deep * 0.55, dim(paint, 0.65), SKIN.timber, 90); }
+      this.cut(CUT.spindles, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
+      for (const v of [a + 0.05, b - 0.05]) { this.cut(CUT.spindles, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true }); this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90); this.put('post', v, y, deep - 0.09, 0.08, roofed ? H : 1.02, 0.08, paint, SKIN.timber, R); }
+      this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);
+      if (roofed) { this.put('box', u, y + H - 0.12, deep - 0.15, W, 0.12, 0.1, paint, SKIN.timber, R); this.put('box', u, y + H, 0, W + 0.3, 0.05, deep + 0.22, mix(f.roof, paint, 0.2), SKIN.timber, R, { pitch: 0.18 }); }
+      this.lived(a + 0.12, b - 0.12, y, deep, 0);
+    }
+  }
+
   /** Timber: carved and glazed galleries in the Caucasus, boarded balconies hung with flowers in the Alps. */
   private gallery(mark: (k: number, c0: number, c1: number, v: number) => void): void {
     const { w } = this, f = w.f, n = w.bays, east = LACE.has(this.cc), s = this.house(80), deep = east ? 1.35 : 1.15, front = w.face === FRONT, R = 150;
     if (w.floors < 1) return;
+    if (ANDES.has(this.cc)) { this.corbelled(mark); return; }
     // all along the front, or the middle of it
     const part = w.L > 13 || (this.house(81) < 0.35 && n > 3), long = part ? Math.max(2, Math.round(n * 0.55)) : n, c0 = part ? Math.floor((n - long) / 2) : 0, a = Math.max(0.12, c0 * w.bw + 0.1), b = Math.min(w.L - 0.12, (c0 + long) * w.bw - 0.1);
     if (b - a < 1.8 || !this.free(a, b, deep)) return;
@@ -872,7 +892,7 @@ export class Layout {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
       const hue: Rgb = [this.rows[row], this.rows[row + 1], this.rows[row + 2]], kind = this.rows[row + 3], u = (i + 0.5) * W, r = (k: number): number => lot(shop, k, 11), dark = light(hue) < 0.2;
-      const made0 = pick(MADE_OF[kind] ?? [0], r(1)), era = this.doc.era ?? 2026, how = SHEETS.has(this.cc) && era >= 1985 && r(17) < 0.6 ? SIGN.lit : made0 === SIGN.raised && era < 2000 && r(17) < 0.75 ? SIGN.painted : made0, wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n && NECKS.has(this.cc);
+      const made0 = pick(MADE_OF[kind] ?? [0], r(1)), era = this.doc.era ?? 2026, how = SHEETS.has(this.cc) && era >= 1985 && r(17) < 0.6 ? SIGN.lit : made0 === SIGN.raised && era < 2000 && r(17) < 0.75 ? SIGN.painted : made0, wide = W - 0.34, tall = y1 - y0, lamps = it.n && NECKS.has(this.cc) && (how === SIGN.painted || how === SIGN.raised) && r(2) < (how === SIGN.raised ? 0.12 : /US|CA/.test(this.cc) ? 0.4 : 0.15);
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }
