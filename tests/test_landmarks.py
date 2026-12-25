@@ -262,3 +262,36 @@ def test_a_great_front_of_piers_gets_portals_and_a_rose():
             assert P[:, 0].max() < 1.5 and P[:, 0].min() > -7  # nothing far before the piers or behind the wall
         else:
             assert not len(M.P)
+
+
+def test_a_hall_on_open_arches_lets_one_walk_through():
+    """Bergamo's Palazzo della Ragione: the map hangs a hall of five metres' height over a dozen piers, and it had got a blank wall all round."""
+    from photocopy import buildings as B, classical
+    whole = shapely.box(-18, -11, 18, 11)
+    parts = [({"height": 12.0, "min_height": 5.0, "roof_shape": "gabled"}, whole)]
+    parts += [({"height": 5.0}, shapely.box(x - 1, z - 1, x + 1, z + 1)) for x in (-17, -6, 6, 17) for z in (-10, 0, 10)]
+    look, fam = landmarks.look("palace", {"parts": parts}, "italy", whole.area, 5, "IT", 45.7)
+    M, j = B.Mesh(), SimpleNamespace(poly=whole, family=fam, base=0.0, ground=0.0, height=12.0, laser=None, tags={"parts": parts}, near=True, edges=None, where="italy", seed=3)
+    got = classical.raise_palace(j, M, look, np.random.default_rng(3))
+    assert len(got) == 3 and 8 < got[0] < 13, "what the builder wants to be told of a landmark"
+    T, K = np.asarray(M.P)[np.asarray(M.T)], np.asarray([k if np.isscalar(k) else k[0] for k in M.K])[np.asarray(M.T)[:, 0]]
+    front = [shapely.Polygon(t[:, :2]) for t in T if abs(t[:, 2] - 11).max() < .02]  # the long side, looked at straight on
+    wall = shapely.union_all([g for g in front if g.area > 1e-4])
+    assert not any(wall.contains(shapely.Point(x, 1.7)) for x in (-11.5, 0, 11.5)) and all(wall.contains(shapely.Point(x, 1.7)) for x in (-6, 6))
+    assert wall.contains(shapely.Point(3.0, 5.3)) and (K == B.GLASS).any()
+
+
+def test_aisles_of_one_floor_are_one_tall_room():
+    from photocopy.churches import _aisles
+    nave, all_, chapel, cloister = shapely.box(0, 0, 90, 22), shapely.box(-10, -20, 130, 40), shapely.box(100, 0, 110, 9), shapely.box(0, 40, 40, 90)
+    out = _aisles([({"height": 37.0, "num_floors": 1}, nave), ({"num_floors": 1}, all_), ({"num_floors": 1}, chapel), ({"num_floors": 3}, cloister)], 12000)
+    assert [q.get("height") for q, _ in out] == [37.0, 18.5, 11.1, None]
+    assert _aisles([({"num_floors": 1}, chapel)], 300) == [({"num_floors": 1}, chapel)]
+
+
+def test_a_front_that_goes_into_its_doors_is_one_wall():
+    from photocopy.churches import _planed
+    west = [(0, 0), (3, 3), (3, 5), (0, 8), (0, 13), (3.5, 17), (3.5, 21), (0, 25), (0, 30)]
+    T = shapely.Polygon([*west, (70, 30), (80, 22), (84, 15), (80, 8), (70, 0)])
+    out = _planed(T)
+    assert out.contains(shapely.box(.1, 1, 3, 29)) and out.intersection(shapely.box(60, -5, 90, 40)).equals(T.intersection(shapely.box(60, -5, 90, 40)))

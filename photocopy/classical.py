@@ -751,6 +751,8 @@ def raise_palace(j, M, look, rng):
         return None
     if look.what == "colonnade" and not any(m.role == "column" for m in A):
         return stoa(j, M, A, look)
+    if (hall := on_piers(j, A)) is not None:
+        return broletto(j, M, A, hall, look)
     return raise_masses(j, M, A, look, rng, measured)
 
 
@@ -1119,6 +1121,74 @@ def pier(M, c, y0, y1, r, sides=10):
 
 
 HALLS = {"east_europe", "germany", "low", "france", "alps", "italy"}  # where a market hall's columns carry arches, and no beam (Bernini's in Rome have their own outline, and none of this)
+
+
+def on_piers(j, A):
+    """The storey of a hall that stands on open arches, if the map says so: nearly the whole outline hangs in the air, and under it are a few piers and nothing else."""
+    big = max(A, key=lambda m: m.poly.area)
+    A[:] = [m for m in A if not (m is not big and m.poly.area > .6 * big.poly.area and m.eave < big.foot - .8 and len(A) > 5)]  # (what was put there because the map left the ground empty)
+    rest = [m for m in A if m is not big and m.foot < j.ground + 1]
+    if not (j.where in B.fa.OLD_WORLD and 2.4 < big.foot - j.ground < 9 and big.poly.area > .8 * j.poly.area and 3 < big.eave - big.foot < 22):
+        return None
+    ok = len(rest) >= 4 and all(m.poly.area < 40 and m.eave < big.foot + .8 for m in rest) and sum(m.poly.area for m in rest) < .35 * big.poly.area
+    return big if ok and len(rest) >= len(A) - 3 else None
+
+
+def broletto(j, M, A, big, look):
+    """The town halls of the Middle Ages, and the market halls: arches one walks through, over them one great room with a broad window of three lights in every bay, and a low roof."""
+    from types import SimpleNamespace
+    from . import gothic
+    W0 = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+    y0, T = j.base - .4, 1.1
+    posts = [np.asarray(m.poly.exterior.coords)[:, :2] for m in A if m is not big and m.foot < j.ground + 1]
+    for m in A:
+        if m is not big:
+            ms.sides(j, [m], m, None, M, BLANK)
+    big.poly = big.poly.simplify(.6)  # (it has a corner at every pier)
+    for s in ms.sides(j, [big], big):
+        W = gothic.Wall(M, W0, s.a, o.at(s.a, s.d, s.L))
+        xs = np.linspace(0, s.L, 33)
+        line = shapely.LineString([(x, float(big.top(*o.at(s.a, s.d, x, -.05)))) for x in xs]).simplify(.05)
+        wall = shapely.Polygon([(0, y0), (s.L, y0), *np.asarray(line.coords)[::-1]])
+        if s.party or s.L < 3.5:
+            W.plate(wall, 0, -T, BLANK)
+            continue
+        taken = [(0.0, 1.0), (s.L - 1.0, s.L)]  # where piers stand along this side
+        for q in posts:
+            u, off = (q - np.array(s.a)) @ np.array(s.d), (q - np.array(s.a)) @ np.array(o.out(s.d))
+            if off.max() > -1.8 and u.max() > 0 and u.min() < s.L:
+                taken.append((max(u.min() - .05, 0), min(u.max() + .05, s.L)))
+        taken.sort()
+        gaps, far = [], 0.0
+        for a, b in taken:
+            if a - far > 1.8:
+                gaps.append((far, a))
+            far = max(far, b)
+        if not gaps or max(b - a for a, b in gaps) > 11:
+            n = max(1, round(s.L / 7.5))
+            gaps = [(i * s.L / n + .75, (i + 1) * s.L / n - .75) for i in range(n)]
+        holes, rooms = [], []
+        for l, r in gaps:
+            holes.append(gothic.lancet((l + r) / 2, r - l, y0 - .5, big.foot - .45, 11))
+            c, H = (l + r) / 2, s.eave - big.foot
+            w = min(.62 * (r - l), .72 * H, 4.8)
+            if w > 1.3:
+                rooms.append((c, w, big.foot + .2 * H, s.eave - .13 * H))
+        W.plate(wall.difference(shapely.union_all(holes + [gothic.lancet(*q) for q in rooms])), 0, -T, BLANK)
+        for g in holes:
+            W.plate(gothic.rib(g, .38).intersection(shapely.box(-1, big.foot - 3.4, s.L + 1, big.foot)), .1, 0, TRIM)
+        for q in rooms:
+            gothic.window(W, *q, many=3 if q[1] > 2.2 else 2, deep=.7)
+        W.ledge(big.foot + .1, .22, .3)
+        W.plate(shapely.box(0, y0, s.L, big.foot).difference(shapely.union_all(holes)), -T, -T - .02, BLANK)
+        n = max(2, round(s.L / .8))
+        if j.near and s.peak < s.eave + .6:  # little arches carry the eaves
+            for i in range(n):
+                W.box((i + .3) * s.L / n, (i + .7) * s.L / n, s.eave - .75, s.eave - .3, 0, .28, TRIM)
+            W.box(0, s.L, s.eave - .3, s.eave, 0, .34, TRIM)
+    ms.roof(j, M, big, .5, j.near)
+    ms.soffit(M, big)
+    return big.peak, False, True
 
 
 def undercroft(j, M, A, m, S) -> None:

@@ -589,6 +589,12 @@ def things(w, raw) -> list[Thing]:
     for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
         if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and not towers.known(q.props)):
             q.props["marble"] = True
+    for q in out:  # figures round the rim of a fountain are smaller than one on a square, and where they stand there is no bowl over bowl (Zagreb's angels were giants under a waterfall)
+        if q.what == "fountain" and q.poly.area > 6 and (by := [t for t in out if t.what == "statue" and q.poly.buffer(.5).contains(t.poly.centroid)]):
+            q.props["peopled"] = len(by)
+            for t in by if len(by) > 1 else ():
+                t.props.setdefault("height", None)
+                t.props["height"] = t.props["height"] or 2.3
     _spouts(w, out)
     _one_line(w, out)
     out += _ring(w, raw, walls)
@@ -674,7 +680,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             # between the Alps and the North Sea nothing but a Gothic minster ever stood that high: Ulm, Freiburg, Regensburg, Antwerp, Vienna, Zagreb. Stone to the tip of the spire
             own = p.get("facade_material") in ("brick", "plaster")
             f = f if own or f.skin == fa.ASHLAR else replace(f, walls=("#b5a78c", "#bcae93", "#aa9d84"), skin=fa.ASHLAR, trim=("#c6baa0", "#c0b399"))
-            l = replace(l, arch=3, buttress=True, pins=True, strips=False, order=False, lace=not own, tower="front", cap="broach", pitch=max(l.pitch, 1.2), aisles=True, rose=True)
+            l = replace(l, arch=3, buttress=True, pins=True, strips=False, order=False, lace=not own, tower="front", cap="broach", pitch=max(l.pitch, 1.2), aisles=True, rose=cc in ("FR", "MC"))
         if f.skin == fa.ASHLAR and where not in ("italy", "iberia", "greece", "levant", "arid", "latin"):  # (the south's is golden)
             if told := re.fullmatch(r"#[0-9a-fA-F]{6}", (p.get("facade_color") or "").strip()):  # what the map calls it, as the weather has left it
                 f, l = replace(f, walls=(told[0],)), replace(l, laid=True)
@@ -692,7 +698,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
         f = replace(base, walls=("#d9cbb0", "#cfc0a2", "#ddd2bb", "#c9b896") if warm else base.walls, trim=("#e4dac4", "#ddd1b8") if warm else ("#ddd8cb", "#cfc9bb"), sash=("#4a4640", "#5b5046"), roof=("#a4603f", "#9a5a3c", "#b0704c") if warm else ("#5a5f62", "#4b4e54", "#7fa592"),
                     roof_skin=fa.TILE if warm else fa.SEAM, accent=("#8d979b", "#99a2a4") if warm else ("#7fa592", "#8a8f90"), cornice=(.7, 1.0))
-        if what == "palace" and where == "italy" and p.get("facade_material") not in ("stone", "marble", "travertine", "limestone", "brick"):
+        hung = what == "palace" and any(2.4 < (q.get("min_height") or 0) < 9 and g.area > .8 * area for q, g in p.get("parts") or [])
+        if hung and where in ("italy", "france", "germany", "low", "alps", "east_europe") and p.get("facade_material") != "brick":  # a hall of the Middle Ages on open arches (classical.broletto): bare stone
+            f = replace(f, walls=("#b3a589", "#aa9c82", "#b9ac93"), trim=("#c4b99f", "#bfb298"), skin=fa.ASHLAR)
+        elif what == "palace" and where == "italy" and p.get("facade_material") not in ("stone", "marble", "travertine", "limestone", "brick"):
             f = replace(f, walls=("#d3a876", "#cf9f6c", "#d9b98c", "#c99a72", "#dcc39a"), skin=fa.STUCCO)  # limewashed over brick, and only the frames and corners in stone
         elif what in ("palace", "colonnade") and where == "italy" and p.get("facade_material") != "brick":
             f = replace(f, walls=("#d0c0ac", "#d3c4b1", "#cbbba6"), trim=("#dcd4c5", "#d8cfbf"))  # travertine, as the great churches

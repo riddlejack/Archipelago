@@ -1,6 +1,7 @@
 // Puts the packed site up at Cloudflare (Workers static assets), from any computer that has Node and is signed in there.
 //   node up.mjs preview PACK                        a private preview: gate.js stands before every file, and only who has the link it prints gets in
-//   node up.mjs public PACK --name photocopy.world  says what would go up; with --go it is sent, and then anybody can open it
+//   node up.mjs public PACK                         says what would go up at photocopy.world (--name another.name for a site of one's own); with --go
+//                                                   it is sent, and then anybody can open it
 // PACK is the folder that site/tools/pack.mjs made or that comes out of Photocopy.zip; "Finished places" is found when it lies beside it.
 //   --dry   lays everything out, lets wrangler check it and sends nothing
 // Sign in once: npx wrangler@4 login (a page opens in the browser: press Allow). The preview's key is made here and kept in ~/.photocopy/preview.json.
@@ -14,9 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 const WRANGLER = 'wrangler@4.177.0', MOST = 20000, LARGEST = 25 * 1024 * 1024; // files, and bytes of one, on the free plan
 const here = dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2), has = (n) => args.includes(`--${n}`), end = (s) => { console.error(s); process.exit(1); };
-const name = has('name') ? args[args.indexOf('--name') + 1] : '', [what, pack] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--name');
-if (!['preview', 'public'].includes(what) || !pack) end('node up.mjs preview PACK, or node up.mjs public PACK --name THE.NAME [--go]');
-if (what === 'public' && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) end('The public site needs its name: --name photocopy.world');
+const name = has('name') ? args[args.indexOf('--name') + 1] : 'photocopy.world', [what, pack] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--name');
+if (!['preview', 'public'].includes(what) || !pack) end('node up.mjs preview PACK, or node up.mjs public PACK [--go]');
+if (what === 'public' && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) end('That is no name for a site: --name photocopy.world');
 const wrangler = (a, o = {}) => spawnSync('npx', ['--yes', WRANGLER, ...a], { cwd: here, stdio: 'inherit', shell: process.platform === 'win32', ...o, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', ...o.env } });
 
 // one at a time: whoever starts it again while it runs is told so, and nothing is sent twice

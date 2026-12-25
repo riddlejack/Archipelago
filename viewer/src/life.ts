@@ -126,6 +126,11 @@ class Site {
     for (const q of [r * 0.4, r]) for (let a = 0; a < 8; a++) if (this.wet(x + Math.cos(a * 0.785) * q, z + Math.sin(a * 0.785) * q)) return true;
     return false;
   }
+  /** Nothing built within r metres. */
+  remote(x: number, z: number, r: number): boolean {
+    for (let q = 12; q <= r; q += 13) for (let a = 0; a < 12; a++) if (this.ground.built(x + Math.cos(a * 0.524) * q, z + Math.sin(a * 0.524) * q)) return false;
+    return true;
+  }
   /** How high the water stands at xz, read off its own mesh; null where there is none. */
   level(x: number, z: number): number | null {
     for (const { p, i } of this.tri) for (let k = 0; k < i.length; k += 3) {
@@ -169,7 +174,7 @@ class Site {
     if (on === 'edge') return !this.basin(x, z) && w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
-    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
+    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 0.7 && up < 5 && !this.wet(x, z) && this.shore(x, z, 14); } // where seals lie: out of the waves' reach, and near enough to flee to them
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
@@ -311,12 +316,13 @@ export class Life {
   /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
   private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
     const B = beastForm(s.form), S = s.size, small = site.for(S), crag = s.on === 'crag', long = B.len * S + 0.5, before = this.roll.filter((q) => q.how === 'on foot').length;
-    const arboreal = s.form === 'squirrel', wide = arboreal ? 1.5 : 6; // never far from a trunk to run up, and not on bare rock or a square
+    const arboreal = s.form === 'squirrel', wide = arboreal ? 1.5 : 6, wary = ['moose', 'elk', 'bear'].includes(s.form) ? 90 : 0; // the great wild ones keep away from walls: no moose grazes on a castle's lawn
+    // squirrels: never far from a trunk to run up, and not on bare rock or a square
     // one herd near enough to look at, and any others behind it
     const best = small ? 8 + S * 40 : crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' || small ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, wide) && (!s.shade || site.edge(x, z)) && (!arboreal || site.tops.some((q) => Math.hypot(q[0] - x, q[1] - z) < 14)) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, wide) && (!s.shade || site.edge(x, z)) && (!arboreal || site.tops.some((q) => Math.hypot(q[0] - x, q[1] - z) < 14)) && (!wary || site.remote(x, z, wary)) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
     const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.form === 'jackal' ? seek('common', 0, shy) : s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' && s.form !== 'jackal' && !arboreal ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
     if (!c) return false;
     const on = [s.on, s.on === 'pasture' || s.form === 'jackal' ? 'common' : 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], wide)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
@@ -332,10 +338,10 @@ export class Life {
     const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3);
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
-      const h = face + (r() + r() - 1) * (kept || S < 0.3 ? 2.8 : 0.45), turn = turnR * hand;
+      const h = face + (r() + r() - 1) * (kept || S < 0.3 || s.on === 'haul' ? 2.8 : 0.45), turn = turnR * hand;
       if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || (kept && !site.suits(on, x, z, long * 0.6)) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
-      const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : 1);
+      const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : s.on === 'haul' ? 0.78 + own() * 0.34 : 1);
       const k = out.length;
       // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log, and a cow a white one (sheep feed in any grass)
       const calm = (kept ? 0.05 : 0.16 + (male ? 0.2 : 0)) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - (S < 0.5 ? 1 : kept && S < 1 ? 0.6 : 0.25)) / 0.2));

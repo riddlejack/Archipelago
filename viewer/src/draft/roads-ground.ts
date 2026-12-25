@@ -150,6 +150,7 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
   // beside a road through open country the ground is bare a little way
   for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);
   for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);
+  for (const r of ground) if (r.rail && r.sub === 'median') stroke(r.p, 1.7, PAVING, 0);
   // (the greater street runs on where a lesser one comes into it: no lane's setts reach to the middle of a high street)
   const GREAT = ['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'], order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + Math.max(0, GREAT.indexOf(r.cls)) / 5 + r.w / 500 + (madeOf(r) === ASPHALT ? 0.1 : 0) : 1); // (nor the setts of a lane into a street as great that is tarred)
   for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {

@@ -17,7 +17,7 @@ def offline(monkeypatch):
     real = socket.socket.connect
 
     def connect(self, address):
-        if self.family == socket.AF_UNIX or (isinstance(address, tuple) and address[0] in ("127.0.0.1", "localhost", "::1")):
+        if self.family == getattr(socket, "AF_UNIX", None) or (isinstance(address, tuple) and address[0] in ("127.0.0.1", "localhost", "::1")):
             return real(self, address)
         raise AssertionError(f"a test tried to reach {address}")
     monkeypatch.setattr(socket.socket, "connect", connect)
@@ -28,14 +28,24 @@ def world(tmp_path_factory):
     """The valley. It takes longer to build than any test takes, so where several processes share the tests (pytest -n), one builds it for all."""
     if "PYTEST_XDIST_WORKER" not in os.environ:
         return place.world()
-    import fcntl
     at = tmp_path_factory.getbasetemp().parent / "valley.pickle"
     with open(at.with_suffix(".lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.name == "nt":
+            import msvcrt
+            while not at.exists():
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)  # (it gives up after ten seconds)
+                    break
+                except OSError:
+                    pass
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
         if at.exists():
             return pickle.loads(at.read_bytes())
         made = place.world()
-        at.write_bytes(pickle.dumps(made))
+        (half := at.with_suffix(".half")).write_bytes(pickle.dumps(made))
+        half.replace(at)
         return made
 
 
