@@ -235,6 +235,9 @@ TOWNS = (
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
     # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
+    # the valley towns of the Bernese Oberland: hotels and rendered town houses, among them a chalet here and there. Interlaken, Thun, Spiez, Meiringen
+    O("ch-interlaken", ((46.6863, 7.8590, 2.2), (46.7560, 7.6260, 1.9), (46.6880, 7.6790, 1.1), (46.7275, 8.1860, .9)), "town", "the valley towns of the Bernese Oberland", "swiss town house 6; oberland hotel 1.5; oberland chalet on stone 1.5",
+      "swiss town house 6; oberland hotel 4.5; modern infill .4", 0.0, 5, True),
     O("gr-saronic", ((37.3500, 23.4660, .5),), "town"),  # Hydra: captains' houses of two and three floors, not the flats of Athens
     O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
     O("gr-athens", ((37.0389, 22.1142, 2.5), (37.5089, 22.3794, 1.6)), "city", core=True),  # Kalamata and Tripoli are towns of flats, though the villages round them are built as Hydra is
@@ -264,6 +267,8 @@ TOWNS = (
     O("mx-yucatan", ((20.9670, -89.6240, .8), (20.6890, -88.2020, .6), (19.8450, -90.5370, .5)), "town"),
     # (the medinas and bazaars from Tunis to Lahore: the kit of the city has their houses, and without a row they were laid out like its new quarters)
     O("sy-damascus", ((33.5110, 36.3070, .9), (36.1990, 37.1580, .9), (34.4360, 35.8450, .5)), "town"),
+    # (plastered white, on three and four floors with long balconies: the stone is Jaffa's and Jerusalem's)
+    O("il-tel-aviv", ((32.0800, 34.7800, 2.9), (32.0830, 34.8120, 1.4)), "city", "Tel Aviv", "aegean block 1", "aegean block 1", 6.0, 5, True),
     O("ye-sanaa", ((15.3550, 44.2140, .9),), "town"),
     O("ge-tbilisi", ((41.6905, 44.8075, .6),), "city"),
     O("ir-yazd", ((31.9000, 54.3680, .9),), "town"),

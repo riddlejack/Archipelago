@@ -45,7 +45,7 @@ export interface Made { files: Files; doc: WorldDoc; /** which state of the libr
 interface KitRow { id: string; at: [number, number]; cc: string; rc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
-interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it, and a 1 where it is only the middle of a big city */ old?: [number, number, number, number, number?][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
+interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it, and a 1 where it is only the middle of a big city */ old?: [number, number, number, number, number?][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** the files that at least half of all kits name */ most?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
 
 type Hour = Pick<WorldDoc, 'time' | 'sun' | 'moon'>;
 /** Where sun and moon stand at that moment, as a world's papers tell it. */
@@ -81,9 +81,19 @@ const indexed = (data: string): Promise<KitIndex> => (index ??= json<KitIndex>(`
  *  `lend`: this is most likely the place (they have rested on it): its map, heights and colours are fetched as well, so that a draft asked for a moment later finds them here or on the way. */
 export async function ready(data: string, at: { lat: number; lon: number } | null, lend: Lend | null = null, half = false): Promise<void> {
   const frame = at ? new Frame(at.lat, at.lon) : undefined;
+  if (!at) void indexed(data).then((all) => common(data, all, half)).catch(() => undefined);
   if (at && lend && soon?.key !== keyOf(at.lat, at.lon)) { halves = half; soon = gather(data, at.lat, at.lon, lend); }
   await Promise.all([indexed(data).then((all) => at && open(data, find(all, all.cells, at.lat, at.lon, false))), readyMap(frame)]);
 }
+
+/** Pavements, gravel, lawn, the trees of half the world: what most places are made of, some five megabytes that are the same for all of them (two in the small pictures). A few at a time while the globe
+ *  turns, into the browser's own store; a draft that begins has the line to itself. */
+async function common(data: string, all: KitIndex, half: boolean): Promise<void> {
+  await new Promise((f) => setTimeout(f, 4000));
+  const full = half && all.whole ? new Set(all.whole) : null;
+  await few((all.most ?? []).map((n) => () => (making ? Promise.resolve() : fetch(lent(data, n, all.lib ?? '', full), { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null))), 3);
+}
+let making = false;
 
 const keyOf = (lat: number, lon: number): string => `${lat} ${lon}`;
 /** How far out shops have their own names. */
@@ -113,6 +123,8 @@ function gather(data: string, lat: number, lon: number, lend: Lend) {
     colours: rows.then(({ month }) => lend('colours', { lat, lon, month })).catch(() => null),
     toward: rows.then(({ month }) => lend('toward', { lat, lon, month })).catch(() => null),
   };
+  // (how people live there is known once its houses are in, and then its kit must be fetched: thirty kilobytes for each way of living, asked for now)
+  if (!thrifty) void indexed(data).then((i) => { for (const t of [i.city, i.suburb, i.country]) if (t) void open(data, find(i, t, lat, lon)).catch(() => undefined); }).catch(() => undefined);
   for (const p of [all.roofs, all.segments, all.base, all.mid, all.heights, all.rows]) p.catch(() => undefined); // (whoever waits for it hears of it)
   return all;
 }
@@ -374,7 +386,9 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how]; let row = table ? find(all, table, lat, lon) : land;
   // (a city's own cabs, livery and share of motorbikes end with the city: Nashik has its kit from Mumbai, and not a black taxi)
   const quiet = carless(lat, lon), known = (k: Kit): Kit => (k.beyond && Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180)) > (how === 'suburb' && /^(US|CA)$/.test(k.cc) ? 0.12 /* (no yellow cab before the lawns of Levittown) */ : 0.45) ? { ...k, doc: { ...k.doc, traffic: { ...k.doc.traffic!, ...k.beyond } } } : k);
-  const afield = (k: Kit): Kit => { const o = known(k); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };
+  // (nor does a cab cruise past lawns in America: one is called for, and two in a row before Levittown's houses were New York)
+  const called = (k: Kit): Kit => { const t = k.doc.traffic; if (how !== 'suburb' || !t?.bodies?.taxi || !/^(US|CA)$/.test(k.cc)) return k; const less = (b: typeof t.bodies) => Object.fromEntries(Object.entries(b).filter(([q]) => q !== 'taxi')) as typeof t.bodies; return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open) } } }; };
+  const afield = (k: Kit): Kit => { const o = called(known(k)); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };
   if (row.id === land.id) { const kit = afield(await wild); send(data, kit); return { kit, row, how }; }
   let [town, nature] = await Promise.all([open(data, row).then(afield), wild]);
   // (an old town may be built as those of the country next door are, but its people, roads and signs are its own: Riga's houses are Gdansk's)
@@ -423,7 +437,7 @@ function meets(s: Shape, r: number): boolean {
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
 export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** how many have nothing to do just then */ free?: () => number; /** told as soon as it is known */ kit?: (c: Common) => void; /** its ground, its water and its sky as soon as they are there: a world with `lies` in its papers (load.ts), to be put up while the rest is still being made */ lies?: (m: Omit<Made, 'took'>) => void; /** and then piece by piece what that lacks, each as soon as it is there */ piece?: (m: Omit<Made, 'took'>) => void; /** plain blocks on bare ground, piece by piece as the maps come in (paper.ts) */ paper?: (p: Paper) => void }, step: (s: Step) => void): Promise<Made> {
-  halves = !!o.half;
+  halves = !!o.half; making = true;
   const early = soon?.key === keyOf(lat, lon) ? soon : null;
   soon = null;
   // (if the line failed that one, it is asked for anew)

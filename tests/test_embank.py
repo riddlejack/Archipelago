@@ -562,6 +562,7 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
     assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
+    assert embank._deck(Flat, np.array([[3.0, 3], [3, 3]]), np.full(2, 2.2)) is None  # two corners on one spot
 
 
 def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet():

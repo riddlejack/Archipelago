@@ -15,6 +15,7 @@ import type { Sky } from './sky';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
 import { dressed } from './skylights';
+import { footlights } from './floodlight';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
@@ -427,6 +428,12 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         col.assign(mix(col, vec3(0.13, 0.047, 0.033).mul(col.div(max(wall, vec3(0.02))).clamp(0.4, 1.4)), striped));
       });
 
+      const boarded = (boards: N): void => { // dark planks over a wall of stone, as in the Alps
+        const gapB = line(abs(fract(u.div(0.17)).sub(0.5)).sub(0.5).mul(0.17), 0.012, du).mul(near), plank = h2(floor(u.div(0.17)), seed.mul(31));
+        const larch = mix(mix(vec3(0.125, 0.066, 0.032), vec3(0.205, 0.185, 0.158), clamp(f12.w, 0, 1)), vec3(0.27, 0.15, 0.065), clamp(f12.w.sub(1), 0, 1));
+        col.assign(mix(col, larch.mul(plank.mul(0.5).add(0.75)).mul(mix(float(0.8), float(1.15), grime)).mul(oneMinus(gapB.mul(0.65))), boards));
+        rough.assign(mix(rough, float(0.8), boards));
+      };
       const footAt = f8.x.toVar(), f3b = f3.w;
       If(kind.lessThan(0.5), () => {
         footAt.assign(r0.z);
@@ -561,11 +568,8 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
         const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(f7.y, 1.5)).mul(oneMinus(own)).mul(step(1.5, face));
         // the upper floors of an Alpine house boarded in dark wood: a band of 2 or more says from which floor up
         where(f7.y.greaterThan(1.4), () => {
-          const boards = step(1.5, f7.y).mul(step(first.add(storey.mul(f7.y.sub(2))).sub(0.25), p.y)).toVar();
-          const gapB = line(abs(fract(u.div(0.17)).sub(0.5)).sub(0.5).mul(0.17), 0.012, du).mul(near), plank = h2(floor(u.div(0.17)), seed.mul(31));
-          const larch = mix(mix(vec3(0.125, 0.066, 0.032), vec3(0.205, 0.185, 0.158), clamp(f12.w, 0, 1)), vec3(0.27, 0.15, 0.065), clamp(f12.w.sub(1), 0, 1));
-          col.assign(mix(col, larch.mul(plank.mul(0.5).add(0.75)).mul(mix(float(0.8), float(1.15), grime)).mul(oneMinus(gapB.mul(0.65))), boards));
-          rough.assign(mix(rough, float(0.8), boards));
+          const boards = step(1.5, f7.y).mul(step(first.add(storey.mul(min(f7.y.sub(2), floors))).sub(0.25), p.y) /* (over a single floor the gable at least) */).toVar();
+          boarded(boards);
         });
         // a dressed ground floor: courses cut deep, a paler stone
         const dressed = mod(f7.z, 10).toVar(), dado = floor(f7.z.div(10)).mul(0.1).toVar(); // tens: how high the wall is painted in the trim's colour, in tenths of a metre
@@ -1202,6 +1206,11 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
           });
         });
       });
+      // (a wall with no window has no floors told: its house's ground floor and the usual height of the next, and always its gable. In Zermatt a white one stood up between two roofs)
+      If(kind.equal(3), () => {
+        const f7 = rec(7).toVar();
+        If(f7.y.greaterThan(1.5), () => boarded(step(min(f8.x.add(f7.w).add(f7.y.sub(2).mul(2.55)), f8.y.sub(2.2)).sub(0.25), p.y)));
+      });
       const young0 = oneMinus(step(0.1, rec(12).x)).toVar();
       // a house on a slope stands on a foot of rough stone, up to its lowest floor; only what has walls of stone all the way down goes without
       const foot1 = footAt.sub(p.y).add(texture(noiseTexture(), vec2(u.div(3.1).add(seed), 0.37)).r.mul(young0.mul(-0.10).add(0.10))).toVar();
@@ -1539,6 +1548,10 @@ function facadeMaterial(facts: N, rows: N, L: Layers, sky: Sky, lent: Surfaces |
     pR.assign(rough);
     pM.assign(metal);
     pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), p.y.sub(f8.x)).add(thrownLight(p, N0, p.y.sub(f8.x)).mul(ao)))));
+    // a church or a castle that its town lights from below (floodlight.py)
+    If(f8.w.greaterThan(1.5).and(lamps.greaterThan(0)), () => {
+      pE.addAssign(col.mul(oneMinus(metal)).mul(ao).mul(footlights(p, n, N0, p.y.sub(f8.x), f8.y.sub(f8.x))));
+    });
     // (what a pane mirrors has the houses across the street in it already)
     // (and what of the sky the houses hide is hollow.ts's to say where it is asked; said twice, a street's shaded walls went black)
     // (the side of a window looks along its own wall, which hides nothing from it: it sees out of the opening, as the wall does. Asked along the wall it was black, a dark slab beside every pane of a steep street)
