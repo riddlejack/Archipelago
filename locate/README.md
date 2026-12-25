@@ -16,6 +16,10 @@ The first run fetches three ready-made networks from their makers (1 GB): MegaLo
 
 `camera`, or null. It is there only where the photo shares at least thirty points with photos whose own cameras were worked out: `lat`, `lon`, `above` (metres over the ground, roughly), `bearing`, `pitch`, `roll`, `vfov` (degrees), `focal` (by the photo's long side), `points`, and `loose`, how far off the place and the lens may be. Against eleven cameras in central Chicago measured by hand it answered for nine; eight were within 9 m and 3 degrees, one was 78 m off along its own line of sight.
 
+## For a web page
+
+`python -m locate.browser INDEX FOLDER OUT` writes the same search as plain files, and `viewer/src/street` runs it in the visitor's browser, so the photo never leaves it. It uses a smaller fingerprint network (EigenPlaces, ResNet-50, MIT) and squeezed points: 26 MB once, then 1 to 2 MB a photo in a downtown full of photos. Without a graphics card a photo takes 2 to 3 seconds, the first 7 with loading. On the 103 test photos of central Chicago, looking within 1 km, the first spot is within 100 m for 58 of 100 and one of three for 72. It said "no" to all 70 street photos from outside its index, and to 40 of the 103 inside. Where it says "yes" (32 of the 103), 30 were right within 100 m. It gives no camera.
+
 ## An index
 
 A folder of plain arrays, described at the top of `index.py`. `python -m locate.make LIST.json FOLDER INDEX` makes one from a list of photos (`id, page, author, license, lat, lon`) and a folder of `ID.jpg`. A new source is added with the same command and `--onto OLD`. Indexes are not in this repository.
