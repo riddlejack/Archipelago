@@ -13,7 +13,7 @@ import numpy as np
 from . import nd as ndimage
 
 from . import flora, geysers, library, necropolis
-from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL
+from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL, rasterize
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -125,12 +125,29 @@ def lay(w) -> dict:
     if (dug := w.data.get("dug")) is not None and dug.sum() > 400:  # garden beds are few, but one stands right before them
         much[FIELD] = max(much.get(FIELD, 0.), .01)
     laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
-    if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & (k == GRAVEL)).sum() > 200:  # (the page knows such a place by the road beside it)
+    chips = k == GRAVEL
+    seen = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "gravel"]
+    if ashore(chips, (w.data.get("sand") or {}).get(0), rasterize(seen, w.data["fine"]) > 0 if seen else None):  # a stony beach goes on right up to the promenade: nobody laid a shoulder there
+        chips = np.zeros_like(chips)
+    if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & chips).sum() > 200:  # (the page knows such a place by the road beside it)
         laid["verge"] = ["road-grit", "road-grit", 0., 0.]
     if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
         rounded = out[GRAVEL][0] == "river-stones" and earth not in ("red-earth", "dark-grit")
         laid["bank"] = [earth, "river-stones", .22, .35] if rounded else ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
     return laid
+
+
+def ashore(chips: np.ndarray, sand: np.ndarray | None, told: np.ndarray | None = None) -> bool:
+    """Are the loose stones here a beach's for the most part? Those that somebody told of have the say, else what lies round the viewer, where there is enough of it."""
+    if sand is None:
+        return False
+    n = len(chips)
+    shore = np.kron(sand, np.ones((n // len(sand),) * 2, bool))
+    near = np.s_[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]
+    near = near if chips[near].sum() > 800 else np.s_[:]
+    if told is not None and (chips & told).any():
+        chips, near = chips & told, np.s_[:]
+    return bool(chips[near].any() and (chips & shore)[near].sum() > .5 * chips[near].sum())
 
 
 def shares(k: np.ndarray) -> dict[int, float]:
