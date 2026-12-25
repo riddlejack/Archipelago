@@ -429,17 +429,36 @@ export class Laid {
       if (top < h[at] && h[at] - top < CUT) h[at] = top - (tar[at] < Infinity ? 0.02 : 0);
     }
     // and between their middles, at the edge of a drive, the ground stood a finger's breadth over the tar in long grey patches: whatever is so near is let down till it does not
-    const fine = Math.max(1, Math.round(cell / FINE));
+    const fine = Math.max(1, Math.round(cell / FINE)), press = (x: number, z: number, y: number): void => {
+      const c = (x - cx + half) / cell - 0.5, d = (z - cz + half) / cell - 0.5, i = Math.floor(c), j = Math.floor(d);
+      if (i < 1 || j < 1 || i > n - 3 || j > n - 3) return;
+      const at = j * n + i, a = c - i, b = d - j, p = (1 - a) * (1 - b), q = a * (1 - b), r = (1 - a) * b, s = a * b, over = h[at] * p + h[at + 1] * q + h[at + n] * r + h[at + n + 1] * s - y + 0.006;
+      if (over <= 0 || over > NEAR) return;
+      const by = over / (p * p + q * q + r * r + s * s);
+      h[at] -= by * p; h[at + 1] -= by * q; h[at + n] -= by * r; h[at + n + 1] -= by * s;
+    };
     if (this.road) for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) {
       const at = j * n + i;
       if (tar[at] === Infinity && tar[at + 1] === Infinity && tar[at + n] === Infinity && tar[at + n + 1] === Infinity) continue;
       for (let v = 0; v < fine; v++) for (let u = 0; u < fine; u++) {
-        const a = u / fine, b = v / fine, y = this.road.height(cx - half + (i + 0.5 + a) * cell, cz - half + (j + 0.5 + b) * cell);
-        if (y === null) continue;
-        const p = (1 - a) * (1 - b), q = a * (1 - b), r = (1 - a) * b, s = a * b, over = h[at] * p + h[at + 1] * q + h[at + n] * r + h[at + n + 1] * s - y + 0.006;
-        if (over <= 0 || over > NEAR) continue;
-        const by = over / (p * p + q * q + r * r + s * s);
-        h[at] -= by * p; h[at + 1] -= by * q; h[at + n] -= by * r; h[at + n + 1] -= by * s;
+        const x = cx - half + (i + 0.5 + u / fine) * cell, z = cz - half + (j + 0.5 + v / fine) * cell, y = this.road.height(x, z);
+        if (y !== null) press(x, z, y);
+      }
+    }
+    // so too with slabs, on whose last course the ground beside them lay
+    for (const m of [...this.stones, ...this.squares]) {
+      const v = m.lists.position, part = m.lists.at, I = m.index;
+      for (let k = 0; k < I.length; k += 3) {
+        const a = I[k], b = I[k + 1], c = I[k + 2];
+        if (part[a * 4 + 2] < 1.5 || part[b * 4 + 2] < 1.5 || part[c * 4 + 2] < 1.5) continue; // (a kerb's face, the channel)
+        const ax = v[a * 3], az = v[a * 3 + 2], ux = v[b * 3] - ax, uz = v[b * 3 + 2] - az, vx = v[c * 3] - ax, vz = v[c * 3 + 2] - az, det = ux * vz - uz * vx;
+        if (Math.abs(det) < 1e-4) continue;
+        const y = v[a * 3 + 1], uy = v[b * 3 + 1] - y, vy = v[c * 3 + 1] - y, x0 = Math.min(0, ux, vx), x1 = Math.max(0, ux, vx), z0 = Math.min(0, uz, vz), z1 = Math.max(0, uz, vz);
+        const step = Math.min(FINE, Math.max(0.08, Math.sqrt(Math.abs(det)) / 2)); // (a course may be narrower than the net it is looked at with)
+        for (let gz = Math.ceil((az + z0) / step) * step - az; gz <= z1; gz += step) for (let gx = Math.ceil((ax + x0) / step) * step - ax; gx <= x1; gx += step) {
+          const s = (gx * vz - gz * vx) / det, t = (gz * ux - gx * uz) / det;
+          if (s >= 0 && t >= 0 && s + t <= 1) press(ax + gx, az + gz, y + s * uy + t * vy);
+        }
       }
     }
     for (let k = 0; k < this.brim.length; k += 4) for (const off of cell < 0.5 ? [0.06, 0.18, 0.3, 0.42] : [cell / 2]) {
