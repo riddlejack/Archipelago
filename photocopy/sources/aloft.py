@@ -1,6 +1,6 @@
-"""France, the Netherlands and Switzerland from the air, photographed anew every few years, 10 to 25 cm a pixel, and given away.
+"""Czechia, France, the Netherlands and Switzerland from the air, photographed anew every few years, 10 to 25 cm a pixel, and given away.
 
-The first two cut any box out of one picture of the whole country, the third hands out squares of a kilometre."""
+The first three cut any box out of one picture of the whole country, the last hands out squares of a kilometre."""
 
 from __future__ import annotations
 
@@ -19,17 +19,20 @@ from .dem import read_cog
 from .sheets import _ends
 
 BOX = "SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&STYLES=&CRS={crs}&BBOX={w},{s},{e},{n}&WIDTH={across}&HEIGHT={down}&FORMAT=image/jpeg&LAYERS={layer}"
+CZECH = "https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO/MapServer/export?bbox={w},{s},{e},{n}&bboxSR=32633&imageSR=32633&size={across},{down}&format=jpg&f=image"
 SERVED = {  # address, coordinates, layer, metres of its pixels
     "FR": ("https://data.geopf.fr/wms-r?", "EPSG:2154", "HR.ORTHOIMAGERY.ORTHOPHOTOS", .2),
     "NL": ("https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0?", "EPSG:28992", "Actueel_ortho25", .25),  # (the finer one is flown in winter, when the trees are bare)
+    "CZ": (CZECH, "EPSG:32633", "", .2),
 }
 SWISS = "https://data.geo.admin.ch/api/stac/v1/collections/ch.swisstopo.swissimage-dop10/items"
 CREDIT = {
     "FR": ("BD ORTHO, © IGN (Licence Ouverte 2.0)", "https://geoservices.ign.fr/bdortho"),
     "NL": ("Luchtfoto Beeldmateriaal Nederland (CC BY 4.0)", "https://www.beeldmateriaal.nl/"),
+    "CZ": ("Ortofoto ČR, © ČÚZK (CC BY 4.0)", "https://geoportal.cuzk.cz/"),
     "CH": ("SWISSIMAGE 10 cm, © swisstopo", "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10"),
 }
-NAME = {"FR": "BD ORTHO aerial imagery of France", "NL": "aerial imagery of the Netherlands", "CH": "SWISSIMAGE aerial imagery"}
+NAME = {"CZ": "aerial imagery of Czechia", "FR": "BD ORTHO aerial imagery of France", "NL": "aerial imagery of the Netherlands", "CH": "SWISSIMAGE aerial imagery"}
 SIDE = 2000  # pixels of a piece: none of them gives more than 2500
 
 
@@ -44,7 +47,7 @@ def boxes(cc: str, frame: Frame, grid: Grid) -> list[tuple[str, tuple[float, flo
     for i in range(int(np.ceil((E.max() + 10 - w) / side))):
         for j in range(int(np.ceil((N.max() + 10 - s) / side))):
             b = tuple(round(float(q), 3) for q in (w + i * side, s + j * side, w + (i + 1) * side, s + (j + 1) * side))
-            out.append((home + BOX.format(crs=crs, layer=layer, w=b[0], s=b[1], e=b[2], n=b[3], across=SIDE, down=SIDE), b))
+            out.append(((home if "{w}" in home else home + BOX).format(crs=crs, layer=layer, w=b[0], s=b[1], e=b[2], n=b[3], across=SIDE, down=SIDE), b))
     return out
 
 
