@@ -253,3 +253,19 @@ def test_two_halves_of_a_crown_that_hold_only_each_other_come_down():
 def test_an_oriel_on_a_tower_stays_where_it_is():
     got = skyline._upheld([({"height": 100.0}, shapely.box(0, 0, 20, 20)), ({"min_height": 10.0, "height": 60.0}, shapely.box(20, 5, 23, 15))])
     assert got[1][0]["min_height"] == 10.0
+
+
+def test_the_ground_inside_a_known_monument_has_no_walls():
+    """The map gives India Gate from 38 m up: its ground was built up to there, and a brick wall filled the arch."""
+    from types import SimpleNamespace as NS
+
+    from photocopy import marvels
+    from photocopy.sources.overture import Frame
+    m = next(m for m in marvels.AT if m["name"] == "India Gate")
+    w = W()
+    w.frame, w.place, w.grids = Frame(*m["at"]), {"cc": "IN"}, []
+    S = marvels.scheme(NS(frame=w.frame, data={}, place={}, height=lambda x, z, kind="ground": np.zeros(np.shape(x))), m, 0.0)
+    ground = shapely.Polygon([S.w(*q) for q in S.style["outline"]])
+    p = {"id": "gate", "height": 40.0, "min_height": 38.0, "parts": [({"height": 40.0, "min_height": 38.0}, ground)]}
+    out, _ = skyline.sort(w, [(p, ground, True)], {})
+    assert out and all((q.get("min_height") or 0) + q["height"] < 1 for q, _, _ in out)
