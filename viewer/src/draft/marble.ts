@@ -2,16 +2,21 @@
 // world, all but a few of them between Genoa and Orvieto, and every one of them is the picture its town is known by. No map tells it: Florence's dome
 // stood on a drum of bare plaster.
 import { ACCENT, IRON, TRIM, type Mesh, type Pt } from './houses-mesh';
+import { lancet } from './belfries';
 import type { Edge, House } from './houses-raise';
 
-/** `framed`: oblongs one beside another over bands; `striped`: a dark course to every light one or two; `plain`: no more than thin lines. */
-export type Marble = 'framed' | 'striped' | 'plain';
+/** `framed`: oblongs one beside another over bands; `striped`: a dark course to every light one or two; `plain`: no more than thin lines; `arcaded`:
+ *  row over row of small arches on columns, which on anything round stand free before the wall. */
+export type Marble = 'framed' | 'striped' | 'plain' | 'arcaded';
 const GREEN = [0.055, 0.088, 0.068], BLACK = [0.06, 0.066, 0.064];
 /** latitude, longitude, how far round it in metres, how it is laid, how high a course is, of what */
 const FACED: readonly (readonly [number, number, number, Marble, number, readonly number[]])[] = [
-  [43.7731, 11.2564, 112, 'framed', 0, GREEN], [43.3177, 11.329, 62, 'striped', 1.35, BLACK], [42.717, 12.1133, 60, 'striped', 0.9, BLACK], [43.7232, 10.3959, 130, 'plain', 0, BLACK],
-  [43.882, 11.0977, 45, 'striped', 1.6, GREEN], [43.9334, 10.9177, 45, 'striped', 1.3, GREEN], [44.4077, 8.9313, 50, 'striped', 1.1, BLACK], [43.8406, 10.5059, 45, 'plain', 0, GREEN],
+  [43.7731, 11.2564, 112, 'framed', 0, GREEN], [43.3177, 11.329, 62, 'striped', 0.72, BLACK], [42.717, 12.1133, 60, 'striped', 0.6, BLACK], [43.7232, 10.3955, 165, 'arcaded', 0, BLACK],
+  [43.882, 11.0977, 45, 'striped', 1.1, GREEN], [43.9334, 10.9177, 45, 'striped', 0.9, GREEN], [44.4077, 8.9313, 50, 'striped', 0.8, BLACK], [43.8406, 10.5059, 45, 'arcaded', 0, GREEN],
 ];
+
+/** Towers that lean, and are known for it: where, which way (east, south), how far to a metre of height. */
+const LEANING: readonly (readonly [number, number, number, number])[] = [[43.72295, 10.39662, 0.006, 0.069]];
 
 /** Tells the churches that are faced so, and lets them be white. */
 export function marbled(all: House[], lat: number, lon: number): void {
@@ -19,7 +24,17 @@ export function marbled(all: House[], lat: number, lon: number): void {
   for (const [a, b, r, how, course, dark] of FACED) {
     const x = (b - lon) * k, z = (lat - a) * 111195;
     if (Math.abs(x) > 3000 || Math.abs(z) > 3000) continue;
-    for (const h of all) if (h.use === 'church' && Math.hypot(h.x - x, h.z - z) < r) {
+    for (const h of all) {
+      const d = Math.hypot(h.x - x, h.z - z);
+      // (its front and its tower's storeys are drawn piece by piece, and not every piece says that it is of a church)
+      if (d > r || h.far > 1 || !(h.use === 'church' || (d < 0.75 * r && (h.hung || (how === 'striped' && h.area < 260))))) continue;
+      const round = h.edges.length > 9 && h.area > 60 && h.edges.every((e) => Math.abs(Math.hypot(e.x - h.x, e.z - h.z) / Math.sqrt(h.area / Math.PI) - 1) < 0.14);
+      if (how === 'arcaded' && round && !h.hung && h.area > 500 && h.roof !== 'dome' && h.eave > 25) { h.roof = 'dome'; h.rise = Math.sqrt(h.area / Math.PI) * 1.15; h.eave = Math.max(12, h.eave - h.rise * 0.8); } // a baptistery
+      else if (how === 'arcaded' && round && h.area < 400) { h.roof = 'flat'; h.rise = 0; }
+      if (h.use !== 'church') { h.facts[15] = 3; h.use = 'church'; }
+      h.belfry = undefined;
+      const lean = LEANING.find(([p, q]) => Math.hypot((q - lon) * k - h.x, (lat - p) * 111195 - h.z) < 12);
+      if (lean && round) h.lean = [lean[2], lean[3]];
       h.marble = { how, course };
       h.towered = true;
       const f = h.facts;
@@ -27,6 +42,9 @@ export function marbled(all: House[], lat: number, lon: number): void {
     }
   }
 }
+
+/** Bends what was just built of a house over: every point as far to the side as it stands high. */
+export function leaned(M: Mesh, h: House, from: number): void { const p = M.P.a, [x, z] = h.lean!; for (let i = from; i < M.P.n; i += 3) { const y = Math.max(0, p[i + 1] - h.ground); p[i] += x * y; p[i + 2] += z * y; } }
 
 /** Its inlay on one wall, from `y0` up to `y1`, and higher under a gable (`top`). The windows are cut here too, so that a frame never runs through one. */
 export function inlaid(M: Mesh, h: House, e: Edge, y0: number, y1: number, top: (u: number) => number, front: boolean): void {
@@ -38,8 +56,25 @@ export function inlaid(M: Mesh, h: House, e: Edge, y0: number, y1: number, top: 
   /** between which two points of the wall there is wall at this height: a gable grows narrower */
   const reach = (v: number): [number, number] => { let a = 0, b = L; if (v > y1) { const n = 40; while (a < L && top(a) < v) a += L / n; while (b > a && top(b) < v) b -= L / n; } return [a, b]; };
   const peak = Math.max(y1, top(L / 2)), dome = h.roof === 'dome', drum = dome && L > 7 && H > 5, R = drum ? Math.min(2.7, H * 0.24, L * 0.17) : 0, eye = y1 - Math.min(H * 0.5, R * 1.32 + 2.6);
-  if (how === 'striped') {
+  if (how === 'arcaded') {
+    const free = h.edges.length > 9 && !dome, n = Math.max(1, Math.round(H / (free ? 6.6 : 5.4))), S = H / n, m = Math.max(1, Math.round(L / (free ? 1.75 : 2.3))), W = L / m, half = W / 2 - 0.13, parts = fine ? 6 : 4;
+    for (let s = 0; s < n; s++) {
+      const v0 = y0 + S * s, v1 = v0 + S, open = free && s > 0, out = open ? 0.62 : 0.14, lid = v1 - 0.5, spring = lid - half - 0.25, sill = v0 + (s ? 0.1 : 0.5);
+      if (L > 0.8) M.ledge(at(0, 0), at(L, 0), v1 - 0.42, v1 - 0.06, out + 0.2);
+      if (front && s === 0) continue;
+      if (open) for (let i = 1; i < m; i += 3) strip(W * i - 0.3, W * i + 0.3, sill, sill + 2.1, IRON, 0.015); // (small doors onto the walk behind them)
+      for (let i = 0; i <= m; i++) { const c = at(W * i, out - 0.09); M.box(c[0], c[1], e.dx, e.dz, 0.11, 0.09, sill, spring, TRIM); M.box(c[0], c[1], e.dx, e.dz, 0.17, 0.12, spring - 0.05, spring + 0.16, TRIM); }
+      const a = at(0, out), b = at(L, out);
+      M.upright(a[0], a[1], b[0], b[1], lid - 0.22, v1 - 0.4, v1 - 0.4, TRIM);
+      for (let i = 0; i < m; i++) for (let j = 0; j < parts; j++) {
+        const t0 = -1 + (2 * j) / parts, t1 = t0 + 2 / parts, p = at(W * (i + 0.5) + (t0 * W) / 2, out), q = at(W * (i + 0.5) + (t1 * W) / 2, out), y = (t: number): number => spring + Math.sqrt(Math.max(0, 1 - t * t)) * half;
+        M.upright(p[0], p[1], q[0], q[1], y(t0), lid - 0.22, lid - 0.22, TRIM, 0, 0, y(t1));
+      }
+    }
+  } else if (how === 'striped') {
     for (let v = y0 + course; v < peak - 0.3; v += course * 2) { const [a, b] = reach(v + course); strip(a, b, v, v + course); }
+    const m = Math.floor(L / 5.4) || (L > 2.6 && H > 4 ? 1 : 0), half = Math.min(0.85, L * 0.14, H * 0.11), v1 = y1 - Math.min(1.5, H * 0.12);
+    if (!front && !dome && H > 3.5) for (let i = 0; i < m; i++) lancet(M, (u, q) => at(u, q + 0.035), (L * (i + 0.5)) / m, half, Math.max(v1 - half * 8.5, y0 + H * 0.3), v1, false, fine);
   } else {
     // ---- storeys, a moulding and a dark band at each; and in each a row of oblongs
     const n = Math.max(1, Math.round(H / (how === 'framed' ? 6.4 : 5))), S = H / n, m = Math.max(1, Math.round(L / (dome ? 3.3 : 2.9))), W = L / m, w = Math.min(0.24, W * 0.08);
