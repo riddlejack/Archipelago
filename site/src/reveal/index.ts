@@ -3,7 +3,7 @@
 // Everything happens in the visitor's browser; the photo goes nowhere.
 import './reveal.css';
 import type { App } from '../../../viewer/src/app';
-import type { Paper } from '../../../viewer/src/draft/paper';
+import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import { calm, el, icon, wait } from '../dom';
 import type { Shot } from '../photo';
 import { where } from '../world';
@@ -94,8 +94,8 @@ export class Reveal {
     this.spotted.catch(() => undefined);
     this.plan = new Plan({
       move: (x, z) => { this.remember(); const c = this.camera, high = c.y - this.ground(c.x, c.z); this.camera = { ...c, x, z, y: this.ground(x, z) + high }; this.hold(); this.draw(); },
-      turn: (yaw) => { this.remember(); this.pins = []; this.camera = { ...this.camera, yaw }; this.draw(); },
-      done: () => { this.first = { ...this.first, x: this.camera.x, z: this.camera.z }; this.free = true; },
+      turn: (yaw) => { this.remember(); this.pins = []; this.faced = true; this.camera = { ...this.camera, yaw }; this.draw(); },
+      done: () => { this.first = { ...this.first, x: this.camera.x, z: this.camera.z, yaw: this.camera.yaw }; this.free = true; this.does('line'); },
     });
     const { signal } = this.stop;
     this.root.append(this.pinned, ...this.tags, this.range, this.plan.root, el('button', { type: 'button', class: 'away', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => ask.home() }, icon('globe')), this.foot);
@@ -120,6 +120,7 @@ export class Reveal {
     const tall = this.aspect < 1, t = Math.tan((long * D) / 2), v = tall ? 2 * Math.atan(t) : 2 * Math.atan(t / this.aspect);
     this.first = this.camera = { ...this.camera, yaw: shot.bearing ?? 0, vfov: v / D };
     this.trust = { ground: typed ? 14 : 9, height: 0.5, yaw: shot.bearing === null ? 90 : 14, pitch: 14, roll: 2, lens: shot.fov ? 0.05 : 0.3 };
+    this.faced = shot.bearing !== null;
     if (ok) this.root.append(this.print = el('div', { class: 'print' }, im));
     this.lay();
     if (typed) this.choose(); else { this.tell(this.ask.spot); this.does('wait'); }
@@ -141,7 +142,7 @@ export class Reveal {
     c.root.remove();
     this.cone = null;
     this.first = this.camera = { ...this.camera, yaw: c.yaw };
-    if (c.turned) this.trust.yaw = 25;
+    if (c.turned) { this.trust.yaw = 25; this.faced = true; }
     this.does('wait');
     this.tell({ lat, lon });
   }
@@ -155,12 +156,16 @@ export class Reveal {
     if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.camera.y = this.ground(this.camera.x, this.camera.z) + EYE; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.plan.add(p);
-    if (p.houses) this.corners = p.houses.position;
+    if (p.houses) {
+      this.houses = p.houses;
+      // (what a phone says of its spot is some meters off, and often lies in a house)
+      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + EYE }; this.first = { ...this.camera }; }
+    }
     // (the houses come a moment after the ground, and are what one looks for)
-    if (this.sheet.there && this.doing === 'wait' && !this.app) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 1500); }
+    if (this.sheet.there && this.doing === 'wait' && !this.app) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 3000); }
     this.draw();
   }
-  private corners: Float32Array | null = null;
+  private houses: Blocks | null = null;
   private unfold(): Sheet {
     const s = new Sheet();
     s.canvas.className = 'sheet';
@@ -200,11 +205,12 @@ export class Reveal {
       this.says('Folding it out of paper first');
     } else if (d === 'line') {
       this.head.textContent = 'Make the lines meet';
-      this.says(this.pins.length ? this.held() : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`);
+      this.says(this.pins.length ? this.held() : !this.faced ? `First ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`);
       this.go.textContent = 'It fits';
       this.go.onclick = () => this.fits();
-      if (this.back.length) this.more.append(word('Undo', () => this.undo()), word('Start over', () => this.over()));
-      else if (this.ask.elsewhere) this.more.append(word('It wasn\u2019t taken here', this.ask.elsewhere));
+      const high = word('I was up high', () => this.climb());
+      if (this.back.length) this.more.append(word('Undo', () => this.undo()), word('Start over', () => this.over()), ...(this.trust.height < 1 ? [high] : []));
+      else if (this.ask.elsewhere) this.more.append(word('It wasn\u2019t taken here', this.ask.elsewhere), high); else this.more.append(high);
       this.sweep({ split: 1, over: 1, lamp: 0 }, 350);
     } else if (d === 'slide') {
       this.words();
@@ -244,6 +250,31 @@ export class Reveal {
       return (l.h[o] * (1 - s) + l.h[o + 1] * s) * (1 - t) + (l.h[o + l.n] * (1 - s) + l.h[o + l.n + 1] * s) * t;
     }
     return 0;
+  }
+  /** The nearest spot under the open sky. */
+  private outside(x: number, z: number): [number, number] {
+    const b = this.houses;
+    if (!b) return [x, z];
+    const near: number[] = [], inside = (i: number, px: number, pz: number): boolean => { let is = false; for (let e = b.start[i + 1], k = b.start[i], j = e - 1; k < e; j = k++) { const ax = b.ring[2 * k], az = b.ring[2 * k + 1], bx = b.ring[2 * j], bz = b.ring[2 * j + 1]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) is = !is; } return is; };
+    for (let i = 0; i + 1 < b.start.length; i++) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = b.start[i]; k < b.start[i + 1]; k++) { const a = b.ring[2 * k], c = b.ring[2 * k + 1]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, c); z1 = Math.max(z1, c); } if (x0 < x + 80 && x1 > x - 80 && z0 < z + 80 && z1 > z - 80) near.push(i); }
+    const open = (px: number, pz: number): boolean => !near.some((i) => inside(i, px, pz));
+    if (open(x, z)) return [x, z];
+    for (let r = 1; r < 78; r++) for (let k = 0; k < 24; k++) { const s = Math.sin((k * Math.PI) / 12), c = Math.cos((k * Math.PI) / 12); if (open(x + r * s, z + r * c)) return open(x + (r + 2) * s, z + (r + 2) * c) ? [x + (r + 2) * s, z + (r + 2) * c] : [x + r * s, z + r * c]; }
+    return [x, z];
+  }
+  /** Out of a window, or off a roof: over the highest house close by. */
+  private climb(): void {
+    const b = this.houses, { x, z } = this.camera;
+    let top = this.ground(x, z) + 12;
+    if (b) for (let i = 0; i + 1 < b.start.length; i++) for (let k = b.start[i]; k < b.start[i + 1]; k++) if (Math.hypot(b.ring[2 * k] - x, b.ring[2 * k + 1] - z) < 40) { top = Math.max(top, b.roof[i]); break; }
+    this.quiet();
+    this.remember();
+    this.free = true;
+    this.pins = [];
+    this.trust = { ...this.trust, height: 25, ground: 25 };
+    this.camera = { ...this.camera, y: top + 1.5 };
+    this.first = { ...this.camera };
+    this.does('line');
   }
   private free = true;
   /** Keep the way back, once for every pull. */
@@ -311,6 +342,7 @@ export class Reveal {
       this.free = true;
       this.ring = null;
       this.root.removeAttribute('data-held');
+      if (was && !this.faced) { this.faced = true; this.first = { ...this.first, yaw: this.camera.yaw, pitch: this.camera.pitch }; }
       if (this.doing === 'line' && was) this.does('line');
     }, { signal });
     c.addEventListener('wheel', (e) => {
@@ -331,7 +363,7 @@ export class Reveal {
 
   /** The corner of a house nearest to a spot of the window that one could mean: none that stands behind another. */
   private corner(px: number, py: number, reach: number): { p: [number, number, number]; x: number; y: number } | null {
-    const P = this.corners, { camera: c, rect: r, sheet } = this;
+    const P = this.houses?.position, { camera: c, rect: r, sheet } = this;
     if (!P || !sheet || !this.within(px, py)) return null;
     const A = axes(c), f = focal(c.vfov, r.h), X = r.x + r.w / 2, Y = r.y + r.h / 2, best: { d: number; i: number; x: number; y: number; w: number }[] = [];
     // (feet of houses are in the ground, and stand behind cars and hedges: only roofs, the odd ones)
@@ -391,6 +423,7 @@ export class Reveal {
   async found(c: Camera, sure: 'yes' | 'maybe' | 'no'): Promise<void> {
     if (this.touched || this.stop.signal.aborted || (this.doing !== 'line' && this.doing !== 'wait')) return;
     this.begin();
+    this.faced = true;
     const from = this.camera, turn = ((((c.yaw - from.yaw + 180) % 360) + 360) % 360) - 180, ln = Math.log(focal(from.vfov, 1)), lm = Math.log(focal(c.vfov, 1));
     this.remember();
     this.free = true;
@@ -401,6 +434,8 @@ export class Reveal {
     if (sure === 'yes') { await wait(calm ? 0 : 500); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   private touched = false;
+  /** which way the photo looks is known, if only roughly */
+  private faced = false;
   private quiet(): void { this.touched = true; }
   /** The photo's points and what is known of its camera, for whoever finds the rest. */
   get known(): { image: HTMLImageElement | null; camera: Camera; trust: Trust } { return { image: this.image, camera: this.camera, trust: this.trust }; }
