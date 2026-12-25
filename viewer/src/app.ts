@@ -309,7 +309,7 @@ export class App {
       add(this.rocks);
       this.up.done('rocks');
       await breath();
-      this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
+      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
       this.up.done('life');
       await breath();
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun);
