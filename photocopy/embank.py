@@ -196,7 +196,9 @@ def _walked(g, walk: np.ndarray, level: np.ndarray, survey: np.ndarray) -> np.nd
     up = np.full(walk.shape, 1.35)
     up[r[dry], c[dry]] = np.nanmedian(seen[dry], axis=1)
     on = ndimage.gaussian_filter(walk.astype(np.float64), 2)
-    return np.where(walk, level + ndimage.gaussian_filter(np.where(walk, up, 0), 2) / np.maximum(on, 1e-3), level + 1.35).astype(np.float32)
+    y = level + ndimage.gaussian_filter(np.where(walk, up, 0), 2) / np.maximum(on, 1e-3)
+    i, j = ndimage.distance_transform_edt(~walk, return_distances=False, return_indices=True)
+    return y[i, j].astype(np.float32)  # (beside it as on it: its wall takes its height from there)
 
 
 def _driven(w, g) -> np.ndarray:
@@ -547,7 +549,9 @@ def lay(w) -> None:
     if walk is not None:
         lies = _walked(g, walk, level, survey)
         survey = np.where(walk, lies, survey).astype(np.float32)
-        w.ground[0] = np.where(walk, lies, w.ground[0]).astype(np.float32)
+        # and the land behind it, which had been dug down as the shore of the map's river
+        dug = ~w.data["wet"][0] & ~walk & (ndimage.distance_transform_edt(~walk) * g.cell < 3) & (w.ground[0] < survey - .3) & (survey > lies - .5)
+        w.ground[0] = np.where(walk, lies, np.where(dug, survey, w.ground[0])).astype(np.float32)
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
     out = (w.data.get("wet") or {}).get(0)
