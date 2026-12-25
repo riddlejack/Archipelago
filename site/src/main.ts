@@ -63,9 +63,10 @@ const finder = new Finder({
   look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
   tag: (p) => (p.kind !== 'point' && places.world(p) ? places.done(p) ? 'Finished' : 'Not finished yet' : ''),
+  // (a photo is looked for from the town that was typed, not from the one place in it that is finished)
   built: (text) => {
     const t = norm(text);
-    return t.length < 2 ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
+    return t.length < 2 || waiting ? [] : places.worlds.filter((w) => norm(w.name).split(' ').some((_, i, l) => l.slice(i).join(' ').startsWith(t))).slice(0, 3).map((w) => ({ name: plain(w.name), where: '', kind: 'place', lat: w.at[0], lon: w.at[1], score: 1 }));
   },
 });
 /** Where to stand for a place that was asked for by name: a lake's lies out on the water, and one is set down on its shore. Asked for already while it is only looked at. */
@@ -343,7 +344,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   (document.activeElement as HTMLElement | null)?.blur?.();
   goingName.focus({ preventScroll: true });
   earth.asleep = false;
-  const fall = earth.down(spot, across(), !places.world(spot)?.picture);
+  const fall = earth.down(spot, across(), !places.world(spot)?.picture || !!photo && !photo.placed); // (somebody who has to show where the photo was taken needs the map)
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
     shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed && !photo.pose ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
@@ -422,7 +423,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await fall;
     if (gone()) return;
     a.run();
-    me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
+    me.where ||= [a.doc.place.locality ?? a.doc.place.park ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();

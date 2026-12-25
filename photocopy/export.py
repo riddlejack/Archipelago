@@ -219,7 +219,7 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
         if doc.get(k):
             doc[k] = {q: round(v, 0 if hide else 1) if q in ("alt", "az") else v for q, v in doc[k].items()}
     where = doc.get("place") or {}
-    doc["place"] = {k: where[k] for k in (("country", "cc") if hide else ("village", "locality", "county", "region", "country", "cc", "rc")) if k in where}
+    doc["place"] = {k: where[k] for k in (("country", "cc") if hide else ("village", "locality", "park", "county", "region", "country", "cc", "rc")) if k in where}
     if hide:
         doc["title"] = None
         doc["peaks"], doc["labels"] = [], []

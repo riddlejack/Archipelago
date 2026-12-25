@@ -2,7 +2,7 @@
 // One byte every two metres; between those it runs straight, so an edge is a clean line at any angle.
 
 /** what a town's second ring says of its streets: `runs`, how many corners each has and its width; `corners`, x and z of each from the ring's middle; both in steps of `step` metres */
-export interface StreetsDoc { step: number; runs: string; corners: string }
+export interface StreetsDoc { step: number; runs: string; corners: string; /** a byte each: 0 both ways, 1 along the line, 2 against it, and four for every step from a back street to a motorway */ uses?: string }
 
 /** how many squares of the sheet go into one of the ring's, each way */
 export const TIMES = 4;
