@@ -214,7 +214,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
       // (what hangs over the ground, the upper part of a great house, has neither door nor shop, or a flight of steps would climb four floors to it)
-      if (h.hung) low = 0;
+      if (h.hung || h.fort) low = 0;
       else if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
       else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;

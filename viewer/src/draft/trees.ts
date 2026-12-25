@@ -167,6 +167,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     const yard = c === PAVING && !homes && (lush || (s0 !== null && plot.living !== 'country')) && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
     if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL && !yard) continue;
     const g = s0 ? green(s0, X, Z) : 0.5;
+    if (yard && plot.old && s0 && crowns(s0, X, Z) < 0.45) continue; // (an open square may be far larger than what the map calls one)
     let l: Kind[], keep: number, size = 1, wide = 1;
     if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X - ex, Z - ez, 70); }
     else if (c === SCRUB) { l = scrub; keep = (cold ? 0.05 : 0.13) * (0.3 + 1.6 * g) * (gap / 6); size = 0.8; }
