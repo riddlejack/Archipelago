@@ -1512,8 +1512,13 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
         if i in marks and not drawn:
             sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
             p = {**p, **marks[i], **({"parts": sub} if sub else {})}
+            made: dict[str, float] = {}
+            for q, g in sub or []:
+                if q.get("facade_material"):
+                    made[q["facade_material"]] = made.get(q["facade_material"], 0) + g.area
+            most = p.get("facade_material") or max(made, key=made.get, default=None)
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
-                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14]):
+                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14 and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
                     p[k] = max(t)[1]
             c = [(q, g) for q, g in sub or [] if g.area < 14]
             if len(c) > 24:  # many columns: each stands on its own bit of ground
