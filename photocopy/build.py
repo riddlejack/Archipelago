@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, causeway, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, registan, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
 from . import breadth, kerbline, strewn
 from . import buildings as B
 from .almanac import nature
@@ -1802,6 +1802,7 @@ def build(w: World, log=None) -> World:
     infill.yield_to([ground for _, ground in things.over(w)], w.data["near"], w.data["mid"])
     wheels.find(w)
     chandi.lay(w)
+    registan.pave(w)
     above.look(w)
     dossier.unsaid(w)
     surface.open_roads(w)
@@ -1852,6 +1853,7 @@ def build(w: World, log=None) -> World:
     lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
     surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)
+    causeway.fill(w)
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
     outskirts.fit(w, lands)
@@ -1889,6 +1891,7 @@ def build(w: World, log=None) -> World:
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
     kerbline.true(w)
     kerbline.parted(w)
+    drywall.settled(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)
