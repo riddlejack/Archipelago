@@ -28,7 +28,22 @@ const run = (lean) => {
   for (let t = -15; t < 15; t += 0.1) for (let u = 0; u < edge; u += 0.1) above = Math.max(above, ground(u * C - t * S, u * S + t * C) - (mid + ((rim - mid) * u) / edge));
   return { above, far: Math.max(...s.map((v, i) => Math.abs(v - h[i]) * (Math.abs(at(i)) > edge + 2 ? 1 : 0))) };
 };
-console.log(JSON.stringify({ level: run(0), bank: run(0.35), wall: run(2) }));
+// a drive two meters wide, told in long triangles, over a hill that bends by a foot from one pace to the next
+const drive = () => {
+  const h = new Float32Array(n * n), lies = (x, z) => 0.2 * Math.sin(x * 1.7) * Math.cos(z * 1.3) + x * 0.2;
+  for (let o = 0; o < n * n; o++) h[o] = lies((o % n) + 0.5 - half, Math.floor(o / n) + 0.5 - half);
+  const P = [], index = [];
+  for (let k = 0; k <= 4; k++) for (const x of [-1, 1]) P.push((k * 5 - 10) * C - x * S, (k * 5 - 10) * S + x * C, -9999, k * 5, x, x, 1, 0, 0, 0, 99);
+  for (let k = 0; k < 4; k++) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3);
+  const got = paved({ sheets: [{ cx: 0, cz: 0, half, cell, n, h }], sink: [0], ring: { cx: 0, cz: 0, half }, n, road: { points: new Float32Array(P).buffer, index: new Uint32Array(index).buffer, doc: { points: P.length / 11, streets: [[0, 0, 0, 1, 1, 1, 0]] } }, kerbs: null, squares: null, paint: null });
+  const s = got.sunk[0]; let through = 0, all = 0;
+  for (const r of got.road) for (let i = 0; i < r.index.length; i += 3) for (let a = 0.02; a < 1; a += 0.04) for (let b = 0.02; a + b < 1; b += 0.04) {
+    const v = r.lists.position, [p, q, t] = [0, 1, 2].map((k) => r.index[i + k] * 3), [x, y, z] = [0, 1, 2].map((k) => v[p + k] * (1 - a - b) + v[q + k] * a + v[t + k] * b), i0 = Math.floor(x + half - 0.5), j0 = Math.floor(z + half - 0.5), e = x + half - 0.5 - i0, f = z + half - 0.5 - j0, k = j0 * n + i0;
+    all++; if ((s[k] * (1 - e) + s[k + 1] * e) * (1 - f) + (s[k + n] * (1 - e) + s[k + n + 1] * e) * f > y + 0.002) through++;
+  }
+  return { through: through / all };
+};
+console.log(JSON.stringify({ drive: drive(), level: run(0), bank: run(0.35), wall: run(2) }));
 """
 
 
@@ -48,4 +63,8 @@ def test_no_tooth_of_a_bank_stands_out_of_the_tar(got):
 
 
 def test_the_land_two_paces_off_stays_as_it_was(got):
-    assert all(got[k]["far"] == 0 for k in got)
+    assert all(got[k]["far"] == 0 for k in ("level", "bank", "wall"))
+
+
+def test_the_ground_of_a_hill_does_not_come_through_a_drive(got):
+    assert got["drive"]["through"] < 0.003

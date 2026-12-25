@@ -307,6 +307,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
+    if (past := _past_walls(w, plan, asphalt)) is not None:
+        asphalt = shapely.union_all([q for q in shapely.get_parts(asphalt.difference(past)) if q.geom_type == "Polygon" and q.area > 12])
     asphalt = plan.asphalt = _eased(asphalt.simplify(.012))
     if not plan.kerbed:
         return empty
@@ -339,7 +341,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 continue
             s = _bent(ring)
             n = len(s)
-            at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+            at = _spots(ring, s)
             t = np.roll(at, -1, 0) - np.roll(at, 1, 0)
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
@@ -456,6 +458,30 @@ def _mouth(ways: list) -> float:
     return math.hypot(a + 4.7, b) + 2
 
 
+def _past_walls(w, plan, asphalt):
+    """What of the tar lies beyond the wall that holds its street. A map draws a street by its middle and gives it a round breadth, and where that is a few
+    feet too much beside a quay, a strip of it with its kerb lay in the river. A street that runs down there, or goes over the wall, keeps its own."""
+    walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1 and np.median(np.asarray(q[1]) - np.asarray(q[2])) > .8]
+    if not walls or not plan.roads:
+        return None
+    walls = shapely.segmentize(walls, 2.0)
+    c = [shapely.get_coordinates(q) for q in walls]
+    a, b = np.concatenate([q[:-1] for q in c]), np.concatenate([q[1:] for q in c])
+    own = [s.geom.buffer(surface.width_of(s) / 2) for s in plan.roads]
+    lines, tree, past = np.array([s.geom for s in plan.roads], object), shapely.STRtree(own), []
+    for k, on in zip(*tree.query(shapely.linestrings(np.stack([a, b], 1)), predicate="intersects")):
+        away = [q - shapely.get_coordinates(lines[on].interpolate(lines[on].project(shapely.Point(q))))[0] for q in (a[k], b[k])]
+        far = [float(np.hypot(*q)) for q in away]
+        if min(far) > 1:  # nearer than that the street goes over the wall, or through it
+            past.append((shapely.Polygon([a[k], b[k], b[k] + away[1] / far[1] * 9, a[k] + away[0] / far[0] * 9]).buffer(.01).intersection(own[on]), on))
+    if not past:
+        return None
+    for on in {on for _, on in past}:
+        own[on] = own[on].difference(shapely.union_all([q for q, k in past if k == on]))
+    past = shapely.union_all([q for q, _ in past])
+    return past.difference(shapely.union_all([own[k] for k in tree.query(past)]))
+
+
 def _eased(area):
     """The edge of the roads without the corners a map's drawing leaves in a bend: stones there are cut to the curve. What is a corner in truth, by a drive, stays one."""
     def ring(r_):
@@ -476,12 +502,19 @@ def _eased(area):
     return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
+def _spots(ring, s: np.ndarray) -> np.ndarray:
+    """The points `s` metres along a line, in one walk along it. (Shapely starts from the first corner for every one of them: a minute for an old town's kerbs.)"""
+    c = shapely.get_coordinates(ring)
+    far = np.r_[0, np.hypot(*np.diff(c, axis=0).T).cumsum()]
+    return np.stack([np.interp(s, far, c[:, 0]), np.interp(s, far, c[:, 1])], 1)
+
+
 def _bent(ring) -> np.ndarray:
     """How far along a ring its points are: a step apart where it runs straight, three or six to a step round a corner, that no kerb is seen
     to be made of pieces."""
     n = max(8, round(ring.length / STEP)) * 6
     s = np.arange(n) * ring.length / n
-    at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+    at = _spots(ring, s)
     way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
     turn = np.abs(np.roll(way, -4) - np.roll(way, 4))
     turn = np.minimum(turn, np.abs(2 * np.pi - turn))
@@ -859,7 +892,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
             pts = shapely.points(at)
-            if np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
+            if laid == TAR and np.bincount(houses.query(pts, predicate="dwithin", distance=30)[0], minlength=n).mean() < 3:
                 continue
             good = np.ones(n, bool)
             good[houses.query(pts, predicate="intersects")[0]] = False
@@ -993,6 +1026,9 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
+    if plan.brick:
+        under = shapely.union_all(plan.brick)
+        plan.walled |= {id(s) for s in setts if s.geom.intersection(under).length > .3 * s.geom.length}
     for ends, u in bands:
         P.append(ends)
         runs.append([count, 2, CONCRETE, *h.kerb, *h.kerb, *h.kerb, 0.0, round(u, 3)])
@@ -1146,7 +1182,7 @@ def _climbs(y: np.ndarray) -> np.ndarray:
     return np.repeat([q for q, _ in kept], [n for _, n in kept])
 
 
-MOUTH = 6  # metres beside a broad street where a narrow one that comes into it still leans as that climbs
+MOUTH, WALKED = 6, 2.2  # metres beside a broad street where a narrow one that comes into it still leans as that climbs, and what of that is its pavement
 
 
 def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
@@ -1234,7 +1270,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
             d, i = tree.query(np.column_stack([x[c], z[c]]), k=min(30, len(at)))
-            k = np.where(halves[i] < wide[c, None] - .8, (off[c, None] / MOUTH) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
+            k = np.where(halves[i] < wide[c, None] - .8, np.clip((off[c, None] - WALKED) / (MOUTH - WALKED), 0, 1) ** 2, 1) / np.maximum(d, .3) ** 3 * np.clip((broad[i] + soft - d) / soft, 1e-6, 1)
             target[c], t[c] = (up[i] * k).sum(1) / np.maximum(k.sum(1), 1e-12), np.clip((broad[i] + soft - d) / soft, 0, 1).max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
@@ -1532,7 +1568,7 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
     on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
     reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
     for g in left:
-        rim = shapely.line_interpolate_point(g.exterior, np.arange(0, g.exterior.length, .5))
+        rim = shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5)))
         x, z = shapely.get_coordinates(rim).T
         loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
         hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
@@ -1667,7 +1703,7 @@ def lay(w) -> None:
     w.data["walks"] = [g for g, _ in trodden]
     w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock", "asphalt")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
-    mine = {id(s) for s, laid in unkerbed(w, plan) if laid != TAR or id(s) in getattr(plan, "walled", ())} | {*stones(w, plan)}
+    mine = getattr(plan, "walled", set())  # (one that was to have stones and got none, among no houses or in too short a piece, was not there at all)
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
     parks, broad = carparks.lay(w, plan, [*w.data["open"], *w.data["walks"], *strips_])

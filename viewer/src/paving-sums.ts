@@ -39,7 +39,7 @@ interface Ground { height(x: number, z: number): number }
 export interface Sheet { cx: number; cz: number; half: number; cell: number; n: number; h: Float32Array }
 
 /** The same as RingMesh.height and Terrain.height (terrain.ts), to the bit. */
-class Lie implements Ground {
+export class Lie implements Ground {
   constructor(private readonly all: Sheet[]) {}
   height(x: number, z: number): number {
     for (const r of this.all) if (Math.abs(x - r.cx) < r.half - r.cell && Math.abs(z - r.cz) < r.half - r.cell) return this.on(r, x, z);
@@ -71,8 +71,10 @@ class Tiles {
   pieces(): Piece[] { return [...this.m.values()].map((t) => ({ lists: Object.fromEntries(this.names.map(([n]) => [n, new Float32Array(t.v[n])])), index: narrow(t.index) })); }
 }
 
-function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground): { pieces: Piece[]; bed: Bed } {
-  const n = d.points, tiles = new Map<string, number[]>();
+export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground): { pieces: Piece[]; bed: Bed } {
+  // (on a hill the ground came up through a drive's broad triangles in long grey patches. A bridge has its own heights)
+  [P, index] = bend(P, index, ROAD_POINT, ground, BENT, (a, b) => P[a * ROAD_POINT + 2] < GROUND && P[b * ROAD_POINT + 2] < GROUND);
+  const n = P.length / ROAD_POINT, tiles = new Map<string, number[]>();
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), at = new Float32Array(n * 4), of = new Float32Array(n * 4), who = new Float32Array(n * 4);
   const slope = (x: number, z: number, ax: number, az: number): number => (ground.height(x + ax, z + az) - ground.height(x - ax, z - az)) / 2;
   // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
@@ -169,7 +171,7 @@ export class Bed {
 
 /** Paint: ruler edges, for it is sprayed through a mask or laid hot between two shoes, and worn from within, first off the stones that
  *  stand highest and where the tyres run. */
-function layPaint(P: Float32Array, stand: (x: number, z: number) => number): Piece[] {
+export function layPaint(P: Float32Array, stand: (x: number, z: number) => number): Piece[] {
   const tiles = new Map<string, { pos: number[]; nor: number[]; at: number[]; of: number[]; idx: number[]; n: number }>();
   for (let i = 0; i < P.length; i += STRIP) {
     const [x0, z0, x1, z1, w0, w1, colour, r0, r1, y0, y1, from] = P.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, own = y0 > GROUND, k = `${Math.floor(x0 / TILE)},${Math.floor(z0 / TILE)}`;
@@ -210,7 +212,7 @@ function layMats(mats: number[][], stand: (x: number, z: number) => number): Pie
 }
 
 /** The triangles of a sheet, halved where the ground bends under one: an edge is cut by what lies at its own two ends and its middle, so the triangles on both sides agree. */
-export function bend(P: Float32Array, index: Uint32Array, C: number, ground: Ground): [Float32Array, Uint32Array] {
+export function bend(P: Float32Array, index: Uint32Array, C: number, ground: Ground, off = 0.012, lies: (a: number, b: number) => boolean = () => true): [Float32Array, Uint32Array] {
   const more: number[] = [], age: number[] = [], out: number[] = [], cut = new Map<number, number>(), n = P.length / C, at = (i: number, k: number): number => (i < n ? P[i * C + k] : more[(i - n) * C + k]);
   const high = new Map<number, number>(), h = (i: number): number => { let y = high.get(i); if (y === undefined) high.set(i, (y = ground.height(at(i, 0), at(i, 1)))); return y; };
   const old = (i: number): number => (i < n ? 0 : age[i - n]); // how many halvings made it: three are enough, and slivers would go on for ever
@@ -220,7 +222,7 @@ export function bend(P: Float32Array, index: Uint32Array, C: number, ground: Gro
     if (had !== undefined) return had;
     let m = -1;
     const now = Math.max(old(a), old(b)), x = (at(a, 0) + at(b, 0)) / 2, z = (at(a, 1) + at(b, 1)) / 2;
-    if (now < 3 && Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1)) > 0.6 && Math.abs(ground.height(x, z) - (h(a) + h(b)) / 2) > 0.012) {
+    if (now < 3 && (a >= n || b >= n || lies(a, b)) && Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1)) > 0.6 && Math.abs(ground.height(x, z) - (h(a) + h(b)) / 2) > off) {
       m = n + more.length / C;
       age.push(now + 1);
       for (let k = 0; k < C; k++) more.push((at(a, k) + at(b, k)) / 2);
@@ -246,6 +248,9 @@ export function bend(P: Float32Array, index: Uint32Array, C: number, ground: Gro
   return [all, new Uint32Array(out)];
 }
 
+/** how far a road's triangle may be off the ground in its middle, in metres, before it is halved */
+const BENT = 0.03;
+
 /** steeper than this nobody lays slabs: a sheet of them that hangs over a bank looks melted */
 const STEEP = 0.7;
 
@@ -268,7 +273,7 @@ export function banked(P: Float32Array, C: number, first: number, count: number,
   }
 }
 
-class Laid {
+export class Laid {
   readonly up: Uint8Array;
   readonly stones: Piece[] = [];
   readonly squares: Piece[] = [];
@@ -423,6 +428,20 @@ class Laid {
       const beside = Math.min(tar[at], tar[at - 1], tar[at + 1], tar[at - n], tar[at + n]), top = beside < Infinity ? beside : Math.min(tar[at - n - 1], tar[at - n + 1], tar[at + n - 1], tar[at + n + 1]);
       if (top < h[at] && h[at] - top < CUT) h[at] = top - (tar[at] < Infinity ? 0.02 : 0);
     }
+    // and between their middles, at the edge of a drive, the ground stood a finger's breadth over the tar in long grey patches: whatever is so near is let down till it does not
+    const fine = Math.max(1, Math.round(cell / FINE));
+    if (this.road) for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) {
+      const at = j * n + i;
+      if (tar[at] === Infinity && tar[at + 1] === Infinity && tar[at + n] === Infinity && tar[at + n + 1] === Infinity) continue;
+      for (let v = 0; v < fine; v++) for (let u = 0; u < fine; u++) {
+        const a = u / fine, b = v / fine, y = this.road.height(cx - half + (i + 0.5 + a) * cell, cz - half + (j + 0.5 + b) * cell);
+        if (y === null) continue;
+        const p = (1 - a) * (1 - b), q = a * (1 - b), r = (1 - a) * b, s = a * b, over = h[at] * p + h[at + 1] * q + h[at + n] * r + h[at + n + 1] * s - y + 0.006;
+        if (over <= 0 || over > NEAR) continue;
+        const by = over / (p * p + q * q + r * r + s * s);
+        h[at] -= by * p; h[at + 1] -= by * q; h[at + n] -= by * r; h[at + n + 1] -= by * s;
+      }
+    }
     for (let k = 0; k < this.brim.length; k += 4) for (const off of cell < 0.5 ? [0.06, 0.18, 0.3, 0.42] : [cell / 2]) {
       const i = Math.floor((this.brim[k] - this.brim[k + 2] * off - cx + half) / cell), j = Math.floor((this.brim[k + 1] - this.brim[k + 3] * off - cz + half) / cell);
       if (i >= 0 && j >= 0 && i < n && j < n) h[j * n + i] = was[j * n + i] - deep;
@@ -433,6 +452,8 @@ class Laid {
 
 /** a step beside a road higher than this many metres is a wall and stays */
 const CUT = 0.6;
+/** how closely, in metres, a road is looked at between the middles of the ground's cells, and how far the ground may stand over it there and still be let down */
+const FINE = 0.25, NEAR = 0.15;
 
 /** How high the pavement stands, out of the picture of it that a world keeps. */
 export const lifted = (up: Uint8Array, n: number, { cx, cz, half }: { cx: number; cz: number; half: number }, x: number, z: number): number => {
