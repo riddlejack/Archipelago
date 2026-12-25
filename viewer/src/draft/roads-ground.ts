@@ -182,10 +182,19 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
       }
     }
   }
+  const goal = new Float32Array(n * n).fill(NaN), left: number[] = [];
   for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
-    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+    const a = all[o] > 0 ? sum[o] / all[o] : 0, b = few[o] > 0 ? less[o] / few[o] : a, h_ = h[o], more = (all[o] > 0 ? a + (b - a) * told[o] : b) - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
     h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
+    if (t > 0.98) { goal[o] = h_ + more; if (Math.abs(goal[o] - h[o]) > 0.4) left.push(o); }
   }
+  // (a street does not leave its own level for a few steps: where the survey has a heap too high to be cut, or two streets lie in one bank, a ridge stood across the tar)
+  const lone = left.filter((o) => {
+    const i = o % n, j = (o / n) | 0; let m = 0, bad = 0;
+    for (let b = Math.max(0, j - 4); b <= Math.min(n - 1, j + 4); b++) for (let a = Math.max(0, i - 4); a <= Math.min(n - 1, i + 4); a++) { const e = b * n + a; if (goal[e] === goal[e]) { m++; if (Math.abs(goal[e] - h[e]) > 0.4) bad++; } }
+    return bad < 0.35 * m;
+  });
+  for (const o of lone) h[o] = goal[o];
   if (!houses.length) return new Uint8Array(0);
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
   const thick = roof.slice(), even = h.slice() as Float32Array;
