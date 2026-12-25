@@ -691,3 +691,11 @@ def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, m
     made = (w.data.get("made_ground") or {}).get(0)
     way = (abs(x - 26) < 1) & (abs(z) < 50)
     assert (made is not None and made[way].mean() > .9) == among_houses
+
+
+def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
+    q, feet = np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]), np.zeros(3)
+    at = lambda y: SimpleNamespace(height=lambda x, z, *a: np.full(len(np.atleast_1d(x)), y))
+    assert (embank._grounded(at(-.2), q, feet) == feet).all()
+    assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
+    assert embank._grounded(at(-8.0), q, feet) is None

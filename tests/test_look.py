@@ -324,6 +324,14 @@ def test_a_mapper_who_says_red_means_the_tiles_of_the_country():
     assert np.allclose(got[None], got["red"]) and np.allclose(got[None], got["#FF0000"]) and not np.allclose(got[None], got["#6b4a3a"])
 
 
+def test_no_stone_is_as_white_as_paper():
+    """The map calls Burgos' cathedral #FFFFFF: it is of pale limestone, and white marble or limewash may stay white."""
+    from photocopy import buildings
+    job = lambda m: NS(family=fa.FAMILIES["church"], tags={"facade_color": "#FFFFFF", "facade_material": m}, seed=3)
+    wall = {m: buildings.colours(job(m), np.random.default_rng(1), True)["wall"] for m in ("stone", "plaster", "marble")}
+    assert max(wall["stone"]) < .75 and wall["stone"][0] > wall["stone"][2] and min(wall["plaster"]) > .75 and min(wall["marble"]) > .75
+
+
 def test_a_short_town_wall_is_plain_and_a_long_one_is_not():
     from photocopy import landmarks
     line = lambda n, z: NS(props={"class": "city_wall", "id": str(z)}, geom=shapely.LineString([(0, z), (n, z)]), name=None)
