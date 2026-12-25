@@ -474,3 +474,28 @@ def test_a_mosque_is_met_from_its_court():
     f = SimpleNamespace(props={"class": "mosque"}, geom=shapely.box(-30, -30, 30, 30))
     x, z = views._front(w, f, np.zeros(2), 60.0, 40.0)
     assert x < -.3 and z < -.7, "Mecca lies to the south-east of Istanbul"
+
+
+def test_a_new_world_church_is_met_from_its_street():
+    seg = SimpleNamespace(props={"subtype": "road", "class": "residential"}, geom=shapely.LineString([(30, -90), (30, 90)]))
+    w = SimpleNamespace(data=dict(near={"segment": [seg]}), place=dict(cc="US"), frame=SimpleNamespace(lat=32.1, lon=-81.1))
+    f = SimpleNamespace(props={"class": "church"}, geom=shapely.box(-22, -8, 22, 8))
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) > .99
+    w.data["near"]["land_use"] = [SimpleNamespace(props={"class": "park"}, geom=shapely.box(-90, -30, -40, 30))]
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0) @ (1, 0) < -.99, "a square goes before a street that is nearer"
+    w.place["cc"] = "DE"
+    assert views._front(w, f, np.zeros(2), 20.0, 22.0)[0] < 0
+
+
+def test_a_railing_at_ones_elbow_is_turned_away_from():
+    from types import SimpleNamespace
+    from photocopy import kit, views
+    def seen(*ends):
+        K = kit.Kit()
+        for x0, z0, x1, z1 in ends:
+            K.members.append((x0, 1.0, z0, .06, x1, 1.0, z1, .06, 0, "#333333", 0, 0))
+        w = SimpleNamespace(data={"fences": kit.pack(K)})
+        return views._off_rail(w, dict(x=0.0, y=1.65, z=0.0, yaw=0.0, pitch=0.0, lens=50))["yaw"]
+    assert 350 < seen((1.4, 0, 1.4, -2)) < 360  # to the right of whoever looks north: a few degrees to the left
+    assert seen((-2, -1.2, 2, -1.2)) == 0  # right across
+    assert seen((30, 0, 30, -3)) == 0

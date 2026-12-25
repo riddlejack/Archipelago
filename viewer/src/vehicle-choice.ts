@@ -44,6 +44,8 @@ function draw(list: [string, number][], r: number): string {
 const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
 /** what works for its living and has changed little */
 const HEAVY = new Set<CarKind>(['box_truck', 'truck', 'bus', 'minibus', 'tram', 'rickshaw']);
+/** what a country has its own of */
+const LOCAL = new Set<CarKind>(['taxi', 'minibus', 'rickshaw']);
 /** private cars, one as good as another to whoever parks */
 const KERB = new Set<CarKind>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan']);
 const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
@@ -96,11 +98,11 @@ export class Choice {
     const kin = [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind], tries = kin.map((k): [CarKind, boolean] => [k, HEAVY.has(kind)]);
     for (const [k, any] of [...tries, ...kin.map((k): [CarKind, boolean] => [k, true])]) {
       const own = all.filter(([, d]) => d.kind === k && (!d.where || d.where.split(' ').includes(cc)));
-      // a cab made for that country is the one it uses
-      const local = kind === 'taxi' ? own.filter(([, d]) => d.where) : [], from = local.length ? local : own;
+      // a cab, a bus or a three-wheeler made for that country is the one it uses
+      const local = LOCAL.has(kind) ? own.filter(([, d]) => d.where) : [], from = local.length ? local : own;
       if (!from.length) continue;
       l = from.map(([n, d]) => {
-        const age = year - d.year;
+        const age = year - Math.max(d.year, Math.min(year, d.till ?? 0));
         // (where most cars are old, as in Havana, those of our grandfathers are still about)
         return [n, d.share * (age < -3 ? 0 : age > 38 && old > 0.6 ? (age > 60 ? 5 : 1.2) : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
       });

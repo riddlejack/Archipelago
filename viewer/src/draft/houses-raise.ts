@@ -38,6 +38,8 @@ export interface House {
   stack?: [number, number, number];
   /** near by, where every house on its lawn has a gutter along its eaves and a pipe down each corner of its front */
   guttered?: boolean;
+  /** no roof there rises more than this over its eaves, however deep the house */
+  most?: number;
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -180,7 +182,7 @@ export function raise(M: Mesh, h: House): boolean {
       if (!e.wet && !h.hung && (e.L > 2.4 || !door)) { way = h.garage ? ((h.garage.x - ax) * e.dx + (h.garage.z - az) * e.dz < e.L / 2 ? 0 : n - 1) : n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
-      if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
+      if ((k.front[2] >= 32 || (/^(painted )?tenement$/.test(k.family) && roll(h.seed, 71) < 0.85)) && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
       const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
       if (walk) dress &= 23;
       else if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
@@ -273,7 +275,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   let deep = 0;
   for (let i = 2; i < N.length; i += 3) deep = Math.max(deep, N[i]);
   const pitch = shape === 'mansard' ? 2.6 : Math.min((k.pitch > 0.05 ? k.pitch : 0.42) * (0.92 + 0.16 * roll(h.seed, 31)), (h.rise || 7) / Math.max(deep, 0.5));
-  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (pitch > 0.9 ? 7.5 : 4.4) / Math.max(deep, 0.5));
+  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (h.most ?? (pitch > 0.9 ? 7.5 : 4.4)) / Math.max(deep, 0.5));
   // (what is broad has no roof as high as itself: a hall of shops lies under a low one, and shows the street an eave and not one gable over them all)
   const hall = !/^(church|temple|mosque|civic|shed)$/.test(h.use);
   const next: number[] = [], prev: number[] = [];

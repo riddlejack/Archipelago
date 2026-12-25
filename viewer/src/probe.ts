@@ -43,8 +43,10 @@ const city = (p: N, n: N, above: N, d: N): { to: N; sky: N; trust: N } => {
   const there = across(p, n, d).toVar(), flat = max(length(d.xz), 0.05), y0 = above.add(d.y.mul(there.x.div(flat))).toVar();
   // down to the road, if that comes first
   const run = select(y0.lessThan(0), above.div(max(d.y.negate(), 0.02)), there.x.div(flat)).toVar(), way = p.add(d.mul(run)).sub(spot).toVar(), aslant = dot(way, n).div(max(length(way), 0.01));
-  const sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(there.z).toVar();
-  return { to: mix(d, normalize(way), there.z), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(there.z))).toVar() };
+  // (over a square, or where a street opens, nothing stands within the plan's forty meters: down in the street the picture itself says what lies out there, as it is
+  // far off. The open sky was put there once, clouds and all, and a row of shops looked out over the sea)
+  const met = there.z.mul(max(smoothstep(2, 4, there.y), smoothstep(5, 10, above))).toVar(), sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(met).toVar();
+  return { to: mix(d, normalize(way), met), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(met))).toVar() };
 };
 /** cityShare for a pane that looks along n and mirrors what lies along d. */
 export const paneShare = (p: N, n: N, above: N, d: N): N => max(cityShare(p).mul(city(p, n, above, d).trust), townShare(above, cityShare(p)));
@@ -125,6 +127,9 @@ export class Probe {
     this.lay(1);
   }
 
+  /** Something was left out of the last picture, for its shaders were still being made (side-by-side.ts): once more, or glass mirrors the sky where houses stand. */
+  again(): void { this.stale = true; }
+
   /** Boards and lamps are as strong as the eye is shut, and after a leap from noon to dusk the old picture would glow like a furnace: true when it has to be
    *  taken again for that, once whatever shines has been told. */
   leapt(exposure: number): boolean {
@@ -146,10 +151,12 @@ export class Probe {
     }
     if (this.settling > 0 && !this.next) { this.settling--; this.lay(this.settling ? 0.3 : 1); }
     const now = performance.now(), moved = this.was.distanceTo(eye);
-    if (this.next) return still ? FACES.length - this.next : +(!wait && this.frame % 2 === 0);
-    if (still ? moved < 0.05 && !this.stale : moved < STEP && !this.stale && now - this.when < OLD) return 0;
+    // (with water in sight, which is drawn from below as well, it takes its time; it once never came, and every shop by a canal mirrored open sky)
+    const turn = +(this.frame % (wait ? 6 : 2) === 0);
+    if (this.next) return still ? FACES.length - this.next : turn;
+    if (still ? moved < 0.05 && !this.stale : moved < STEP && !this.stale && (wait || now - this.when < OLD)) return 0;
     if (moved > 60) return FACES.length;
-    return still ? FACES.length : +(!wait && this.frame % 2 === 0);
+    return still ? FACES.length : turn;
   }
 
   /** Draw the next `n` squares. `exposure` is the sky's, `eased` the eye's own on top of it. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */

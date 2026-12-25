@@ -176,3 +176,10 @@ def test_a_deck_is_as_wide_as_the_road_that_leads_to_it():
     surface.fit_decks([land, deck], "CA")
     surface.fit_roads([land, deck], [], "CA")
     assert surface.width_of(deck) == pytest.approx(surface.width_of(land), abs=.02)
+
+
+def test_a_shape_whose_corner_the_box_only_grazes_costs_no_world(monkeypatch):
+    def throws(*_):
+        raise shapely.errors.GEOSException("Invalid number of points in LinearRing found 3 - must be 0 or >= 4")
+    monkeypatch.setattr(shapely, "clip_by_rect", throws)
+    assert [round(q.area, 6) for q in surface.cut([shapely.box(0, 0, 4, 4), shapely.box(8, 8, 9, 9)], 2, 2, 6, 6)] == [4, 0]

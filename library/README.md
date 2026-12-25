@@ -204,6 +204,11 @@ grille and windows out of it and builds the cabin inside. Four levels are kept, 
 `tests/test_vehicles.py` measures the finished files against it: tyres inside the wings, a few centimetres of gap in the arches, bumpers
 low enough and no wider than the body. A new design wants a row there.
 
+What one knows a country by is in `vehicles_local.py`: the jeepney and the tricycle of the Philippines, the danfo of Lagos. Such a design says `where` it runs (two letters
+a country) and `till` when it was made; it then goes before any other of its `kind` there. If its sides are unlike, `right` says what differs on the right; if its wheels do not stand in
+pairs, `rolls` says where each does. How much road it takes goes into `OWN` in `viewer/src/vehicles.ts`, its paint into the country's `livery` in `photocopy/traffic_tables.py`, and what is
+lettered on it into `BOARDS` and `OWN` in `viewer/src/vehicle-names.ts`.
+
 ## Shop windows
 
 `viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of sixteen kinds, set up in Blender by

@@ -594,7 +594,8 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         light = light * 0.3  # cloud after sunset is lit from nowhere
     # what stands before the sky is filled from round it
     own = cloud
-    mend = _mend(np.dstack([im, cloud * 200]), sky, behind)  # dark cloud and dark low sky look alike: say which is which
+    # dark cloud and dark low sky look alike: say which is which. An open sky has nothing to weave with: carried on softly it shows no seam, and a patch of it was a hill of smoke over the wood
+    mend = _mend(np.dstack([im, cloud * 200]), sky, behind) if float(cloud[sky].mean()) > .06 else None
     light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky, mend)
     cloud = _fill(cloud, sky, mend)
     known = _trust(sky, mend)

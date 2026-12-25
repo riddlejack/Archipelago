@@ -71,6 +71,14 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
+def cut(shapes, x0: float, z0: float, x1: float, z1: float):
+    """shapely.clip_by_rect, which is quick, but throws where an edge of the box leaves two corners of a ring (Nuremberg was not built for one): then the slow way."""
+    try:
+        return shapely.clip_by_rect(shapes, x0, z0, x1, z1)
+    except shapely.errors.GEOSException:
+        return shapely.intersection(shapely.make_valid(shapes), shapely.box(x0, z0, x1, z1))
+
+
 def warmth(lat: float, month: float, elevation):
     """The month's usual temperature inland at this latitude, less 6.5 degrees a kilometre."""
     a = abs(lat)
@@ -280,6 +288,15 @@ def one_way(seg) -> int:
         when = r.get("when") or {}
         if r.get("access_type") == "denied" and when.get("heading") and not r.get("between") and not any(when.get(k) for k in ("mode", "using", "during", "recognized", "vehicle")):
             return 1 if when["heading"] == "backward" else -1
+    return 0
+
+
+def limit(seg) -> int:
+    """The speed limit by the map, km/h; 0 where nobody has told it or it holds only for some or on a part."""
+    for r in seg.props.get("speed_limits") or []:
+        most = r.get("max_speed") or {}
+        if most.get("value") and not r.get("when") and not r.get("between"):
+            return round(most["value"] * (1.609 if most.get("unit") == "mph" else 1))
     return 0
 
 
