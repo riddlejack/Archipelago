@@ -12,7 +12,7 @@ import shapely
 from . import nd as ndimage
 from scipy.spatial import cKDTree
 
-from . import surface
+from . import embank, surface
 from .fences import _paved
 
 OUT, SPLIT, BACK = .7, .4, 1.4  # metres: the face before the middle of the slope, the last high cell behind it, and how far the top reaches back
@@ -263,7 +263,8 @@ def squared(w) -> int:
             k[q] = np.where(np.isin(new, (surface.PAVING, surface.COBBLE)), new, k[q])
         done.append(v)
         n += 1
-    w.ground[0], w.data["drywalls"] = h.astype(w.ground[0].dtype), done
+    was, w.ground[0], w.data["drywalls"] = w.ground[0], h.astype(w.ground[0].dtype), done
+    embank.eased(w, was)
     return n
 
 

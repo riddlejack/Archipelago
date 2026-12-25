@@ -10,7 +10,7 @@ import shapely
 from . import nd as ndimage
 from scipy.spatial import cKDTree
 
-from . import folk, surface
+from . import embank, folk, surface
 from .ornament import BLANK, IRON
 
 RISER = 0.165
@@ -500,7 +500,9 @@ def fronts(w) -> int:
     r, c, d, i = (v[np.isfinite(d)] for v in (r, c, d, i))
     was, most = h[r, c], w.height(*at[i].T) + .15 + LEAN * d
     h = w.ground[0] = h.copy()
+    before = w.ground[0].copy()
     h[r, c] = np.minimum(was, most)
+    embank.eased(w, before)
     return round(float((was > most + .05).sum() * g.cell ** 2))
 
 
