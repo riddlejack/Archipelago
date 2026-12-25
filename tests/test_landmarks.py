@@ -426,3 +426,15 @@ def test_a_town_hall_that_only_its_name_gives_away():
     r = raw()
     landmarks.town_halls(SimpleNamespace(place={"cc": "FR"}), r)
     assert r[0][0]["class"] == "townhall" and "castle" not in r[0][0]
+
+
+def test_a_small_palace_in_the_river_is_a_stronghold():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    X, Z = g.centres()
+    w = SimpleNamespace(place={"cc": "FR"}, grids=[g], data={"wet": {0: np.abs(Z) < 20}})
+    raw = [({"name": "Palais de l'Isle"}, shapely.box(-15, -8, 15, 8), True), ({"name": "Palais de Justice"}, shapely.box(-15, 30, 15, 50), True)]
+    assert landmarks.in_the_stream(w, raw) == 1 and raw[0][0]["castle"] and "castle" not in raw[1][0]
