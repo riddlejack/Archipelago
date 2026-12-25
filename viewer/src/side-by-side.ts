@@ -36,7 +36,7 @@ import { SPELL, breath, inSpells } from './breath';
 import { Written } from './written';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
-const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
+const FIRST = 8, MANY = 20, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame, and at most (one that kept the card for a third of a second may follow twenty it had by heart); milliseconds of the card after which there are more to the next, or fewer
 const SLICE = 26, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** milliseconds of a slice while the page has something else to show, the globe or the paper */
 const SPARED = 9;
@@ -104,6 +104,12 @@ export class SideBySide {
   /** while things are brought in a few at a time: which have been, and since when this frame has been at it */
   private few: { had: Set<string>; since: number; left: number } | null = null;
 
+  /** what mirrors the world is drawn once and kept, and in a frame that makes things ready much of it is missing: whether that was so, and who has it drawn again */
+  private bare = false;
+  private mirrors: (() => void) | null = null;
+  private kept(context: N, camera: N): boolean { return !!wanted.in && !camera?.isOrthographicCamera && context?.renderTarget !== wanted.in; }
+  private anew(): void { if (this.bare) { this.bare = false; this.mirrors?.(); } }
+
   /** `scene`: on the move only what belongs to it may be left out, never one of the passes laid over the whole picture. */
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, private readonly spoilt: () => void, private readonly came: () => void) {
     const p = (renderer as unknown as { _pipelines?: { getForRender?: Ask } })._pipelines, ask = p?.getForRender;
@@ -152,6 +158,7 @@ export class SideBySide {
         if (!p) mine.waited(o.object);
         else if (!mine.used.has(p)) { if (!mine.fresher || mine.behind(o.object)) { mine.missed = mine.left = true; mine.waited(o.object); return; } mine.fresher--; }
       } else if (mine.room !== null && o.scene === scene) {
+        if (mine.mirrors && mine.kept(o.context, o.camera)) mine.bare = true; // (only what is new goes into it now)
         if (!p || mine.used.has(p)) return;
         if (!mine.room) { mine.over = true; if (o.camera?.isOrthographicCamera) mine.overShade = true; return; }
         mine.room--;
@@ -189,11 +196,12 @@ export class SideBySide {
       this.drawing = true;
       await this.done().finally(() => { this.drawing = false; });
       const ms = performance.now() - from;
+      this.anew();
       this.made.uses++; this.made.page += from - begun; this.made.card += ms;
       // (every map of shadows drawn anew each time was most of what this took)
       if (this.overShade || !this.over) this.spoilt();
       if (!this.over) return;
-      this.pace = ms < QUICK ? Math.min(48, n * 2) : ms > SLOW ? Math.max(3, n >> 1) : n;
+      this.pace = ms < QUICK ? Math.min(MANY, n * 2) : ms > SLOW ? Math.max(3, n >> 1) : n;
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
@@ -207,6 +215,7 @@ export class SideBySide {
         keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
         const ready = O.getChainMap(id).get(keys) !== undefined;
         if (!ready) {
+          if (mine.mirrors && of === scene && mine.kept(this._currentRenderContext, camera)) mine.bare = true;
           if (mine.fresh && mine.making > mine.slice_) { mine.left = true; return; }
           mine.fresh++;
           const from = performance.now(), before = mine.making;
@@ -215,7 +224,7 @@ export class SideBySide {
           return;
         } else if (mine.gather && of === scene) {
           if (mine.pass !== this._currentRenderContext) { mine.pass = this._currentRenderContext; mine.asked = 0; }
-          if (++mine.asked > ASKERS) return;
+          if (++mine.asked > ASKERS) { if (mine.mirrors && mine.kept(this._currentRenderContext, camera)) mine.bare = true; return; }
         }
       }
       if (mine.mode === 'moving' && of === scene) {
@@ -354,12 +363,19 @@ export class SideBySide {
     this.gather = false; this.slice_ = SLICE;
   }
 
-  async whole(frame: () => void): Promise<void> {
+  /** `mirrors`: what street glass and steel mirror is to be whole as well, and this has it drawn again. (A picture to keep once had it drawn after all this, in one go: 42 shaders that
+   *  the card had not drawn with before in a single command, 12 to 14 s of GitHub's Mac, and at Saint-Émilion the card was taken away three times out of three, 2026-12-25.) */
+  async whole(frame: () => void, mirrors: (() => void) | null = null): Promise<void> {
+    this.mirrors = mirrors; this.bare = false;
+    try { await this.entire(frame); } finally { this.mirrors = null; }
+  }
+  private async entire(frame: () => void): Promise<void> {
     const next = () => new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame
     for (let i = 0, k = 0; this.on && i < 8 && k < 1000; k++) {
       this.left = false; this.fresh = this.making = 0; this.made.frames++;
       const from = performance.now();
       this.as('whole', frame);
+      this.anew();
       this.spent.frames += performance.now() - from;
       // (each slice goes over the whole place first. Where that takes a third of a second by itself, slices no longer than that cost GitHub's Mac 15 s of 50)
       this.slice_ = Math.min(LONGEST, Math.max(SLICE, 3 * (performance.now() - from - this.making)));
