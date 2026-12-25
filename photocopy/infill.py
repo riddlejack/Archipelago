@@ -13,6 +13,7 @@ from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from . import surface
+from .doubt import OPEN
 from .raster import Grid
 from .sources.heights import Heights
 from .sources.overture import Feature
@@ -150,6 +151,8 @@ def plots(m: Heights, buildings: list[Feature], segments: list[Feature], keep_of
 def fill(maps: list[Heights | None], near: dict, mid: dict) -> int:
     """Add the missing houses to the map of the near ring, and to that of the next as far as a walk takes you. Returns how many."""
     water = [f.geom for f in mid.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    # nor in a park, a graveyard or on a pitch: what the satellite takes for built there are crowns of trees and paved courts (sand is let be: whole towns stand on it)
+    water += [f.geom for t in ("land_use", "land") for f in mid.get(t, []) if f.props.get("class") in OPEN - {"sand"} and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     made = []
     if maps[0]:
         made = plots(maps[0], near["building"], near.get("segment", []), water, 512)

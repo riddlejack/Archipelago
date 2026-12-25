@@ -94,9 +94,32 @@ def test_a_tree_at_the_edge_of_a_quay_stands_on_the_quay():
     assert embank.sunk(w, np.array([-1., 1., -4.]), np.zeros(3)) == pytest.approx([5, 0, 0])
 
 
+def test_no_tree_stands_at_the_foot_of_a_quay_in_the_water():
+    from photocopy.raster import Grid
+    g = Grid(32, 64)
+    x, _ = g.centres()
+    line, wet = np.column_stack([np.zeros(61), np.arange(30., -31., -1)]), x > 2  # (between the wall and the water's first cell lies a strip as deep as the bed)
+    w = SimpleNamespace(grids=[g], height=lambda x, z: np.where(x > -2, -3., 2.), data={"wet": {0: wet}, "water_level": [np.zeros(x.shape, np.float32)], "ledges": {"lines": [line]}})
+    assert embank.afoot(w, np.array([-1.5, 1.5, -6., 20.]), np.zeros(4)).tolist() == [False, True, False, False]
+
+
 def test_a_bridge_carries_the_towers_the_map_has_on_it():
     g = Grid(64, 128)
     b = SimpleNamespace(outline=shapely.box(-50, -10, 50, 10), more={}, c=np.array([(-50., 0), (50, 0)]), deck=lambda s: np.full(np.shape(s), 9.0))
     w = SimpleNamespace(grids=[g], data={"wet": {0: np.ones((g.n, g.n), bool)}})
     assert buildings._stands_on(w, shapely.box(0, 4, 6, 10), [b]) == 9
     assert buildings._stands_on(w, shapely.box(0, 14, 6, 20), [b]) is None
+
+
+def test_a_brook_on_a_wall_that_no_flight_covered_makes_no_pool():
+    """The corner of a scan lay beyond the last flight, and the holes there were taken for water: a brook two metres wide became a pool on the wall of the Grand Canyon, and the ground was raised to it."""
+    n = 300
+    r, c = np.mgrid[:n, :n]
+    wall = -(np.maximum(c - 100, 0) * 1.2).astype(np.float32)
+    lab = np.where((abs(r - 60) < 2) & (c > 140), 1, 0)
+    beyond = (r < 160) & (c > 120)
+    got, G = water._dark(SimpleNamespace(measured=~beyond), lab, wall, 1.0)
+    assert (got == lab).all() and (G == wall).all()
+    # on level land a hole like that is the lake which the brook runs into
+    got, _ = water._dark(SimpleNamespace(measured=~beyond), lab, wall * .01, 1.0)
+    assert (got > 0).sum() > 10 * (lab > 0).sum()

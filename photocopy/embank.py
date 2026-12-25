@@ -1394,6 +1394,20 @@ def sunk(w, x, z) -> np.ndarray:
     return out
 
 
+def afoot(w, x, z) -> np.ndarray:
+    """Which of these places lie at the foot of a wall on the water's side, half a metre down or more. The strip there is dug as deep as the bed, but no cell of it counts as water:
+    trees whose crowns hang over Colmar's river stood in it with their feet."""
+    out, flood = np.zeros(len(x), bool), _flood(w, w.grids[0]) if w.data.get("ledges") and len(x) else None
+    if flood is None:
+        return out
+    r, c = (np.clip(np.rint(v).astype(int), 0, w.grids[0].n - 1) for v in w.grids[0].rc(x, z))
+    deep = np.flatnonzero(w.height(x, z) < flood[r, c] - .5)
+    if len(deep):
+        near, band = _signed(w.data["ledges"]["lines"], w.grids[0], 4)
+        out[deep] = (band & (near < 0))[r[deep], c[deep]]
+    return out
+
+
 def sharp(w) -> None:
     """The same edge in the quarter-metre ground round the photographer, where it can be a real one."""
     q, k = w.data.get("close"), w.data.get("ledges")
@@ -1632,6 +1646,8 @@ def things(w):
     comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     for q, y1, y0, under, way, *far in w.data["embanked"]:
         q, y1, y0 = _unspurred(q, y1, y0)
+        if np.hypot(*np.diff(q, axis=0).T).sum() < .05:
+            continue  # (there and back again: Chicago's river wall had such a spur, and nothing is left of it)
         if not under and (y0 := _grounded(w, q, y0)) is None:
             continue
         ln = shapely.LineString(q)
@@ -1753,6 +1769,8 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: floa
     whole = [*([] if before is None else [before]), *ln, *([] if after is None else [after])]
     m = np.asarray(o.mitre(whole), float)[before is not None:][:len(ln)]
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    if run[-1] < .05:
+        return None
     s = np.unique(np.r_[run, np.linspace(0, run[-1], max(2, int(run[-1] / 1.5) + 1))])
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)

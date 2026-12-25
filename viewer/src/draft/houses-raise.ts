@@ -125,7 +125,7 @@ export function raise(M: Mesh, h: House): boolean {
   const style = [0, 1, 2, 3, 4, 5].map((i) => roll(h.seed, 20 + i));
   // (one number of floors for the whole house: counted wall by wall, the side over the shops came out with none, a bare wall above them. Plaza Serrano)
   const whole = storeys(k, f, h.ground, top + upstand, crown, h.floors), levels = whole.floors + (f[31] > 1 ? 1 : 0);
-  // (all its timbers near by; from the next streets a post between every two windows; and further off none, for they run into one)
+  // (all its timbers near by, as far as somebody may step out in these streets; beyond them a post between every two windows; and further off none, for they run into one)
   const off = Math.hypot(h.x, h.z), framed = off < 330 && roll(h.seed, 62) < (FRAMED[k.family] ?? 0);
   let door = false;
   // which fronts stand on piers over the pavement: those with houses' walls square to them at both ends, long enough to give up so much of their ground floor
@@ -175,6 +175,11 @@ export function raise(M: Mesh, h: House): boolean {
     if (h.span && !party) { put(BLANK, 0, h.foot); arcade(M, h.span.of, e, wallTop); continue; }
     // (where it stands far over the roof next door it is told of as a wall, for the pipes and small windows that such walls have: trimmings-lay.ts, `flank`)
     if (party && near && f[15] < 0.5 && e.L > 4.2 && e.beside > -1e8 && wallTop - e.beside > 3.4) { const at = Math.min(e.ga, e.gb); M.row(e.L, storeys(k, f, at, wallTop, crown, h.floors), 0, SIDE, -1, 0, 0, 0, ax, az, e.dx, e.dz); }
+    // (and its carpenter's frame shows there as on any other wall)
+    if (party && framed && f[3] === 18 && shape !== 'flat' && e.L > 2 && Math.max(wallTop, peak?.[1] ?? 0) - Math.max(e.beside, h.ground) > 2) {
+      const at = Math.min(e.ga, e.gb), g = storeys(k, f, at, wallTop, crown, h.floors), under = Math.max(0, Math.min(g.floors, Math.ceil((e.beside - g.first) / g.storey - 0.1)));
+      timbers(M, e, { ...g, first: g.first + under * g.storey, floors: g.floors - under }, 0, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, true, off > 250);
+    }
     if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
     const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors || (Math.abs(ground - h.ground) < 1.1 ? levels : 0)), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
@@ -251,7 +256,7 @@ export function raise(M: Mesh, h: House): boolean {
       if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && own && (told || roll(h.seed, 63) < some)) porch(M, e, g, u0, u1, garaged ? (left ? m - 1 : 0) : way, m, h.foot, wallTop, told ? told.porch === 2 : roll(h.seed, 65) < all, h.seed, off < 130);
       if (SKIRT[k.family] && g.floors > 0 && !garaged) skirt(M, e, g);
     }
-    if (framed && !nave && !garaged && f[3] === 18 && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, (u) => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0])), peak ? peak[1] : wallTop, h.seed, low === 1, off > 130);
+    if (framed && !nave && !garaged && f[3] === 18 && shape !== 'flat' && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, rim(peak, wallTop, e.L), peak ? peak[1] : wallTop, h.seed, low === 1, off > (street || peak ? 250 : 130));
     const a: Pt = [ax, az], b: Pt = [bx, bz];
     if (shape === 'flat' && flat && out > 0.02 && e.L > 1 && (street || (e.face === SIDE && style[4] < 0.25 && !over)) && h.far < 1) {
       if (out > 0.3 && Math.hypot(h.x, h.z) < 260) {
@@ -288,6 +293,11 @@ export function raise(M: Mesh, h: House): boolean {
   f[33] = roof?.peak.size ? Math.max(...[...roof.peak.values()].map((p) => p[1])) : top;
   f[37] = shape === 'flat' ? 1 : 0;
   return M.end(f, h.base, f[33]);
+}
+
+/** How high a wall is along it, with the gable it ends in. */
+function rim(peak: [number, number] | null | undefined, top: number, L: number): (u: number) => number {
+  return (u) => (!peak || peak[1] <= top + 0.05 ? top : u < peak[0] ? top + ((peak[1] - top) * u) / peak[0] : peak[1] - ((peak[1] - top) * (u - peak[0])) / (L - peak[0]));
 }
 
 // ------------------------------------------------------------------------------------------------------------ slopes
@@ -340,7 +350,8 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   };
   const lay = (M: Mesh): number => {
     let high = top;
-    const thick = Math.max(k.thick, 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    // (what hangs out far is borne by rafters: a sheet of paper stood in the sky over Wengen's street)
+    const thick = Math.max(k.thick, eaves > 0.6 ? 0.22 : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
     for (let i = 0; i < n; i++) {
       if (peak.has(i)) continue;
       const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
@@ -376,6 +387,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        // and its end, where nothing hangs over beside it, is closed by a board
+        if (h.far < 1 && !H && !(over(p) > 0)) M.upright(e.x, e.z, A[0], A[1], top - 0.1, top + 0.01, ya + 0.01, edge, 0, 80, ya - thick);
+        if (h.far < 1 && !G && !(over(q) > 0)) M.upright(B[0], B[1], ex, ez, yb - thick, yb + 0.01, top + 0.01, edge, 0, 80, top - 0.1);
         if (h.guttered && Math.abs(ya - yb) < 0.08 && e.L > 1.2) {
           const foot = Math.min(ya, yb) - 0.115;
           M.ledge(A, B, foot, foot + 0.115, 0.12);
