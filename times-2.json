@@ -1,0 +1,381 @@
+[
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film turn",
+  "engine": "chrome",
+  "failed": "Error: there is no such spot",
+  "shots": [],
+  "says": [],
+  "card": {
+   "textures": 904,
+   "buffers": 356,
+   "most": 1477,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film fly",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-00.jpg",
+   "chicago-fly-01.jpg",
+   "chicago-fly-02.jpg",
+   "chicago-fly-03.jpg",
+   "chicago-fly-04.jpg",
+   "chicago-fly-05.jpg",
+   "chicago-fly-06.jpg",
+   "chicago-fly-07.jpg",
+   "chicago-fly-08.jpg",
+   "chicago-fly-09.jpg",
+   "chicago-fly-10.jpg",
+   "chicago-fly-11.jpg",
+   "chicago-fly-12.jpg",
+   "chicago-fly-13.jpg",
+   "chicago-fly-14.jpg",
+   "chicago-fly-15.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-00.jpg",
+    [
+     -104.52,
+     60.03,
+     38.04
+    ],
+    5
+   ],
+   [
+    "chicago-fly-01.jpg",
+    [
+     -106.75,
+     60.03,
+     38.85
+    ],
+    5
+   ],
+   [
+    "chicago-fly-02.jpg",
+    [
+     -108.98,
+     60.03,
+     39.67
+    ],
+    5
+   ],
+   [
+    "chicago-fly-03.jpg",
+    [
+     -111.22,
+     60.03,
+     40.48
+    ],
+    5
+   ],
+   [
+    "chicago-fly-04.jpg",
+    [
+     -113.46,
+     60.03,
+     41.3
+    ],
+    5
+   ],
+   [
+    "chicago-fly-05.jpg",
+    [
+     -115.7,
+     60.03,
+     42.11
+    ],
+    5
+   ],
+   [
+    "chicago-fly-06.jpg",
+    [
+     -117.95,
+     60.03,
+     42.93
+    ],
+    5
+   ],
+   [
+    "chicago-fly-07.jpg",
+    [
+     -120.19,
+     60.03,
+     43.75
+    ],
+    5
+   ],
+   [
+    "chicago-fly-08.jpg",
+    [
+     -254.29,
+     60.03,
+     92.55
+    ],
+    5
+   ],
+   [
+    "chicago-fly-09.jpg",
+    [
+     -256.43,
+     60.03,
+     93.33
+    ],
+    5
+   ],
+   [
+    "chicago-fly-10.jpg",
+    [
+     -258.56,
+     60.03,
+     94.11
+    ],
+    5
+   ],
+   [
+    "chicago-fly-11.jpg",
+    [
+     -260.67,
+     60.03,
+     94.88
+    ],
+    5
+   ],
+   [
+    "chicago-fly-12.jpg",
+    [
+     -262.77,
+     60.03,
+     95.64
+    ],
+    5
+   ],
+   [
+    "chicago-fly-13.jpg",
+    [
+     -264.86,
+     60.03,
+     96.4
+    ],
+    5
+   ],
+   [
+    "chicago-fly-14.jpg",
+    [
+     -266.93,
+     60.03,
+     97.16
+    ],
+    5
+   ],
+   [
+    "chicago-fly-15.jpg",
+    [
+     -269,
+     60.03,
+     97.91
+    ],
+    5
+   ]
+  ],
+  "card": {
+   "textures": 906,
+   "buffers": 370,
+   "most": 1404,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "chicago",
+  "query": "&pieces=3&pixels=1.2",
+  "what": "film fly-low",
+  "engine": "chrome",
+  "shots": [
+   "chicago-fly-low-00.jpg",
+   "chicago-fly-low-01.jpg",
+   "chicago-fly-low-02.jpg",
+   "chicago-fly-low-03.jpg",
+   "chicago-fly-low-04.jpg",
+   "chicago-fly-low-05.jpg",
+   "chicago-fly-low-06.jpg",
+   "chicago-fly-low-07.jpg",
+   "chicago-fly-low-08.jpg",
+   "chicago-fly-low-09.jpg",
+   "chicago-fly-low-10.jpg",
+   "chicago-fly-low-11.jpg",
+   "chicago-fly-low-12.jpg",
+   "chicago-fly-low-13.jpg",
+   "chicago-fly-low-14.jpg",
+   "chicago-fly-low-15.jpg"
+  ],
+  "says": [
+   [
+    "chicago-fly-low-00.jpg",
+    [
+     -7.3,
+     8.03,
+     2.66
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-01.jpg",
+    [
+     -7.42,
+     8.03,
+     2.7
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-02.jpg",
+    [
+     -7.55,
+     8.03,
+     2.75
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-03.jpg",
+    [
+     -7.67,
+     8.03,
+     2.79
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-04.jpg",
+    [
+     -7.8,
+     8.03,
+     2.84
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-05.jpg",
+    [
+     -7.92,
+     8.03,
+     2.88
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-06.jpg",
+    [
+     -8.05,
+     8.03,
+     2.93
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-07.jpg",
+    [
+     -8.17,
+     8.03,
+     2.97
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-08.jpg",
+    [
+     -13.31,
+     8.03,
+     4.84
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-09.jpg",
+    [
+     -13.43,
+     8.03,
+     4.89
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-10.jpg",
+    [
+     -13.56,
+     8.03,
+     4.93
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-11.jpg",
+    [
+     -13.68,
+     8.03,
+     4.98
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-12.jpg",
+    [
+     -13.81,
+     8.03,
+     5.03
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-13.jpg",
+    [
+     -13.93,
+     8.03,
+     5.07
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-14.jpg",
+    [
+     -14.06,
+     8.03,
+     5.12
+    ],
+    0
+   ],
+   [
+    "chicago-fly-low-15.jpg",
+    [
+     -14.18,
+     8.03,
+     5.16
+    ],
+    0
+   ]
+  ],
+  "card": {
+   "textures": 906,
+   "buffers": 390,
+   "most": 1424,
+   "lost": null,
+   "threw": []
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
