@@ -332,9 +332,11 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
             gap = all_.difference(rest)
             _corners(bed, streets, own, gap, rim)
         # beside a road without kerbs lies a strip of whatever its edge crumbles into
-        for k, q in enumerate(streets):
-            if q.parts and id(q.parts[0][0]) not in kerbed and q.cls != "service" and look.shoulder_open != "none":
-                _verge(bed, q, k, .4 if look.shoulder_open == "grass" else look.shoulder_width, asphalt, box)
+        bare = [(k, q) for k, q in enumerate(streets) if q.parts and id(q.parts[0][0]) not in kerbed and q.cls != "service"] if look.shoulder_open != "none" else []
+        if bare:
+            shapely.prepare(keep := asphalt.buffer(-.02))
+        for k, q in bare:
+            _verge(bed, q, k, .4 if look.shoulder_open == "grass" else look.shoulder_width, keep, box)
     for k, q in enumerate(decks):
         st, xy, j = cells(q, len(streets) + k, 0.0)
         _emit(bed, q, len(streets) + k, st, xy, j, None)
@@ -465,11 +467,10 @@ def _corners(bed, streets, own, gap, rim) -> None:
             bed.p[-1][:, 8] = CODE["junction"]
 
 
-def _verge(bed, q: Way, k: int, wide: float, asphalt, box) -> None:
+def _verge(bed, q: Way, k: int, wide: float, keep, box) -> None:
+    """`keep`: the tar, drawn in by a hair."""
     s = _stations(q)
     n = len(s)
-    keep = asphalt.buffer(-.02)
-    shapely.prepare(keep)
     for side in (-1, 1):
         a, b = side * (q.half - .36), side * (q.half + max(wide, .3))
         p0, p1 = _at(q, s, np.full(n, a)), _at(q, s, np.full(n, b))
