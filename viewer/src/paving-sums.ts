@@ -288,15 +288,16 @@ class Laid {
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
           // the road is laid evener than the ground, and the kerb goes with it
           const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
-          const put = (off: number, h: number, part: number, face = 0): void => {
+          const put = (off: number, h: number, part: number, face = 0, back = false): void => {
             const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
             const y = meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : (wall === LAWN ? ground.height(x, z) + by : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6)) + h;
             t.v.position.push(px, y, pz);
             if (part > 1 && !face) tread[e === o ? 0 : 1].push(off, y);
             if (face) t.v.normal.push(-nx * face, 0, -nz * face); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
-            t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
-            if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
+            // (paint is for drivers to see: the stone along the back of a pavement has none)
+            if (back) t.v.kerbA.push(kr, kg, kb, band); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
+            if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
             t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
@@ -315,7 +316,7 @@ class Laid {
           if (grass) { put(STONE, high, 1, -1); put(STONE, high - 0.16, 1, -1); }
           else { put(open, top(open), 3); put(wall > 1.5 ? end + 0.05 : wall > 0.5 || flat ? end : open, wall > 1.5 ? top(end) - 0.006 : wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : top(open), 3); }
           // where no wall and no yard ends it, a narrow stone holds the slabs together, and the ground lies as much lower as it does
-          if (edged) { const bare_ = wall < 0.5, at = bare_ ? open : end, h = top(at); put(at, h, 2); put(end, h, 2); put(end, h, 1, -1); put(end, bare_ ? -0.3 : h, 1, -1); }
+          if (edged) { const bare_ = wall < 0.5, at = bare_ ? open : end, h = top(at); put(at, h, 2, 0, true); put(end, h, 2, 0, true); put(end, h, 1, -1, true); put(end, bare_ ? -0.3 : h, 1, -1, true); }
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...(grass ? [] : Array.from({ length: more }, (_, m) => 6 + m)), 7 + more, ...(edged ? [9 + more, 11 + more] : [])]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
