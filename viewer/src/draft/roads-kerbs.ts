@@ -194,7 +194,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && flag >= 0) gutter(bands, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && stone !== COBBLES && flag >= 0) gutter(bands, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
