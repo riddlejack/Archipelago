@@ -128,8 +128,18 @@ export async function roads(plot: Plot): Promise<Roads> {
   const curb = kerbed(K), walked = strips(K, field, plot, inside), firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
   const onSquare = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); const v = i >= 0 && j >= 0 && i < N && j < N ? own[j * N + i] : 0; return v > 0 && v < 65535; };
   const strolls = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.alley) && bareStone(r, H, plot.kit.cc) !== null), look), walks = [...stoneOf.keys(), ...strolls], stones = walks.map((q) => stoneOf.get(q) ?? bareStone(q.roads[0].r, H, plot.kit.cc)!);
+  // (a lane that runs onto a square is laid with it, in one stone: each in its own they met along a slanting seam across the first thing one saw)
+  const tints = walks.map((q, k): number[] | undefined => {
+    if (stones[k] === TAR || q.line.length > 160 || (k < stoneOf.size && kit.paving.laid[9])) return undefined; // (nobody drives on Lisbon's calçada: its streets have setts of their own)
+    const count = new Map<number, number>(), n = Math.max(4, Math.ceil(q.line.length / 3));
+    for (let i = 0; i <= n; i++) { const [x, z] = q.line.at((q.line.length * i) / n), a = Math.floor((x + HALF) * cells), b = Math.floor((z + HALF) * cells), v = a >= 0 && b >= 0 && a < N && b < N ? own[b * N + a] : 0; if (v > 0 && v < 65535) count.set(v - 1, (count.get(v - 1) ?? 0) + 1); }
+    const most = [...count].sort((a, b) => b[1] - a[1])[0], to = most && open[most[0]];
+    if (!to?.tint || to.stone === TAR || to.area < 150) return undefined;
+    stones[k] = to.stone;
+    return to.tint;
+  });
   const bands: Kerbs = { p: [], runs: [], mats: [] }, flag = [STONE, SETTS].find((k) => kit.paving.laid[k]) ?? -1;
-  const first = K.runs.length, laid = lanes(walks, stones, (x, z) => onSquare(x, z) || hard.read(x, z) < 0.3, houses, H, HALF, K, inside, bands, flag), done = new Set(laid.map((v) => walks[v.way]));
+  const first = K.runs.length, laid = lanes(walks, stones, (x, z) => onSquare(x, z) || hard.read(x, z) < 0.3, houses, H, HALF, K, inside, bands, flag, tints), done = new Set(laid.map((v) => walks[v.way]));
   even(K.runs.slice(first).map(([a, m]) => Array.from({ length: m }, (_, i) => K.p.slice((a + i) * POINT, (a + i) * POINT + 5))), plot.lands[0], plot.ground);
   // one that crosses a square is part of it
   const lost = new Set(low.filter((q) => { if (!stoneOf.has(q) || done.has(q)) return false; let n = 0; const L = q.line.length; for (let i = 0; i < 12; i++) if (onSquare(...q.line.at((L * (i + 0.5)) / 12))) n++; return n >= 5; }));
@@ -262,7 +272,7 @@ export async function roads(plot: Plot): Promise<Roads> {
       tarred = sheet.slice();
       for (let o = 0; o < N * N; o++) if (by[o] < 6 && sheet[o] < 0.4 && own_[o] > sheet[o]) { tarred[o] = own_[o]; if (classes[o] === 3 && own_[o] > 0.4) classes[o] = PAVING; }
     }
-    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, tarred, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'))) return {};
+    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, tarred, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), open)) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };
