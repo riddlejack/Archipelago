@@ -229,6 +229,15 @@ def test_a_lake_stands_as_high_in_every_ring():
     assert abs(lake["level"] - 5) < .1 and lake["one"] and "level" not in pond and "level" not in river
 
 
+def test_a_pool_that_masons_laid_is_told_from_a_hollow():
+    """The long basin by the Eiffel Tower was as deep as the lawn round it let it be, and grass came up through it in a strip."""
+    ring = shapely.Point(0, 0).buffer(9)
+    odd = shapely.Polygon([(0, 0), (30, 4), (44, 20), (20, 16), (9, 31)])
+    pool = lambda p, cls="basin": dict(poly=p, kind="reservoir", cls=cls, id="a")
+    assert water._masoned(pool(ring)) and water._masoned(pool(shapely.box(0, 0, 40, 9))) and water._masoned(pool(odd), town=True)
+    assert not water._masoned(pool(odd)) and not water._masoned(pool(ring, "pond"), town=True)
+
+
 def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
     import json
     import shapely
