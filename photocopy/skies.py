@@ -335,6 +335,17 @@ def _tidy(cloud: np.ndarray, el: np.ndarray, seen: np.ndarray | None = None) -> 
     return cloud * faint * (1 - cv2.GaussianBlur(cv2.dilate(crumb[tag].astype(np.float32), k), (0, 0), 1.5))
 
 
+def _sheer(cloud: np.ndarray, sky: np.ndarray, el: np.ndarray) -> np.ndarray:
+    """Thin cloud less what all of the sky at that height has in common."""
+    steps = np.arange(0, max(float(el[sky].max()), 1) + 1, 1.0)
+    k = np.clip(np.round(el), 0, len(steps) - 1).astype(int)
+    usual = np.array([np.median(cloud[sky & (k == i)]) if (sky & (k == i)).sum() > 40 else np.nan for i in range(len(steps))])
+    if not (ok := np.isfinite(usual)).any():
+        return cloud
+    air = np.interp(el, steps[ok], cv2.GaussianBlur(usual[ok][None], (0, 0), 1.0, borderType=cv2.BORDER_REPLICATE)[0])
+    return np.clip((cloud - air) / np.maximum(1 - air, .2), 0, 1).astype(np.float32)
+
+
 def _heaps(cloud: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, behind: np.ndarray, mend=None) -> tuple[np.ndarray, np.ndarray]:
     """Fair-weather clouds with nothing round them: how solid, and how bright beside the whitest of them. The haze that a low sky
     lies in hides its blue as thin cloud does, but it lies smooth and wide, so what even the clearest places at that height have is no
@@ -594,7 +605,8 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         light = light * 0.3  # cloud after sunset is lit from nowhere
     # what stands before the sky is filled from round it
     own = cloud
-    mend = _mend(np.dstack([im, cloud * 200]), sky, behind)  # dark cloud and dark low sky look alike: say which is which
+    # dark cloud and dark low sky look alike: say which is which. An open sky has nothing to weave with: carried on softly it shows no seam, and a patch of it was a hill of smoke over the wood
+    mend = _mend(np.dstack([im, cloud * 200]), sky, behind) if float(cloud[sky].mean()) > .06 else None
     light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky, mend)
     cloud = _fill(cloud, sky, mend)
     known = _trust(sky, mend)
@@ -607,6 +619,9 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         if record is not None:
             cover = float(np.clip(record, cover - 0.25, cover + 0.25))
         return Sky("sheet" if cover > 0.93 else "heap", cover, 0.0, cloud, light, known)
+    if cover < 0.03 and not dusk:  # open sky pales toward the land with the air before it, more on some days than on others: ice has fibres, and is not as thick all along a height
+        cloud = _sheer(cloud, sure, el)
+        own = own * np.clip(cloud / np.maximum(own, 1e-3), 0, 1)
     high = float(np.clip(((cloud > 0.08) & (cloud < 0.55))[sure].mean() * 1.2, 0, 1))
     if shut or cover > 0.93:
         kind = "sheet"

@@ -12,7 +12,8 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
-from scipy import ndimage, spatial
+from scipy import spatial
+from . import nd as ndimage
 
 from . import lanes, surface
 from .sources.overture import Feature
@@ -416,7 +417,7 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
             way = np.array([-z, x])
             lost.add(whose[k].props["id"])
         ray = shapely.LineString([start + way * .3, start + way * 34])
-        hit = ray.intersection(shapely.clip_by_rect(road, *ray.buffer(1).bounds))
+        hit = ray.intersection(surface.cut(road, *ray.buffer(1).bounds))
         if hit.is_empty:
             continue
         run = shapely.Point(start).distance(hit)
@@ -430,7 +431,7 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
         others = [homes[j] for j in tree.query(shape, predicate="intersects") if j != k and homes[j].intersection(shape).area > .5]
         if others and not deep or any(shape.distance(q) < .6 for q in taken):
             continue
-        shape = shapely.union_all([shape, flare]).difference(shapely.union_all([shapely.clip_by_rect(rim, *shape.buffer(3).bounds), h, *others]))
+        shape = shapely.union_all([shape, flare]).difference(shapely.union_all([surface.cut(rim, *shape.buffer(3).bounds), h, *others]))
         shape = max(getattr(shape, "geoms", [shape]), key=lambda q: q.area)
         if shape.geom_type != "Polygon" or shape.area < 8:
             continue
@@ -520,7 +521,7 @@ def _stretches(paved: list, lines: list) -> tuple[list, list]:
     for i, q in enumerate(strips):
         first = [strips[k] for k in tree.query(q, predicate="intersects") if k < i]  # (a longer one goes through)
         q = q.difference(shapely.union_all(first)) if first else q
-        got = shapely.union_all([paved[k].intersection(q) if paved[k].area < 60 else shapely.clip_by_rect(paved[k], *q.bounds).intersection(q) for k in held.query(q, predicate="intersects")])
+        got = shapely.union_all([paved[k].intersection(q) if paved[k].area < 60 else surface.cut(paved[k], *q.bounds).intersection(q) for k in held.query(q, predicate="intersects")])
         out += [p for p in getattr(got, "geoms", [got]) if p.geom_type == "Polygon" and p.area > .05]
     every = shapely.union_all(strips)
     for g in paved:

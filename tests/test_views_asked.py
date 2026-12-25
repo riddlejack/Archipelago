@@ -129,8 +129,10 @@ def test_a_summit_with_a_name_in_many_languages_turns_the_first_look():
     """The Matterhorn has a name in eighteen; the slope before one, higher in the sky, has none."""
     from types import SimpleNamespace
     az = np.arange(0, 360, views.STEP)
-    f = SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]))
-    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0), dict(x=0.0, y=4478.0, z=8500.0)
+    fan = lambda roofs: SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]), d=np.array([10.0, 100.0, 1000.0, 5000.0]), best=np.full((len(az), 4), roofs))
+    f = fan(1.0)
+    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0, known=18), dict(x=0.0, y=4478.0, z=8500.0, known=18)
+    assert views._famed([horn], fan(16.0))[0] < .4 * views._famed([horn], f)[0]  # (only its tip looks over a hotel's roof)
     v = views._famed([horn], f)
     assert v[0] > 1 and v[views._between(az, 0) > 40].max() == 0 and views._famed([behind], f).max() == 0  # (hidden from here)
 
@@ -144,3 +146,16 @@ def test_a_house_right_before_the_eye_bars_the_look_and_one_far_off_does_not():
     assert views._barred(fan(12, 16), 20, 40) == 1
     assert views._barred(fan(90, 16), 20, 40) == 0
     assert views._barred(fan(12, 1), 350, 40) == 0  # (a garden wall below the eye)
+
+
+def test_a_cathedral_is_as_high_as_it_stands_and_not_as_its_spire(square):
+    """Strasbourg: with one spire of 142 metres the sky beside it had counted as cathedral, and the first look was at a hotel with the spire's tip over it."""
+    X, Z = square.grids[0].centres()
+    body, spire = (np.abs(X) < 60) & (np.abs(Z + 40) < 20), (np.abs(X + 52) < 8) & (np.abs(Z + 40) < 8)
+    church = feature("cathedral", shapely.box(-60, -60, 60, -20), "Notre-Dame", height=140.0, subtype="religious")
+    square.data["near"] = {"building": [church], "building_part": [feature(None, shapely.box(-60, -48, -44, -32), "", height=140.0)]}
+    names = []
+    for hotel in (0, 45):  # a house between
+        square.top = [np.where(spire, 140, np.where(body, 30, np.where((np.abs(Z - 160) < 6) & (np.abs(X) < 150), hotel, 0))).astype(np.float32)]
+        names.append([r[1:3] == (0.0, 190.0) for r in views._sights(square, [(0.0, 190.0, views._score(square, 0.0, 190.0)[2])], 380)])
+    assert not any(names[1])  # nobody stands behind the hotel

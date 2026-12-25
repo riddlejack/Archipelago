@@ -10,9 +10,11 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
   'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
 export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
+/** who writes this into a shop's own name has found it shut for good */
+export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b|^(piazz(a|etta|ale)|largo|pra(ç|c)a|pla(ç|z)a|place) (d[aeio]|del|dell[aeo]|do|dos|das|des|du|de (la|los|las)) ?[\p{L}' ]{3,24}$/iu; // (or that are the name of the square they stand on)
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 export function windowed(s: Shape): boolean {
-  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
+  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
 /** The streets everybody comes through, as spots every 8 m, by squares of 24 m. */
@@ -69,8 +71,8 @@ const TRADES: [number, string, number][] = [[0, 'restaurant', 5], [1, 'cafe', 3]
 
 /** by language, the trades in that order; `|` between words for the same one, `-` where there is no such shop */
 const WORDS: Record<string, string> = {
-  en: 'Restaurant|Takeaway;Café|Coffee Shop;Bakery;Bar;Grocery|Mini Market|Convenience Store;Butcher;Clothing|Fashions;Shoes;Tailor|Alterations;Hair Salon|Barber;Pharmacy;Optician;Laundry|Dry Cleaners;Hardware;Books & Stationery;Phone Repairs;Florist;Gifts',
-  us: 'Restaurant|Pizza|Diner;Coffee Shop;Bakery|Donuts;Bar & Grill|Tavern;Market|Deli|Liquors;Meat Market;Boutique|Clothing;Shoes;Tailor|Alterations;Barber Shop|Hair & Nails;Pharmacy;Eye Care;Laundromat|Dry Cleaners;Hardware;Books;Phone Repair;Flowers;Gifts|Antiques',
+  en: 'Restaurant|Takeaway|Fish & Chips|Kebab House|Indian Restaurant|Pizza;Café|Coffee Shop|Tea Room|Sandwich Bar;Bakery|Patisserie;Bar|Wine Bar;Grocery|Mini Market|Convenience Store|Food & Wine|Greengrocer;Butcher|Family Butcher;Clothing|Fashions|Menswear|Charity Shop|Vintage;Shoes|Shoe Repairs;Tailor|Alterations|Fabrics;Hair Salon|Barber|Hair & Beauty|Nails;Pharmacy|Chemist;Optician|Opticians;Laundry|Dry Cleaners|Launderette;Hardware|DIY & Homeware|Paint & Tools;Books & Stationery|Bookshop|News;Phone Repairs|Mobile Phones;Florist|Flowers;Gifts|Cards & Gifts|Antiques',
+  us: 'Restaurant|Pizza|Diner|Thai Kitchen|Taqueria|Noodle House|Burgers & Shakes|Barbecue;Coffee Shop|Corner Coffee|Espresso|Coffee & Tea;Bakery|Donuts|Bagels|Bread & Pastry;Bar & Grill|Tavern|Taproom;Market|Deli|Liquors|Corner Market|Wine & Spirits;Meat Market;Boutique|Clothing|Vintage|Consignment|Thrift Shop|Outfitters;Shoes|Shoe Repair;Tailor|Alterations;Barber Shop|Hair & Nails|Nail Salon|Hair Studio;Pharmacy|Drugs;Eye Care|Optical;Laundromat|Dry Cleaners|Cleaners;Hardware|Paint & Hardware;Books|Used Books|Books & Records;Wireless|Phone Repair;Flowers|Florist;Gifts|Antiques|Frame Shop|Toys',
   in: 'Restaurant|Family Restaurant|Pure Veg;Tea Stall|Juice Centre;Sweets & Bakery|Sweet Mart;-;Kirana & General Store|Provision Store|Super Market;-;Garments|Readymade Garments|Sarees;Footwear;Tailors|Cloth Centre|Textiles;Hair Saloon|Beauty Parlour;Medical Store|Medical & General;Opticians;Dry Cleaners;Hardware & Paints|Electricals;Stationery & Xerox|Book Depot;Mobile Shop|Mobile Repairing;Flowers;Gift Centre|Jewellers',
   af: 'Restaurant|Fast Food|Café;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
   gh: 'Fast Food|Chop Bar;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
@@ -150,7 +152,7 @@ export const tongued = (cc: string): boolean => cc in SPOKEN;
 export function boardOf(cc: string, r: (k: number) => number): { name: string; kind: number; t: string } | null {
   const tongues = (SPOKEN[cc] ?? '').split(' ').filter((q) => WORDS[q]);
   if (!tongues.length) return null;
-  const words = WORDS[tongues[1] && r(0) < 0.33 ? tongues[1] : tongues[0]].split(';'), have = TRADES.map(([kind, t, n], i) => ({ kind, t, n, w: words[i] ?? '-' })).filter((q) => q.w !== '-');
+  const words = WORDS[tongues[1] && r(0) < 0.33 ? tongues[1] : tongues[0]].split(';'), have = TRADES.map(([kind, t, n], i) => ({ kind, t, n: t === 'mobile_phone_store' && /US|CA|GB|IE|AU|NZ/.test(cc) ? 1 : n, w: words[i] ?? '-' })).filter((q) => q.w !== '-');
   let left = r(1) * have.reduce((s, q) => s + q.n, 0);
   const got = have.find((q) => (left -= q.n) <= 0) ?? have[have.length - 1], of = got.w.split('|');
   return { name: of[Math.floor(r(2) * of.length) % of.length], kind: got.kind, t: got.t };

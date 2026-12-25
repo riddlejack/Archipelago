@@ -18,7 +18,7 @@ import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
 import { LINE, STRIPS, writing } from './writing';
-import { lampLight } from './lamplight';
+import { indoors, lampLight } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
 import { Shine, away } from './shine';
@@ -97,6 +97,11 @@ export interface BridgesDoc {
 
 const h1 = (n: N): N => fract(sin(n.mul(127.1)).mul(43758.5453));
 const h2 = (a: N, b: N): N => fract(sin(a.mul(127.1).add(b.mul(311.7))).mul(43758.5453));
+/** The light in an office after dark: on some floors nearly everybody is still in, on others the cleaners. */
+const lateIn = (floor_: N, room: N, tower: N): N => {
+  const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.7).add(0.1), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
+  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.22).add(0.12))).mul(indoors);
+};
 /** Share of a pixel of width w that lies within h of zero. */
 const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(w), 0, 1);
 /** How far x is from the nearest whole number of `each`, with its sign. */
@@ -454,7 +459,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // run down and give out, no two as long; washed pale where nothing hangs over it; gray with lichen on what faces the sky; and here and there a patch of new stone
       const aged = step(foot, -1.0199e4).mul(step(-1.03e4, foot)).mul(flag(stuff, STONE)).toVar();
       If(aged.greaterThan(0.5), () => {
-        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1);
+        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1, mix(float(1), float(0.5), smoothstep(0.52, 0.62, dot(tone, vec3(0.30, 0.59, 0.11))))); // (white marble is washed by its masons year after year)
         col.mulAssign(dirt.tint);
         rough.assign(max(rough, dirt.crust.mul(0.95)));
       });
@@ -744,6 +749,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const wide = select(size.greaterThan(0.1), size, float(0.17)).toVar(), high = select(size.greaterThan(0.1), float(9), float(0.21)).toVar(), bar = select(size.greaterThan(0.1), float(0.03), float(0.007)); // or plain sheets, `size` wide
       const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(high).add(0.5))), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px), lead = max(line(off(u, wide), bar, px), line(off(v, high), bar, px)).mul(s1);
       const lot1 = h1(id.mul(83)).toVar(); col.assign(mix(mix(vec3(0.035, 0.042, 0.048), vec3(0.080, 0.087, 0.088), smoothstep(0.62, 1.0, h1(id.mul(29))).mul(0.4)).mul(h1(id.mul(61)).mul(0.10).add(0.95).mul(h2(floor(u.div(2.6)), floor(v.div(3.1))).mul(0.7).add(0.6))), vec3(0.085), lead));
+      // iron bars hold the lead up, and each sheet between them is dirty in its own way (facade.ts, leaded, says why)
+      const small4 = select(size.greaterThan(0.1), float(0), float(1)), bar4 = line(off(v, float(0.76)), float(0.026), px).mul(small4), sheet4 = h2(floor(u.div(0.6)), floor(v.div(0.76).add(0.5)));
+      col.mulAssign(mix(vec3(1), mix(vec3(0.84, 0.97, 1.12), vec3(1.12, 1.02, 0.82), h1(sheet4.mul(41))).mul(sheet4.mul(0.8).add(0.6)), small4)).mulAssign(oneMinus(bar4.mul(0.6)));
       tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.016))).mul(s1));
       // it lies deep in its frame, before a dark room: most panes give back the stone across from them or the river, and only one here and there, leaning just so, the bright sky
       ao.assign(mix(float(0.36), float(0.44), smoothstep(0.35, 1.0, lot1).mul(s1)).mul(texture(noiseTexture(), vec2(u.div(3.1), v.div(4.7))).g.mul(0.6).add(0.6)));
@@ -788,6 +796,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       rough.assign(mix(float(0.05), float(0.35), room));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.010).mul(s1).mul(s2)); // no two sheets hang quite alike
       col.assign(mix(col, vec3(0.30, 0.32, 0.34), bars.mul(0.8))); metal.assign(mix(metal, float(0.6), bars)); rough.assign(mix(rough, float(0.45), bars));
+      glow.assign(lateIn(floor(y), floor(x.div(4).add(h1(floor(y).mul(0.37)).mul(4))), floor(p.x.add(p.z).div(400))).mul(mix(float(0.62), smoothstep(0.92, 0.80, fract(y)).mul(smoothstep(0.02, 0.14, fract(y))), s2)).mul(oneMinus(bars)).mul(oneMinus(glance)).mul(mix(float(1), float(0.55), blind)).mul(mix(float(1), id2.mul(0.6).add(0.55), s1)));
     }).ElseIf(stuff.equal(STOREYS), () => { // a pale skin with a row of windows to every floor, on walls that lean or bend
       const each = max(size, 1).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), storey = 3.7;
       const dx = off(arc, each).toVar(), dy = off(p.y, storey).toVar(), id = h2(floor(arc.div(each).add(0.5)), floor(p.y.div(storey).add(0.5))).toVar(), upright = oneMinus(flat).toVar();
@@ -799,6 +808,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.assign(mix(col, mix(lit, vec3(0.6), glance), pane));
       metal.assign(pane.mul(glance.mul(0.7).add(0.12))); rough.assign(mix(float(0.85), float(0.12), pane.mul(oneMinus(far))));
       ao.mulAssign(oneMinus(clamp(dy.div(storey * 0.25), 0, 1).mul(inX).mul(inY).mul(0.4).mul(oneMinus(far)))); // the shade under a lintel
+      glow.assign(lateIn(floor(p.y.div(storey).add(0.5)), floor(arc.div(each).add(0.5).div(3)), floor(p.x.add(p.z).div(400))).mul(pane).mul(oneMinus(glance)).mul(oneMinus(blind.mul(0.5))));
     }).ElseIf(stuff.greaterThan(FRONTS - 0.5), () => { // windows laid out by hand
       if (table) front({ table, stuff, p, n, T, B, arc, foot, sun: sky.sunDir, flat, cloud, run }, { col, tilt, rough, metal, ao, glow, sunny });
     }).ElseIf(stuff.equal(LIT), () => { // glass or paper with lamps behind it, brighter toward the middle of each piece

@@ -250,7 +250,7 @@ export class Rocks {
   /** the usual colour of the rock that the country is made of, where that is known */
   private kind: readonly number[] | null = null;
   /** the feet of waterfalls: what the water has pulled down lies round the pool it dug */
-  private feet: { x: number; z: number; in: number; out: number; much: number }[] = [];
+  private feet: { x: number; z: number; way: number[]; half: number; dug: number; in: number; out: number; much: number }[] = [];
 
   static load(doc: WorldDoc, plants: Plants, layers: Layers, grain: Grain | null = null, growth: Grain | null = null): Rocks {
     const R = new Rocks(), ground = plants['ground'] as PlantGround | undefined;
@@ -261,11 +261,11 @@ export class Rocks {
     R.bare = BARE[doc.plants?.kind ?? ''] ?? BARE.temperate;
     R.kind = usualRock(doc);
     R.fall = new Fall(ground, R.sea);
-    R.feet = ((doc.water as { falls?: { each: { foot: number[]; high: number; wide: number }[] } } | undefined)?.falls?.each ?? []).map((f) => {
+    R.feet = ((doc.water as { falls?: { each: { foot: number[]; way: number[]; high: number; wide: number }[] } } | undefined)?.falls?.each ?? []).map((f) => {
       // where the river tumbles on from there it is among blocks; one that comes out on a plain has long buried its own in gravel
       let low = f.foot[1];
       for (let i = 0; i < 24; i++) low = Math.min(low, ground.height(f.foot[0] + Math.cos(i * 0.2618) * 90, f.foot[2] + Math.sin(i * 0.2618) * 90));
-      return { x: f.foot[0], z: f.foot[2], in: f.wide * 0.55, out: f.wide * 0.5 + f.high * 0.45 + 14, much: 0.12 + 0.88 * smooth(2.5, 10, f.foot[1] - low) };
+      return { x: f.foot[0], z: f.foot[2], way: f.way, half: f.wide * 0.5 + 1.5 + f.high * 0.01, dug: f.high * 0.16, in: f.wide * 0.55, out: f.wide * 0.5 + f.high * 0.45 + 14, much: 0.12 + 0.88 * smooth(2.5, 10, f.foot[1] - low) };
     });
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
     for (const lot of R.lots) for (const l of lot.levels) {
@@ -294,12 +294,18 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
     return false;
   }
+  /** Is this at the wall a fall comes down, to one side of it? The current leaves there what breaks off above, however long ago it carried the rest away. */
+  private beside(f: Rocks['feet'][number], x: number, z: number): boolean {
+    const u = x - f.x, v = z - f.z, on = u * f.way[0] + v * f.way[1];
+    return on < f.dug * 0.6 && Math.abs(u * f.way[1] - v * f.way[0]) > f.half;
+  }
   /** How many of the most that ever lie here lie at xz, whether a river brought them or only rounded them, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; round: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || c === ASPHALT || c === PAVING || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     if (this.heaped(x, z)) return null; // `guard` lays these
+    for (const f of this.feet) if (w < 0 && Math.hypot(x - f.x, z - f.z) < f.in + f.dug && !(w > -3 && this.beside(f, x, z))) return null; // where a fall strikes it has dug its pool deeper than any block stands
     const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && (g.quay(x, z) || this.paved(x, z))) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
@@ -325,7 +331,7 @@ export class Rocks {
     for (const f of this.feet) {
       const d = Math.hypot(x - f.x, z - f.z);
       if (d > f.out || tier === PEBBLES || slope > 1.3) continue;
-      const lay = smooth(f.out, f.out * 0.7, d) * smooth(f.in * 0.6, f.in, d) * (w < 0 ? smooth(-7, -1.5, w) * 0.8 : 1 - 0.75 * smooth(3, 22, w)) * (0.35 + 0.9 * drifts(x / 9, z / 9, 6)) * f.much;
+      const lay = smooth(f.out, f.out * 0.7, d) * smooth(f.in * 0.6, f.in, d) * (w < 0 ? smooth(-7, -1.5, w) * 0.8 : 1 - 0.75 * smooth(3, 22, w)) * (0.35 + 0.9 * drifts(x / 9, z / 9, 6)) * (this.beside(f, x, z) ? Math.max(f.much, 0.5) : f.much);
       if (lay > much) { much = Math.min(1, lay); deep = 0.36; worn = false; }
     }
     if (river && much < 0.3) {

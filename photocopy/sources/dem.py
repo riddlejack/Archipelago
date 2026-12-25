@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image
-from scipy import ndimage
+from .. import nd as ndimage
 
 from .. import net
 from ..geo import Frame
@@ -253,7 +253,38 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = N
             out = np.where(m, np.nan_to_num(a) * f + out * (1 - f), out)
             native, seen_top = np.where(m, step, native), seen_top & ~m
             used.append(name)
-    return Ground(out.astype(np.float32), _by_land(out, native).astype(np.float32), seen_top, used)
+    return Ground(out.astype(np.float32), _by_land(out, resampled(out, native, grid.cell)).astype(np.float32), seen_top, used)
+
+
+def resampled(h: np.ndarray, native: np.ndarray, cell: float) -> np.ndarray:
+    """A country's fine tiles are filled from its older survey where the laser has not flown (Monument Valley south of the state line), and say one metre all the
+    same. Drawn between points far apart, ground bends so evenly that what is finer than two metres is a sixteenth part of what is finer than eight; a laser finds
+    a seventh and more. Only where something steep stands does it matter: there its walls have become slopes."""
+    fine = native < 2.6
+    if cell > 2.5 or fine.sum() * cell**2 < 1e5:
+        return native
+    f, k = np.nan_to_num(h.astype(np.float32)), int(150 / cell) | 1
+    small, wide = (ndimage.uniform_filter((f - ndimage.gaussian_filter(f, q / cell)) ** 2, k) for q in (2, 8))
+    told = (wide > .2**2) & fine
+    if not told.any():
+        return native
+    false = told & (small < .097**2 * wide)
+    away, near = ndimage.distance_transform_edt(~told, return_indices=True)  # level ground says nothing itself, and is taken for what lies next to it
+    false = false[tuple(near)] & (away * cell < 400) & fine
+    steep = np.hypot(*np.gradient(f, cell)) > 1
+    lab, n = ndimage.label(false)
+    much = np.bincount(lab.ravel(), minlength=n + 1) * cell**2 > 1e5
+    much &= np.bincount(lab.ravel(), steep.ravel(), n + 1) * cell**2 > 400  # (dunes and snow are as smooth, but nowhere as steep)
+    much[0] = False
+    if not much.any():
+        return native
+    # one survey says one thing: a wall was a cliff here and a ramp there, wherever its steepest parts had been taken for a survey from orbit (mapterhorn.honest)
+    all_, n = ndimage.label(much[lab] | (native == 30))
+    q = all_.ravel()
+    orbit = np.bincount(q, (native == 30).ravel(), n + 1) / np.maximum(np.bincount(q, minlength=n + 1), 1)
+    mine = np.bincount(q, much[lab].ravel(), n + 1) > 0
+    mine[0] = False
+    return np.where(mine[all_], np.where(orbit > .5, 30, 10)[all_], native).astype(np.float32)
 
 
 def _by_land(h: np.ndarray, native: np.ndarray) -> np.ndarray:

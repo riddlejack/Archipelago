@@ -139,6 +139,12 @@ def test_nothing_stands_in_a_fall_or_in_its_blast():
     b = falls.scoured(w, 0, k)
     at = lambda dx: b[tuple(int((v + w.grids[0].half) * 2) for v in (f["foot"][2], f["foot"][0] + dx))]
     assert at(0) == surface.BED and at(60) == surface.GRASS and (k == surface.GRASS).all()
+    f["great"], h = 200.0, w.ground[0].copy()
+    w.ground[0] = np.full_like(h, f["foot"][1] + 1)
+    b = falls.scoured(w, 0, k)
+    assert at(1.2 * f["high"]) == surface.BED  # no lawn on an island where it rains all year
+    del f["great"]
+    w.ground[0] = h
     w.data["falls"] = []
     assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
 
@@ -305,3 +311,18 @@ def test_the_rock_comes_out_to_where_the_water_goes_over():
     p = np.array([[0, high[128, 128] - 1.5, -1.0], [0, 20, -1.0], [60, 38, -1.0]])
     q = falls.lipped(w, p)
     assert abs(q[0, 1] - high[128, 128]) < .2 and (q[1:] == p[1:]).all()
+
+
+def test_a_narrow_stream_far_off_lies_level_across_or_not_at_all():
+    def stream(up):
+        V = np.zeros((4, 20, 8), np.float32)
+        V[..., 0] = np.arange(4)[:, None] * 1.2
+        V[..., 2] = np.linspace(0, 60, 20)
+        V[..., 1] = np.linspace(50, 0, 20) + up * np.sin(np.linspace(0, 12, 20)) + np.arange(4)[:, None] * 4  # the hill falls away to one side
+        return {"verts": V.reshape(-1, 8), "rows": 20, "high": 50.0}
+
+    f = stream(0)
+    assert falls._gully(f)
+    y = f["verts"].reshape(4, 20, 8)[..., 1]
+    assert np.ptp(y, 0).max() < 1e-3 and (np.diff(y, axis=1) <= 0).all() and 1.1 < f["run"] < 1.3
+    assert not falls._gully(stream(12))  # its line on the map climbs over the ribs beside the gully

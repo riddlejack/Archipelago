@@ -112,7 +112,7 @@ def test_a_smooth_mountain_was_not_measured_by_laser():
 def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     rock = cliffs.Rock(5, .1)
     at = np.random.default_rng(1).uniform(-60, 60, (4000, 3))
-    plain = rock.strip().astype(float)
+    plain = cliffs.Rock(5, .5).strip().astype(float)
     rock.washed = rock.whole = True
     # its beds hardly show, and nothing is eaten out below them
     assert rock.strip()[:, :3].std() < .5 * plain[:, :3].std()
@@ -127,3 +127,58 @@ def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     # ground that one can walk on has none
     n[:] = 0, 1, 0
     assert np.ptp(cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)) < 1e-6
+
+
+def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():
+    n, cell = 200, 2.0
+    y, x = np.mgrid[:n, :n]
+    d = np.hypot(x - 100, y - 100)
+    inside, brink = d < 22, np.abs(d - 22) < .8
+    h = (45 * np.exp(-(d / 22) ** 2)).astype(np.float32)
+    lift = crags.towers(h, 30., brink, inside, cell)
+    assert 8 < lift[100, 100] <= 45 and lift[100, 140] == 0
+    assert crags.towers(h * .4, 30., brink, inside, cell).max() == 0  # where it sees next to nothing the map alone is not believed
+    assert crags.towers(h, 30., brink & (x < 90), inside, cell).max() == 0
+
+
+def test_a_wall_of_cemented_rubble_opens_into_fingers_but_not_under_a_house():
+    n, cell = 200, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    h = np.clip((x + 15) / 30, 0, 1) * 100  # a wall 100 m high, 30 m wide on the map
+    out = crags.fingers(h.astype(np.float32), cell, x, z)
+    cut = h - out
+    row = cut[:, np.argmin(np.abs(x[0] - 12))]
+    assert row.max() > 25 and np.median(row) < .5 * row.max()  # deep clefts, and rounded fingers between them
+    deep = row > .6 * row.max()
+    assert 4 <= (np.diff(deep.astype(int)) == 1).sum() <= 27  # one every 15 to 40 m
+    assert np.abs(cut[np.abs(x) > 70]).max() < 1  # the plateau and the valley stay
+    house = (np.abs(x - 20) < 8) & (np.abs(z) < 20)
+    assert (h - crags.fingers(h.astype(np.float32), cell, x, z, house))[house].max() < 1
+    gentle = (np.clip((x + 60) / 120, 0, 1) * 100).astype(np.float32)
+    assert np.array_equal(crags.fingers(gentle, cell, x, z), gentle)  # a wooded slope
+
+
+def test_a_great_wall_of_level_beds_has_slots_from_brink_to_foot_and_flat_faces_between():
+    n, cell = 256, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    h = (np.clip((x + 9) / 18, 0, 1) * 110).astype(np.float32)
+    cut = h - crags.fingers(h, cell, x, z, level=True)
+    top, low = (cut[:, np.argmin(np.abs(x[0] - at))] for at in (8, -3))  # just under the brink, and near the foot
+    open_ = top > 6.1 * 3.6  # (the wall leans 6 to 1: so much lower is 3.6 m farther back)
+    slots = (np.diff(open_.astype(int)) == 1).sum()
+    assert 6 <= slots <= 30 and .05 < open_.mean() < .45  # one every 20 to 60 m, and most of the wall as it was
+    assert np.corrcoef(top, low)[0, 1] > .4  # the same ones, all the way down
+    assert np.abs(cut[np.abs(x) > 60]).max() < 1
+    step = (np.clip((x + 9) / 18, 0, 1) * 35).astype(np.float32)
+    assert np.array_equal(crags.fingers(step, cell, x, z, level=True), step)  # a ledge of the canyon is no great wall
+
+
+def test_a_horn_of_cemented_rubble_is_a_loaf():
+    n, cell = 200, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    far = np.hypot(x, z)
+    h = np.maximum(80 * (1 - far / 50), 0).astype(np.float32)
+    out = crags.domed(h, cell, x, z, [(0, 0, 100.)])
+    assert abs(out.max() - h.max()) < 1 and np.abs((out - h)[far > 52]).max() < 1e-3
+    wide = lambda a: (a > 60).sum() * cell**2
+    assert wide(out) > 3 * wide(h)

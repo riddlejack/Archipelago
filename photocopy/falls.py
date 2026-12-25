@@ -11,7 +11,7 @@ import numpy as np
 import shapely
 from rasterio import Affine
 from rasterio import features
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import surface
 
@@ -450,6 +450,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         if part:  # but not where it goes on in the next piece
             spread = np.where(spread < 0, 0 if part["joined"][0] else spread, 0 if part["joined"][1] else spread)
         out = spread[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
+        if not part:
+            out += _edges(c, wet, out.shape[1], wide, drop, np.random.default_rng(int(wide * 10 + drop)))
         V[..., 0] += n[0] * out
         V[..., 2] += n[1] * out
     V[:, -1, 1] = np.minimum(V[:, -1, 1], ndimage.median_filter(V[:, -1, 1], 9, mode="nearest")) - min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
@@ -458,13 +460,32 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
     if part:
         far = np.arange(cols, dtype=float)
         side = np.minimum(cols if part["joined"][0] else far, cols if part["joined"][1] else far[::-1])
-    V[..., 3] = (part["start"] + wide / 2 - c if part else c + r.uniform(0, 50))[:, None]
-    V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None] * (2 if part and part["long"] > 300 else 1)  # (up to 2 where a great river goes over metres deep)
+    V[..., 3] = ((part["start"] + wide / 2 - c) * (.62 if part["long"] > 300 else 1) if part else c + r.uniform(0, 50))[:, None]  # (the deeper the river, the broader its folds)
+    V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None]
+    if part and part["long"] > 300:  # (up to 2 where a great river goes over metres deep, which it does not at its shores: it takes a seventh of its brink to get there)
+        far = part["start"] + wide / 2 - c
+        far = np.minimum(far, part["long"] - far).clip(0)
+        V[..., 6] = (np.minimum(far / 12, 1) + np.minimum(far / (.15 * part["long"]), 1))[:, None]
     a = (np.arange(cols - 1)[:, None] * rows + np.arange(rows - 1)[None])[(wet[:-1] | wet[1:])].ravel()
     T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()), rows=rows)
+
+
+def _edges(c: np.ndarray, wet: np.ndarray, rows: int, wide: float, drop: float, r: np.random.Generator) -> np.ndarray:
+    """How far each strip stands out or in at each height, in metres: the columns at a fall's two sides come loose of it, lean out, thin and close up again, each side in its own way.
+    Without that a fall is a ruled band from its brink to its pool."""
+    side = np.clip((c - c[wet].mean()) / max(np.ptp(c[wet]) / 2, .1), -1.2, 1.2)
+    t = np.linspace(0, 1, rows)
+    out = np.zeros((len(c), rows))
+    for way in (1, -1):
+        long = np.clip(18 / max(drop, 1), .16, .6)  # a bend for every twenty metres or so
+        k = np.arange(-1, int(1 / long) + 4)
+        bend = np.interp(t, k * long + r.uniform(-.5, 0) * long, r.uniform(-1, 1, len(k)))
+        bend = ndimage.gaussian_filter1d(bend, max(long * rows / 3, .5), mode="nearest")
+        out += np.clip((side * way - .35) / .65, 0, 1.3)[:, None] ** 1.5 * (bend * min(.05 * wide, .025 * drop) * np.clip(2.5 * t, 0, 1))[None]
+    return out
 
 
 def _one_brink(V: np.ndarray, wet: np.ndarray, way: np.ndarray, c: np.ndarray, drop: float) -> None:
@@ -590,6 +611,8 @@ def find(w, bodies) -> list[dict]:
             continue
         if f["air"] < .04 and not f["known"]:
             continue  # a stream running quickly over boulders
+        if ring and f["wide"] < 8 and not _gully(f):
+            continue
         near = sorted((math.hypot(x - f["foot"][0], z - f["foot"][2]), i) for i, (x, z, _) in enumerate(points))
         if near and near[0][0] < 60 + f["high"]:
             f["name"] = points[near[0][1]][2]
@@ -605,6 +628,19 @@ def find(w, bodies) -> list[dict]:
     if still:
         w.note("dry falls", "inferred", "Overture Maps, NOAA weather stations", f"{still} on streams the map says dry up for part of the year; in this month, after so little rain, they are bare rock")
     return out
+
+
+def _gully(f) -> bool:
+    """A stream a few metres wide on a survey of ten metres or more. Its line on the map often runs beside its gully: then it would climb over ribs of the
+    hill on its way, and such a one is let be (False). And laid over a hillside that falls away to one side, it would stand on edge like a sheet of paper:
+    water is level across, so all of it takes the height its middle has. How far it goes for each metre it falls is kept as `run`."""
+    V = f["verts"].reshape(-1, f["rows"], 8)
+    m = V[len(V) // 2]
+    if np.maximum(np.diff(m[:, 1]), 0).sum() > .12 * f["high"]:
+        return False
+    V[..., 1] = np.minimum.accumulate(m[:, 1])
+    f["run"] = float(np.hypot(*(m[-1, [0, 2]] - m[0, [0, 2]])) / f["high"])
+    return True
 
 
 def plunge(w) -> None:
@@ -775,6 +811,13 @@ def scoured(w, r: int, k: np.ndarray, done: bool = False) -> np.ndarray:
     soft = (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK)
     for f in falls:  # (even bare rock has its mats of green, and the bed of a river has none)
         far = .5 * f["wide"] + min(.28 * f["high"], 20) * f.get("flow", 1)
+        if f.get("great"):  # (under Niagara it rains all year, and an island of blocks in the middle of that was a lawn)
+            wide = .5 * f["wide"] + 1.6 * f["high"]
+            i, j = (np.flatnonzero(abs(q - f["foot"][a]) < wide) for q, a in ((z, 2), (x, 0)))
+            if len(i) and len(j):
+                box = np.s_[i[0]:i[-1] + 1, j[0]:j[-1] + 1]
+                q = k[box]
+                q[(np.hypot(x[j] - f["foot"][0], z[i, None] - f["foot"][2]) < wide) & np.isin(q, soft) & (high[box] < f["foot"][1] + .2 * f["high"])] = surface.BED
         i, j = np.flatnonzero(abs(z - f["foot"][2]) < far), np.flatnonzero(abs(x - f["foot"][0]) < far)
         if len(i) and len(j):
             q = k[i[0]:i[-1] + 1, j[0]:j[-1] + 1]

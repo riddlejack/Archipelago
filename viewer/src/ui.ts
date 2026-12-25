@@ -10,7 +10,7 @@ const ICON: Record<string, string> = {
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
   ride: '<circle cx="5.500" cy="16" r="3.700"/><circle cx="18.500" cy="16" r="3.700"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.200 7.500 3-7.500M8 6h3M15.500 8.500L14.600 5.500h2.700"/>',
   board: '<path d="M3 7.500l2-3h14l2 3zM5 7.500V17M10 7.500V17M14.500 7.500V17M19 7.500V17M4 13h10.500M4 17h16M7.500 17v2.500M16.500 17v2.500M12 4.500V3"/>',
-  air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
+  fly: '<path d="M2.500 9.500c3.600-2.600 7-1.600 9.500 3.500 2.500-5.100 5.900-6.100 9.500-3.500-3.900.200-6.700 2.300-9.500 7-2.800-4.700-5.600-6.800-9.500-7z"/>',
   unfold: '<path d="M3 20h18M5 20V9l6-3v14M14 20V5l5 2.500V20"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.600 2.300-6 5.500-6s5.500 2.400 5.500 6M15.500 5.300a3 3 0 0 1 0 5.400M17 14.300c2.200.700 3.500 2.900 3.500 5.700"/>',
   names: '<path d="M4 6h16M4 12h10M4 18h7"/>',
@@ -38,6 +38,10 @@ export interface Handlers {
   photo(d: PhotoDoc): void;
   view(v: ViewDoc): void;
   mode(m: 'walk' | 'air' | 'ride'): void;
+  /** a thumb on the stick, to the right and ahead, -1 to 1 */
+  thumb(x: number, y: number): void;
+  /** the buttons up and down, while they are held: 1, -1 or 0 */
+  rise(up: number): void;
   stick(on: boolean): void;
   people(on: boolean): void;
   unfold(on: boolean): void;
@@ -68,6 +72,12 @@ export class Ui {
   private readonly time: HTMLElement;
   private readonly toast = h('<div class="toast" role="status"></div>');
   private readonly hint = h('<div class="hint"></div>');
+  /** the three ways of getting about */
+  private readonly ways = h('<div class="ways" role="group" aria-label="How to get around"></div>');
+  private readonly stick = h('<div class="stick" aria-hidden="true"><i></i></div>');
+  private readonly lift = h('<div class="lift"><button type="button" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button><button type="button" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button></div>');
+  /** Whether the hand last seen here was a finger on glass. */
+  touch = matchMedia('(pointer: coarse)').matches;
   private readonly speed = h('<div class="dash"><b></b><i></i><span></span></div>');
   private readonly sky = h(`<form class="sky" onsubmit="return false" aria-label="The real weather of any day"><b></b><p></p><div><input type="date" min="1940-01-10" aria-label="Day"><button type="button" class="now">Now</button><button type="button" class="own">As made</button></div></form>`);
   private readonly pick = this.sky.querySelector('input') as HTMLInputElement;
@@ -134,10 +144,7 @@ export class Ui {
       return b;
     };
     const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
-    tool('walk', 'Walk (F)', () => on.mode('walk'));
-    tool('ride', 'Ride (R)', () => on.mode('ride'));
     if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car (B)', () => on.board());
-    tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
     if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
     if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
@@ -153,7 +160,8 @@ export class Ui {
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
+    this.hands();
+    this.root.append(head, this.dock, this.ways, this.stick, this.lift, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -191,11 +199,56 @@ export class Ui {
     return s;
   }
 
-  mode(m: string): void {
-    this.buttons.get('walk')!.setAttribute('aria-pressed', String(m === 'walk'));
-    this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
-    this.buttons.get('ride')!.setAttribute('aria-pressed', String(m === 'ride'));
+  /** What moves one: the three ways, and under a thumb the stick. */
+  private hands(): void {
+    const { on, ways, stick, lift, root } = this, nub = stick.firstElementChild as HTMLElement;
+    let tapped = -1e9;
+    for (const [m, word, sign, key] of [['walk', 'Walk', 'walk', 'F'], ['ride', 'Ride', 'ride', 'R'], ['air', 'Fly', 'fly', 'F']] as const) {
+      const b = h(`<button type="button" data-way="${m === 'air' ? 'fly' : m}" title="${word} (${key})" aria-pressed="false">${icon(sign)}<span>${word}</span></button>`) as HTMLButtonElement;
+      // (a button that a mouse has pressed would keep the space bar to itself)
+      b.addEventListener('click', (e) => { if (e.detail) b.blur(); if (performance.now() - tapped > 700) on.mode(m); });
+      // (a second finger, beside the thumb on the stick, brings no click)
+      b.addEventListener('pointerup', (e) => { const r = b.getBoundingClientRect(); if (e.pointerType !== 'touch' || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; tapped = performance.now(); on.mode(m); });
+      this.buttons.set(m, b);
+      ways.append(b);
+    }
+    const tell = (): void => { root.toggleAttribute('data-touch', this.touch); };
+    addEventListener('pointerdown', (e) => { if (this.touch !== (e.pointerType === 'touch')) { this.touch = e.pointerType === 'touch'; tell(); } }, { passive: true, capture: true });
+    tell();
+    let id = -1;
+    const push = (e: PointerEvent): void => {
+      const r = stick.getBoundingClientRect(), R = r.width * 0.36;
+      let x = (e.clientX - r.left - r.width / 2) / R, y = (r.top + r.height / 2 - e.clientY) / R;
+      const l = Math.max(1, Math.hypot(x, y));
+      x /= l; y /= l;
+      nub.style.translate = `${x * R}px ${-y * R}px`;
+      const near = Math.hypot(x, y) < 0.12;
+      on.thumb(near ? 0 : x, near ? 0 : y);
+    };
+    stick.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id >= 0) return; id = e.pointerId; stick.setPointerCapture(id); push(e); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) push(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stick.addEventListener(t, (e) => { if ((e as PointerEvent).pointerId !== id) return; id = -1; nub.style.translate = ''; on.thumb(0, 0); });
+    for (const [k, up] of [[0, 1], [1, -1]]) {
+      const b = lift.children[k];
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture((e as PointerEvent).pointerId); on.rise(up); });
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => on.rise(0));
+    }
+    for (const e of [stick, lift]) e.addEventListener('contextmenu', (c) => c.preventDefault());
+    // everything over the bar stands on it, however high it has grown on a narrow screen
+    const stand = (): void => { const r = this.dock.getBoundingClientRect(); if (r.height) root.style.setProperty('--foot', `${Math.round(innerHeight - r.top)}px`); };
+    new ResizeObserver(stand).observe(this.dock);
+    addEventListener('resize', stand);
+  }
+
+  private way = '';
+  mode(m: 'stand' | 'walk' | 'air' | 'ride'): void {
+    if (m === 'stand') m = 'walk'; // (on one's feet, before a view)
+    if (m === this.way) return;
+    this.way = m;
+    for (const k of ['walk', 'air', 'ride']) this.buttons.get(k)!.setAttribute('aria-pressed', String(m === k));
     this.root.toggleAttribute('data-riding', m === 'ride');
+    this.root.toggleAttribute('data-flying', m === 'air');
+    if (m !== 'air') this.on.rise(0);
     this.wake();
   }
 
@@ -276,6 +329,19 @@ export class Ui {
   }
 
   tip(text: string | null): void {
+    this.told = text;
+    this.hinted();
+  }
+  /** How to get about, while nothing else is to be said. */
+  coach(text: string | null): void {
+    if (text === this.taught) return;
+    this.taught = text;
+    this.hinted();
+  }
+  private told: string | null = null;
+  private taught: string | null = null;
+  private hinted(): void {
+    const text = this.told ?? this.taught;
     if (text) this.hint.textContent = text;
     this.hint.toggleAttribute('data-on', !!text);
   }

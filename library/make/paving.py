@@ -431,6 +431,97 @@ def _(t):
     return setts(t, B, [("#bfbaae", .42), ("#b6b0a2", .28), ("#c6c3ba", .14), ("#aaa496", .11), ("#9c978d", .05)], dome=.0022, edge=.0045, rough=.4, deep=.0046, level=.0007, tilt=.022, sand="#a09684", moss=.12, vary=.05, stone=limestone, ragged=.6, dirt=.45, film=.06, warm=.009)
 
 
+# ------------------------------------------------------------------------------------------------ stones as they were found
+class Heap:
+    """Stones out of a river or a field, no two of a size, each set beside whichever lets it lie closest: the big ones first and chips in what is
+    left between them. radii: from, to (metres). e: metres inside the stone, its corners rounded off; below 0 between them."""
+
+    def __init__(s, t, radii, close=.80, long=(1.1, 2.0), corner=.022):
+        r = t.rng()
+        s.t, P, R = t, np.zeros((0, 2)), np.zeros(0)
+        for a in np.geomspace(radii[1], radii[0], 26):
+            for p in r.random((int(5 * (t.w / a) ** 2), 2)) * t.w:
+                d = np.abs(P - p)
+                if not len(P) or (np.hypot(*np.minimum(d, t.w - d).T) > close * (R + a)).all():
+                    P, R = np.vstack([P, p]), np.append(R, a)
+        s.n, s.at = len(P), P
+        # a stone is longer one way, and most lie with that across the street, as a wheel cannot turn them so
+        q, turn = np.sqrt(r.uniform(*long, s.n)), r.normal(np.pi / 2, .75, s.n)
+        c, d = np.cos(turn), np.sin(turn)
+        ga, gb, gc = (c * c / q ** 2 + d * d * q ** 2) / R ** 2, c * d * (1 / q ** 2 - q ** 2) / R ** 2, (d * d / q ** 2 + c * c * q ** 2) / R ** 2
+        best, who, near = np.full((N, N), 9e9, np.float32), np.zeros((N, N), np.int32), [[] for _ in range(s.n)]
+        x, y = t.x[0] + 0, t.y[:, 0] + 0
+        wob = [(.013 * t.noise(.24, .07, 1.6)).astype(np.float32) for _ in "xy"]
+
+        def off(i, iy, ix):
+            at = np.ix_(iy, ix)
+            dx, dy = x[ix][None] + wob[0][at] - P[i, 0], y[iy][:, None] + wob[1][at] - P[i, 1]
+            dx, dy = (dx + t.w / 2) % t.w - t.w / 2, (dy + t.w / 2) % t.w - t.w / 2
+            gx, gy = ga[i] * dx + gb[i] * dy, gb[i] * dx + gc[i] * dy
+            return at, (gx * dx + gy * dy).astype(np.float32), gx.astype(np.float32), gy.astype(np.float32)
+
+        def box(i, by):
+            m = int(by * R[i] / t.px) + 2
+            iy, ix = int(P[i, 1] / t.px), int(P[i, 0] / t.px)
+            m = min(m, N // 2 - 1)
+            return np.arange(iy - m, iy + m) % N, np.arange(ix - m, ix + m) % N
+
+        for i in range(s.n):
+            at, d2, _, _ = off(i, *box(i, 2.6))
+            on = d2 < best[at]
+            best[at] = np.where(on, d2, best[at])
+            who[at] = np.where(on, i, who[at])
+        s.e, s.far, s.u, s.v = np.zeros((N, N), np.float32), np.sqrt(best), np.zeros((N, N), np.float32), np.zeros((N, N), np.float32)
+        for i in range(s.n):
+            iy, ix = box(i, 2.6)
+            at, d2, gx, gy = off(i, iy, ix)
+            mine = who[at] == i
+            if not mine.any():
+                continue
+            d = np.abs(P - P[i])
+            by = np.flatnonzero(np.hypot(*np.minimum(d, t.w - d).T) < 2.1 * (R + R[i]))
+            soft = np.zeros(d2.shape, np.float32)
+            for j in by:
+                if j != i:
+                    _, o2, ox, oy = off(j, iy, ix)
+                    soft += np.exp(np.clip(-(o2 - d2) / np.maximum(2 * np.hypot(ox - gx, oy - gy), 1e-6) / corner, -30, 8))
+            s.e[at] = np.where(mine, -corner * np.log(np.maximum(soft, 1e-12)), s.e[at])
+            dx, dy = (x[ix][None] - P[i, 0] + t.w / 2) % t.w - t.w / 2, (y[iy][:, None] - P[i, 1] + t.w / 2) % t.w - t.w / 2
+            s.u[at], s.v[at] = np.where(mine, dx / R[i], s.u[at]), np.where(mine, dy / R[i], s.v[at])
+        s.who, s.r = who, R.astype(np.float32)[who]
+
+    each = Set.each
+
+
+@material("pave-cobbles", "Field and river stones in earth, no two alike", 3.0, "#7f6f5c", .84, dict(skin="cobbles"))
+def _(t):
+    B = Heap(t, (.070, .205))
+    fine, mid = t.noise(.004, t.w / 410, .4), t.noise(.05, .004, .9)
+    e = B.e + .0022 * t.noise(.07, .012, 1.4) + .0003 * fine
+    # each a dome, some split and laid flat side up, worn smooth on top by three hundred years of feet and mules
+    flat = B.each(lambda r, n: r.uniform(.25, 1, n))
+    dome = .038 * np.sqrt(B.r / .15) * np.sqrt(1 - (1 - np.clip(e / (B.r * (.55 + .35 * flat)), 0, 1)) ** 2) + .012 * flat * np.sqrt(np.clip(e / B.r, 0, 1))
+    way = B.each(lambda r, n: r.normal(0, .007, (n, 2)))
+    h = dome + B.each(lambda r, n: r.normal(0, .0042, n)) + way[..., 0] * B.u + way[..., 1] * B.v + .0011 * t.noise(.08, .02, 1.6) + .0003 * mid + .00010 * fine
+    pit, _ = strewn(t, .022, .001, .0045, 2.5)
+    h = h - .0014 * step(0, .6, pit)
+    # earth and sand washed in between, high in some places and scoured out in others
+    jh, jc = bedding(t, "#94805f", "#5d4d36", .3, 1.2)
+    bed = .8 * jh + .0165 + .0036 * t.noise(.55, .08, 1.4) + .0010 * t.noise(.09, .02, 1.3)
+    on = step(-.0006, .0016, h - bed)
+    own = fired(t.rng(), B, [("#83735f", .28), ("#796b5b", .20), ("#8f7f69", .16), ("#72675a", .12), ("#887d6e", .10), ("#97846a", .07), ("#645a4d", .04), ("#87705b", .03)], .10, .008)
+    col = granite(t, own[B.who], .8) * np.exp(.07 * mid)[..., None] * (1 - .16 * step(0, .6, pit))[..., None]
+    col = col * (1 - .34 * step(.016, 0, h - bed))[..., None]  # a stone turns away from the sky at its foot
+    top = step(.004, .024, h - bed)  # rubbed paler where feet reach, brown with earth lower down
+    col = mix(mix(col, lin("#7d6a4f") * np.exp(.10 * fine)[..., None], .42), col * 1.05, top)
+    pebble, tone = strewn(t, .030, .004, .013, 2.0)  # gravel among the earth
+    lies = step(.12, .4, pebble)
+    bed, jc = bed + .0035 * np.sqrt(np.clip(pebble, 0, 1)), mix(jc, lin("#85796a") * (.65 + .7 * tone)[..., None], lies * .8)
+    jc = jc * (.72 + .28 * step(0, .03, -e))[..., None]
+    H = mix(bed, h, on)
+    return H, spread(t, tread(t, mix(jc, col, on), H, .62, .014), .3, .6)
+
+
 # ------------------------------------------------------------------------------------------------ bricks and blocks on the ground
 def clay(t, col, much=1.0):
     """Hard burnt clay: grit, iron spots, and the drag of the die."""

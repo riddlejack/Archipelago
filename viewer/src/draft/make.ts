@@ -9,7 +9,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { centre } from './centre';
@@ -18,6 +18,7 @@ import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
 import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
+import { worded } from './laid';
 import { roads } from './roads';
 import { skyline, towers } from './towers';
 import { tongued } from './trade-words';
@@ -237,9 +238,9 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     const s = sight(v);
     // (a shop or two on the main road are not what an American suburb is; a whole street of them may be)
     return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life > 1.2 && s.street > 0.5 && !cars(v) ? 0 /* (a street of shops that belongs to people on foot) */ : life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
-      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0);
+      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - 28 * Math.max(0, s.most - 0.13) /* (one long front is a wall, however many shops are in it) */ - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
   };
-  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -3 : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -6 /* (ahead of nothing but bare walls: how near it comes hangs on the day of the satellite's picture) */ : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (with a wall at one's shoulder one turns a little to the other side)
   for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }
@@ -259,9 +260,17 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
   if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
   return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 7.4 && life(got[0].v) > 0.9 };
 }
+/** Streets whose own name says that this is where the town goes shopping. (The commuter's way beside one is as wide and as full of shops on the map, and nobody takes its picture.) */
+const MARKET = /商店街|商店会|銀座通|仲見世|步行街|步行區|老街|夜市|시장|로데오|\b(high|main) (street|st)\b|\b(bazaa?r|souk|souq|suq|market|mercado|mercato|marché|marktstra(ß|ss)e|çarşı|pasar)\b/i;
+
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
-function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
-  const p = kit.doc.plants!;
+function trodden(kit: Kit, how: Living, built: number): NonNullable<Kit['doc']['plants']> {
+  let p = kit.doc.plants!;
+  // the beach of a town is raked and walked on: nothing of what grows on the open coast comes up between the parasols
+  if ((how !== 'country' || built > 0.04) && !SANDY.test(kit.cc)) {
+    const beach = <T extends { per: Record<string, number> }>(l: T[]): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '5')) }));
+    p = { ...p, bushes: beach(p.bushes), flowers: beach(p.flowers) };
+  }
   // nor does what is wild outside: no cactus stands between a street and its shops
   const tame = <T extends { per: Record<string, number> }>(l: T[], lawn: number): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '0' && c !== '7').map(([c, v]) => [c, c === '1' ? v * lawn : v])) }));
   return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * (EARTHEN.test(kit.cc) ? 0.06 : 0.2), ...r.slice(2)] : r)) } : p;
@@ -306,18 +315,18 @@ function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hu
 }
 
 /** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
-export async function names(frame: Frame): Promise<{ part?: string; town?: string; /** the country, by its two letters */ cc?: string }> {
+export async function names(frame: Frame): Promise<{ part?: string; town?: string; /** the country, by its two letters */ cc?: string; /** the state or province, as in US-CO */ rc?: string }> {
   const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
     const of = (s: unknown) => { try { return JSON.parse(String(s)) as Record<string, never>; } catch { return {}; } }, n = of(q.names) as { primary?: string; common?: Record<string, string> };
-    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population, cc: String(q.country ?? '') };
-  }).filter((q) => q.name && q.name.length < 40), beside = [...all].sort((a, b) => a.d - b.d).find((q) => /^[A-Z]{2}$/.test(q.cc))?.cc;
+    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population, cc: String(q.country ?? ''), rc: String(q.region ?? '') };
+  }).filter((q) => q.name && q.name.length < 40), beside = [...all].sort((a, b) => a.d - b.d).find((q) => /^[A-Z]{2}$/.test(q.cc));
   const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
   // A part of town is one that people elsewhere have heard of too: the map is full of housing estates, blocks and squares. Of two, the larger
   // one is meant. Near a town's own middle it is just the town, and a "Town Centre" could be anywhere.
   const near = (q: (typeof all)[0]): number => q.d * ({ macrohood: 0.45, microhood: 1.35 }[q.sort] ?? 1) * (q.counted ? 0.8 : 1);
   const part = all.filter((q) => /hood$/.test(q.sort) && (q.known || q.sort === 'macrohood') && !/square|block/.test(q.local) && !/\d|board|ward$|arrondissement/i.test(q.name)
     && !/^(alt|innen)stadt$|^stadtmitte$|^(town |city |old )?cent(re|er|ro|rum)( ville)?$|^centre-ville$|^zentrum$|^(downtown|uptown|old town)$/i.test(q.name) && near(q) < 1000).sort((a, b) => near(a) - near(b))[0];
-  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name, cc: town?.d < 3000 && town.cc ? town.cc : beside };
+  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name, ...(({ cc, rc }) => ({ cc, rc: cc && rc?.startsWith(`${cc}-`) ? rc : undefined }))(town?.d < 3000 && town.cc ? town : beside ?? { cc: undefined, rc: undefined }) };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -340,7 +349,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const beyond = towers(o.data, frame, REACH).catch(() => []);
   const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []);
   const surveys = Promise.all([
-    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
+    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14).then((v) => worded(frame, v))), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)),
   ]);
   const looking = rows.then(({ month }) => o.lend('colours', { lat, lon, month }).catch(() => null)).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s ? `Sentinel-2, ${new Date(s.from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
@@ -357,7 +366,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   ]);
   join(H.lands);
   // (a small country may have its houses from the one beside it; what is written there is in its own tongue)
-  const { cc: within } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
+  const { cc: within, rc: state } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
   if (within && within !== kit.cc && kit.doc.traffic) kit.doc.traffic = { ...kit.doc.traffic, left: drivesLeft(within) }; // (Laos keeps to the right, whatever Thailand across the river does)
   if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
   const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
@@ -382,7 +391,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
     if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, seen: sat, ground: overland(H.lands) }, sats = [sat, sat], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -465,12 +474,12 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
   if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const doc = {
-    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
+    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, ...hour(), look: null,
     // (a fair day of that month, as it usually looks there)
     weather: { temperature_2m: T, cloud_cover: Math.min(100, fair.low + fair.mid + fair.high * 0.5), relative_humidity_2m: fair.rh, dew_point_2m: T - fair.base / 125, cloud_cover_low: fair.low, cloud_cover_mid: fair.mid, cloud_cover_high: fair.high, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: fair.base, mixed_layer: fair.base },
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
-    ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
+    ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...rest.water.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views: undefined, stands: undefined, ...(rail ? { trams: rail.doc } : {}),
@@ -497,7 +506,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   let s = sun(lat, lon, ms);
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
-  const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
+  const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
   const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
@@ -513,12 +522,25 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   mark('views');
   if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
+  if (way.hedges) low(files[way.hedges.file] as Float32Array, way.hedges.kinds, views);
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)
   Object.assign(doc, hour(), { views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: [...spots(plot), ...life], throngs: undefined, crush: busy } : undefined });
   mark('all');
   return { files, doc, ...got, took };
+}
+
+/** Beds of shrubs right at the feet of somebody who looks past them are low ones: at three metres a knee-high bush is a third of the picture. */
+function low(rows: Float32Array, kinds: { form?: string }[], views: { x: number; z: number; yaw: number }[]): void {
+  for (const v of views) {
+    const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
+    for (let i = 0; i < rows.length; i += 7) {
+      const x = rows[i + 1] - v.x, z = rows[i + 2] - v.z, d = Math.hypot(x, z);
+      if (d < 11 && x * ux + z * uz > 0.3 * d && kinds[rows[i]]?.form !== 'hedge') rows[i + 3] = Math.min(rows[i + 3], 0.14 + 0.05 * d);
+      if (d < 4.4 && /^(briar|twigs)$/.test(kinds[rows[i]]?.form ?? '')) rows[i + 3] = 0.05; // (of a loose bush one sees a lone shoot reach into the picture)
+    }
+  }
 }
 
 /** What the rock is, for wherever the ground stands bare: a wall has its cracks and its grain, near and miles off. No cliff is built of its own here. */
@@ -576,7 +598,7 @@ const first = (l: unknown, n: number): string[] => (Array.isArray(l) ? (l as Nam
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function laidWith(kit: Kit): string { const l = (kit.paving.skins.list as Named[]), r = kit.paving.runs[0]?.row[0], id = kit.paving.laid[r ?? 0], s = l.find((q) => q.id === id)?.name; return s ? cap(s.replace(/^footway (?=asphalt)/, '')) : 'Kerbs, paint and paving of the country'; }
 /** The builder's own words for a kind of house, as one would say them. */
-const SAID: Record<string, string> = { 'river plate house': 'Italianate town houses', 'river plate flats': 'balconied flats', 'arid earth': 'houses of earth', 'andalusian white': 'white Andalusian houses', 'brazilian colonial': 'Brazilian colonial houses', 'cape dutch': 'Cape Dutch houses', 'colonial town': 'colonial town houses', cotswold: 'Cotswold stone', cycladic: 'white Cycladic houses', 'granite village': 'granite houses', 'half timbered': 'half-timbered houses', 'nordic town': 'Nordic town houses', 'old french town': 'old French town houses', 'portuguese town': 'Portuguese town houses', 'spanish town': 'Spanish town houses', 'curtain wall': 'glass offices', machiya: 'machiya', rorbu: 'rorbuer', 'tokyo pencil': 'narrow Tokyo buildings', 'nordland house': 'Nordland houses', 'falu cottage': 'red Falun cottages', 'southern porch house': 'porch houses of the South', 'iron clad house': 'iron-clad houses', 'iron hill house': 'iron-clad hill houses', 'aegean block': 'Aegean apartment houses', alpine: 'Alpine chalets', 'alpine timber': 'Alpine timber houses', 'apulian white': 'white houses of Apulia', 'block and tin': 'block houses under tin roofs', 'british semi': 'British semis', 'dales stone': 'stone houses of the Dales', 'florida block': 'Florida block houses', gruenderzeit: 'Gründerzeit houses', haussmann: 'Haussmann apartment houses', 'japan house': 'Japanese houses', 'levant stone': 'Levantine stone houses', 'log izba': 'log izbas', 'london stock': 'London stock brick', 'male block': 'narrow painted blocks', 'medina rose': 'rose-red medina houses', 'medina white': 'white medina houses', 'modern infill': 'new apartment houses', 'old tbilisi': 'balconied houses of old Tbilisi', 'panel slab': 'concrete panel blocks', 'postwar brick': 'postwar brick', provence: 'Provençal houses', queenslander: 'Queenslanders', 'ranch stucco': 'stucco ranch houses', 'rowhouse brick': 'brick rowhouses', 'scots tenement': 'Scottish tenements', 'craigleith tenement': 'tenements of gray sandstone', 'new town terrace': 'Georgian terraces', 'glasgow tenement': 'tenements of red and blond sandstone', 'granite terrace': 'houses of granite', 'sf edwardian': 'San Francisco Edwardians', 'sf stucco': 'stucco row houses', 'sf victorian': 'San Francisco Victorians', 'slab edge tower': 'concrete towers', stalinka: 'stalinkas', 'stone village': 'stone houses', 'terrace lace': 'terraces with iron lace', 'tiled front': 'tiled house fronts', 'town of the middle': 'plastered town houses', 'us house': 'clapboard houses', 'village villa': 'village houses', 'yemen tower': 'Yemeni tower houses', 'prewar apartments': 'prewar apartment houses', 'japanese house': 'Japanese houses', 'us ranch': 'ranch houses', 'office grid': 'offices', 'office ribbon': 'offices with bands of windows' };
+const SAID: Record<string, string> = { 'hanse brick house': 'brick houses of the Hanse', 'brussels house': 'Brussels town houses', 'brussels brick': 'Brussels town houses of brick', 'west storefront': 'painted storefronts', 'river plate house': 'Italianate town houses', 'river plate flats': 'balconied flats', 'arid earth': 'houses of earth', 'andalusian white': 'white Andalusian houses', 'brazilian colonial': 'Brazilian colonial houses', 'cape dutch': 'Cape Dutch houses', 'colonial town': 'colonial town houses', cotswold: 'Cotswold stone', cycladic: 'white Cycladic houses', 'granite village': 'granite houses', 'half timbered': 'half-timbered houses', 'nordic town': 'Nordic town houses', 'old french town': 'old French town houses', 'portuguese town': 'Portuguese town houses', 'spanish town': 'Spanish town houses', 'curtain wall': 'glass offices', machiya: 'machiya', rorbu: 'rorbuer', 'tokyo pencil': 'narrow Tokyo buildings', 'nordland house': 'Nordland houses', 'falu cottage': 'red Falun cottages', 'southern porch house': 'porch houses of the South', 'iron clad house': 'iron-clad houses', 'iron hill house': 'iron-clad hill houses', 'aegean block': 'Aegean apartment houses', alpine: 'Alpine chalets', 'alpine timber': 'Alpine timber houses', 'apulian white': 'white houses of Apulia', 'block and tin': 'block houses under tin roofs', 'british semi': 'British semis', 'dales stone': 'stone houses of the Dales', 'florida block': 'Florida block houses', gruenderzeit: 'Gründerzeit houses', haussmann: 'Haussmann apartment houses', 'japan house': 'Japanese houses', 'levant stone': 'Levantine stone houses', 'log izba': 'log izbas', 'london stock': 'London stock brick', 'male block': 'narrow painted blocks', 'medina rose': 'rose-red medina houses', 'medina white': 'white medina houses', 'modern infill': 'new apartment houses', 'old tbilisi': 'balconied houses of old Tbilisi', 'panel slab': 'concrete panel blocks', 'postwar brick': 'postwar brick', provence: 'Provençal houses', queenslander: 'Queenslanders', 'ranch stucco': 'stucco ranch houses', 'rowhouse brick': 'brick rowhouses', 'scots tenement': 'Scottish tenements', 'craigleith tenement': 'tenements of gray sandstone', 'new town terrace': 'Georgian terraces', 'glasgow tenement': 'tenements of red and blond sandstone', 'granite terrace': 'houses of granite', 'sf edwardian': 'San Francisco Edwardians', 'sf stucco': 'stucco row houses', 'sf victorian': 'San Francisco Victorians', 'slab edge tower': 'concrete towers', stalinka: 'stalinkas', 'stone village': 'stone houses', 'terrace lace': 'terraces with iron lace', 'tiled front': 'tiled house fronts', 'town of the middle': 'plastered town houses', 'us house': 'clapboard houses', 'village villa': 'village houses', 'yemen tower': 'Yemeni tower houses', 'prewar apartments': 'prewar apartment houses', 'japanese house': 'Japanese houses', 'us ranch': 'ranch houses', 'office grid': 'offices', 'office ribbon': 'offices with bands of windows' };
 const NATIONS = /\b(andalusian|andean|apulian|australian|brazilian|breton|cape dutch|caribbean|dalmatian|flemish|french|german|huizhou|italian|javanese|khmer|mallorcan|newari|nordic|ottoman|portuguese|spanish|tuscan|tokyo|new england|tbilisi|walser)\b/g;
 function family(f: string): string {
   const s = SAID[f] ?? f.replace(NATIONS, (w) => w.replace(/(^| )[a-z]/g, (c) => c.toUpperCase()));

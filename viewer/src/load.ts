@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
-import { ask } from './ask';
+import { ask, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -47,8 +47,12 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** how far woods stand on walls here, 0 to 1 (photocopy/steepwood.py) */
+  clings?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** a bed of reeds that a photo shows at the water's edge: x, z and how tall from the bed they root in */
+  reeds?: [number, number, number][];
   /** flowers and bushes put by hand (touches.py): which of the kinds each is, x, z and how tall */
   set?: { kinds: (PlantsDoc['bushes'][number] & Partial<PlantsDoc['flowers'][number]>)[]; at: [number, number, number, number][] };
   /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
@@ -59,7 +63,8 @@ export interface PlantsDoc {
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
-  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** `top`: a cattail's brown head, or a plume */
+  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb; top?: 'head' | 'plume' } | null;
   /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
    *  `now` is the month it was made for. A month tells only what differs then; a bush: its form, leaf, flowers and which of `brushes` it wears */
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
@@ -76,6 +81,8 @@ export interface PlantsDoc {
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
+/** x, z of its foot, its middle `y` over the ground, the way it faces, its size in metres, its post's colour and breadth, and its face as a picture */
+export interface PostedDoc { x: number; z: number; y: number; yaw: number; w: number; h: number; out: 'rect' | 'disc' | 'up' | 'down'; post: string; broad: number; face: string }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -84,6 +91,8 @@ export interface WorldDoc {
   /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
+  /** road signs that a photo shows (photocopy/posted.py) */
+  posted?: PostedDoc[];
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number; /** by its name in the tz database, for other days than the world's own */ zone?: string };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
@@ -131,7 +140,8 @@ export interface WorldDoc {
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
-  trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
+  /** `turned`: how far along autumn was, 0 to 1, in the woods a photo of this very season shows, and how many metres above the sea they stand */
+  trees?: { file: string; count: number; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
@@ -171,6 +181,8 @@ export interface WorldDoc {
   boats?: import('./boats').BoatsDoc;
   /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
   elevated?: import('./trains').ElevatedDoc;
+  /** the tracks of ordinary railways on the ground (railway.ts) */
+  railways?: import('./railway').RailwayDoc;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
@@ -247,7 +259,15 @@ export class Source {
       this.early.set(n, p);
     }
   }
-  private get(name: string): Promise<Blob> { return ask(this.url(name), (r) => r.blob()); }
+  private async get(name: string): Promise<Blob> {
+    try { return await ask(this.url(name), (r) => r.blob()); } catch (e) {
+      // a picture that is there only at its whole size comes at that, and costs nobody the place
+      const at = packed[name];
+      if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
+      if (at) packed[name] = at.replace('/half/', '/lib/').replace('#half', ''); else this.small.delete(name);
+      return ask(this.url(name), (r) => r.blob());
+    }
+  }
   private take(name: string): Promise<Blob> {
     const p = this.early.get(name);
     this.early.delete(name);

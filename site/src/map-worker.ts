@@ -2,6 +2,7 @@
 import { PMTiles } from '../../viewer/src/draft/pmtiles';
 import { read, type Raw } from '../../viewer/src/draft/mvt';
 import { pm, release } from '../../viewer/src/draft/plot';
+import { settle } from '../../viewer/src/sources';
 
 export type Theme = 'streets' | 'land' | 'houses';
 /** Lines or outlines of one sort, in shares of the tile: x, y, x, y… with the index at which each of them begins. */
@@ -64,7 +65,9 @@ async function tile({ theme, z, x, y }: MapAsk): Promise<MapTile | null> {
   return { count, names: [...named.values()].sort((a, c) => c.rank - a.rank || c.long - a.long).slice(0, 160), sorts: [...bag].map(([name, s]) => ({ name, closed: s.closed, xy: Float32Array.from(s.xy), starts: Uint32Array.from(s.starts) })) };
 }
 
-self.onmessage = (e: MessageEvent<MapAsk>) => {
+self.onmessage = (e: MessageEvent<MapAsk | { settle: string }>) => {
+  if ('settle' in e.data) return void settle(e.data.settle);
+  const { id } = e.data;
   const post = (a: MapAnswer) => (self as unknown as Worker).postMessage(a, a.tile ? a.tile.sorts.flatMap((s) => [s.xy.buffer, s.starts.buffer]) : []);
-  tile(e.data).then((t) => post({ id: e.data.id, tile: t }), (err) => post({ id: e.data.id, tile: null, error: String(err) }));
+  tile(e.data).then((t) => post({ id, tile: t }), (err) => post({ id, tile: null, error: String(err) }));
 };

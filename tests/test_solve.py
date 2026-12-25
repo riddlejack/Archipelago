@@ -111,3 +111,34 @@ def test_a_straightened_photo_is_shown_as_the_lens_saw_it(camera, picture):
     at[(xx - x) ** 2 + (yy - y) ** 2 < 36] = 1
     r, c = np.nonzero(turn(at, 1) > .5)
     assert abs(r.mean() - 500) < 1.5 and abs(c.mean() - 700) < 1.5
+
+
+def test_a_thing_in_a_photo_is_looked_for_only_from_where_it_is_in_sight():
+    from types import SimpleNamespace
+
+    from photocopy.raster import Grid
+    n = 400
+    g = Grid(400, n)
+    x, z = g.centres()
+    ground = np.zeros((n, n), np.float32)
+    top = np.where((np.abs(x) < 4) & (np.abs(z) < 4), 20, 0) + np.where((np.abs(z - 40) < 3) & (np.abs(x) < 60), 30, 0)  # a lighthouse, and a long high house south of it
+    world = SimpleNamespace(grids=[g], data={"wet": {0: x > 100}}, height=lambda a, b, kind="ground": np.atleast_1d(g.sample(top.astype(np.float32) if kind == "top" else ground, np.asarray(a, float), np.asarray(b, float))))
+    spots = np.array(solve._facing(world, np.array([0, 20.0, 0]), 300, 1.6))
+    assert len(spots) > 40 and spots[:, 0].max() < 102  # nobody stands in the water
+    behind = (spots[:, 1] > 45) & (np.abs(spots[:, 0]) < .8 * spots[:, 1])
+    assert not behind.any() and (spots[:, 1] < -100).any()
+
+
+def test_a_photo_from_the_top_of_a_tower(world):
+    """The spot given is the tower itself, and nobody wrote down that the photographer had climbed it."""
+    from dataclasses import replace
+    g = world.grids[0]
+    X, Z = g.centres()
+    tower = (np.abs(X + 20) < 3.5) & (np.abs(Z + 20) < 3.5)
+    far = np.hypot(X + 20, Z + 20)
+    town = (far > 12) & (far < 60)  # its houses hide the mountains from whoever stands in the street
+    top = np.where(tower, world.ground[0] + 46, np.where(town, world.ground[0] + 20, world.top[0])).astype(np.float32)
+    high = replace(world, top=[top, *world.top[1:]])
+    true = place.shot(world, width=1200, height=800, x=-20, z=-24.5, yaw=14, pitch=0, eye=47.6)  # over its parapet
+    fit = solve.solve(high, place.photograph(high, true), vfov=50, fov_known=True, bearing=20, accuracy=5, at=(-20, -20), **QUIET)
+    assert abs(fit.camera.y - true.y) < 6 and out_by(high, true, fit.camera) < 8

@@ -481,6 +481,14 @@ def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)
 
 
+def test_a_lawn_told_of_on_a_square_has_no_stone_over_it():
+    square, lawn = shapely.box(0, 0, 40, 40), shapely.box(10, 10, 30, 30)
+    laid = lambda what: paving._inlaid(SimpleNamespace(data={"grounds": [dict(geom=lawn, laid=what, colour=None, along=None)]}), [(square, paving.SETTS)])
+    for what in ("grass", "dirt", "sand", "gravel"):
+        assert [(round(g.area), k) for g, k in laid(what)] == [(1200, paving.SETTS)], what
+    assert sorted((round(g.area), k) for g, k in laid("bricks")) == [(400, paving.BLOCKS), (1200, paving.SETTS)]
+
+
 def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
     w = town("CA", [road([(-100, -110), (100, -110)], "secondary")])
     g = Grid(120, 240)
@@ -501,3 +509,50 @@ def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeyp
     pick, tint, _ = paving._stone(w, SimpleNamespace())
     kind = pick(shapely.box(0, 0, 9, 9))
     assert kind in paving.SKIN and len(tint(kind, 4, 4)) == 3
+
+
+def test_an_old_town_is_paved_with_the_stones_that_lay_about():
+    w = town("BR")
+    assert paving.said_to_be("sett", paving.habit(w)) == paving.ROWS and paving.said_to_be("paving_stones", paving.habit(w)) == paving.BLOCKS
+    streets = [s for s in w.data["near"]["segment"] if s.props.get("class") in paving.LANES]
+    for s in streets[::2]:
+        s.props["road_surface"] = [dict(value="unhewn_cobblestone", between=None)]
+    h = paving.habit(w)
+    assert h.setts == paving.COBBLES and h.shared == 1 and paving.said_to_be("cobblestone", h) == paving.COBBLES
+    assert paving.said_to_be("sett", h) == paving.ROWS and paving.said_to_be("paving_stones", h) == paving.STONE  # what is hewn stays hewn, and what is flat, flat
+    paving.lay(w)
+    laid = {r[2] for r in w.data["kerb_runs"]}
+    assert paving.COBBLES in laid and paving.laid_in(w)[paving.COBBLES] == "pave-cobbles"
+    for s in streets:  # one such lane in a town of setts makes no cobbled town
+        s.props["road_surface"] = [dict(value="unhewn_cobblestone" if s is streets[0] else "sett", between=None)]
+    assert paving.habit(w).setts == paving.ROWS
+
+
+def test_a_street_gets_the_mappers_own_word_for_its_stones(monkeypatch):
+    from photocopy.sources import laid
+    ids, which = laid._all()
+    assert len(ids) > 800_000 and (np.diff(ids) > 0).all() and set(which) == {0, 1, 2}
+    assert laid.word(77931708) == "unhewn_cobblestone" and laid.word(5) is None  # Rua da Matriz, Paraty
+    monkeypatch.setattr(laid, "word", {1: "sett", 2: "unhewn_cobblestone", 4: "sett"}.get)
+
+    def told(surface, *ways):
+        p = dict(road_surface=[dict(value=v, between=b) for v, b in surface], sources=[dict(property="", record_id=f"w{i}@3", between=b) for i, b in ways])
+        laid.tell(p)
+        assert "sources" not in p
+        return [(r["value"], r["between"], *(["sure"] if r.get("sure") else [])) for r in p["road_surface"]]
+    assert told([("paving_stones", None)], (1, None)) == [("sett", None)] == told([("paving_stones", None)], (1, [0, .4]), (4, [.4, 1]))
+    assert told([("unknown", None)], (2, None)) == [("unhewn_cobblestone", None)] and told([("unknown", None)], (3, None)) == [("unknown", None)]
+    assert told([("paving_stones", None)], (3, None)) == [("paving_stones", None, "sure")] and told([("paving_stones", None)]) == [("paving_stones", None)]
+    assert told([("paved", [0, .5]), ("paving_stones", [.5, 1])], (3, [0, .5]), (1, [.5, .8]), (3, [.8, 1])) == [("paved", [0, .5]), ("sett", [.5, .8]), ("paving_stones", [.8, 1], "sure")]
+
+
+def test_drafts_know_the_same_field_stones():
+    import re
+    from pathlib import Path
+    code = (Path(paving.__file__).parents[1] / "viewer/src/draft/roads-net.ts").read_text(encoding="utf-8")
+    line = next(q for q in code.splitlines() if q.startswith("const BROWN"))
+    named = {n: v for n, v in re.findall(r"(BROWN|PALE) = (\[[^]]+\])", line)}
+    drafts = {k: tuple(map(float, named.get(v, v).strip("[]").split(","))) for k, v in re.findall(r"(\w+): (BROWN|PALE|\[[^]]+\])", line[line.index("= {"):line.index("}")])}
+    assert drafts == paving.FIELD
+    line = next(q for q in code.splitlines() if q.startswith("const SEEN"))
+    assert [tuple(map(float, m)) for m in re.findall(r"\[(-?[\d.]+), (-?[\d.]+), ([\d.]+)\]", line)] == [q[:3] for q in paving.SEEN] and all(q[3] for q in paving.SEEN)

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 FLAT, SHED, GABLE, HIP, MANSARD = range(5)
 

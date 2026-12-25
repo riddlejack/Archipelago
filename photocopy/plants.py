@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from shapely import box
 
 from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
+from .raster import Grid
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
 KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
@@ -262,12 +263,12 @@ def _reeds(season: int, cold: float) -> tuple[float, float, float]:
     return tuple(round(a + (b - a) * dry, 3) for a, b in zip((.060, .088, .026), (.300, .225, .115)))
 
 
-def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
+def _bushes(got: list, z: dict, season: int, cold: float, turned: float | None = None) -> list[dict]:
     """The chosen brush as the viewer reads it, dressed for the month."""
     out = []
     many = flora.densities(got, z)
     for q in got:
-        leaf, bloom = flora.dressed(q, season, cold)
+        leaf, bloom = flora.dressed(q, season, cold, turned)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
@@ -412,7 +413,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     cold = float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1))
     if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
         cold = max(cold, .26)
-    bushes = _bushes(got, z, season, cold)
+    bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None))
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
@@ -430,7 +431,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         # a river held level through a town stands against walls, and nothing roots at their feet; nor do cattails stand in a tide
         walled = w.data.get("held") or (w.data.get("tidal") and not fresh) or _quayed(w, pools) > .6
-        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
+        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), top=flora.reed_top(here.region.realm), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
@@ -481,6 +482,8 @@ def ground(w) -> tuple[np.ndarray, int]:
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
+    if high := above_the_shrubs(w, out):
+        n = max(0, n - high)
     if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
         out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
         n += int(hung.sum())
@@ -517,6 +520,24 @@ def ground(w) -> tuple[np.ndarray, int]:
     return out, n
 
 
+def above_the_shrubs(w, low: np.ndarray, over: float = 200.0) -> int:
+    """No bush worth measuring stands on turf this far over the last trees (metres): what a laser or a map of heights has there is a boulder, a post, a hiker or a
+    mistake, and Seceda's grazed ridge had a hedge of alpenrose from it. On scree and heath they stay. Says how many went."""
+    line, k = flora.last_trees(flora.at(w.frame.lat, w.frame.lon)), w.data["classes"][0]
+    k = k[::k.shape[0] // low.shape[0], ::k.shape[0] // low.shape[0]]
+    on = (low > 0) & (low <= 250) & (k == GRASS) & (w.ground[0] > line + over)
+    n = int((on & (low >= ndimage.maximum_filter(low, 3))).sum())
+    low[on] = 0
+    return n
+
+
+def _seen_lawn(w, n: int) -> np.ndarray | None:
+    """Where somebody has stood and seen grass, on `n` by `n` cells of the nearest ring."""
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]
+    g = w.grids[0] if told else None
+    return rasterize(told, Grid(g.half, n, g.cx, g.cz)) > 0 if told else None
+
+
 def unlawn(w, low: np.ndarray) -> int:
     """A park on the map is a lawn from edge to edge, and in it lie plazas that nobody drew. From an aeroplane they show: pale, and as blue as they are
     red, which no grass is, green or withered. Square metres of them, which from here on are paved."""
@@ -527,6 +548,8 @@ def unlawn(w, low: np.ndarray) -> int:
     f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     even = np.dstack([ndimage.uniform_filter(c[..., i], max(3, round(2.5 / cell))) for i in range(3)])
     lawn = (f(low, c.shape[0]) == 254) & np.isin(f(k, c.shape[0]), (GRASS, SCRUB, MOWN))
+    if (told := _seen_lawn(w, c.shape[0])) is not None:
+        lawn &= ~told
     bare = lawn & (even @ np.array([.3, .6, .1], np.float32) > .12) & (even[..., 2] > .74 * even[..., 0]) & (even[..., 1] < 1.04 * even[..., 0])
     parts, n = ndimage.label(ndimage.binary_opening(bare, iterations=max(1, round(.8 / cell))))
     if not n:
@@ -556,6 +579,8 @@ def tended(w, cut: np.ndarray) -> None:
     f = lambda a: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     lawn = (f(k) == GRASS) & f(cut) | (f(k) == PITCH)
     much = .75 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
+    if (told := _seen_lawn(w, n)) is not None:  # from above it was half a path or a quay: what somebody has seen there is as green as any lawn
+        much = np.maximum(much, ndimage.gaussian_filter((told & lawn).astype(np.float32), 1.5) * lawn)
     lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .08)
     c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .33], np.float32) - c)
 
@@ -718,6 +743,25 @@ def _before_the_lens(w, low: np.ndarray, long: float = 8.0) -> None:
         low[box] = np.where((low[box] > 0) & (low[box] <= 250) & (ahead > -1.5) & (ahead < long) & (aside < 1.5 + .9 * np.maximum(ahead, 0)), 251, low[box])
 
 
+def under_decks(w, low: np.ndarray, head: float = 4.0) -> None:
+    """Nothing is let grow up through a bridge: where its deck is less than `head` metres over the ground no bush has room, and little light falls. A shrub of the river's bank stood in
+    the lane of a low bridge in Nuremberg."""
+    from . import bridges
+    g = w.grids[0]
+    decks = [(b.outline.buffer(.6), 1) for b in w.data.get("bridges") or [] if b.outline is not None and not b.more.get("aloft")]
+    if not decks:
+        return
+    on = surface.rasterize(decks, g) > 0
+    x, z = (q[on] for q in g.centres())
+    up = bridges.deck_height(w, x, z) - w.ground[0][on]
+    at = np.nonzero(on)
+    close = np.isfinite(up) & (up < head)
+    shut = np.zeros_like(on)
+    shut[at[0][close], at[1][close]] = True
+    low[shut] = 255
+    low[ndimage.binary_dilation(shut, iterations=max(1, round(1.2 / g.cell))) & (low <= 250)] = 251  # nor does one lean in over its railing
+
+
 def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
     """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
     n = low.shape[0]
@@ -759,6 +803,14 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if beds := [m["reeds"] for m in w.data.get("gone", {}).values() if m.get("reeds") is not None and len(m["reeds"])]:  # and reeds, where it has a bed of them
+        p["reeds"] = [[round(float(v), 2) for v in q] for q in np.concatenate(beds)]
+        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), top=flora.reed_top(flora.at(w.frame.lat, w.frame.lon).region.realm), leaf=_reeds(p["season"], 1.0))
+        i, j = np.round(w.grids[0].rc(*np.concatenate(beds)[:, :2].T)).astype(int)
+        for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)):
+            at = np.clip(i + a, 0, n - 1), np.clip(j + b, 0, n - 1)
+            low[at] = np.where(low[at] <= 250, 251, low[at])
+    under_decks(w, low)
     middles = w.grids[0].centres()
     for x, z, r in w.data.get("cleared") or ():  # nor any low growth where somebody saw that nothing grows, or only a tree
         i, j = (int(np.round(v)) for v in w.grids[0].rc(x, z))

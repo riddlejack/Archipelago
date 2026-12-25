@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import barges, facades, surface, water
 
@@ -42,7 +42,7 @@ def stand(w) -> None:
     for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
         shapely.prepare(q)
         for k in tree.query(q, "dwithin", 25):
-            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(shapely.clip_by_rect(q, *houses[k].bounds))).area / houses[k].area)
+            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(surface.cut(q, *houses[k].bounds))).area / houses[k].area)
             if wet[k] <= .03 and houses[k].distance(q) < 25:  # beside it, but on ground the tide would stand on: the survey has the mud under it
                 x, z = np.array(houses[k].segmentize(6).exterior.coords if houses[k].geom_type == "Polygon" else houses[k].convex_hull.exterior.coords).T
                 y = np.percentile(w.height(x, z), 25)
@@ -219,6 +219,13 @@ NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAV
 
 
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
+    """The floor of a harbour, but for the lawn, the sand or the gravel that somebody has seen there and told of."""
+    out = _floor(w, r, k)
+    told = [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass", "rock")] if r == 0 else []
+    return np.where(surface.rasterize(told, w.data["fine"]) > 0, k, out).astype(k.dtype) if told else out
+
+
+def _floor(w, r: int, k: np.ndarray) -> np.ndarray:
     """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
     a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
     g, bare = w.grids[r], np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL))

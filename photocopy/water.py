@@ -14,7 +14,7 @@ from datetime import timezone
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.special import ndtri
 
 from . import channel, falls, folk, fountains, geo, geysers, surface, things
@@ -745,6 +745,9 @@ def fill(w) -> None:
                 held = g, ndimage.binary_dilation(still, iterations=3), stands
             if still.any() and town:  # between walls the map drew its edge, and the holes in the scan run on under the houses
                 lab = np.where(still, mapped, np.where(np.isin(lab, river) & (mapped == 0), 0, lab))
+            if town and (dug := [i + 1 for i, q in enumerate(out) if q["kind"] == "canal" and q["poly"].area > 1000]):
+                # a canal's edge is a wall, and the map has it to the foot; houseboats and their moorings gave the laser back, and half of the Prinsengracht was a paved slope
+                lab = np.where(np.isin(mapped, dug), mapped, np.where(np.isin(lab, dug) & (mapped == 0), 0, lab))
             for i, q in enumerate(out):  # a great lake gives the laser back in some strips and swallows it in others
                 if "level" in q and q["level"] is not None and "far" not in q:
                     lab[(mapped == i + 1) & (open_ + curve < q["level"] + .6)] = i + 1
@@ -763,12 +766,12 @@ def fill(w) -> None:
             lab[bars] = 0
             bared += float(bars.sum()) * g.cell**2 * (r == 0)
         runs = np.zeros_like(wet)
-        for i, q in enumerate(out):
-            m = lab == i + 1
-            if not m.any():
+        for i, (q, box) in enumerate(zip(out, ndimage.find_objects(lab, max_label=len(out)))):
+            if box is None:
                 continue
+            m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
+            h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
@@ -787,10 +790,10 @@ def fill(w) -> None:
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
-                runs |= m
+                runs[box] |= m
             else:
-                wet |= m
-                lev[m] = q["level"] - curve[m]
+                wet[box] |= m
+                lev[box][m] = q["level"] - curve[box][m]
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
@@ -847,6 +850,7 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+            G = _dammed(g, G, wet, runs, lev, air)
         if r < 2 and scan is None and not town and (wet & ~runs).any():
             G = _eased(g, G, wet, runs, lev)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
@@ -1108,6 +1112,17 @@ def stumps(w) -> None:
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True
         level[lump] = lev[lump]
+
+
+def _dammed(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray, air: np.ndarray | bool) -> np.ndarray:
+    """A pond on a slope has a dam, though a coarse survey may not know of it. Without one its water stood metres over the wood below it, whose crowns came up out of it."""
+    pond = wet & ~runs
+    if not pond.any():
+        return G
+    off = ndimage.distance_transform_edt(~pond) * g.cell
+    under = _spread(lev, pond) - G
+    dam = under + .05 + .3 * np.clip(under, 0, 1) - .3 * np.maximum(off - 3, 0)
+    return np.where(~wet & (off < 40) & (under > 0) & (under < 9) & (dam > 0) & ~np.asarray(air), G + dam, G).astype(np.float32)
 
 
 def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray) -> np.ndarray:
@@ -2034,5 +2049,5 @@ def pack(w, out) -> dict | None:
             n += len(f["verts"])
         V = falls.whole(over, V)
         doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), n=len(f["verts"]), run=round(f.get("run", 0), 2), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc

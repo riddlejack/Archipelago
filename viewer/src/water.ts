@@ -682,12 +682,12 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.06 * Math.min(f.high, 90) + 12).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.05 * Math.min(f.high, 90) + 11).clamp(0, 1)).mul(f.hard)));
           // the first of those waves break, in short white crests that lie across the way they run, fewer the farther out
           const carried1 = off.div(r).mul(this.clock).mul(0.9), patch = texture(noiseTexture(), P.xz.sub(carried1).div(9.1)).g.mul(0.5).add(texture(noiseTexture(), P.xz.sub(carried1.mul(1.4)).div(3.3).add(0.4)).r.mul(0.5)).toVar();
           const breaks = smoothstep(-0.1, 0.75, cos(ph1.add(patch.mul(7))).add(patch.sub(0.5).mul(2.4))).mul(smoothstep(0.45, 0.58, patch.add(exp(r.div(-8)).mul(0.12)))).toVar();
           caps.assign(max(caps, mix(float(0.42), breaks, thin1).mul(smoothstep(24, 6, r)).mul(smoothstep(0.5, 3, r)).mul(f.hard)));
-          if (f.great) webs.assign(max(webs, exp(r.div(-2.5 * f.high)).mul(0.75).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
+          if (f.great) webs.assign(max(webs, exp(r.div(-2.3 * f.high)).mul(1.05).min(0.95).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -701,6 +701,7 @@ out.assign(vec3(e.at, 1));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
+          if (this.feet.some((f) => f.great)) for (const [size, turn, a] of [[47, 0.9, 0.2], [18, 2.6, 0.26]]) put(this.chop(P.xz.add(bend.mul(0.5)), size, turn, d.mul(1.6), smoothstep(0.08, 0.5, webs).mul(a).mul(smoothstep(2, 12, shore)), px)); // (under a great fall all of the pool heaves)
           for (const [size, turn, a] of [[6.1, 0.4, 1.05], [2.3, 2.2, 0.85], [0.83, 4.1, 0.5]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
         }
         slope.addAssign(rings);
@@ -739,8 +740,9 @@ out.assign(vec3(e.at, 1));
           // by how high they stand in the eye's own view: a crest a metre and a half high hides as much of the river behind it as it is far off for its height.
           if (this.feet.some((f) => f.great)) If(rapid.greaterThan(0.04).and(V.y.lessThan(0.09)), () => {
             const at = this.feet.find((f) => f.great)!.way, flat = dist.mul(length(V.xz)), side = dot(P.xz, vec2(-at[1], at[0])).toVar(), up = log2(flat.max(1)).mul(0.693).mul(dist.mul(V.y).div(1.5).clamp(4, 14)).toVar();
+            up.addAssign(texture(noiseTexture(), P.xz.div(97)).g.sub(0.5).mul(9)); // (no two lines of them run side by side)
             const look = (size: number, k: number, o: number) => texture(noiseTexture(), vec2(side.div(size).add(o), up.mul(k).add(this.clock.mul(0.006)))).r.sub(0.5);
-            const crest = smoothstep(-0.05, 0.08, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
+            const crest = smoothstep(-0.05, 0.08, look(23, 0.071, 0.3).add(look(9.5, 0.17, 0.7).mul(0.95)).add(look(4.1, 0.31, 0.1).mul(0.8))).toVar();
             white.assign(mix(white, crest.mul(0.95), smoothstep(0.09, 0.04, V.y).mul(smoothstep(0.04, 0.22, rapid)).mul(0.92)));
           });
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
@@ -752,11 +754,14 @@ out.assign(vec3(e.at, 1));
             // (three sizes laid askew to one another and curled by a fourth: from a rim the tiles of one would show as a grid)
             const web = float(0).toVar();
             if (this.feet.some((f) => f.great)) If(webs.greaterThan(0.02), () => {
-              const q = P.xz.add(texture(noiseTexture(), P.xz.div(151).add(this.clock.mul(0.0007))).rg.sub(0.5).mul(70)).toVar(), at = (size: number, a: number) => texture(noiseTexture(), vec2(q.x.mul(Math.cos(a)).add(q.y.mul(Math.sin(a))), q.y.mul(Math.cos(a)).sub(q.x.mul(Math.sin(a)))).div(size)).level(0).r;
+              const ways = this.feet.filter((f) => f.great).reduce((a, f) => [a[0] + f.way[0], a[1] + f.way[1]], [0, 0]), long = Math.hypot(ways[0], ways[1]) || 1, down = [ways[0] / long, ways[1] / long]; // (a horseshoe pours in from three sides, and the river goes on the way they have in common)
+              const drawn = vec2(P.x.mul(-down[1]).add(P.z.mul(down[0])), P.x.mul(down[0]).add(P.z.mul(down[1])).div(4)).toVar(); // (and draws the foam out along it)
+              const q = drawn.add(texture(noiseTexture(), P.xz.div(151).add(this.clock.mul(0.0007))).rg.sub(0.5).mul(44)).toVar(), at = (size: number, a: number) => texture(noiseTexture(), vec2(q.x.mul(Math.cos(a)).add(q.y.mul(Math.sin(a))), q.y.mul(Math.cos(a)).sub(q.x.mul(Math.sin(a)))).div(size)).level(0).r;
               const p = at(233, 0.5).mul(0.45).add(at(89, 1.7).mul(0.33)).add(at(37, 2.6).mul(0.22)).sub(0.5).mul(2.6).add(0.5);
               // most of it hangs in strands a metre wide and less, with half clear milk between them; only near the fall is it whole
-              const lot = smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).toVar(), strand = (size: number, a: number, w: number) => smoothstep(w, w * 0.2, abs(at(size, a).sub(0.5)));
-              web.assign(max(lot.pow(4).mul(webs).mul(1.1), lot.mul(max(strand(83, 0.9, 0.035), strand(41, 2.1, 0.045)).max(strand(19, 3.0, 0.06).mul(0.8)).mul(0.72).add(0.14))).min(0.88));
+              const lot = smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).toVar(), s1 = at(83, 0.9).sub(0.5).toVar(), s2 = at(41, 2.1).sub(0.5).toVar(), s3 = at(19, 3.0).sub(0.5).toVar();
+              const strand = (s: N, w: number, by: N) => smoothstep(w, w * 0.2, abs(s)).mul(smoothstep(-0.07, 0.02, by)); // (each is broken off by the next, or it would run round in rings)
+              web.assign(max(lot.pow(4).mul(webs).mul(1.1), lot.mul(max(strand(s1, 0.035, s2), strand(s2, 0.045, s3)).max(strand(s3, 0.06, s1).mul(0.8)).mul(0.72).add(0.14))).min(0.88));
               milk.assign(max(milk, lot.mul(0.75)));
             });
             foamy.mulAssign(smoothstep(-0.5, 5, shore.add(rafts.mul(3))).mul(0.85).add(0.15)); // (thinner where it meets the rock)

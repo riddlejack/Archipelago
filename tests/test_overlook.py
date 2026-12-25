@@ -50,6 +50,7 @@ def test_nobody_stands_in_the_lake_but_on_its_shore():
 
 
 def _asked(monkeypatch, h, feats):
+    monkeypatch.setattr(overlook.spine, "asked", lambda fr, top: False)  # (tests/test_spine.py)
     monkeypatch.setattr(overlook.dem, "terrarium", lambda fr, g: G.sample(h, *(v.ravel() for v in g.centres())).reshape(g.n, g.n).astype(np.float32))
     monkeypatch.setattr(overlook.imagery, "worldcover", lambda fr, g: None)
     monkeypatch.setattr(overlook.overture, "index", lambda: {})
@@ -142,3 +143,13 @@ def test_a_walled_hill_is_seen_from_across_the_valley():
     assert abs(tx) < 60 and -100 < tz < 40 and 60 < y < 90 and 30 < wide < 60
     sx, sz, sign, *_ = overlook.across(g, h, None, whole, towers, np.zeros((0, 2)), 1)
     assert not sign and whole.distance(shapely.Point(sx, sz)) > overlook.BEFORE[0]
+
+
+def test_the_edge_of_a_wall_is_no_mountains_top():
+    g = Grid(3500, 200)
+    x, z = g.centres()
+    wall = np.where(x < 30, 0, 600 + 400 * np.exp(-np.hypot(x - 300, z) / 900)).astype(np.float32)  # the top is 300 metres in from the edge, as at Preikestolen
+    assert overlook._edge(g, np.roll(wall, -3, 1))
+    assert not overlook._edge(g, 700 * np.exp(-np.hypot(x, z) / 900).astype(np.float32))  # the top itself
+    crater = np.where(np.hypot(x, z) < 400, 2300, 2700 - np.hypot(x, z) / 5).astype(np.float32)
+    assert not overlook._edge(g, crater)

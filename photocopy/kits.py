@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -269,7 +270,7 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
     return sorted(out, key=lambda q: (q["where"], -q["share"]))
 
 
-ROWS = {"rowhouse brick", "tenement", "downtown brick", "terracotta block", "pera house", "brownstone", "creole house", "sf edwardian", "sf stucco", "sf victorian", "terrace lace", "london stock", "haussmann", "gruenderzeit", "slab edge tower", "prewar apartments", "modern infill"}
+ROWS = {"rowhouse brick", "tenement", "painted tenement", "brussels house", "brussels brick", "west storefront", "downtown brick", "terracotta block", "pera house", "brownstone", "creole house", "sf edwardian", "sf stucco", "sf victorian", "terrace lace", "london stock", "haussmann", "gruenderzeit", "slab edge tower", "prewar apartments", "modern infill"}
 
 
 def _detached(held: list[dict]) -> list[dict]:
@@ -304,7 +305,7 @@ def trees(w: Built) -> dict:
     rec = np.frombuffer(squeeze.unpack((w.folder / q["file"]).read_bytes()), np.dtype([("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)]))
     k, cell, x0, z0 = w.classes()
     n = len(k)
-    from scipy import ndimage
+    from . import nd as ndimage
     away = lambda *kinds: ndimage.distance_transform_edt(~np.isin(k, kinds)) * cell if np.isin(k, kinds).any() else np.full(k.shape, 1e9)
     road, wet = away(surface.ASPHALT), away(surface.BED)
     wood = ndimage.uniform_filter((k == surface.FOREST).astype(np.float32), int(24 / cell)) > .5
@@ -355,15 +356,15 @@ def streets(kit: dict, lib: Path) -> None:
     from . import paving as pv
     q, place = kit.get("paving"), type("Place", (), {})()
     if not q:
-        q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
+        q = kit["paving"] = dict(laid=[], skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
     place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
     if kit.get("at"):
         place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1])
     h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
-    kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
+    kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, h.hewn, pv.COBBLES, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
     place.data = dict(kerb_runs=[[0, 0, k] for k in kinds])
-    q["laid"] = [b or a for a, b in zip(q["laid"], pv.laid_in(place))]
+    q["laid"] = [b or a for a, b in itertools.zip_longest(q["laid"], pv.laid_in(place))]
     q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
 
 
@@ -839,7 +840,7 @@ def _cover(town: Town, g: Grid, real: np.ndarray | None, rng) -> np.ndarray:
     """What lies on the made-up ground, in WorldCover's numbers: town, gardens, a wood, a park, fields and the wild, as green and as bare as the real
     place is round there."""
     import shapely
-    from scipy import ndimage
+    from . import nd as ndimage
     n = g.n
     x, z = g.centres()
     land = [WOOD, SCRUB, GRASS, FIELD, BARE, 70, 90, 95, 100]
@@ -877,7 +878,7 @@ def _cover(town: Town, g: Grid, real: np.ndarray | None, rng) -> np.ndarray:
 
 def _painted(cover: np.ndarray, real: np.ndarray | None, sat: np.ndarray | None, rng) -> np.ndarray | None:
     """The satellite's colours for made-up ground: what each kind of land really has round there, on the average, a little uneven."""
-    from scipy import ndimage
+    from . import nd as ndimage
     if sat is None or real is None:
         return None
     out = np.zeros((*cover.shape, 3), np.float32)
@@ -898,7 +899,7 @@ def _painted(cover: np.ndarray, real: np.ndarray | None, sat: np.ndarray | None,
 def _crag(g: Grid) -> np.ndarray:
     """A step in the ground at the edge of the made-up place, so that its rock is chosen, coloured and overgrown as any other's: twenty metres sheer."""
     x, z = g.centres()
-    from scipy import ndimage
+    from . import nd as ndimage
     t = np.random.default_rng(8).standard_normal((g.n, g.n))
     ragged = ndimage.gaussian_filter(t, 18 / g.cell)
     d = 304 + 9 * ragged / max(ragged.std(), 1e-6) + 6 * np.sin(z / 23)
@@ -1102,6 +1103,14 @@ def halves(out: Path) -> dict:
     return dict(whole=whole)
 
 
+def reindex(out: Path) -> None:
+    """After pictures were added to a finished library: their halves, and what the index says of them. (A picture with neither a half nor a word in `whole` is a 404
+    on every phone, and Lisbon's cobbles ended the whole draft that way.)"""
+    f = Path(out) / "kits" / "index.json"
+    if f.is_file():
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(out), separators=(",", ":"), ensure_ascii=False))
+
+
 def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
@@ -1154,7 +1163,7 @@ def index(out: Path) -> dict:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
-    from scipy import ndimage
+    from . import nd as ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
     doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
@@ -1231,6 +1240,7 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        reindex(a.out)
         return 0
     if a.do == "air":  # the haze and the cloud of a fair day there
         from . import kitsky
@@ -1241,8 +1251,7 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
-        f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(a.out), separators=(",", ":"), ensure_ascii=False))
+        reindex(a.out)
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

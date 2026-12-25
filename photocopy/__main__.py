@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import subprocess
 import sys
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
@@ -81,6 +83,20 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
+def _winter(path: Path, la: float) -> datetime | None:
+    """The middle of the last winter, for a photo that nobody dated and that shows its ground under snow: on a summer's day no snow would lie in its world."""
+    from . import match, photo, snowline, surface
+    now, month = datetime.now(timezone.utc), 1 if la >= 0 else 7
+    if surface.warmth(la, month, np.zeros(1))[0] > 6:  # white sand
+        return None
+    arr = np.asarray(photo.load(path))
+    likely = None if match.colourless(arr) else _likely(arr)
+    if likely is None:
+        return None
+    _, share, much = snowline.lying(arr, likely)
+    return datetime(now.year - (now.month <= month), month, 20, 13, 0) if share > .6 and much >= .1 else None
+
+
 def _there(la: float, lo: float, t: datetime) -> datetime:
     """The same moment by the clocks of a place."""
     from .bundle import zone
@@ -134,6 +150,7 @@ def landmarks(w) -> list[dict]:
 def _depth(arr):
     """How near everything in the photo is, or None without the network: the solver does without, only less well."""
     from . import unfold
+    from .net import Unavailable
     try:
         return unfold.nearness(arr)
     except Unavailable as e:
@@ -143,6 +160,7 @@ def _depth(arr):
 def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
+    from .net import Unavailable
     try:
         v = None if close else parts.likely(arr, close=False)
         return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
@@ -195,8 +213,13 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     likely = _likely(arr) if likely is None else likely
-    fit = solve.solve(w, arr, near=_depth(arr), likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+    near = _depth(arr)
+    fit = solve.solve(w, arr, near=near, likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
+    if fit.confidence in ("low", "none") and s.lat is None and near is not None and not pins and a.tilt is None and not getattr(a, "strict", False):
+        print("  it was not taken from the spot given; looking from all round it, in case that is the place of the thing in the picture")
+        other = solve.about(w, arr, near=near, likely=likely, at=at, vfov=vfov, fov_known=known, eye=a.eye, sky=mask(a.sky), ignore=ignore, log=lambda t: print(f"  {t}"))
+        fit = other if other and other.confidence not in ("low", "none") else fit
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -204,10 +227,16 @@ def _solve(w, path: Path, a):
     out = Path(a.out)
     from . import build, bundle, close
     if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
-        from . import parts, strand
+        from . import match, parts, snowline, strand
+        colourless = match.colourless(arr)
         shore = strand.read(w, fit.camera, parts.kinds(arr), who)
-        if shore and build.again(w, strand=shore):
-            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+        deep = None if a.old or colourless else snowline.told(w, arr, likely, who)[0]
+        asked = ({"strand": shore} if shore else {}) | ({} if deep is None else {"weather": w.data["weather"] | {"snow_depth": deep, "snow_seen": True}})
+        if asked and build.again(w, **asked):
+            if shore:
+                print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            if deep is not None:
+                print("  snow lies on the ground, as the photo has it" if deep else "  no snow on the ground, as the photo has it")
             doc = json.loads((out / "world.json").read_text())
             bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
             save(w, out)
@@ -229,7 +258,7 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
-    up = None
+    up = pixels = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import channel, unfold
         from .parts import BUSH, EARTH, GRASS, HILL, ROAD, ROCK, SAND, TREE, WATER
@@ -256,7 +285,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
-    from . import geo, match, skies
+    from . import geo, match, skies, snowline
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
     above = up["above"] if up else None
@@ -309,6 +338,9 @@ def _solve(w, path: Path, a):
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
     chart = named = None
+    apart = who  # what says nothing of the ground's own colour: people, and snow
+    if likely is not None and not grey and (white := snowline.told(w, arr, likely, who)[1]) is not None:
+        apart = np.maximum(white.astype(np.float32), 0 if who is None else who)
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
         from .net import Unavailable
@@ -321,10 +353,18 @@ def _solve(w, path: Path, a):
         if a.old and fit.confidence not in ("low", "none") and flats.lay(w, ident, up, pixels):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
+        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-        chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+        from . import retrace
+        if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        from . import posted
+        if fit.confidence not in ("low", "none") and not a.old and posted.lay(w, ident, replace(fit.camera, k1=0.0).scaled(straight.shape[1]), straight):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
         d["sky"]["blush"] = red
@@ -340,8 +380,8 @@ def _solve(w, path: Path, a):
     if chart is not None and not a.old:
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
-        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, apart, geo.sun(w.frame.lat, w.frame.lon, then))
+        stood, grown = strata.hold(w, ident, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -364,7 +404,7 @@ def _solve(w, path: Path, a):
     if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
         from . import lanes
         doc["roads"] = asdict(lanes.look(w))
-    if _clear(w, ident, up, a.old, pixels):
+    if _clear(w, ident, up, a.old, pixels, abs((then - w.when).days) < 25, None if named is None else named[0]):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -397,7 +437,8 @@ def _solve(w, path: Path, a):
         got = calm.read(w, replace(fit.camera, k1=0.0), straight, above, people=who, named=named)
         if got:
             still[ident] = got
-            print(f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
+            print("  a breeze ripples the water, as it does in the photo" if got["slope"] is None else
+                  f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
     if still:
         calm.lay(w, doc)
     if still or had:
@@ -449,19 +490,25 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> bool:
-    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
+def _clear(w, ident: str, up: dict | None, old: bool = False, image=None, today: bool = False, named=None) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world. `today`: it was taken at the world's own time of the year."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
     if up is None:
         return had is not None
-    from . import needles, stipple, unfold
+    from . import library, needles, stipple, treetops, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     if old:
         from . import flats
         lost |= flats.bared(w, ident, T)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image) if not old else [], ceiling=unfold.ceiling(up, w))
+    if not old and len(bed := unfold.reeds(up, w, image)):
+        near = gone[ident]["bushes"]
+        if len(near):
+            near = near[np.min(np.hypot(near[:, None, 0] - bed[None, :, 0], near[:, None, 1] - bed[None, :, 1]), 1) > 1.0]
+        gone[ident].update(bushes=near, reeds=bed)
+        print(f"  a bed of reeds at the water's edge, {np.median(bed[:, 2]):.1f} m tall")
     from . import touches
     gone[ident]["set"], wrong = touches.in_front(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"))
     for line in wrong:
@@ -488,9 +535,14 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
+    if not old and named is not None and len(T) and up.get("above") is not None and (w.data.get("scans") or [None])[0] is None:  # (a laser knows it to the hand's breadth)
+        by = treetops.grown(up, np.where(lost[:, None], 0, T), named)
+        if by is not None and (much := by[np.abs(by - 1) > .1]).size:
+            gone[ident]["tops"] = by
+            print(f"  {much.size:,} trees made {np.median(much):.1f} times as tall, by the line the wood draws against the sky")
     if image is not None and len(T):  # needles or leaves, as the photo has them
         q, more = gone[ident], gone[ident].get("stood")
-        now = T.copy()
+        now = treetops.lay(w, T).copy()
         if "share" in q:
             now[:, 4] *= unfold.slim(q["share"], T[:, 3], T[:, 4])
             now[:, 3] *= q["share"]
@@ -503,6 +555,9 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             if more is not None:
                 q["stood"] = told[len(T):]
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
+        if today and not old and (w.when.month - 1 + (6 if w.frame.lat < 0 else 0)) % 12 in (7, 8, 9, 10) and (far := needles.turned(up, told, image, w.data.get("library") or [], library.assets(), w.origin_elevation)):
+            q["turned"] = far
+            print(f"  the woods are {far[0]:.0%} into their autumn colours, as in the photo")
     if old and image is not None and len(T):
         q = gone[ident]
         more = unfold.thicket(up, w, told, w.data.get("library") or [])
@@ -586,13 +641,15 @@ def make(a):
         from . import earth
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
-            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
+            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t.day} {t:%B %Y, %H:%M}")
+    if t is None and s and (t := _winter(Path(a.photo), at[0])):
+        print(f"  the photo has lost its date, and snow lies in it: {t.day} {t:%B %Y} (say --when if you know it)")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather
         if day := weather.fair(*at, when):
             when, chosen = day, True
-            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+            print(f"  no hour was asked for: a fair day it really had, {when.day} {when:%B %Y}")
     stand = getattr(a, "stand", None)
     kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []], *([list(stand)] if stand else [])]
     if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:
@@ -917,6 +974,9 @@ def show_library(a):
 
 
 def main(argv=None):
+    if os.name == "nt" and argv is None and not sys.flags.utf8_mode:  # every file here is UTF-8, and Windows takes them for its own code page
+        os.environ["PYTHONUTF8"] = "1"
+        sys.exit(subprocess.run([sys.executable, "-m", "photocopy", *sys.argv[1:]]).returncode)
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)

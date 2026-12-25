@@ -167,9 +167,9 @@ function fern(seed: number, leaf: C3, o: Fern = { many: 15, half: 0.15, out: [0.
   return g;
 }
 
-/** Straps from one foot: sedge, or reeds with their brown heads. */
-function tuft(seed: number, leaf: C3, reed: boolean): Plant {
-  const r = mulberry(seed), g = new Plant(), n = reed ? 46 : 90;
+/** Straps from one foot: sedge, or reeds with a cattail's brown head or, in the colour `plume`, a common reed's feather that hangs to one side. */
+function tuft(seed: number, leaf: C3, reed: boolean, plume: C3 | null = null): Plant {
+  const r = mulberry(seed), g = new Plant(), n = reed ? 58 : 90;
   for (let i = 0; i < n; i++) {
     const a = r() * 6.283, s = Math.sqrt(r()) * (reed ? 0.26 : 0.16), foot = new V(Math.cos(a) * s, -0.03, Math.sin(a) * s), b = a + (r() - 0.5) * 1.6, out = (reed ? 0.10 : 0.30) + r() * (reed ? 0.18 : 0.42), h = (0.55 + r() * 0.42) * (reed ? 1 : 0.95), k = 0.7 + r() * 0.6;
     const path = [0, 0.35, 0.65, 0.85, 1].map((t) => new V(foot.x + Math.cos(b) * out * t * t, foot.y + h * (t - 0.24 * t * t * (out > 0.3 ? 1.35 : 0.5)), foot.z + Math.sin(b) * out * t * t)), w = r() * 6.283, half = reed ? 0.0062 : 0.0068;
@@ -177,12 +177,20 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
     g.group(r(), foot);
     g.strap(path, (t) => half * (1 - t ** 3), new V(Math.cos(w), 0, Math.sin(w)), (t) => (dry ? scale([.24, .19, .10], k * (0.6 + t * 0.6)) : scale(leaf, k * (0.5 + 0.8 * t), t * 0.12)), (t) => 0.3 + 0.7 * t);
   }
-  if (reed) for (let i = 0; i < 6; i++) {
+  if (reed) for (let i = 0; i < (plume ? 3 : 1); i++) { // one stem in ten or so carries a head, and it is as thick as a thumb; of common reed every third has its feather
     const a = r() * 6.283, s = Math.sqrt(r()) * 0.2, h = 0.82 + r() * 0.18, foot = new V(Math.cos(a) * s, 0, Math.sin(a) * s), top = foot.clone().add(new V((r() - 0.5) * 0.08, h, (r() - 0.5) * 0.08));
-    g.group(i * 0.09, foot);
+    g.group(0.12 + i * (plume ? 0.3 : 0.5), foot);
     g.tube([foot, top], 0.0035, 0.0028, 3, scale(leaf, 1.1), 0.8);
+    if (plume) {
+      const lee = r() * 6.283;
+      for (let k = 0; k < 13; k++) { // each branch rises from the stem, leans to leeward and droops at its tip; the lowest are the longest
+        const t = k / 12, b = lee + (r() - 0.5) * 2.4, long = (0.085 - 0.045 * t) * (0.8 + r() * 0.4), from = foot.clone().lerp(top, 0.86 + 0.14 * t), out = new V(Math.cos(b), 0, Math.sin(b));
+        g.strap([0, 0.35, 0.7, 1].map((q) => from.clone().addScaledVector(out, long * q * 0.62).add(new V(0, long * (0.85 * q - 0.62 * q * q), 0))), (q) => 0.0046 * Math.sin(0.35 + 2.5 * q), new V(-out.z, 0.4, out.x).normalize(), (q) => scale(plume, 0.75 + r() * 0.35 + 0.3 * q), () => 0.92);
+      }
+      continue;
+    }
     const lo = foot.clone().lerp(top, 0.83), hi = foot.clone().lerp(top, 0.94);
-    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.058, .034, .019], -0.9);
+    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0072, 0.0066, 6, [.058, .034, .019], -0.9);
   }
   return g;
 }
@@ -406,7 +414,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
   if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
   if (form === 'rush') return ways(3, (s) => rush(s, leaf), 0.4);
-  if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed'), 0.4);
+  if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed', form === 'reed' ? extra : null), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
   if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });
   if (form === 'broad' || form === 'great') return ways(2, (s) => broad(s, leaf), 0.6);

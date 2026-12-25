@@ -14,7 +14,7 @@ from dataclasses import replace
 import numpy as np
 import shapely
 import shapely.ops
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import bridges, quays, surface
 
@@ -123,6 +123,19 @@ def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.nd
     if sea is not None:
         step &= port | ndimage.binary_dilation(river, iterations=max(1, round(3 / g.cell))) & ~ndimage.binary_dilation(sea, iterations=max(1, round(3 / g.cell)))
     return d.astype(np.float32), step
+
+
+def _dug(w, g) -> np.ndarray | None:
+    """Where a canal's edge runs through dense town. However low its streets lie over the water it has walls from end to end: Amsterdam's stand a metre high, which was less than a step
+    had to be to count, and every other stretch of the Keizersgracht was a grassy bank with a bed of pebbles."""
+    water = w.data["near"].get("water", [])
+    lines = [f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") == "canal"]
+    own = shapely.union_all(lines) if lines else None
+    shapes = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and (
+        f.props.get("subtype") == "canal" or own is not None and f.props.get("subtype") in ("water", "human_made", "river") and f.geom.intersection(own).length > max(8, .5 * math.sqrt(f.geom.area)))]
+    if not shapes:
+        return None
+    return ndimage.binary_dilation(surface.rasterize([(q, 1) for q in shapes], g) > 0, iterations=max(1, round(6 / g.cell)))
 
 
 WALKS = ("footway", "path", "pedestrian", "cycleway", "steps", "living_street", "service")
@@ -523,6 +536,8 @@ def lay(w) -> None:
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        if (dug := _dug(w, g)) is not None:
+            least = np.where(dug, .4, least)
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
@@ -552,7 +567,10 @@ def lay(w) -> None:
             k["top"][a:b] = ndimage.gaussian_filter1d(np.where(k["top"][a:b] > usual + .35, usual, k["top"][a:b]), 1.5, mode="nearest")
     # a cliff has no even top: a wall built to hold up a street has; but beside a ramp or a stair its top slopes, and there are no cliffs on a city's river
     even = .35 if city else .09
-    k["good"] = (k["top"] - k["foot"] > LEAST) & (k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"]) > .6)
+    over = k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"])
+    k["good"] = (k["top"] - k["foot"] > LEAST) & (over > .6)
+    if (dug := _dug(w, g)) is not None:
+        k["good"] |= k["under"] & (over > .3) & (g.sample(dug.astype(np.float32), *k["p"].T) > .5)
     for a, b in zip(k["at"], k["at"][1:]):
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > even:
             k["good"][a:b] = False
@@ -672,11 +690,10 @@ def joined(w, most: float = 9.0) -> None:
     near, every = shapely.STRtree(walks), shapely.STRtree([f.geom for f in ways])
     houses = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])
     more, used = [], set()
-    for far, i, j in sorted((float(np.hypot(*(np.asarray(b[0])[0] - np.asarray(a[0])[-1]))), i, j) for i, a in enumerate(runs) for j, b in enumerate(runs) if i != j):
-        if not 1 < far < most:  # (the high ground is to the right of both, so one's end meets the other's beginning)
-            if far >= most:
-                break
-            continue
+    first, last = (np.array([np.asarray(a[0], float)[k] for a in runs]) for k in (0, -1))
+    gaps = np.hypot(first[None, :, 0] - last[:, None, 0], first[None, :, 1] - last[:, None, 1])  # (the high ground is to the right of both, so one's end meets the other's beginning)
+    np.fill_diagonal(gaps, 0)
+    for far, i, j in sorted((float(gaps[i, j]), int(i), int(j)) for i, j in np.argwhere((gaps > 1) & (gaps < most))):
         a, b = runs[i], runs[j]
         p, q = np.asarray(a[0], float), np.asarray(b[0], float)
         if (i, 1) in used or (j, 0) in used or abs(a[1][-1] - b[1][0]) > 1.6:

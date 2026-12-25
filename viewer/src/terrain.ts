@@ -181,7 +181,7 @@ class RingMesh {
   }
 
   private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null, over = -Infinity): boolean {
-    const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
+    const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half + r.cell / 2, top = r.cz - r.half + r.cell / 2; // (the corners of its squares lie on the survey's points. Half a square off them each corner was the mean of four, and a hump a metre wide was drawn 13 cm too low, with its grass on air)
     let n = 0, full = false;
     const errors = view ? this.shows : this.off;
     const visit = (x: number, z: number, s: number, level: number): void => {
@@ -524,13 +524,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       timber.assign(stand.mul(step(opens, texture(noiseTexture(), p.xz.div(67)).b.mul(1.2).sub(0.1).clamp(0.08, 0.92)))); // (toward a glade the trees stand further and further apart)
     }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.55, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(wild.clings ? 0.27 : 0.55, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face, but in a wet land: photocopy/steepwood.py)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);
     }
     if (wild && g.index === 1) { // where trees of their own stand, what is between them in a wood is more of it, lower and in their shade: painted ground there was green felt with tufts on it
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.5, n.y)).mul(step(420, dist)), null, col), far = smoothstep(420, 700, dist).toVar();
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.27, n.y)).mul(step(420, dist)), null, col), far = smoothstep(420, 700, dist).toVar();
       col.assign(mix(col, y.col.mul(0.85), far));
       up.assign(normalize(mix(up, y.n, far)));
       open.mulAssign(mix(float(1), y.open, far));

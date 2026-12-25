@@ -3,7 +3,8 @@
 import { ASPHALT, COBBLE, Cells, PAVING, hash, type At, type Path, type Roads, along } from './roads';
 import type { Decks } from './decks';
 import type { Plan } from './buildings-plan';
-import type { WorldDoc } from './load';
+import type { ViewDoc, WorldDoc } from './load';
+import { upright } from './upright';
 import type { Terrain } from './terrain';
 import type { Water } from './water';
 
@@ -29,15 +30,17 @@ const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?:
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
 export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
 /** Where whoever comes may be set down: at the spot a link names (show.ts), and where there is no photo at the place itself or one of its own views. */
-export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?: number }[] => {
+export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?: number; half?: number }[] => {
+  // (a broad lens shows whoever sits at its edge too: a head as large as a door, at a café in Antwerp)
+  const wide = (v: ViewDoc): number => Math.max(0.8, Math.atan(Math.tan((upright({ position: [0, 0, 0], yaw: 0, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }).vfov * Math.PI) / 360) * 1.78) + 0.05);
   const v = new URLSearchParams(globalThis.location?.hash?.slice(1) ?? '').get('v')?.split(',').map(Number), link = v && v.length > 5 && v.every(Number.isFinite) ? [{ x: v[0], z: v[2], yaw: v[3] }] : [];
   if (doc.photos.length) return link;
-  return [...link, ...(doc.views ?? []).map(({ x, z, yaw, clear }) => ({ x, z, yaw, clear })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
+  return [...link, ...(doc.views ?? []).map((q) => ({ x: q.x, z: q.z, yaw: q.yaw, clear: q.clear, half: wide(q) })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
 };
 /** Nobody stands right before any of them, though people may well walk by. */
-export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
+export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), ELBOW);
 /** Whoever walks by comes nearer than whoever stands about: a main street with nobody on it is no street. */
-export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), STRIDE);
+export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: e.half ?? 0.8 })), STRIDE);
 /** The same for people, who keep further off from the view that is seen first. */
 export const company = (doc: WorldDoc): Clear => {
   const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null;

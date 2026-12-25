@@ -142,15 +142,33 @@ def _sliced(parts: list) -> list:
     return [(cut(q, g), g) for q, g in parts if id(g) not in gone and not (id(g) in less and less[id(g)] - (q.get("min_height") or 0) < .4)] + domes if domes else parts
 
 
+def _standing(q: dict, poly, parts: list) -> dict:
+    """A spire drawn from the ground up inside its own tower stands on that tower: two walls a hand apart cut each other's clocks and windows in half
+    (St. Louis Cathedral in New Orleans)."""
+    h, tip = q.get("height") or 0, q.get("roof_height") or 0
+    eave = h if tip > h else h - tip
+    if q.get("min_height") or not h or max(h, tip) - eave < 4 or q.get("roof_shape") not in ("pyramidal", "cone", "dome", "onion"):
+        return q
+    for t, b in parts:
+        top = t.get("height") or 0
+        if t is not q and not (t.get("min_height") or 0) > .5 * top and abs(top - eave) < 1.5 and top < max(h, tip) - 3 and .8 * poly.area < b.area < 2.2 * poly.area and poly.intersection(b).area > .9 * poly.area:
+            return {**q, "min_height": top - min(t.get("roof_height") or 0, 3)}
+    return q
+
+
 def from_parts(j, parts: list, guess: float) -> list[Mass]:
     """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
     out, lit, ground = [], [], j.ground
     parts = _sliced(parts)
+    parts = [(_standing(q, poly, parts), poly) for q, poly in parts]
     total = j.tags.get("height") or guess
     tallest = max([q.get("height") or 0 for q, _ in parts] + [total])
     for q, poly in parts:
         h, lo = q.get("height"), q.get("min_height") or 0.0
         side = math.sqrt(poly.area)
+        if h and h < (q.get("roof_height") or 0) < 3 * h and q.get("roof_shape") in ("pyramidal", "cone", "dome", "onion"):  # somebody wrote down how high its tip is: a spire of 48 m on 31 m of tower
+            q = {**q, "height": q["roof_height"], "roof_height": q["roof_height"] - h}
+            h = q["height"]
         if h is None:
             h = (q["num_floors"] * 3.4 if q.get("num_floors") else None)
         if h is None:
@@ -167,7 +185,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
         c = poly.centroid
-        under = max((t["height"] for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and b.area > 8 * poly.area and b.distance(c) < 1), default=None) if poly.area < 16 and lo < 1 else None
+        under = max((t["height"] - max(min(t.get("roof_height") or 0, 12) - 5, 0) for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and b.area > 8 * poly.area and b.distance(c) < 1 and b.intersection(poly).area > .55 * poly.area), default=None) if poly.area < 16 and lo < 1 else None
         if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
             out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
             continue
@@ -247,7 +265,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         lows = [m.foot - ground for m in out if m.foot > ground + 2]
         h = min(min(lows, default=99), guess if not j.tags.get("height") else min(j.tags["height"], guess))
         for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre")) if not grounded else rest.buffer(-0.4, join_style="mitre").buffer(0.4, join_style="mitre"), 10):
-            p = j.poly if not grounded else p
+            p = j.poly if not grounded else max(roofs._parts(shapely.make_valid(p.buffer(.7, join_style="mitre").intersection(j.poly)), 10), key=lambda q: q.area, default=p)  # (into the wall beside it: one saw daylight between a church's aisles and its towers in New Orleans)
             ang, L, W = roofs.principal(p)
             if p.area > .8 * p.minimum_rotated_rectangle.area:
                 out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))

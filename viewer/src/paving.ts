@@ -142,14 +142,14 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), ka = attribute('kerbA', 'vec4').toVar(), kb = attribute('kerbB', 'vec4').toVar();
     const p = positionWorld, s = at.x, t = at.y, at3 = attribute('grid', 'vec3').toVar(), G = at3.xy.toVar(), part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
-    const is = (k: number) => k === 5 ? max(step(abs(kind.sub(5)), 0.5), step(6.5, kind)) : step(abs(kind.sub(k)), 0.5); // 7: blocks as well, but laid in a herringbone
+    const is = (k: number) => k === 5 ? max(step(abs(kind.sub(5)), 0.5), step(abs(kind.sub(7)), 0.5)) : k === 3 ? max(step(abs(kind.sub(3)), 0.5), step(8.5, kind)) : step(abs(kind.sub(k)), 0.5); // 7: blocks as well, but laid in a herringbone; 9: setts, in courses where the pavement's are a mosaic
     const flat = select(abs(part.sub(1)).lessThan(0.5), vec2(s, p.y), p.xz).toVar(); // a kerb's face stands up
     const n1 = texture(noiseTexture(), flat.div(3.7)).b, n2 = texture(noiseTexture(), p.xz.div(17)).b, n3 = texture(noiseTexture(), flat.div(0.9)).r;
     const fine = sampleLayer(layers, flat.div(1.7), int(FINE)), rock = sampleLayer(layers, vec2(s, t).div(1.1), int(3));
     // size of a slab, along the street and across it: concrete bays, flagstones, small squares, setts, tar, blocks, stone
-    const size = vec2(1.52, 1.52).mul(is(0)).add(vec2(0.9, 0.6).mul(is(1))).add(vec2(0.4, 0.4).mul(is(2))).add(vec2(0.105, 0.105).mul(is(3))).add(vec2(1e4, 1e4).mul(is(4))).add(vec2(0.2, 0.1).mul(is(5))).add(vec2(0.75, 0.5).mul(is(6))).toVar();
-    const gap = is(0).mul(0.0055).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(1e-4).toVar();
-    const wob = vec2(n3, n1).sub(0.5).mul(is(3).mul(0.03));
+    const size = vec2(1.52, 1.52).mul(is(0)).add(vec2(0.9, 0.6).mul(is(1))).add(vec2(0.4, 0.4).mul(is(2))).add(vec2(0.105, 0.105).mul(is(3))).add(vec2(1e4, 1e4).mul(is(4))).add(vec2(0.2, 0.1).mul(is(5))).add(vec2(0.75, 0.5).mul(is(6))).add(vec2(0.28, 0.24).mul(is(8))).toVar();
+    const gap = is(0).mul(0.0055).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(is(8).mul(0.02)).add(1e-4).toVar();
+    const wob = vec2(n3, n1).sub(0.5).mul(is(3).mul(0.03).add(is(8).mul(0.16)));
     const J = slabs(G.add(wob), size, gap, is(1).add(is(5)).add(is(6)).mul(0.5));
     const mitre = oneMinus(smoothstep(gap.sub(fwidth(at3.z).mul(0.5)).max(0), gap.add(fwidth(at3.z).max(0.002)), at3.z)).mul(gap.mul(2).div(max(fwidth(at3.z), gap.mul(2))).min(1)).mul(oneMinus(is(3))).mul(oneMinus(is(4)));
     J.joint = max(J.joint, mitre).toVar();
@@ -161,7 +161,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // the library's own slabs, setts and blocks, laid along the street
     const T = { tint: vec3(1).toVar(), slope: vec2(0).toVar(), rough: float(0.86).toVar(), on: 0 };
     if (S && skins.some((q) => q && S.at(q) >= 0)) {
-      const which = (uniformArray(Array.from({ length: 8 }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
+      const which = (uniformArray(Array.from({ length: skins.length }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
       const r = S.read(which, q, dFdx(q), dFdy(q));
       // (the bricks' own colours are shares of a red one: on grey blocks they came out pink, blue and cream)
       const hue = max(max(tint.r, tint.g), tint.b).toVar(), red = smoothstep(0.2, 0.5, hue.sub(min(min(tint.r, tint.g), tint.b)).div(max(hue, 1e-3))), pale = dot(r.tint, vec3(0.2126, 0.7152, 0.0722));
@@ -254,6 +254,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, normalize(attribute('normal', 'vec3')), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
@@ -279,6 +280,7 @@ function matMaterial(): THREE.Material {
     return vec4(pC, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = float(0.8);
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
   return mat;

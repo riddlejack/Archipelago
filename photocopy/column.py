@@ -5,9 +5,9 @@ laid down at, and the hard beds, the soft ones and their colours can be read off
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
-from . import dress, relief, surface
+from . import cliffs, dress, relief, surface
 from .raster import Grid
 
 BIN = 2.0  # metres of height to a step of the pile
@@ -68,6 +68,38 @@ def _bedless(y: np.ndarray, d: np.ndarray, low: float, n: int) -> np.ndarray:
     return ndimage.gaussian_filter1d(out, 4 / BIN)
 
 
+def _one_wall(h: np.ndarray, y: np.ndarray, cell: float, low: float, hard: np.ndarray, least: float = 55.0) -> np.ndarray | None:
+    """Metres to add, place by place, so that every great wall about stands where the greatest of the pile does (`y`: heights in it). Round Monument Valley the same sandstone stands up in the
+    mesas two hundred metres higher than in the buttes beside them."""
+    tall = walls(hard)
+    if tall.max() < least:
+        return None
+    on = np.flatnonzero(tall == tall.max())
+    foot, top = low + on[0] * BIN, low + (on[-1] + 1) * BIN
+    k = max(1, round(24 / cell))
+    small = tuple(v // k + 1 for v in h.shape)
+    add, there = np.zeros(small, np.float32), np.zeros(small, np.float32)
+    lab, _ = ndimage.label(ndimage.binary_closing(np.hypot(*np.gradient(h, cell)) > 1), np.ones((3, 3)))
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        if max(q.stop - q.start for q in box) * cell < least:
+            continue
+        me = lab[box] == i
+        a, b = np.quantile(y[box][me], (.05, .97))
+        if me.sum() * cell * cell < 6000 or b - a < max(least, .6 * (top - foot)):
+            continue
+        same = min(b, top) - max(a, foot) >= .6 * min(b - a, top - foot)
+        r, c = np.nonzero(me)
+        at = (r + box[0].start) // k, (c + box[1].start) // k
+        np.add.at(there, at, 1)
+        np.add.at(add, at, 0 if same else foot - a)
+    if not add.any():
+        return None
+    q = [sum(w * ndimage.gaussian_filter(v, m / (k * cell)) for w, m in ((1, 300), (.1, 1200), (.01, 4000))) for v in (add, there)]
+    out = q[0] / np.maximum(q[1], 1e-9)
+    j, i = np.meshgrid(*(np.arange(v) / k for v in h.shape), indexing="ij", sparse=True)
+    return ndimage.map_coordinates(out, np.broadcast_arrays(j, i), order=1, mode="nearest").astype(np.float32)
+
+
 def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int = 3) -> dict | None:
     """`dip`: metres to add to a height for each metre east and south; `warp`: more to add, on a coarse grid over the same ground;
     `low`: the height of the pile's foot; `hard`: how much steeper than its surroundings each step of it stands; `told`: how sure all this is."""
@@ -111,6 +143,14 @@ def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int =
         y_ = y + lay()
     told = _told(y_.flat[at], d.flat[at], 4)
     pile, c = _pile(y_[on], d[on], low, n)
+    # where the beds step down by more than any of those turns could find, one and the same wall stood twice in the pile, and neither time as tall as it is
+    more = _one_wall(h, y_, cell, low, np.where(c > 40, pile[:, 0], 0))
+    if more is not None:
+        y2 = y_ + more
+        low2, n2 = float(y2[on].min()) - 60, int((y2[on].max() - y2[on].min() + 120) / BIN) + 1
+        if (told2 := _told(y2.flat[at], d.flat[at], 4)) > .99 * told:
+            y_, told, low, n = y2, told2, low2, n2
+            pile, c = _pile(y_[on], d[on], low, n)
     old = _bedless(y_.flat[at], d.flat[at], low, n)
     return dict(dip=(a, b), lay=(y_ - y).astype(np.float32), low=low, hard=(np.where(c > 40, pile[:, 0], 0) * (1 - old)).astype(np.float32), much=c, old=old, told=told, on=on, y=y_)
 
@@ -128,7 +168,7 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     on = c["on"] & lit & (sat[..., 1] < 1.05 * sat[..., 0])  # what is green there is no rock
     if on.sum() < 500:
         on = c["on"] & lit
-    usual = np.median(bare[on][::17], 0)
+    usual, q0 = np.median(bare[on][::17], 0), q
     count = np.stack([ndimage.gaussian_filter1d(np.bincount(q[on], w[on], n), 1) for w in (kind, 1 - kind)])
 
     def lay(what: np.ndarray) -> np.ndarray:  # the mean of a picture over each step of each pile
@@ -174,6 +214,12 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     # what lies under the beds has none of their dye: gneiss and schist are grey, and dark, and stained only where the lowest bed washes down over them. In ten metres of a gorge the
     # satellite saw as much of the dust on its ledges, and of the light that red walls above threw down there
     old = np.asarray(c.get("old", 0), np.float32) * np.ones(n, np.float32)
+    if old.max() > .5:  # (but a wall of dune sand three hundred metres high has no beds either, and is as red from orbit as what lies on it: Horseshoe Bend's was grey below a line)
+        m = on & (old[q0] > .9)
+        if m.sum() > 200:
+            v = bare[m]
+            v = v[(l := v @ np.array([.3, .6, .1], np.float32)) >= np.median(l)]
+            old = c["grey"] = old * float(np.interp(np.median(v[:, 0] / np.maximum(v[:, 1], 1e-3)), [1.45, 1.57], [1, 0]))
     if gay > .3 and old.any():
         o, L = old[None, :, None], out @ np.array([.3, .6, .1], np.float32)
         grey = np.array([1.06, .98, 1.0], np.float32) * L[..., None] * np.array([.55, .72], np.float32)[:, None, None]
@@ -192,10 +238,38 @@ def walls(hard: np.ndarray) -> np.ndarray:
     return tall[who].astype(np.float32)
 
 
+GREAT = (45.0, 24.0, 80.0)  # metres: a wall that rises so far within so much on the map is one, and the pile has a great one where that holds for so many metres of it
+
+
+def great(c: dict, h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float) -> np.ndarray:
+    """For each step of the pile, how tall the great wall is that it stands in, told by the walls themselves. How much steeper a bed stands than the land about (`hard`) does not tell it of a
+    gorge: at Horseshoe Bend all that lies as low as those three hundred metres of dune sand is the gorge, so its wall was no steeper than usual, and got neither faces nor curtains."""
+    n = len(c["hard"])
+    gy, gx = np.gradient(h, cell)
+    steep = np.hypot(gx, gy) > 1.2
+    k = int(GREAT[1] / cell) | 1
+    rise = ndimage.maximum_filter(np.where(steep, h, -1e9), k) - ndimage.minimum_filter(np.where(steep, h, 1e9), k)
+    i = np.clip((height(c, x, h, z) - c["low"]) / BIN, 0, n - 1).astype(int)
+    all_, tall = np.bincount(i[steep], minlength=n), np.bincount(i[steep & (rise > GREAT[0])], minlength=n)
+    soft = lambda a: ndimage.gaussian_filter1d(a.astype(np.float64), 8 / BIN, mode="constant")
+    share = soft(tall) / np.maximum(soft(all_), 1e-6)
+    on = (share > .6) & (soft(all_) * cell * cell / BIN > 40)  # (a few metres of wall are no rule)
+    who, m = ndimage.label(ndimage.binary_closing(on, iterations=int(12 / BIN)))
+    run = np.bincount(who.ravel(), minlength=m + 1) * BIN
+    run[0] = 0
+    return np.where(run[who] >= GREAT[2], run[who], 0).astype(np.float32)
+
+
+def tallest(c: dict) -> np.ndarray:
+    """How tall the wall is that each step of the pile stands in, by either measure."""
+    tall = walls(c["hard"])
+    return tall if c.get("great") is None else np.maximum(tall, c["great"])
+
+
 def _washed(c: dict, out: np.ndarray) -> np.ndarray:
     """The colours of the cliffs as rain leaves them. A satellite looks down on a wall and hardly sees it, least of all bed by bed; but a tall one is one stone, and the rain
     brings the colour of the beds above down over it: the great grey limestone of the Grand Canyon is red from the shales it stands under."""
-    tall, w = walls(c["hard"]), np.array([.3, .6, .1], np.float32)
+    tall, w = tallest(c), np.array([.3, .6, .1], np.float32)
     lum = np.maximum(out @ w, 1e-3)
     hue, much = np.log(np.maximum(out / lum[..., None], 1e-3)), c["much"] + 1e-3
     wide = lambda a, k: ndimage.gaussian_filter1d(a * much[:, None], k / BIN, axis=0) / ndimage.gaussian_filter1d(much, k / BIN)[:, None]
@@ -232,6 +306,18 @@ def _ruddy(c: np.ndarray) -> np.ndarray:
     more = iron ** (.42 * much)
     out = c * np.stack([more, np.ones_like(more), more ** -.12], -1)
     return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .3 * much))[..., None]).astype(np.float32)
+
+
+def _of_iron(red: np.ndarray, was: np.ndarray, dry: float) -> np.ndarray:
+    """In a desert all that lies about is one stone's crumbs: its slopes are as red as the sand at their foot (`cliffs._rusted`), and no wall is redder than sandstone is anywhere."""
+    w, out = np.array([.3, .6, .1], np.float32), red.copy()
+    rusted = cliffs._rusted(was[1]).astype(np.float32)
+    redder = (rusted[:, 0] / rusted[:, 1] > red[1][:, 0] / red[1][:, 1])[:, None]
+    out[1] = np.where(redder, red[1] + (rusted - red[1]) * dry, red[1])
+    iron = out[..., 0] / out[..., 1]
+    q = np.exp(np.log(np.minimum(3.0 / iron, 1)) * dry)
+    new = out * np.stack([q, np.ones_like(q), q ** -.6], -1)
+    return new * ((out @ w) / np.maximum(new @ w, 1e-6))[..., None]
 
 
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
@@ -274,7 +360,7 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
     near = lambda v: (ndimage.gaussian_filter(v * w, s) + .02 * v) / (d + .02)
     turn = np.stack([near(np.minimum(bare[..., b], .6)) / np.maximum(near(mine[..., b]), .004) for b in range(3)], -1)
     much = turn @ lum
-    old = np.asarray(c.get("old", np.zeros(n)), np.float32)[i][..., None]
+    old = np.asarray(c.get("grey", c.get("old", np.zeros(n))), np.float32)[i][..., None]
     dye = 1 + (np.clip(turn / much[..., None], .8, 1.25) - 1) * (1 - .8 * old)
     out = mine * dye * np.clip(much, .72, 1.3 - .3 * old[..., 0])[..., None]
     # and what the satellite has to say of single places it saw in the sun
@@ -290,6 +376,7 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
 # ----------------------------------------------------------------------------------------------------------------- in a world
 
 NATURAL = (surface.ROCK, surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.GRASS, surface.FOREST)
+LOOSE = (surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.SAND, surface.ROCK)  # (what the ground wears between two walls that have a skin of their own is rubble as well)
 
 
 def find(w, log=None) -> None:
@@ -308,15 +395,17 @@ def find(w, log=None) -> None:
     c = None if sat is None else learn(a["ground"], *a["grid"].centres(), a["grid"].cell)
     if c is None or c["told"] < .15:
         return
+    fine = w.data.get("sheet") or a
+    c["great"] = great(dict(c, grid=a["grid"]), fine["ground"], *fine["grid"].centres(), fine["grid"].cell)
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
     if c["gay"] > 0:
         c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
-    c["colours"] = _ruddy(c["colours"])
+    c["colours"] = _of_iron(_ruddy(c["colours"]), c["colours"], cliffs._desert(w))
     if c["old"].max() > .5:  # it is all one rock, whatever bush or shade a satellite's square had in it at one height or another
         k = (c["old"] * (c["much"] + 1e-3))[:, None]
         for q in c["colours"]:
             q += ((q * k).sum(0) / k.sum() - q) * c["old"][:, None]
-    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("old", "dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
+    w.data["column"] = dict(grid=a["grid"], sun=sun, grey=c.get("grey", c["old"]), **{k: c[k] for k in ("old", "dip", "lay", "low", "hard", "much", "told", "colours", "gay", "great")})
     tall = (c["much"] > 40).sum() * BIN
     w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
     if log:
@@ -344,7 +433,7 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     soft = lambda a, k: ndimage.gaussian_filter1d(a, k, axis=0, mode="nearest")
     at = np.arange(m) * BIN + BIN / 2
     hard = np.interp(s, at, c["hard"])
-    tall = np.interp(s, at, walls(c["hard"]))
+    tall = np.interp(s, at, tallest(c))
     thick = np.interp(tall, [0, 15, 50, 110], [1, 1.7, 3.4, 8])
     slight = np.interp(tall, [30, 100], [1, .5])  # and in one great wall they hardly differ
     u = np.cumsum(1 / thick) * m * BIN / n
@@ -389,12 +478,12 @@ def height(c: dict, x, y, z) -> np.ndarray:
 
 def stands(c: dict, x, y, z) -> np.ndarray:
     """How tall the wall is that the bed at each point belongs to: `walls`."""
-    return np.interp((height(c, x, y, z) - c["low"]) / BIN - .5, np.arange(len(c["hard"])), walls(c["hard"]))
+    return np.interp((height(c, x, y, z) - c["low"]) / BIN - .5, np.arange(len(c["hard"])), tallest(c))
 
 
 def over_foot(c: dict, x, y, z) -> np.ndarray:
     """How many metres over the foot of its wall each point lies."""
-    tall = walls(c["hard"])
+    tall = tallest(c)
     new = np.concatenate([[True], tall[1:] != tall[:-1]])
     foot = np.maximum.accumulate(np.where(new, np.arange(len(tall)), 0))
     s = (height(c, x, y, z) - c["low"]) / BIN
@@ -416,7 +505,11 @@ def paint(w, g: Grid, h: np.ndarray, was: np.ndarray, classes: np.ndarray, sat: 
         return was
     x, z = g.centres()
     _, on = steepness(h, g.cell)
-    out = dress.dress(wear(c, h, height(c, x, h, z), g.cell, sat, *c["sun"]), classes, dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    own = wear(c, h, height(c, x, h, z), g.cell, sat, *c["sun"])
+    if (red := cliffs.rusty(w)[0]) > 0:  # what the satellite says of a slope is salmon, and the sand beside it has long been told so (cliffs.crumbs): Horseshoe Bend had tan slopes between orange flats
+        loose = np.isin(classes, LOOSE)
+        own[loose] += red * (cliffs._rusted(own[loose]) - own[loose])
+    out = dress.dress(own, classes, dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     open_ = np.isin(classes, NATURAL)
     share = np.clip(ndimage.gaussian_filter(on.astype(np.float32), 12 / g.cell) * 1.6 - .3, 0, 1) * ndimage.uniform_filter(open_.astype(np.float32), 3) * open_
     return was + (out - was) * share[..., None]

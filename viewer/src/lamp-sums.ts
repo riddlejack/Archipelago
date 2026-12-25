@@ -22,14 +22,16 @@ function castPanes({ size, x0, z0, cell, panes }: LampsAsk): Float32Array {
   const sum = new Float32Array(size * size * 3);
   for (const p of panes) {
     // a window's light as far as a fiftieth of it still falls; a board's about twice as far as it is tall: past that it is one of many
-    const tall = p.high - p.low, R = Math.min(60, p.board === undefined ? 3 + 2.2 * Math.sqrt(tall * p.wide) : 6 + 2 * tall), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
+    const tall = p.high - p.low, R = Math.min(60, p.board === undefined ? 3 + 2.2 * Math.sqrt(tall * p.wide) : 6 + 2 * tall), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0], gray = p.tone[0] * 0.25 + p.tone[1] * 0.6 + p.tone[2] * 0.15;
     const a = [p.x, p.z].map((v, k) => { const n = k ? nz : nx, t = k ? p.dz : p.dx, to = [v + Math.min(0, n * R) - Math.abs(t) * W, v + Math.max(0, n * R) + Math.abs(t) * W]; return [Math.max(0, Math.floor((to[0] - at[k]) / cell)), Math.min(size - 1, Math.ceil((to[1] - at[k]) / cell))]; });
     for (let j = a[1][0]; j <= a[1][1]; j++) for (let i = a[0][0]; i <= a[0][1]; i++) {
       const ax = x0 + (i + 0.5) * cell - p.x, az = z0 + (j + 0.5) * cell - p.z, d = ax * nx + az * nz;
       if (d <= 0 || d >= R) continue;
       // (power and the sheet's own scale taken off again: what falls on white is as light as the share says)
       const e = spilt(p, Math.max(d, 0.4), ax * p.dx + az * p.dz) * (1 - (d / R) ** 2) * (2 / 15), k = (j * size + i) * 3;
-      for (let c = 0; c < 3; c++) sum[k + c] += e * p.tone[c];
+      // the lights of a square run into one another: a board tints the ground at its own foot, and a few steps on there is only light
+      const pure = p.board === undefined ? 1 : 0.12 + 0.24 * Math.exp(-((d / 7) ** 2));
+      for (let c = 0; c < 3; c++) sum[k + c] += e * (gray + (p.tone[c] - gray) * pure);
     }
   }
   return sum;

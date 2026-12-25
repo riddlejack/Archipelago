@@ -27,6 +27,9 @@ SOCKET = 23  # the collars and sockets on a great cable
 def wearing(M, **kinds):
     """For a while a kind of surface is something else: wearing(M, BLANK=(K.STONE, "#ccc", .4))."""
     names = dict(ACCENT=ACCENT, BLANK=BLANK, GILT=GILT, GLASS=GLASS, IRON=IRON, LEVEL=LEVEL, PITCHED=PITCHED, SHEET=SHEET, TIMBER=TIMBER, TRIM=TRIM)
+    if not hasattr(M, "wear"):  # (a church of the town, not a kit of its own: it has the stuffs of its family)
+        yield
+        return
     was, M.wear = M.wear, M.wear | {names[k]: v for k, v in kinds.items()}
     try:
         yield
@@ -2643,4 +2646,9 @@ def _ronda(M, b, where, rng):
     ronda(M, b, where, rng)
 
 
-MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda}
+def _ironarch(M, b, where, rng):
+    from .ironarch import ironarch
+    ironarch(M, b, where, rng)
+
+
+MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda, "ironarch": _ironarch, "ironlower": lambda M, b, where, rng: None}  # (the lower deck of Luís I hangs from what the upper one stands on)

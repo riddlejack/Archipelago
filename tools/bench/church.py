@@ -1,11 +1,11 @@
 """One church alone, in fifteen seconds instead of a ten minute build: raised from the map as a world would, drawn on a bare plain.
 
     python3 tools/bench/church.py 48.3985,9.9925 DE germany OUT.png -- -120,3,60,0,60,0,70 [another camera …]
-    python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the largest building there, as a palace
+    python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the building there, as a palace
     python3 tools/bench/church.py 48.4478,1.4878 FR kit OUT.png -- …                       a cathedral that has a kit of its own (gothic.py)
 
 A camera is where it stands (x, y, z), what it looks at (x, y, z) and its lens in degrees, in metres from the church's middle: x east, y up,
-z south. `germany` is a region of facades.py. Windows that the viewer draws in a wall's shader are not shown: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
+z south; or the word `front`: from before its doors. `germany` is a region of facades.py. Windows that the viewer draws in a wall's shader are not shown: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
 
 import hashlib
 import os
@@ -54,17 +54,19 @@ const { chromium } = require('playwright'), fs = require('fs');
 def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
     where, _, what = where.partition("=")
     f, idx = overture.Frame(lat, lon), overture.index()
-    b = max((q for q in overture.query("building", f, 90, idx) if what or q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: q.geom.area)
+    b = max((q for q in overture.query("building", f, 90, idx) if what or q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: (bool(what) and q.geom.contains(shapely.Point(0, 0)), q.geom.area))
     c, p = b.geom.centroid, dict(b.props)
     here = lambda g: shapely.affinity.translate(g, -c.x, -c.y)
-    parts = [(q.props, here(q.geom)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"]]
+    parts = [(q.props, here(g)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"] for g in getattr(q.geom, "geoms", [q.geom])]
     if parts:
         p["parts"] = parts
     seed = int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16)
-    look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat)
+    look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat, lon)
     j = B.Job(poly=here(b.geom), base=0.0, ground=0.0, height=p.get("height") or 16.0, min_height=0.0, floors=None, shape=None, family=family, seed=seed, near=True, where=where, tags=p | {"look": look, "cc": cc})
     M = B.Mesh()
-    return M, landmarks.build(j, M, np.random.default_rng(seed))[0]
+    top = landmarks.build(j, M, np.random.default_rng(seed))[0]
+    M.walls = tuple((int(family.walls[0][i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5))
+    return M, top
 
 
 def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
@@ -84,7 +86,7 @@ def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
 
 def main(argv: list[str]) -> None:
     cut = argv.index("--")
-    (at, cc, where, out), cams = argv[:cut], [[float(v) for v in a.split(",")] for a in argv[cut + 1:]]
+    (at, cc, where, out), cams = argv[:cut], [a if a == "front" else [float(v) for v in a.split(",")] for a in argv[cut + 1:]]
     lat, lon = map(float, at.split(","))
     if where == "kit":
         P, C = cathedral(lat, lon, cc)
@@ -92,7 +94,12 @@ def main(argv: list[str]) -> None:
         M = church(lat, lon, cc, where)[0]
         T, K = np.array(M.T), np.array(M.K)
         K = K if K.ndim == 1 else K[:, 0]
-        P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), (.6, .53, .41)) for k in K], np.float32)[T].reshape(-1, 3)
+        P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), M.walls) for k in K], np.float32)[T].reshape(-1, 3)
+        n = np.array(getattr(M, "faces", (-1.0, 0.0)), float)
+        out_, high = float((P[:, [0, 2]] @ n).max()), float(P[:, 1].max())
+        at = P[(P[:, [0, 2]] @ n > out_ - 12) & (P[:, 1] > .2 * high)][:, [0, 2]].mean(0)
+        eye = at + n * max(1.25 * high, 60)
+        cams = [[eye[0], 2, eye[1], at[0], .47 * high, at[1], 46] if q == "front" else q for q in cams]
     print(f"{P[:, 1].max():.0f} m high, {len(P) // 3:,} triangles")
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
@@ -102,7 +109,7 @@ def main(argv: list[str]) -> None:
         (d / "page.js").write_text(PAGE)
         (d / "run.cjs").write_text(RUN)
         subprocess.run([ROOT / "viewer/node_modules/.bin/esbuild", "page.js", "--bundle", "--outfile=page.out.js", "--log-level=error"], cwd=d, check=True, env=os.environ | {"NODE_PATH": str(ROOT / "viewer/node_modules")})
-        subprocess.run(["node", "run.cjs", str(cams)], cwd=d, check=True)
+        subprocess.run(["node", "run.cjs", str([[float(v) for v in q] for q in cams])], cwd=d, check=True)
         shots = [Image.open(d / f"{i}.png").convert("RGB") for i in range(len(cams))]
         sheet = Image.new("RGB", (1200 * min(len(shots), 2), 760 * ((len(shots) + 1) // 2)))
         for i, s in enumerate(shots):

@@ -9,14 +9,14 @@ from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
 
-def land(rock="gneiss", lat=68.0, n=128):
+def land(rock="gneiss", lat=68.0, n=128, unit=""):
     g = Grid(n / 2, n)
     x, z = g.centres()
     h = 1.5 * np.cos(x / 9) * np.cos(z / 9) + .1 * x + 8
     k = np.full((2 * n, 2 * n), surface.GRASS, np.uint8)
     k[:, n:] = surface.SCRUB
     w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], frame=SimpleNamespace(lat=lat, lon=13.), origin_elevation=5., notes=[],
-                        data={"near": {}, "sats": [None], "stone": None, "canopy": [None] * 3}, fact=lambda q: SimpleNamespace(value=rock) if q == "rock" else None)
+                        data={"near": {}, "sats": [None], "stone": None, "canopy": [None] * 3}, fact=lambda q: SimpleNamespace(value=rock, how="mapped" if unit else "counted", detail=unit) if q == "rock" else None)
     w.note = lambda *a: w.notes.append(a)
     return w, h, k
 
@@ -54,6 +54,14 @@ def test_soil_that_no_ice_scraped_keeps_its_turf_but_no_square_border():
         assert not (out == surface.ROCK).any()
         edge = (out == surface.SCRUB).argmax(1)
         assert 4 < np.std(edge) < 20
+
+
+def test_what_a_river_laid_over_hard_rock_shows_no_rock():
+    """The Snake River's bench below the Tetons: gneiss is the rock of the country, and lies deep under gravel and silt."""
+    alluvium = "Alluvium and Colluvium (Cenozoic): clay, silt, sand, gravel; Layered gneiss (Archean): gneiss"
+    for unit, rocky in ((alluvium, False), ("Layered gneiss (Archean): gneiss; Alluvium (Quaternary): gravel", True)):
+        w, _, k = land(unit=unit)
+        assert (knolls.show(w, 0, k) == surface.ROCK).any() == rocky
 
 
 def test_a_lawn_ends_where_the_map_ends_it():

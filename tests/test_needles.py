@@ -109,3 +109,49 @@ def test_no_tree_takes_its_breadth_from_one_that_is_gone(monkeypatch):
     out, new = needles.tell(u, T, image, HELD)
     assert new[~gone].sum() > 100
     assert (out[~gone, 4] < .5 * out[~gone, 3]).all()
+
+
+def test_in_october_the_green_ones_have_needles_in_the_sun_and_out_of_it(monkeypatch):
+    """Firs in the sun are as light as beeches in the shade; but the ones are green and the others gold."""
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(4))
+    c = u["camera"]
+    left = np.arange(1200)[None] < c.project(np.array([[0., 30, -200]]))[0][0, 0]
+    sun = np.where(np.arange(800)[:, None] // 40 % 2, 1.0, .45)  # (light and shade in bands across both)
+    photo = np.where(left[..., None], np.array([70, 84, 40]), np.array([98, 84, 30])) * sun[..., None] * (image[..., :1] > 0)
+    out, _ = needles.tell(u, T, np.clip(photo, 0, 255).astype(np.uint8), HELD)
+    assert (out[T[:, 0] < -15, 11] == 0).mean() > .9 and (out[T[:, 0] > 15, 11] == 1).mean() > .9
+
+
+def test_what_is_green_in_october_is_no_larch(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(4))
+    T[T[:, 11] == 0, 11] = np.where(np.arange((T[:, 11] == 0).sum()) % 2, 2, 0)  # half of the needle trees are larches
+    c = u["camera"]
+    left = np.arange(1200)[None] < c.project(np.array([[0., 30, -200]]))[0][0, 0]
+    photo = np.where(left[..., None], np.array([70, 84, 40]), np.array([98, 84, 30])) * (image[..., :1] > 0)
+    out, _ = needles.tell(u, T, photo.astype(np.uint8), [*HELD, "larix-decidua"])
+    assert (out[T[:, 0] < -15, 11] == 0).mean() > .9 and (out[T[:, 0] > 15, 11] != 0).mean() > .9
+
+
+def test_how_far_autumn_has_come(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    kinds = {"picea-glauca": dict(leaf=[.07, .11, .04]), "populus-tremuloides": dict(leaf=[.09, .18, .05], autumn=[[.60, .40, .04], [.50, .32, .03]])}
+    u, T, _ = _wood(np.random.default_rng(5))
+    c, green, gold = u["camera"], np.array([.09, .18, .05]), np.array([.55, .36, .035])
+    px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .55 * T[:, 3:4])
+
+    def photo(far, cast=1.0):
+        v = np.zeros((800, 1200, 3), np.uint8) + np.uint8(90)
+        for i in np.argsort(-d):
+            hue = (np.array([.07, .11, .04]) if T[i, 11] == 0 else green + (gold - green) * far) * [cast, 1, 1]
+            cv2.ellipse(v, (int(px[i, 0]), int(px[i, 1])), (max(2, int(1000 * T[i, 4] / d[i])), int(500 * T[i, 3] / d[i])), 0, 0, 360, tuple(int(q) for q in 255 * hue ** (1 / 2.2)), -1)
+        return v
+    some = [needles.turned(u, T, photo(q), HELD, kinds, 800.0) for q in (.1, .5, .9)]
+    # (a little short of it, for no crown is free of its neighbours)
+    assert np.allclose([q[0] for q in some], (.1, .45, .8), atol=.14) and all(790 < q[1] < 810 for q in some)
+    assert abs(needles.turned(u, T, photo(.5, 1.15), HELD, kinds, 800.0)[0] - some[1][0]) < .06  # a picture warmed by hand says the same
+    assert needles.turned(u, T[:30], photo(.5), HELD, kinds, 800.0) is None

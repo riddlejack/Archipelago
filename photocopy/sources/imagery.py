@@ -163,6 +163,26 @@ def green_and_infrared(frame: Frame, grid: Grid, month: int, year: int) -> np.nd
     return None
 
 
+def frozen(frame: Frame, grid: Grid, used: list[str]) -> np.ndarray | None:
+    """Where the scenes that `used` names (as `reflectance` gives them) saw snow or ice, n x n. To the eye white dolomite and its scree are as bright and as gray as snow; but snow swallows the
+    short infrared light that every stone sends back."""
+    out = None
+    for name in used:
+        if not (m := re.fullmatch(r"S2\w_(\d+)([A-Z])([A-Z]{2})_(\d{4})(\d{2})\d{2}_\d+_L2A", name)):
+            continue
+        zone, band, sq, y, month = m.groups()
+        base = f"{S2}sentinel-s2-l2a-cogs/{int(zone)}/{band}/{sq}/{y}/{int(month)}/{name}/"
+        a = net.many(lambda b: read_cog([base + b + ".tif"], frame, grid, nodata=0, resampling="bilinear" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6), ["B03", "B11"], 2)
+        if any(b is None for b in a):
+            continue
+        green, short = (b[0] for b in a)
+        q = (green - short) / np.maximum(green + short, 1)
+        out = q if out is None else np.where(np.isfinite(out), out, q)
+        if np.isfinite(out).mean() > .98:
+            break
+    return None if out is None else out > .4
+
+
 def worldcover(frame: Frame, grid: Grid) -> np.ndarray | None:
     """10 tree, 20 shrub, 30 grass, 40 crop, 50 built, 60 bare, 70 snow, 80 water, 90 wetland, 95 mangrove, 100 moss."""
     w, s, e, n = frame.bbox(grid.half + max(abs(grid.cx), abs(grid.cz)))
@@ -221,6 +241,6 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
         return None
     x, z = grid.centres()
     e, n = frame.to_crs("EPSG:3857").transform(x, -z)
-    from scipy import ndimage
+    from .. import nd as ndimage
     r_, c_ = (my + r - n) / (2 * r) * im.shape[0] - 0.5, (e - mx + r) / (2 * r) * im.shape[1] - 0.5
     return np.stack([ndimage.map_coordinates(im[..., b], [r_, c_], order=1, mode="nearest") for b in range(3)], -1)

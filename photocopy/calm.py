@@ -9,7 +9,7 @@ import math
 from dataclasses import replace
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import parts
 from .camera import Camera
@@ -18,6 +18,7 @@ from .unfold import ground
 GRID = 560
 SLOPES = [.0006, .0012, .0022, .004, .007, .012, .02, .032]  # how far the ripples lean, as a standard deviation
 SURE = .33  # how alike the two have to be before the photo is believed
+BROKEN, BREEZE = .07, 4.0  # how much one row of water differs from the next, as a logarithm, where ripples stand on it; and the least wind, in m/s, that raises them
 
 
 def _mirrored(world, c: Camera, near: np.ndarray, above: np.ndarray, level: float) -> np.ndarray:
@@ -50,7 +51,7 @@ def _mirrored(world, c: Camera, near: np.ndarray, above: np.ndarray, level: floa
 
 
 def read(world, cam: Camera, image: np.ndarray, above: np.ndarray, near: np.ndarray | None = None, people: np.ndarray | None = None, named=None) -> dict | None:
-    """dict(level, slope, sure) of the largest still water in the frame, or None when it mirrors nothing that can be told."""
+    """dict(level, slope, sure) of the largest still water in the frame; dict(level, slope=None, broken) if it is rippled and mirrors nothing; None if nothing can be told."""
     import cv2
     levels = [v for v in (world.data.get("water_level") or [])[:2]]
     if not levels or levels[0] is None:
@@ -120,8 +121,9 @@ def read(world, cam: Camera, image: np.ndarray, above: np.ndarray, near: np.ndar
         like = float(np.corrcoef(a, b)[0, 1])
         if best is None or like > best[1]:
             best = s, like
-    if best is None or best[1] < SURE:
-        return None
+    if best is None or best[1] < SURE:  # no mirror: glare or haze lies smooth, but where row differs from row a breeze is on it, whatever the record says
+        steep = np.diff(light, axis=0)[(wet[1:] & wet[:-1])]
+        return dict(level=level, slope=None, broken=round(float(steep.std()), 3)) if len(steep) > 1200 and steep.std() > BROKEN else None
     return dict(level=level, slope=best[0], sure=round(best[1], 2))
 
 
@@ -136,5 +138,8 @@ def lay(w, doc: dict) -> None:
     for got in (w.data.get("calm") or {}).values():
         for b in water.get("bodies") or []:
             if b["kind"] == "lake" and b.get("level") is not None and abs(b["level"] - got["level"]) < 1.5:
-                b["fetch"] = round(min(air(got["slope"], water.get("wind") or 3.5), max(math.sqrt(b["area"]) / 1000, .05)), 4)
+                far = max(math.sqrt(b["area"]) / 1000, .05)
+                if got["slope"] is None:
+                    water["wind"] = max(water.get("wind") or 0, BREEZE)
+                b["fetch"] = round(far if got["slope"] is None else min(air(got["slope"], water.get("wind") or 3.5), far), 4)
                 b["seen"] = True

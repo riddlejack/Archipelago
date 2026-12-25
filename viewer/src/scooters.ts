@@ -1,6 +1,6 @@
 // Motor scooters and motorcycles, parked: what they look like, how many a country has, and where they are left.
 import { crushAt } from './crush';
-import { ASPHALT, along, hash, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
+import { ASPHALT, along, hash, stony, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
 import { GLOW, both, type Kit, type Prop } from './props';
 
 /** How much of what stands at a kerb goes on two wheels, and how much of that is a motorcycle and no scooter. */
@@ -156,10 +156,12 @@ export class Rows {
       if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14 || r.deck) continue;
       const [s0, s1] = span(r);
       for (const side of [0, 1] as const) {
-        if (r.bays[side]) continue;
+        // (in Hanoi, Taipei or Denpasar they fill the pavement too, cars at the kerb or not)
+        const packed = !!r.bays[side];
+        if (packed && this.share < 0.6) continue;
         // what is left beside the outermost cars, to the kerb; or else the outer edge of a broad pavement
         const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
-        const [way, off, gap, on] = strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
+        const [way, off, gap, on] = packed ? [0, 0, 0, false] : strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
           const id = r.id * 131 + side * 57 + run, many = (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
           if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
@@ -185,7 +187,7 @@ export class Rows {
     }
   }
 
-  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors. */
+  /** Where houses stand well back from a street's kerb, the paving before their shops is where whoever comes on two wheels leaves them: rows of them, a pace or two from the doors, or along the kerb. */
   courts(put: Put, free: (x: number, z: number, road: Road) => boolean, span: (r: Road) => [number, number]): void {
     if (this.share < 0.18) return;
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -202,8 +204,10 @@ export class Rows {
             let wall = r.w / 2 + 5;
             if (this.built.solid(...at(wall - 2.5)) || this.built.solid(...at(wall))) { s += 1.5; continue; }
             while (wall < r.w / 2 + 14 && !this.built.solid(...at(wall))) wall += 0.4;
-            if (wall >= r.w / 2 + 14) { s += 1.5; continue; }
-            const [x, z] = at(wall - 2.7);
+            // (paving broader than that is nobody's forecourt: they stand along its kerb, noses to the street, and so do some where it is half as broad)
+            const kerb = wall >= r.w / 2 + 14 || (wall > r.w / 2 + 8 && hash(id, 435) < 0.5);
+            const [x, z] = at(kerb ? r.w / 2 + 1.4 : wall - 2.7);
+            if (kerb && (!stony(this.ground.classAt(x, z)) || !(stony(this.ground.classAt(...at(r.w / 2 + 6))) || this.ground.classAt(...at(r.w / 2 + 6)) === ASPHALT) || this.built.solid(...at(r.w / 2 + 3)) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4))) { s += 1.5; continue; }
             if (hash(id * 19 + j, 433) < 0.14 || !free(x, z, r)) continue;
             this.one(put, x, z, Math.atan2(p.dx, p.dz) - (sign * Math.PI) / 2);
           }

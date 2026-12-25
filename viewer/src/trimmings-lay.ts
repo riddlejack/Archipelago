@@ -7,11 +7,13 @@ import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
 
-export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'ghost', 'pool'] as const;
+export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'blind', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'ghost', 'pool'] as const;
 export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
 /** what a solid is made of */
+/** where the cloth over a shop window is stretched on a frame with closed ends */
+const CHEEKED = new Set(['US', 'CA', 'MX', 'PH', 'KR', 'JP', 'TW', 'HK', 'MO', 'CN', 'VN', 'TH']);
 export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10, rubble: 11 };
 /** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
 export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
@@ -124,6 +126,8 @@ export class Layout {
   }
   private at(u: number, out: number): [number, number] { const w = this.w; return [w.x0 + w.dx * u - w.dz * out, w.z0 + w.dz * u + w.dx * out]; }
   private level(u: number, out: number): number { const [x, z] = this.at(u, out); return this.ground.height(x, z); }
+  /** Would this hang right over whoever has just come to a rough draft? The eyes of its first views are put where there is room, before anybody knows what hangs there. */
+  private lens(u: number, r: number): boolean { const [x, z] = this.at(u, 0.8); return this.doc.views?.slice(0, 4).some((v) => v.score !== undefined && Math.hypot(v.x - x, v.z - z) < r) ?? false; }
   /** Is there air in front of this stretch of wall, so many metres out? Asked beyond the cornices, which look solid from above. */
   private free(u0: number, u1: number, out: number): boolean {
     const n = Math.max(1, Math.ceil((u1 - u0) / 0.9));
@@ -270,11 +274,12 @@ export class Layout {
     }
   }
 
+  /** (the lowest leaves hang a fifth of the way up the space they fill: they begin inside the pot, or the plant floats over it) */
   private planter(u: number, y: number, out: number, wide: number): void {
     const s = this.house(21), pot: Rgb = s < 0.45 ? [0.30, 0.11, 0.055] : s < 0.8 ? [0.10, 0.065, 0.04] : [0.55, 0.53, 0.48];
     this.put('ledge', u, y, out, wide * 0.92, 0.16, 0.19, pot, SKIN.plain, 60);
     const bloom = pick([[0.62, 0.02, 0.03], [0.70, 0.10, 0.22], [0.75, 0.72, 0.66], [0.40, 0.08, 0.42], [0.80, 0.42, 0.03]], this.r(70 + u));
-    this.put('leaves', u, y + 0.12, out - 0.02, wide * 0.95, 0.34, 0.25, [0.055, 0.115, 0.028], 0, 55, { extra: pack(bloom) });
+    this.put('leaves', u, y + 0.06, out - 0.02, wide * 0.95, 0.34, 0.25, [0.055, 0.115, 0.028], 0, 55, { extra: pack(bloom) });
   }
 
   // ------------------------------------------------------------------------------------------------- lines along the wall
@@ -466,7 +471,7 @@ export class Layout {
       if (v < 0.85 || v > w.L - 0.85) continue; // clear of the steps next door
       const y = this.level(v, 0.25) - 0.02;
       this.put('box', v, y, 0.08, 0.36, 0.4, 0.36, [0.27, 0.11, 0.06], SKIN.stone, 60);
-      this.put('leaves', v, y + 0.32, 0.03, 0.5, 0.75, 0.46, [0.045, 0.10, 0.028], 0, 60, { extra: pack([0.6, 0.55, 0.5]) });
+      this.put('leaves', v, y + 0.19, 0.03, 0.5, 0.75, 0.46, [0.045, 0.10, 0.028], 0, 60, { extra: pack([0.6, 0.55, 0.5]) });
     }
   }
 
@@ -498,7 +503,7 @@ export class Layout {
       const v = u + e * 1.75, p = this.level(v, 0.5) - 0.03;
       if (v < 0.5 || v > w.L - 0.5 || this.house(95) < 0.3) continue;
       this.put('box', v, p, 0.12, 0.7, 0.6, 0.5, [0.12, 0.12, 0.12], SKIN.plain, 70);
-      this.put('leaves', v, p + 0.5, 0.05, 0.9, 0.8, 0.65, [0.045, 0.10, 0.028], 0, 70, { extra: pack([0.6, 0.55, 0.5]) });
+      this.put('leaves', v, p + 0.38, 0.05, 0.9, 0.8, 0.65, [0.045, 0.10, 0.028], 0, 70, { extra: pack([0.6, 0.55, 0.5]) });
     }
   }
 
@@ -646,7 +651,7 @@ export class Layout {
   }
   private pot(u: number, y: number, out: number): void {
     this.put('ledge', u, y, out, 0.24, 0.22, 0.24, [0.28, 0.11, 0.06], SKIN.plain, 45);
-    this.put('leaves', u, y + 0.16, out - 0.05, 0.4, 0.5, 0.36, [0.05, 0.11, 0.03], 0, 45, { extra: pack([0.6, 0.08, 0.1]) });
+    this.put('leaves', u, y + 0.07, out - 0.05, 0.4, 0.5, 0.36, [0.05, 0.11, 0.03], 0, 45, { extra: pack([0.6, 0.08, 0.1]) });
   }
 
   // --------------------------------------------------------------------------------------------------------- balconies
@@ -724,7 +729,7 @@ export class Layout {
       return;
     }
     const lace = IRON_LACE.has(this.cc) && w.balcony === 3;
-    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, kind = lace ? CUT.filigree : w.balcony === 6 ? CUT.bars : pick(this.rails, s);
+    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, chosen = lace ? CUT.filigree : w.balcony === 6 ? CUT.bars : pick(this.rails, s), kind = chosen === CUT.glass && f.skin === 16 ? CUT.bars : chosen; // (panes of glass before old brick are seen nowhere)
     const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
     // whole floors, or a stack of them up the front
     const runs: [number, number][] = [];
@@ -922,9 +927,10 @@ export class Layout {
       // the top of an old shopfront is a cornice of its own
       if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
       const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
-      if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
-        const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
-        this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+      if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
+        // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
+        const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(cheeks ? 0.85 : 0.5, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
+        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, (cheeks ? 0.95 : 1.15) + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it
@@ -948,7 +954,7 @@ export class Layout {
       if (kind < 2 && r(17) < 0.35 && lot(SHUT + i, 0, w.row) < 1 - this.down) for (const e of [-1, 1]) {
         const v = u + e * (W / 2 - 0.42), y = this.level(v, 0.35) - 0.03;
         this.put('box', v, y, 0.1, 0.42, 0.5, 0.42, [0.06, 0.06, 0.065], SKIN.plain, 60);
-        this.put('leaves', v, y + 0.42, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });
+        this.put('leaves', v, y + 0.26, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });
       }
     }
   }

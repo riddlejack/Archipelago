@@ -7,8 +7,9 @@ the height, the steepness, the side the slope faces, and with how white the sate
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from .surface import ALBEDO, GRASS, GRAVEL, ROCK, SCRUB, SNOW, SOIL, patchy
 
@@ -185,3 +186,35 @@ def settle(w, ident: str, hours: float, camera=None, image: np.ndarray | None = 
         return bool(had), None
     w.data["snowed"] = dict(photo=ident, hours=hours, was=lay(w, say))
     return True, say
+
+
+def lying(image: np.ndarray, likely: np.ndarray, people: np.ndarray | None = None) -> tuple[np.ndarray, float, float]:
+    """Snow on the ground at the photographer's feet and round about: where in the picture it lies, how much of the open ground it covers, and how much of the picture that ground is.
+    A weather record speaks for ten kilometres, and by the sea it has two centimetres on a day when the lighthouse stands deep in it."""
+    from . import parts
+    h, w = image.shape[:2]
+    k = cv2.resize(likely.argmax(-1).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
+    lab = cv2.cvtColor(image, cv2.COLOR_RGB2LAB).astype(np.float32)
+    light, a, b = lab[..., 0] / 2.55, lab[..., 1] - 128, lab[..., 2] - 128
+    open_ = ~np.isin(k, (parts.SKY, parts.WATER, parts.HOUSE, parts.TREE, parts.BUSH, parts.PERSON, parts.CAR))
+    if people is not None:
+        open_ &= cv2.resize(np.asarray(people, np.float32), (w, h)) < .3
+    top = float(np.percentile(light, 98))  # white in the sun; in the shade it is blue and half as bright, and never brown
+    white = (light > .66 * top) & (light > 48) & (b < 9) & (np.abs(a) < 13) | (light > .5 * top) & (light > 40) & (b < -3) & (np.abs(a) < 10)
+    white = cv2.medianBlur((white & (open_ | (k != parts.SKY) & (k != parts.WATER))).astype(np.uint8), 5) > 0
+    n = float(open_.sum())
+    return white, float((white & open_).sum()) / max(n, 1), n / open_.size
+
+
+def told(w, image: np.ndarray, likely: np.ndarray, people: np.ndarray | None = None) -> tuple[float | None, np.ndarray | None]:
+    """How deep the snow has to lie for the world to look as its photo does (None: as the weather record has it), and where the photo shows it."""
+    air = w.data.get("weather") or {}
+    deep, warm = air.get("snow_depth"), air.get("temperature_2m")
+    if deep is None or warm is None:
+        return None, None
+    white, share, much = lying(image, likely, people)
+    if much < .1:
+        return None, None
+    if share > .6 and warm < 5:
+        return (None if deep >= .05 else .15), white
+    return (0.0 if share < .02 and much > .25 and deep >= .05 else None), None

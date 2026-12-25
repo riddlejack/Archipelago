@@ -9,7 +9,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
   /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
-  foot: [number, number][]; shared: number; setts: number; sett: number[] | null; ramps: number; mat: number; guide: number;
+  foot: [number, number][]; shared: number; /** what a street of stones between kerbs is laid with, and what the map calls setts */ setts: number; hewn?: number; sett: number[] | null; /** the color of stones as they were found */ cobble?: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
 export const habit = (kit: Kit): Habit => (kit.paving as { habit?: Habit } | null)?.habit ?? PLAIN;
@@ -21,7 +21,33 @@ const QUARTERS: [number, number, number, Partial<Habit>][] = [
   [40.696, -73.995, 0.7, BLUE], [40.677, -73.985, 1.8, BLUE], [50.0614, 19.938, 1, { walk: [[6, 3], [3, 1]], tint: [[0.25, 0.247, 0.24], [0.225, 0.222, 0.215]] }], [-22.975, -43.195, 8, { walk: [[3, 6], [0, 1]] }],
   ...([[51.5115, -0.133, 2.6], [51.514, -0.088, 1.5], [51.496, -0.165, 2.2], [51.383, -2.361, 1], [55.953, -3.196, 1.6], [51.753, -1.255, 1.2], [52.205, 0.118, 1], [53.959, -1.081, 1], [53.344, -6.262, 1.2]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, YORK]),
 ];
-export const quarter = (h: Habit, lat: number, lon: number): Habit => ({ ...h, ...QUARTERS.find(([a, b, km]) => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km)?.[3] });
+/** What stones look like that lay about, by the rock of the country they were picked up in (FIELD in photocopy/paving.py). */
+const BROWN = [0.215, 0.178, 0.137], PALE = [0.3, 0.272, 0.23], FIELD: Record<string, number[]> = { gneiss: BROWN, slate: BROWN, turbidite: BROWN, sandstone: BROWN, limestone: PALE, karst: PALE, chalk: PALE }, GREYISH = [0.2, 0.185, 0.163];
+/** Towns the map is silent on, whose streets of such stones are in a photo (SEEN in photocopy/paving.py says which): latitude, longitude, kilometres round it. */
+const SEEN = [[19.944, -103.759, 1], [23.691, -100.886, 0.6], [14.839, -89.156, 0.6], [41.245, 32.693, 0.7], [40.176, 29.172, 0.4]];
+const LANES = /^(pedestrian|residential|living_street|unclassified|service|tertiary|secondary)$/;
+const HEREABOUTS = 600, away = ({ frame: { lat, lon } }: Plot, a: number, b: number): number => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2;
+/** How much of the streets hereabouts that anybody described is laid with stones as they were found, by length, where those outdo the hewn ones; else 0 (`rough` in photocopy/paving.py). */
+function found(plot: Plot): number {
+  const much = new Map<string, number>();
+  for (const s of plot.map.segment ?? []) if (s.props.subtype === 'road' && LANES.test(roadClass(s))) for (const r of told<Rule[]>(s.props, 'road_surface') ?? []) {
+    const v = String(r.value), [a, b] = r.between ?? [0, 1];
+    if (v !== 'unknown') for (const p of s.p) if (Math.hypot(p[0], p[1]) < HEREABOUTS) much.set(v, (much.get(v) ?? 0) + ((b ?? 1) - (a ?? 0)) * lengthOf(p));
+  }
+  const of = much.get('unhewn_cobblestone') ?? 0;
+  if (of > Math.max(150, much.get('sett') ?? 0)) return of / [...much.values()].reduce((a, b) => a + b);
+  return SEEN.some(([a, b, km]) => away(plot, a, b) < km) ? 0.5 : 0;
+}
+export const quarter = (plain: Habit, plot: Plot): Habit => {
+  const h = { ...plain, ...QUARTERS.find(([a, b, km]) => away(plot, a, b) < km)?.[3] };
+  const kind = (plot.kit.rock as { kind?: string } | null)?.kind, c = h.cobble ?? FIELD[kind ?? ''] ?? GREYISH, share = found(plot);
+  if (!share) return { ...h, cobble: c };
+  const times = (k: number): number[] => c.map((v) => v * k), foot = h.foot.filter((q) => q[0] !== 8);
+  return {
+    ...h, ...(share > 0.5 ? { walk: [[6, 3], [0, 1]], tint: [times(1.12), times(1.3)], kerb: times(1.2), high: 0.11, painted: 0 } : {}),
+    setts: 8, foot: [[8, foot.reduce((a, q) => a + q[1], 0) * Math.min(share / Math.max(1 - share, 0.1), 9)], ...foot], shared: Math.max(h.shared, share), cobble: c,
+  };
+};
 
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 const WIDTH: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, service: 4.5, pedestrian: 6, track: 3, footway: 2, path: 1.4, cycleway: 2.4, bridleway: 2, steps: 2.2, unknown: 5 };
@@ -322,7 +348,7 @@ function abreast(roads: Road[]): void {
 function unsaid(plot: Plot, roads: Road[]): void {
   const lot = (c: string): string => (['motorway', 'trunk', 'primary', 'secondary'].includes(c) ? 'main' : ['residential', 'living_street', 'unclassified'].includes(c) ? 'street' : c), had = new Map<string, Map<string, number>>();
   for (const s of plot.map.segment ?? []) if (s.props.subtype === 'road' && CARRIAGE.has(roadClass(s))) for (const r of told<Rule[]>(s.props, 'road_surface') ?? []) {
-    const v = String(r.value), k = v === 'unknown' ? null : LOOSE.has(v) ? (v === 'dirt' || v === 'earth' || v === 'ground' || v === 'mud' ? 'dirt' : 'gravel') : /stone|sett|cobble|brick/.test(v) ? 'paving_stones' : 'paved';
+    const v = String(r.value), k = v === 'unknown' ? null : LOOSE.has(v) ? (v === 'dirt' || v === 'earth' || v === 'ground' || v === 'mud' ? 'dirt' : 'gravel') : v === 'unhewn_cobblestone' ? v : /stone|sett|cobble|brick/.test(v) ? 'paving_stones' : 'paved';
     if (k) { const c = lot(roadClass(s)), m = had.get(c) ?? new Map<string, number>(); m.set(k, (m.get(k) ?? 0) + 1); had.set(c, m); }
   }
   for (const r of roads) {
@@ -330,7 +356,7 @@ function unsaid(plot: Plot, roads: Road[]): void {
     if (r.said.size || r.rail || r.up || !m || !CARRIAGE.has(r.cls)) continue;
     let all = 5, u = dice('laid', r.name ?? r.seed.toFixed(6)); // (sealed, as far as five would tell)
     for (const n of m.values()) all += n;
-    for (const k of ['paving_stones', 'gravel', 'dirt']) { u -= (m.get(k) ?? 0) / all; if (u < 0) { r.said.add(k); break; } }
+    for (const k of ['paving_stones', 'unhewn_cobblestone', 'gravel', 'dirt']) { u -= (m.get(k) ?? 0) / all; if (u < 0) { r.said.add(k); break; } }
   }
 }
 

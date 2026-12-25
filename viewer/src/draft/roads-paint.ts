@@ -61,7 +61,7 @@ function free(q: Way, shut: [number, number][]): [number, number][] {
 
 export interface Crossing { q: Way; at: number; how: string; lights: boolean }
 /** Lays it all. `mapped`: crossings of the map by the way they lie on; `lights`: where signals stand. Sets each way's stops, and hands back where people cross. */
-export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number): { rows: Float32Array; cross: Crossing[] } {
+export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: string, mapped: { q: Way; at: number; how: string | null; lights: boolean }[], lights: [number, number][], half: number, lanes: Way[] = []): { rows: Float32Array; cross: Crossing[] } {
   const look = look_ as Look, P = new Paint(), keep = t.left ? -1 : 1, shut = new Map<Way, [number, number][]>(ways.map((q) => [q, []])), luck = (q: Way, n: number) => (((q.seed * (5.13 + 2.91 * n) + 0.271 * n) % 1) + 1) % 1;
   type Arm = { q: Way; s: number; away: 1 | -1; mouth: number; length: number; signal: boolean; minor: boolean; n: number; cross: Crossing | null };
   const arms: Arm[] = [], knots = new Set(ways.flatMap((q) => q.knots.map((k) => k.k)));
@@ -128,6 +128,13 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
       const say = cc === 'JP' ? '止まれ' : look.words.find((v) => ['STOP', 'ALTO', 'PARE', 'SLOW'].includes(v)) ?? 'STOP';
       if (say !== 'SLOW' && luck(q, 11) < (cc === 'US' ? 0.55 : ['JP', 'MX', 'BR'].includes(cc) ? 0.45 : 0.15)) { const r = mine[keep * toward > 0 ? mine.length - 1 : 0]; word(P, q, say, at + away * 2.2, (r[0] + r[1]) / 2, toward, 0.3 + 0.3 * q.age, Math.min(2, (r[1] - r[0]) * 0.62)); }
     }
+  }
+
+  // the Far East's lanes have no kerb: a white line on either side tells walkers from cars, tarred as they are from wall to wall
+  const sided = ({ JP: 0.85, KR: 0.45, TW: 0.5 } as Record<string, number>)[cc] ?? 0;
+  for (const q of lanes) if (!q.deck && q.cls !== 'service' && 2 * q.half >= 2.8 && luck(q, 18) < sided) {
+    const open = free(q, q.knots.map(({ s, k }): [number, number] => { const w = Math.max(...k.arms.map((a) => (a.q === q ? 0 : a.q.half)), 0); return [s - w - 0.6, s + w + 0.6]; }));
+    for (const v of [-q.half, q.half]) P.along(q, open, v, 0.15, 'white', null, 0.1 + 0.34 * q.age);
   }
 
   // ---- lines along the road

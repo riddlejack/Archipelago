@@ -11,7 +11,7 @@ import math
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import parts, sight, surface
 from .camera import Camera
@@ -19,6 +19,7 @@ from .camera import Camera
 STEP = 0.5  # degrees between the columns and rows of what is seen round a spot
 LOW, HIGH = -62.0, 62.0
 SKY, WATER, HOUSE, TREE, GREEN, SAND, EARTH, ROCK, HILL, ROAD = range(10)  # kinds the map can tell apart
+_OPEN = [GREEN, SAND, EARTH, ROCK, HILL, ROAD]  # what snow makes alike; where it lies on the map already, that has it as hills
 FAR = 2500.0  # past it, land is hills whatever grows there
 
 # how often each of these comes out as what in a photo: sky water houses trees bushes grass sand earth rock hills road
@@ -99,7 +100,23 @@ def table(image: np.ndarray, across: int, likely: np.ndarray | None = None, igno
     q = v[..., _AS] / np.maximum(v[..., _AS].sum(-1, keepdims=True), 1e-6)
     usual = _LIKE.mean(0)
     say = np.log((q @ _LIKE.T + 1e-3) / (q @ usual + 1e-3)[..., None])
+    snow = _snow(image, v, ignore, size)
+    if snow is not None:  # under it a meadow, a beach and a road are one, and the map has them as they are without it
+        any_ = say[..., _OPEN].max(-1)
+        for k in _OPEN:
+            say[..., k] += snow * (any_ - say[..., k])
     return say.transpose(2, 0, 1).astype(np.float32), much.astype(np.float32)
+
+
+def _snow(image: np.ndarray, likely: np.ndarray, ignore: np.ndarray | None, size: tuple[int, int]) -> np.ndarray | None:
+    """How much of each pixel, made that small, is snow lying on the ground; None in a photo where little of the ground is white."""
+    from . import snowline
+    if colourless(image):
+        return None
+    small = cv2.resize(image, (4 * size[0], 4 * size[1]), interpolation=cv2.INTER_AREA)
+    who = None if ignore is None else cv2.resize(ignore.astype(np.float32), small.shape[1::-1], interpolation=cv2.INTER_AREA)
+    white, share, much = snowline.lying(small, likely, who)
+    return cv2.resize(white.astype(np.float32), size, interpolation=cv2.INTER_AREA) if share > .6 and much > .1 else None
 
 
 def _rays(size: tuple[int, int], f: float, cx: float, cy: float, pitch: float, roll: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
