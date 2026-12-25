@@ -107,7 +107,7 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
             t["covered"] = q["covered"]
         out[key] = t
         if q.get("whole") and (all_ := (w.data.get("footprint_kin") or {}).get(key)):
-            out[all_] = kin(t)
+            out[all_] = {**kin(t), **({"gone": True} if t.get("gone") else {})}
     w.data.setdefault("fronts", {})[who] = out
     return wrong
 
