@@ -307,7 +307,7 @@ export class Grain {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
           fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
           // (rock comes away in pieces a chair or a table wide, and what stands square to the wall there is no chip but a face of the rock: laid on from the wall it was a dent, or under a thick bed a row of wood fibres)
-          If(abs(dot(flat, turned)).lessThan(0.62).or(aside.greaterThan(0.5)), () => { own(); fit.assign(1); });
+          If(abs(dot(flat, turned)).lessThan(0.7).or(aside.greaterThan(0.5)), () => { own(); fit.assign(1); });
         }).Else(own);
         else own();
       });
@@ -320,6 +320,9 @@ export class Grain {
     // (what is itself a bed shows no edges of beds: laid on the underside of a ledge they ran across it like fibres in split wood)
     const bare = this.turns || this.lie || at.loose ? null : smoothstep(0.6, 0.8, abs(stands.y).add(at.p2 ? step(stands.y, -0.3).mul(0.5) : 0)).toVar();
     // (no step ends in a plane sawn square: its edge has worn round, and what light falls on its side goes over into that of the wall. Lit as one flat facet it was a bright tape laid round each step)
+    // The underside of an overhang bends from facet to facet, so that three in a row were dressed from three places of the great squares, brown, gray and bare: torn paper on a belly. No rain
+    // has stained it, and its beds are drawn from the rock's inside (body.ts), so it takes next to none of their colour
+    const under = at.p2 && !at.loose && at.g ? smoothstep(0.3, 0.6, at.g.y.mul(0.5).add((at.b ?? at.g).y.mul(0.5)).negate()).mul(0.85).toVar() : null;
     if (at.p2 && at.b && !at.loose) grad.addAssign(at.n.sub(at.b).mul(odd.mul(0.55)).mul(bare ? bare.oneMinus() : 1));
     const spread_ = length(cross(dx, dy)).max(1e-12).toVar(); // the ground a pixel covers
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
@@ -394,6 +397,7 @@ export class Grain {
       const least = select(known.greaterThan(0), float(0.05), float(0.3)), most = select(known.greaterThan(0), float(0.45), float(1)), near = select(known.greaterThan(0), float(2.6), float(1));
       const all = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, most, smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(!was && i === 1 ? even : 1).toVar(), w = all.mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? 1 : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).mul(bare ? bare.mul(i < 2 ? 0.92 : i === last ? 0.4 : s.other === undefined ? 0.6 : 0).oneMinus() : 1).mul(calm && i === last ? calm : 1).mul(spot.p2 && !at.loose ? lies : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
+      if (under && i < 2) c.assign(mix(c, vec3(1), under));
       const deep = smoothstep(0.36, 0.14, o).mul(i < last ? 0.4 : 0.25);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), flank ? all : w));
       grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
