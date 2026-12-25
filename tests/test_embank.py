@@ -1185,5 +1185,30 @@ def test_the_walk_behind_a_high_wall_does_not_go_down_into_the_pits_dug_beside_i
     for broad in (2.0, 2.8):
         P, s = embank._deck(Pits, q, .05 * q[:, 0], broad=broad)
         assert np.abs(P[1:, :, 1] - .05 * P[1:, :, 0]).max() < .3
+    # nor at the wall's end, where all the ground behind it is gone
+    gone = SimpleNamespace(height=lambda x, z: np.where(np.asarray(x) > 11, -12.0, Pits.height(x, z)))
+    P, s = embank._deck(gone, q, .05 * q[:, 0])
+    assert np.abs(P[1:, :, 1] - .05 * P[1:, :, 0]).max() < .3
     empty = SimpleNamespace(height=lambda x, z: np.full(np.shape(x), -12.0))
     assert embank._deck(empty, q, np.zeros(2))[0][1:, :, 1].min() > -2.5  # and where nothing is behind the wall it is no slide
+
+
+def test_no_wall_is_built_twice():
+    wall = lambda *q, y=2.0, up=False: (np.array(q, float), np.full(len(q), y), np.zeros(len(q)), True, up)
+    long = wall((0, 0), (10, 0), (20, 1))
+    again, higher, back, on = wall((2, .3), (9, .3)), wall((2, .3), (9, .3), y=6.0), wall((9, .3), (2, .3)), wall((19, 1), (30, 1))
+    left = embank._once([again, long, higher, back, on, (*long[:4], True, 2.8)])
+    assert [q[0].tolist() for q in left] == [q[0].tolist() for q in (long, higher, back, on)] or len(left) == 4
+    # and one that begins beside another's end is not led back to it
+    runs = [wall((0, 0), (10, 0)), wall((8.5, .4), (20, .4))]
+    embank._met(runs)
+    assert all((np.diff(q[0], axis=0)[:, 0] > 0).all() for q in runs)
+
+
+def test_a_walk_in_a_village_covers_the_ditch_behind_its_wall():
+    """The ground is dug away up to 2.6 m behind a wall: a walk 2 m broad, where the street rises a hand's breadth, had holes under its rear edge (Hallstatt)."""
+    q = np.array([[0.0, 0], [14, 0]])
+    lies = lambda rise: SimpleNamespace(data={}, height=lambda x, z: np.where(np.abs(z) < 1.7, -9.0, rise * np.maximum(np.abs(z) - 1.7, 0)))
+    broad = lambda rise: np.ptp(embank._walks(lies(rise), [(q, np.zeros(2), np.full(2, -9.0), False, False)], True, {}, {})[0][0][0][:, 0, 2]) + .2
+    assert abs(broad(.1) - 2.8) < .01
+    assert broad(.8) < 2.1  # but it climbs no bank

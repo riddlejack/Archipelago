@@ -410,3 +410,19 @@ def test_lvivs_churches_are_baroque_and_kyivs_wear_onions():
     def look(lat, lon):
         return landmarks._church("Церква Успіння", {}, "east_europe", 600, np.random.default_rng(3), lambda *a: a[0], landmarks.fa.FAMILIES["civic"], "UA", lat, lon)[0]
     assert look(49.84, 24.03).cap == "baroque" != look(50.45, 30.52).cap
+
+
+def test_a_town_hall_that_only_its_name_gives_away():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    at = lambda x, s: shapely.box(x, 0, x + s, s)
+    raw = lambda: [({"name": "Stadhuis Brugge", "subtype": "entertainment"}, at(0, 36), True), ({"class": "church", "name": "Basiliek"}, at(60, 25), True), ({"name": "Stadhuisbrouwerij"}, at(200, 20), True),
+                   ({"name": "Stadhuis", "class": "office"}, at(300, 40), True)]
+    r = raw()
+    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), r) == 1
+    hall = r[0][0]
+    assert hall["class"] == "townhall" and hall["castle"] and hall["facade_material"] == "stone" and 15 < hall["height"] < 20 and r[2][0] == raw()[2][0]
+    r = raw()
+    landmarks.town_halls(SimpleNamespace(place={"cc": "FR"}), r)
+    assert r[0][0]["class"] == "townhall" and "castle" not in r[0][0]
