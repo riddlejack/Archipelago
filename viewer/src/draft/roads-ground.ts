@@ -243,10 +243,12 @@ export function even(lanes: number[][][], land: Land, ground: Plot['ground'], sa
   for (const [k, p] of lanes.entries()) {
     const raw = p.map(([x, z, ox, oz, w]) => { const y = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => ground(x + ox * w * t, z + oz * w * t)).sort((a, b) => a - b); return (y[1] + y[2] + y[3]) / 3; });
     const up = raw.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (raw[i + d] !== undefined) { const f = 3 - Math.abs(d); a += raw[i + d] * f; b += f; } return a / b; });
+    // (where it comes into a street it goes over into that one's slope: level to its last stone, it stood across it as a step)
+    const mid = p.map(([x, z, ox, oz, w]) => [x + (ox * w) / 2, z + (oz * w) / 2]), run = [0]; for (let i = 1; i < p.length; i++) run.push(run[i - 1] + Math.hypot(mid[i][0] - mid[i - 1][0], mid[i][1] - mid[i - 1][1]));
     for (let i = 0; i + 1 < p.length; i++) {
-      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, far = Math.max(q[4], r[4]) / 2 + rim + soft;
+      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, len = run[i + 1] - run[i], far = Math.max(q[4], r[4]) / 2 + rim + soft;
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - far + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + far + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - far + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + far + half) / cell); c++) {
-        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, o = j * n + c, t = Math.min(1, (wide + rim + soft - d) / soft) * say(o, mights[k]);
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = Math.min(1, Math.max(0, f)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, o = j * n + c, in_ = Math.min(run[i] + f * len, run[p.length - 1] - run[i] - f * len), t = Math.min(1, (wide + rim + soft - d) / soft) * Math.min(1, Math.max(0, (in_ + 1) / 3)) * say(o, mights[k]);
         if (t <= 0.001) continue;
         const w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
         if (e) { e[0] += y * w; e[1] += w; if (t > e[2]) e[2] = t; } else sum.set(o, [y * w, w, t]);
