@@ -748,7 +748,7 @@ def test_a_terrace_wall_whose_step_was_levelled_since_does_not_stay_as_a_lid_on_
 
 
 def test_a_wall_between_two_paved_levels_holds_the_whole_step():
-    from photocopy import drywall
+    from photocopy import apron, drywall
     g = Grid(64, 128)
     x, z = g.centres()
     n = 41
@@ -759,7 +759,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
         k = np.full((g.n * 2, g.n * 2), surface.PAVING, np.uint8)
         k[:, :g.n] = back
         k[:, g.n - 6:g.n] = surface.GRASS  # painted so because it was steep
-        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v.copy()], "classes": {0: k}})
+        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v.copy()], "classes": {0: k}, "near": {}}, note=lambda *a: None)
         w.height = lambda a, b: g.sample(w.ground[0], a, b)
         return w
 
@@ -770,6 +770,8 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert np.ptp(back) < .12 and abs(back - 2.2).max() < .12  # level right up to the wall, which had a bank behind it
     assert w.data["drywalls"][0][5:-5, 5].min() > 2.1
     assert (w.data["classes"][0][80:-80, g.n - 6:g.n - 1] == surface.COBBLE).mean() > .9
+    apron.even(w)  # evens paving elsewhere, and leaves a wall its step
+    assert abs(np.array([w.height(np.full(30, -t), a) for t in (1.5, 2, 3)]) - 2.2).max() < .12 and w.height(np.full(30, 1.3), a).max() < .35
     assert drywall.settled(w) == 0
     w = world(surface.GRASS)
     assert drywall.squared(w) == 0 and (w.ground[0] == h.astype(np.float32)).all()  # a hillside's terraces keep their earth

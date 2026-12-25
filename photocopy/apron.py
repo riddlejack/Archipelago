@@ -54,6 +54,8 @@ def even(w) -> None:
     off = [(shapely.LineString(ln).buffer(.8), 1) for ln in embank.standing(w)]
     off += [(f.geom.buffer(1.5), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") == "steps" and f.geom.geom_type == "LineString"]
     off += [(f.geom.buffer(.5), 1) for f in w.data["near"].get("building", []) if f.geom.area > 0]
+    # a terrace wall's own floor and the paving at its foot are laid already (drywall.squared), and evened they were one slope again with the wall's top hanging over it
+    off += [(shapely.Polygon(np.vstack([v[:, :2] - 4.2 * v[:, 2:4], (v[:, :2] + 1.8 * v[:, 2:4])[::-1]])).buffer(0), 1) for v in w.data.get("drywalls") or [] if len(v) > 1]
     if off:
         made &= surface.rasterize(off, g) == 0
     if (told := w.data.get("floored")) is not None:  # what lies under a floor of a place's own is out of sight, and evened it would come up through that floor
