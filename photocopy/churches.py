@@ -304,7 +304,7 @@ def raise_church(j, M, look, rng):
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
     elif parts:
-        A, measured = ms.from_parts(j, parts, j.height), False
+        A, measured = ms.from_parts(j, _stepped(parts, look), j.height), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
@@ -313,6 +313,24 @@ def raise_church(j, M, look, rng):
     j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
+
+
+def _stepped(parts: list, look) -> list:
+    """Some draw a church's steep roof as flat boxes, each smaller and a little higher than the one below. Nothing but the boxes was built of it:
+    Budapest's Matthias Church had a tower and no roof. The broadest box gets the roof they stand for."""
+    if look.pitch < .9 or sum(g.area for _, g in parts) < 150:
+        return parts
+    q0, body = max(((q, g) for q, g in parts if (q.get("min_height") or 0) < 1 and q.get("height")), key=lambda t: t[1].area, default=(None, None))
+    if q0 is None or any(q.get("roof_shape") not in (None, "flat") for q, g in parts if g.area > .08 * body.area):
+        return parts
+    h, (_, L, W) = q0["height"], roofs.principal(body)
+    room = body.buffer(1)
+    on = [(q, g) for q, g in parts if g is not body and q.get("roof_shape") in (None, "flat") and h < (q.get("height") or 0) <= h + .7 * min(L, W) and room.contains(g.centroid)]
+    if sum(g.area > .1 * body.area for _, g in on) < 2 or body.area < .4 * L * W:
+        return parts
+    rise = min(.5 * min(L, W) * look.pitch, .9 * h)
+    gone = {id(g) for _, g in on} | {id(body)}
+    return [({**q0, "height": h + rise, "roof_shape": "gabled", "roof_height": rise}, body)] + [(q, g) for q, g in parts if id(g) not in gone]
 
 
 def _as_seen(j, A, look):

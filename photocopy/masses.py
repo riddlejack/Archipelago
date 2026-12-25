@@ -165,7 +165,9 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
             out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
             continue
-        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1 and not (under is not None and q.get("roof_shape") in ("gabled", "hipped", "pyramidal", "skillion")):
+        if under is not None:  # a dormer or a turret likewise begins at the roof: as a column in the wall only its capital looked out, like a row of bowls
+            lo = max(under - 6, 0)
+        elif poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
             out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
             continue
         shape, rise = q.get("roof_shape"), q.get("roof_height")
@@ -184,7 +186,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             ang = math.radians(q["roof_direction"])  # it falls that way, so the ridge runs across
         elif q.get("roof_orientation") == "across":
             ang += math.pi / 2
-        if shape in ("dome", "onion", "cone", "round") and compact(poly) > 0.7 and shape != "round":
+        if shape in ("dome", "onion", "cone") and compact(poly) > 0.7 and under is None:
             m = Mass(poly, foot, eave, [(0, 0, eave)], role="tower" if lo < 1 and side < 15 and h - lo > 2.2 * side else "drum", cap=shape, rise=rise, **k)  # (what stands on the ground and is slim is a tower, and no drum under a dome)
         elif shape in ("pyramidal", "cone", "dome") and compact(poly) > 0.5:
             m = hip(poly, foot, eave, 0, rise, apex=True, **k)

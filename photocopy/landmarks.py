@@ -689,7 +689,7 @@ def _dulled(colour: str, by: float = .76) -> str:
     return "#" + "".join(f"{round(v):02x}" for v in c)
 
 
-GLAZED = {"AT": (15.6, 17.2, 47.4, 48.8, .15), "HU": (16.0, 23.0, 45.7, 48.6, .4), "CH": (7.3, 7.9, 47.3, 47.7, .4), "IT": (10.5, 12.5, 46.2, 47.1, .4)}  # country: west, east, south, north, figure
+GLAZED = {"AT": (15.6, 17.2, 47.4, 48.8, .25), "HU": (16.0, 23.0, 45.7, 48.6, .4), "CH": (7.3, 7.9, 47.3, 47.7, .4), "IT": (10.5, 12.5, 46.2, 47.1, .4)}  # country: west, east, south, north, figure
 BURGUNDY = (3.6, 5.6, 46.5, 47.8, .4)
 
 
