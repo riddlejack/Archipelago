@@ -18,7 +18,7 @@ The first run fetches three ready-made networks from their makers (1 GB): MegaLo
 
 ## For a web page
 
-`python -m locate.browser INDEX FOLDER OUT` writes the same search as plain files, and `viewer/src/street` runs it in the visitor's browser, so the photo never leaves it. It uses a smaller fingerprint network (EigenPlaces, ResNet-50, MIT) and squeezed points: 26 MB once, then 1 to 2 MB a photo in a downtown full of photos. Without a graphics card a photo takes 2 to 3 seconds, the first 7 with loading. On the 103 test photos of central Chicago, looking within 1 km, the first spot is within 100 m for 58 of 100 and one of three for 72. It said "no" to all 70 street photos from outside its index, and to 40 of the 103 inside. Where it says "yes" (32 of the 103), 30 were right within 100 m. It gives no camera.
+`python -m locate.browser OUT FOLDER --index INDEX` writes the same search as plain files (and `--list LIST.json` adds another town to them), and `viewer/src/street` runs it in the visitor's browser, so the photo never leaves it. It uses a smaller fingerprint network (EigenPlaces, ResNet-50, MIT) and squeezed points: 26 MB once, then 1 to 2 MB a photo in a downtown full of photos. Without a graphics card a photo takes 2 to 3 seconds, the first 7 with loading. On the 103 test photos of central Chicago, looking within 1 km, the first spot is within 100 m for 58 of 100 and one of three for 72. It said "no" to all 70 street photos from outside its index, and to 40 of the 103 inside. Where it says "yes" (32 of the 103), 30 were right within 100 m. It gives no camera.
 
 ## An index
 

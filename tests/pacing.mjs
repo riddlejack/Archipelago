@@ -58,7 +58,7 @@ e = live('a page that is slow by itself', { page: 6, own: 30, fixed: 4, each: 3 
 is('it does not get soft for nothing', e.ratio > 0.9, e);
 
 /** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
-function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1, look = 'auto' }) {
+function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1, slack = 0.3, look = 'auto' }) {
   let r = 7, t = 0, owed = 0, frames = 0, soft = 0, steps = 0;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Whole(start, 0.4, 2), slot = 1000 / hz, log = [];
   g.look = look;
@@ -66,7 +66,7 @@ function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, s
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each }), card = (n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) * (1 - noise + rand() * noise * 2);
     g.card(card + over);
     let ms = Math.max(n.page, card) + (rand() < 0.02 ? 50 : 0);
-    owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3);
+    owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * slack);
     t += ms / 1000;
     if (t > seconds - 15) { frames++; soft += g.ratio; }
     if (g.frame(ms / 1000, n.page)) { steps++; log.push(`${t.toFixed(1)}s ${g.ratio.toFixed(2)}`); }
@@ -77,6 +77,9 @@ function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, s
 }
 e = whole('MacBook at Tower Bridge', { hz: 120, page: 5, fixed: 3, each: 2.2, start: 0.8 });
 is('what draws 110 a second at 0.8 is drawn at 2', e.ratio > 1.95 && e.fps > 55, e);
+// (its frames go on in turn at one beat and at two: three.js hands over the next while the card is still at the last)
+e = whole('MacBook at the Snake River', { hz: 120, page: 7, fixed: 5, each: 6.6, over: 2.5, start: 0.95, slack: 1 });
+is('eighty a second at 0.95 become more than sixty, sharper', e.ratio > 1 && e.fps > 60 && e.steps < 8, e);
 e = whole('a middling card', { fixed: 4, each: 8 });
 is('as sharp as sixty a second allow, in few steps', e.ratio > 0.9 && e.ratio < 1.25 && e.fps > 55 && e.steps < 6, e);
 e = whole('a slow opening', { fixed: 4, each: 3, change: [{ at: 0, page: 50, fixed: 30, each: 20 }, { at: 12, page: 6, fixed: 4, each: 3 }] });

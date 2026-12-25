@@ -476,7 +476,7 @@ def moved(M: K.Kit, turn: float, by=(0.0, 0.0, 0.0), about=(0.0, 0.0)) -> K.Kit:
         P, N = np.asarray(M.P, float), np.asarray(M.N, float)
         x, z = _turned(P[:, 0], P[:, 2], turn, about)
         M.P = [tuple(q) for q in np.column_stack([x + by[0], P[:, 1] + by[1], z + by[2]]).tolist()]
-        M.F = [f + by[1] if isinstance(s, K.Front) or s == K.INLAY and f > -9e3 else f for s, f in zip(M.S, M.F)]
+        M.F = [f + by[1] if isinstance(s, K.Front) or s in (K.INLAY, K.FAIENCE) and f > -9e3 else f for s, f in zip(M.S, M.F)]
         x, z = _turned(N[:, 0], N[:, 2], turn)
         M.N = [tuple(q) for q in np.column_stack([x, N[:, 1], z]).tolist()]
     old, M.members = M.members, []
@@ -1274,8 +1274,10 @@ def _unpaved(w) -> None:
     under = np.zeros(len(P), bool)
     under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
     if under.any():
-        P[under, 2] = np.minimum(P[under, 2], w.height(*P[under, :2].T.astype(float)))  # (at the floor's edge a slab goes down under it)
-        w.data["squares"] = P, tri[~under[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
+        P[under, 2] = np.minimum(P[under, 2], 0)  # over the ground, which lies lower there: at the floor's edge a slab goes down under it
+        deep = np.zeros(len(P), bool)  # what is taken out lies well inside: taken out up to the very edge, its cells left a gap beside the floor in zigzags
+        deep[inside] = ndimage.binary_erosion(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]
+        w.data["squares"] = P, tri[~deep[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
 
 
 def _levels(w, houses: bool = True) -> dict:

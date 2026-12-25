@@ -64,7 +64,7 @@ def true(w) -> None:
     x, z = g.centres()
     box = ndimage.binary_dilation(_near(at, g), iterations=int(np.ceil(GONE / g.cell)))
     cells = np.column_stack([x[box], z[box]])
-    d, i = cKDTree(at).query(cells, k=4)
+    d, i = cKDTree(at).query(cells, k=4, workers=-1)
     t = np.clip((GONE - d[:, 0]) / (GONE - FULL), 0, 1)
     t, k = t * t * (3 - 2 * t), 1 / np.maximum(d, .2) ** 3
     before, was = w.height(*at.T), w.ground[0][box].copy()

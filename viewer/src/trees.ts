@@ -504,15 +504,16 @@ export class Trees {
   private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1)): void {
-    m.colorNode = vec4(col, 1);
+  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1), tint: N = vec3(1)): void {
+    const face = col.mul(tint); // `tint`: of the side the eye sees. What comes through a leaf has the leaf's own green, whichever side it leaves by
+    m.colorNode = vec4(face, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
     m.aoNode = shaded(occ, leaf).mul(mix(float(1), float(1.6), leaf)); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
-    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
+    m.emissiveNode = face.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     keepsOwnShade(m);
-    m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
+    m.setupLightingModel = () => new CrownLight(sky, mix(face, face.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
   }
 
   /** Dissolve into the picture over the last tenth of a tree's reach. */
@@ -569,16 +570,17 @@ export class Trees {
     const nW = nM.xyz, uW = uM.xyz, vW = vM.xyz, more = nM.w, thr = uM.w;
     // which way the leaf there faces, as its picture has it, and which way out of the crown is, half and half: leaves for the grain of the light, the crown for its round
     const nm = f.xy.mul(2).sub(1.004), card = normalize(cross(uW, vW)), toEye = this.eye.sub(positionWorld), front = card.mul(sign(dot(card, toEye)));
-    const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
+    // a single leaf seen from beneath shows its paler back, and has the sun behind it: that side is lit by what comes through, and by the ground
+    const under = near ? step(dot(cross(vW, uW), toEye).mul(dot(cross(vW, uW), nW)), 0).toVar() : float(0);
+    const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))).mul(under.mul(-2).add(1)) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
     m.normalNode = transformNormalToView(n);
     const soft = smoothstep(0.40, 0.54, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), shade = pow(s.rgb, vec3(2.2)).mul(2).toVar(), paint = shade.mul(pow(max(dot(shade, vec3(0.3, 0.55, 0.15)), 0.001), 0.545)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
-    // a single leaf shows its back to whoever stands under it; the pictures of twigs have theirs in them
-    const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, step(dot(cross(vW, uW), toEye), 0)) : vec3(1);
-    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))).mul(back), leaf);
+    const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, under.mul(leaf)) : vec3(1); // (the pictures of twigs have theirs in them)
+    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
     const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
     // the card the sun sees is not the card the eye sees: a twig asks for its shade from a little sunward of itself
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(near ? float(0.3) : varying(L.round).mul(0.9)));
-    this.dress(m, sky, mix(col, SNOW, snow), soft, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
+    this.dress(m, sky, mix(col, SNOW, snow), soft, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w, float(1), float(1), mix(back, vec3(1), snow));
     return m;
   }
 
