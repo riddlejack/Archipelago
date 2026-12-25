@@ -368,13 +368,13 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const band = thick.mul(0.5).add(thin.mul(0.5)).add(veins.mul(0.25)).toVar();
         col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.42)));
         // and it has not weathered evenly: patches as wide as a man is tall are paler or browner than what is round them, dust lies on what looks up, and dark water stains hang from the ledges
-        const patch_ = texture(noiseTexture(), vec2(way.div(9.7), p.y.div(7.9)).add(0.37)).toVar(), blot = texture(noiseTexture(), vec2(way.div(2.9), p.y.div(3.7)).add(0.13)).toVar();
+        const roof = smoothstep(0.35, 0.8, n.y.negate()).toVar(), patch_ = texture(noiseTexture(), vec2(way.div(9.7), p.y.div(7.9)).add(0.37)).toVar(), blot = texture(noiseTexture(), vec2(way.div(2.9), p.y.div(3.7)).add(0.13)).toVar(); // (`roof`: what looks down was never washed, and is black with soot and seepage in great patches)
         col.mulAssign(patch_.r.sub(0.5).mul(0.42).add(blot.g.sub(0.5).mul(0.16)).mul(living).add(1));
-        col.assign(mix(col, col.dot(vec3(0.33)).mul(vec3(1.10, 0.98, 0.88)), smoothstep(0.48, 0.70, patch_.b.mul(0.6).add(blot.r.mul(0.4))).mul(0.34).mul(living)));
-        const hang = texture(noiseTexture(), vec2(way.div(5.3), p.y.div(43))).r.mul(0.7).add(texture(noiseTexture(), vec2(way.div(2.1), p.y.div(29)).add(0.4)).b.mul(0.3)).toVar(), roof = smoothstep(0.35, 0.8, n.y.negate()).toVar(); // (`roof`: what looks down was never washed, and is black with soot and seepage in great patches)
+        col.assign(mix(col, col.dot(vec3(0.33)).mul(vec3(1.10, 0.98, 0.88)), smoothstep(0.42, 0.74, patch_.b.mul(0.6).add(blot.r.mul(0.4))).mul(0.34).mul(oneMinus(roof)).mul(living)));
+        const hang = texture(noiseTexture(), vec2(way.div(5.3), p.y.div(43))).r.mul(0.7).add(texture(noiseTexture(), vec2(way.div(2.1), p.y.div(29)).add(0.4)).b.mul(0.3)).toVar();
         col.mulAssign(oneMinus(smoothstep(0.55, 0.72, hang).mul(smoothstep(0.35, 0.6, patch_.g)).mul(oneMinus(roof)).mul(0.20).mul(living)));
-        const soot = texture(noiseTexture(), vec2(p.x.div(17), p.z.div(13)).add(0.21)).toVar();
-        col.mulAssign(oneMinus(smoothstep(0.42, 0.62, soot.r.mul(0.6).add(soot.b.mul(0.4))).mul(0.55).mul(roof).mul(living)));
+        const soot = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)).div(41), p.z.div(37)).add(0.21)).r.mul(0.8).add(texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)).div(7.9), p.z.div(7.1)).add(0.6)).r.mul(0.2)).toVar();
+        col.mulAssign(oneMinus(smoothstep(0.24, 0.74, soot).mul(0.45).mul(roof).mul(living)));
         run.assign(mix(run, float(0.45), living.mul(0.85)));
       });
       // From afar the upright joints of rough stone close up, and of the level ones only stretches show, where the course over them hangs out

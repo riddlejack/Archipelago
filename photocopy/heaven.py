@@ -17,9 +17,10 @@ import numpy as np
 from . import kit as K
 
 RED, GREEN, BLUE, TEAL, LEAF, INK = "#8c3324", "#3f6a55", "#33508c", "#5f9a98", "#b8923e", "#1c1714"
-DEEP, JADE, GILT, PALE, LEAF_GOLD = "#2b4685", "#2a6b5b", "#a98446", "#a9b5a0", "#b89a5c"  # the blue and the green of painted beams, the gold on them, and the pale lines between
+DEEP, JADE, GILT, PALE, LEAF_GOLD = "#3a5489", "#3f7768", "#a98446", "#a9b5a0", "#b89a5c"  # the blue and the green of painted beams, the gold on them, and the pale lines between
 TAU = 2 * math.pi
 SOILED = -1.32e4  # by it, less how far a spot lies under its ledge, the page knows marble that was never washed (bridges.ts)
+SLAB = 2.4  # the greatest slab of marble: over 2.5 the page would lay its joints in black, as at the Taj Mahal
 MOST = 205_000  # triangles: a whole hall on its three terraces, in two words
 
 
@@ -51,6 +52,7 @@ class _Round:
             normals = normals[::-1] if normals else None
         n = n / max(float(np.linalg.norm(n)), 1e-9)
         M, k = self.M, len(self.M.P)
+        size = min(size, SLAB) if stuff == K.MARBLE else size
         M.P += q; M.N += [tuple(map(float, v)) for v in normals] if normals else [tuple(map(float, n))] * len(q); M.U += [tuple(map(float, u)) for u in uv]
         M.S += [stuff] * len(q); M.C += [tone] * len(q); M.G += [size] * len(q); M.F += [M.water] * len(q) if self.lip is None or stuff != K.MARBLE else [SOILED - max(self.lip - v[1], 0) for v in q]; M.K += [self.kind] * len(q); M.R += [0] * len(q)
         M.T += [(k, k + i, k + i + 1) for i in range(1, len(q) - 1)]
@@ -270,7 +272,7 @@ def _relief(R: _Round, foot, head, across, up, half, stuff, tone, which: int, fi
     M, first = R.M, len(R.M.P)
     M.P += [tuple(map(float, v)) for v in P.reshape(-1, 3)]; M.N += [tuple(map(float, v)) for v in N.reshape(-1, 3)]; M.U += [(float(x), float(y)) for x, y in zip(X.ravel(), Y.ravel())]
     many = m * n
-    M.S += [stuff] * many; M.C += [dirt[c] for c in C.ravel()]; M.G += [5.0] * many; M.F += [M.water] * many; M.K += [R.kind] * many; M.R += [0] * many
+    M.S += [stuff] * many; M.C += [dirt[c] for c in C.ravel()]; M.G += [min(5.0, SLAB) if stuff == K.MARBLE else 5.0] * many; M.F += [M.water] * many; M.K += [R.kind] * many; M.R += [0] * many
     for i in range(n - 1):
         for j in range(m - 1):
             a, b, c, e = (first + i * m + j, first + i * m + j + 1, first + (i + 1) * m + j + 1, first + (i + 1) * m + j)
@@ -335,10 +337,10 @@ def hall(M, p: dict) -> tuple[float, float]:
         R.turned([(drum + .10, beam - .10), (drum + .30, beam - .08), (drum + .30, beam), (drum + .05, beam + .01)], 72, K.PLASTER, "#23483c", 5.0)  # the plank they stand on
         for k in range(m):
             t = TAU * (k + .5) / m
-            one, other = ("#28604f", "#2c4688") if k % 2 else ("#2c4688", "#28604f")
+            one, other = ("#3a5a50", "#37476c") if k % 2 else ("#37476c", "#3a5a50")
             R.box(drum + .20, t, beam, .30, .26, rise * .16, K.PLASTER, other, skip="in under", over=.05)
             for s in range(3):
-                y, out, high, dim = beam + rise * (.16 + .28 * s), drum + reach * (s + .75) / 3, rise * .28, (.92, .66, .42)[s]
+                y, out, high, dim = beam + rise * (.16 + .28 * s), drum + reach * (s + .75) / 3, rise * .28, (.80, .54, .32)[s]
                 far, wide = out / drum * pitch, (.36, .60, .84)[s]
                 if math.cos(t) < -.05:  # (round the back, where few come, with less)
                     R.box(out, t, y + high * .05, .14, far * wide * .9, high * .80, K.PLASTER, shade(other, dim), skip="in top", over=.03)
