@@ -80,6 +80,18 @@ def test_the_river_beside_the_street_to_a_bridge_stays_down():
     assert w.ground[0][river & (z > float(b.half[0]) + 3.2) & (x < b.c[0, 0] - 7)].max() < -8.9  # past the quay's wall no spike of ground stands up
 
 
+def test_the_river_under_a_deck_begins_at_its_abutment():
+    w = street()
+    b = laid(w)[0]
+    b.y = b.y + .5
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    river = (x > b.c[0, 0] + 1.2) & (x < b.c[0, 0] + 8)
+    w.ground[0][river] = -9
+    joins.lay(w)
+    assert step(w, b, 0) < .06
+    assert w.ground[0][river].max() < -8.9
+
+
 def test_two_decks_that_are_one_road_end_as_high_as_each_other():
     b, = laid(street())
     half = len(b.s) // 2
