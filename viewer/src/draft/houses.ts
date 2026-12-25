@@ -312,7 +312,8 @@ function plots(all: Lot[], plot: Plot): Lot[] {
       return dice(l.group, 'small', q) < 0.4 ? Math.max(6.8, l.told * (0.36 + 0.3 * v)) : l.told * (0.78 + 0.32 * v);
     };
     // (a whole block drawn as one: houses back to back, as deep as each has light for)
-    const low = (q: number): boolean => dice(l.group, 'low', q) < 0.28;
+    // (how many of the floors told of the whole one of them lacks. In a lively town they are unequal: a straight eave down a whole street is Europe's)
+    const lacks = (q: number): number => (l.floors < 3 || dice(l.group, 'low', q) >= (lively ? 0.46 : 0.28) ? 0 : lively && l.floors > 3 && dice(l.group, 'lower', q) < 0.45 ? 2 : 1);
     const rows = block ? Math.max(2, Math.round(deep / 17)) : 1;
     for (let q = 0; q < m * rows; q++) {
       const k = q % m, j = (q - k) / m, one = slab(o, ux, uz, cut(k), cut(k + 1)), strip = rows > 1 && one.length > 5 ? slab(one, -uz, ux, j ? b0 + (deep * j) / rows : b0 - 1, j < rows - 1 ? b0 + (deep * (j + 1)) / rows : b1 + 1) : one;
@@ -320,7 +321,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
       if (area < 12) continue;
       let x = 0, z = 0, around = 0;
       for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
-      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', q) * 4294967296) | 0, floors: l.floors > 2 && low(q) ? l.floors - 1 : l.floors, told: l.floors ? l.told - (l.floors > 2 && low(q) ? l.told / (l.floors + 0.4) : 0) : uneven(l, q, long), rise: 0, group: `${l.group}/p${q}` });
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', q) * 4294967296) | 0, floors: l.floors - lacks(q), told: l.floors ? l.told - (lacks(q) * l.told) / (l.floors + 0.4) : uneven(l, q, long), rise: 0, group: `${l.group}/p${q}` });
     }
     out.push(...(got.length > 1 ? got : [l]));
   }
