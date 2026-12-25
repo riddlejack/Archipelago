@@ -305,3 +305,18 @@ def test_the_rock_comes_out_to_where_the_water_goes_over():
     p = np.array([[0, high[128, 128] - 1.5, -1.0], [0, 20, -1.0], [60, 38, -1.0]])
     q = falls.lipped(w, p)
     assert abs(q[0, 1] - high[128, 128]) < .2 and (q[1:] == p[1:]).all()
+
+
+def test_a_narrow_stream_far_off_lies_level_across_or_not_at_all():
+    def stream(up):
+        V = np.zeros((4, 20, 8), np.float32)
+        V[..., 0] = np.arange(4)[:, None] * 1.2
+        V[..., 2] = np.linspace(0, 60, 20)
+        V[..., 1] = np.linspace(50, 0, 20) + up * np.sin(np.linspace(0, 12, 20)) + np.arange(4)[:, None] * 4  # the hill falls away to one side
+        return {"verts": V.reshape(-1, 8), "rows": 20, "high": 50.0}
+
+    f = stream(0)
+    assert falls._gully(f)
+    y = f["verts"].reshape(4, 20, 8)[..., 1]
+    assert np.ptp(y, 0).max() < 1e-3 and (np.diff(y, axis=1) <= 0).all() and 1.1 < f["run"] < 1.3
+    assert not falls._gully(stream(12))  # its line on the map climbs over the ribs beside the gully
