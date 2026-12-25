@@ -434,7 +434,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const sat = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
-  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), housedBy = housedIn(places, doors, twice, buildings, segments, trade());
+  const [doors, twice, entries] = await Promise.all([byNow(fetched.doors), byNow(fetched.others), byNow<Known>(fetched.entries)]), entered = enter(buildings, entries), housedBy = housedIn(places, doors, twice, buildings, segments, trade(), kit.cc);
   map.place = housedBy.places;
   mark('places');
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
