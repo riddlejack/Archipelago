@@ -84,3 +84,16 @@ def test_a_firm_called_arch_turns_no_office_into_rock():
     assert names([]) == ["Sea Arch"]
     assert names(town) == ["Sea Arch"], "nobody asked for a rock where a firm has its rooms"
     assert names([f(None, shapely.box(0, -5, 20, 5))]) == [], "nor under a roof"
+
+
+def test_the_line_of_an_arch_runs_through_its_stone():
+    P, g = flown(), Grid(40, 160)
+    lab = windowrock.slabs(windowrock._top(*P, g), g.cell)
+    q = windowrock.through(P, lab == np.argmax(np.bincount(lab.ravel())[1:]) + 1, g)
+    q["middle"] = windowrock._mid(q)
+    w = World()
+    w.data["arches"] = [q]
+    at = windowrock.line(w)
+    assert len(at) >= 3 and np.abs(at[:, 1]).max() < 2.5 and np.ptp(at[:, 0]) > 14
+    w.data["arches"] = []
+    assert not len(windowrock.line(w))
