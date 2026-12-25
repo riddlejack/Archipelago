@@ -1,4 +1,5 @@
 """Cars on the open floors of a garage, told as parts of a thing."""
+import math
 from types import SimpleNamespace
 
 import numpy as np
@@ -163,3 +164,18 @@ def test_a_lamp_told_by_the_brink_of_a_quay_stands_on_the_quay():
     (a, b, how), away, below = w.data["lamps"]
     assert w.height(a, b) > -.1 and np.hypot(a, b - .2) < 1 and how == {"sort": "globe"}
     assert away[:2] == (5.0, 6.0) and below[:2] == (5.0, -9.0)
+
+
+def test_people_stand_at_a_rail_and_look_out_over_it(monkeypatch):
+    """`people`: along a line on the floor a thing brings, each looking to the right of it."""
+    t = {"thing": "a stage", "at": "0,0", "turn": 90, "parts": [{"is": "people", "line": [[-4, 6, 2], [4, 6, 2]], "apart": 2}]}
+    assert things.check(t["parts"])
+    monkeypatch.setattr(things, "said", lambda w: [t])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (10.0, 20.0))
+    monkeypatch.setattr(things, "_base", lambda w, x, z: 3.0)
+    (name, floor, at), = things.rails(None)
+    assert name == "a stage" and floor == 9 and len(at) == 4
+    assert np.allclose([math.hypot(x - 10, z - 20) for x, z, _ in at], [math.hypot(3, 2), math.hypot(1, 2)] * 1 + [math.hypot(1, 2), math.hypot(3, 2)])
+    x, z, yaw = at[0]  # the way one looks is the way from the middle to the line
+    mid = np.mean([q[:2] for q in at], 0) - (10, 20)
+    assert np.allclose(np.array([math.sin(yaw), math.cos(yaw)]) * 2, mid)
