@@ -289,6 +289,28 @@ def _bank(lift, past):
     return np.sign(lift) * np.maximum(np.abs(lift) - past * np.maximum(BANK, np.abs(lift) / BROAD), 0)
 
 
+def _worse(w, B, ways, was, to, here) -> None:
+    """Where ways lie over one another that the map has all on the ground, what mends the one may break the next: a change that leaves more cliffs than it found is taken back."""
+    g = w.grids[0]
+    p, _, cars, links, *_ = ways
+    cars = cars.copy()
+    for b, e, c, _ in _tips(B):  # (the map's street often runs on a few metres under the deck's end, where nobody sees it)
+        k = np.flatnonzero(cars & (np.hypot(*(p - c).T) < b.half[e] + 12))
+        cars[k[shapely.contains_xy(b.outline.buffer(1), *p[k].T)]] = False
+    a, b = links.nonzero()
+    ok = cars[a] & cars[b] & g.contains(*p[a].T, 8) & g.contains(*p[b].T, 8)
+    a, b = a[ok], b[ok]
+    d = np.maximum(np.asarray(links[a, b]).ravel(), .8)
+    high = lambda G: np.maximum(np.abs(g.sample(G, *p[a].T) - g.sample(G, *p[b].T)) - CLIFF * d, 0)
+    names, n = ndimage.label(here)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(*p[a].T))
+    more = np.bincount(names[r, c], high(to) - high(was), minlength=n + 1)
+    back = more > .5
+    back[0] = False
+    lost = back[names]
+    to[lost], here[lost] = was[lost], False
+
+
 def lay(w) -> list[dict]:
     """Bring the near ground to every deck that lands on it. Returns what was found at each end, by how much it was off and whether it was cured."""
     B = w.data.get("bridges") or []
@@ -379,11 +401,16 @@ def lay(w) -> list[dict]:
     here |= np.abs(G - was) > .004
     if not here.any():
         return out
+    _worse(w, B, ways, was, to, here)
     w.ground[0] = to.astype(w.ground[0].dtype)
     more = w.ground[0] - was
     for q in w.data.get("embanked") or []:  # a wall beside the road goes up with it, coping and all
         if len(q[0]) > 1 and (by := g.sample(more, *np.asarray(q[0])[:, :2].T)).any():
             q[1][...] = q[1] + np.where(np.abs(g.sample(was, *np.asarray(q[0])[:, :2].T) - q[1]) < 1.2, by, 0)
+    if (face := (w.data.get("cliff") or {}).get(0)) is not None:  # nor is there a rock face any more where the survey had a drop: the ground is drawn back behind one
+        w.data["cliff"][0] = face & ~here
+        steep = w.data["cliff_steep"]
+        steep[0] = (steep[0] * (1 - ndimage.gaussian_filter(ndimage.maximum_filter(here.astype(np.float32), 3), 1))).astype(np.float32)
     if fine := w.data.get("close"):
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(ndimage.gaussian_filter(here.astype(np.float32), 1), *fine["grid"].centres()), 0, 1))
     return out
