@@ -401,11 +401,12 @@ export function flowering(id: number, lat: number, elevation: number, day: numbe
 /**
  * How far leaves have turned, whether they are down, and how new they are, 0 to 1 each. Spring comes a day and a half later at first, and
  * three by the Arctic, and autumn's colour under two days sooner, for every degree toward the pole, and 125 m up the hill counts as a degree.
+ * Japan lies in a warm sea that keeps its autumn back: its weather service has the maples of Kyoto red about the first of December, Tokyo's on 28 November, Sapporo's at the end of October.
  */
-export function season(lat: number, elevation: number, day: number): { autumn: number; bare: number; fresh: number } {
+export function season(lat: number, elevation: number, day: number, lon = 0): { autumn: number; bare: number; fresh: number } {
   const a = Math.abs(lat) + Math.max(0, elevation) / 125, d = (((lat < 0 ? day + 182.5 : day) % 365) + 365) % 365;
   if (a < 28) return { autumn: 0, bare: 0, fresh: 0 };
-  const peak = 314 - 1.7 * (a - 35), leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
+  const japan = lat > 28 && lat < 46 && lon > 129.3 && lon < 146, peak = japan ? 326 - 3.6 * (a - 35) : 314 - 1.7 * (a - 35), leafing = 84 + 1.35 * (a - 35) + 0.022 * (a - 35) ** 2, ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
   return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6), fresh: d > 200 ? 0 : 1 - ramp(d, leafing + 12, leafing + 45) };
 }
 const parents: { p: V3; d: V3; limb: number; k: number; run: number }[] = [];
