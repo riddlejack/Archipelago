@@ -75,13 +75,16 @@ def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
     b = max(overture.query("building", f, 60, idx), key=lambda q: q.geom.area)
     parts = [(q.props, q.geom) for q in overture.query("building_part", f, 120, idx) if q.props.get("building_id") == b.props["id"]]
     w = SimpleNamespace(frame=f, place={"cc": cc}, data={}, height=lambda x, z: np.zeros(np.shape(x)))
-    M = gothic.raise_(gothic.find(w, b.props, b.geom, parts, 0.0))
+    S = gothic.find(w, b.props, b.geom, parts, 0.0)
+    if S is None:
+        raise SystemExit("no kit stands there: a world raises it from the map (give a region instead)")
+    M = gothic.raise_(S)
     P, T, hue = np.array(M.P, np.float32), np.array(M.T), {}
     C = np.array([hue.setdefault(c, [(int(c[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)]) for c in M.C], np.float32)
     under = np.clip(soot.CODE - np.array(M.F, np.float32), 0, 60)  # metres below the ledge
     C *= np.where((np.array(M.F) < soot.CODE + 1) & (under < 12), .55 + .45 * under / 12, 1)[:, None]
     c = b.geom.centroid
-    return (P - np.float32([c.x, 0, c.y]))[T].reshape(-1, 3), C[T].reshape(-1, 3)
+    return (P - np.float32([c.x, 0, c.y]))[T].reshape(-1, 3), C[T].reshape(-1, 3), np.array(S.c) - [c.x, c.y], -np.array(S.e)
 
 
 def main(argv: list[str]) -> None:
@@ -89,7 +92,7 @@ def main(argv: list[str]) -> None:
     (at, cc, where, out), cams = argv[:cut], [a if a == "front" else [float(v) for v in a.split(",")] for a in argv[cut + 1:]]
     lat, lon = map(float, at.split(","))
     if where == "kit":
-        P, C = cathedral(lat, lon, cc)
+        P, C, at, n = cathedral(lat, lon, cc)
     else:
         M = church(lat, lon, cc, where)[0]
         T, K = np.array(M.T), np.array(M.K)
@@ -98,6 +101,8 @@ def main(argv: list[str]) -> None:
         n = np.array(getattr(M, "faces", (-1.0, 0.0)), float)
         out_, high = float((P[:, [0, 2]] @ n).max()), float(P[:, 1].max())
         at = P[(P[:, [0, 2]] @ n > out_ - 12) & (P[:, 1] > .2 * high)][:, [0, 2]].mean(0)
+    if "front" in cams:
+        high = float(P[:, 1].max())
         eye = at + n * max(1.25 * high, 60)
         cams = [[eye[0], 2, eye[1], at[0], .47 * high, at[1], 46] if q == "front" else q for q in cams]
     print(f"{P[:, 1].max():.0f} m high, {len(P) // 3:,} triangles")

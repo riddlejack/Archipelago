@@ -6,7 +6,7 @@ import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from '.
 import { FFT } from './fft';
 import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
 import { Judge, SLACK } from './score';
-import type { Bend, Guess, Reading, Scene } from './types';
+import type { Guess, Reading, Scene } from './types';
 
 const RAD = Math.PI / 180;
 /** The all-round picture: so many columns for the whole circle, so many rows from UP down to DOWN degrees. */
@@ -236,9 +236,9 @@ export class Finder {
     });
   }
   /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
-  along(views: View[], reach: number, into?: number[]): number[] {
+  along(views: View[], reach: number): number[] {
     const { w, h, k, far, sky, steps } = this.fine, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535);
-    if (this.judge && !into) { const { tiles, W, H, across } = this.laid(views, 0.8, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.along(views.length, across, jump, reach); this.draw.busy += (performance.now() - begun) / 1000; return got; }
+    if (this.judge) { const { tiles, W, H, across } = this.laid(views, 0.8, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.along(views.length, across, jump, reach); this.draw.busy += (performance.now() - begun) / 1000; return got; }
     const { px, W, at } = this.sheet(views, 0.8, k, w, h), n = w * h, ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
     const code = new Uint16Array(n), kind = new Uint8Array(n), way = new Uint8Array(n), across = new Uint8Array(n), down = new Uint8Array(n);
     // how strongly there is a line between two pixels side by side: the sky's edge counts double, corners of a house a little less
@@ -269,37 +269,11 @@ export class Finder {
         if (s) for (let q = -2; q <= 2; q++) { if (across[b + q - 2 * w]) gx -= q; if (across[b + q + 2 * w]) gx += q; }
         if (t) for (let q = -2; q <= 2; q++) { if (down[b - 2 + q * w]) gy -= q; if (down[b + 2 + q * w]) gy += q; }
         const angle = s && !(t && Math.abs(gy) < Math.abs(gx)) ? Math.atan2(-gx / 4, 1) : Math.atan2(1, -gy / 4), turn = (((angle / Math.PI) % 1) + 1) % 1;
-        const one = Math.min(ways - 1, Math.floor(turn * ways)); into?.push(x, y, m, one);
-        const rim = m === 10 ? sky : m === 5 ? steps : null, off = rim ? Math.max(far[one][b], (rim[b] - SLACK[m === 10 ? 0 : 1]) * SLACK[m === 10 ? 2 : 3]) : far[one][b];
+        const one = Math.min(ways - 1, Math.floor(turn * ways)); const rim = m === 10 ? sky : m === 5 ? steps : null, off = rim ? Math.max(far[one][b], (rim[b] - SLACK[m === 10 ? 0 : 1]) * SLACK[m === 10 ? 2 : 3]) : far[one][b];
         all += m; sum += m * fall[Math.min(255, Math.round(off * 10))];
       }
       return all < 750 ? 0 : sum / all;
     });
-  }
-  /** What the camera can't settle, because a roof is a meter off or a lens bends its edges: how far each part of the photo has to be pushed
-   *  so that its lines lie on the world's. Smooth, and never more than a fiftieth of the picture. */
-  bend(view: View): Bend {
-    const { w, h, far } = this.fine, marks: number[] = [], most = Math.round(Math.max(w, h) * 0.02), side = 2 * most + 1, step = Math.max(w, h) / 10, nx = Math.round(w / step) + 1, ny = Math.round(h / step) + 1, sx = (w - 1) / (nx - 1), sy = (h - 1) / (ny - 1);
-    this.along([view], 2, marks);
-    const cost = Array.from({ length: nx * ny }, () => new Float32Array(side * side)), weight = new Float32Array(nx * ny), reach = Math.ceil(1.6 * step), CUT = 6;
-    for (let k = 0; k < marks.length; k += 4) {
-      const x = marks[k], y = marks[k + 1], m = marks[k + 2], f = far[marks[k + 3]], near: [number, number][] = [];
-      for (let j = Math.max(0, Math.ceil((y - reach) / sy)); j <= Math.min(ny - 1, (y + reach) / sy); j++) for (let i = Math.max(0, Math.ceil((x - reach) / sx)); i <= Math.min(nx - 1, (x + reach) / sx); i++) { const g = m * Math.exp(-((x - i * sx) ** 2 + (y - j * sy) ** 2) / (2 * (0.6 * step) ** 2)); if (g > 0.05 * m) { near.push([j * nx + i, g]); weight[j * nx + i] += g; } }
-      for (let v = -most, o = 0; v <= most; v++) { const Y = y + v; for (let u = -most; u <= most; u++, o++) { const X = x + u, d = X < 0 || Y < 0 || X >= w || Y >= h ? CUT : Math.min(CUT, f[Y * w + X]); for (const [n, g] of near) cost[n][o] += g * d; } }
-    }
-    const loud = weight.reduce((a, b) => a + b, 0) / weight.length, dx = new Float32Array(nx * ny), dy = new Float32Array(nx * ny);
-    for (let n = 0; n < cost.length; n++) { const k = 1 / (CUT * Math.max(weight[n], loud * 0.3)); for (let o = 0; o < cost[n].length; o++) cost[n][o] *= k; }
-    // every point in turn takes the push that suits its lines and its neighbours; the neighbours' say grows, so that all settle together
-    for (let turn = 0; turn < 24; turn++) for (let n = 0; n < cost.length; n++) {
-      const i = n % nx, j = (n - i) / nx; let mx = 0, my = 0, c = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (i + a >= 0 && j + b >= 0 && i + a < nx && j + b < ny) { const q = (j + b) * nx + i + a; mx += dx[q]; my += dy[q]; c++; }
-      mx /= c; my /= c; const stiff = 0.25 * Math.min(1, turn / 12) / most; let best = Infinity, all = 0, ax = 0, ay = 0;
-      const e = new Float32Array(side * side);
-      for (let v = -most, o = 0; v <= most; v++) for (let u = -most; u <= most; u++, o++) { e[o] = cost[n][o] + stiff * ((u - mx) ** 2 + (v - my) ** 2) + 0.02 * (u * u + v * v) / most ** 2; if (e[o] < best) best = e[o]; }
-      for (let v = -most, o = 0; v <= most; v++) for (let u = -most; u <= most; u++, o++) { const g = Math.exp((best - e[o]) / 0.01); all += g; ax += g * u; ay += g * v; }
-      dx[n] = ax / all; dy[n] = ay / all;
-    }
-    for (let n = 0; n < dx.length; n++) { dx[n] /= w; dy[n] /= h; }
-    return { w: nx, h: ny, dx, dy };
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
@@ -337,11 +311,17 @@ export class Finder {
   vfov(v: View): number { return vfov(this.photo.h, v[6]); }
 }
 
-/** How much to hand to the card at once. The page draws with the same card and waits behind every piece, so a piece shall take about 10 ms;
- *  what a small one takes anyway is not worth more pieces. */
+/** How much to hand to the card at once. The page draws with the same card and waits behind every piece, so a piece shall keep it busy for about 10 ms.
+ *  Asking and answering take time as well, however small the piece: that part is told apart by a line laid through pieces of different size, and a
+ *  piece is never so small that it is the larger part. */
 export class Pace {
-  constructor(public most: number, private widest: number) {}
-  took(n: number, ms: number): void { if (n >= this.most || ms > 10) this.most = Math.max(2, Math.min(this.widest, Math.round(n * Math.min(2, Math.max(0.25, 10 / Math.max(ms, 0.1)))))); }
+  private n = 0; private x = 0; private y = 0; private xx = 0; private xy = 0;
+  constructor(public most: number, private widest: number) { this.most = Math.min(most, widest); }
+  took(n: number, ms: number): void {
+    const k = 0.85; this.n = this.n * k + 1; this.x = this.x * k + n; this.y = this.y * k + ms; this.xx = this.xx * k + n * n; this.xy = this.xy * k + n * ms;
+    const mx = this.x / this.n, my = this.y / this.n, spread = this.xx / this.n - mx * mx, each = spread < 0.02 * mx * mx ? my / mx / 2 : Math.max(0.1 * my / mx, Math.min(my / mx, (this.xy / this.n - mx * my) / spread)), rest = Math.max(0, my - each * mx);
+    this.most = Math.max(2, Math.min(this.widest, Math.round(Math.min(Math.max(10, rest) / each, this.most * 2))));
+  }
 }
 /** Covariance matrix adaptation (Hansen 2016), for a handful of numbers. */
 class Cloud {

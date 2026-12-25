@@ -75,12 +75,13 @@ export function upright(p: Picture, fovs: number[]): Upright {
   }
   const n = U.length, every = Math.max(1, n / 1600), pick: number[] = [];
   for (let i = 0; i < n; i += every) pick.push(Math.floor(i));
+  const at = Float64Array.from(pick, (i) => U[i]), up = Float64Array.from(pick, (i) => V[i]), sin = Float64Array.from(pick, (i) => Math.sin(T[i])), cos = Float64Array.from(pick, (i) => Math.cos(T[i]));
   const out: Upright = { f: [], pitch: [], roll: [], share: [], count: n };
   for (const fov of fovs) {
     const f = Math.max(p.w, p.h) / 2 / Math.tan((fov * RAD) / 2), F = f * k;
     const agree = (pitch: number, roll: number, sigma: number) => {
-      const r = rotation(0, pitch, roll), a = r[3], b = r[4], c = r[5]; let t = 0;
-      for (const i of pick) { const dx = a + (U[i] / F) * c, dy = b - (V[i] / F) * c, q = Math.sin(T[i] - Math.atan2(-dy, dx)) / RAD / sigma; if (q < 4 && q > -4) t += Math.exp((-q * q) / 2); }
+      const r = rotation(0, pitch, roll), a = r[3], b = r[4], c = r[5], most = (4 * sigma * RAD) ** 2, k2 = 1 / (2 * (sigma * RAD) ** 2); let t = 0;
+      for (let i = 0; i < at.length; i++) { const dx = a + (at[i] / F) * c, dy = b - (up[i] / F) * c, e = sin[i] * dx + cos[i] * dy, q = (e * e) / (dx * dx + dy * dy); if (q < most) t += Math.exp(-q * k2); }
       return t;
     };
     let best = [-1, 0, 0];

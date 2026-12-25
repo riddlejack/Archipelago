@@ -9,18 +9,18 @@ export const SLACK = [2.5, 5, 1, 0.5];
 
 const B = 16, START = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D sheet; uniform ivec2 size, cells; uniform float jump;
+uniform sampler2D sheet; uniform ivec2 size, cells; uniform int wide; uniform float jump;
 int code(vec4 p){ return int(p.r * 255. + .5) * 256 + int(p.g * 255. + .5); }
 int kind(vec4 p){ return int(p.a * 255. + .5); }
 `, INSIDE = `
-  ivec2 cell = ivec2(gl_FragCoord.xy), tile = cell / cells, from = (cell - tile * cells) * ${B};`;
+  ivec2 cell = ivec2(gl_FragCoord.xy); int part = cell.x / wide; cell.x -= part * wide; ivec2 tile = cell / cells, from = (cell - tile * cells) * ${B};`;
 const PASS = `#version 300 es
 void main(){ gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
 const ALIKE = `${START}uniform sampler2D photo, lines; uniform int last; uniform bool deep;
-layout(location=0) out vec4 a; layout(location=1) out vec4 b; layout(location=2) out vec4 c;
+out vec4 o;
 int far(vec4 p){ return kind(p) == ${SKY} ? last : min(last, code(p)); }
 void main(){ ${INSIDE}
-  a = b = c = vec4(0.);
+  vec4 a = vec4(0.), b = a, c = a;
   for (int j = 0; j < ${B}; j++) for (int i = 0; i < ${B}; i++) {
     int x = from.x + i, y = from.y + j; if (x >= size.x || y >= size.y) continue;
     ivec2 at = ivec2(tile.x * size.x + x, tile.y * size.y + size.y - 1 - y);
@@ -29,6 +29,7 @@ void main(){ ${INSIDE}
     a += vec4(v, v * v, none ? 1. : 0., none ? q.a : 0.); b.xyz += v * q.xyz;
     if (x > 0 && y > 0 && (abs(float(k - far(texelFetch(sheet, at + ivec2(0, 1), 0)))) > jump || abs(float(k - far(texelFetch(sheet, at - ivec2(1, 0), 0)))) > jump)) { b.w += 1.; c.xy += texelFetch(lines, ivec2(x, y), 0).xy; }
   }
+  o = part == 0 ? a : part == 1 ? b : c;
 }`;
 const MARK = `${START}out vec4 o;
 float mark(vec4 a, vec4 b){
@@ -67,7 +68,7 @@ void main(){ ${INSIDE}
 export class Judge {
   private programs: Record<string, { p: WebGLProgram; at: Record<string, WebGLUniformLocation | null> }> = {}; private none: WebGLVertexArrayObject;
   private photo: WebGLTexture; private edge: WebGLTexture; private ways: WebGLTexture[]; private rims: WebGLTexture; private own: { sums: number; squares: number }[] = [];
-  private marks: WebGLTexture | null = null; private markFrame: WebGLFramebuffer; private markSize = [0, 0]; private outs: WebGLTexture[] = []; private outFrame: WebGLFramebuffer; private outSize = [0, 0];
+  private marks: WebGLTexture | null = null; private markFrame: WebGLFramebuffer; private markSize = [0, 0]; private out: WebGLTexture | null = null; private outFrame: WebGLFramebuffer; private outSize = [0, 0];
   static made(draw: Draw, small: Small, fine: Fine): Judge | null { try { return draw.gl.getExtension('EXT_color_buffer_float') ? new Judge(draw, small, fine) : null; } catch { return null; } }
   private constructor(private draw: Draw, private small: Small, private fine: Fine) {
     const gl = draw.gl; this.none = gl.createVertexArray()!; this.markFrame = gl.createFramebuffer()!; this.outFrame = gl.createFramebuffer()!;
@@ -75,7 +76,7 @@ export class Judge {
       const p = gl.createProgram()!; for (const [type, t] of [[gl.VERTEX_SHADER, PASS], [gl.FRAGMENT_SHADER, text]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, t); gl.compileShader(s); gl.attachShader(p, s); }
       gl.linkProgram(p); this.programs[name] = { p, at: {} };
     }
-    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'jump', 'photo', 'lines', 'last', 'ways0', 'ways1', 'rims', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
+    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'wide', 'jump', 'photo', 'lines', 'last', 'ways0', 'ways1', 'rims', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
     const { w, h, near, sky, steps, lines } = small, n = w * h, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) a[i * 4 + c] = near ? near[c][i] : 0; a[i * 4 + 3] = sky[i]; const q = Math.floor(i / w) * 4 * w + (i % w) * 2; b[i * 4] = steps ? steps[q] : 0; b[i * 4 + 1] = lines[q]; }
     if (near) this.own = near.map((v) => { let sums = 0, squares = 0; for (const x of v) { sums += x; squares += x * x; } return { sums, squares }; });
@@ -94,21 +95,18 @@ export class Judge {
     Object.entries(textures).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(at[n], i); }); gl.activeTexture(gl.TEXTURE0);
     return at;
   }
-  /** Sums over every tile, `parts` times four numbers each. */
+  /** Sums over every tile, `parts` times four numbers each. The parts lie side by side, because every reading back is a journey of its own. */
   private sums(name: string, parts: number, sheet: WebGLTexture, textures: Record<string, WebGLTexture>, w: number, h: number, across: number, count: number, set: (at: Record<string, WebGLUniformLocation | null>) => void): Float64Array[] {
-    const gl = this.draw.gl, cw = Math.ceil(w / B), ch = Math.ceil(h / B), W = across * cw, H = Math.ceil(count / across) * ch;
+    const gl = this.draw.gl, cw = Math.ceil(w / B), ch = Math.ceil(h / B), wide = across * cw, W = wide * parts, H = Math.ceil(count / across) * ch;
     if (W > this.outSize[0] || H > this.outSize[1]) {
-      this.outSize = [Math.max(W, this.outSize[0]), Math.max(H, this.outSize[1])]; for (const t of this.outs) gl.deleteTexture(t);
-      this.outs = [0, 1, 2].map(() => this.texture(gl.RGBA32F, this.outSize[0], this.outSize[1], gl.FLOAT, null)); gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFrame);
-      this.outs.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+      this.outSize = [Math.max(W, this.outSize[0]), Math.max(H, this.outSize[1])]; if (this.out) gl.deleteTexture(this.out);
+      this.out = this.texture(gl.RGBA32F, this.outSize[0], this.outSize[1], gl.FLOAT, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFrame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.out, 0);
     }
-    const at = this.pass(name, this.outFrame, W, H, { sheet, ...textures }); gl.drawBuffers([0, 1, 2].map((i) => (i < parts ? gl.COLOR_ATTACHMENT0 + i : gl.NONE)));
-    gl.uniform2i(at.size, w, h); gl.uniform2i(at.cells, cw, ch); set(at); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const at = this.pass(name, this.outFrame, W, H, { sheet, ...textures });
+    gl.uniform2i(at.size, w, h); gl.uniform2i(at.cells, cw, ch); gl.uniform1i(at.wide, wide); set(at); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const out = Array.from({ length: count }, () => new Float64Array(parts * 4)), px = new Float32Array(W * H * 4);
-    for (let q = 0; q < parts; q++) {
-      gl.readBuffer(gl.COLOR_ATTACHMENT0 + q); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px);
-      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const o = out[Math.floor(y / ch) * across + Math.floor(x / cw)]; if (o) for (let c = 0; c < 4; c++) o[q * 4 + c] += px[i + c]; }
-    }
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px);
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const q = Math.floor(x / wide), o = out[Math.floor(y / ch) * across + Math.floor((x - q * wide) / cw)]; if (o) for (let c = 0; c < 4; c++) o[q * 4 + c] += px[i + c]; }
     if (gl.isContextLost()) throw new Error('the graphics card went away');
     return out;
   }
