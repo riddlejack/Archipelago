@@ -17,7 +17,7 @@ def index(folder: Path, base: str = "worlds/", title: str | None = None) -> dict
     for f in sorted(Path(folder).glob("*/world.json")):
         d = json.loads(f.read_text())
         a, frame, path = d["anchor"], geo.Frame(d["anchor"]["lat"], d["anchor"]["lon"]), f"{base}{f.parent.name}/"
-        place = [d["place"].get("village") or d["place"].get("locality") or d["place"].get("county"), d["place"].get("region"), d["place"].get("country")]
+        place = [d["place"].get("village") or d["place"].get("locality") or d["place"].get("park") or d["place"].get("county"), d["place"].get("region"), d["place"].get("country")]
         photos = []
         for p in d["photos"]:
             la, lo = (float(v) for v in frame.latlon(p["pose"]["position"][0], p["pose"]["position"][2]))
