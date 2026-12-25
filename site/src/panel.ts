@@ -16,7 +16,7 @@ export class Better {
   private readonly copy: HTMLButtonElement;
   private readonly says: HTMLElement;
   private list: { thing: Thing; note: string }[] = [];
-  private hold: { app: App; tap: (x: number, y: number) => void } | null = null;
+  private hold: { app: App; tap: NonNullable<App['show']>['rig']['onTap'] } | null = null;
   private from: Element | null = null;
   private busy = false;
   open = false;
@@ -32,7 +32,7 @@ export class Better {
     this.root = el('aside', { class: 'panel', 'aria-label': 'Make it better', 'aria-hidden': 'true', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape') this.show(false); e.stopPropagation(); } },
       el('button', { type: 'button', class: 'shut', 'aria-label': 'Close', onclick: () => this.show(false) }, icon('shut')),
       el('h2', {}, 'Make it better'),
-      el('p', {}, 'A program drew this from maps and satellites, so some of it is guessed. Say what is wrong, hand it to your coding agent, and the correction can go in for everyone.'),
+      el('p', {}, 'A program drew this from maps and satellites, so some of it is guessed. Say what is wrong, hand it to your coding agent, and the correction can go in for everyone. Until you send it, nobody else sees any of this.'),
       el('label', { for: 'wrong' }, 'What is wrong here?'), this.wrong,
       el('p', { class: 'aim' }, icon('here'), el('span', {}, `${touch ? 'Tap' : 'Click'} a house, a tree or a street in the picture to point it out.`)), this.things,
       el('label', { for: 'story' }, 'Know a true story about this spot?'), this.story,
@@ -69,7 +69,7 @@ export class Better {
     void woods(app);
     const rig = app.show.rig;
     this.hold = { app, tap: rig.onTap };
-    rig.onTap = (x, y) => void this.pointed(app, x, y);
+    rig.onTap = (x, y, ask) => { if (ask) void this.pointed(app, x, y); };
     app.renderer.domElement.style.cursor = 'crosshair';
   }
   private release(): void {

@@ -14,6 +14,7 @@
 // "stay": true (a world): somebody stays for some four minutes and does what a visitor does, with the browser's own mouse, wheel and keys: stands, looks about on a
 // trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
 // stop longer than a quarter of a second, how sharp it was drawn, how far one got, whether one was ever under the ground; and a picture every dozen seconds.
+// "from": where the world lies below --worlds, if that is not its name: a pack's place, "worlds/n41w088/chicago-river/5dfd9033aed5" with --worlds "Finished places".
 // "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -29,7 +30,7 @@ const ask = JSON.parse(await readFile(process.argv[2], 'utf8')), web = resolve(a
 const [part, parts] = arg('part', '1/1').split('/').map(Number), size = ask.size ?? '1920x1080', samples = ask.samples ?? 24, [w, h] = size.split('x').map(Number);
 const need = createRequire(`${execSync('npm root -g').toString().trim()}/`);
 let pw;
-try { pw = need('playwright-core'); } catch { pw = need('playwright'); }
+try { pw = need('playwright-core'); } catch { try { pw = need('playwright'); } catch { pw = createRequire(`${process.cwd()}/`)('playwright-core'); } }
 await mkdir(out, { recursive: true });
 
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
@@ -682,7 +683,7 @@ async function stay(world, engine) {
   const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [];
   try {
     await page.addInitScript(pace);
-    await page.goto(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
+    await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
     const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
     while (!(await is(() => !!(window.photocopy?.ready && window.photocopy.show)))) { if (sec(t1) > 240) throw new Error('not open after four minutes'); await nap(250); }
     const opened = sec(t1);
@@ -712,7 +713,7 @@ async function stay(world, engine) {
     await now('flying'); await way('fly'); await sleep(5); await shot('flying'); await press(['KeyW'], 8); await drag(380, 60); await press(['KeyW', 'ShiftLeft'], 6); await shot('flying'); await press(['Space'], 4); await drag(-500, 80); await press(['KeyW'], 6); await shot('flying');
     await now('coming down'); await way('walk'); await sleep(8); await shot('down'); await press(['KeyW'], 5);
     await now('standing after'); await sleep(12); await shot('after');
-    const got = await within(60, page.evaluate(() => { const { by, stops, rows } = window.__pace; return { by, stops, rows }; })), c = await card(page), parts_ = {};
+    const got = await within(60, page.evaluate(() => { const { by, stops, rows } = window.__pace; return { by, stops, rows, says: document.getElementById('status')?.textContent || undefined }; })), c = await card(page), parts_ = {};
     for (const [what, g] of Object.entries(got.by)) {
       const q = [...g].sort((x, y) => x - y), sum = q.reduce((x, y) => x + y, 0), rows = got.rows.filter((r) => r[0] === what);
       let way_ = 0;
@@ -720,7 +721,7 @@ async function stay(world, engine) {
       parts_[what] = { fps: +((1000 * q.length) / sum).toFixed(1), p95: Math.round(q[Math.floor(q.length * 0.95)]), worst: Math.round(q.at(-1)), stops: q.filter((x) => x > 250).length, sharp: rows.length ? rows.map((r) => r[10]).sort((x, y) => x - y)[rows.length >> 1] : undefined, metres: Math.round(way_), modes: [...new Set(rows.map((r) => r[2]))].join(' ') };
     }
     const under = got.rows.filter((r) => r[8] < -0.4).slice(0, 8), wet = got.rows.filter((r) => r[2] === 'walk' && r[9] > 1.2 && r[8] < 1).slice(0, 8);
-    return { opened, there, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, card: c, trouble };
+    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, card: c, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }
@@ -737,7 +738,7 @@ const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(a
 for (const its of mine) for (const query of its.queries ?? [its.query]) {
   const place = { ...its, query };
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
-  if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
+  if (!(await stat(join(all, place.from ?? place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
