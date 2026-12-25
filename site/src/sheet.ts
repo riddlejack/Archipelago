@@ -17,9 +17,9 @@ export function wordmark(): HTMLElement {
 }
 
 const TAKEN = 'photocopy:strips';
-/** The strips. One that has been taken is gone for as long as the tab is open; two were gone already. */
+/** The strips. One that has been taken is gone for as long as the tab is open; none is missing at first. */
 export function strips(on: { go(s: Spot): void; look(s: Spot | null): void; mine(): void }): HTMLElement & { hang(l: Spot[]): void } {
-  const read = (): string[] => { try { return JSON.parse(sessionStorage.getItem(TAKEN) ?? 'null') as string[] ?? ['Petra', 'Bruges']; } catch { return []; } };
+  const read = (): string[] => { try { return JSON.parse(sessionStorage.getItem(TAKEN) ?? 'null') as string[] ?? []; } catch { return []; } };
   let gone = read(), turn = 0, hung = STRIPS;
   const list = el('ul', { class: 'tabs', 'aria-label': 'Places to try' });
   const strip = (name: string, take: () => void, s: Spot | null): HTMLElement => {

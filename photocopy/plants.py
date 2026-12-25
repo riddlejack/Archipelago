@@ -685,8 +685,19 @@ def grow(w) -> None:
     w.data["plants"] = p = describe(w)
     if w.data.get("domes"):  # nothing roots on a bare dome
         p["sward"][surface.ROCK] = [0.0] * len(p["sward"][surface.ROCK])
+    from . import cliffs  # (it knows of plants itself)
+    slick = cliffs.slick(w) and w.data.get("fins") is not None
+    if slick:  # on sandstone worn smooth a bush roots only where a crack has caught some sand
+        few = str(surface.ROCK)
+        p["bushes"] = [b | dict(per=b["per"] | {few: round(.12 * b["per"][few], 5)}) if few in b["per"] else b for b in p["bushes"]]
     p["year"] = year(w, p)
     p["low"], n = ground(w)
+    if slick:  # (and what the laser met on it, low and alone, is a knob of the rock for the most part)
+        k = w.data["classes"][0]
+        q = np.arange(len(p["low"])) * len(k) // len(p["low"])
+        rng = np.random.default_rng(4)
+        spare = ndimage.zoom(rng.random((len(q) // 4 + 1,) * 2), 4, order=0)[:len(q), :len(q)] < .12
+        p["low"] = np.where((k[np.ix_(q, q)] == ROCK) & (p["low"] != 254) & ~spare, 0, p["low"]).astype(p["low"].dtype)
     p["garden"] = garden.plant(w)
     garden.clear(w, p["low"])
     if m := unlawn(w, p["low"]):

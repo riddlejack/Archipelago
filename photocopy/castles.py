@@ -69,8 +69,11 @@ def mark(w, raw) -> int:
         # in the thick of a town whatever leans on it is the neighbours' unless the map says otherwise: Vernazza's fishermen had a castle of twelve houses
         crowd = len(tree.query(s, predicate="dwithin", distance=100)) >= 40
         own = lambda k: not crowd or raw[near[k]][0].get("class") in FREE[1:] or _called(raw[near[k]][0].get("name") or "", w.place.get("cc") or "") or _towered(raw[near[k]][0], G[k])
-        if crowd and any(own(k) for k in first):
-            first = [k for k in first if own(k)]
+        if crowd and first:
+            theirs = [k for k in first if own(k)]
+            if not theirs and any(raw[near[k]][0].get("castle") for k in tree.query(s, predicate="dwithin", distance=60)):
+                continue  # (`yards` has it already)
+            first = theirs or [max(first, key=lambda k: (G[k].intersects(s), G[k].area))]
             ward, todo = set(first), list(first)
         while todo:
             for k in next_[todo.pop()]:

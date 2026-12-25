@@ -222,6 +222,8 @@ export const hand = (files: Record<string, string>): void => { Object.assign(pac
 export class Source {
   done = 0;
   total = 0;
+  /** bytes that are here */
+  bytes = 0;
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
@@ -264,12 +266,13 @@ export class Source {
     }
   }
   private async get(name: string): Promise<Blob> {
-    try { return await ask(this.url(name), (r) => r.blob(), this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
+    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];
       if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
       if (at) packed[name] = at.replace('/half/', '/lib/').replace('#half', ''); else this.small.delete(name);
-      return ask(this.url(name), (r) => r.blob());
+      return ask(this.url(name), whole);
     }
   }
   private take(name: string): Promise<Blob> {
