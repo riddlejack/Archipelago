@@ -1,6 +1,6 @@
 // The whole finding, step after step, in one place: called by the worker, and by the tests without one.
 import { type View } from './camera';
-import { Draw } from './draw';
+import { AWAY, Draw } from './draw';
 import { Finder, type Found } from './find';
 import { type Picture, reading } from './reading';
 import type { Guess, Lined, Placed, Scene } from './types';
@@ -17,7 +17,11 @@ function apart(all: Found[], most: number, metres: number, degrees: number): Fou
   for (const f of all) { if (out.length >= most) break; if (!out.some((o) => Math.hypot(o.view[0] - f.view[0], o.view[2] - f.view[2]) < metres && turned(o.view[3], f.view[3]) < degrees)) out.push(f); }
   return out;
 }
+/** The browser may take the card away in the middle (Safari does at times): then all is drawn anew, once. */
 export async function find(photo: Picture, scene: Scene, guess: Guess, by: Steps = {}, kept?: Draw): Promise<Lined> {
+  try { return await search(photo, scene, guess, by, kept); } catch (e) { if (kept || !(e instanceof Error) || e.message !== AWAY) throw e; const l = await search(photo, scene, guess, by); l.seconds.again = 1; return l; }
+}
+async function search(photo: Picture, scene: Scene, guess: Guess, by: Steps, kept?: Draw): Promise<Lined> {
   const seconds: Record<string, number> = {}; let last = performance.now();
   const tick = (name: string) => { const t = performance.now(); seconds[name] = (seconds[name] ?? 0) + (t - last) / 1000; last = t; };
   const rest = by.rest ?? breath();

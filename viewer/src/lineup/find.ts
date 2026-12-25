@@ -20,7 +20,7 @@ const form = (q: number) => Math.log(q + 0.004);
 const formed = metres.map((d) => form(1 / d)), nothing = form(0);
 
 export interface Found { view: View; score: number }
-interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number }
+interface Pattern { f: number; pitch: number; roll: number; from: number; near: Float64Array[][]; mask: Float64Array[]; sky: Float64Array[] | null; count: number; norms: number[]; skyNorm: number; wide: number; /** rows it reaches into */ rows: number[] }
 /** The photo at the size of the climb. */
 export interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
 /** The photo's lines by direction, for the last steps. */
@@ -115,7 +115,7 @@ export class Finder {
     if (read.near) for (const a of near) norms.push(own(a));
     const useful = skies > 0.01 * count && skies < 0.99 * count, skyNorm = useful ? own(sky) : 0;
     const turn = (a: Float64Array): Float64Array[] => { const re = a.slice(), im = new Float64Array(n); for (let j = 0; j < NY; j++) this.fft.run(re, im, j * NX); return [re, im]; };
-    return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, count, norms, skyNorm, wide };
+    return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, count, norms, skyNorm, wide, rows: Array.from({ length: NY }, (_, j) => j).filter((j) => mask.subarray(j * NX, (j + 1) * NX).some((v) => v > 0)) };
   }
   private face(t: number, spot: [number, number, number], x: number, y: number): Tile { const r = rotation(t * 90, 0, 0); return { x, y, w: FACE, h: TALL, matrix: matrix(...spot, r, [-1, 1, BOTTOM, TOP]), eye: spot, back: [r[2], r[5], r[8]], f: FACE / 2, fine: 3 }; }
   /** The first look round is from spots many steps apart. A second goes round the most promising of them, half and a quarter as far apart. */
@@ -163,13 +163,14 @@ export class Finder {
   private slide(p: Pattern, re: Float64Array, im: Float64Array, sr: Float64Array, si: Float64Array): { at: number; score: number }[] {
     const N = NX, parts = p.near.length, sums = Array.from({ length: parts + 4 }, () => [new Float64Array(N), new Float64Array(N)]);
     const join = (a: Float64Array[], j: number, k: number, xr: number, xi: number, into: Float64Array[]) => { const o = j * N + k, c = a[0][o], d = a[1][o]; into[0][k] += c * xr + d * xi; into[1][k] += c * xi - d * xr; };
-    for (let j = 0; j < NY; j++) for (let k = 0; k < N; k++) {
+    // the sums are real numbers, so the upper half of their waves mirrors the lower
+    for (const j of p.rows) for (let k = 0; k <= N / 2; k++) {
       const o = j * N + k, m = j * N + ((N - k) % N), gr = (re[o] + re[m]) / 2, gi = (im[o] - im[m]) / 2, qr = (im[o] + im[m]) / 2, qi = (re[m] - re[o]) / 2;
       for (let s = 0; s < parts; s++) join(p.near[s], j, k, gr, gi, sums[s]);
       if (parts) { join(p.mask, j, k, gr, gi, sums[parts]); join(p.mask, j, k, qr, qi, sums[parts + 1]); }
       if (p.sky) { join(p.sky, j, k, sr[o], si[o], sums[parts + 2]); join(p.mask, j, k, sr[o], si[o], sums[parts + 3]); }
     }
-    for (const s of sums) this.fft.run(s[0], s[1], 0, true);
+    for (const s of sums) { for (let k = 1; k < N / 2; k++) { s[0][N - k] = s[0][k]; s[1][N - k] = -s[1][k]; } this.fft.run(s[0], s[1], 0, true); }
     const v = new Float64Array(N), spread = (sum: number, squares: number) => Math.sqrt(Math.max(1e-6, squares - (sum * sum) / p.count));
     for (let b = 0; b < N; b++) {
       let c = 0, s = 0;
