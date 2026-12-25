@@ -453,6 +453,7 @@ function chooser(plot: Plot) {
   const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
   // (how high a house in the middle of such a town usually is: where nobody has measured one, it is not taken for a box of one floor among tall ones. One stood on Istanbul's grandest street)
   const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
+  const inns = K.map((k) => /hotel$/.test(k.family));
   const plate = plot.living === 'city' && /^(AR|UY)$/.test(plot.kit.cc);
   let usual = 0;
   for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
@@ -465,6 +466,7 @@ function chooser(plot: Plot) {
     const plaza = plot.living === 'city' && !plot.old && l.area > 7000 && guess > 9 && guess < 40 && (!l.use || l.use === 'shop' || l.use === 'office') && BUSTLE.test(plot.kit.cc);
     const bells = want === 'church' && any.has('church') && ((h > 13 && h > 1.3 * Math.sqrt(l.area)) || (l.use === 'church' && (l.part || !!plot.old)));
     const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
+    const inn = l.area > 170 && /hotel|resort|guest_?house|hostel|grandhotel|kurhaus/i.test(`${l.s.props.class ?? ''} ${l.s.props['@name'] ?? ''}`);
     let shops = 0;
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
     let best = Infinity, who = 0;
@@ -491,6 +493,8 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
+      // (where the region has a kind of house for its inns, what the map calls one is built so, and no hut is. Wengen's hotels are pale and plastered among brown chalets)
+      if (inns[i]) s += inn ? -4 : l.area < 170 ? 2.5 : 0;
       // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
       if (l.main) s += STORE.test(k.family) ? -1.1 : (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? (wooden ? 0.5 : bricky) : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
