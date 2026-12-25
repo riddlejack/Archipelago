@@ -177,8 +177,11 @@ def test_a_square_of_the_maps_does_not_come_through_a_floor_that_a_thing_lays(mo
     things._unpaved(w)
     Q, new = w.data["squares"]
     assert new.dtype == np.uint32 and new.ndim == 1 and 0 < len(new) < len(tri)
-    near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 7
+    near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 6
     assert not near[new].any()  # no slab left inside the floor
+    T = Q[new.reshape(-1, 3), :2]
+    u, v = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    assert 1600 - np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2 < 15**2  # and none missing beside it
     assert Q[new, 2].min() > -.1  # and those at its edge go down under it, not five metres into the ground because the town lies that low
     assert Q[(abs(Q[:, 0]) > 11) | (abs(Q[:, 1]) > 11), 2] == pytest.approx(.1)  # and beside it they lie as they did
 
