@@ -294,6 +294,7 @@ def _bodies(w):
     houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
     basins, pools_ = fountains.basins(w), w.data.get("pools") or []
     told = shapely.union_all(pools_)
+    brinks = np.array([(b["line"] - 12 * falls._right(b["line"]))[len(b["line"]) // 2] for b in w.data.get("great") or []]).reshape(-1, 2)  # a spot in the river above each
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -319,6 +320,8 @@ def _bodies(w):
                 continue  # and so does a pool told in parts
             if pools_ and f.geom.area < 20000 and f.geom.intersection(told).area > .4 * f.geom.area:
                 continue  # somebody has said where its edges run
+            if s in (None, "water") and shapely.contains_xy(f.geom, brinks).any():
+                s = "river"  # nobody has said that it runs, but it goes over a great fall (Iguazu)
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > (4 if hot else 12):
@@ -718,6 +721,19 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
 
 
+def _one_level(w, out: list) -> None:
+    """Every ring has a survey of its own, and one was two metres off the other over Crater Lake: a step ran across it, bare of all that the lake mirrored beyond.
+    The finest that sees a good piece of a lake says how high it stands in all of them."""
+    for q in out:
+        if q["poly"].area < 2e4 or q["kind"] in RUNS or _basin(q):
+            continue
+        for g, H in zip(w.grids[:2], w.ground):
+            m = ndimage.binary_erosion(surface.rasterize([(q["poly"], 1)], g) > 0, iterations=2)
+            if m.sum() * g.cell**2 > 2e4 and fall_ok(h := (H + _curve(g))[m], True):
+                q["level"], q["one"] = float(np.median(h)), True
+                break
+
+
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
@@ -745,6 +761,7 @@ def fill(w) -> None:
                 h = scan.ground[(surface.rasterize([(q["poly"].buffer(-20), 1)], w.grids[1]) > 0) & scan.measured] - w.origin_elevation
                 if len(h) > 400 and np.ptp(np.percentile(h, [20, 80])) < .5:
                     q["level"] = float(np.median(h))
+    _one_level(w, out)
 
     # lakes past the mapped middle: what the satellite calls water and the terrain calls flat
     if cover is not None:
@@ -847,6 +864,8 @@ def fill(w) -> None:
                     e = q["poly"].boundary.segmentize(25)
                     xy = np.vstack([np.asarray(l.coords)[:, :2] for l in getattr(e, "geoms", [e])])
                     q["level"] = float(np.percentile(w.height(xy[:, 0], xy[:, 1]) + geo.drop((xy**2).sum(1)), 12))
+            elif q.get("one"):
+                pass
             elif q["level"] is not None and r < 2 and _basin(q):  # it was laid level, and on a slope the coarse survey knows nothing of it
                 q["level"] = float(np.median(h))
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
@@ -1919,6 +1938,9 @@ def _rises(w, ex: float, ez: float) -> float:
     return round(float(min(np.percentile(rise, 75), .55)), 2)
 
 
+SPAN = 1000.0  # metres, the widest a sheet of still water is laid flat: it lies two centimetres off the round Earth there
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -1937,6 +1959,12 @@ def pack(w, out) -> dict | None:
         if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
             return False
         g = w.grids[r]
+        x0, z0, x1, z1 = p.bounds
+        if still is not None and max(x1 - x0, z1 - z0) > 1.5 * SPAN:
+            # A lake's sheet has corners along its shore alone, and one that is miles across bends with the Earth: flat from shore to shore it lay a metre and
+            # a half too low in its midst, below what the mirror takes for its level, and ended on a line where the mountains in it stopped.
+            cells = [shapely.box(i * SPAN, j * SPAN, (i + 1) * SPAN, (j + 1) * SPAN) for i in range(math.floor(x0 / SPAN), math.ceil(x1 / SPAN)) for j in range(math.floor(z0 / SPAN), math.ceil(z1 / SPAN))]
+            return any([lay(q, r, still, body) for c in shapely.intersection(p, cells) for q in getattr(c, "geoms", [c])])
         try:
             tris = [t for t in shapely.constrained_delaunay_triangles(p.segmentize(g.cell * 14)).geoms]
         except (shapely.errors.GEOSException, AttributeError):

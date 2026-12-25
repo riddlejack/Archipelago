@@ -213,6 +213,17 @@ def test_a_reservoir_with_a_roof_on_it_shows_no_water():
     assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())
 
 
+def test_a_lake_stands_as_high_in_every_ring():
+    """Crater Lake: the middle ring's survey had it two metres over the near one's, and a step ran across it."""
+    grids = [Grid(128, 256, 0, 0), Grid(1024, 256, 0, 0), Grid(4096, 128, 0, 0)]
+    w = SimpleNamespace(grids=grids, ground=[np.full((g.n, g.n), 5.0 + 2 * i, np.float32) for i, g in enumerate(grids)])
+    lake, pond, river = dict(poly=shapely.box(-900, -900, 900, 40), kind="lake"), dict(poly=shapely.box(300, 300, 400, 400), kind="pond"), dict(poly=shapely.box(-30, 40, 30, 900), kind="river")
+    for q, i in ((lake, "a"), (pond, "b"), (river, "c")):
+        q.update(cls="water", id=i)
+    water._one_level(w, [lake, pond, river])
+    assert abs(lake["level"] - 5) < .1 and lake["one"] and "level" not in pond and "level" not in river
+
+
 def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
     import json
     import shapely

@@ -216,6 +216,79 @@ def _great(w) -> list[dict]:
     return out
 
 
+def _mapped(w) -> list[dict]:
+    """The great falls that the map draws as lines of their own, between the river above and the river below. A coarse survey lays such a gorge down as a slope
+    from end to end (Iguazu had no fall in it at all), so these are read off the map, and only their height off the survey: from the brink down to where the river
+    below lies some hundred metres on. That reach of it is laid as low, for a river runs out of its pool nearly level. `gorge` is that water."""
+    seen, lines, waters = set(), [], []
+    for scope in ("near", "mid"):
+        for f in w.data[scope].get("water", []):
+            if f.props.get("id") in seen:
+                continue
+            seen.add(f.props.get("id"))
+            if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("class") == "waterfall":
+                lines.append(f.geom)
+            elif f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2000 and f.props.get("subtype") in ("river", "water"):
+                waters.append(f.geom.buffer(0))
+    if not lines or len(waters) < 2:
+        return []
+    out = []
+    g, H = w.grids[0], w.ground[0]
+    inner = shapely.box(g.cx - g.half + 8, g.cz - g.half + 8, g.cx + g.half - 8, g.cz + g.half - 8)
+    all_ = shapely.line_merge(shapely.unary_union(lines).simplify(.5))
+    for l in getattr(all_, "geoms", [all_]):
+        if l.length < 25:
+            continue
+        p = shapely.get_coordinates(shapely.line_interpolate_point(l, np.arange(0, l.length, 2.0)))
+        p = ndimage.gaussian_filter1d(p, 2, axis=0, mode="nearest")
+        if len(p) < 12:
+            continue
+        side = lambda q, f: next((i for i, v in enumerate(waters) if shapely.contains_xy(v, *(q + f))), -1)
+        right = _right(p)
+        # the low side is to the right as the map draws it, unless the ground says clearly that it is not
+        far = [np.median(w.height(*(p + f * right).T)) for f in (-60, 60)]
+        if far[1] - far[0] > 5:
+            p, right = p[::-1], -right[::-1]
+        over = np.array([side(q, -10 * r) for q, r in zip(p, right)]), np.array([side(q, 10 * r) for q, r in zip(p, right)])
+        ok = (over[0] >= 0) & (over[1] >= 0) & (over[0] != over[1]) & shapely.contains_xy(inner, p)
+        ok = ndimage.binary_closing(np.pad(ok, 8), iterations=7)[8:-8]
+        lab, n = ndimage.label(ok)
+        for i in range(1, n + 1):
+            k = np.flatnonzero(lab == i)
+            if len(k) * 2 < 25:
+                continue
+            q, r = p[k], right[k]
+            below = np.bincount(over[1][k][over[1][k] >= 0]).argmax()
+            brink = shapely.LineString(q)
+            # the river below, as far as another fall crosses it
+            reach = shapely.difference(waters[below].intersection(brink.buffer(900)), shapely.unary_union([o.buffer(1) for o in lines if o.distance(brink) > 30]) if any(o.distance(brink) > 30 for o in lines) else shapely.Point())
+            reach = min(getattr(reach, "geoms", [reach]), key=lambda v: v.distance(shapely.Point(*(q + 10 * r)[len(q) // 2])))
+            g1 = w.grids[1]
+            x, z = np.broadcast_arrays(*g1.centres())
+            lies = w.ground[1][shapely.contains_xy(reach.buffer(-6), x, z)]
+            if len(lies) < 12:
+                continue
+            top, pool = float(np.median(g.sample(H, *(q - 15 * r).T))), float(np.percentile(lies, 8))
+            if top - pool > 7:
+                out.append(dict(line=q, high=top - pool, pool=pool, long=float(brink.length), ring=0, gorge=reach))
+    for a in out:  # what goes over side by side lands in one pool
+        low = min(b["pool"] for b in out if b["gorge"].distance(a["gorge"]) < 1)
+        a["high"], a["pool"] = a["high"] + a["pool"] - low, low
+    return out
+
+
+def _dig(w, great: list[dict]) -> None:
+    """The river below a mapped fall lies as low as its pool all the way up to the brink, in every ring that shows it."""
+    for r in (0, 1):
+        g, H = w.grids[r], w.ground[r]
+        for b in great:
+            if b.get("gorge") is None:
+                continue
+            m = surface.rasterize([(b["gorge"], 1)], g) > 0
+            H = np.where(m, np.minimum(H, b["pool"]), H)
+        w.ground[r] = H.astype(np.float32)
+
+
 def _right(p: np.ndarray) -> np.ndarray:
     e = np.gradient(p, axis=0)
     return np.stack([-e[:, 1], e[:, 0]], -1) / np.hypot(*e.T).clip(1e-6)[:, None]
@@ -649,7 +722,12 @@ def plunge(w) -> None:
     lines, points = _streams(w)
     g, done = w.grids[0], []
     w.data["great"] = _great(w)
-    stood = [b["long"] for b in w.data["great"] if _stand(w, b)]
+    drawn = [b for b in _mapped(w) if not any(shapely.LineString(b["line"]).distance(shapely.LineString(o["line"])) < 60 for o in w.data["great"])]
+    if drawn:
+        _dig(w, drawn)
+        w.data["great"] = w.data["great"] + drawn
+        w.note("great falls", "mapped", "Overture Maps", f"{sum(b['long'] for b in drawn):,.0f} m of brink as the map draws it; how far the water falls is the survey's, from the brink to the river below, which lies level up to the foot")
+    stood = [b["long"] for b in w.data["great"] if b.get("gorge") is None and _stand(w, b)]
     if stood:
         w.note("falls", "inferred", "", f"{sum(stood):,.0f} m of brink where spray hid the foot from the survey: the rock is made sheer down to the pool that it saw farther out")
     if not lines or not points:

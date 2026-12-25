@@ -90,7 +90,7 @@ def _piers(w, water_, still) -> tuple[list, list, list, int]:
     for r in ("near", "mid"):
         for f in w.data[r].get("infrastructure", []):
             c, k = f.props.get("class"), f.props.get("id") or id(f)
-            if k in seen or not (c in ("pier", "quay") or c == "platform" and (_tag(f, "man_made") == "pier" or _tag(f, "floating") == "yes")):
+            if k in seen or not (c in ("pier", "quay") or _tag(f, "man_made") == "pier" or c == "platform" and _tag(f, "floating") == "yes"):  # (one where a ferry lands is a ferry terminal to the map: the Statue of Liberty's lay under water)
                 continue
             seen.add(k)
             if f.geom.geom_type in ("LineString", "MultiLineString"):
