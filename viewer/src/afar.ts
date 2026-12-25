@@ -269,19 +269,13 @@ export class Afar {
         });
       }
       if (this.beds) {
-        // a great wall of one stone is not told by its beds but by what ran down it: dark curtains of varnish from its brink, some to the foot, and pale bays between where the face is fresh
+        // (what ran down a great wall of one stone is in its colour: photocopy/weathered.py)
         const w = on.mul(face).mul(mass).mul(smoothstep(0.8, 0.6, n.y)).mul(smoothstep(20, 8, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const hem = texture(noiseTexture(), p.xz.add(p.y).div(29)).rg.sub(0.5).toVar();
-          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(Math.min(broad * 0.05, 1.1))).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
           // (by whichever of two lines the wall follows more nearly, going over from one to the other)
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
-          const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
-          // (a curtain ends in threads, as water ran)
-          const thread = mix(down(a, 11, 420, 0.43), down(b, 11, 420, 0.91), east).r.sub(0.5).mul(smoothstep(1.6, 0.5, foot)).mul(0.24).toVar();
-          const dark = smoothstep(0.52, 0.64, big.r.mul(0.6).add(small.g.mul(0.4)).add(thread)).toVar(), pale = smoothstep(0.52, 0.68, big.b.mul(0.65).add(small.r.mul(0.35))).mul(dark.oneMinus()).toVar();
-          tint.mulAssign(mix(vec3(1), vec3(0.55, 0.48, 0.50), dark.mul(w).mul(0.9)).mul(mix(vec3(1), vec3(1.16, 1.13, 1.09), pale.mul(w))));
-          // and here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
+          // Here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
           const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), x = select(east.greaterThan(0.5), b, a).toVar(), at = vec2(x.div(74), s.div(58).add(floor(x.div(74)).mul(0.37))).toVar(), i = floor(at).toVar();
           const h = chaos(i.x.mul(3.17).add(i.y.mul(7.71)).add(step(0.5, east).mul(1.9))).toVar(), half = chaos(h.mul(5.3)).mul(17).add(8).toVar(), tall = half.mul(chaos(h.mul(9.1)).mul(0.9).add(0.8)).min(44).toVar();
           const u = fract(at.x).sub(0.5).mul(74).add(chaos(h.mul(13.7)).sub(0.5).mul(22)).add(hem.y.mul(7)).div(half).toVar(), v = fract(at.y).mul(58).sub(6).add(hem.x.mul(6)).div(tall).toVar();
@@ -316,7 +310,8 @@ export class Afar {
         });
         // and it weathers in patches, from as large as a house to a quarter of the wall: gray where it has stood in the rain since the ice left, pale where a sheet has come off since. Each has an edge.
         // (In photographs of Yosemite the old skin is a quarter to a third darker, and holds rather more than half of a wall; drawn in one tone the walls were plaster)
-        const skin = on.mul(face).mul(smoothstep(0.85, 0.65, n.y)).toVar();
+        // (on a slope that leans back the picture from above has them, where they truly are)
+        const skin = on.mul(face).mul(smoothstep(0.62, 0.38, n.y)).toVar();
         If(skin.greaterThan(0.01), () => {
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
           const lies = (size: number, k: number) => mix(smoothNoise(vec2(a.div(size), p.y.div(size * 1.7)).add(k)), smoothNoise(vec2(b.div(size), p.y.div(size * 1.7)).add(k + 0.43)), east);

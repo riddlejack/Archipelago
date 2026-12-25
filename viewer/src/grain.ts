@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
+import type { Nature } from './body';
 import { chance, dice } from './pick';
 import { PATCH, PIECE, SWAY, type Broad } from './bulge';
 import type { Layer, Surfaces } from './materials';
@@ -46,7 +47,8 @@ export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way 
    *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N; /** how much of it still holds here */ held?: N | null };
   /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean;
   /** what is known of it is known from photos (`LEDGES`) */ photo?: boolean;
-  /** open ground, at any slant: dressed from a side that leans back with it, or the great sizes are combed out downhill */ ground?: boolean }
+  /** open ground, at any slant: dressed from a side that leans back with it, or the great sizes are combed out downhill */ ground?: boolean;
+  /** how far its beds and joints are drawn already (body.ts), 0 to 1: then only what is finer is wanted, the same whichever way it lies */ built?: N }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -78,18 +80,15 @@ export class Grain {
   private readonly steps: { layer: number; other?: number; metres: number; depth: number }[];
   private readonly turns: boolean;
   private readonly stain?: readonly [number, number, number];
-  /** there is iron in it, which comes out as rust */
-  private readonly iron: boolean;
   /** what it is made of shows close by: bands and pale veins that run on through the rock (gneiss has both, granite the veins), and crusts of lichen */
   private readonly bands: number;
   private readonly veins: boolean;
 
   /** `lie` is which way the top of a bed looks, where they don't lie level. */
-  constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number]) {
+  constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number], /** what this rock is like inside, where that is known (body.ts) */ readonly nature?: Nature, /** toward the sun, for the shade its beds throw */ readonly sun: N | null = null) {
     const k = set.at(id), it = set.list.find((q) => q.id === id)!, by = Math.min(GREAT, FAR / set.metres[k]);
     this.turns = !!it.turns;
     this.stain = it.stain;
-    this.iron = ['granite', 'gneiss', 'basalt', 'slate'].includes(id);
     this.bands = id === 'gneiss' ? 1 : 0;
     this.veins = id === 'gneiss' || id === 'granite';
     this.steps = it.sizes.map((_, i) => ({ layer: k + i, other: set.second.get(k + i), metres: set.metres[k + i], depth: set.depth[k + i] }));
@@ -200,20 +199,15 @@ export class Grain {
     });
   }
 
-  /** What years of weather leave on a wall without beds, metres wide: black where water seeps down it, pale where it runs clean or a slab has gone, rust, and crusts of lichen. */
+  /** Crusts of lichen and paler, cleaner stone on a wall without beds, some hands to some metres wide. (Where water has blackened it is known from the shape of the whole wall, and comes with its colour:
+   *  photocopy/weathered.py. Streaks made up here, with no brink to come from, stood side by side at even spaces down all of Half Dome.) */
   private weathered(now: Side[], dx: N, dy: N): N {
-    const wet = float(0).toVar(), pale = float(0).toVar(), rust = float(0).toVar(), crust = float(0).toVar();
+    const crust = float(0).toVar();
     for (const q of now) If(q.w.greaterThan(0.02), () => {
-      // (each square of the noise lies higher than the one beside it, and what makes a streak comes from two of them: side by side at one height, the same streak every seventeen metres was a row of
-      //  dashes, and row over row El Capitan was sackcloth)
       const cloud = (wide: number, tall: number, over: number, up: number) => { const at = (v: N) => vec2(v.x.div(wide), v.y.div(tall).add(v.x.mul(up / wide))); return texture(noiseTexture(), at(q.uv).add(over)).grad(at(along(q, dx)), at(along(q, dy))); };
-      const run = cloud(17, 118, 0.13, 0.618).toVar(), patch = cloud(61, 74, 0.47, 0.276).toVar(), spot = cloud(7.3, 8.9, 0.71, -0.382).toVar();
-      wet.addAssign(smoothstep(0.53, 0.68, run.r.mul(0.6).add(cloud(26.3, 151, 0.57, -0.382).b.mul(0.4))).mul(smoothstep(0.42, 0.56, cloud(83, 470, 0.31, 0.171).r)).mul(q.w)); // (they hang in curtains, a few hundred metres long, with clean wall between)
-      pale.addAssign(smoothstep(0.52, 0.66, patch.b.mul(0.7).add(spot.r.mul(0.3))).mul(q.w));
-      rust.addAssign(smoothstep(0.55, 0.72, run.g.mul(0.5).add(spot.b.mul(0.5))).mul(smoothstep(0.48, 0.62, patch.g)).mul(q.w));
-      crust.addAssign(spot.g.sub(0.5).add(cloud(1.9, 2.3, 0.29, 0.44).r.sub(0.5).mul(0.6)).mul(q.w));
+      crust.addAssign(cloud(7.3, 8.9, 0.71, -0.382).g.sub(0.5).add(cloud(1.9, 2.3, 0.29, 0.44).r.sub(0.5).mul(0.6)).mul(q.w));
     });
-    return exp(crust.mul(0.55)).mul(pale.mul(0.24).add(1)).mul(mix(vec3(1), vec3(0.42, 0.42, 0.43), wet.mul(0.85))).mul(this.iron ? mix(vec3(1), vec3(1.10, 0.90, 0.68), rust.mul(0.6)) : vec3(1));
+    return exp(crust.mul(0.55));
   }
 
   /** What crystalline rock shows from some metres off. Its bands and veins are flat sheets through the whole of it, so they are reckoned in space, not on the wall: they run on round every
@@ -262,7 +256,7 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const spot = at;
-    const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
+    const show = this.shows(foot).map((q, i, all) => (at.built && i < all.length - 2 ? q.mul(at.built.oneMinus()) : q).toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     // the speckle of its crystals is bold on fresh rock and all but gone where years of rain and lichen have closed it: some paces of the one beside some of the other
     const rubbed = this.worn && !at.loose ? this.worn(at.p).toVar() : null;
@@ -336,7 +330,7 @@ export class Grain {
         if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
         if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
         // seen from so far that its cracks are a few pixels long, only what runs along the beds is made out: hand-long scratches at every slant are crumpled paper
-        if (i === 2 && !this.turns) { const long = smoothstep(s.metres / 420, s.metres / 150, foot).mul(4).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
+        if (i === 2 && !this.turns) { const long = smoothstep(s.metres / 420, s.metres / 150, foot).mul(4).mul(at.built ? at.built.oneMinus() : 1).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
         if (i === 1 && at.p2) { const soft = odd.mul(0.015); gx.assign(mix(gx, vec2(soft, 0), odd)); gy.assign(mix(gy, vec2(0, soft), odd)); } // (blurred to a hand's width there, for it is drawn out over the facet)
         if (chance.on) bay.t.assign(step(dice(3), bay.t));
         const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
