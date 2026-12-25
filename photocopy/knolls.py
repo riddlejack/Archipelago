@@ -4,6 +4,8 @@ green each spot was seen; the outline of each patch is invented."""
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from scipy import ndimage
 
@@ -23,10 +25,20 @@ def noise(shape: tuple[int, int], cell: float, sizes, seed: int) -> np.ndarray:
     return out / out.std()
 
 
+LOOSE = re.compile(r"alluvi|colluvi|loess|outwash|unconsolidated|floodplain|lacustrine|terrace|landslide|glacial|moraine|surficial|\bdrift\b|\btill\b", re.I)
+
+
+def buried(w) -> bool:
+    """Whether the map of the rocks has loose ground at this very spot. The rock it knows for the country about is then the rock of the mountains, and lies deep under what a river has
+    laid here: the Snake River's bench below the Tetons came out as bare gneiss."""
+    known = w.fact("rock")
+    return known is not None and known.how == "mapped" and bool(LOOSE.search((known.detail or "").split(";")[0].split(":")[0]))
+
+
 def scraped(w) -> bool:
     """Whether ice lay here, over rock too hard for soil to have come of it since."""
     lat = w.frame.lat
-    return coast.hard(w) and (lat > 55 or lat < -48 or w.origin_elevation > 1800 and abs(lat) > 30)
+    return coast.hard(w) and not buried(w) and (lat > 55 or lat < -48 or w.origin_elevation > 1800 and abs(lat) > 30)
 
 
 WILD = ("grass", "grassland", "heath", "scrub", "shrub", "wood", "forest", "bare_rock", "rock", "fell", "tundra", "protected", "national_park", "nature_reserve", "wilderness_area", "residential", "land", "island",

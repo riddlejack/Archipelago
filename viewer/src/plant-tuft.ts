@@ -9,7 +9,7 @@ import type { PlantsDoc, Source } from './load';
 import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
-import { GRAVEL, MOWN } from './plant-ground';
+import { BED, GRAVEL, MOWN, ROCK, SAND } from './plant-ground';
 import { worn } from './floor';
 import { FRONTS, pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 import { GREEN, GREY, STRAW, withered } from './grass-colour';
@@ -138,7 +138,12 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const drift = smoothstep(0.49, 0.60, n2.r.mul(0.65).add(n1.r.mul(0.35))).toVar();
     const tuft = max(step(h.z, full.mul(mix(float(0.15), float(2.7), drift))), young.mul(mix(float(0.03), float(0.95), drift))).mul(mix(float(0.55), float(1.35), h.x));
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
-    const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
+    const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
+    if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
+      const shore = step(abs(row.toFloat().sub(ROCK)), 0.5).add(step(abs(row.toFloat().sub(SAND)), 0.5)).add(loose).min(1);
+      dens.mulAssign(step(0.5, abs(ground.classNode(root2).toFloat().sub(BED))));
+      dens.mulAssign(mix(float(1), smoothstep(ground.tide[0], ground.tide[1], g.y), shore));
+    }
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
 

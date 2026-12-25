@@ -181,7 +181,7 @@ class RingMesh {
   }
 
   private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null, over = -Infinity): boolean {
-    const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
+    const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half + r.cell / 2, top = r.cz - r.half + r.cell / 2; // (the corners of its squares lie on the survey's points. Half a square off them each corner was the mean of four, and a hump a metre wide was drawn 13 cm too low, with its grass on air)
     let n = 0, full = false;
     const errors = view ? this.shows : this.off;
     const visit = (x: number, z: number, s: number, level: number): void => {
