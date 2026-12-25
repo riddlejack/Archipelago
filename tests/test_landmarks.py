@@ -217,3 +217,14 @@ def test_a_church_on_a_slope_has_its_door_where_one_walks_in():
 def test_no_temple_front_on_an_old_town_hall():
     of = lambda p, where: landmarks.look("palace", p, where, 1600.0, 3, "DE", 49.4)[0].portico
     assert not of({"class": "townhall", "name": "Neues Rathaus"}, "germany") and of({"class": "museum", "name": "Altes Museum"}, "germany") and of({"class": "townhall"}, "usa")
+
+
+def test_pinnacles_make_no_palace_and_a_concrete_hall_no_temple():
+    """Lübeck's Holstentor was a palace for the pinnacles on its roof; Norwich's city hall of 1938 had Corinthian columns."""
+    from photocopy import facades as fa
+    small = [({"height": 28.0, "min_height": 24.5}, shapely.box(x, 0, x + .5, .5)) for x in range(8)]
+    gate = ({"name": "Holstentor", "class": "civic", "subtype": "civic", "height": 38.0, "parts": small}, shapely.box(0, 0, 12, 30), True)
+    hall = ({"name": "City Hall", "class": "government", "subtype": "civic", "height": 30.0, "facade_material": "cement_block"}, shapely.box(60, 0, 100, 70), True)
+    w = SimpleNamespace(place={"cc": "DE"}, frame=SimpleNamespace(lat=53.9, lon=10.7), data={"near": {}, "far": {}})
+    assert not any(q["what"] == "palace" for q in landmarks.know(w, [gate, hall]).values())
+    assert fa.choose(hall[0], 30.0, 2800, "britain", np.random.default_rng(1), .5).wall != fa.CLASSICAL

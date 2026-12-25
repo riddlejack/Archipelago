@@ -328,6 +328,7 @@ def region(place: dict, lat: float, lon: float, elevation: float) -> str:
 
 
 HOLY = {"church", "cathedral", "chapel", "basilica", "monastery", "wayside_shrine", "religious", "kingdom_hall"}
+LATELY = {"concrete", "cement_block", "glass", "metal"}  # walls of the last hundred years
 CIVIC = {"castle", "government", "civic", "monument", "library", "museum", "palace", "townhall", "courthouse", "theatre", "opera", "university", "train_station", "public", "parliament"}
 SHED = {"warehouse", "hangar", "garage", "garages", "shed", "barn", "greenhouse", "roof", "carport", "industrial", "manufacture", "hut", "storage_tank", "stable", "farm_auxiliary", "cowshed", "sty", "supermarket"}
 FLATS = {"apartments", "dormitory", "residential", "hotel"}
@@ -447,6 +448,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
             return FAMILIES[pick(home.work, r)]
     if where == "alps" and area < 1200 and height < 16 and c not in ("castle", "palace") and (c in CIVIC or s == "civic"):
         return FAMILIES["alpine"]  # a village's museum and council sit in a house like the others
+    if m in LATELY and area > 250 and height > 6 and c not in ("castle", "palace", "monument", "museum", "theatre", "opera") and (c in CIVIC or s == "civic"):
+        return FAMILIES["office grid" if m != "glass" else "curtain wall"]
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
         return FAMILIES["civic"]
     if where == "alps" and area < 500 and (c in SHED or s in ("agricultural", "outbuilding")):  # hay barns and boathouses, never painted
