@@ -63,8 +63,8 @@ def start(a) -> None:
     for w in ask.get("worlds", []):
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", w["name"]):
             sys.exit(f"{w['name']}: a world's name is small letters, digits and hyphens")
-        if any(not str(m).startswith("-") and Path(str(m)).suffix.lower() in (".jpg", ".jpeg", ".heic", ".png", ".webp") for m in w["make"]):
-            sys.exit(f"{w['name']}: photos stay at home. Everything sent there is public")
+        if any(not str(m).startswith(("-", "docs/photocopy/examples/")) and Path(str(m)).suffix.lower() in (".jpg", ".jpeg", ".heic", ".png", ".webp") for m in w["make"]):
+            sys.exit(f"{w['name']}: photos stay at home, but for the repository's own examples. Everything sent there is public")
     ref = a.ref or run("git", "branch", "--show-current").strip()
     here, there = run("git", "rev-parse", "HEAD").strip(), run("git", "ls-remote", "origin", f"refs/heads/{ref}").split()
     if not there:
