@@ -98,7 +98,7 @@ body:not([data-photo]):not([data-near]) .finder:not([data-full]) .enter { backgr
 .frame[data-own] :is(.sheet-over, small) { display: none; }
 .frame[data-own] img { position: static; display: block; width: auto; height: auto; max-width: 100%; max-height: min(30dvh, 260px); }
 /* it lies beside the question */
-body[data-photo]:not([data-near]) .ask { display: grid; grid-template-columns: 46% 1fr; gap: 0 18px; align-items: start; }
+body[data-photo]:not([data-near]) .ask { display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 0 18px; align-items: start; }
 body[data-photo] .finder { grid-column: 1 / -1; }
 body[data-photo] .frame { height: auto; }
 .frame:not(:has(img[src])) { display: none; }

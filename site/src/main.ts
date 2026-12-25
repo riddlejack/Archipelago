@@ -213,7 +213,7 @@ function waits(s: Shot | null): void {
   const old = el('input', { type: 'checkbox', onchange: () => { s.old = old.checked; } });
   old.checked = !!s.old;
   lying.replaceChildren(el('h2', {}, 'Where was this taken?'), el('p', {}, 'Type what you know, or find the spot on the globe. ', word('Take it off again', () => waits(null))),
-    el('label', {}, old, 'It\u2019s a picture of an old print'),
+    el('label', {}, old, 'It\u2019s an old print'),
     ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []));
   dispatchEvent(new Event('resize')); // (the globe makes room for it)
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
