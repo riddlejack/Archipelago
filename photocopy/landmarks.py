@@ -17,7 +17,7 @@ import shapely.ops
 
 from . import facades as fa
 from .counts import counted
-from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, loggia, mosques, paifang, quays, stairs, surface, turbe
 
 
 @dataclass
@@ -83,6 +83,7 @@ WORDS = {
     "obelisk": r"obelis[ckq]|обелиск|オベリスク",
     "column": r"(trajan|triumph|victory|nelson|mari(en|an)|pest|plague|berlin).{0,12}(column|säule)|^colonna |^colonne (de|vend)|mariensäule|pestsäule|colonna (di|traiana)|columna (de|lui)|колонна",
     "colonnade": r"colonn?ad|colonnat|kolonn?ad|portico\b|\bstoa\b",
+    "tomb": r"t[uü]rbe(si|ler[iı]?|leri)?\b|тюрбе|тырбе",
     "mosque": r"ayasofya|kariye cami|mosque|moschee|mosquée|mosquee|\bcami(i|si)?\b|masjid|mescid|mezquita|moschea|мечеть|джума|مسجد|جامع|מסגד|мәшіт|џамија|džamija|xhamia",
     "synagogue": r"synagog|sinagog|синагог|בית כנסת",
     "temple": r"\btemple\b(?! bar)|pagoda|\bwat [a-z]|\bmandir\b|\bstupa\b|\bshrine\b|dhamma|\bgompa\b|\bvihara|gurdwara|寺|神社|神宮|寶塔|宝塔|祠|廟|庙|사찰|사\)|\bchùa\b|\bpura\b|candi\b",
@@ -281,7 +282,7 @@ def know(w, raw) -> dict[int, dict]:
             if s == "religious":
                 continue
         if k in ("church", "mosque", "temple", "synagogue") or s == "religious":
-            k = own if own in ("mosque", "temple", "synagogue") else k or (own if own in ("church",) else HERE.get(cc, "church") if A > 130 and c is None or c == "religious" and A > 300 else None)
+            k = own if own in ("mosque", "temple", "synagogue", "tomb") else k or (own if own in ("church",) else HERE.get(cc, "church") if A > 130 and c is None or c == "religious" and A > 300 else None)
         elif own and k is None:
             free = c is None and s in (None, "civic", "religious", "entertainment", "education", "service")
             if own in ("lighthouse", "obelisk", "column"):
@@ -290,6 +291,8 @@ def know(w, raw) -> dict[int, dict]:
                 k = own if 12 < A < 260 and c in (None, "service", "industrial", "agricultural", "house", "museum", "farm") else None
             elif own in ("church", "mosque", "temple", "synagogue"):
                 k = own if free and A > 60 else None
+            elif own == "tomb":
+                k = own if 25 < A < 900 and (free or c in ("mausoleum", "tomb", "monument", "historic")) else None
             elif own == "palace":
                 k = own if A > 260 and (free or c in ("civic", "public", "government", "university", "office", "museum", "theatre", "train_station")) else None
             elif own == "castle":
@@ -796,6 +799,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if where == "low" or cc == "BE" or cc == "FR" and lat > 49.8:  # the belfries of the cloth towns, of yellow brick and pale stone
             return Look(what, clock=True, tower="belfry"), replace(base, walls=("#b39a72", "#a98f68", "#ba9f76") if p.get("height", 0) > 60 else base.walls, accent=("#7fa592", "#86aa98", "#6f9a88"))
         return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
+    if what == "tomb":
+        return Look("tomb"), replace(F, walls=("#cfc8ba", "#c6beae", "#d4cdbf"), skin=fa.ASHLAR, trim=("#ddd7ca",), accent=("#7d858b",), roof=("#7d858b",), roof_skin=fa.SEAM)
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         if cc in OTTOMAN:  # grey stone, thin minarets with pointed hats, and lead over every dome (Istanbul's had been of orange tiles)
@@ -1059,6 +1064,8 @@ def build(j, M, rng):
         return drywall.raise_wall(j, M, l, rng)
     if l.what == "garden wall":
         return fences.raise_wall(j, M, l, rng)
+    if l.what == "tomb":
+        return turbe.raise_one(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts"):  # (what somebody drew of it storey by storey says more than a laser's points)
             return classical.raise_palace(replace(j, laser=None), M, l, rng)

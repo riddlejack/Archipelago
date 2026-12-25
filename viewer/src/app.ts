@@ -332,7 +332,7 @@ export class App {
       this.far = await FarHouses.load(this.src, doc.far_houses);
       add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
-      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
+      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer, this.plants?.planted);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
       if (this.ms) street.hour(this.ms);
