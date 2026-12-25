@@ -70,7 +70,7 @@ export const roll = (seed: number, n: number): number => {
 export function storeys(k: KitHouse, facts: ArrayLike<number>, ground: number, eave: number, crown: number, told: number): Grid {
   const H = Math.max(eave - ground, 1), use = Math.max(H - crown, 1), fh = Math.max(k.storey, k.use === 'civic' ? 3.7 : 2.3), gh = facts[31] > 1 ? facts[31] : 0;
   let n = gh ? Math.max(1, Math.round((use - gh) / fh + ((use - gh) / fh < 0.5 && use > 5 ? 0.14 : 0)) + 1) : Math.max(1, Math.round(use / fh)); // (two meters of blank wall over a shop are a low second floor)
-  if (told && H / told > 2.4 && H / told < 5.6) n = told;
+  if (told && H / told > 2.4 && H / told < (told === 1 ? 4.6 : 5.6)) n = told;
   const whole = gh ? gh + (n - 1) * fh : n * fh, slack = use - whole, q = !facts[37] && slack > 0 && slack < 0.55 * fh ? 1 : use / whole;
   if (n === 1 && gh) return { ground, first: ground + (q === 1 ? gh : use), storey: fh, floors: 0 };
   return { ground, first: ground + gh * q, storey: fh * q, floors: gh ? n - 1 : n };
