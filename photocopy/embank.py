@@ -537,9 +537,26 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def _faced(w, k: np.ndarray) -> np.ndarray:
+    """What is steep between the streets of a city is the side of a ramp, a cutting or a cellar, and is masonry: rock comes to light only where there is a cliff. (Downtown Chicago, which stands
+    on clay, had eight thousand square metres of bare gray rock.)"""
+    from . import folk
+    g = w.grids[0]
+    if folk.where(w).town <= .55:
+        return k
+    crag = (w.data.get("cliff") or {}).get(0)
+    wild = [q for q in (crag, w.data.get("foreshore"), (w.data.get("reef") or {}).get(0)) if q is not None and q.shape == (g.n, g.n) and q.any()]
+    n = k.shape[0] // g.n
+    rock = (k == surface.ROCK) & np.kron(_hard(w, g, (g.n, g.n)), np.ones((n, n), bool))  # (not the outcrops in Central Park)
+    if wild:
+        rock &= ~np.kron(ndimage.distance_transform_edt(~np.logical_or.reduce(wild)) * g.cell < 30, np.ones((n, n), bool))
+    return np.where(rock, surface.PAVING, k).astype(k.dtype) if rock.any() else k
+
+
 def dressed(w, k: np.ndarray) -> np.ndarray:
     """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
     g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    k = _faced(w, k)
     if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
         return k
     G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)

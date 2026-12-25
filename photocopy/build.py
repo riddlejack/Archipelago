@@ -1888,6 +1888,7 @@ def build(w: World, log=None) -> World:
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
     outskirts.fit(w, lands)
     outskirts.even(w)
+    downtown.calm(w)
     geysers.find(w)
     lakeside.settle(w)
     water.fill(w)

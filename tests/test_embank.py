@@ -893,3 +893,25 @@ def test_two_streets_side_by_side_at_two_heights_have_a_wall_between_them_and_a_
     got = shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]])
     assert got.intersection(shapely.box(27, -180, 33, 180)).length > 320
     assert got.intersection(shapely.box(-33, -4, -27, 4)).length < 1
+
+
+def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
+    from photocopy import embank, folk, surface
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["held"] = True
+    away = ndimage.distance_transform_edt(~w.data["wet"][0]) > 24
+    k = np.full((2 * g.n, 2 * g.n), surface.ROCK, np.uint8)
+    cover = np.full((g.n, g.n), 50, np.uint8)
+    cover[:g.n // 2] = 10  # a wood
+    w.data["covers"] = [cover]
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    new = embank.dressed(w, k)[::2, ::2]
+    assert (new[away & (cover == 50)] == surface.PAVING).all() and (new[away & (cover == 10)] == surface.ROCK).all()
+    crag = np.zeros((g.n, g.n), bool)  # a city on a crag keeps it: Edinburgh
+    i, j = np.argwhere(away & (cover == 50))[-1]
+    crag[i, j] = True
+    w.data["cliff"] = {0: crag}
+    assert embank.dressed(w, k)[2 * i, 2 * j] == surface.ROCK
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
+    assert (embank.dressed(w, k)[::2, ::2][away] == surface.ROCK).all()
