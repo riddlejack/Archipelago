@@ -9,6 +9,17 @@ const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 /** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
 export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
+  const roof = new Float32Array(houses.length ? n * n : 0);
+  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
+  /** How far a town's pavement goes on level beyond the usual three metres: to the walls, where they stand no more than ten back on ground about as high. */
+  const broad = (x: number, z: number, rx: number, rz: number, y: number, from: number): number => {
+    for (let o = from; o < from + 8; o += 0.5) {
+      const i = Math.floor((x + rx * o + half) / cell), j = Math.floor((z + rz * o + half) / cell);
+      if (i < 0 || j < 0 || i >= n || j >= n) return from;
+      if (roof[j * n + i]) return Math.abs(ground(x + rx * (o - 0.6), z + rz * (o - 0.6)) - y) < 0.9 ? o + 0.3 : from;
+    }
+    return from;
+  };
   for (const q of ways) {
     const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
@@ -17,14 +28,17 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
     }
     // smoothed along it; its ends stay where the next street begins
     const k = Math.min(m - 1, Math.ceil(wide * 2.6)), at = (i: number) => (i < 0 ? 2 * y[0] - y[-i] : i >= m ? 2 * y[m - 1] - y[2 * (m - 1) - i] : y[i]), up = y.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) { const g = Math.exp((-d * d) / (1.125 * wide * wide)); a += at(i + d) * g; b += g; } return a / b; });
+    const wider = [-1, 1].map((e) => { if (!q.kerbed || !q.town || !roof.length) return null; const w = p.map(([x, z], i) => broad(x, z, r[i][0] * e, r[i][1] * e, up[i], reach)); return w.map((_, i) => { let a = 0, b = 0; for (let d = -3; d <= 3; d++) if (w[i + d]) { a += w[i + d]; b++; } return a / b; }); });
     for (let i = 0; i + 1 < m; i++) {
-      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = reach + soft;
+      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
       if (l2 < 1e-6) continue;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
       for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
         const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
         if (d2 >= far * far) continue;
-        const d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (far - d) / soft), w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
+        const side = wider[ox * r[i][0] + oz * r[i][1] > 0 ? 1 : 0], ends = side ? side[i] * (1 - g) + side[i + 1] * g : reach, d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (ends + soft - d) / soft);
+        if (t <= 0) continue;
+        const w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
         sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (d < off[o]) off[o] = d;
       }
     }
@@ -35,8 +49,6 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
   }
   if (!houses.length) return;
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
-  const roof = new Float32Array(n * n);
-  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
   const thick = roof.slice(), even = h.slice() as Float32Array;
   blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
   for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
