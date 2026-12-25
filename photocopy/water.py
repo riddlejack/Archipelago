@@ -338,7 +338,23 @@ def _bodies(w):
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     if ocean is not None:
         ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
-    return _joined(out, lines), ocean
+    return _joined(_of_the_river(out), lines), ocean
+
+
+def _of_the_river(out: list) -> list:
+    """The bodies, with those that the map calls only water made part of the river they lie in: a reach below a fall, drawn by itself between two pieces of the river, was a
+    still pond with another color and an edge straight across the stream. A dock or a pond by the bank meets the river with less of its outline."""
+    rivers = [q["poly"] for q in out if q["kind"] in RUNS and q["poly"].area > 400]
+    if not rivers:
+        return out
+    tree = shapely.STRtree(rivers)
+    for q in out:
+        if q["kind"] != "water" or q["poly"].area < 400:
+            continue
+        by = tree.query(q["poly"], predicate="dwithin", distance=1.5)
+        if len(by) and q["poly"].boundary.intersection(shapely.union_all([rivers[i].buffer(1.5) for i in by])).length > .3 * q["poly"].length:
+            q["kind"] = "river"
+    return out
 
 
 def _lies(w, geom) -> float:
