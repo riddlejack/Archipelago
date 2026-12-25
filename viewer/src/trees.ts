@@ -292,8 +292,8 @@ export class Trees {
 
   /** Where on the sheet a point of a picture is: `x` from -1 to 1, `y` from its foot, 0, to 1. `at`: the picture's column and row on the twig's own sheet, `span` its size there. */
   private onSheet(wears: N, at: N, span: N, x: N, y: N): N {
-    const { cols, rows } = this.sheet, own = floor(wears.div(4)), wide = cols / 4, home = vec2(own.mod(wide), floor(own.div(wide))).mul(4);
-    return home.add(at).add(vec2(x.mul(0.494).add(0.5), oneMinus(y.mul(0.988).add(0.006))).mul(span)).div(vec2(cols, rows));
+    const all = uniform(new THREE.Vector2(this.sheet.cols, this.sheet.rows)) as N, own = floor(wears.div(4)), wide = all.x.div(4), home = vec2(own.mod(wide), floor(own.div(wide))).mul(4);
+    return home.add(at).add(vec2(x.mul(0.494).add(0.5), oneMinus(y.mul(0.988).add(0.006))).mul(span)).div(all); // (`all` told, not written: lets.ts `counted`)
   }
 
   /**
@@ -561,7 +561,7 @@ export class Trees {
     }
     // an edge a pixel wide is let through in proportion, by grains that belong to the leaf; and where leaves are smaller than
     // a pixel the whole spray is, so that it looks like many small leaves and never like one large one
-    const at = st.mul(vec2(this.sheet.cols, this.sheet.rows)).mul(192), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
+    const at = st.mul(uniform(new THREE.Vector2(this.sheet.cols, this.sheet.rows)) as N).mul(192), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
     const f = texture(this.sheet.facts, st).bias(-0.5), petal = step(st4.w, -0.5), lit = near ? st4.w.add(petal.mul(4)) : float(1);
     m.maskNode = s.a.greaterThan(grain.sub(0.5).mul(max(min(fwidth(s.a), 0.8).mul(0.8), tiny.mul(0.86))).add(0.5)).and(st4.z.lessThan(0.5).or(f.z.lessThan(0.48)));
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
@@ -639,7 +639,7 @@ export class Trees {
       const x = q.x.mul(fz).sub(q.z.mul(fx)), f = q.x.mul(fx).add(q.z.mul(fz)), up = q.y.mul(cos(el)).sub(f.mul(sin(el))), out = f.mul(cos(el)).add(q.y.mul(sin(el)));
       const tall = h.y.mul(0.5).mul(cos(el)).add(h.x.mul(sin(el))).mul(1.05), u = x.div(h.x.mul(pad)), w = up.div(tall);
       const cx = sh.y.add(sh.z.mul(COLS)).add(u.mul(0.47).add(0.5)), cy = sh.x.add(w.mul(0.48).add(0.5));
-      return { pos: vec3(cx.mul(CW * SS), cy.mul(CH * SS).mul(share), out), q: vec3(u, w, out.div(this.deep(h.x, h.y, el)).mul(0.5).add(0.5)) };
+      return { pos: vec3(cx.mul(CW * SS), cy.mul(uniform(CH * SS)).mul(share), out), q: vec3(u, w, out.div(this.deep(h.x, h.y, el)).mul(0.5).add(0.5)) };
     };
     const film = (leafy: boolean): THREE.Mesh => {
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false });
@@ -688,8 +688,9 @@ export class Trees {
     const film0 = (p: N) => texture(raw.texture, p).level(0), at = vec2(uv().x, uv().y.mul(share)).flipY(), half = vec2(0.5, 0), shot = film0(at).toVar();
     // what lies deeper than the crown about it is a hollow between two boughs, and dark
     let sum: N = vec2(0, 1e-3);
+    const dot1 = uniform(new THREE.Vector2(1 / big.w, 1 / big.h)) as N; // (not written into the shader: the sheet is as high as this place's kinds ask, and the shader would be another)
     for (let i = 0; i < 14; i++) {
-      const p = at.add(vec2(Math.cos(i * 2.4) / big.w, Math.sin(i * 2.4) / big.h).mul(fine.mul(5 + i * 1.3)));
+      const p = at.add(vec2(Math.cos(i * 2.4), Math.sin(i * 2.4)).mul(dot1).mul(fine.mul(5 + i * 1.3)));
       sum = sum.add(vec2(film0(p.add(half)).z, film0(p).a));
     }
     const hollow = smoothstep(-0.07, 0.035, film0(at.add(half)).z.div(shot.a.max(0.02)).sub(sum.x.div(sum.y)));
