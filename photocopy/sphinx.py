@@ -65,6 +65,7 @@ def head(X, Y, Z, worn: float):
     fore = _curve(Y, (15.4, -4.95), (17.0, -4.75), (18.4, -4.55), (19.4, -4.30), (20.2, -4.05)) - .16 * np.maximum(A - 2.1, 0)
     back = _curve(Y, (15.2, -9.0), (16.1, -9.2), (16.8, -8.96), (17.9, -8.15), (19.15, -6.95), (19.85, -5.95), (20.2, -4.9))
     hem = 15.72 - .16 * np.maximum(A - 2.4, 0) + worn * (.16 * np.sin(X * 2.1 + .8) + .12 * np.sin(Z * 1.7))
+    fore = fore - .34 * np.clip((w - .50 - A) / .25, 0, 1)  # its edge stands forward of what lies within: a line of light down either side of the face
     cloth = np.maximum(np.maximum(_ring(X, Z, w, fore + 1.4, back, 2.7), Z - fore), np.maximum(Y - 20.18 + .03 * A ** 2, hem - Y))
     cloth = cloth + .034 * np.sin((Y + .20 * (Z + 4.5)) * 13.5) * np.clip((-4.6 - Z) / .5, 0, 1) * (1 - .25 * worn)  # its pleats
     wide = _curve(Y, (14.4, 1.35), (14.9, 1.85), (15.8, 2.18), (17.2, 2.32), (18.8, 2.30), (19.6, 2.24), (20.2, 2.05))
@@ -72,13 +73,12 @@ def head(X, Y, Z, worn: float):
     face = np.maximum(_ring(X, Z, wide, out, out - 6.5, 2.7), np.maximum(14.4 - Y, Y - 20.02 + .018 * A ** 2 + .05 * np.maximum(Z + 3, 0) ** 2))
     # brow, sockets, lids, cheeks, lips and chin
     face = _join(face, _ball((A, Y, Z), (1.05, 18.36 - .10 * (A - 1.0) ** 2, -.80), (.80, .20, .42)), .25)
-    face = _less(face, _ball((A, Y, Z), (1.02, 17.80, -.14), (.86, .40, .66)), .16)
-    face = _join(face, _ball((A, Y, Z), (1.04, 17.74, -.98), (.62, .27, .52)), .04)
-    face = _join(face, _ball((A, Y, Z), (1.04, 17.99, -.80), (.74, .08, .46)), .03)
-    face = _join(face, _ball((A, Y, Z), (1.04, 17.49, -.80), (.66, .06, .40)), .03)
+    face = _less(face, _ball((A, Y, Z), (1.02, 17.82, -.10), (.92, .46, .74)), .20)
+    face = _join(face, _ball((A, Y, Z), (1.04, 17.72, -1.02), (.68, .30, .60)), .03)
+    face = _join(face, _ball((A, Y, Z), (1.04, 18.01, -.86), (.78, .09, .50)), .04)
     face = _join(face, _ball((A, Y, Z), (1.20, 16.75, -.78), (.75, .62, .50)), .5)
-    face = _join(face, _ball((X, Y, Z), (0, 16.12 - .06 * A ** 2, -.18), (.82, .15, .30)), .06)
-    face = _join(face, _ball((X, Y, Z), (0, 15.80 + .05 * A ** 2, -.20), (.68, .16, .30)), .06)
+    face = _join(face, _ball((X, Y, Z), (0, 16.13 - .05 * A ** 2, -.20), (.98, .17, .32)), .10)
+    face = _join(face, _ball((X, Y, Z), (0, 15.80 + .05 * A ** 2, -.22), (.80, .17, .30)), .14)
     face = _less(face, _ball((X, Y, Z), (0, 15.965, .02), (1.05, .05, .10)), .03)
     face = _join(face, _ball((X, Y, Z), (0, 15.05, -.42), (.70, .36, .40)), .25)
     nose = _join(_ball((X, Y, Z), (0, 16.72, -.12), (.50, .32, .50)), _ball((X, Y, Z), (0, 17.3, -.25), (.26, .80, .38)), .15)
@@ -240,8 +240,8 @@ def build(M, p: dict) -> tuple[float, float]:
             tones = [_shade(c, 1 - .20 * round(float(v) * 8) / 8) for c, v in zip(tones, back)]
         if which == "head":  # and so does what lies between the jaw and the cloth
             a = np.abs(P[:, 0])
-            hid = np.clip((-3.0 - P[:, 2]) / 1.2, 0, 1) * np.clip((3.6 - a) / .8, 0, 1) * (N[:, 2] > -.5) * (P[:, 2] > -5.3) * np.clip((18.6 - y) / 1.2, 0, 1) * np.clip((y - 13.6) / 1, 0, 1)
-            tones = [_shade(c, 1 - .36 * round(float(v) * 8) / 8) for c, v in zip(tones, hid)]
+            hid = np.clip((-3.0 - P[:, 2]) / 1.2, 0, 1) * np.clip((4.3 - a) / .5, 0, 1) * (N[:, 2] > -.5) * (P[:, 2] > -5.3) * np.clip((18.6 - y) / 1.2, 0, 1) * np.clip((y - 13.6) / 1, 0, 1)
+            tones = [_shade(c, 1 - .46 * round(float(v) * 8) / 8) for c, v in zip(tones, hid)]
         # a triangle is all blocks or all rock: between a corner of the one and one of the other the page would draw stones of every size from the smaller to the larger
         torn = np.flatnonzero(np.ptp(sizes[T], axis=1) > 1)
         old, T = T[torn].ravel(), T.copy()
