@@ -115,7 +115,7 @@ def lay(w) -> dict:
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     told = [q["geom"].area for q in w.data.get("grounds") or [] if q["laid"] == "sand"]
     if sum(told) > .5 * (k == SAND).sum() * (w.grids[0].cell * w.grids[0].n / k.shape[0])**2 and not black:  # a floor of sand that somebody told is one people walk on: a court, a gorge
-        out[SAND] = ["trodden-sand", "desert-ground" if kind in ("desert", "steppe") else "trodden-sand", .10, .2]
+        out[SAND] = ["trodden-sand", "desert-ground" if kind in ("desert", "steppe") else "trodden-sand", .10, .35]  # (from above one sees the walls over it more than it, so it wears mostly its own colour)
     if necropolis.dug(w) and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
         out[SAND] = ["desert-ground", "sand", .15, 0.]
     if geysers.bare(w, 256) is not None:  # sinter: thin plates that break, and their chips

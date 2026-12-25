@@ -492,7 +492,8 @@ export class Throng {
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
     const off = crush.flatMap((c) => c.off ?? []).map((q) => new Area(q));
-    const bare = crush.some((c) => c.bare), open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return !off.some((q) => q.has(x, z)) && (site.stone(x, z) || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
+    const bare = crush.some((c) => c.bare), room = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return (site.stone(x, z) || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
+    const open = (x: number, z: number): boolean => !off.some((q) => q.has(x, z)) && room(x, z);
     const maps = new Map<CrushDoc, { doc: ThrongDoc; map: Map<string, number[]>; n: number }>(), done = new Set<string>(), stood = new Cells<{ x: number; z: number }>(5);
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];
@@ -510,7 +511,7 @@ export class Throng {
         done.add(`${i},${j}`);
         // room there and none here, by the way people gather; nobody stops in a passage, and those on their way have a lane
         let wide = 0;
-        for (let q = 0; q < 16; q++) if (open(x + Math.sin(q * 0.785) * (q < 8 ? 2.2 : 4.4), z + Math.cos(q * 0.785) * (q < 8 ? 2.2 : 4.4))) wide++;
+        for (let q = 0; q < 16; q++) if (room(x + Math.sin(q * 0.785) * (q < 8 ? 2.2 : 4.4), z + Math.cos(q * 0.785) * (q < 8 ? 2.2 : 4.4))) wide++; // (nobody stops close by polished steel, but it is no wall at anybody's back)
         let lane = 1;
         ways.near(x, z, 1.6, (w) => { const d = Math.hypot(w.x - x, w.z - z); if (d < w.r) lane = Math.min(lane, 0.12); });
         const p = much * (0.8 + 1.8 * noise(x, z, 5) ** 1.4 + 0.8 * (noise(x, z, 23) - 0.4)) * smoothly(5, 14, wide) * lane;

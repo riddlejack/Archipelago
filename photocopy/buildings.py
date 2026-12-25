@@ -120,6 +120,8 @@ class Mesh:
         """A flat convex face, its corners anticlockwise seen from the side n points to."""
         if self.plain and kind == TRIM:
             uv = [(OWN if self.plain is True else OWN + 1, 0.0)] * len(pts)
+        if uv is None and kind == BLANK and abs(n[1]) < .5 and type(self) is Mesh:  # how far along its wall each corner lies: without it a pierced plate of stone has no blocks (gothic.py's tools at work on a parish tower)
+            uv = [(p[0] * n[2] - p[2] * n[0] + 300, 0.0) for p in pts]
         o = len(self.P)
         self.P += pts
         self.N += [n] * len(pts)

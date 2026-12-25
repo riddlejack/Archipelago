@@ -131,7 +131,7 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
-DEEP = 1.8  # what `_depth` is worth
+DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
 
 
 def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
@@ -142,8 +142,12 @@ def _depth(f, houses: np.ndarray, wet: np.ndarray) -> np.ndarray:
         return np.zeros(len(f.az))
     q[q] = f.sees(houses[q, :3], 0.25)
     to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
-    within = _between(to[None], f.az[:, None]) < WIDE * .42
-    town = 1 - np.exp(-np.maximum(within.sum(1) - 8, 0) / 18)
+    off = (to[None] - f.az[:, None] + 180) % 360 - 180
+    within = np.abs(off) < WIDE * .45
+    near = np.minimum((130 / d[q]) ** 1.5, 1)
+    many = within @ near
+    aside = np.abs((off * within) @ near) / np.maximum(many, 1)  # (the town belongs in the middle, not at the edge of the picture)
+    town = (1 - np.exp(-np.maximum(many - 5, 0) / 10)) * np.clip(1.15 - aside / (WIDE * .3), .2, 1)
     ridge = (f.skyline > .4) & (f.d[f.elev.argmax(1)] > 3000)
     far = np.array([ridge[_between(f.az, a) < WIDE / 2].mean() for a in f.az])
     return town * (.55 * np.clip(far / .5, 0, 1) + .45 * np.clip(3 * wet, 0, 1))
@@ -1126,6 +1130,30 @@ def _on_deck(w, x: float, z: float) -> float | None:
     return None
 
 
+def _off_rail(w, one: dict) -> dict:
+    """A railing at one's elbow that cuts off a lower corner of the picture: one turns a few degrees away from it (Hallstatt). One that runs right across is a place to lean on, and stays."""
+    kit = w.data.get("fences")
+    if not kit or "members" not in kit:
+        return one
+    M = np.asarray(kit["members"], float)
+    a, b = M[:, :3], M[:, 4:7]
+    t = np.linspace(0, 1, 25)[None, :, None]
+    near = np.linalg.norm((a + b) / 2 - (one["x"], one["y"], one["z"]), axis=1) < 4 + np.linalg.norm(b - a, axis=1) / 2
+    if not near.any():
+        return one
+    q = (a[near][:, None] * (1 - t) + b[near][:, None] * t).reshape(-1, 3) - (one["x"], one["y"], one["z"])
+    q = q[np.linalg.norm(q, axis=1) < 3.5]
+    tall = math.radians(one.get("lens") or 55) / 2
+    broad = math.degrees(math.atan(math.tan(tall) * 16 / 9))
+    side = (np.degrees(np.arctan2(q[:, 0], -q[:, 2])) - one["yaw"] + 180) % 360 - 180
+    up = np.degrees(np.arctan2(q[:, 1], np.hypot(q[:, 0], q[:, 2])))
+    side = side[(np.abs(side) < broad + 1) & (np.abs(up - one["pitch"]) < math.degrees(tall) + 1)]
+    if not len(side) or side.min() < 0 < side.max():
+        return one
+    turn = broad + 1 - np.abs(side).min()
+    return dict(one, yaw=round((one["yaw"] - np.sign(side[0]) * turn) % 360, 1)) if turn < 11 else one
+
+
 def _to_rail(w, one: dict) -> dict:
     """On a bridge one leans on the rail to look out: from the middle of the deck it lies across half the picture."""
     p, a = shapely.Point(one["x"], one["z"]), math.radians(one["yaw"])
@@ -1276,7 +1304,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike: where people have chosen a view for this very place, that one goes before all we find."""
     here, by = told(w)
     out = here[:2]
-    for v in [*_found(w, reach, many), *by]:
+    for v in [*(_off_rail(w, v) for v in _found(w, reach, many)), *by]:
         if len(out) == many:
             break
         if all(math.hypot(v["x"] - o["x"], v["z"] - o["z"]) > 25 or _between(v["yaw"], o["yaw"]) > 60 for o in out) and all(v["name"] != o["name"] for o in out):
@@ -1312,7 +1340,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + .6
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
-        v = v + DEEP * _depth(f, houses, wet)
+        v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)

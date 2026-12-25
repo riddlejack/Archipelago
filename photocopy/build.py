@@ -1212,6 +1212,8 @@ def _trees(w: World):
                                          for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w))
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
+    for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
+        P[shapely.contains_xy(q, P[:, 0], P[:, 1]), 3] = 0
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
     if foot:  # past the near ring the houses lie on squares of eight metres, and a tree set down beside one of those came up through a roof
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
@@ -1797,6 +1799,8 @@ def build(w: World, log=None) -> World:
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)
+    if gone := bridges.buried(w):
+        log(f"footbridges that lay in the ground, taken away: {len(gone)}")
     spans.raise_all(w)
     stairs.sink(w)
     touches.footed(w)

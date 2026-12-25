@@ -429,7 +429,19 @@ def test_nobody_stops_close_under_polished_steel():
     with mock.patch.object(crush, "day", lambda *a: 1.), mock.patch("photocopy.things.mirrors", lambda w: [shapely.box(-6, -9, 6, 9)]):
         out = crush.find(w, SimpleNamespace(lat=41.88269, lon=-87.62334), None)
     (q,) = next(c for c in out if c["name"] == "the foot of the Bean")["off"]
-    assert max(q[::2]) == 10 and max(q[1::2]) == 13
+    assert max(q[::2]) == 6 and max(q[1::2]) == 9
+
+
+def test_people_stand_under_an_arch_of_polished_steel_but_not_by_its_feet():
+    from photocopy import things
+    foot = np.array([[x, y, z] for x in np.arange(-3, 3.1, .5) for y in (0, .9) for z in np.arange(5, 9.1, .5)])
+    P = np.vstack([foot, foot * (1, 1, -1), [[x, 6, z] for x in (-6, 6) for z in (-10, 0, 10)]])
+    two = things._round_steel(P, shapely.MultiPoint(P[:, [0, 2]]).convex_hull)
+    out = lambda x, z: any(q.contains(shapely.Point(x, z)) for q in two)
+    assert not out(0, 0) and not out(3, 1) and not out(-9, 0)
+    assert out(0, 3) and out(4, 6) and out(8, 9) and not out(0, 15)
+    (one,) = things._round_steel(foot, shapely.box(-3, 5, 3, 9))
+    assert one.contains(shapely.Point(0, 2)) and not one.contains(shapely.Point(0, 0.5))
 
 
 def test_visitors_go_up_on_the_terraces_of_an_altar_and_nobody_walks_about_inside_them():

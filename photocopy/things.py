@@ -1627,7 +1627,8 @@ def grounds(w) -> list[tuple]:
 
 
 def mirrors(w) -> list:
-    """The outline of each large thing in polished steel, a sculpture's, as wide as it is: who stands close under its curve lies in it as a giant."""
+    """Where nobody stops round each large thing in polished steel, a sculpture's: within 4 m of it, or he lies in its curve as a giant. Under an arch
+    of it people do stand, in the middle, 3 m from where the steel comes down."""
     out = []
     for t in said(w):
         if any(p.get("is") == "skin" and p.get("of") == "mirror" for p in t["parts"]):
@@ -1636,8 +1637,25 @@ def mirrors(w) -> list:
                 M = moved(make([p for p in t["parts"] if p.get("of") == "mirror"]), float(t.get("turn", 0)), (x, 0, z))
             except (KeyError, TypeError, ValueError):
                 continue  # `stand` says what is wrong with it
-            out.append(shapely.MultiPoint(_foot(M)).convex_hull)
-    return [q for q in out if q.area > 20]
+            whole = shapely.MultiPoint(_foot(M)).convex_hull
+            if whole.area > 20:
+                out += _round_steel(np.asarray(M.P, float), whole)
+    return out
+
+
+def _round_steel(P, whole) -> list:
+    keep = whole.buffer(4, quad_segs=2)
+    low = P[P[:, 1] < P[:, 1].min() + 1][:, [0, 2]]
+    feet = shapely.union_all(shapely.buffer(shapely.points(low), .6))
+    feet = [q.convex_hull for q in getattr(feet, "geoms", [feet])]
+    if len(feet) > 1:
+        near = shapely.union_all([q.buffer(2.4) for q in feet])  # (the feet are .6 m wide of the steel already)
+        way = max(shapely.get_parts(shapely.union_all(feet).convex_hull.difference(near)), key=lambda q: q.area, default=None)
+        if way is not None:
+            a, b = (np.array(q.centroid.coords[0]) for q in sorted(feet, key=lambda q: -q.area)[:2])
+            to = np.array([a[1] - b[1], b[0] - a[0]]) / max(np.hypot(*(b - a)), 1e-6) * 20  # through under it and out on both sides
+            keep = keep.difference(shapely.union_all([shapely.transform(way, lambda p, k=k: p + to * k) for k in (-1, 1)]).convex_hull)
+    return [q for q in getattr(keep, "geoms", [keep]) if q.area > 1]
 
 
 def covered(w, shape, name: str | None = None) -> bool:
