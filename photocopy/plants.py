@@ -645,7 +645,8 @@ def fallen(w, season: float | None) -> np.ndarray | None:
     lay = np.clip(lay * 1.6, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
     low = w.data["plants"]["low"][::2, ::2]
     lay = np.where(low == 254, .6 * lay**1.5, lay)  # (whoever mows a lawn rakes it, or the mower cuts them up: they lie thick only round the trees)
-    return np.dstack([col, np.where(low == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
+    swept = np.where(np.isin(k, (PAVING, COBBLE)), np.minimum(.075 * lay, .03), 0)  # paving is swept, and by noon there are a few on it again: one to five to a square metre under trees that turn
+    return np.dstack([col, np.where(low == 255, swept, lay)]).astype(np.float32) if lay.max() > .02 else None
 
 
 POINTED = re.compile(r"^(Acer (?!negundo)|Platanus|Liquidambar|Liriodendron|Populus alba|Vitis)")  # leaves with points, like a hand

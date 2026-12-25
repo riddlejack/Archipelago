@@ -65,9 +65,9 @@ const townly = (h: Habit, plot: Plot): Habit => {
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
-export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** when `plot.seen` is there */ seen: Promise<unknown> }): Promise<Roads> {
+export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** when `plot.seen` is there */ seen: Promise<unknown>; /** the map's streets as roads, if somebody has seen to that (lines.ts) */ mapped: Road[] | null }): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(quarter(habit(kit), plot), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
-  const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), mapped = trimmed(roadsOf(plot, houses, HALF));
+  const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), mapped = trimmed(by.mapped ?? roadsOf(plot, houses, HALF));
   settle(mapped, plot, wet);
   shy(mapped, plot); yielding(mapped, plot);
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
@@ -125,8 +125,17 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const ways = waysOf(drive, look, plot.kit.cc === 'PH'), low = ways.filter((q) => !q.roads[0].r.up), high = ways.filter((q) => q.roads[0].r.up), knots = knotsOf(ways, HALF);
   const onFoot = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.cls === 'steps' || r.alley)), look);
   // (a path along a hillside is a shelf in it too)
-  const paths = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && !r.alley && ['footway', 'path', 'bridleway', 'track'].includes(r.cls) && !/sidewalk|crosswalk/.test(r.sub)), look);
-  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p)));
+  // (what the map calls a sidewalk is one of its own, too, where it leaves its street behind: Coit Tower's went up a bank, and nobody paves a bank)
+  const kerbs_ = new Filed<Way>(16);
+  for (const q of low) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s), d = q.half + 9; kerbs_.put(q, x - d, z - d, x + d, z + d); }
+  const apart = (r: Road): Road[] => {
+    if (!/sidewalk/.test(r.sub)) return [r];
+    const l = new Line(r.p), m = Math.max(1, Math.round(l.length / 4)), own = Array.from({ length: m + 1 }, (_, i) => { const [x, z] = l.at((l.length * i) / m); return !kerbs_.at(x, z).some((q) => q.line.near(x, z).d - q.half < 5.5); }), out: Road[] = [];
+    for (let a = 0; a <= m; a++) if (own[a]) { let b = a; while (b < m && own[b + 1]) b++; if (b - a > 1) out.push({ ...r, joins: [], p: Array.from({ length: b - a + 1 }, (_, i) => l.at((l.length * (a + i)) / m)).flat() }); a = b; }
+    return out;
+  };
+  const paths = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && !r.alley && ['footway', 'path', 'bridleway', 'track', 'cycleway'].includes(r.cls) && r.sub !== 'crosswalk').flatMap(apart), look);
+  const afoot = [...onFoot, ...paths], leveling = by.level(levelAsk(low, afoot, plot.lands, houses.rings, plot.living === 'country' ? [] : squares(plot, H, HALF).filter((q) => q.area > 60 && q.area < 6e4).map((q) => q.p), H.wide));
   leveling.catch(() => null); // (it is awaited below)
 
   await turn();
@@ -246,8 +255,12 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // (a pavement the map has as a line of its own lies along the kerb already; in a suburb so does any path that keeps beside a street)
   // (past a broad verge it is a path of its own: with nine metres for that, the walks along Moscow's boulevards were not there at all)
   const kerbside = (r: Road): boolean => r.sub === 'sidewalk' || r.sub === 'crosswalk', loner = (r: Road): boolean => !kerbside(r) && (!!r.sub || r.cls !== 'footway' || plot.living !== 'suburb');
-  const hugs = (r: Road, x: number, z: number): boolean => (kerbside(r) ? field.read(x, z) < 5.5 && !!low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5));
-  const beside = (r: Road): boolean => { if (loner(r)) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) if (hugs(r, ...l.at((l.length * (i + 0.5)) / 9))) n++; return n > 7 || (kerbside(r) && n > 2 && l.length < 24); };
+  // (and only where that pavement is there to be walked on: by a kerb with nothing behind it, or a gap in it, the path in the map is the only one)
+  const paves = new Filed<[number, number]>(8);
+  for (const [a, m] of K.runs) for (let i = a; i < a + m; i++) { const o = i * POINT, w = K.p[o + 4]; if (w > 0.9) for (const v of w > 3 ? [0.2, 0.5, 0.8] : [0.5]) { const q: [number, number] = [K.p[o] + K.p[o + 2] * w * v, K.p[o + 1] + K.p[o + 3] * w * v]; paves.put(q, ...q); } }
+  const paved = (x: number, z: number): boolean => paves.near(x, z, 4).some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 16);
+  const hugs = (r: Road, x: number, z: number): boolean => (kerbside(r) ? field.read(x, z) < 5.5 && !!low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5)) && paved(x, z);
+  const beside = (r: Road): boolean => { if (loner(r)) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) if (hugs(r, ...l.at((l.length * (i + 0.5)) / 9))) n++; return (n > 7 && l.length < 60) || (n > 8 && Array.from({ length: Math.ceil(l.length / 4) }, (_, i) => hugs(r, ...l.at(i * 4))).every(Boolean)) || (kerbside(r) && n > 2 && l.length < 24); };
   // (one that leaves the street farther on is laid from there)
   const parted = (r: Road): Road[] => {
     if (loner(r)) return [r];

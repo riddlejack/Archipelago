@@ -89,6 +89,8 @@ const DRAWN = 2_200_000;
 const PIECES = new URLSearchParams(location.search).get('pieces') ?? (PHONE ? 'when' : 'auto');
 /** Whoever rides has the camera go at its own pace too, but for a card that is very slow. `?rides=whole`: the whole world in every frame for a rider, however long that takes. */
 const RIDES = new URLSearchParams(location.search).get('rides') !== 'whole';
+/** `?turns=own`, being tried: whoever turns has the camera at its own pace too, as each world has a margin, where `whole` draws the whole world in every frame of a turn. */
+const TURNS = new URLSearchParams(location.search).get('turns') === 'own';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -140,6 +142,8 @@ export class App {
   /** how far it has been put up (raised.ts) */
   readonly up = new Raised();
   get raised(): number { return this.up.value; }
+  /** what its card is busy with, for whoever waits for the place (side-by-side.ts) */
+  get atWork(): string | null { return this.shaders?.atWork ?? null; }
   /** Told when the graphics card lets go of the page (out of memory, asleep, a new driver): nothing is drawn any more after that. */
   onLost: ((why: string) => void) | null = null;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -187,11 +191,12 @@ export class App {
     })());
   }
   /** What will grow, lie and stand in a world that is still being made: open its pictures now, while the page has nothing else to do. */
-  static ahead({ files, facing, materials, trees, city, life }: Coming): void {
+  static ahead({ files, facing, materials, trees, city, life, eve }: Coming): void {
     hand(files);
     const src = new Source('');
     for (const { list } of [materials, facing]) squaresAhead(src, list);
     barksAhead(src, trees);
+    if (eve) Trees.ahead(src, eve, trees);
     if (city) goodsAhead();
     // (what follows is work for the page itself, which has the globe or the plan of the streets to draw meanwhile. `?ahead=off` leaves it for later)
     if (new URLSearchParams(location.search).get('ahead') === 'off') return;
@@ -249,7 +254,7 @@ export class App {
   private carded: Promise<void> | null = null;
   /** a picture to keep is the mean of frames that differ */
   private get builtUp(): boolean { return this.q.get('temporal') !== 'off' || this.q.has('still'); }
-  private heaven(doc: Omit<Eve, 'lies'>): void { this.sky = new Sky(this.scene, this.renderer, doc as unknown as WorldDoc); }
+  private heaven(doc: Omit<Eve, 'lies' | 'grows'>): void { this.sky = new Sky(this.scene, this.renderer, doc as unknown as WorldDoc); }
   /** What makes a picture of the world as it is drawn. */
   private lens(): void {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -367,7 +372,7 @@ export class App {
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
     Raised.note('afar');
     if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees]);
+    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
@@ -455,20 +460,38 @@ export class App {
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
-    await told('views', 'stands', 'folk', 'time', 'sun', 'moon');
-    Raised.note('views');
-    if (!above) await (this.furnished = this.furnish());
+    const first = told('views', 'stands', 'folk', 'time', 'sun', 'moon');
+    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); }
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     together(this.buildings.group, this.buildings.casters, this.bridges.group);
     // (the longest shader first, always: three.js writes what two of them share as the first of them has it, and in another order none of them is the one that was made ahead)
     if (!this.blind && this.buildings.walls) { this.blind = this.buildings.walls.blind(); this.scene.add(this.blind); }
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
+    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
+    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     await breath();
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     landAbout.value.copy(this.terrain.mean);
     thrown(doc.thrown ? await this.src.texture(doc.thrown.map, false) : null, doc.thrown ?? null);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
+    // (where one stands first, and the picture of the near ground, are the last that a rough copy hears of. Meanwhile the shaders of all that stands there are written)
+    if (above && lies && this.eve) {
+      let is = false;
+      void first.then(() => Raised.note('first')); void this.terrain.there.then(() => Raised.note('painted'));
+      const all = Promise.all([first, this.terrain.there]).then(() => { is = true; });
+      all.catch(() => { is = true; });
+      if (!is) {
+        const c = this.camera, g = this.terrain.height(0, 0);
+        aim(c, { position: [0, Math.max(g, this.terrain.height(0, 900)) + 420, 900], yaw: 0, pitch: -24, roll: 0, vfov: 45 }); // (as whoever comes out of the sky sees it, near enough)
+        this.terrain.update(c); this.trees.update(c, true);
+        await this.shaders.begin(() => this.pipeline.render(), () => is);
+      }
+      Raised.note(`written ${this.shaders.told()}`);
+      await all;
+    }
+    await Promise.all([first, this.terrain.there]);
+    Raised.note('views');
     await Promise.all([settled(this.furnished ? 'near' : 'afar'), this.sky.dark.load(new Source(''))]);
     hold(false);
     Raised.note('settled');
@@ -482,8 +505,6 @@ export class App {
     this.sky.bake();
     this.up.done('sky');
 
-    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
-    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     await breath();
     this.rain.ring = doc.rings[0];
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
@@ -691,6 +712,7 @@ export class App {
       const from = performance.now();
       this.anew = false;
       this.show?.update(dt);
+      if (this.here < 1) this.here = this.show?.rig.flying ? 0 : this.here + Math.min(dt, 0.1);
       if (this.pieces) this.follow(dt);
       panesNear.value = this.apace && RIDES ? 10 : 0;
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
@@ -717,7 +739,10 @@ export class App {
   /** Is it used? `?pieces=when`: only once the card has shown itself too slow to draw the whole world in every frame, and from then on. Where it is not, all stays as it is without. */
   private apace = false;
   private readonly tardy = new Tardy();
-  private get apart(): boolean { return !!this.pieces && this.apace && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  /** Has whoever visits the camera in hand for the first time? Until then, in the flight that opens a place, all of the world is drawn in every frame: it is what everybody sees first, it turns
+   *  and climbs, and shaders come in that hold everything up. */
+  private here = 0;
+  private get apart(): boolean { return !!this.pieces && this.apace && this.here >= 1 && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -731,9 +756,10 @@ export class App {
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
     // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
-    // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on like that
+    // Nor is it shown from farther off, or turned farther, than it bears (pacing.ts, strain): then it is time for a whole one, now and as long as the camera goes on
+    // like that. And no edge comes in empty by more than a hundredth of the window (over)
     const held = dt > 0.2 ? 0.4 : 1;
-    if (off.turn > 0.065 * held || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
+    if (off.turn > 0.25 * held || (!TURNS && t.over(c) > 0.02) || off.metres > 0.45 * held * this.clear(c.position)) { this.last = null; if (dt < 0.2) this.apartAt = performance.now(); }
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -742,11 +768,23 @@ export class App {
       r.worlds++; r.since = now; r.shown = false;
       return;
     }
+    // (whoever begins to turn: one world at once, with a margin for the way that is yet to come, and from then on they are drawn in pieces again)
+    let whole = false;
+    if (TURNS && t.over(c) > 0.02) {
+      const { every } = p;
+      p.drop();
+      p.every = 1;
+      try { this.shaders.moving(() => p.step(() => { this.foresee(Math.max(p.told.took, every), true); return this.frame(true); })); } finally { p.every = every; }
+      this.last = { clock: this.clock, dt: beat.dt };
+      r.worlds++; r.since = now; this.beats.world++;
+      whole = this.anew = this.odd = true;
+    }
     this.photo.shifted(this.camera);
     t.held = true;
     t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
     try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
+    if (whole) return;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
     if (p.on && this.early()) return;
     this.anew = true;
@@ -774,6 +812,8 @@ export class App {
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
    *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
+    // (whoever rides or walks has people and railings at their elbow, also on a bridge, where the ground is forty metres down: a ride over the one at Dumbo took heads and legs off who stood there)
+    if (this.street.rider || this.show?.rig.mode === 'walk') return 3;
     const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs, { v } = this.going;
     if (up < 3) return 3;
     let near = up;
@@ -803,18 +843,20 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const p = this.pacer, own = this.pieces!, how = strain(g.v.length(), g.w.length(), Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1, now = performance.now();
-    if (how > most || now - this.apartAt < 400) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && now - this.fastAt > 250) this.fast = false;
+    const p = this.pacer, own = this.pieces!, takes = Math.max(p?.cost || 80, p?.world ?? 0, own.every > 1 ? own.expected * g.beat * 1000 : own.busy * 2.5), turning = g.w.length(), now = performance.now();
+    const how = strain(g.v.length(), turning, takes, this.clear(c.position)), most = rider && !RIDES ? 0.17 : 1;
+    // (and once it is so it stays so until the turn is over: a whole picture has no margin, so the next would only be whole again, and the sharpness would go up and down with every one)
+    if (how > most || now - this.apartAt < 400 || this.show?.rig.flying) { this.fast = true; this.fastAt = now; } else if (how < most * 0.6 && (TURNS || turning * takes < 12) && now - this.fastAt > 250) this.fast = false;
   }
   /** A world that will take `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
    *  as far as the middle of that time, or the picture has a side missing; going on, no farther than its beginning, as a picture from ahead has all four missing. What somebody rides
    *  comes along (it is put into the world a few frames after this, and must not have gone on by itself meanwhile). `?foresee=off` */
-  private foresee(frames: number): void {
-    const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on ? Math.min(0.5, frames * g.beat) : 0;
+  private foresee(frames: number, now = false): void {
+    const { going: g, camera: c } = this, r = this.street.rider, on = this.q.get('foresee') !== 'off', till = on && !now ? Math.min(0.5, frames * g.beat) : 0;
     this.street.ridden = r ? { ...r.at } : null;
     g.on.set(0, 0, 0);
-    if (!till || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
-    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (frames * 1.5 - 0.5) * g.beat));
+    if ((!till && !now) || (blind.value > 0 && !r)) return; // (the running board of a cable car goes by the clock of the world)
+    const by = g.v.clone().multiplyScalar(till), most = r ? 12 : this.show?.rig.mode === 'air' ? 40 : 0.35, w = g.w.length(), turn = Math.min(0.35, w * Math.min(0.5, (now ? frames * 0.5 : frames * 1.5 - 0.5) * g.beat));
     if (by.length() > most) by.setLength(most);
     if (by.lengthSq() > 1e-6) {
       if (!r && by.y < 0) by.y = Math.min(0, Math.max(by.y, this.terrain.height(c.position.x + by.x, c.position.z + by.z) + 1.2 - c.position.y));
@@ -823,6 +865,13 @@ export class App {
       if (this.street.ridden) { const m = this.street.ridden; m.x += by.x; m.y += by.y; m.z += by.z; m.yaw += Math.max(-0.35, Math.min(0.35, g.turn * till)); }
     }
     if (turn > 1e-4) c.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(g.w.clone().divideScalar(w), turn));
+    // `now`: it is shown at once. A MARGIN round it, as wide as the picture will be turned either way while it is shown, and a little: or a strip at the side has nothing in it (Jack's MacBook beside other work, arriving over
+    // Naperville, 2026-12-25). It takes a few of the pixels while one turns or goes, and none where one stands. `?margin=off`
+    if (this.q.get('margin') !== 'off') {
+      const p = c.projectionMatrix.elements, swing = 0.65 * Math.min(0.6, (frames + 1) * g.beat), rim = (rate: number, k: number): number => (rate * swing > 0.002 || by.lengthSq() > 1e-4 ? 1 + Math.min(0.16, 0.015 + rate * swing * (k + 1 / k)) : 1);
+      const x = rim(Math.abs(g.w.y), p[0]), y = rim(Math.hypot(g.w.x, g.w.z), p[5]);
+      if (x > 1 || y > 1) { c.fov = (Math.atan(Math.tan((c.fov * Math.PI) / 360) * y) * 360) / Math.PI; c.aspect *= x / y; c.updateProjectionMatrix(); }
+    }
     c.updateMatrixWorld();
   }
   /** the world that is shown: when it was, and the seconds since the one before */
@@ -881,7 +930,7 @@ export class App {
     b.since += dt;
     if (b.since > 1) { this.pace = { screen: Math.round(b.screen / b.since), world: Math.round(b.world / b.since) }; b.screen = b.world = b.since = 0; }
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
-    if (this.pieces && this.apace && !old && !Number(PIECES) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
+    if (this.pieces && this.apace && this.here >= 1 && !old && !Number(PIECES) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
       const g = (this.pacer ??= new Pacer(this.ratio, lo, hi));
       this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;

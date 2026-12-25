@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { GOLDEN, Plant, UP, V, dirOn, gauss, mixed, scale, type C3, type R } from './plant-body';
 import { limbs, wooden, type Grown } from './plant-bush';
-import { BARK, BLOT, BRACKEN, BRACTS, CANE, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SHEAF, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
+import { BARK, BLOT, BRACKEN, BRACTS, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SHEAF, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
 
 type P3 = THREE.Vector3;
 const flat = (a: number) => new V(Math.cos(a), 0, Math.sin(a));
@@ -361,24 +361,6 @@ export function fanpalm(seed: number, leaf: C3, H: number): Grown {
       g.group(0.03 + ((k * 0.7549) % 1) * 0.5, e);
       const S = [-1, 0, 1], T = [0.18, 0.62, 1], v = T.map((h, j) => S.map((s) => { const p = e.clone().addScaledVector(out, (h - 0.47) * 2.05 * B).addScaledVector(side, s * B).addScaledVector(n0, -Math.abs(s) * B * 0.28).add(new V(0, -(j === 2 ? 0.12 : 0) * B, 0)); return g.vert(p.x, p.y, p.z, n0.clone().addScaledVector(side, -s * 0.45).normalize(), ...onSheet(FAN, s, h), scale(c, 0.85 + 0.2 * h), dead ? 0.4 : 0.5 + 0.5 * (1 - t * 0.6)); }));
       for (let j = 0; j < 2; j++) for (let s = 0; s < 2; s++) g.tri(v[j][s], v[j][s + 1], v[j + 1][s], v[j][s + 1], v[j + 1][s + 1], v[j + 1][s]);
-    }
-  }
-  return done(g, tops, scale(leaf, 0.85), r, H);
-}
-
-/** Bamboo and cane grass: a grove of jointed canes that bow over with the weight of their leaves. */
-export function bamboo(seed: number, leaf: C3, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], n = 24, S = 0.10 + 0.075 * H, cane: C3 = mixed(leaf, [.24, .22, .07], 0.55);
-  for (let i = 0; i < n; i++) {
-    const a = i * GOLDEN + r() * 0.5, q = Math.sqrt((i + 0.5) / n), d = flat(a + gauss(r) * 0.4), foot = new V(Math.cos(a) * q * S, -0.05, Math.sin(a) * q * S), h = H * (0.72 + r() * 0.3), bow = h * (0.10 + q * 0.34 * (0.6 + r() * 0.6)), at = (t: number) => new V(foot.x + d.x * bow * t ** 2.3, h * (t - 0.10 * q * t ** 3), foot.z + d.z * bow * t ** 2.3), m = 9, rad = 0.0035 + 0.0024 * H, c = scale(cane, 0.75 + r() * 0.5);
-    g.group((i / n) * 0.4 + 0.02, foot);
-    g.limb(Array.from({ length: m + 1 }, (_, k) => at(k / m)), Array.from({ length: m + 1 }, (_, k) => rad * (1.02 - (k / m) ** 2 * 0.9)), 4, c, -0.7, SOLID, (k) => (k & 1 ? 1.12 : 0.62));
-    for (let k = 0; k < 15; k++) {
-      const t = 0.26 + (k / 15) * 0.76, p = at(Math.min(1, t)), b = k * GOLDEN + r(), len = (0.20 + 0.055 * H) * (0.8 + r() * 0.5), way = flat(b).addScaledVector(UP, 0.55 - t * 0.35).addScaledVector(d, t * 0.5).normalize(), w = flat(b + 1.57).addScaledVector(UP, gauss(r) * 0.5).normalize();
-      if (k % 3 === 0) tops.push({ p: p.clone().addScaledVector(way, len * 0.4), len: len * 0.5 });
-      g.group(0.05 + r() * 0.92, p);
-      const path = [0, 0.5, 1].map((u) => p.clone().addScaledVector(way, len * u).add(new V(0, -len * 0.42 * u * u, 0)));
-      g.strap(path, () => len * 0.46, w, (u) => scale(leaf, (0.72 + r() * 0.12 + 0.3 * u) * (0.7 + 0.35 * t), (r() - 0.5) * 0.12), () => 0.45 + 0.5 * t, CANE);
     }
   }
   return done(g, tops, scale(leaf, 0.85), r, H);

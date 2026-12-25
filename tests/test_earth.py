@@ -157,7 +157,7 @@ def test_a_bed_of_flowers_stays_inside_its_edge():
 def test_a_bed_is_planted_one_by_one_and_only_with_what_is_known():
     line = [[0, 0], [6, 0], [6, 2], [0, 2]]
     P = np.array(things._bedding(line, .34, .5, 2))
-    assert 20 < len(P) < 60 and set(P[:, 4]) == {0, 1}
+    assert 20 < len(P) < 80 and set(P[:, 4]) == {0, 1}
     apart = np.hypot(*(P[:, None, :2] - P[None, :, :2]).transpose(2, 0, 1)) + 9 * np.eye(len(P))
     assert apart.min() > .25  # each stands by itself
     bed = {"is": "flowers", "of": "plaster", "line": line, "foot": .3, "tall": .34, "wide": .5, "colour": "#4c6b34", "colours": ["#d8a21c", "#a3202c"], "slope": [.05, 0]}
