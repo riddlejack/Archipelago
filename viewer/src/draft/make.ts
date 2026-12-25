@@ -414,7 +414,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const half_ = Promise.any([fetched.roofs, fetched.segments, fetched.base, fetched.mid]).then(() => { if (performance.now() - t0 > 1200) return new Promise<never>(() => undefined); return undefined; });
   void Promise.all([rows, Promise.race([surveys, half_])]).then(([{ month }]) => o.lend('beyond', { lat, lon, month })).catch(() => null);
   const surveyed = fetched.heights;
-  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.paper);
+  if (o.paper) paper({ close: fetched.close, ground: surveyed, houses: roofs, far: beyond, map: surveys.then(([, streets, near, mid]) => ({ near: [...near, ...streets], mid })) }, REACH, o.lend, o.paper);
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
