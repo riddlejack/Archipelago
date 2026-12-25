@@ -172,3 +172,17 @@ def test_the_ground_between_a_streets_steps_and_a_house_lies_as_high_as_the_step
     a = np.linspace(-12, 12, 20)
     assert max(w.height(np.full(20, t), a).max() for t in (1.5, 2.5, 3.5, 4)) < 1.4
     assert w.height([9.], [0.])[0] == 5  # the house stands on what it stood on
+
+
+def test_a_planted_bank_becomes_a_bed_clear_of_the_house():
+    from photocopy import garden
+    g = Grid(32, 128)
+    x, z = g.centres()
+    house = SimpleNamespace(geom=shapely.box(3, -15, 13, 15), props={})
+    w = SimpleNamespace(grids=[g], data={"near": {"building": [house]}})
+    b, = stairs.whole(w, (x > 1) & (x < 5) & (np.abs(z) < 10), g)
+    assert 1 < b.bounds[0] < 1.2 and abs(b.bounds[2] - 2.9) < .1 and b.area > 30
+    assert stairs.whole(w, x > 99, g) == []
+    w.data["banked"] = [b]
+    (bed, _, full), = garden._beds(w)
+    assert full and bed.equals(b)

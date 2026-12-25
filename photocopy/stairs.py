@@ -481,6 +481,19 @@ def banks(w, g, reach: float = 4.5) -> np.ndarray | None:
         surface.rasterize([(f.geom.buffer(6), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], g) > 0)
 
 
+def whole(w, on: np.ndarray, g) -> list:
+    """The outlines of the pieces of such a bank, for whoever plants it (garden.py)."""
+    r, c = np.nonzero(on)
+    if not len(r):
+        return []
+    X, Z = g.centres()
+    x, z, a = X[r, c], Z[r, c], g.cell / 2
+    q = shapely.union_all(shapely.box(x - a, z - a, x + a, z + a)).buffer(.3).buffer(-.35)
+    near = [f.geom.buffer(.1) for f in w.data["near"].get("building", []) if f.geom.intersects(q)]
+    q = q.difference(shapely.union_all(near)) if near else q
+    return [p.simplify(.1) for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1]
+
+
 def fronts(w) -> int:
     """Between steps that are a street's pavement and the houses along them the ground lies as high as the steps. A survey smears the step a house stands behind out over its front wall, and that
     lay before the door as a wrinkled sheet of slabs (Lombard Street). Gives how many square metres were cut away."""
@@ -516,5 +529,5 @@ def planted(w) -> None:
     r, c = (np.asarray(v) + .5 for v in g.rc(mid[:, 0], mid[:, 1]))
     inside = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
     r, c, out = r[inside], c[inside], np.zeros(len(t), bool)
-    out[inside] = on[r.astype(int), c.astype(int)] & (k[(r * f).astype(int), (c * f).astype(int)] == surface.SCRUB)
+    out[inside] = on[r.astype(int), c.astype(int)] & np.isin(k[(r * f).astype(int), (c * f).astype(int)], (surface.SCRUB, surface.FIELD))
     w.data["squares"] = P, t[~out].astype(tri.dtype).reshape(-1, *np.shape(tri)[1:])
