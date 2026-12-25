@@ -12,6 +12,7 @@ import { Earth } from './earth';
 import { Finder } from './finder';
 import { Frame } from './frame';
 import { begin } from './reveal';
+import { Rise } from './rise';
 import { WET } from './shore';
 import { Makers } from './makers';
 import { Better, clip } from './panel';
@@ -346,10 +347,16 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
-    const files = me.world ? me.world.path : await making(me);
+    // of a rough copy there is a paper model long before it is made: the plan folds up into it
+    const rise = me.world || photo ? null : new Rise(across(), stop.signal);
+    if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
+    const files = me.world ? me.world.path : await making(me, rise);
     if (gone()) return;
     if (!me.world) along_(0.72);
     state.textContent = me.world ? 'Opening it' : 'Putting it together';
+    const paper = rise ? await rise.hold() : null;
+    if (gone()) return;
+    if (rise && !paper) earth.asleep = false;
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -370,7 +377,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     dress(next.frame);
     // a finished place opens in the very picture that lies there; anything else under the plan of its streets
     const there = !photo && (await shows) && entrance(a, hash);
-    if (!there && !reveal) overhead(a, across(), spot);
+    if (paper) a.show.rig.set(paper, 'stand');
+    else if (!there && !reveal) overhead(a, across(), spot);
     if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
@@ -390,6 +398,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     title();
     if (reveal) await reveal.meet({ app: a, frame: next.frame, uncover: () => { put(true); plate.clear(); } });
     else await cross();
+    rise?.end();
     if (gone()) return;
     if (reveal) { layer.replaceChildren(); document.body.removeAttribute('data-reveal'); }
     be('there');
@@ -407,12 +416,13 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
 }
 
 /** Have the draft made, and say what is found as it is found. */
-async function making(me: Going): Promise<Record<string, string>> {
+async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
+    onPaper: rise ? (p) => { if (now === me) rise.add(p); } : undefined,
     onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
     onStep: (s) => {
       if (now !== me) return;
