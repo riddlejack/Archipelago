@@ -651,6 +651,20 @@ def gablet(W: Wall, x, half, y, rise, z0, z1, leaves=3, bloom=True, open_=True):
     W.plate(g.difference(inner), z1, z0, TRIM)
     if open_ and half > .9:
         cut, face = foils(x, y + rise * .30, min(half * .34, rise * .2), 3, math.pi / 2, 3), z1 - .14
+        if half > 2 and (leaves > 4 or half > 2.8 and leaves > 1):  # a great one is half openings: a wheel, lights that climb with the slope under it, a clover over it
+            r, mid, holes = min(half * .31, rise * .17), y + rise * .44, []
+            holes.append(foils(x, mid, r, 6, math.pi / 2, 2))
+            step = half * .27
+            for u in (np.arange(6) - 2.5) * step:
+                hw = step * .36
+                top = y + rise * (1 - (abs(u) + hw) / half) - t * 2.6
+                top = min(top, mid - math.sqrt(max((r * 1.12) ** 2 - max(abs(u) - hw, 0) ** 2, 0)) - .1) if abs(u) - hw < r * 1.12 else top
+                if top - y - t > 2.6 * hw:
+                    holes.append(cusped(x + u, hw, y + t * .9, top))
+            holes.append(foils(x, y + rise * .70, half * .115, 3, math.pi / 2, 2))
+            cut = shapely.union_all(holes).intersection(inner.buffer(-.05))
+            eyes = [shapely.Point(x, mid).buffer(r * .24, 2)] + [shapely.Point(x + r * .60 * math.cos(q), mid + r * .60 * math.sin(q)).buffer(r * .25, 2) for q in np.arange(6) * math.pi / 3 + math.pi / 6]
+            W.plate(holes[0].buffer(.04).difference(shapely.union_all(eyes)), face - .07, face - .3, TRIM)
         W.plate(inner.difference(cut), face, z0, BLANK)
         if z1 - z0 > .5:  # thick enough for a wall behind it, or one sees the arch and the string course through it
             W.plate(cut.buffer(.05), max(face - .3, z0 + .04), z0, BLANK)
@@ -664,7 +678,7 @@ def gablet(W: Wall, x, half, y, rise, z0, z1, leaves=3, bloom=True, open_=True):
             c = W.P(x + s * half * (1 - k), 0, (z0 + z1) / 2 if z1 - z0 < 1 else z1 - .3)[::2]
             leaf(W.M, c, W.S.y + y + rise * k, h, W.d * s, half / run)
     if bloom:
-        flower(W.M, W.P(x, 0, (z0 + z1) / 2)[::2], W.S.y + y + rise - .1, max(.8, half * .5))
+        flower(W.M, W.P(x, 0, (z0 + z1) / 2)[::2], W.S.y + y + rise - .1, max(.8, half * .5, rise * .17 if half > 2 else 0))
 
 
 BUD = ((0, 0, .17), (.34, .10, .12), (.60, .32, .15), (.72, .62, .26), (.42, .86, .03))  # out, up, half its width: a stalk that leans out, a leaf that curls back over it
@@ -1191,6 +1205,9 @@ def tower(M, S, t: Tower, y0, fine):
         tall_ = float(np.clip(.6 * (t.drum or 0), 8, 13))
         for p in C:
             pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (tall_ if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            if spire and not royal and fine and min(t.a, t.b) > 11:  # a cluster of five, not one needle with the sky about it
+                for du, dv in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+                    pinnacle(M, S, t.u + (p[0] - t.u) * .92 + 1.25 * du, t.v + (p[1] - t.v) * .92 + 1.25 * dv, .95, t.top, max(8, (t.tip - t.top) * .28) * .62, shaft=.55, leaves=0)
             if lace:  # and arches as thin as ribs lean from there on the octagon
                 _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .50, t.v + (p[1] - t.v) * .50, t.top + tall_ * .30, t.top + tall_ * .30 + .3 * math.hypot(a, b), .4, .3)
     if spire:
@@ -1292,7 +1309,8 @@ def front(M, S: Scheme, fine: bool) -> None:
     else:
         window(W, *big, many=6, deep=.9)
     for q in side:
-        _light(W, *q, .9, fine) if royal else window(W, *q, many=2, deep=.9)
+        great = kind == "spire" and fine and q[1] > 3.2  # as at Cologne: four lights, and a gable of its own that climbs over the ledge
+        _light(W, *q, .9, fine) if royal else window(W, *q, many=4 if great else 2, deep=1.1 if great else .9, gable=min(1.25 * q[1], t3 + 2.4 - q[3] + .42 * q[1]) if great else 0)
     for q in lights:
         _light(W, *q, .9, fine) if royal else window(W, *q, many=1, deep=.9)
     if kind == "tier":
@@ -1331,7 +1349,7 @@ def front(M, S: Scheme, fine: bool) -> None:
             W.ledge(t3 + 5.7, .5, 1.0)
             y0 = t3 + 5.7
         else:
-            rail(W, t3, 1.4, z=.6, step=1.0 if fine else 3)
+            rail(W, t3, 1.4, z=.6, step=1.25 if fine else 3)
         # between the towers the nave's gable looks out
         G = Wall(M, S, (S.deep * .55, -mid / 2), (S.deep * .55, mid / 2))
         G.plate(shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L, S.eave), (G.L / 2, S.ridge + 1), (0, S.eave)]) if S.eave > t3 - 1 else shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L / 2, S.ridge + 1)]), 0, -.6, BLANK)
