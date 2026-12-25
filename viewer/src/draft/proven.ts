@@ -23,7 +23,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [-34.58795, -58.42938, 130], // El Salvador at Jorge Luis Borges, Buenos Aires (chosen by eye: Thames is walls and trees)
   [48.85374, 2.33797, 284], // Rue de Buci, Paris
   [6.50903, 3.36968, 246], // Popo Street, Lagos
-  [40.72728, -73.51424, 3], // Jerusalem Avenue, Levittown
+  [40.72721, -73.51513, 95], // Squirrel Lane, Levittown (chosen by eye: houses and lawns, where Jerusalem Avenue is four lanes of tar)
   [14.58839, 120.98470, 156], // San Marcelino Street, Manila
   [53.48878, -10.02160, 56], // Main Street, Clifden
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
