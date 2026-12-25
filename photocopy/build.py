@@ -322,6 +322,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             log(f"no laser sheets ({e})")
     if flat:  # (their ground is what the rings stand on already)
+        w.data["thin"] = flat in sheets.THIN
         w.credits["lidar"] = sheets.CREDIT[flat]
         w.note("roofs and trees", "surveyed", sheets.NAME[flat], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
         log(f"laser sheets: {sheets.NAME[flat]}")
@@ -405,6 +406,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         if flat:
             sheets.afloat(scans, w.grids, [f.geom for f in w.data["mid"]["water"] if f.geom.geom_type.endswith("Polygon")], [f.geom for f in w.data["mid"]["segment"] if surface.raised(f)])
+            sheets.wooded(flat, scans, w.grids, [f.geom for f in w.data["mid"]["building"]])
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")

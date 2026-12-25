@@ -195,6 +195,7 @@ def _streets(w: World) -> list[dict]:
     out = []
     g = w.grids[0]
     box = shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half)
+    tips = _tips(w)
     for s in w.data["near"].get("segment", []):
         c = s.props.get("class")
         over = bridges.on_bridge(s) and w.data.get("bridges")
@@ -211,6 +212,8 @@ def _streets(w: World) -> list[dict]:
                 if np.isfinite(deck).mean() < .5:
                     continue
                 y = np.where(np.isfinite(deck), deck, y)
+            else:
+                y = _off_the_deck(w, xy, y, tips, c == "steps")
             run = np.hypot(*np.diff(xy, axis=0).T)
             step = np.abs(np.diff(y))
             cliff = np.flatnonzero((step > 2.5) & (step > .3 * run)) + 1 if over else []  # no road goes up a wall: where its deck was not found, it ends
@@ -218,6 +221,37 @@ def _streets(w: World) -> list[dict]:
                 if len(q) > 1 and np.hypot(*np.diff(q[:, ::2], axis=0).T).sum() >= 8:
                     out.append(_street(w, s, c, over, q))
     return out
+
+
+def _tips(w: World) -> tuple[shapely.STRtree, np.ndarray] | None:
+    """Where the streets that lie on bridges end, and how high."""
+    at, y = [], []
+    for s in w.data["near"].get("segment", []) if w.data.get("bridges") else []:
+        for l in getattr(s.geom, "geoms", [s.geom]) if bridges.on_bridge(s) else []:
+            if l.geom_type == "LineString" and l.length > 1:
+                p = np.asarray(l.coords)[:, :2]
+                at += [p[0], p[-1]]
+                y += list(bridges.street_height(w, p)[[0, -1]])
+    ok = np.isfinite(y)
+    return (shapely.STRtree(shapely.points(np.array(at)[ok])), np.array(y)[ok]) if ok.any() else None
+
+
+def _off_the_deck(w: World, xy: np.ndarray, y: np.ndarray, tips, steps: bool = False) -> np.ndarray:
+    """A street that goes on from a bridge begins as high as the deck, for as long as the deck lasts. The map may end a bridge a few metres before its outline does, and
+    the road there started on the ground beneath: at Tower Bridge five metres under the one it goes on from, so that nobody could drive across."""
+    for way in (1, -1) if tips else ():
+        p, h = xy[::way], y[::way].copy()
+        near = tips[0].query(shapely.Point(p[0]), predicate="dwithin", distance=.3)
+        if not len(near) or (top := tips[1][near].min()) < h[0] + .3:
+            continue
+        h[0] = top
+        deck = bridges.deck_height(w, *p.T)
+        for k in range(1, 1 if steps else len(p)):  # (stairs go down from there at once; and another deck may lie over this one, as at Porto)
+            if not (h[k] + .3 < deck[k] and abs(deck[k] - top) < 1.5):
+                break
+            h[k] = deck[k]
+        y = h[::way]
+    return y
 
 
 BURIED = set("PL CZ SK HU SI HR AT CH DE FR BE LU NL DK SE NO FI IS EE LV LT GB IE LI MC".split())

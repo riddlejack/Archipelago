@@ -3,6 +3,7 @@
     python -m photocopy place new 35.16905,-5.2612 --name Chefchaouen     begin earth/n35w006/chefchaouen/place.json, or go on with it
     python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen   the same, with its landmarks, open photos of them, and its world built meanwhile
     python -m photocopy place look FILE                                   what the file changes, in one picture and half a minute
+    python -m photocopy place see FILE                                    finished pictures of it, from the spots you name
     python -m photocopy place check FILE                                  say what is wrong with it, and put it in order
     python -m photocopy place try FILE                                    build and draw the place without it and with it
     python -m photocopy place send FILE --yes                             open the pull request, from your own GitHub account
@@ -167,7 +168,24 @@ def summary(d: dict, out: Path) -> str:
     return "\n".join(L)
 
 
-WAIT = 200  # seconds that `try` stays with whoever asked. Of what our own trial agents spent, seven parts of ten were for silences over five minutes
+WAIT = 200  # seconds that `try` and `see` stay with whoever asked. Of what our own trial agents spent, seven parts of ten were for silences over five minutes
+BREATH = 4  # seconds between two commands of one step; nobody thinks that fast
+AGAIN = f"It goes on by itself. Ask again with the same line, once and alone in its step, until it is done; it never stays longer than {WAIT} seconds. Do not wait for it in any other way: after five minutes without a word from you, all that you have read is paid for once more"
+
+
+def patience(out: Path, wish: float, going) -> None:
+    """Stay while something goes on, for WAIT seconds at most. Commands that follow each other in one step share that time: their silences add up."""
+    note, now = out / "waited.json", time.monotonic  # (the same clock for every program until the machine is started anew)
+    try:
+        began, left = json.loads(note.read_text())
+    except (OSError, ValueError, TypeError):
+        began = left = 0
+    if not 0 <= now() - left <= BREATH:
+        began = now()
+    until = time.monotonic() + min(wish, WAIT - (now() - began))
+    while going() and time.monotonic() < until:
+        time.sleep(1)
+    note.write_text(json.dumps([began, now()]))
 
 
 def tried(a, out: Path) -> None:
@@ -193,20 +211,17 @@ def tried(a, out: Path) -> None:
         while look.at_work(pid):
             time.sleep(.2)
     if not done() and not look.at_work(pid):
+        if look.at_work(out / "see.pid"):
+            look.end(out / "see.pid")  # its browser holds gigabytes
         of.write_text(mark)
         with open(log, "w") as f:
             more = [*(["--soft"] if a.soft else []), *(["--photos", str(a.photos.resolve())] if a.photos else [])]
             p = subprocess.Popen([sys.executable, "-m", "photocopy", "place", "try", str(a.file.resolve()), "--out", str(out.resolve()), "--at-it", *more], stdout=f, stderr=subprocess.STDOUT, start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
         pid.write_text(str(p.pid))
-    left = out / "try.left"
-    just = left.is_file() and time.time() - left.stat().st_mtime < 15  # the same line twice in one step would be silent for twice as long
-    until = time.monotonic() + (0 if just else min(a.wait, WAIT))
-    while look.at_work(pid) and time.monotonic() < until:
-        time.sleep(1)
+    patience(out, a.wait, lambda: look.at_work(pid))
     said = [line for line in log.read_text(encoding="utf-8").splitlines() if not line.startswith(("  left out, for", "[", "Use "))]
     if look.at_work(pid):
-        left.touch()
-        return print(f"still at it: {said[-1] if said else 'getting ready'}. It goes on by itself. Run the same line again, once and alone, until it is done: it never stays longer than {WAIT} seconds, because an agent that is silent for five minutes pays for all it has read once more")
+        return print(f"still at it: {said[-1] if said else 'getting ready'}. {AGAIN}")
     print("\n".join(said if done() else said[-12:]))
     if not done():
         sys.exit(1)
@@ -310,6 +325,15 @@ def register(sub, spot):
     q.add_argument("--from", dest="stand", action="append", default=[], metavar="LAT,LON,BEARING[,UP[,TILT]]", help="from this spot instead, UP metres above the ground there (1.65); repeat for more")
     q.add_argument("--most", type=int, default=3, help="how many views")
     q.add_argument("--out", type=Path)
+    q = s.add_parser("see", help="finished pictures of the place with the file, at its own hour, from the spots you name; the first take minutes without a graphics card, later ones much less")
+    q.add_argument("file", type=Path)
+    q.add_argument("--from", dest="stand", action="append", default=[], metavar="LAT,LON,BEARING[,UP[,TILT[,ANGLE]]]", help="from this spot, UP metres above the ground (1.65), looking TILT degrees up; repeat for up to six. Without one: the place's own view and what is new")
+    q.add_argument("--at", action="append", default=[], metavar="x,y,z,yaw,pitch,vfov", help="from here, in the numbers that `look` prints; repeat for more")
+    q.add_argument("--soft", action="store_true", help="draw without a graphics card")
+    q.add_argument("--wait", type=float, default=WAIT, metavar="SECONDS", help=f"how long to stay with it, {WAIT} at most")
+    q.add_argument("--stop", action="store_true", help="end the program that keeps the place open")
+    q.add_argument("--at-it", action="store_true", help=argparse.SUPPRESS)
+    q.add_argument("--out", type=Path)
     q = s.add_parser("plan", help="its houses on a numbered map, with a spot inside each and what it is built as now: for telling single houses")
     q.add_argument("file", type=Path)
     q.add_argument("--at", type=spot, metavar="LAT,LON", help="round here instead of the middle")
@@ -383,6 +407,9 @@ def run(a):
             sys.exit(str(e) if isinstance(e, look.Wait) else "\n".join(e.wrong))
     elif a.do == "try":
         tried(a, folder(a.file))
+    elif a.do == "see":
+        from . import geo, see
+        see.asked(a, folder(a.file), geo.Frame)
     elif not a.yes:
         print(f"This would open a pull request at github.com/{REPO} from the GitHub account that `gh` is signed in to.\nThe file and that account's name become public for good, under CC0-1.0. Ask whose account it is, then add --yes.")
     elif shutil.which("gh") is None:
