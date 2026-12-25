@@ -467,6 +467,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["log cabin"]  # a lodge by a lake and the cabins about it, a ranch: the painted boards are the towns'
     if m == "glass":
         return FAMILIES["curtain wall"]
+    if (c == "office" or s == "commercial" and c is None) and area > 1500 and 13 < height < 36 and m is None and where in OLD_WORLD and p.get("yards"):
+        return FAMILIES["civic"]  # light by yards is older than light by lamps: the ministries and custom houses of London were slabs of glass
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
         return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
     if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED or _tiled(p)):

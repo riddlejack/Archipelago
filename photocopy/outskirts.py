@@ -20,17 +20,23 @@ RUN, UNEVEN, BLUFF = 30, .25, 4  # metres: over how long a stretch a street keep
 STEP = .25  # metres: what a corner is rounded to
 EVEN = .12  # metres that a line may be off where it has fewer corners than the map
 MOST = 65535
+BUSY = dict(tertiary=1, secondary=2, primary=3, trunk=4, motorway=4)
+
+
+def use(s) -> int:
+    """0 where one drives both ways, 1 only along the line, 2 only against it; and four for each step from a back street to a main road."""
+    return surface.one_way(s) % 3 + 4 * BUSY.get(s.props.get("class"), 0)
 
 
 def lines(w) -> list[tuple]:
-    """Each carriageway of a town in the ring round the near one: its line, and how wide it is. As it stands once the streets have been fitted
+    """Each carriageway of a town in the ring round the near one: its line, how wide it is, and how it is used (`use`). As it stands once the streets have been fitted
     between their houses, so that none changes its width where the near ring ends."""
     out = []
     for s in (w.data.get("mid") or {}).get("segment", []):
         p = s.props
         if p.get("subtype") != "road" or p.get("class") not in surface.CARRIAGE or p.get("country") or surface.raised(s):
             continue
-        out += [(q, surface.width_of(s)) for q in getattr(s.geom, "geoms", [s.geom]) if q.geom_type == "LineString" and q.length > 2]
+        out += [(q, surface.width_of(s), use(s)) for q in getattr(s.geom, "geoms", [s.geom]) if q.geom_type == "LineString" and q.length > 2]
     return out
 
 
@@ -80,7 +86,7 @@ def even(w) -> int:
     G, wet = w.ground[1], (w.data.get("wet") or {}).get(1)
     n, step = len(G), g.cell / 2
     ways = []
-    for line, _ in roads:
+    for line, *_ in roads:
         if line.length < 6 * g.cell:
             continue
         c = shapely.get_coordinates(shapely.line_interpolate_point(line, np.arange(0, line.length, step)))
@@ -115,7 +121,7 @@ def lined(w, P: np.ndarray, i: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return P, i
     near, g = w.grids[:2]
     off = np.flatnonzero(~near.contains(P[:, 0], P[:, 1]) & g.contains(P[:, 0], P[:, 1]))
-    line, half = np.array([q for q, _ in roads], object), np.array([wide / 2 for _, wide in roads])
+    line, half = np.array([q for q, *_ in roads], object), np.array([wide / 2 for _, wide, _ in roads])
     lanes = shapely.STRtree(shapely.buffer(line, half + KERB - .2))
     t, r = lanes.query(shapely.points(P[off, 0], P[off, 1]), predicate="intersects")
     t, first = np.unique(t, return_index=True)
@@ -136,19 +142,22 @@ def lined(w, P: np.ndarray, i: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def told(w, W) -> dict | None:
-    """For the viewer: `runs`, how many corners each street has and its width in STEPs, and `corners`, x and z of each in STEPs from the ring's middle."""
+    """For the viewer: `runs`, how many corners each street has and its width in STEPs, `corners`, x and z of each in STEPs
+    from the ring's middle, and `uses`."""
     if not town(w) or not (roads := lines(w)):
         return None
     g = w.grids[1]
     far = min(g.half + 40, 32767 * STEP)
-    runs, corners = [], []
-    for line, wide in roads:
+    runs, corners, uses = [], [], []
+    for line, wide, how in roads:
         for q in getattr(line, "geoms", [line]):
             xy = np.rint((shapely.get_coordinates(shapely.simplify(q, EVEN)) - (g.cx, g.cz)) / STEP)
             if len(xy) > MOST or not (np.abs(xy) < far / STEP).any():
                 continue
             runs.append((len(xy), min(round(wide / STEP), MOST)))
+            uses.append(how)
             corners.append(np.clip(xy, -32767, 32767))
     if not runs:
         return None
-    return dict(step=STEP, runs=W.bin("streets_runs", np.array(runs, np.uint16)), corners=W.bin("streets_corners", np.vstack(corners).astype(np.int16)))
+    return dict(step=STEP, runs=W.bin("streets_runs", np.array(runs, np.uint16)), corners=W.bin("streets_corners", np.vstack(corners).astype(np.int16)),
+                uses=W.bin("streets_uses", np.array(uses, np.uint8)))

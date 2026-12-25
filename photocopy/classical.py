@@ -536,6 +536,20 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                     M.bores[-1][-1][1:] = [len(M.P)]
 
 
+def _room(j, d, F, far: float) -> float:
+    """How far it is from a front to the wheels or to the next wall, nine metres at the most; none where the street itself climbs along the front, up to the floor: a theater on Broadway has no flight of steps for that."""
+    if j.edges is None:
+        return 9.0
+    q = np.asarray(j.poly.exterior.coords)
+    if len(q) - 1 != len(j.edges):
+        return 9.0
+    along, mid = np.diff(q, axis=0), (q[1:] + q[:-1]) / 2
+    front = (np.abs(along @ d) > .9 * np.hypot(*along.T)) & (np.hypot(*along.T) > 2) & (mid @ F > far - 6)
+    if front.any() and np.asarray(j.edges)[front, 2:4].max() > j.ground - .4:
+        return 0.0
+    return float(min((np.asarray(j.edges)[front, 4] + mid[front] @ F - far).min(), 9.0)) if front.any() else 9.0
+
+
 def steps(M, j, S, F, drop):
     """Broad steps up to a floor that lies above the ground before it, across the whole front."""
     if not S:
@@ -548,18 +562,22 @@ def steps(M, j, S, F, drop):
     n = int(min(drop / 0.17, 20))
     r, y = drop / n, j.ground - drop
     far = w.max()
+    # they end where the sidewalk begins (in New York a flight ran out into the wheels): treads as narrow as stairs may have, and hardly a landing at their foot
+    if (room := _room(j, d, F, far) - 1.5) < 0:
+        return
+    tread, last = max(.28, min(.36, (room - .4) / n)), max(.3, min(1.5, room - .36 * n))
     P = lambda x, y: tuple(d * x + F * y)
     x0, x1 = u.min(), u.max()
     for c, wide, foot in M.__dict__.get("ways", ()):  # they end before a passage that goes in from the ground beside them
         if foot < j.ground - 1 and w.max() - np.dot(c, F) < 6:
-            v, k = float(np.dot(c, d)), wide * 0.8 + 0.36 * n + 1.5
+            v, k = float(np.dot(c, d)), wide * 0.8 + tread * n + last
             x0, x1 = (max(x0, v + k), x1) if v - x0 < x1 - v else (x0, min(x1, v - k))
     if x1 - x0 < 6:
         return
     if np.dot(P(1, 0), S[0].d) < 0:
         x0, x1 = x1, x0
     q = [P(x0, far - 3), P(x0, far), P(x1, far), P(x1, far - 3)]
-    o.moulding(M, q, [(0.36 * n + 1.5, j.base - 0.4), (0.36 * n + 1.5, y + r - 0.02)] + [v for i in range(n) for v in ((0.36 * (n - i) + 1.5 * (i == 0), y + r * (i + 1) - 0.02), (0.36 * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
+    o.moulding(M, q, [(tread * n + last, j.base - 0.4), (tread * n + last, y + r - 0.02)] + [v for i in range(n) for v in ((tread * (n - i) + last * (i == 0), y + r * (i + 1) - 0.02), (tread * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
 
 
 STEP = 0.55  # how far the ledge over a giant flat column steps out, in half widths of that

@@ -9,12 +9,14 @@ So a town of thousands is a handful of draw calls, and the trimmings the viewer 
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import math
 import os
 import pickle
 import re
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -484,8 +486,9 @@ def setbacks(j: Job, eave: float, rng) -> list[Block]:
 
 
 def terraces(j: Job, rng) -> list[Block]:
-    """A flat-roofed building on a slope goes down it in steps. In the Cyclades one outline is often a whole heap of houses:
-    there it is cut across as well, into cubes of one and two floors."""
+    """A flat-roofed building on a slope goes down it in steps: a house floor by floor, a block of flats by half its height at a time, for a roof
+    let down at every floor makes a pyramid of it (Valparaíso). In the Cyclades one outline is often a whole heap of houses: there it is cut
+    across as well, into cubes of one and two floors."""
     cubes = j.family.name == "cycladic"
     R = j.relief if j.relief is not None else np.array([[*j.poly.centroid.coords[0], j.ground]])
     slope = np.linalg.lstsq(np.column_stack([R[:, :2] - R[:, :2].mean(0), np.ones(len(R))]), R[:, 2], rcond=None)[0][:2] if len(R) > 3 else np.zeros(2)
@@ -497,8 +500,9 @@ def terraces(j: Job, rng) -> list[Block]:
     P = np.asarray(j.poly.exterior.coords)[:, :2]
     a, b = P @ (c, s), P @ (-s, c)
     drop = abs(slope[0] * c + slope[1] * s)
-    deep = float(np.clip(2.8 / max(drop, .01), 5.0, 11.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
-    if (not cubes and drop * (a.max() - a.min()) < 2.6) or j.poly.area > 6000:
+    step = 2.8 if j.height < 10 else .5 * j.height
+    deep = float(np.clip(step / max(drop, .01), 5.0, 11.0 if j.height < 10 else 40.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
+    if (not cubes and drop * (a.max() - a.min()) < .93 * step) or j.poly.area > 6000:
         return []
     na = max(1, round((a.max() - a.min()) / deep))
     nb = max(1, round((b.max() - b.min()) / 6.2)) if cubes else 1
@@ -1364,8 +1368,15 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     todo = [i for i, k in enumerate(known) if k not in _RAISED] if known else range(len(jobs))
     new = [jobs[i] for i in todo]
     if len(new) > 200 and workers > 1:
-        with ProcessPoolExecutor(workers) as ex:
-            done = list(ex.map(build_one, new, chunksize=max(8, len(new) // (workers * 16))))
+        done, size = [], max(8, len(new) // (workers * 16))
+        gc.freeze()  # a helper shares the whole world with us until something writes on it, and its collector writes on everything: four helpers in London took 16 GB
+        try:
+            with ProcessPoolExecutor(workers) as ex:
+                done.extend(ex.map(build_one, new, chunksize=size))
+        except BrokenProcessPool:  # the machine took one for want of memory: the rest is made here, one by one
+            done += [build_one(j) for j in new[len(done):]]
+        finally:
+            gc.unfreeze()
     else:
         done = [build_one(j) for j in new]
     if known:
@@ -1408,6 +1419,40 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
 
 
+def _twice(parts: dict, whole: list) -> set:
+    """What the map draws twice in one place flickers between the two. Of two parts alike one goes (Burgos' cathedral has fifty-six), and so does a building that is also a part of
+    another (beside Tower Bridge): these are returned by name. What only the lost one tells goes to the one that stays."""
+    def pairs(A, B):
+        i, k = shapely.STRtree(B).query(A, predicate="intersects")
+        both = shapely.area(shapely.intersection(A[i], B[k]))
+        same = both > .95 * (shapely.area(A[i]) + shapely.area(B[k]) - both)
+        return zip(i[same], k[same])
+
+    tell = lambda to, of: to.props.update({k: v for k, v in of.props.items() if v is not None and to.props.get(k) is None and k in ("height", "num_floors", "facade_color", "facade_material", "roof_shape", "roof_color", "roof_material", "roof_height")})
+    every = [q for g in parts.values() for q in g]
+    if not every:
+        return set()
+    P, gone = np.array([shapely.force_2d(q.geom) for q in every]), set()
+    for i, k in pairs(P, P):
+        a, b = every[i], every[k]
+        if i < k and i not in gone and k not in gone and all(a.props.get(n) == b.props.get(n) for n in ("building_id", "height", "min_height", "min_floor")):
+            tell(a, b)
+            gone.add(k)
+    lost = {id(every[k]) for k in gone}
+    for key in parts:
+        parts[key] = [q for q in parts[key] if id(q) not in lost]
+    alone = [f for f in whole if not f.props.get("has_parts")]
+    there = {f.props["id"] for f in whole if f.props.get("has_parts")}
+    out = set()
+    if alone:
+        for i, k in pairs(P, np.array([shapely.force_2d(f.geom) for f in alone])):
+            q, f = every[i], alone[k]
+            if i not in gone and q.props.get("building_id") in there and q.props["building_id"] != f.props["id"] and not (q.props.get("min_height") or 0):
+                tell(q, f)
+                out.add(f.props["id"])
+    return out
+
+
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
     from . import skyline
@@ -1419,12 +1464,14 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             told.add(p.props.get("id"))
             parts.setdefault(p.props.get("building_id"), []).append(p)
 
+    twice = _twice(parts, w.data["near"].get("building", []) + w.data["mid"].get("building", []))
+
     def split(p):
         use = {k: p[k] for k in ("subtype", "class") if p.get("subtype") == "commercial" and p.get(k)}  # a part does not say itself that it is of a block of shops
         return [(use | q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
-        if p["id"] in seen or p.get("is_underground"):
+        if p["id"] in seen or p["id"] in twice or p.get("is_underground"):
             continue
         for poly in getattr(f.geom, "geoms", [f.geom]):
             if poly.geom_type != "Polygon" or poly.area < 3:
@@ -1808,6 +1855,20 @@ def _bridges_own(w) -> list:
     return own
 
 
+def _stands_on(w, poly, decks) -> float | None:
+    """How high the deck lies that a small house stands on out over the water, such as the towers of Boston's Longfellow Bridge: their ground is the river's bed."""
+    wet = (w.data.get("wet") or {}).get(0)
+    if wet is None or poly.area > 250:
+        return None
+    c = poly.centroid
+    if not float(w.grids[0].sample(wet.astype(np.float32), np.array([c.x]), np.array([c.y]))[0]) > .5:
+        return None
+    for b in decks:
+        if not b.more.get("aloft") and b.outline.intersection(poly).area > .9 * poly.area:
+            return float(b.deck(np.array([shapely.LineString(b.c).project(c)]))[0])
+    return None
+
+
 def _beside_decks(poly, decks):
     """A great house whose corner the map has under a famous deck ends beside it (a hotel of eleven floors stood up through Porto's)."""
     for b in decks:
@@ -1899,7 +1960,7 @@ def raise_all(w, log) -> None:
     marks = told_of.held(found, landmarks.know(w, found), said)
     tiers.measure(w, found, marks)
     for p, poly, near in _apart(w, *skyline.sort(w, found, marks)):
-        if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
+        if said.get(p["id"], {}).get("gone") or said.get(p.get("kin") or "", {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
         poly = things.cut(w, poly)
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
@@ -1960,10 +2021,14 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
+    high = mid[np.nan_to_num(told_high) > 60]
+    high = cKDTree(high) if len(high) > 5 and where in fa.NEW_WORLD else None
     for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
+        if (deck := _stands_on(w, poly, decks)) is not None:
+            g = np.maximum(g, deck)
         key = p["id"]
         seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
         rng = np.random.default_rng(seed)
@@ -2047,14 +2112,20 @@ def raise_all(w, log) -> None:
             elif guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
+                floors = min(floors, 1 if poly.area < 50 and count > 70 else 2) if not beside and poly.area < 65 else floors  # what stands by itself in a town on so little ground is a hut or a kiosk (Singapore's Merlion Park had three storeys on 40 m2)
                 floors = min(floors, 2) if near and not beside and poly.area < 600 and greens.contains(poly.centroid) else floors  # a lodge, a gardener's house: no tenement stands alone in a park
             hut = poly.area < 70 and not beside and count > 60 and near and p.get("class") in (None, "kiosk", "toilets", "retail", "service") and greens.contains(poly.centroid)  # in a town's park
             if not p.get("facade_material") and (hut or poly.area < 45 and (not home or w.place.get("cc") in ("US", "CA")) and any(q.distance(poly) < 2 for q in w.data.get("open") or ())):
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, **({"num_floors": 1} if hut else {})}  # a kiosk on a square in a city: no small house with chimneys
                 if hut:
                     guess, laser = min(guess or 3.4, 3.8), None
+            if high and near and not beside and 60 < poly.area < 4000 and (guess or 8) < 16 and not any(p.get(k) for k in ("facade_material", "facade_color", "roof_shape", "wing")) and p.get("class") in (None, "retail", "commercial", "kiosk", "service") \
+                    and p.get("subtype") in (None, "commercial", "service") and len(high.query_ball_point((poly.centroid.x, poly.centroid.y), 220)) > 5:
+                p = {**p, "facade_material": "glass"}  # what stands low and by itself among the towers of an American downtown is a pavilion on a plaza (by Chicago's bridge stood an orange house)
             if center:
                 p = {**p, "old": True}
+            if any(shapely.Polygon(q).area > 60 for q in poly.interiors):
+                p = {**p, "yards": True}
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home or as_high == as_high else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base), old=bool(center))
