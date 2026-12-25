@@ -194,6 +194,24 @@ def town_halls(w, raw) -> int:
     return n
 
 
+def in_the_stream(w, raw) -> int:
+    """A small "palace" with a river round it was built to be held, and not to be looked at: old stone walls with few windows under a steep roof (Annecy's Palais de l'Isle had a temple front)."""
+    wet, n = (w.data.get("wet") or {}).get(0), 0
+    if wet is None or (w.place.get("cc") or "") in NEW:
+        return 0
+    lap = np.asarray(wet, np.float32)
+    for i, (p, g, near, *rest) in enumerate(raw):
+        if not near or not 200 < g.area < 1200 or p.get("class") not in (None, "palace", "museum", "castle") or told(p.get("name")) != "palace":
+            continue
+        rim = g.buffer(2).exterior
+        q = shapely.line_interpolate_point(rim, np.arange(0, rim.length, 1.0))
+        if (w.grids[0].sample(lap, shapely.get_x(q), shapely.get_y(q)) > .5).mean() > .4:
+            raw[i] = ({**p, "class": None, "subtype": None, "island": True, "castle": True, "range": True, "height": float(np.clip(p.get("height") or 0, 11, 17)), "num_floors": None,
+                       "facade_color": p.get("facade_color") or "#a09783", "facade_material": p.get("facade_material") or "stone"}, g, near, *rest)
+            n += 1
+    return n
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
@@ -295,7 +313,7 @@ def know(w, raw) -> dict[int, dict]:
         if p.get("part"):
             continue
         c, s, A = p.get("class"), p.get("subtype"), poly.area
-        own = told(p.get("name"))
+        own = told(p.get("name")) if not p.get("island") else None
         k = CLASSES.get(c)
         h = p.get("height") or 0
         if NOT.search(p.get("name") or "") and c not in ("church", "cathedral", "chapel", "mosque"):

@@ -270,7 +270,7 @@ export class Layout {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
-        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+        if (front && w.storey < 3.55 && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (this.doc.flowers ? 0.7 : FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.07 : 0) && this.r(i + 60, k) < (this.doc.flowers ? (k ? 0.62 : 0.92) : FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > (this.doc.flowers ? 0.12 : 0.35)) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
     if (iron) this.ironFront();
@@ -295,6 +295,12 @@ export class Layout {
     const s = this.house(21), pot: Rgb = s < 0.45 ? [0.30, 0.11, 0.055] : s < 0.8 ? [0.10, 0.065, 0.04] : [0.55, 0.53, 0.48];
     this.put('ledge', u, y, out, wide * 0.92, 0.16, 0.19, pot, SKIN.plain, 60);
     const bloom = pick([[0.62, 0.02, 0.03], [0.70, 0.10, 0.22], [0.75, 0.72, 0.66], [0.40, 0.08, 0.42], [0.80, 0.42, 0.03]], this.r(70 + u));
+    if (this.doc.flowers) { // geraniums: they fill the sill and hang down before it, more flower than leaf
+      const red = pick<Rgb>([[0.56, 0.012, 0.014], [0.50, 0.012, 0.03], [0.62, 0.05, 0.13], [0.66, 0.20, 0.30]], this.r(70 + u) * this.r(71 + u) + 0.3 * this.house(22)), long = 0.42 + 0.3 * this.r(72 + u);
+      this.put('leaves', u, y + 0.13 - long * 0.6, out + 0.02, wide * 1.06, long, 0.34, [0.055, 0.125, 0.03], 0, 75, { extra: pack(red) });
+      for (const e of wide > 0.8 ? [-1, 1] : [0]) this.put('leaves', u + e * wide * (0.2 + 0.08 * this.r(73 + e, y)), y + 0.17 - long * (0.52 + 0.2 * this.r(74 + e, y)), out + 0.075, wide * (e ? 0.52 : 0.9), long * 0.72, 0.29, dim(red, 0.75 + 0.35 * this.r(75 + e, y)), 0, 110, { extra: pack(red) });
+      return;
+    }
     this.put('leaves', u, y + 0.06, out - 0.02, wide * 0.95, 0.34, 0.25, [0.055, 0.115, 0.028], 0, 55, { extra: pack(bloom) });
   }
 
@@ -1027,14 +1033,25 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < (this.square(u) || w.escape >= 0 ? 0.08 : JUT.has(this.cc) ? (w.balcony ? 0.4 : 0.62) : w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.doc.flowers && this.doc.old ? 0.72 : this.square(u) || w.escape >= 0 ? 0.08 : JUT.has(this.cc) ? (w.balcony ? 0.4 : 0.62) : w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
         // (nor beside a house that stands farther out, which hides half of it)
-        const ends = [u - W / 2 + 0.16, u + (again ? 0.5 : along - 0.5) * W - 0.16], far = [0.6, 1.2, 2, 3, 4.2], hid = ends.map((q, j) => { const at = far.findIndex((d) => [0.6, 1.3].some((o) => this.solid(...this.at(q + (j ? d : -d), o)))); return at < 0 ? 9 : far[at]; }), v = ends[hid[0] === hid[1] ? (r(13) < 0.5 ? 0 : 1) : hid[0] < hid[1] ? 1 : 0], tallOne = !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
+        const ends = [u - W / 2 + 0.16, u + (again ? 0.5 : along - 0.5) * W - 0.16], far = [0.6, 1.2, 2, 3, 4.2], hid = ends.map((q, j) => { const at = far.findIndex((d) => [0.6, 1.3].some((o) => this.solid(...this.at(q + (j ? d : -d), o)))); return at < 0 ? 9 : far[at]; }), v = ends[hid[0] === hid[1] ? (r(13) < 0.5 ? 0 : 1) : hid[0] < hid[1] ? 1 : 0], wrought = !!this.doc.flowers && !!this.doc.old && !roof, tallOne = !wrought && !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (Math.max(...hid) > 1.2 && this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
           const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.8 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
           if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne) && !(roof && y < this.level(v, 0.7) + 2.2) && !this.screened(v, y, sy, sx)) {
+            if (wrought) { // a small painted board on two links under an arm of wrought iron, with its scrolls over it
+              const long = sx + 0.26, arm = y + sy + 0.09;
+              this.across('board', v, y, 0.2 + sx / 2, sx, sy, 0.035, [pack(back), pack(ink), SIGN.painted + SIGN.blade], 0, 130, { code: Math.min(sy * 0.8, 0.36), extra: shop });
+              this.across('ledge', v, arm, long / 2, long, 0.035, 0.035, IRON, SKIN.iron, 110);
+              this.put('ledge', v, arm - 0.5, 0, 0.05, 0.98, 0.03, IRON, SKIN.iron, 90);
+              for (const o of [0.28, sx + 0.12]) this.across('ledge', v, arm - 0.1, o, 0.015, 0.11, 0.015, IRON, SKIN.iron, 45);
+              this.cut(CUT.scroll, v, arm + 0.03, long * 0.42, long * 0.8, 0.4, IRON, 70, { side: true, whole: true });
+              this.across('ledge', v, arm - 0.44, long * 0.24, long * 0.46, 0.025, 0.025, IRON, SKIN.iron, 60, { shear: 0.9 });
+              this.across('box', v, arm - 0.02, long + 0.02, 0.075, 0.075, 0.075, [0.55, 0.36, 0.08], SKIN.plain, 60);
+              continue;
+            }
             this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
             for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2, IRON, SKIN.iron, 80);
           }
