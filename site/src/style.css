@@ -315,6 +315,7 @@ dialog::backdrop { background: #131313a6; }
   .going h2 { font-size: clamp(28px, 8vw, 44px); }
   .receipt { margin-top: 10px; font-size: 14px; }
   .receipt li { grid-template-columns: 62px 1fr; padding: 3px 0 4px; }
+  .receipt li:not(:last-child) { display: none; } /* (what is being made is worth more room than the list of it) */
   .maps { bottom: auto; top: 6px; }
 }
 @media (max-width: 760px) {
