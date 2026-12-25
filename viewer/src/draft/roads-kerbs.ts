@@ -245,7 +245,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
 function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
   const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
   if (all < 2.6 || all > 17) return;
-  const shade = (tint[0] + tint[1] + tint[2]) / 3, pale = shade > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325].map((v) => Math.min(v, v * 0.62 + shade * 0.1 + (shade > 0.16 ? 1 : 0))) /* (among Rome's black setts so pale a line looks like a driver's dash) */, lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
+  const shade = (tint[0] + tint[1] + tint[2]) / 3, pale = shade > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325].map((v) => v * (shade > 0.16 ? 0.62 : 0.5)) /* (among Rome's black setts so pale a line looks like a driver's dash) */, lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
   // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter)
   const walks = all > 7.4 ? lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: stone === flag ? SETTS : flag, hue: tint.map((v) => Math.min(0.46, v * (stone === flag ? 0.8 : 1.22) + 0.015)) }; }).filter((q) => q.W > 0.9) : [];
   for (const { t, W, laid, hue } of [...walks, ...lines.map((t) => ({ t, W: w, laid: flag, hue: walks.length ? [0.2, 0.197, 0.19] : pale }))]) for (let i = a; i < b;) {
@@ -253,7 +253,7 @@ function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: num
     if (!fits(i)) { i++; continue; }
     let e = i;
     while (e < b && fits(e)) e++;
-    if (e - i >= 6) {
+    if (e - i >= 6 && (e - i - 1) * step > (laid === flag && W === w ? 18 : 0)) { // (a few steps of it lie there like a dash of paint)
       const first = out.p.length / POINT;
       for (let k = i; k < e; k++) { // (as high as the lane there, whose stones rise a little from one side to the other: paving.ts, `rise`)
         const [x, z] = at[k], [ox, oz] = way[k], y = high + Math.min(0.05, Math.max(0, sides[0][k] + t - 0.15) * 0.012);
