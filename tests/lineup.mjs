@@ -32,7 +32,9 @@ window.go = async (v, fov, told, net) => { const { photo, depth } = window.shoot
   let t = performance.now(); const r = await find(photo, window.scene, guess, { depth: async () => depth }); out.took = (performance.now() - t) / 1000; Object.assign(out, r);
   t = performance.now(); const plain = await lineUp({ picture, scene: window.scene, guess }); out.plain = { pose: plain.pose, sure: plain.sure, took: (performance.now() - t) / 1000 };
   // the card's sums against the page's own, on the same cameras
-  const d = new Draw(window.scene, [0, 0]), views = Array.from({ length: 12 }, (_, i) => [v[0] + i * 0.4, v[1], v[2] - i * 0.3, v[3] + i * 0.2, v[4], v[5], lens(photo.h, fov)]), [mine, card] = [false, true].map((on) => { const f = new Finder(d, window.scene, photo, reading(photo, depth), guess, on); return [!!f['judge'] || !on, ...f.alike(views), ...f.along(views, 2)]; }); out.sums = card[0] ? Math.max(...mine.map((a, i) => Math.abs(a - card[i]))) : null; d.close();
+  const d = new Draw(window.scene, [0, 0]), views = Array.from({ length: 12 }, (_, i) => [v[0] + i * 0.4, v[1], v[2] - i * 0.3, v[3] + i * 0.2, v[4], v[5], lens(photo.h, fov)]), blank = Array.from({ length: 48 }, (_, i) => [v[0] + i * 0.3, v[1] + (i % 3), v[2], v[3] + i * 7, i % 2 ? 89 : -89, 0, lens(photo.h, i % 4 > 1 ? 1 : 20)]), [mine, card] = [false, true].map((on) => { const f = new Finder(d, window.scene, photo, reading(photo, depth), guess, on); return [!!f['judge'] || !on, ...f.alike(views), ...f.along(views, 2), Math.max(...f.alike(blank))]; });
+  // nothing but sky, or one wall close by, is like no photo, however the card rounds
+  out.blank = Math.max(mine.pop(), card.pop()); out.sums = card[0] ? Math.max(...mine.map((a, i) => Math.abs(a - card[i]))) : null; d.close();
   if (net) { t = performance.now(); await warmUp(net); out.warm = (performance.now() - t) / 1000; for (const k of ['first', 'again']) { const c = new ImageData(photo.data.slice(), photo.w, photo.h); c.data[0] = k === 'first' ? 3 : 9; t = performance.now(); const q = await readPhoto(c, net); out[k] = (performance.now() - t) / 1000; out.net = q.near ? 'yes' : 'no'; } }
   return out; };
 window.card = () => { const g = document.createElement('canvas').getContext('webgl2'), e = g?.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none'; };
@@ -54,6 +56,7 @@ for (const [i, s] of shots.entries()) {
   const go = () => p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), o = await go().catch((e) => { if (!String(e).includes('went away')) throw e; console.log('  the card was taken away once'); return go(); }), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
   if (m > 5 || d > 2.5) { lost++; if (o.sure === 'yes') wrong++; }
   if (o.sums > 0.002) wrong++;
+  if (o.blank > 1.5) { wrong++; console.log(`  a blank view scored ${o.blank}`); }
   console.log(`photo ${s.n}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
 }
 await browser.close(); server.close();
