@@ -1059,3 +1059,20 @@ def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_besid
     w = SimpleNamespace(data={"wet": {0: sea | pond | more}, "water_sea": [sea.copy()], "water_wet": [pond.copy()]})
     water.owned(w)
     assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
+
+
+def test_the_ground_does_not_come_up_through_the_flagstones_behind_a_wall():
+    """A street climbs beside Hallstatt's lake: one flat slab from bend to bend had gray plates of ground standing in it."""
+    g = Grid(32, 64)
+    x, z = g.centres()
+    G = (.1 * z + .25 * np.sin(z / 3) + .3 * np.clip(x - 2.5, 0, 9) + .12 * np.cos(x * 2)).astype(np.float32)  # it climbs, unevenly, with the hillside behind it
+    w = SimpleNamespace(height=lambda a, b: g.sample(G, np.asarray(a), np.asarray(b)))
+    line = np.array([[0., 14.], [0., 0.], [0., -14.]])[::-1]
+    for broad in (2.8, 1.4):
+        P, _ = embank._deck(w, line, g.sample(G, line[:, 0], line[:, 1]) + .1, broad=broad)
+        assert P[..., 0].max() > .9 * broad  # (the land lies to its right)
+        for a in np.linspace(0, 1, 5):
+            Q = P[1:-1] * (1 - a) + P[2:] * a  # (its last edge at the back dips in)
+            for b in np.linspace(0, 1, 5):
+                q = (Q[:, :-1] * (1 - b) + Q[:, 1:] * b).reshape(-1, 3)
+                assert (w.height(q[:, 0], q[:, 2]) - q[:, 1]).max() < 0

@@ -1587,7 +1587,10 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
-        deck = None if small or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
+        deck, slim = None, small or len(far) > 1  # (a path's own ledge is as broad as the path, and no broader)
+        for back in (broad, 1.4, .9) if slim else (BACK[0],):  # (under a hillside a narrower one still finds level ground)
+            if deck is None and (back <= broad or not slim):
+                deck = _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])), back)
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
@@ -1669,9 +1672,12 @@ def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.nda
 
 BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
+AROUND = ((0, 0), (.5, 0), (-.5, 0), (0, .5), (0, -.5))
 
-def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
-    """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one.
+
+def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: float = BACK[0]):
+    """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one. In a village it is
+    as narrow as the ground behind the wall is level (`broad`); as one flat slab from bend to bend, it had the ground come up through it (Hallstatt).
     `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them."""
     from . import ornament as o
     ln = np.asarray(q, float)
@@ -1682,15 +1688,16 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)
     rows, level = [], None
-    for t in BACK:
+    broad = max(broad, .8)
+    for t in np.interp(BACK, (BACK[-1], BACK[0]), (BACK[-1], broad)):
         x, z = (c - n * t).T
-        g = w.height(x, z)
+        g = np.max([w.height(x + a, z + b) for a, b in AROUND], 0)  # (between the points it is asked at the ground goes on rising)
         if level is None and np.quantile(g - top, .9) > 1.1:
             return None
         g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
         level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
-        down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
-        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))
+        down = np.clip((t - .7) / (broad - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
+        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if len(rows) else g - .12, z]))
     return np.stack(rows), s
 
 
