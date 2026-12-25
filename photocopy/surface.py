@@ -71,6 +71,19 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
+def beside(shapes: list, where: np.ndarray, grid: Grid, by: float) -> np.ndarray:
+    """Which of these outlines have, within `by` metres of the box round them, a cell of `where`: the others need not be widened and burnt to ask about those cells."""
+    if not len(shapes):
+        return np.zeros(0, bool)
+    q = np.array(shapes, object)
+    whole = np.zeros((grid.n + 1, grid.n + 1), np.int64)
+    whole[1:, 1:] = where.cumsum(0).cumsum(1)
+    lo = np.nan_to_num(shapely.bounds(q), nan=1e9)
+    edge = lambda v, c, more: np.clip(np.floor((v - c + grid.half) / grid.cell).astype(int) + more, 0, grid.n)
+    a, b, c, d = edge(lo[:, 0] - by, grid.cx, 0), edge(lo[:, 1] - by, grid.cz, 0), edge(lo[:, 2] + by, grid.cx, 1), edge(lo[:, 3] + by, grid.cz, 1)
+    return whole[d, c] - whole[b, c] - whole[d, a] + whole[b, a] > 0
+
+
 def cut(shapes, x0: float, z0: float, x1: float, z1: float):
     """shapely.clip_by_rect, which is quick, but throws where an edge of the box leaves two corners of a ring (Nuremberg was not built for one): then the slow way."""
     try:

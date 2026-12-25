@@ -38,11 +38,13 @@ def _streets(w) -> list:
     return out
 
 
-def level(w, q, streets: list, tree) -> tuple[float, bool] | None:
+def level(w, q, streets: list, tree, row: bool = False) -> tuple[float, bool] | None:
     """The height of the floor behind a house's door and whether the slope rises behind it, or None on ground that asks for nothing."""
     p = np.asarray(shapely.segmentize(q, 1.5).exterior.coords)
     y = w.height(p[:, 0], p[:, 1])
     lo, hi = float(np.min(y)), float(np.max(y))
+    if row:  # one of many in rows down a slope (infill.clinging): dug in from the lane before it, its roof on a level with the lane behind
+        return (lo + .25, True) if hi - lo > .8 else None
     if hi - lo < max(3.0, STEEP * _narrow(q)):
         return None
     cliff = hi - lo > max(6.0, 1.1 * _narrow(q))
@@ -74,17 +76,17 @@ def seat(w) -> None:
               and not f.props.get("min_height") and f.props.get("class") not in ("roof", "carport", "bridge_structure", "church", "castle", "chapel", "cathedral", "mosque", "temple")]
     if not streets or not houses:
         return
-    tree, polys, floors, dug = shapely.STRtree(streets), [], [], []
+    tree, polys, floors, dug, rows = shapely.STRtree(streets), [], [], [], []
     for f in houses:
-        if (got := level(w, f.geom, streets, tree)) is not None:
-            polys.append(f.geom), floors.append(got[0]), dug.append(got[1])
+        if (got := level(w, f.geom, streets, tree, bool(f.props.get("clinging")))) is not None:
+            polys.append(f.geom), floors.append(got[0]), dug.append(got[1]), rows.append(bool(f.props.get("clinging")))
     if not polys:
         return
     w.data["seated"] = {"polys": polys, "floors": np.array(floors), "dug": np.array(dug)}
     g, h = w.grids[0], w.ground[0]
     order = np.argsort(floors)
     up = [(polys[i].buffer(.6, join_style="mitre"), int(i) + 1) for i in order if not dug[i]]
-    cut = [(polys[i].buffer(.9, join_style="mitre"), int(i) + 1) for i in order[::-1] if dug[i]]  # of two back to back the lower is dug last
+    cut = [(polys[i].buffer(.3 if rows[i] else .9, join_style="mitre"), int(i) + 1) for i in order[::-1] if dug[i]]  # of two back to back the lower is dug last
     level_ = np.array(floors)
     if up:
         of = surface.rasterize(up, g, dtype="int32")

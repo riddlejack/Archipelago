@@ -102,4 +102,10 @@ export async function ask<T>(url: string, read: (r: Response) => Promise<T>, ini
   }
 }
 export const json = <T>(url: string): Promise<T> => ask(url, (r) => r.json() as Promise<T>);
+/** An answer whole, as a blob. A big one by way of the page's own memory: with little room left on a disk Chrome gives up an answer of over ten megabytes that it is asked to make a blob of, each time anew, and
+ *  its owner could not open a great city at all (12 MB of Delft's houses, on a disk with 2.5 GB free). */
+export async function blob(r: Response): Promise<Blob> {
+  const size = +(r.headers.get('content-length') ?? 0), packed = r.headers.get('content-encoding');
+  return size && !packed && size < 2e6 ? r.blob() : new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? '' });
+}
 export const bytes = (url: string): Promise<ArrayBuffer> => ask(url, (r) => r.arrayBuffer());
