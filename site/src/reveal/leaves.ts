@@ -15,15 +15,16 @@ export function prune(trees: Trees, image: HTMLImageElement, c: Camera): number 
   if (!g) return 0;
   g.imageSmoothingQuality = 'high';
   g.drawImage(image, 0, 0, w, h);
-  const px = g.getImageData(0, 0, w, h).data, A = axes(c), t = Math.tan((c.vfov * Math.PI) / 360), ways: number[] = [], leaf: boolean[] = [];
-  let color = 0;
+  const px = g.getImageData(0, 0, w, h).data, A = axes(c), t = Math.tan((c.vfov * Math.PI) / 360), ways: number[] = [];
+  let color = 0, blue = 0;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
     const u = (((i + 0.5) / w) * 2 - 1) * t * aspect, v = (1 - ((j + 0.5) / h) * 2) * t, R = px[4 * k], G = px[4 * k + 1], B = px[4 * k + 2];
     for (let q = 0; q < 3; q++) ways.push(A[6 + q] + u * A[q] + v * A[3 + q]);
-    leaf.push(leafy(R, G, B));
-    color += Math.max(R, G, B) - Math.min(R, G, B);
+    color += (Math.max(R, G, B) - Math.min(R, G, B)) / (w * h);
+    if (B >= R) blue += 1 / (w * h);
   }
-  if (color / leaf.length < 6) return 0; // (black and white: leaves can't be told from walls)
+  // (black and white, or brown all over like an old print: there only what is as bright as the sky is surely no leaf)
+  const plain = color < 2 || blue < 0.01, leaf = Array.from({ length: w * h }, (_, k) => { const [R, G, B] = px.subarray(4 * k); return plain ? R + G + B < 510 : leafy(R, G, B); });
   return trees.fell(c.x, c.z, FAR, (x, y, z, high, wide) => {
     // an egg for the crown, and each spot of the photo looks whether it would see it
     const mx = (x - c.x) / wide, my = (y + 0.62 * high - c.y) / (0.38 * high), mz = (z - c.z) / wide, m = mx * mx + my * my + mz * mz;
