@@ -127,3 +127,21 @@ def test_a_row_has_its_posts_and_wires():
     fences._trellis(w, F)
     M = np.array([m[:6] for m in F.members], float) if not hasattr(F.members, "shape") else F.members
     assert len(M) > 100
+
+
+def test_a_fields_rows_in_leaf_are_drawn_by_the_piece_and_terraces_plant_by_plant():
+    w = hill("US", at=(38.4, -122.4))
+    w.data["drywalls"], w.ground = [], [np.zeros((128, 128), np.float32)]
+    w.data["near"] = {"land_use": [SimpleNamespace(props={"class": "vineyard"}, geom=shapely.affinity.rotate(shapely.box(-50, -20, 50, 20), 30))]}
+    loose, pieces = vines.trained(w)
+    assert not len(loose) and .8 < len(pieces) * vines.PIECE / (len(vines.rows(w)) * vines.APART / .97) < 1.05
+    a = pieces[:, 4]
+    assert np.abs(np.degrees(a) % 180 - 30).max() < 3
+    off = np.round((pieces[:, 2] * np.cos(a) - pieces[:, 1] * np.sin(a)) / vines.BETWEEN * 4)  # the pieces of one row meet, and no two lie over each other
+    for row in np.unique(off):
+        s = np.sort((pieces[:, 1] * np.cos(np.radians(30)) + pieces[:, 2] * np.sin(np.radians(30)))[off == row])
+        assert np.diff(s).min(initial=9) > .96 * vines.PIECE
+    assert "trellis" in {k["form"] for k in garden.plant(w)["kinds"]}
+    w.when = datetime(2026, 1, 1)
+    assert not len(vines.trained(w)[1])  # pruned, each is a plant again
+    assert not len(vines.trained(hill())[1]) and len(vines.trained(hill())[0]) > 500
