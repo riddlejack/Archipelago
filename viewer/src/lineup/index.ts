@@ -37,10 +37,12 @@ function pixels(p: ImageBitmap | ImageData | HTMLImageElement | HTMLCanvasElemen
   if (p instanceof ImageData) { const d = document.createElement('canvas'); d.width = w0; d.height = h0; d.getContext('2d')!.putImageData(p, 0, 0); g.drawImage(d, 0, 0, w, h); } else g.drawImage(p, 0, 0, w, h);
   return { data: g.getImageData(0, 0, w, h).data, w, h };
 }
+/** The worker lies elsewhere than the page, so an address is made whole here. */
+const whole = (net: string | null) => (net === null ? null : new URL(net, document.baseURI).href);
 /** Fetches the network ahead of time: call it as soon as somebody reaches for a photo. */
-export const warmUp = (net: string): Promise<void> => ask<void>({ what: 'warm', net });
+export const warmUp = (net: string): Promise<void> => ask<void>({ what: 'warm', net: whole(net) });
 /** Sky, skyline and what is near, before any place is known. */
-export const readPhoto = (picture: Parameters<typeof pixels>[0], net: string | null, signal?: AbortSignal): Promise<Reading> => ask<Reading>({ what: 'read', photo: pixels(picture), net }, undefined, signal);
+export const readPhoto = (picture: Parameters<typeof pixels>[0], net: string | null, signal?: AbortSignal): Promise<Reading> => ask<Reading>({ what: 'read', photo: pixels(picture), net: whole(net) }, undefined, signal);
 export interface LineUp {
   picture: Parameters<typeof pixels>[0]; scene: Scene; guess: Guess;
   /** where the depth network lies (tools/network.mjs fetches it); without it, sky and edges have to do */
@@ -51,5 +53,5 @@ export interface LineUp {
   onStep?: (step: string, part: number) => void;
 }
 export function lineUp({ picture, scene, guess, net = null, signal, onGuess, onStep }: LineUp): Promise<Lined> {
-  return ask<Lined>({ what: 'find', photo: pixels(picture), scene, guess, net }, (a) => { onStep?.(a.step!, a.part!); if (a.now) onGuess?.(a.now); }, signal);
+  return ask<Lined>({ what: 'find', photo: pixels(picture), scene, guess, net: whole(net) }, (a) => { onStep?.(a.step!, a.part!); if (a.now) onGuess?.(a.now); }, signal);
 }
