@@ -107,7 +107,7 @@ def sharpen(w) -> None:
             c = np.maximum(c, np.clip((crowded - .6) / .2, 0, 1) * np.clip((H / (1.3 * n) - .75) / .4, 0, 1))
             x, z = g.centres()
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
-            for hx, hz, wide in w.data.get("horns") or []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point
+            for hx, hz, wide in (w.data.get("horns") or []) if _desert(w) < .5 else []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point (a butte has none to lose)
                 c = c * np.clip(np.hypot(x - hx, z - hz) / wide * 2 - 1.6, 0, 1)
             c = c * (1 - upright) * (1 if outer is None else outer)
             # a fan of fallen rock at the foot, a face, and a rounded lip
@@ -1049,16 +1049,21 @@ def _midsummer(w, r: int, faces: np.ndarray, green: np.ndarray) -> np.ndarray:
 
 
 def _unsoiled(w, pale: float, hid: float) -> float:
-    """How pale a wall is that the map knows for limestone. From orbit a face is one pixel with its clefts, its own shade and the brush on its ledges, and all of them darken it, but nothing makes it
+    """How pale a wall is that the map knows for limestone or granite. From orbit a face is one pixel with its clefts, its own shade and the brush on its ledges, and all of them darken it, but nothing makes it
     paler than it is: Dubrovnik's white cliffs came out as brown as mud."""
     told = w.fact("rock")
     share = (told.shares or {}) if told else {}
-    sure = sum(share.get(n, 0) for n in ("limestone", "karst", "chalk"))
-    if sure < .6:
+    # (granite likewise: El Capitan was as dark as slate. But where it rains on most days its lichens are as dark as that)
+    wet = w.fact("climate.wet")
+    for kinds, most in ((("limestone", "karst", "chalk"), .65), (("granite",), .65 * float(np.interp(wet.value, [.28, .45], [1, .2])) if wet else 0.)):
+        sure = sum(share.get(n, 0) for n in kinds)
+        if sure >= .6:
+            break
+    else:
         return pale
-    own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in ("limestone", "karst", "chalk")]
+    own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in kinds]
     own = sum(a * b for a, b in own) / sum(a for a, _ in own)
-    much = .65 * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
+    much = most * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
     return float(np.exp(np.log(max(pale, 1e-3)) * (1 - much) + np.log(own) * much))
 
 
