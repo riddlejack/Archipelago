@@ -92,6 +92,8 @@ export class Rig {
   /** How much water stands over feet at height `y`, and whether somebody has room to stand there; whoever knows says so here. */
   depth: (x: number, z: number, y: number) => number = () => 0;
   room: (x: number, z: number) => boolean = () => true;
+  /** A car stands on this very spot, or passes over it. */
+  taken: (x: number, z: number, y: number) => boolean = () => false;
   /** How many metres farther one would go rather than stand here, with a post or a wall in one's face. */
   tight: (x: number, z: number) => number = () => 0;
   /** How high the house or the tower is that stands here. One flies over it, not into it. */
@@ -266,7 +268,7 @@ export class Rig {
   comeDown(at: THREE.Vector3 = this.ahead()): void {
     const q = this.yard;
     if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
-    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z);
+    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
     const to = no ? this.ashore(at.x, at.z, at.y) : new THREE.Vector3(at.x, y, at.z);
     if (to) return this.settle(to);
     // nothing but water, or walls: low over it, and still flying
@@ -294,7 +296,7 @@ export class Rig {
       let cost = r + 1.5 * Math.abs(y - by);
       if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.tight(u, v)) >= least) continue;
       const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
-      if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5) continue;
+      if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5 || this.taken(u, v, y)) continue;
       least = cost;
       best = new THREE.Vector3(u, y, v);
     }

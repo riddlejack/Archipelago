@@ -355,7 +355,8 @@ export class Ride {
     return false;
   }
 
-  private car(x: number, z: number, y: number): boolean {
+  /** Is a car here? */
+  car(x: number, z: number, y: number): boolean {
     const hit = (c: CarAt): boolean => {
       const dx = x - c.x, dz = z - c.z;
       if (dx * dx + dz * dz > 90 || Math.abs(c.y - y) > 2.5) return false;
@@ -435,7 +436,7 @@ export class Ride {
       if (!(l.ridden || l.use !== 'bus') || l.pocket || l.len < 6) continue;
       const q = nearestOn(l, x, z);
       if (q.d > bd) continue;
-      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0) + more(l); // (`on`: rather one that goes somewhere)
+      const a = along(l, q.s, EMPTY), k = q.d + 9 * (1 - Math.cos(turnOf(Math.atan2(a.dx, a.dz) - yaw))) + (on && !this.onward(l).length && !this.home(l) ? 25 : 0) + (this.torn(l) ? 30 : 0) + (l.road.rank > 6 ? 45 : 0) + more(l); // (nor on a motorway) // (`on`: rather one that goes somewhere)
       if (k < bd) { bd = k; best = { lane: l, s: q.s }; }
     }
     return best;
@@ -615,7 +616,7 @@ export class Ride {
   }
   /** Where one can go on to: streets that others use too, else whatever there is, sooner than up and down the same few houses. */
   private onward(l: Lane): Turn[] {
-    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket && !this.torn(t.to)), used = all.filter((t) => t.to.ridden || t.to.driven);
+    const all = l.turns.filter((t) => t.to.use !== 'bus' && !t.to.pocket && !this.torn(t.to)), used = all.filter((t) => t.to.road.rank < 7 && (t.to.ridden || t.to.driven));
     return used.length ? used : all;
   }
   /** The other side of the same street, to turn round into. */
