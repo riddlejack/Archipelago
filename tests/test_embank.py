@@ -1055,3 +1055,18 @@ def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
     assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
     street = shapely.box(-9, -9, 30, -2.4)
     assert 1.7 <= one(street) < 2.4 and room(street) == np.inf  # it lies behind the one, and before the other
+
+
+def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    p = np.column_stack([np.zeros(61), np.arange(30., -31., -1)])
+    def after(tar):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x < 0, 2.0, .6)], data={"near": {}, "embanked": [(p, np.full(61, 2.0), np.full(61, .6), False, False)], "tar": tar,
+                            "ledges": {"lines": [p], "p": p, "up": np.tile([-1., 0.], (61, 1)), "good": np.ones(61, bool), "top": np.full(61, 2.0), "foot": np.full(61, .6)}})
+        embank.again(w)
+        return w.ground[0]
+    behind = (x > -1.2) & (x < -.4) & (abs(z) < 25)
+    dug = after(None)
+    assert dug[behind].max() < .7
+    assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)

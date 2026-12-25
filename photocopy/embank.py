@@ -1307,6 +1307,10 @@ def again(w) -> None:
     if len(hit):
         band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
     band &= (v < 1.3) & (v > -2)
+    if (tar := w.data.get("tar")) is not None and not tar.is_empty:  # nor from under the kerb of a street that runs close behind the wall: it hung down into the ditch
+        band &= (v < .35) | (surface.rasterize([(tar.buffer(1.3), 1)], g) == 0)
+        if not band.any():
+            return
     x, z = g.centres()
     far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
     left = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
