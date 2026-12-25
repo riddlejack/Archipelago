@@ -166,7 +166,7 @@ export class App {
   static ahead({ files, facing, materials, trees, city, life }: Coming): void {
     hand(files);
     const src = new Source('');
-    for (const { list } of [facing, materials]) squaresAhead(src, list);
+    for (const { list } of [materials, facing]) squaresAhead(src, list);
     barksAhead(src, trees);
     if (city) goodsAhead();
     // (what follows is work for the page itself, which has the globe or the plan of the streets to draw meanwhile. `?ahead=off` leaves it for later)
@@ -240,7 +240,7 @@ export class App {
     // what sways in the shaders goes by the same clock as all else, so it holds still while a picture is taken
     time.onRenderUpdate(() => this.clock);
     // each asks at once for its work to be done aside (aside.ts), and what needs it waits; the longest wait, the trees, comes last
-    const lent = doc.facing && doc.buildings?.rows ? Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
+    const lent = doc.facing && doc.buildings?.rows ? Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
     if (lent) lent.footing = doc.facing!.foot;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
     const trees = Trees.load(this.src, doc, this.sky, this.renderer);
@@ -252,7 +252,7 @@ export class App {
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
     if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
+    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
@@ -278,6 +278,8 @@ export class App {
     this.furnish = async (): Promise<void> => {
       const begun = more && (doc.streets.length || doc.things.length) ? await Street.begin(doc, this.terrain, this.buildings) : null, add = (...g: { group: THREE.Object3D }[]): void => { this.scene.add(...g.map((q) => q.group)); this.was.frames = 0; };
       await later;
+      const rising = this.cliffs.rise?.().then(() => { this.was.frames = 0; this.seen.land = -1; });
+      rising?.catch(() => undefined);
       const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
       paving.catch(() => undefined);
       const plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
@@ -326,6 +328,7 @@ export class App {
         this.plants.brink.taken = (x, z) => this.scars.holds(x, z);
       }
       add(this.screens, this.flags, this.fountains, this.bulbs, this.sails, this.sticks, this.scars, await Afield.load(this.src, doc.afield));
+      await rising;
       this.up.done('things');
     };
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are

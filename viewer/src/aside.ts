@@ -30,7 +30,7 @@ const DEEP = 2;
 const LONG = new Set<Job>(['paved', 'treeSheet']);
 /** Whose turn is first: what the first picture can't be without; then what else it shows; then what is only seen from near by, which comes in while one is on the way down (App.bring). */
 const TURN: Partial<Record<Job, number>> = {
-  ground: 0, treeField: 0, treeSheet: 0, cliffTiles: 0, bulge: 0, airTables: 0, noisePixels: 0, unturn: 0, leans: 0, cutLayers: 0,
+  ground: 0, treeField: 0, treeSheet: 0, cliffTiles: 0, bulge: 0, standing: 0, airTables: 0, noisePixels: 0, unturn: 0, leans: 0, cutLayers: 0,
   paved: 2, surface: 3, pebbles: 4, heap: 4, sprayPixels: 4, letterEdges: 4, goodsPixels: 5, bakePoses: 5, patternPixels: 5, soundOf: 6,
 };
 const turn = (job: Job): number => TURN[job] ?? 1;
@@ -39,8 +39,8 @@ let first = false;
 export function firstThings(on: boolean): void { first = on; hand(); }
 
 interface One { worker: Worker; busy: number }
-interface Wait { id: number; job: Job; ask: unknown; give: Transferable[]; done: (a: AsideAnswer) => void }
-const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { job: Job; one: One; load: number; done: (a: AsideAnswer) => void }>();
+interface Wait { id: number; job: Job; rank: number; ask: unknown; give: Transferable[]; done: (a: AsideAnswer) => void }
+const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { rank: number; one: One; load: number; done: (a: AsideAnswer) => void }>();
 let asked = 0, timer = 0;
 /** whether workers can be had at all: known when the first of them has spoken */
 let alive: Promise<boolean> | null = null;
@@ -79,14 +79,14 @@ function hire(): Promise<boolean> {
 /** Give what waits to whoever has the least to do, in the order it stands in. */
 function hand(): void {
   while (queue.length) {
-    if (first && turn(queue[0].job) > 1 && [...out.values()].some((o) => turn(o.job) > 1)) return;
+    if (first && queue[0].rank > 1 && [...out.values()].some((o) => o.rank > 1)) return;
     let one = pool.reduce<One | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
     if ((!one || one.busy) && pool.length < MOST) { void hire(); one = pool[pool.length - 1] ?? null; }
     if (!one || one.busy >= DEEP) return;
     const w = queue.shift()!;
     const load = LONG.has(w.job) ? DEEP : 1;
     one.busy += load;
-    out.set(w.id, { job: w.job, one, load, done: w.done });
+    out.set(w.id, { rank: w.rank, one, load, done: w.done });
     one.worker.postMessage({ id: w.id, job: w.job, ask: w.ask, page: location.href } satisfies AsideAsk, w.give);
   }
 }
@@ -97,15 +97,17 @@ async function here<J extends Job>(job: J, ask: Parameters<Run<J>>[0]): Promise<
 }
 
 /** Do a job aside. `give`: buffers of `ask` the page does not need again. (They are gone from the page: only give what nobody
- *  else reads. A job that gave any can't be done again here if its worker fails, and is an error then.) */
-export async function aside<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[] = []): Promise<Awaited<ReturnType<Run<J>>>> {
-  return plainly(ask) ? once(`${job} ${ask}`, () => done(job, ask, give)) : done(job, ask, give);
+ *  else reads. A job that gave any can't be done again here if its worker fails, and is an error then.) `rank`: its turn, where that is not every such job's (TURN). */
+export async function aside<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[] = [], rank = turn(job)): Promise<Awaited<ReturnType<Run<J>>>> {
+  return plainly(ask) ? once(`${job} ${ask}`, () => done(job, ask, give, rank)) : done(job, ask, give, rank);
 }
+/** In how many parts a long job is worth giving out. */
+export const HANDS = ON ? MOST : 1;
 /** Whether a job is told all by its name and a number: such ones can be done before anybody asks (`ahead`). */
 const plainly = (ask: unknown): boolean => ask === undefined || typeof ask === 'number';
-async function done<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[]): Promise<Awaited<ReturnType<Run<J>>>> {
+async function done<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[], rank = turn(job)): Promise<Awaited<ReturnType<Run<J>>>> {
   if (!ON || !(await (alive ??= hire()))) return here(job, ask);
-  const a = await new Promise<AsideAnswer>((done) => { const w = { id: ++asked, job, ask, give, done }; const at = queue.findIndex((q) => turn(q.job) > turn(job)); queue.splice(at < 0 ? queue.length : at, 0, w); hand(); });
+  const a = await new Promise<AsideAnswer>((done) => { const w = { id: ++asked, job, rank, ask, give, done }; const at = queue.findIndex((q) => q.rank > rank); queue.splice(at < 0 ? queue.length : at, 0, w); hand(); });
   idle();
   if (a.error === undefined) return a.got as Awaited<ReturnType<Run<J>>>;
   if (give.length) throw new Error(`${String(job)}, aside: ${a.error}`);
