@@ -1,0 +1,30 @@
+{
+  "photocopy": 1,
+  "name": "Meteora, Varlaam from Great Meteoron",
+  "at": [39.725929, 21.627089],
+  "within": 420,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [39.725907, 21.627165], "up": 2.0, "bearing": 114, "tilt": -13, "lens": 50, "when": "2026-05-12T17:10", "clear": 30},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Meteora", "for": "what stands on which rock"}
+  ],
+  "touches": [
+    {"fact": "rock.beds", "value": 0.4, "why": "conglomerate in thick level beds, worn smooth"},
+    {"fact": "rock.colour", "value": "#8c8273", "why": "the rocks in five photos: grey, tan where a piece has broken off"},
+    {"thing": "The gorge under Varlaam", "at": "39.725929,21.627089", "why": "the survey has a point every 30 m and fills the gorge between the two monasteries: the rock under Varlaam falls sheer on every side, 25 m to the bridge and some 90 to the woods", "parts": [
+      {"is": "ground", "line": [[-36.0, 16.0], [12.0, 12.0], [52.0, 14.0], [90.0, 24.0], [86.0, 46.0], [34.0, 42.0], [-20.0, 34.0]], "foot": -44.0, "soft": 9, "wild": 5, "only": "down"},
+      {"is": "ground", "line": [[52.0, 20.0], [130.0, 24.0], [146.0, 52.0], [146.0, 80.0], [112.0, 84.0], [90.0, 54.0]], "foot": -76.0, "soft": 12, "wild": 5, "only": "down"},
+      {"is": "ground", "line": [[106.0, 70.0], [146.0, 74.0], [149.0, 114.0], [146.0, 140.0], [112.0, 140.0], [104.0, 106.0]], "foot": -104.0, "soft": 13, "wild": 4, "only": "down"},
+      {"is": "ground", "line": [[104.0, 126.0], [148.0, 130.0], [162.0, 156.0], [202.0, 158.0], [242.0, 154.0], [240.0, 184.0], [162.0, 200.0], [90.0, 188.0]], "foot": -119.5, "soft": 16, "wild": 5, "only": "down"},
+      {"is": "ground", "line": [[146.0, 46.0], [180.0, 40.0], [220.0, 46.0], [248.0, 52.0], [246.0, 61.0], [218.0, 57.0], [180.0, 53.0], [146.0, 58.0]], "foot": -64.0, "soft": 5, "wild": 2, "only": "down"},
+      {"is": "ground", "line": [[151.0, 64.0], [202.0, 62.0], [244.0, 64.0], [268.0, 88.0], [260.0, 130.0], [230.0, 146.0], [186.0, 146.0], [156.0, 130.0], [148.0, 96.0]], "foot": -62.0, "soft": 2.5, "wild": 5, "only": "up", "rough": 2.5},
+      {"is": "ground", "line": [[154.0, 66.0], [202.0, 65.0], [240.0, 68.0], [258.0, 88.0], [248.0, 124.0], [218.0, 139.0], [180.0, 138.0], [158.0, 122.0], [152.0, 94.0]], "foot": -46.0, "soft": 3, "wild": 3, "only": "up", "rough": 2},
+      {"is": "ground", "line": [[155.0, 68.0], [174.0, 65.0], [204.0, 66.0], [234.0, 70.0], [244.0, 86.0], [240.0, 114.0], [218.0, 126.0], [190.0, 120.0], [164.0, 108.0], [153.0, 88.0]], "foot": -35.0, "soft": 4, "wild": 1.5, "only": "up"},
+      {"is": "ground", "line": [[-32.0, 46.0], [2.0, 36.0], [36.0, 42.0], [52.0, 70.0], [46.0, 100.0], [8.0, 118.0], [-36.0, 106.0], [-46.0, 76.0]], "foot": -24.0, "soft": 14, "wild": 7, "only": "up", "rough": 3},
+      {"is": "ground", "line": [[-20.0, 56.0], [6.0, 50.0], [28.0, 58.0], [34.0, 80.0], [14.0, 96.0], [-16.0, 92.0], [-28.0, 74.0]], "foot": -6.0, "soft": 16, "wild": 6, "only": "up", "rough": 3},
+      {"is": "ground", "line": [[-10.0, -8.0], [2.0, -7.0], [9.0, -2.0], [8.0, 5.0], [-1.0, 8.0], [-11.0, 4.0]], "foot": 2.0, "soft": 2.5, "wild": 1},
+      {"is": "block", "of": "stone", "colour": "#8f8778", "size": [1.1, 0.45, 0.5], "at": [-4, 2, 3]}
+    ]}
+  ]
+}
