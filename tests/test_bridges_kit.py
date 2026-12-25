@@ -916,3 +916,51 @@ def test_a_footway_the_map_calls_asphalt_is_tar():
     finally:
         spans.lie = real
     assert laid == [spans.ROAD, spans.FLAGS]
+
+
+def walled(material="stone"):
+    """Eilean Donan's bridge as the map has it: a deck with nothing said of it, and two walls that step out round eight refuges."""
+    s = np.linspace(0, 100, 51)
+    b = Bridge(s=s, c=np.column_stack([s, np.zeros(51)]), n=np.tile([0, 1.0], (51, 1)), half=np.full(51, 1.6), y=np.full(51, 0.0), low=np.full(51, -5.0), road=None, name="A Castle's Bridge", tags={"bridge": "yes", "class": "bridge"})
+    b.more = {"water": -5.0, "on": (s > 9)}
+    line = [(0, 1.6)]
+    for m in (9, 17.2, 28.5, 37.4):
+        line += [(m - .75 * np.cos(a), 1.6 + .72 * np.sin(a)) for a in np.linspace(0, np.pi, 7)]
+    line = np.array([*line, (100, 1.6)])
+    tags = [("barrier", "wall"), ("bridge", "yes")] + ([("material", material)] if material else [])
+    wall = lambda e: SimpleNamespace(geom=shapely.LineString(line * (1, e)), props={"class": "wall", "source_tags": tags})
+    return SimpleNamespace(data={"near": {"infrastructure": [wall(1), wall(-1)]}}, note=lambda *a: None), b
+
+
+def test_walls_of_stone_tell_a_bridge_of_stone_and_its_piers():
+    from photocopy import bridges, refuges
+    w, b = walled()
+    refuges.tell(w, b)
+    b.kind, b.more = bridges._kind(b, "britain", b.more)
+    assert b.kind == "arch"
+    b.y = 3 - 3 * ((b.s - 50) / 50) ** 2
+    refuges.settle(w, [b])
+    assert 10 < b.s[b.y.argmax()] < 37 and b.y.max() < 1.4 and abs(b.y[0]) + abs(b.y[-1]) < .01, "highest over its arches, and not over the middle of the causeway"
+    A = b.more["arches"]
+    assert len(A) == 3 and np.allclose([z - a for a, z in A], [6.7, 9.8, 7.4], atol=.4), "from pier to pier, and a causeway for the rest"
+    assert float(b.wide(17.2)) > 2.2 and float(b.wide(23)) < 1.7 and len(b.more["on"]) == len(b.s) == len(b.y)
+    M = kit.Kit(kit.skins(spans.family(b, "britain", FAMILIES["church"])))
+    spans.arch(M, b, "britain", np.random.default_rng(1))
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    ok = np.linalg.norm(n, axis=1) > 1e-6
+    assert ((n * np.asarray(M.N)[T[:, 0]]).sum(1)[ok] > 0).mean() > .995, "every stone faces outward"
+    out = np.abs(P[:, 2]) > 1.8
+    assert np.abs(P[out & (P[:, 1] < -1.8), 2]).max() < 2.15 < np.abs(P[out & (P[:, 1] > -.8), 2]).max(), "a bay leans out over its cutwater"
+
+
+def test_walls_that_say_nothing_change_nothing():
+    from photocopy import bridges, refuges
+    for said in (None, "wood"):
+        w, b = walled(said)
+        refuges.tell(w, b)
+        assert "material" not in b.tags and bridges._kind(b, "britain", dict(b.more))[0] == "beam"
+    w, b = walled()
+    b.rail = True
+    refuges.tell(w, b)
+    assert "material" not in b.tags

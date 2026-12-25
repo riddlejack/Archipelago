@@ -77,6 +77,9 @@ export function scalp(a: number, y: number, o: THREE.Vector3, thin = 1): THREE.V
 // ------------------------------------------------------------------------------------------------ grids
 
 export interface Skin { a: number; b: number; c: number; wb: number; wc: number }
+/** Above this height of a top, `loose` says how near the arm hole is; below it, how far the cloth stands off the leg. The shader and the shapes must agree on
+ *  which side each point lies, so it is no round number: a row of points at just that height would be taken for the other kind, and fall 1.5 m when they lie down. */
+export const WAIST = 0.97937;
 export interface Point { p: THREE.Vector3; ao: number; u: number; v: number; crease: number; s: Skin;
   /** which of the pictures of folds it wears (person-figure.ts), and how deep, 0 to 1.8 */ fold: number; deep: number;
   /** which way it faces, where the grid itself cannot tell */ n: THREE.Vector3 | null;
