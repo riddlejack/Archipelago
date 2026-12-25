@@ -342,10 +342,27 @@ def _aisles(parts: list, area: float) -> list:
     return [({**q, "height": round(max(nave * (.5 if g.area > .2 * area else .3), 6.0), 1)}, g) if not q.get("height") and not q.get("min_height") and not q.get("min_floor") and (q.get("num_floors") or 9) < 2 and g.area > 25 else (q, g) for q, g in parts]
 
 
+def _laid_on(j, parts: list) -> list:
+    """The parts that somebody drew of a great pointed church, with the heights a laser found. Its points lie a metre apart: they know how high a nave is, better than most who
+    wrote it down (Bayeux's 20 m are 33), but not one pier, and a spire's few were taken for birds. Raised from them alone Orleans was a wall like corrugated iron."""
+    x, z, y, _ = j.laser
+    out = []
+    for q, g in parts:
+        on = shapely.contains_xy(g, x, z)
+        if on.sum() >= 60 and g.area > 200 and (told := float(np.percentile(y[on], 97)) - j.ground) > 6 and not (q.get("min_height") or 0) and (not q.get("height") or .5 < told / q["height"] and abs(told / q["height"] - 1) > .08 and q["height"] < 60):
+            low = float(np.percentile(y[on], 25)) - j.ground
+            q = {**q, "height": told} | ({"roof_height": float(np.clip(told - low, .2 * told, .4 * told))} if q.get("roof_shape") in ("gabled", "hipped") else {})
+        out.append((q, g))
+    return out
+
+
 def raise_church(j, M, look, rng):
     parts = _aisles(j.tags.get("parts") or [], j.poly.area)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
-    if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
+    great = bool(parts or look.known) and look.arch == 3 and look.buttress and j.poly.area > 1800
+    if great and j.laser is not None:
+        parts = _laid_on(j, parts)
+    if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2 and not great:
         A, measured = from_laser(j, look, rng), True
     elif parts and look.arch == 3 and j.poly.area > 1800 and not j.tags.get("height") and all((q.get("height") or 0) > 2.4 * math.sqrt(g.area) and g.area < .06 * j.poly.area for q, g in parts) and (high := max(q["height"] for q, _ in parts)) > 45:
         # somebody drew the towers of a great church and nothing else: what stands between them is a nave with its aisles, half as high (Metz lay flat under two chimneys)
@@ -355,7 +372,7 @@ def raise_church(j, M, look, rng):
         A, measured = [m for m in plan(body, replace(look, tower=None), rng) if m.role != "tower"] + towers, False
         _supply(j, A, look, rng)
     elif parts:
-        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), j.height), False
+        A, measured = ms.from_parts(j, _piled(_stepped(_domed(parts, getattr(j, "where", "")) if look.arch == 3 else parts, look), look), max(j.height, great and j.tags.get("height") or 0)), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
@@ -1287,7 +1304,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet else PITCHED
+    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet and not (look.tiled and kind == "pyramid") else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))

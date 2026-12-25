@@ -13,6 +13,8 @@ interface Tile { theme: Theme; z: number; x: number; y: number; came: boolean; u
 
 interface Picture { picture: ImageBitmap; view: View; moving: boolean; for: string }
 const across = (v: View): number => v.w / v.px;
+/** three times as wide and high as what is seen, in half as fine a picture */
+const around = (v: View): View => ({ ...v, px: v.px / 2, w: Math.round(v.w * 1.5), h: Math.round(v.h * 1.5) });
 
 export class Streets {
   private readonly worker = new MapWorker();
@@ -26,11 +28,12 @@ export class Streets {
   private plan: Plan | null = null;
   /** the picture that came last, and what it was drawn for */
   private last: Picture | null = null;
-  /** one from farther out, which lies under it: what is seen beyond its edges when somebody goes back out */
+  /** one from farther out, which lies under it: what is seen beyond its edges when somebody drags it along or goes back out */
   private wide: Picture | null = null;
   /** The map covers all that is seen: until then the picture of the Earth shows through. */
   whole = false;
-  private out: { id: number; view: View; for: string } | null = null;
+  private out: { id: number; view: View; for: string; wide?: boolean } | null = null;
+  private widened = 0;
   /** counts the tiles that have come */
   private fresh = 0;
 
@@ -42,6 +45,10 @@ export class Streets {
         const { out } = this;
         if (!out || out.id !== e.data.id) return e.data.picture?.close();
         this.out = null;
+        if (out.wide) {
+          if (e.data.picture) { this.wide?.picture.close(); this.wide = { picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for }; }
+          return this.drawn();
+        }
         this.whole = e.data.whole;
         if (e.data.picture) this.keep({ picture: e.data.picture, view: out.view, moving: e.data.moving, for: out.for });
         this.drawn();
@@ -84,6 +91,14 @@ export class Streets {
   /** Have what is seen from a view fetched, the middle first. */
   want(v: View): void {
     if (this.lost) return;
+    this.fetch(v, 14);
+    if (this.aside && v.px > 0.0025 && this.asked.size < 4) this.fetch(around(v), 6);
+    if (this.tiles.size <= 190) return;
+    const old = [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, 40).filter(([, t]) => t.came).map(([k]) => k);
+    for (const k of old) this.tiles.delete(k);
+    this.tell({ drop: old });
+  }
+  private fetch(v: View, most: number): void {
     for (const theme of ORDER) {
       const z = level(theme, v.px);
       if (z === null) continue;
@@ -91,17 +106,23 @@ export class Streets {
         const key = `${theme}/${z}/${x}/${y}`;
         const there = this.tiles.get(key);
         if (there) there.used = performance.now();
-        if (there || this.asked.size > 14) continue;
+        if (there || this.asked.size > most) continue;
         this.tiles.set(key, { theme, z, x, y, came: false, used: performance.now() });
         const id = ++this.seq;
         this.asked.set(id, key);
         this.worker.postMessage({ id, theme, z, x, y } satisfies MapAsk);
       }
     }
-    if (this.tiles.size <= 130) return;
-    const old = [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, 40).filter(([, t]) => t.came).map(([k]) => k);
-    for (const k of old) this.tiles.delete(k);
-    this.tell({ drop: old });
+  }
+
+  /** Whether the picture beneath no longer reaches far enough round what is seen. */
+  private short(v: View, busy: boolean): boolean {
+    const { wide } = this;
+    if (!wide) return true;
+    const by = across(wide.view) / across(v), [x, y] = projector(v)(wide.view.lat, wide.view.lon);
+    if (by < 1.8 || by > 7) return true;
+    if (Math.max(Math.abs(x - v.w / 2) / v.w, Math.abs(y - v.h / 2) / v.h) > (by - 1) / (busy ? 3.5 : 5)) return true;
+    return !busy && wide.for !== String(this.fresh);
   }
 
   /** Draw it. `g` counts in the page's pixels, `r` device pixels each. While something moves (`busy`) the picture is coarser and reaches over the window's edges;
@@ -109,9 +130,14 @@ export class Streets {
    *  True where it has to be drawn again. */
   draw(g: CanvasRenderingContext2D, r: number, v: View, calm: boolean, busy: boolean, wider = 1): boolean {
     if (this.plan) { this.whole = this.plan.ready(v); return this.plan.draw(g, r, v, calm); }
-    const over = busy ? (wider > 1 ? 1.5 : 1.25) : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
+    const over = busy ? 1.5 : 1, fine = busy ? Math.min(r, 1) : r, view = { ...v, px: v.px / wider, w: Math.round(v.w * over), h: Math.round(v.h * over) };
     const is = [v.lat, v.lon, view.px, view.w, view.h, v.sx, v.sy, fine, this.fresh].join(), { last } = this;
-    if (!this.out && (last?.for !== is || last.moving)) {
+    const stale = last?.for !== is || last.moving, short = !!last && v.px > 0.0025 && (busy || !stale) && this.short(v, busy);
+    if (!this.out && short && performance.now() - this.widened > (busy ? 350 : 150)) {
+      this.widened = performance.now();
+      this.out = { id: ++this.seq, view: around(v), for: String(this.fresh), wide: true };
+      this.tell({ id: this.out.id, view: this.out.view, r: Math.min(r, 1), calm: true });
+    } else if (!this.out && stale) {
       this.out = { id: ++this.seq, view, for: is };
       this.tell({ id: this.out.id, view, r: fine, calm });
     }
@@ -127,6 +153,6 @@ export class Streets {
       g.drawImage(p.picture, ...at);
     }
     g.restore();
-    return false;
+    return short && !this.out;
   }
 }
