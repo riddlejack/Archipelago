@@ -628,6 +628,9 @@ export class App {
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
     if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
+    // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
+    const off = t.away(c);
+    if (off.turn > 0.9 || off.metres > 0.6 * Math.max(3, (c.position.y - this.terrain.height(c.position.x, c.position.z)) * 0.5)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);
