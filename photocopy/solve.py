@@ -696,6 +696,17 @@ def _from_above(world, seen: Seen, base: Camera, shapes: list[Seen], fs: list[fl
     return best
 
 
+def _hid(world, seen: Seen, cam: Camera) -> float:
+    """What share of a far ridge that the photo plainly shows is behind something near from here. Houses round a tower hide the mountains from its foot."""
+    uv, ok, far, F = _along(seen, cam, world)
+    shown = ok & (_slide(seen, uv, np.tile([0.0, 1.0], (len(uv), 1)), 4)[1] > 0.9)
+    if shown.sum() < 60:
+        return 0.0
+    az = F.az[shown]
+    G = sight.fan(world, cam.position, az[0], az[-1], max((az[-1] - az[0]) / 240, 0.05), far=90)
+    return float((np.interp(az, G.az, G.skyline) > far[shown] + 0.15).mean())
+
+
 def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
     """Where the photo plainly shows a far ridge, nothing near can stand before it. If the ground at the given spot
     does (a coarse survey under a lookout, a GPS fix behind the edge), move the least that clears the view."""
@@ -912,8 +923,10 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
             tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0, kinds=match.agree(world, c, said) if said else 0.0))
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] - 0.4 * b["kinds"] + b["cover"] / 40)
-        if eye < 3 and not P and (not tried or tried[0]["horizon"] < 0.5) and (high := _from_above(world, seen, base, shapes, fs, at, accuracy, fov_known, bearing, bearing_sigma)):
-            if high["horizon"] > max(tried[0]["horizon"] + 0.2 if tried else 0, 0.6):  # the ridge that the houses hide from down here is in the photo
+        low = not P and eye < 3 and (not tried or tried[0]["horizon"] < 0.5)
+        shut = not P and eye < 3 and not low and _hid(world, seen, tried[0]["camera"]) > 0.5  # (the ridge fits, and nobody down here could have seen it)
+        if (low or shut) and (high := _from_above(world, seen, base, shapes, fs, at, accuracy, fov_known, bearing, bearing_sigma)):
+            if high["horizon"] > (tried[0]["horizon"] - 0.1 if shut else max(tried[0]["horizon"] + 0.2 if tried else 0, 0.6)) and not (shut and _hid(world, seen, high["camera"]) > 0.2):  # the ridge that the houses hide from down here is in the photo
                 eye, up_there = high["camera"].y - world.footing(high["camera"].x, high["camera"].z), True
                 log(f"  taken from up a tower or a roof, {eye:.0f} m over the street")
                 tried.insert(0, high)

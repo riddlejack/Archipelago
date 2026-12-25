@@ -7,6 +7,7 @@ buttresses, how the front is made.
 
 from __future__ import annotations
 
+import copy
 import itertools
 import math
 from dataclasses import replace
@@ -518,6 +519,21 @@ def _supply(j, A, look, rng):
         A += [m for m in plan(j, look, rng) if m.role == "tower"]
 
 
+def _level(j, E, front) -> float:
+    """How high the ground lies before the front. A church on a hillside has its floor where one walks in: the doors of Cusco's cathedral hung four metres up a blank wall."""
+    if j.edges is None or len(j.edges) != len(E[2]) or getattr(j, "min_height", None):
+        return j.ground
+    P, d, L = E
+    mid, n = P + d * L[:, None] / 2, np.array([o.out(v) for v in d])
+    ahead = np.flatnonzero((n @ front > .8) & (L > 2))
+    if not len(ahead):
+        return j.ground
+    far = mid[ahead] @ front
+    ahead = ahead[far > far.max() - 9]
+    level = float(np.average(j.edges[ahead, 2:4].astype(float).mean(1), weights=L[ahead])) + .1
+    return level if .7 < abs(level - j.ground) < min(.4 * j.height, 9) else j.ground
+
+
 def dress(j, M, A, look, rng):
     f, near = j.family, j.near
     for m in A:  # (a mapper's extra corner halfway along a wall would break it in two)
@@ -525,6 +541,9 @@ def dress(j, M, A, look, rng):
             m.poly = q
     E = ms.outline_edges(j)
     front = np.array(next((m.tags["front"] for m in A if m.tags.get("front")), None) or j.tags.get("faces") or (-1.0, 0.0))
+    if (level := _level(j, E, front / max(float(np.hypot(*front)), 1e-9))) != j.ground:
+        j = copy.copy(j)
+        j.ground = level
     ground = j.ground
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False

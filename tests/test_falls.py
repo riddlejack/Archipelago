@@ -139,6 +139,12 @@ def test_nothing_stands_in_a_fall_or_in_its_blast():
     b = falls.scoured(w, 0, k)
     at = lambda dx: b[tuple(int((v + w.grids[0].half) * 2) for v in (f["foot"][2], f["foot"][0] + dx))]
     assert at(0) == surface.BED and at(60) == surface.GRASS and (k == surface.GRASS).all()
+    f["great"], h = 200.0, w.ground[0].copy()
+    w.ground[0] = np.full_like(h, f["foot"][1] + 1)
+    b = falls.scoured(w, 0, k)
+    assert at(1.2 * f["high"]) == surface.BED  # no lawn on an island where it rains all year
+    del f["great"]
+    w.ground[0] = h
     w.data["falls"] = []
     assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
 

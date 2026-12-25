@@ -1,0 +1,88 @@
+"""An island in a lake, no larger than a village green, is seen from the shore across, with its church and the hills behind it in the water.
+
+Whoever types in Bled's island is put before the church's door, and from there it is any lake: what one came for is under one's feet."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from . import nd as ndimage, sight
+
+LARGE, SMALL = 4e4, 150.0  # square metres of land that count as an islet
+AROUND = 60.0  # metres of water it has on most sides
+EYE = 1.65
+
+
+def of(w, r: int = 0) -> np.ndarray | None:
+    """The land that the place asked for stands on, as a mask of ring `r`, where that is an islet; else None."""
+    wet = (w.data.get("wet") or {}).get(r)
+    if wet is None:
+        return None
+    g, dry = w.grids[r], ~np.asarray(wet, bool)
+    lab, n = ndimage.label(ndimage.binary_opening(dry, iterations=max(1, int(2 / g.cell))))  # (a footbridge does not make it a cape)
+    X, Z = g.centres()
+    near = (np.hypot(X, Z) < 40) & (lab > 0)
+    if not near.any():
+        return None
+    own = lab == lab[near][int(np.hypot(X, Z)[near].argmin())]
+    if not SMALL < own.sum() * g.cell**2 < LARGE or own[[0, -1]].any() or own[:, [0, -1]].any():
+        return None
+    far = ndimage.distance_transform_edt(~own) * g.cell
+    belt = (far > 4) & (far < AROUND)
+    return own if wet[belt].mean() > .72 else None
+
+
+def _name(w, own: np.ndarray, r: int) -> str:
+    """What it is called: the land itself, or what stands on it."""
+    g, best = w.grids[r], (9, "The island")
+    kinds = {"islet": 0, "island": 0, "church": 1, "castle": 1, "monastery": 1, "monument": 2}
+    for kind in ("land", "building", "land_use", "place"):
+        for f in w.data["near"].get(kind, []):
+            if f.name and f.geom.area < 2 * LARGE:
+                c = f.geom.representative_point()
+                if g.contains(np.array([c.x]), np.array([c.y]))[0] and g.sample(own.astype(np.float32), np.array([c.x]), np.array([c.y]))[0] > .5:
+                    best = min(best, (kinds.get(f.props.get("class") or f.props.get("basic_category"), 5), f.name))
+    return best[1]
+
+
+def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
+    """The best spot on the shore across, as views._found takes them, its lens and pitch in `framed`. `free(x, z)` says where one can stand."""
+    if (own := of(w)) is None:
+        return []
+    g = w.grids[0]
+    X, Z = g.centres()
+    cx, cz = float(X[own].mean()), float(Z[own].mean())
+    isle = np.column_stack([X[own], Z[own]])[:: max(1, int(own.sum() // 400))]
+    top = w.height(*isle.T, "top")
+    level, high = float(w.height(*isle.T).min()), float(np.quantile(top, .98))
+    best = None
+    for a in np.radians(np.arange(0, 360, 6)):
+        d = np.arange(70.0, most, 4)
+        x, z = cx + d * math.sin(a), cz - d * math.cos(a)
+        on = g.contains(x, z, 8)
+        on[on] = free(x[on], z[on])
+        for i in np.flatnonzero(on)[:14:3]:  # the shore itself, and a little up from it
+            e = np.array([x[i], float(w.height(x[i], z[i])[0]) + EYE, z[i]])
+            to = np.array([cx - e[0], cz - e[2]]) / d[i]
+            off = isle - (e[0], e[2])
+            turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
+            wide, yaw = float(np.ptp(turn)), math.degrees(math.atan2(to[0], -to[1])) % 360
+            f = sight.fan(w, e, 0, 358, 2.0, far=60000)
+            P = np.column_stack([isle[:, 0], top - .5, isle[:, 1]])[::7]
+            seen = float(f.sees(P, 2.0).mean())
+            if seen < .25:
+                continue
+            sky = f.skyline[np.abs((f.az - yaw + 180) % 360 - 180) < 24]
+            up = math.degrees(math.atan2(high - e[1], d[i]))
+            v = 1.2 * seen + math.exp(-(math.log2(max(wide, 1) / 20) / 1.2) ** 2) + .7 * min(max(float(np.quantile(sky, .8)) - .5 * up, 0) / 9, 1)  # (with the hills behind it)
+            v += .3 * min((e[1] - EYE - level) / 25, 1) - .4 * float(np.clip((d[i] - 380) / 100, 0, 1))
+            if best is None or v > best[0]:
+                lens = float(np.clip(max(wide / .72, 2.1 * float(np.quantile(sky, .95))), 24, 46))
+                best = v, float(e[0]), float(e[2]), yaw, lens, up
+    if best is None:
+        return []
+    v, x, z, yaw, lens, up = best
+    framed[x, z] = round(lens, 1), round(min(.10 * lens, 4.0), 1)
+    return [(6.6 + v, x, z, yaw, up, None, _name(w, own, 0))]
