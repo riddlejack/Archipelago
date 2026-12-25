@@ -469,7 +469,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
+    ...(stage.waits && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
