@@ -618,8 +618,16 @@ def things(w, raw) -> list[Thing]:
     pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])
     marble = ((getattr(w, "place", None) or {}).get("cc") or "") in ("IT", "VA", "GR", "SM")
     for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
-        if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and not towers.known(q.props)):
+        if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and (not towers.known(q.props) or towers.of_whom(q.props) == "robed") or towers.of_whom(q.props) == "a"):
             q.props["marble"] = True
+    ways = [f.geom for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype", "road") == "road" and f.props.get("class") not in ("steps", "service") and f.geom.length > 8] if any(q.what == "statue" for q in out) else []
+    street = shapely.STRtree(ways) if ways else None
+    for q in out:  # one looks at whoever comes by: across the bridge on whose wall it stands, or over the street (they had looked wherever chance had it)
+        if q.what == "statue" and street is not None and q.props.get("direction") is None and (q.props.get("min_height") or 0) < 1:
+            c = q.poly.centroid
+            i = street.query_nearest(c, max_distance=30, all_matches=False)
+            if len(i) and (at := ways[int(i[0])].interpolate(ways[int(i[0])].project(c))).distance(c) > 1.2:
+                q.props["direction"] = math.degrees(math.atan2(at.x - c.x, c.y - at.y)) % 360
     for q in out:  # figures round the rim of a fountain are smaller than one on a square, and where they stand there is no bowl over bowl (Zagreb's angels were giants under a waterfall)
         if q.what == "fountain" and q.poly.area > 6 and (by := [t for t in out if t.what == "statue" and q.poly.buffer(.5).contains(t.poly.centroid)]):
             q.props["peopled"] = len(by)
@@ -815,7 +823,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             f = replace(F, walls=("#e9e4d8", "#e4ddcd") if not south else ("#cf9a76", "#d3a481"), skin=fa.STUCCO, trim=("#ece6d8", "#dfd3b8") if not south else ("#d9b08e",), accent=("#2f7a5a", "#3a8a68"), cornice=(.15, .2), roof=("#a4623f", "#9a5a3c") if north else ("#3a7a5c", "#2f6b50"), roof_skin=fa.TILE, wh=2.0)
             return Look("mosque", dome="naves", sheet=True, tower="square", glass=.16, high=.3, cross="crescent", columns="doric"), f
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
-        return Look("mosque", dome="low" if where in ("greece", "balkans") else "dome", sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
+        over = "low" if where in ("greece", "balkans") else "dome"
+        if not any(q.get("roof_shape") in ("dome", "onion", "round") for q, _ in p.get("parts") or []):  # a neighborhood's own is a plain hall: with nothing over it where the map says that its roof is flat, else a small dome
+            over = "" if p.get("roof_shape") == "flat" else "low" if area < 260 else over
+        return Look("mosque", dome=over, sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
     if what == "temple":
         thai = cc in ("TH", "LA", "KH", "MM")
         indian = cc in ("IN", "NP", "LK", "BD", "ID", "MU", "FJ", "TT", "GY") or "mandir" in name.lower()

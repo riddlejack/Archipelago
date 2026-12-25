@@ -18,7 +18,7 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import barges, facades, gothic, landmarks, marvels
+from . import barges, facades, floodlight, gothic, landmarks, marvels
 from . import ornament as o
 from . import platforms as station
 from . import plinths
@@ -588,16 +588,32 @@ def _stage(out: K.Kit, s: dict) -> None:
     out.join(M)
 
 
+def shell(w) -> tuple[np.ndarray, np.ndarray] | None:
+    """The cathedrals and monuments that are raised whole, as plain corners and triangles: for whoever asks what is in the way of a look, or where the sun falls (there had been
+    a flat floor where the Lincoln Memorial stands, and the hour that suits the paving before it)."""
+    P, T, n = [], [], 0
+    for s in w.data.get("sheer") or []:
+        if s["is_"] != "cathedral" or not s["near"] and np.hypot(*s["scheme"].c) > 1500:
+            continue
+        p, q, _ = K.solid(K.pack(gothic.raise_(s["scheme"], False)), .1)
+        if len(q):
+            P.append(p)
+            T.append(q + n)
+            n += len(p)
+    return (np.vstack(P), np.vstack(T)) if P else None
+
+
 def stand(w, out: K.Kit) -> int:
     """Everything `sort` left over, into the kit. How many pieces."""
-    made = 0
+    made, w.data["floodlit"] = 0, []
     for s in w.data.get("sheer") or []:
         if s["is_"] == "ship":
             out.join(ships.raise_ship(s))
             made += 1
             continue
         if s["is_"] == "cathedral":
-            out.join(gothic.raise_(s["scheme"], s["near"]))
+            out.join(M := gothic.raise_(s["scheme"], s["near"]))
+            floodlight.add(w, s["scheme"].style.get("name") or "", M, s["scheme"].y)
             made += 1
             continue
         if s["is_"] == "plinth":
