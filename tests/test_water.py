@@ -229,6 +229,15 @@ def test_a_lake_stands_as_high_in_every_ring():
     assert abs(lake["level"] - 5) < .1 and lake["one"] and "level" not in pond and "level" not in river
 
 
+def test_a_pool_that_masons_laid_is_told_from_a_hollow():
+    """The long basin by the Eiffel Tower was as deep as the lawn round it let it be, and grass came up through it in a strip."""
+    ring = shapely.Point(0, 0).buffer(9)
+    odd = shapely.Polygon([(0, 0), (30, 4), (44, 20), (20, 16), (9, 31)])
+    pool = lambda p, cls="basin": dict(poly=p, kind="reservoir", cls=cls, id="a")
+    assert water._masoned(pool(ring)) and water._masoned(pool(shapely.box(0, 0, 40, 9))) and water._masoned(pool(odd), town=True)
+    assert not water._masoned(pool(odd)) and not water._masoned(pool(ring, "pond"), town=True)
+
+
 def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
     import json
     import shapely
@@ -547,3 +556,15 @@ def test_a_ship_on_its_mooring_is_no_island_in_the_river():
     assert got.contains(named.centroid) and got.contains(nameless.centroid)
     assert not got.intersects(eyot.buffer(-1)) and not got.intersects(pier.buffer(-1))
     assert not ships.moored(w, river, False).intersects(nameless.buffer(-1))  # out in the country it may well be a bar
+
+
+def test_no_tree_stands_in_the_stream():
+    from photocopy import build
+    g = Grid(32, 64, 0, 0)
+    wet = np.zeros((64, 64), bool)
+    wet[:, 20:40] = True
+    ground = np.where(wet, -1.2, 1.0).astype(np.float32)
+    ground[:, 38:40] = -.2  # shallow by the east bank
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet], water_level=[np.zeros((64, 64), np.float32)], covers=[None]))
+    T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9]], np.float32)
+    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False]
