@@ -42,6 +42,8 @@ export class Horizon {
     const e = camera.matrixWorld.elements, L = this.looked;
     return this.told === (Horizon.roofs?.told ?? 0) && move <= this.move * 1.5 && Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) < this.move && Math.hypot(e[8] - L[0], e[9] - L[1], e[10] - L[2]) < 0.05 && Math.hypot(e[0] - L[3], e[1] - L[4], e[2] - L[5]) < 0.05 && Math.abs(camera.fov / L[6] - 1) < 0.02 && Math.abs(camera.aspect / L[7] - 1) < 0.01;
   }
+  /** Is an eye there still as near to the last look as that was made for? */
+  within(e: THREE.Vector3): boolean { return Math.hypot(e.x - this.x, e.y - this.y, e.z - this.z) < this.move; }
   private told = 0;
   private looked = [9, 9, 9, 9, 9, 9, 1, 1];
 
