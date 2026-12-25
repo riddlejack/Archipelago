@@ -158,6 +158,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
   void PITCH;
+  // (a street of earth is no tar on the map of the ground, and is driven on all the same: nothing grows in the middle of it)
+  const lane = new Uint8Array(1024 * 1024);
+  for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(motorway|trunk|primary|secondary|tertiary|residential|living_street|unclassified|service|track)$/.test(String(s.props.class))) {
+    const w = Math.max(1, (kit.sections[String(s.props.class)]?.w ?? 3.4) / 2 - 0.2);
+    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
+  }
+  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
   for (let i = 0; i < n; i++) {

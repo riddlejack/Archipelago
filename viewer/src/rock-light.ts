@@ -80,7 +80,9 @@ export class RockLight extends THREE.PhysicalLightingModel {
   }
   override indirect(builder: N): void {
     super.indirect(builder);
-    const down = smoothstep(0.1, -0.5, dot(normalView, transformNormalToView(vec3(0, 1, 0)))).mul(1 - TINT), land = vec3(landAbout);
+    const falls = smoothstep(0.9, -0.5, dot(normalView, transformNormalToView(vec3(0, 1, 0)))).toVar();
+    // (an upright wall has the land over half its view, and that half lights it as well: in the shade above a wood pale limestone was mint)
+    const down = falls.mul(falls).mul(1 - TINT), land = vec3(landAbout);
     builder.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), vec3(dot(land, vec3(0.2126, 0.7152, 0.0722))).div(max(land, 0.01)), down).mul(underneath(0.3)));
   }
 }
