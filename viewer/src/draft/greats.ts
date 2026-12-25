@@ -125,8 +125,8 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         if (off < 22 || d > 260) continue;
         const foot = plot.ground(g.x, g.z), up = rise(g, x, z, y), across = (2 * Math.atan2(g.wide * 0.75, d) * 180) / Math.PI;
         // (as large as may be, and yet all of it in the picture)
-        const size = Math.min(1, up / 24) * Math.min(1, across / 26) * (up > 40 ? 0.5 : up > 34 ? 0.85 : 1) * (across > 75 ? 0.6 : 1);
-        let worth = fame(g, off < 90 ? 0.5 * known : 0) * size; // (and a famous square lends some of its name to the great house on it)
+        const size = Math.min(1, up / 24) * Math.min(1, across / 18) * (up > 40 ? 0.5 : up > 34 ? 0.85 : 1) * (across > 75 ? 0.6 : 1);
+        let worth = fame(g, off < 150 ? 0.5 * known : 0) * size; // (and a famous square lends some of its name to the great house on it)
         if (worth < 1.2 || (best && worth <= best.worth)) continue;
         const ux = (g.x - x) / d, uz = (g.z - z) / d;
         let seen = 0;
