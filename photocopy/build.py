@@ -1929,6 +1929,7 @@ def build(w: World, log=None) -> World:
     greatwall.raised(w)
     stairs.fronts(w)
     _classes(w)
+    things.gutters(w)
     stairs.planted(w)
     greatwall.laid(w)
     drywall.squared(w)
