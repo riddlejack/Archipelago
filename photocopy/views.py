@@ -1002,20 +1002,23 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             wide = float(np.ptp(turn))  # degrees from end to end
             side = np.array([-to[1], to[0]]) * min(half, .5 * d)
             P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (min(.15, 8 / h), .35, .55, .75, .95)])
+            if tips.get(i) and h > 30:  # each stretch of it only as high as it stands there: Strasbourg's was looked for as a wall of 142 metres, and what was seen of that was the sky beside its one spire
+                here = np.array([max(float(w.height(*(edge + side * j + to * t), "top")[0]) - foot for t in (2, 9, 18)) for j in (0, -.6, .6)]).clip(.12 * h, h)
+                P[:, 1] = foot + low + np.repeat(here - low, 5) * np.tile([min(.15, 8 / h), .35, .55, .75, .95], 3)
             hit = q.sees(P, 2.0).reshape(3, 5)
             seen = float(hit.mean())
-            if seen < .6:
+            if seen < (.45 if meant and hit[0].all() else .6):  # (in the narrow street that leads up to it the houses hide what is left and right of the door: that is the look everybody knows)
                 continue
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - x, t[1] - z))
             up, down = math.degrees(math.atan2(foot + h - q.eye[1], math.hypot(tip[0] - x, tip[1] - z))), math.degrees(math.atan2(foot - q.eye[1], d))
-            size_ = 1.4 * math.exp(-(math.log2(d / (12 * h)) / 1.2) ** 2) if light else math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2)  # (a light with its rock and its keeper's house: Nubble's from the shore across)
+            size_ = 1.4 * math.exp(-(math.log2(d / (12 * h)) / 1.2) ** 2) if light else math.exp(-(max((up - 41) / (24 if meant else 18), (23 - up) / 11, 0)) ** 2)  # (a light with its rock and its keeper's house: Nubble's from the shore across)
             v = 1.5 * seen + size_ - .3 * math.hypot(x, z) / reach
             v -= .8 * min(math.hypot(x, z) / 300, 1) if meant else 0  # before its doors, and not from across the river (Strasbourg)
-            v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            v += 1.8 * (float((hit[0] if meant and hit[0].all() else hit[:, :2]).mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
             v -= (.2 if meant else .5) * frame.hemmed(q, math.degrees(math.atan2(to[0], -to[1])))
             v -= frame.walled(q, math.degrees(math.atan2(to[0], -to[1])), (float(turn.min()), float(turn.max())))
-            v -= 1.2 * float(np.clip((up - 52) / 14, 0, 1))  # (no lens takes in what stands right overhead without bending it: Antwerp's tower)
+            v -= 1.2 * float(np.clip((up - (56 if meant else 52)) / 14, 0, 1))  # (no lens takes in what stands right overhead without bending it: Antwerp's tower)
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
