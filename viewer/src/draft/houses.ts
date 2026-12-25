@@ -394,6 +394,10 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
+  // (how high a house in the middle of such a town usually is: where nobody has measured any, none is taken for a box of one floor. One stood on Istanbul's grandest street)
+  const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
+  let usual = 0;
+  for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
@@ -412,6 +416,7 @@ function chooser(plot: Plot) {
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
+      if (!guess && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * usual - wall[i])) / Math.max(2.5, 0.2 * usual);
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)

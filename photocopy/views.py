@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, pulpit, sight, spine, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, sight, spine, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -773,10 +773,16 @@ def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
 
 def _about(w, g, h: float) -> list[tuple]:
     """Spots all round the great church that was asked for, a few steps apart: the streets walked for the town's own views gave Leiden's Pieterskerk five, and none before its doors."""
-    rings = [g.convex_hull.buffer(max(h * k, 14)).exterior for k in (.5, .75, 1, 1.4)]
+    rings = [g.convex_hull.buffer(max(h * k, 14)).exterior for k in ((.3, .5, .75, 1, 1.4) if h > 70 else (.5, .75, 1, 1.4))]  # (under spires of a hundred metres one stands across the street: St. Patrick's)
     q = np.array([r.interpolate(t, normalized=True).coords[0][:2] for r in rings for t in np.arange(0, 1, 1 / min(max(r.length / 11, 20), 36))])
     q = q[w.grids[0].contains(*q.T, 8)]
-    q = q[_open(w, *q.T, by=2.0)] if len(q) else q
+    ok = _open(w, *q.T, by=2.0) if len(q) else np.zeros(0, bool)
+    for a in np.arange(0, 6.2, 1.05):  # (a car that stood there on the day of the flight is no wall: a few steps on)
+        if not ok.all():
+            to = q + 4.5 * np.array([math.sin(a), math.cos(a)])
+            on = ~ok & w.grids[0].contains(*to.T, 8) & _open(w, *to.T, by=2.0)
+            q, ok = np.where(on[:, None], to, q), ok | on
+    q = q[ok]
     wet = (w.data.get("wet") or {}).get(0)
     q = q[w.grids[0].sample(wet.astype(np.float32), *q.T) < .01] if wet is not None and len(q) else q
     return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=1500)) for x, z in q]
@@ -1021,7 +1027,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
-            edge = c - to * min(max(half, deep), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
+            edge = c - to * min(max(half, deep) + (3 if meant else 0), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
             off = np.array([(R[:, 0] - x), (R[:, 1] - z)]).T
             turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
             wide = float(np.ptp(turn))  # degrees from end to end
@@ -1521,7 +1527,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     framed = {}  # (the lens and the pitch for a long low bridge)
-    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)) + spine.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))
+    vaults = windowrock.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)) + spine.views(w, reach, lambda x, z: _open(w, x, z, by=1.5)) + fallpeak.views(w, lambda x, z: _open(w, x, z, by=1)) + \
+             oldman.views(w, lambda x, z: _open(w, x, z, by=1), _signed(w, 1e4))
     framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
     hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + islet.views(w, lambda x, z: _open(w, x, z, by=1.5), framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
     gorges = _gorges(w, stood, reach, houses, framed)
