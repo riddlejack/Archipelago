@@ -285,6 +285,13 @@ def _basin(q) -> bool:
     return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
 
 
+def _edged(w, g, G: np.ndarray, L: np.ndarray, both: np.ndarray) -> np.ndarray:
+    """The ground round basins with a stone edge: a hand over the water at the stone, and nowhere under it for some metres behind. (There the survey often has the water itself, a step beside the
+    map's outline, and that ditch filled from the basin.) `L`: the height of the nearest water."""
+    near, about = (surface.rasterize([(q.buffer(m), 1) for q in w.data["masoned"]], g, all_touched=True) > 0 for m in (max(.7, g.cell), 6))
+    return np.where(~both & (abs(G - L) < 1) & (near | about & (G < L + .12)), L + .12, G)
+
+
 def _masoned(q, town=False) -> bool:
     """A pool with a stone edge and a floor laid level: any in the middle of a town, and elsewhere one with a swimmer's or a mason's name, or whose outline somebody drew
     with a ruler or a pair of compasses. (An American subdivision's rain basin is a hollow in the grass.)"""
@@ -338,7 +345,24 @@ def _bodies(w):
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     if ocean is not None:
         ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
-    return _joined(out, lines), ocean
+    return _joined(_of_the_river(out), lines), ocean
+
+
+def _of_the_river(out: list) -> list:
+    """The bodies, with a mark (`reach`) on those that the map calls only water and that lie in a river: a pool below a fall, drawn by itself between two pieces of the river, was
+    a still pond of another color with an edge straight across the stream. It keeps a level of its own, for the river's falls right through the drop on a coarse survey. A dock
+    or a pond by the bank meets the river with less of its outline."""
+    rivers = [q["poly"] for q in out if q["kind"] in RUNS and q["poly"].area > 400]
+    if not rivers:
+        return out
+    tree = shapely.STRtree(rivers)
+    for q in out:
+        if q["kind"] != "water" or q["poly"].area < 400:
+            continue
+        by = tree.query(q["poly"], predicate="dwithin", distance=1.5)
+        if len(by) and q["poly"].boundary.intersection(shapely.union_all([rivers[i].buffer(1.5) for i in by])).length > .3 * q["poly"].length:
+            q["reach"] = True
+    return out
 
 
 def _lies(w, geom) -> float:
@@ -789,7 +813,7 @@ def fill(w) -> None:
         for q in out:
             q["poly"] = ships.moored(w, q["poly"], town)
         ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
-    w.data["basins"], w.data["walled"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
+    w.data["basins"], w.data["masoned"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
@@ -1111,7 +1135,7 @@ def fill(w) -> None:
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
-        if r == 0 and (laid := [*(w.data.get("pools") or []), *w.data["walled"]]):  # a pool that somebody told, or masons laid, has walls, not a shore: its floor lies as deep right by them
+        if r == 0 and (laid := [*(w.data.get("pools") or []), *w.data["masoned"]]):  # a pool that somebody told, or masons laid, has walls, not a shore: its floor lies as deep right by them
             deep = np.where(both & (surface.rasterize([(q, 1) for q in laid], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
         if r < 2:
             deep = geysers.funnel(w, g, both, deep)
@@ -1126,9 +1150,8 @@ def fill(w) -> None:
             if f["ring"] == 0 and f["high"] > 5:
                 flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
                 lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
-        if r == 0 and w.data["walled"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
-            edge = surface.rasterize([(q.buffer(max(.7, g.cell)), 1) for q in w.data["walled"]], g, all_touched=True) > 0
-            G = np.where(edge & ~both & (abs(G - L) < 1), L + .12, G)
+        if r == 0 and w.data["masoned"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
+            G = _edged(w, g, G, L, both)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -2077,7 +2100,7 @@ def pack(w, out) -> dict | None:
     for i, q in enumerate(bodies):
         if "level" not in q:
             continue  # smaller than a cell
-        groups.setdefault(("runs" if q["runs"] else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
+        groups.setdefault(("runs" if q["runs"] or q.get("reach") else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
     whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there

@@ -479,6 +479,18 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
     bare, open_ = (surface.rasterize([(q.buffer(m), 1) for q in walls], g) == 0 if walls else np.ones_like(now) for m in (2.4, 5))  # (up to its wall the river has to come)
     back = ~wet & (now & open_ | ~now & bare & (w.ground[0] < level - .3)) & (ground > level) & (w.ground[0] < ground - .3)
     slot = foot & ~now & ~back & (w.ground[0] < level - .3) & ndimage.binary_dilation(now, iterations=3)
+    # a landing that the survey found awash: its hollow with no wall about it is under water, and so is the low rim about it (by Westminster it stood in the Thames as a broken ring)
+    low, n = ndimage.label(~now & ~back & (w.ground[0] < level - .3) & (ground < level + .3))
+    if n:
+        size, shut = np.bincount(low.ravel()) * g.cell ** 2, np.bincount(low.ravel(), weights=(~bare).ravel()) > 0
+        wetted = np.zeros(n + 1, bool)
+        wetted[np.unique(low[ndimage.binary_dilation(now, iterations=max(1, round(3 / g.cell)))])] = True  # (over its rim)
+        hollow = (wetted & (size < 160) & ~shut)
+        hollow[0] = False
+        if (pool := hollow[low]).any():
+            rim = ndimage.binary_dilation(pool, np.ones((3, 3)), iterations=max(1, round(2 / g.cell))) & ~now & ~pool & (w.ground[0] < level + .8)
+            w.ground[0] = np.where(rim, np.minimum(w.ground[0], level - .8), w.ground[0]).astype(np.float32)
+            slot |= pool | rim
     if slot.any():
         w.data["wet"][0] = now = now | slot
         if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
@@ -730,6 +742,8 @@ def lay(w) -> None:
             k["good"][a:b] = False
     if not city:
         k["good"] &= ~_crag(w, g, k, survey)
+    if fine and wet is not None:  # nor does one stand out in the stream
+        k["good"] &= ~_adrift(g, k, wet)
     _closed(k)
     if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
         behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
@@ -796,6 +810,14 @@ def _pieces(k: dict, way: np.ndarray) -> list[tuple[int, int]]:
         cuts = sorted({*range(a, b - 1, int(PIECE * 2)), *(np.flatnonzero(way[a + 1:b] != way[a:b - 1]) + a + 1).tolist(), b - 1})
         cuts = [a, *(c for q, c in zip([a, *cuts[1:-1]], cuts[1:-1]) if c - q > 2 and b - 1 - c > 2), b - 1]  # (no scrap so short that it is left out, a hole in the wall)
         out += [(i, j + 1) for i, j in zip(cuts, cuts[1:]) if j + 1 - i >= 3 and k["good"][i:j + 1].mean() > .6]
+    return out
+
+
+def _adrift(g, k: dict, wet: np.ndarray) -> np.ndarray:
+    """Where a wall would stand in a river with water behind it too: there the map's bank is newer than the survey, which still has an old landing or a builder's dam."""
+    out = np.min([g.sample(wet.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (3.0, 4.5)], 0) > .5
+    for a, b in zip(k["at"], k["at"][1:]):
+        out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
     return out
 
 

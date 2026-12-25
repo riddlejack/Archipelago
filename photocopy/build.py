@@ -688,7 +688,7 @@ def _classes(w: World):
                 k[sheer & (surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0)] = surface.ROCK
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
-            if walled := w.data.get("walled"):  # and round one with walls runs a stone edge, with no grass on it
+            if walled := w.data.get("masoned"):  # and round one with walls runs a stone edge, with no grass on it
                 k[(surface.rasterize([(p.buffer(g.cell + .7), 1) for p in walled], grid) > 0) & np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.FIELD))] = surface.PAVING
             if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ"):  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
                 houses = surface.rasterize([(f.geom.buffer(7), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0
@@ -1329,7 +1329,7 @@ def _in_the_stream(w, T: np.ndarray) -> np.ndarray:
         return out
     m = np.flatnonzero(g.contains(T[:, 0], T[:, 1]))
     r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
-    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)
+    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)  # (right behind a quay's wall it is dry, though dug away: such a tree stands on the quay, see embank.sunk)
     if (cover := (w.data.get("covers") or [None])[0]) is not None and cover.shape == wet.shape:
         out[m] &= cover[r, c] != 95
     return out
