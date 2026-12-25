@@ -142,6 +142,9 @@ def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():
     assert 8 < lift[100, 100] <= 45 and lift[100, 140] == 0
     assert crags.towers(h * .4, 30., brink, inside, cell).max() == 0  # where it sees next to nothing the map alone is not believed
     assert crags.towers(h, 30., brink & (x < 90), inside, cell).max() == 0
+    hill = (.6 * cell * x).astype(np.float32)  # an outcrop drawn on a hillside, over Meteora, was raised into a tower of its own
+    assert crags.towers(hill + 4 * inside, 30., brink, inside, cell).max() == 0
+    assert crags.towers(hill * .3 + h, 30., brink, inside, cell)[100, 100] > 8  # and one on a slope that does stand out still gets its due
 
 
 def test_a_wall_of_cemented_rubble_opens_into_fingers_but_not_under_a_house():

@@ -19,6 +19,8 @@ export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
 /** Where a lawn is walked on: from the noise `n1` over 7.3 m and `n2` over 1.1 m (WALKED says where they are read). The turf thins there and the earth shows. */
 export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
+/** `?turf=off`: a lawn seen from above as it was before, to see what the change does or costs */
+export const ABOVE = typeof location === 'undefined' || new URLSearchParams(location.search).get('turf') !== 'off' ? 1 : 0;
 export const WALKED = { wide: 7.3, on: 0.4, fine: 1.1 };
 
 /** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
