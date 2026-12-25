@@ -1,0 +1,401 @@
+[
+ {
+  "name": "wengen",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Wengen",
+    "country": "Switzerland",
+    "cc": "CH",
+    "rc": "CH-BE"
+   },
+   "views": [
+    [
+     "Looking south",
+     95.76,
+     -442.43,
+     166,
+     30
+    ],
+    [
+     "Along the road",
+     -31.12,
+     -43.51,
+     330.3,
+     3.696
+    ],
+    [
+     "Along Senggasse",
+     134.37,
+     181.72,
+     259.7,
+     1.74
+    ],
+    [
+     "Along Waldschluecht",
+     24.03,
+     -155.62,
+     359.2,
+     2.029
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 58.1,
+  "there": 72.9,
+  "stops": [
+   {
+    "at": 295,
+    "ms": 291,
+    "card": []
+   },
+   {
+    "at": 1706,
+    "ms": 864,
+    "card": []
+   },
+   {
+    "at": 2719,
+    "ms": 792,
+    "card": []
+   },
+   {
+    "at": 3555,
+    "ms": 522,
+    "card": []
+   },
+   {
+    "at": 4168,
+    "ms": 393,
+    "card": []
+   },
+   {
+    "at": 4582,
+    "ms": 958,
+    "card": []
+   },
+   {
+    "at": 5540,
+    "ms": 702,
+    "card": []
+   },
+   {
+    "at": 7421,
+    "ms": 337,
+    "card": []
+   },
+   {
+    "at": 9189,
+    "ms": 338,
+    "card": []
+   },
+   {
+    "at": 10114,
+    "ms": 883,
+    "card": []
+   },
+   {
+    "at": 10997,
+    "ms": 7720,
+    "card": [
+     "writeTexture 96 5153",
+     "submit 116 45",
+     "createBindGroup 592 12"
+    ]
+   },
+   {
+    "at": 18716,
+    "ms": 530,
+    "card": []
+   },
+   {
+    "at": 19931,
+    "ms": 474,
+    "card": [
+     "submit 38 94"
+    ]
+   },
+   {
+    "at": 20405,
+    "ms": 286,
+    "card": [
+     "submit 38 68"
+    ]
+   },
+   {
+    "at": 20691,
+    "ms": 1082,
+    "card": [
+     "submit 48 234",
+     "writeTexture 10 78"
+    ]
+   },
+   {
+    "at": 26958,
+    "ms": 762,
+    "card": []
+   },
+   {
+    "at": 27756,
+    "ms": 773,
+    "card": []
+   },
+   {
+    "at": 32376,
+    "ms": 377,
+    "card": []
+   },
+   {
+    "at": 32823,
+    "ms": 356,
+    "card": []
+   },
+   {
+    "at": 33249,
+    "ms": 1237,
+    "card": [
+     "writeTexture 22 521"
+    ]
+   },
+   {
+    "at": 37395,
+    "ms": 7111,
+    "card": [
+     "writeTexture 44 5160",
+     "submit 269 34",
+     "createBuffer 442 22",
+     "createShaderModule 30 12"
+    ]
+   },
+   {
+    "at": 44506,
+    "ms": 2330,
+    "card": [
+     "writeTexture 30 326",
+     "submit 374 124",
+     "copyExternalImageToTexture 1 44"
+    ]
+   },
+   {
+    "at": 46835,
+    "ms": 377,
+    "card": [
+     "writeTexture 4 49",
+     "copyExternalImageToTexture 3 48"
+    ]
+   },
+   {
+    "at": 47348,
+    "ms": 375,
+    "card": [
+     "writeTexture 2 71",
+     "copyExternalImageToTexture 1 14"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":892,\"called\":1497,\"map\":1539,\"sat\":2263,\"close\":5943,\"heights\":6129,\"places\":6489,\"rise\":6489,\"water\":11040,\"roads\":24740,\"near\":25598,\"ground\":25598,\"trees\":27510,\"houses\":28059,\"views\":28381,\"afield\":28512,\"pictures\":31645,\"yards\":31645,\"all\":31647}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "zermatt",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Zermatt",
+    "country": "Switzerland",
+    "cc": "CH",
+    "rc": "CH-VS"
+   },
+   "views": [
+    [
+     "Looking southwest",
+     210.63,
+     160.05,
+     238,
+     30
+    ],
+    [
+     "Beside Matter Vispa",
+     -16.28,
+     55.95,
+     38.5,
+     4.755
+    ],
+    [
+     "Along Bahnhofstrasse",
+     -175.57,
+     -61.01,
+     17.2,
+     3.411
+    ],
+    [
+     "Along Obere Mattenstrasse",
+     -7.83,
+     -108.75,
+     237.3,
+     3.392
+    ],
+    [
+     "Along Seilerwiesenstrasse",
+     -79.33,
+     -187.83,
+     215.1,
+     3.326
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json",
+   "404 http://127.0.0.1:49172/site/data/skies/31.json"
+  ],
+  "opened": 41.5,
+  "there": 58,
+  "stops": [
+   {
+    "at": 407,
+    "ms": 281,
+    "card": []
+   },
+   {
+    "at": 1375,
+    "ms": 392,
+    "card": []
+   },
+   {
+    "at": 2276,
+    "ms": 868,
+    "card": []
+   },
+   {
+    "at": 3343,
+    "ms": 473,
+    "card": []
+   },
+   {
+    "at": 3884,
+    "ms": 533,
+    "card": []
+   },
+   {
+    "at": 5665,
+    "ms": 269,
+    "card": []
+   },
+   {
+    "at": 5934,
+    "ms": 2127,
+    "card": [
+     "writeTexture 98 396",
+     "submit 128 77",
+     "createRenderPipeline 7 22"
+    ]
+   },
+   {
+    "at": 8061,
+    "ms": 933,
+    "card": [
+     "copyExternalImageToTexture 1 17"
+    ]
+   },
+   {
+    "at": 9649,
+    "ms": 1183,
+    "card": [
+     "writeTexture 19 207",
+     "submit 60 79",
+     "createBindGroup 208 53",
+     "getMappedRange 180 20"
+    ]
+   },
+   {
+    "at": 18021,
+    "ms": 456,
+    "card": []
+   },
+   {
+    "at": 19923,
+    "ms": 482,
+    "card": []
+   },
+   {
+    "at": 23675,
+    "ms": 481,
+    "card": [
+     "writeTexture 21 99",
+     "submit 59 18"
+    ]
+   },
+   {
+    "at": 24221,
+    "ms": 386,
+    "card": []
+   },
+   {
+    "at": 25087,
+    "ms": 5148,
+    "card": [
+     "writeTexture 91 2455",
+     "createBuffer 881 14",
+     "createShaderModule 44 11"
+    ]
+   },
+   {
+    "at": 30235,
+    "ms": 285,
+    "card": [
+     "copyExternalImageToTexture 1 79"
+    ]
+   },
+   {
+    "at": 32771,
+    "ms": 338,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":477,\"kit\":679,\"map\":1432,\"sat\":3669,\"close\":5154,\"heights\":5176,\"places\":5236,\"rise\":5237,\"water\":6908,\"roads\":15771,\"near\":16973,\"ground\":16973,\"trees\":18925,\"houses\":19384,\"views\":19754,\"afield\":22845,\"pictures\":22845,\"yards\":22845,\"all\":22860}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
