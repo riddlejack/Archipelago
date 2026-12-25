@@ -1,0 +1,494 @@
+// WHAT IS PHYSICALLY WRONG WITH A WORLD, read from where everything in it ended up, without a picture. Run by tests/faults.mjs in the
+// page of a world that was opened on a graphics card that draws nothing (tests/mock-gpu.js), so finished worlds and rough drafts go the same way.
+import type { App } from '../../src/app';
+import { sketch } from './sketch';
+import { lumps, Soup, type Part } from './soup';
+
+export interface Fault { kind: string; /** east, height, south, metres from the middle of the world */ at: [number, number, number]; /** how bad, in the kind's own measure: metres mostly */ size: number; what: string; /** metres to the nearest of the first views */ from?: number; /** the triangles it is about, of the soup */ of?: Set<number> }
+export interface Report { faults: Fault[]; counted: Record<string, number>; took: Record<string, number>; trouble: string[] }
+
+const REACH = 420;
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+class Checks {
+  readonly faults: Fault[] = [];
+  readonly counted: Record<string, number> = {};
+  soup!: Soup;
+  /** what the soup's triangles of its own kind are: per house, its record */
+  constructor(readonly a: App, readonly index: { house: Uint32Array | null; water: Uint32Array | null }) {}
+  /** the water as it is drawn */
+  sheet!: Soup;
+
+  add(kind: string, x: number, y: number, z: number, size: number, what: string, of?: Set<number>): void { this.faults.push({ kind, at: [r2(x), r2(y), r2(z)], size: r2(size), what, of }); }
+  count(k: string, n = 1): void { this.counted[k] = (this.counted[k] ?? 0) + n; }
+
+  ground(x: number, z: number): number { return this.a.terrain.height(x, z); }
+  /** the ground with what is laid on it */
+  floor(x: number, z: number): number { return this.ground(x, z) + Math.max(this.a.paving.lift(x, z), this.a.paving.crown(x, z), 0); }
+
+  /** how high the ground is drawn: under paving it is let down, so that it doesn't come through */
+  shown(x: number, z: number): number {
+    for (const m of this.a.terrain.all) if (m.holds(x, z)) {
+      const { cx, cz, half, cell, height: { n } } = m.ring, h = m.heightTex.image.data as unknown as ArrayLike<number>, u = Math.min(n - 1.001, Math.max(0, (x - cx + half) / cell - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z - cz + half) / cell - 0.5));
+      const i = Math.floor(u), j = Math.floor(v), p = u - i, q = v - j, k = j * n + i;
+      return (h[k] * (1 - p) + h[k + 1] * p) * (1 - q) + (h[k + n] * (1 - p) + h[k + n + 1] * p) * q;
+    }
+    return this.ground(x, z);
+  }
+
+  /** the top of the water drawn here, or null */
+  top(x: number, z: number): number | null {
+    let y: number | null = null;
+    this.sheet.plumb(x, z, (q) => { if (y === null || q > y) y = q; });
+    const sea = (this.a.doc.water as { sea?: { level: number } } | undefined)?.sea;
+    return y ?? (sea && this.a.water.near0?.wet(x, z) ? sea.level : null);
+  }
+  /** how much of it stands over a height */
+  deep(x: number, z: number, y: number): number { return Math.max(0, (this.top(x, z) ?? y) - y); }
+
+  gather(): void {
+    const mesh = (this.a.water as unknown as { mesh: Float32Array | null }).mesh;
+    this.sheet = new Soup(mesh && this.index.water ? [{ name: 'built', position: mesh, index: this.index.water, owner: () => 0 }] : [], REACH);
+    const { a } = this, parts: Part[] = [], B = a.buildings.group.children[0] as unknown as { geometry: { attributes: Record<string, { array: ArrayLike<number> }> } } | undefined;
+    if (B && this.index.house) { const w = B.geometry.attributes.wall.array; parts.push({ name: 'house', position: B.geometry.attributes.position.array, index: this.index.house, owner: (v) => w[v * 4 + 3] }); }
+    a.bridges.parts.forEach((m, i) => parts.push({ name: 'built', position: m.geometry.attributes.position.array, index: m.geometry.index!.array, owner: () => -1 - i }));
+    this.soup = new Soup(parts, REACH);
+    this.count('triangles', this.soup.n);
+  }
+
+  /** Lumps that nothing carries, and tall ones that stand mostly over air. */
+  hanging(): void {
+    const afloat = (x: number, z: number): number | null => this.top(x, z); // boats are carried too
+    const s = this.soup, P = s.P, { of, n } = lumps(s), box = new Float32Array(n * 6), first = new Int32Array(n + 1), held = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { box.fill(1e9, i * 6, i * 6 + 3); box.fill(-1e9, i * 6 + 3, i * 6 + 6); }
+    for (let t = 0; t < s.n; t++) {
+      const k = of[t]; first[k + 1]++;
+      for (let c = 0; c < 3; c++) {
+        const o = t * 9 + c * 3, x = P[o], y = P[o + 1], z = P[o + 2], b = k * 6;
+        if (x < box[b]) box[b] = x; if (y < box[b + 1]) box[b + 1] = y; if (z < box[b + 2]) box[b + 2] = z;
+        if (x > box[b + 3]) box[b + 3] = x; if (y > box[b + 4]) box[b + 4] = y; if (z > box[b + 5]) box[b + 5] = z;
+        if (!held[k] && (y < this.floor(x, z) + 0.12 || y < (afloat(x, z) ?? -1e9) + 0.1)) held[k] = 1;
+      }
+    }
+    for (let i = 0; i < n; i++) first[i + 1] += first[i];
+    const list = new Uint32Array(s.n), next = first.slice();
+    for (let t = 0; t < s.n; t++) list[next[of[t]]++] = t;
+    this.count('lumps', n);
+    // what each of those that don't reach the ground touches: points along its edges, a hand's breadth apart, until enough are found
+    const touches: number[][] = Array.from({ length: n }, () => []);
+    const probe = (k: number, most: number, enough: number): void => {
+      const mine = new Set<number>([k]);
+      let asked = 0;
+      const ask = (x: number, y: number, z: number): boolean => { asked++; const t = s.touching(x, y, z, 0.13, (u) => !mine.has(of[u])); if (t < 0) return false; mine.add(of[t]); touches[k].push(of[t]); touches[of[t]].push(k); return held[of[t]] === 1 || mine.size > enough; };
+      for (let q = first[k]; q < first[k + 1] && asked < most; q++) for (let e = 0; e < 3; e++) {
+        const o = list[q] * 9, a = o + e * 3, b = o + ((e + 1) % 3) * 3, l = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), m = Math.max(1, Math.min(60, Math.ceil(l / 0.2)));
+        for (let j = 0; j < m; j++) { const f = (j + 0.01) / m; if (ask(P[a] + (P[b] - P[a]) * f, P[a + 1] + (P[b + 1] - P[a + 1]) * f, P[a + 2] + (P[b + 2] - P[a + 2]) * f)) return; }
+      }
+    };
+    const edge = REACH - 3, inside = (k: number): boolean => box[k * 6] > -edge && box[k * 6 + 3] < edge && box[k * 6 + 2] > -edge && box[k * 6 + 5] < edge;
+    // a roof's ridge that runs into a tower: no edge of the tower's need come near it, so whatever is left is asked from the other side too
+    const walk = (): Uint8Array => { const seen = held.slice(), way: number[] = []; for (let k = 0; k < n; k++) if (held[k] || !inside(k)) { seen[k] = 1; way.push(k); } while (way.length) for (const q of touches[way.pop()!]) if (!seen[q]) { seen[q] = 1; way.push(q); } return seen; };
+    // (most hang on the first thing they touch; only those that are still loose then are asked for all they touch)
+    for (let k = 0; k < n; k++) if (!held[k] && inside(k)) probe(k, 300, 2);
+    const first_ = walk();
+    for (let k = 0; k < n; k++) if (!first_[k]) { touches[k].length = 0; probe(k, 6000, 99); }
+    const loose = walk(), where = new Set<number>(), sq = (x: number, z: number): number => Math.floor(x / 2) * 4096 + Math.floor(z / 2);
+    for (let k = 0; k < n; k++) if (!loose[k]) for (let x = box[k * 6] - 0.3; x < box[k * 6 + 3] + 2.3; x += 2) for (let z = box[k * 6 + 2] - 0.3; z < box[k * 6 + 5] + 2.3; z += 2) where.add(sq(x, z));
+    for (let t = 0; t < s.n; t++) for (let k0 = of[t], e = 0; e < 3; e++) {
+      const o = t * 9, a = o + e * 3, b = o + ((e + 1) % 3) * 3, l = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), m = Math.min(100, Math.ceil(l / 0.2));
+      if (!loose[k0] || !where.size || !m) continue;
+      for (let j = 0; j <= m; j++) { const f = j / m, x = P[a] + (P[b] - P[a]) * f, z = P[a + 2] + (P[b + 2] - P[a + 2]) * f, u = where.has(sq(x, z)) ? s.touching(x, P[a + 1] + (P[b + 1] - P[a + 1]) * f, z, 0.13, (q) => !loose[of[q]]) : -1; if (u >= 0) { touches[k0].push(of[u]); touches[of[u]].push(k0); break; } }
+    }
+    const seen = walk();
+    const seenAll = seen.slice();
+    // those left, with whatever hangs on them, are one find each
+    for (let k = 0; k < n; k++) if (!seen[k]) {
+      const all = [k], b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; seen[k] = 1;
+      for (let i = 0; i < all.length; i++) {
+        for (let c = 0; c < 3; c++) { b[c] = Math.min(b[c], box[all[i] * 6 + c]); b[c + 3] = Math.max(b[c + 3], box[all[i] * 6 + c + 3]); }
+        for (const q of touches[all[i]]) if (!seen[q]) { seen[q] = 1; all.push(q); }
+      }
+      const x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, wide = Math.max(b[3] - b[0], b[5] - b[2]), size = Math.max(wide, b[4] - b[1]);
+      let under = this.floor(x, z);
+      s.plumb(x, z, (y, t) => { if (y < b[1] - 0.01 && y > under && !all.includes(of[t])) under = y; });
+      const who = s.whose[list[first[k]]];
+      // (what stands a finger's breadth further off than `touching` was asked for is no fault anyone sees)
+      let near = false;
+      for (const q of all) for (let i = first[q]; i < first[q + 1] && !near; i++) for (let c = 0; c < 3 && !near; c++) { const o = list[i] * 9 + c * 3; if (P[o + 1] < b[1] + 0.3 && s.touching(P[o], P[o + 1] - 0.05, P[o + 2], 0.29, (u) => !all.includes(of[u])) >= 0) near = true; }
+      if (near) continue;
+      if (size > 0.4) this.add('hanging', x, b[1], z, size, `${who < 0 ? 'a built part' : `a piece of house ${who}`}, ${r2(wide)} m wide and ${r2(b[4] - b[1])} m tall, hangs ${r2(b[1] - under)} m over what is below it`, new Set(all.flatMap((q) => [...list.subarray(first[q], first[q + 1])])));
+    }
+    // a turret or a pinnacle whose foot lies mostly over air
+    for (let k = 0; k < n; k++) {
+      const [x0, y0, z0, x1, y1, z1] = box.subarray(k * 6, k * 6 + 6), w = Math.max(x1 - x0, z1 - z0), h = y1 - y0;
+      if (held[k] || !seenAll[k] || !inside(k) || y0 < this.floor((x0 + x1) / 2, (z0 + z1) / 2) + 3 || h < 2.5 || h < 1.2 * w || Math.min(x1 - x0, z1 - z0) < 0.7 || w > 9) continue;
+      // its foot: the hull of the corners it stands on
+      const C = new Map<string, [number, number]>();
+      for (let q = first[k]; q < first[k + 1]; q++) for (let c = 0; c < 3; c++) { const o = list[q] * 9 + c * 3; if (P[o + 1] < y0 + 0.4) C.set(`${Math.round(P[o] * 20)},${Math.round(P[o + 2] * 20)}`, [P[o], P[o + 2]]); }
+      const hull = hullOf([...C.values()]);
+      if (hull.length < 3) continue;
+      let on = 0, all = 0, mx = 0, mz = 0;
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+        const x = x0 + ((i + 0.5) / 9) * (x1 - x0), z = z0 + ((j + 0.5) / 9) * (z1 - z0);
+        if (!hull.every(([ax, az], e) => { const [bx, bz] = hull[(e + 1) % hull.length]; return (bx - ax) * (z - az) - (bz - az) * (x - ax) >= 0; })) continue;
+        all++; mx += x; mz += z;
+        let some = this.floor(x, z) > y0 - 0.6;
+        s.plumb(x, z, (y, t) => { if (of[t] !== k && y > y0 - 0.8 && y < y1 - 0.3) some = true; });
+        if (some) on++;
+      }
+      if (all < 6 || on > 0.6 * all) continue;
+      // a hollow shaft carries by its walls alone
+      let rim = 0, about = 0;
+      hull.forEach(([ax, az], e) => { const [bx, bz] = hull[(e + 1) % hull.length], m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3)); for (let q = 0; q < m; q++) { about++; if (s.touching(ax + ((bx - ax) * q) / m, y0 - 0.2, az + ((bz - az) * q) / m, 0.29, (t) => of[t] !== k) >= 0) rim++; } });
+      if (rim > 0.6 * about) continue;
+      // one that leans on a wall for most of its height is an oriel, and meant so
+      mx /= all; mz /= all;
+      let open_ = 0;
+      for (let e = 0; e < 12; e++) { const ux = Math.cos(e * 0.5236), uz = Math.sin(e * 0.5236); let far = 0; for (const [x, z] of hull) far = Math.max(far, (x - mx) * ux + (z - mz) * uz); if (s.touching(mx + ux * (far + 0.32), y0 + h * 0.6, mz + uz * (far + 0.32), 0.28, (t) => of[t] !== k) < 0) open_++; }
+      if (open_ >= 11) this.add('overhanging', mx, y0, mz, w, `a tower or pinnacle ${r2(w)} m wide and ${r2(h)} m tall on house ${s.whose[list[first[k]]]} stands on something for only ${Math.round((100 * on) / all)}% of its foot`, new Set(list.subarray(first[k], first[k + 1])));
+    }
+  }
+
+  /** Houses in the water, and houses that the ground has swallowed or let go. */
+  /** a house has walls and a roof (photocopy/buildings.py, WALL and PITCHED); quays, steps and jetties are filed among them too */
+  home(i: number): boolean {
+    const S = this.a.buildings.spans!, nk = (this.a.buildings.group.children[0] as unknown as { geometry: { attributes: Record<string, { array: ArrayLike<number> }> } }).geometry.attributes.nk.array, ix = this.index.house!;
+    for (let k = S[i * 8]; k < S[i * 8] + S[i * 8 + 1]; k += 3) if (nk[ix[k] * 4 + 3] < 2) return true;
+    return false;
+  }
+  houses(): void {
+    const { a } = this, b = a.buildings, S = b.spans, F = b.facts, P = (b.group.children[0] as unknown as { geometry: { attributes: Record<string, { array: ArrayLike<number> }> } } | undefined)?.geometry.attributes.position.array, ix = this.index.house;
+    if (!P || !ix || !S) return;
+    for (let i = 0; i < S.length / 8; i++) {
+      const o = i * 8, cx = (S[o + 2] + S[o + 5]) / 2, cz = (S[o + 4] + S[o + 7]) / 2, wide = Math.max(S[o + 5] - S[o + 2], S[o + 7] - S[o + 4]);
+      if (Math.abs(cx) > REACH || Math.abs(cz) > REACH || wide < 3) continue;
+      const door = F[i * b.stride + 32], top = F[i * b.stride + 33], base = F[i * b.stride + 34];
+      if (top - door < 1.8 || !(top - door < 900) || !this.home(i)) continue;
+      // the corners its walls stand on
+      const feet = new Map<string, [number, number, number]>();
+      for (let k = S[o]; k < S[o] + S[o + 1]; k++) { const v = ix[k] * 3, y = P[v + 1]; if (y < door + 1.2) { const q = `${Math.round(P[v] * 2)},${Math.round(P[v + 2] * 2)}`, was = feet.get(q); if (!was || y < was[1]) feet.set(q, [P[v], y, P[v + 2]]); } }
+      if (feet.size < 3) continue;
+      this.count('houses');
+      let wet = 0, drowned = 0, deep = 0, lowest = 1e9, highest = -1e9, air = 0, gap = 0;
+      for (const [x, y, z] of feet.values()) {
+        const l = Math.hypot(x - cx, z - cz) || 1, ux = x + ((x - cx) / l) * 0.7, uz = z + ((z - cz) / l) * 0.7, g = this.floor(ux, uz), d = this.deep(x, z, door), bed = this.deep(x, z, this.ground(x, z));
+        lowest = Math.min(lowest, g); highest = Math.max(highest, g);
+        if (d > 0.25) { drowned++; deep = Math.max(deep, d); }
+        if (bed > 0.6) wet++;
+        if (y > this.ground(x, z) + 0.25) { let on = false; this.soup.plumb(x + (cx - x) * 0.02, z + (cz - z) * 0.02, (q, t) => { if (this.soup.whose[t] !== i && q > y - 0.4 && q < y + 0.3) on = true; }); if (!on) { air++; gap = Math.max(gap, y - this.ground(x, z)); } }
+      }
+      const n = feet.size, is = `house ${i}, ${r2(wide)} m wide, ${r2(top - door)} m tall`;
+      if (drowned > 0.35 * n) this.add('house under water', cx, door, cz, deep, `${is}: the water stands ${r2(deep)} m over its ground floor`);
+      else if (wet > 0.6 * n) this.add('house in open water', cx, door, cz, wide, `${is}: ${Math.round((100 * wet) / n)}% of its walls stand in water, its floor ${r2(door - (this.top(cx, cz) ?? door))} m over it`);
+      if (lowest > door + 1.0) this.add('house sunk', cx, door, cz, lowest - door, `${is}: the ground round it lies ${r2(lowest - door)} to ${r2(highest - door)} m over its ground floor`);
+      if (air > 0.3 * n && gap > 0.4) this.add('house in the air', cx, base, cz, gap, `${is}: ${Math.round((100 * air) / n)}% of its walls end up to ${r2(gap)} m over the ground`);
+    }
+  }
+
+  /** Water that stands higher than the open ground beside it: a sheet that hangs over its bank. */
+  brims(): void {
+    for (let x = -REACH + 1; x < REACH; x += 2) for (let z = -REACH + 1; z < REACH; z += 2) {
+      const y = this.top(x, z);
+      if (y === null) continue;
+      this.count('m2 of water', 4);
+      for (const [u, v] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        const X = x + u, Z = z + v, g = this.ground(X, Z);
+        if (g > y - 0.5 || this.top(X, Z) !== null) continue;
+        let held = false; // a dam, a quay or a weir may hold it
+        for (let q = 0; q <= 8 && !held; q++) if (this.soup.touching(x + (u * q) / 8, y - 0.2, z + (v * q) / 8, 0.25) >= 0) held = true;
+        this.soup.plumb(X, Z, (q) => { if (q > g + 0.1) held = true; });
+        if (!held) this.add('water over its bank', X, y, Z, y - g, `the water ends ${r2(y - g)} m over the ground beside it`);
+      }
+    }
+  }
+
+  trees(): void {
+    const { a } = this, T = a.trees, d = T.data, plan = a.street.plan, roads = a.street.roads;
+    if (!d) return;
+    const big: number[] = [];
+    for (let i = 0; i < d.length; i += 12) {
+      const x = d[i], y = d[i + 1], z = d[i + 2], tall = d[i + 3] - T.sunk[i / 12], foot = y + T.sunk[i / 12];
+      if (Math.abs(x) > REACH || Math.abs(z) > REACH || !(tall >= 2.5)) continue;
+      this.count('trees'); big.push(i);
+      const g = this.ground(x, z), slope = Math.max(Math.abs(this.ground(x + 1, z) - this.ground(x - 1, z)), Math.abs(this.ground(x, z + 1) - this.ground(x, z - 1))) / 2, is = `a tree ${r2(tall)} m tall`;
+      if (Math.abs(foot - g) > 0.5 + slope * 1.5) this.add(foot > g ? 'tree in the air' : 'tree sunk', x, foot, z, Math.abs(foot - g), `${is} stands ${r2(foot - g)} m over the ground`);
+      if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2 && foot < plan.top(x, z) - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(plan.top(x, z) - g)} m tall`);
+      else if (this.soup.touching(x, g + 0.7, z, 0.12) >= 0) this.add('tree in a wall', x, y, z, tall, `the trunk of ${is} stands in a wall`);
+      else {
+        let by = 0; // walls that stand free of houses too: half a metre off is still through its roots
+        for (let k = 0; k < 8 && !by; k++) if (this.soup.touching(x + Math.cos(k * 0.785) * 0.3, g + 0.8, z + Math.sin(k * 0.785) * 0.3, 0.22) >= 0) by = 1;
+        if (by) this.add('tree against a wall', x, y, z, tall, `the trunk of ${is} stands less than half a metre from a wall`);
+      }
+      const w = this.deep(x, z, g);
+      if (w > 0.7) this.add('tree in water', x, y, z, w, `${is} stands in ${r2(w)} m of water`);
+      const r = roads?.beside(x, z, 9);
+      if (r && !r.road.deck && r.d < r.road.w / 2 - 0.3 && r.road.rank > 0) this.add('tree in the road', x, y, z, r.road.w / 2 - r.d, `${is} stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
+    }
+  }
+
+  /** Roads and paths: under water, up a wall, through a house, and ending a step short of the next. */
+  roads(): void {
+    const { a } = this, plan = a.street.plan, ends: { x: number; z: number; y: number; s: number }[] = [], S = a.doc.streets, inb = (x: number, z: number): boolean => Math.abs(x) < REACH && Math.abs(z) < REACH;
+    const cells = new Map<string, number[]>(), cell = (x: number, z: number): string => `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
+    S.forEach((s, i) => {
+      const p = s.p, n = p.length;
+      ends.push({ x: p[0], y: p[1], z: p[2], s: i }, { x: p[n - 3], y: p[n - 2], z: p[n - 1], s: i });
+      let wet = 0, deep = 0, wx = 0, wz = 0, wy = 0, through = 0, tx = 0, tz = 0, was: number | null = null, jump = 0, jx = 0, jz = 0;
+      const drives = !/unknown|steps|footway|path|pedestrian|cycleway|track|bridleway|corridor|sidewalk|crosswalk/.test(s.c);
+      for (let k = 0; k + 5 < n; k += 3) {
+        const l = Math.hypot(p[k + 3] - p[k], p[k + 5] - p[k + 2]), m = Math.max(1, Math.ceil(l));
+        for (let j = 0; j < m; j++) {
+          const f = j / m, x = p[k] + (p[k + 3] - p[k]) * f, z = p[k + 2] + (p[k + 5] - p[k + 2]) * f;
+          if (!inb(x, z)) { was = null; continue; }
+          const q = cell(x, z), c = cells.get(q); if (!c) cells.set(q, [i]); else if (c[c.length - 1] !== i) c.push(i);
+          this.count('metres of road', l / m);
+          if (s.b) { was = null; continue; }
+          const g = this.floor(x, z), d = this.deep(x, z, g);
+          if (d > 0.3) { wet += l / m; if (d > deep) { deep = d; wx = x; wz = z; wy = g; } }
+          if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
+          if (was !== null && Math.abs(g - was) > jump) { jump = Math.abs(g - was); jx = x; jz = z; }
+          was = g;
+        }
+      }
+      const is = `${s.c} ${s.n ?? ''}`.trim();
+      if (wet > 3) this.add('road under water', wx, wy, wz, deep, `${r2(wet)} m of ${is} run up to ${r2(deep)} m under water`);
+      if (through > 4 && drives) this.add('road through a house', tx, this.ground(tx, tz), tz, through, `${r2(through)} m of ${is} run through houses`);
+      if (jump > (drives ? 0.45 : 1.1) && s.c !== 'steps') this.add('step in a road', jx, this.ground(jx, jz), jz, jump, `${is} goes ${r2(jump)} m up or down within a metre`);
+    });
+    void ends;
+  }
+
+  /** Paths and roads as they are drawn: a stretch where nothing is drawn between two where it is, is a path that breaks off. */
+  breaks(): void {
+    const { a } = this, plan = a.street.plan, LAID = new Set([3, 4, 7, 12, 15]);
+    const drawn = (x: number, z: number): boolean => LAID.has(a.terrain.classAt(x, z)) || a.paving.lift(x, z) > 0 || (a.street.roads?.decks.height(x, z) ?? null) !== null;
+    for (const s of a.doc.streets) {
+      const p = s.p, L: { x: number; z: number; on: boolean; s: number }[] = [];
+      let far = 0;
+      for (let k = 0; k + 5 < p.length; k += 3) {
+        const dx = p[k + 3] - p[k], dz = p[k + 5] - p[k + 2], l = Math.hypot(dx, dz), m = Math.max(1, Math.ceil(l * 2));
+        for (let j = 0; j < m; j++) {
+          const x = p[k] + (dx * j) / m, z = p[k + 2] + (dz * j) / m;
+          // a third of its width to either side counts too: the line in the map need not run down the middle
+          const w = Math.min(1.2, (s.w ?? 2) / 3), nx = -dz / (l || 1), nz = dx / (l || 1);
+          L.push({ x, z, s: far + (l * j) / m, on: drawn(x, z) || drawn(x + nx * w, z + nz * w) || drawn(x - nx * w, z - nz * w) });
+        }
+        far += l;
+      }
+      for (let i = 1; i < L.length; i++) if (!L[i].on && L[i - 1].on) {
+        let j = i; while (j < L.length && !L[j].on) j++;
+        if (j === L.length) break;
+        let after = j; while (after < L.length && L[after].on) after++;
+        let before = i - 1; while (before > 0 && L[before - 1].on) before--;
+        const long = L[j].s - L[i - 1].s, m = L[(i + j) >> 1];
+        if (long > 1.2 && long < 60 && L[after - 1].s - L[j].s > 3 && L[i - 1].s - L[before].s > 3 && Math.abs(m.x) < REACH && Math.abs(m.z) < REACH && !s.b && !plan?.solid(m.x, m.z) && this.deep(m.x, m.z, this.ground(m.x, m.z)) < 0.1) this.add('path breaks off', m.x, this.ground(m.x, m.z), m.z, long, `nothing is drawn for ${r2(long)} m in the middle of ${s.c} ${s.n ?? ''}`);
+        i = j;
+      }
+      // and one whose side jumps in or out from one metre to the next: half of it is missing
+      if (!/foot|path|cycle|track|pedes/.test(s.c)) continue;
+      let was: [number, number] | null = null;
+      for (let i = 1; i + 1 < L.length; i += 2) {
+        const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
+        if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0) { was = null; continue; }
+        const edge = (g: number): number => { let u = 0; while (u < reach + 1.5 && LAID.has(a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g))) u += 0.25; return u; }, now: [number, number] = [edge(1), edge(-1)];
+        if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
+        was = now;
+      }
+    }
+  }
+
+  /** What is laid on the ground: over it, tilted, with the ground coming through, and kerbs that wave. */
+  async paving(): Promise<void> {
+    const { a } = this;
+    type M = { geometry: { attributes: Record<string, { array: ArrayLike<number> }>; index: { array: ArrayLike<number> } } };
+    // finds are gathered in squares of four metres, by how much of the paving is wrong there
+    const spots = new Map<string, { kind: string; x: number; y: number; z: number; worst: number; area: number; hill: number }>();
+    const note = (kind: string, x: number, y: number, z: number, much: number, area: number, hill = 0): void => {
+      const k = `${kind},${Math.floor(x / 4)},${Math.floor(z / 4)}`, q = spots.get(k);
+      if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill }); else { q.area += area; if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
+    };
+    for (const m of a.paving.group.children as unknown as M[]) {
+      const G = m.geometry.attributes, P = G.position.array, ix = m.geometry.index.array, what = G.who ? 'road' : G.grid ? 'pavement' : 'paint';
+      if (what === 'paint') continue;
+      for (let t = 0; t < ix.length; t += 3) {
+        const o = ix[t] * 3, p = ix[t + 1] * 3, q = ix[t + 2] * 3, x = (P[o] + P[p] + P[q]) / 3, y = (P[o + 1] + P[p + 1] + P[q + 1]) / 3, z = (P[o + 2] + P[p + 2] + P[q + 2]) / 3;
+        if (Math.abs(x) > REACH || Math.abs(z) > REACH) continue;
+        const ux = P[p] - P[o], uy = P[p + 1] - P[o + 1], uz = P[p + 2] - P[o + 2], vx = P[q] - P[o], vy = P[q + 1] - P[o + 1], vz = P[q + 2] - P[o + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, flat = Math.abs(ny) / 2, tilt = Math.hypot(nx, nz) / Math.max(1e-6, Math.abs(ny));
+        if (tilt > 1.6 || flat < 0.004 || (G.who && G.who.array[ix[t] * 4 + 3] >= 2)) continue; // (a kerb's face, a sliver, or a bridge)
+        this.count(`m2 of ${what}`, flat);
+        const up = y - this.ground(x, z), deck = a.street.roads?.decks.height(x, z) ?? null;
+        if (deck !== null && Math.abs(deck - y) < 0.6) continue;
+        if (this.deep(x, z, y) > 0.2) { note(`${what} under water`, x, y, z, this.deep(x, z, y), flat); continue; }
+        if (up > 0.5) note(`${what} in the air`, x, y, z, up, flat);
+        const through = this.shown(x, z) - y;
+        if (through > 0.02) note('ground comes through', x, y, z, through, flat);
+        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.25) note(`${what} tilts`, x, y, z, tilt, flat, hill); }
+      }
+    }
+    for (const q of spots.values()) if (q.area > 0.35) {
+      const n = r2(q.area);
+      this.add(q.kind, q.x, q.y, q.z, q.worst, / tilts/.test(q.kind) ? `${n} m2 lean up to ${Math.round(q.worst * 100)}% where the ground lies at ${Math.round(q.hill * 100)}%` : /air/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m over the ground` : /water/.test(q.kind) ? `${n} m2 lie up to ${r2(q.worst)} m under water` : `the ground stands up to ${r2(q.worst)} m over ${n} m2 of what is laid on it`);
+    }
+    // kerbs: mostly straight or in one long bend; those that go to and fro, or up and down, look melted
+    const d = a.doc.paving as { points: number; kerbs: string; runs: number[][] } | undefined;
+    if (!d?.points || !d.runs?.length) return;
+    const K = new Float32Array(await a.src.bin(d.kerbs)), of = K.length / d.points;
+    for (const [from, n] of d.runs) {
+      const L: { x: number; z: number; y: number; s: number }[] = [];
+      let s = 0;
+      for (let i = from; i < from + n; i++) { const x = K[i * of], z = K[i * of + 1], w = L[L.length - 1]; if (w) s += Math.hypot(x - w.x, z - w.z); L.push({ x, z, y: this.ground(x, z), s }); }
+      if (s < 6 || Math.abs(L[0].x) > REACH || Math.abs(L[0].z) > REACH) continue;
+      this.count('metres of kerb', s);
+      const at = (u: number): { x: number; y: number; z: number } => { let i = 1; while (i < L.length - 1 && L[i].s < u) i++; const p = L[i - 1], q = L[i], f = q.s > p.s ? (u - p.s) / (q.s - p.s) : 0; return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, z: p.z + (q.z - p.z) * f }; };
+      const Q = Array.from({ length: Math.floor(s / 0.5) + 1 }, (_, i) => at(i * 0.5));
+      for (let i = 0; i + 16 < Q.length; i += 8) { // eight metres at a time, against the curve that fits them best
+        const w = Q.slice(i, i + 17), p = w[0], q = w[16], l = Math.hypot(q.x - p.x, q.z - p.z);
+        if (l < 7.5) continue; // (round a corner)
+        const side = w.map((k) => ((k.x - p.x) * (q.z - p.z) - (k.z - p.z) * (q.x - p.x)) / l), off = (v: number[], least: number): { most: number; turns: number } => {
+          // take away the best line and arc
+          const T = v.map((_, k) => (k - 8) / 8), m = v.length, S = [0, 1, 2, 3, 4].map((e) => T.reduce((c, t) => c + t ** e, 0)), B = [0, 1, 2].map((e) => v.reduce((c, y, k) => c + y * T[k] ** e, 0)), D = S[2] * S[0] - S[1] ** 2;
+          const c = (B[2] * m - S[2] * B[0]) / (S[4] * m - S[2] ** 2), b = B[1] / S[2], c0 = (B[0] - c * S[2]) / m; void D;
+          let most = 0, turns = 0, was = 0;
+          v.forEach((y, k) => { const e = y - c0 - b * T[k] - c * T[k] ** 2; most = Math.max(most, Math.abs(e)); if (Math.abs(e) > least) { const g = Math.sign(e); if (was && g !== was) turns++; was = g; } });
+          return { most, turns };
+        };
+        const h = off(side, 0.08), v = off(w.map((k) => k.y), 0.04), c = w[8];
+        if (h.most > 0.12 && h.turns >= 3) this.add('kerb waves', c.x, c.y, c.z, h.most, `eight metres of kerb go ${h.turns} times to and fro, up to ${r2(h.most)} m off a true line`);
+        if (v.most > 0.09 && v.turns >= 2) this.add('kerb goes up and down', c.x, c.y, c.z, v.most, `eight metres of kerb go up and down ${v.turns} times, up to ${r2(v.most)} m off a true line`);
+      }
+    }
+  }
+
+  /** People, cars and beasts: sunk, afloat, in walls, in the water, in each other. */
+  async goers(): Promise<void> {
+    const { a } = this, plan = a.street.plan, roads = a.street.roads, seen = new Set<string>();
+    const under = (x: number, y: number, z: number): number => { // what lies nearest to a height, of all that one can stand on
+      let best = this.floor(x, z); const d = roads?.decks.height(x, z, true, y) ?? null;
+      if (d !== null && Math.abs(d - y) < Math.abs(best - y)) best = d;
+      this.soup.plumb(x, z, (q) => { if (Math.abs(q - y) < Math.abs(best - y)) best = q; });
+      return best;
+    };
+    const views = (a.doc.views ?? []).slice(0, 3).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw }));
+    if (!views.length) views.push({ x: 0, z: 0, yaw: 0 });
+    for (const v of views) for (const q of [0, 180]) {
+      const c = a.camera, w = ((v.yaw + q) * Math.PI) / 180;
+      c.position.set(v.x, this.floor(v.x, v.z) + 1.65, v.z);
+      c.lookAt(v.x + Math.sin(w) * 10, c.position.y, v.z - Math.cos(w) * 10);
+      c.updateMatrixWorld();
+      await new Promise((f) => requestAnimationFrame(f)); a.draw();
+      for (const p of a.street.about) {
+        const id = `${p.seed},${Math.round(p.x)},${Math.round(p.z)}`;
+        if (seen.has(id)) continue;
+        seen.add(id); this.count('people');
+        const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
+        if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
+        if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
+        if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
+        const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
+        if (r && r.road.rank > 1 && r.d < r.road.w / 2 - 0.9 && !r.road.deck) this.add('person stands in the road', p.x, p.y, p.z, r.road.w / 2 - r.d, `somebody (${act}) stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
+      }
+    }
+    for (const c of a.street.parked) {
+      if (Math.abs(c.x) > REACH || Math.abs(c.z) > REACH) continue;
+      this.count('parked cars');
+      const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), off = c.y - under(c.x, c.y, c.z);
+      if (Math.abs(off) > 0.35) this.add(off > 0 ? 'car in the air' : 'car sunk', c.x, c.y, c.z, Math.abs(off), `a parked ${c.kind} is ${r2(off)} m over the ground at its middle`);
+      const d = this.deep(c.x, c.z, c.y);
+      if (d > 0.2) this.add('car in water', c.x, c.y, c.z, d, `a parked ${c.kind} stands in ${r2(d)} m of water`);
+      let hit = 0;
+      for (const f of [-1.7, -0.6, 0.6, 1.7]) for (const s of [-0.6, 0.6]) if (this.soup.touching(c.x + sx * f + sz * s, c.y + 0.75, c.z + sz * f - sx * s, 0.12) >= 0) hit++;
+      if (hit) this.add('car in a wall', c.x, c.y, c.z, hit, `a parked ${c.kind} stands ${hit > 2 ? 'deep ' : ''}in a wall`);
+    }
+    const P = [...a.street.parked].filter((c) => Math.abs(c.x) < REACH && Math.abs(c.z) < REACH);
+    P.sort((p, q) => p.x - q.x);
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length && P[j].x - P[i].x < 1.5; j++) if (Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z) < 1.5 && Math.abs(P[j].y - P[i].y) < 1.2 && !/bike|scooter|motor|moped/.test(P[i].kind + P[j].kind)) this.add('cars in each other', P[i].x, P[i].y, P[i].z, 1, `a ${P[i].kind} and a ${P[j].kind} stand ${r2(Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z))} m apart`);
+    for (const q of a.life?.roll ?? []) {
+      const [x, y, z] = q.at;
+      if (Math.abs(x) > REACH || Math.abs(z) > REACH || !/foot|ground|graz|stand/.test(q.how)) continue;
+      this.count('animals');
+      const off = y - under(x, y, z), d = this.deep(x, z, y);
+      if (Math.abs(off) > 0.25) this.add(off > 0 ? 'animal in the air' : 'animal sunk', x, y, z, Math.abs(off), `${q.name} (${q.how}) is ${r2(off)} m over the ground`);
+      if (d > 0.5) this.add('animal in water', x, y, z, d, `${q.name} (${q.how}) stands in ${r2(d)} m of water`);
+    }
+  }
+
+  /** Where a visitor is set down: in a wall, in a crown, in the ground, or before something that fills the picture. */
+  views(): void {
+    const { a } = this;
+    (a.doc.views ?? []).slice(0, 4).forEach((v, i) => {
+      this.count('views');
+      const g = this.floor(v.x, v.z), y = Math.max(v.y, g + 1.6), w = (v.yaw * Math.PI) / 180, ux = Math.sin(w), uz = -Math.cos(w), is = `view ${i + 1} (${v.name})`;
+      if (this.soup.touching(v.x, y, v.z, 0.15) >= 0) this.add('view in a wall', v.x, y, v.z, 1, `${is} opens in a wall`);
+      const d = this.deep(v.x, v.z, g); let deck = false;
+      this.soup.plumb(v.x, v.z, (q) => { if (q > g + 0.3 && q < y) deck = true; });
+      if (d > 0.4 && !deck && a.street.over({ x: v.x, y, z: v.z } as never) > 2.4) this.add('view over water', v.x, y, v.z, d, `${is} stands over ${r2(d)} m of water`);
+      for (let s = 0.5; s < 3; s += 0.25) if (this.soup.touching(v.x + ux * s, y, v.z + uz * s, 0.13) >= 0) { this.add('view against a wall', v.x, y, v.z, s, `${is} has a wall ${r2(s)} m before it`); break; }
+      for (let s = 1; s < 12; s += 0.5) if (this.ground(v.x + ux * s, v.z + uz * s) > y + 0.3) { this.add('view against the ground', v.x, y, v.z, s, `${is} has the ground ${r2(s)} m before it`); break; }
+    });
+  }
+
+  /** The land itself: spikes, pits, and steps where two sheets of it meet. */
+  land(): void {
+    const { a } = this, r = a.terrain.rings[0], h = r.h, n = r.ring.height.n, c = r.ring.cell, x0 = r.ring.cx - r.ring.half + c / 2, z0 = r.ring.cz - r.ring.half + c / 2, k = Math.max(1, Math.round(2 / c));
+    const sinks = new Set<string>();
+    for (let j = 2 * k; j < n - 2 * k; j++) for (let i = 2 * k; i < n - 2 * k; i++) {
+      const x = x0 + i * c, z = z0 + j * c;
+      if (Math.abs(x) > REACH || Math.abs(z) > REACH) continue;
+      const y = h[j * n + i];
+      let low = 1e9, high = -1e9;
+      for (const [u, v] of [[k, 0], [-k, 0], [0, k], [0, -k], [k, k], [-k, -k], [k, -k], [-k, k]]) { const q = h[(j + v) * n + i + u]; low = Math.min(low, q); high = Math.max(high, q); }
+      const off = y > high ? y - high : y < low ? y - low : 0;
+      if (Math.abs(off) > 2.2) { const q = `${Math.round(x / 6)},${Math.round(z / 6)}`; if (!sinks.has(q)) { sinks.add(q); this.add(off > 0 ? 'spike in the land' : 'pit in the land', x, y, z, Math.abs(off), `the ground stands ${r2(off)} m from all that is two metres round it`); } }
+    }
+    const next = a.terrain.rings[1], half = r.ring.half - c * 1.5;
+    if (next) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let worst = 0, wx = 0, wz = 0, m = 0;
+      for (let s = -half + 4; s < half - 4; s += 4) {
+        const x = r.ring.cx + ux * half + uz * s, z = r.ring.cz + uz * half + ux * s, d = r.height(x, z) - next.height(x + ux * c, z + uz * c), hill = Math.max(Math.abs(next.height(x + 8, z) - next.height(x - 8, z)), Math.abs(next.height(x, z + 8) - next.height(x, z - 8))) / 16;
+        const off = Math.abs(d) - hill * 6;
+        if (this.deep(x, z, r.height(x, z)) > 0.5) continue;
+        if (off > 1.5) m += 4;
+        if (off > worst) { worst = off; wx = x; wz = z; }
+      }
+      if (m > 12) this.add('seam in the land', wx, r.height(wx, wz), wz, worst, `along ${m} m of the near ground's edge it stands up to ${r2(worst)} m off the ground beyond`);
+    }
+  }
+}
+
+/** The hull of some points, counterclockwise with z down. */
+function hullOf(p: [number, number][]): [number, number][] {
+  const q = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (l: [number, number][]): [number, number][] => { const o: [number, number][] = []; for (const c of l) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (c[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (c[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(c); } o.pop(); return o; };
+  return [...half(q), ...half(q.reverse())];
+}
+
+/** Finds of one kind that lie together are one, told by the worst of them. */
+function gathered(all: Fault[], within = 6): Fault[] {
+  const by = new Map<string, Fault[]>();
+  for (const f of [...all].sort((p, q) => q.size - p.size)) {
+    const l = by.get(f.kind) ?? by.set(f.kind, []).get(f.kind)!;
+    if (!l.some((q) => Math.hypot(q.at[0] - f.at[0], q.at[2] - f.at[2]) < within)) l.push(f);
+  }
+  return [...by.values()].flat();
+}
+
+export async function check(a: App, only: string[] = []): Promise<Report> {
+  const took: Record<string, number> = {}, trouble: string[] = [], b = a.doc.buildings, w = a.doc.water as { index?: string } | undefined;
+  const c = new Checks(a, { house: b?.rows ? new Uint32Array(await a.src.bin(b.index)) : null, water: w?.index ? new Uint32Array(await a.src.bin(w.index)) : null });
+  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'land', 'views', 'goers'] as const) {
+    if (only.length && k !== 'gather' && !only.includes(k)) continue;
+    const t = performance.now();
+    try { await c[k](); } catch (e) { trouble.push(`${k}: ${e instanceof Error ? e.stack?.slice(0, 400) : e}`); }
+    took[k] = Math.round(performance.now() - t);
+  }
+  const views = (a.doc.views ?? []).slice(0, 4);
+  const faults = gathered(c.faults);
+  last = c; Object.assign(globalThis, { photocopyLast: c, photocopyLumps: lumps });
+  for (const f of faults) f.from = Math.round(Math.min(...(views.length ? views : [{ x: 0, z: 0 }]).map((v) => Math.hypot(v.x - f.at[0], v.z - f.at[2]))));
+  for (const k of Object.keys(c.counted)) c.counted[k] = Math.round(c.counted[k]);
+  return { faults, counted: c.counted, took, trouble };
+}
+let last: Checks | null = null;
+/** Pictures of the finds that `which` picks out of the last check. */
+export function sketches(a: App, faults: Fault[], which: number[]): string[] { return which.map((i) => sketch(a, last!.soup, faults[i], (x, z) => last!.floor(x, z), (x, z) => last!.shown(x, z), (x, z) => last!.top(x, z))); }
+Object.assign(globalThis, { photocopyFaults: check, photocopySketches: sketches });
