@@ -248,6 +248,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
+        w.data["old_men"] = [dict(name=q.name, x=q.x, z=q.z, high=q.lift, wide=q.pillar) for q in horns if q.pillar]
         w.data["towers_of_rock"] = [(q.x, q.z, q.reach, q.top) for q in horns if q.tower]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
