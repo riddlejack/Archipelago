@@ -1456,35 +1456,59 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
 
 def _twice(parts: dict, whole: list) -> set:
     """What the map draws twice in one place flickers between the two. Of two parts alike one goes (Burgos' cathedral has fifty-six), and so does a building that is also a part of
-    another (beside Tower Bridge): these are returned by name. What only the lost one tells goes to the one that stays."""
-    def pairs(A, B):
-        i, k = shapely.STRtree(B).query(A, predicate="intersects")
+    another (beside Tower Bridge): these are returned by name. What only the lost one tells goes to the one that stays. Two whole buildings on one ground are one as well: Utrecht's
+    university hall stood inside itself, and the ledges of the one ran across the windows of the other."""
+    def pairs(A, B, alike=.95):
+        i, k = shapely.STRtree(B).query(A)
+        if A is B:
+            i, k = i[i < k], k[i < k]
+        a, b, c, d = shapely.area(A), shapely.area(B), shapely.centroid(A), shapely.centroid(B)
+        like = np.minimum(a[i], b[k]) > alike * np.maximum(a[i], b[k])  # (a street of a hundred thousand houses is not laid over itself pair by pair)
+        like[like] = shapely.distance(c[i[like]], d[k[like]]) < 3 + .06 * np.sqrt(a[i[like]])
+        i, k = i[like], k[like]
         both = shapely.area(shapely.intersection(A[i], B[k]))
-        same = both > .95 * (shapely.area(A[i]) + shapely.area(B[k]) - both)
+        same = both > alike * (a[i] + b[k] - both)
         return zip(i[same], k[same])
 
     tell = lambda to, of: to.props.update({k: v for k, v in of.props.items() if v is not None and to.props.get(k) is None and k in ("height", "num_floors", "facade_color", "facade_material", "roof_shape", "roof_color", "roof_material", "roof_height")})
+    out = _over_each_other(whole, pairs, tell)
     every = [q for g in parts.values() for q in g]
     if not every:
-        return set()
+        return out
     P, gone = np.array([shapely.force_2d(q.geom) for q in every]), set()
     for i, k in pairs(P, P):
         a, b = every[i], every[k]
-        if i < k and i not in gone and k not in gone and all(a.props.get(n) == b.props.get(n) for n in ("building_id", "height", "min_height", "min_floor")):
+        if i not in gone and k not in gone and all(a.props.get(n) == b.props.get(n) for n in ("building_id", "height", "min_height", "min_floor")):
             tell(a, b)
             gone.add(k)
     lost = {id(every[k]) for k in gone}
     for key in parts:
         parts[key] = [q for q in parts[key] if id(q) not in lost]
-    alone = [f for f in whole if not f.props.get("has_parts")]
+    alone = [f for f in whole if not f.props.get("has_parts") and f.props["id"] not in out]
     there = {f.props["id"] for f in whole if f.props.get("has_parts")}
-    out = set()
     if alone:
         for i, k in pairs(P, np.array([shapely.force_2d(f.geom) for f in alone])):
             q, f = every[i], alone[k]
             if i not in gone and q.props.get("building_id") in there and q.props["building_id"] != f.props["id"] and not (q.props.get("min_height") or 0):
                 tell(q, f)
                 out.add(f.props["id"])
+    return out
+
+
+def _over_each_other(whole: list, pairs, tell) -> set:
+    """The names of whole buildings that stand on the ground of another. The one with a name stays, or else the one of which the map tells more."""
+    alone = [f for f in {f.props["id"]: f for f in whole}.values() if not (f.props.get("has_parts") or f.props.get("is_underground") or f.props.get("min_height"))]
+    out = set()
+    if len(alone) < 2:
+        return out
+    G = np.array([shapely.force_2d(f.geom) for f in alone])
+    worth = lambda f: (bool(f.name), sum(f.props.get(k) is not None for k in ("height", "num_floors", "class", "facade_material", "roof_shape")))
+    for i, k in pairs(G, G, .85):
+        a, b = alone[i], alone[k]
+        if not out & {a.props["id"], b.props["id"]}:
+            stays, goes = (b, a) if worth(b) > worth(a) else (a, b)
+            tell(stays, goes)
+            out.add(goes.props["id"])
     return out
 
 
