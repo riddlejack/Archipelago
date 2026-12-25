@@ -10,7 +10,7 @@ import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
 import { beaches } from './beach';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, floored, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { oneCourt } from './pitches';
@@ -531,7 +531,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('afield');
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
-  Object.assign(files, await kerbs, await laying, await way.tar); mark('yards');
+  Object.assign(files, await kerbs, await laying, await way.tar);
+  files['class0.gzb'] = floored(near.classes[0], houses.on); mark('yards'); // (as the yards left it at their edges)
 
   // ---- its papers, but for what hangs on where one stands
   const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 }, hour = (): Pick<WorldDoc, 'time' | 'sun' | 'moon'> => {
