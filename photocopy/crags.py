@@ -110,7 +110,7 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
     cut = (np.bincount(lab.ravel(), minlength=m + 1) * cell > .7 * native)[lab] & cut
     if not cut.any():
         return h, np.zeros(h.shape, bool)
-    h = h + towers(h, native, brink, inside, cell)
+    h = h + towers(h, native, brink, inside, cell) * (1 if still is None else ~still)
     away = ndimage.distance_transform_edt(~cut)
     reach = np.where(inside, 2.2, 1.25) * n
     new = (away < reach) & ~cut

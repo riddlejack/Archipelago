@@ -685,3 +685,17 @@ def test_the_fine_sheet_prefers_named_towers_in_view_to_a_longer_wall_behind_a_h
     assert all(abs(a - cx) < 1800 and abs(b - cz) < 1800 for a, b in towers)
     seen = relief._seen(h, g.cell)
     assert seen[np.hypot(x - 1500, z + 1400) < 160].max() == 1 and seen[(np.abs(z - 3000) < 250) & (np.abs(x) < 1000)].mean() < .2
+
+
+def test_one_sandstone_at_two_heights_is_one_wall_in_the_pile():
+    g = Grid(4096, 1024)
+    x, z = g.centres()
+    h = np.zeros((1024, 1024), np.float32) + 3 * np.sin(x / 90) * np.sin(z / 70)
+    for a, b, foot, wide in ((-2600, -1800, 260, 700), (-2500, 1500, 260, 800), (-100, 3300, 260, 600), (-300, -3300, 260, 600), (3300, -3000, 40, 400), (1500, -1000, 40, 260), (2300, 600, 40, 300), (1700, 2400, 40, 280)):
+        d = np.hypot(x - a, z - b)
+        h = np.maximum(h, np.where(d < wide, foot + 110 * np.clip((wide - d) / 40, 0, 1), foot * np.clip(1 - (d - wide) / (foot * 1.7), 0, 1)))
+    c = column.learn(h.astype(np.float32), x, z, g.cell)
+    tall = column.walls(c["hard"])
+    assert (np.diff(np.concatenate([[0], tall > 50])) > 0).sum() == 1
+    on = lambda a, b, y: column.stands(dict(c, grid=g), np.array([a]), np.array([y]), np.array([b]))[0]
+    assert on(1500, -1000 + 240, 100) > 80 and on(-2600, -1800 + 680, 320) > 80

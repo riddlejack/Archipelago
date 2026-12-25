@@ -235,6 +235,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
+    lean = np.hypot(*np.gradient(sheet.height, wide.cell)) > 1  # what the finer sheet found out about a survey that claims more than it has (dem.resampled) goes for its neighbours as well
+    if lean.sum() > 4000 and (apart := float(np.quantile(sheet.native[lean], .3))) >= 3:
+        dems[1].native = np.maximum(dems[1].native, apart)
     try:  # does rain or frost shape the rock here, or hardly anything?
         dry = float(climate.months(fr.lat, fr.lon, 0)["wet"].mean()) < .1
     except (net.Unavailable, OSError):

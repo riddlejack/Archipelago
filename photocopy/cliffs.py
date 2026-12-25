@@ -76,17 +76,24 @@ def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
     done, was, mapped = False, ground(w, WIDE), 0.0
-    for r in SHEETS:
+    outer = None
+    for r in (*SHEETS, 1):
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
         if (nat >= 3).mean() < .02 or g.cell > 1.2 * np.max(nat):
             continue
+        if r == 1:  # walls beyond the sheet have no mesh of their own, but stand as upright as their ground does
+            q = grid(w, WIDE)
+            x, z = g.centres()
+            outer = np.clip((np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) - q.half) / 60, 0, 1)
         upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
-        if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
+        if r != 1 and (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
             h, new = crags.stand(h, blur, *seen, g.cell, crags.told(w, g))
             if new.any():
                 mapped += int(new.sum()) * g.cell**2 if r == WIDE else 0
                 upright = np.clip(ndimage.gaussian_filter(new.astype(np.float32), blur / 2 / g.cell) * 2, 0, 1)
         for n in np.unique(nat[nat >= 3]):
+            if r == 1 and n >= summits.COARSE:  # (summits.brinks has seen to those)
+                continue
             R = max(1.6 * float(n), 2.5 * g.cell)
             k = int(round(R / g.cell)) * 2 + 1
             f = ndimage.gaussian_filter(h, .25 * n / g.cell)
@@ -102,7 +109,7 @@ def sharpen(w) -> None:
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
             for hx, hz, wide in w.data.get("horns") or []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point
                 c = c * np.clip(np.hypot(x - hx, z - hz) / wide * 2 - 1.6, 0, 1)
-            c = c * (1 - upright)
+            c = c * (1 - upright) * (1 if outer is None else outer)
             # a fan of fallen rock at the foot, a face, and a rounded lip
             u = np.clip((t - .5) / .30 + .5, 0, 1)
             u = u * u * (3 - 2 * u)
@@ -112,10 +119,10 @@ def sharpen(w) -> None:
             rough = Noise(5)(x / 7, h * 0 + .5, z / 7) + .6 * Noise(6)(x / 3, h * 0 + .5, z / 3)
             u = u - .13 * small * np.clip(u * 2 - 1, 0, 1) * (.6 + rough)
             new = h + (lo + H * u - h) * c
-            if c.max() > .3:
+            if c.max() > .3 and r != 1:
                 done = True
             h = np.where(nat == n, new, h)
-            if n >= 12:
+            if n >= 12 and r != 1:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
@@ -1409,12 +1416,13 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     if not real:
-        c *= (1 + .10 * n[0](x / 5, y / 5, z / 5) + .07 * n[2](x / 1.1, y / 1.1, z / 1.1))[:, None]
+        c *= (1 + .10 * n[0](x / max(5, 2.6 * v), y / max(5, 2.6 * v), z / max(5, 2.6 * v)) + .07 * min(1, .45 / v) * n[2](x / max(1.1, 2.6 * v), y / max(1.1, 2.6 * v), z / max(1.1, 2.6 * v)))[:, None]
     c *= (1 + (.35 if real else 1) * (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
     # rain runs down from the brink and leaves dark streaks; lichen greys what faces up
     top = g.sample(look["top"], x, z)
     under = np.maximum(top - y, 0)
-    streak = np.clip(n[1](x / 1.7, y / 40, z / 1.7) * .8 + n[2](x / 5.5, y / 60, z / 5.5) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5) * (.3 if real else 1)
+    a, b = max(1.7, 2.6 * v), max(5.5, 6 * v)  # (thinner than its corners stand apart they came out as rows of dashes, all level)
+    streak = np.clip(n[1](x / a, y / 40, z / a) * .8 + n[2](x / b, y / 60, z / b) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5) * (.3 if real else 1)
     c *= (1 - (.75 - .25 * B) * streak)[:, None]
     dry = _desert(w)
     if rock.washed and not real and not pile:
@@ -1422,6 +1430,10 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     elif dry and not real and not pile and B < .5:  # where it rains twice a year the same few threads run each time, from the crest to the foot, and what lives in them is black
         ran = np.clip(n[1](x / 5.5, y / 420, z / 5.5) + .45 * n[2](x / 2.1, y / 160, z / 2.1) - .34, 0, .5) * 2 * np.clip(under / 12, 0, 1) * (N[:, 1] < .75)
         c *= (1 - .5 * dry * (1 - 2 * B) * ran)[:, None]
+    elif not real and not pile and B < .4:  # a wall without beds has no lines but those: from the brink, or a ledge that holds water, a hundred metres down
+        a, many = max(3.0, 2.6 * v), np.clip(n[0](x / 90, y / 700, z / 90) * 1.6 + .45, 0, 1)
+        ran = np.clip(n[1](x / (3.5 * a), y / 460, z / (3.5 * a)) + .5 * n[2](x / a, y / 210, z / a) - .22, 0, .42) / .42
+        c *= (1 - .42 * (1 - B / .4) * ran * many * np.exp(-under / 160) * np.clip(under / 3, 0, 1) * (N[:, 1] < .6))[:, None]
     if pile and not (real and rock.stone["true"]):
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]
