@@ -75,6 +75,26 @@ def test_the_finest_square_meets_the_sheet_round_it():
     assert off[rim].max() < 1.5
 
 
+def test_a_bridge_the_survey_took_for_ground_is_no_rock_in_the_sea():
+    # Copenhagen: a survey nobody had cleared of houses, with the harbour bridge in it as a ridge three metres high: a cliff from quay to quay
+    w = world()
+    for g, h in zip(w.grids, w.ground):
+        x, z = g.centres()
+        h[:] = np.maximum(h, np.where(x < -52, 7 * np.exp(-(z / 16) ** 2) - 2 + -w.origin_elevation, -99))
+    line = shapely.LineString([(-900, 0), (-30, 0)])
+    bridge = overture.Feature(line, dict(id="b", names=None, subtype="road", road_flags=[dict(values=["is_bridge"])], **{"class": "cycleway"}))
+    bare = [h.copy() for h in w.ground]
+    g = w.grids[0]
+    x, z = g.centres()
+    out = (x < -75) & (np.abs(z) < 12)
+    coast.shape(w)
+    assert w.data["skerry"][out].mean() > .3  # with no bridge there it is a rock, as good as any
+    w.ground = bare
+    w.data["near"]["segment"] = w.data["mid"]["segment"] = [bridge]
+    coast.shape(w)
+    assert not w.data["skerry"][out].any() and (w.ground[0] + w.origin_elevation)[out].max() < .2
+
+
 def test_ground_told_level_keeps_its_height_beside_a_cliff():
     w = world()
     shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
