@@ -33,9 +33,9 @@ export interface Surface {
 
 
 const called = (f: Pictures, tall: number): string => `surface ${f.colour} ${f.relief} ${tall}`;
-async function square(src: Source, f: Pictures, tall: number): Promise<{ colour: ArrayLike<number>; relief: ArrayLike<number> }> {
+async function square(src: Source, f: Pictures, tall: number, soon = false): Promise<{ colour: ArrayLike<number>; relief: ArrayLike<number> }> {
   const [colour, relief] = await Promise.all([src.sealed(f.colour), src.sealed(f.relief)]);
-  return aside('surface', { colour, relief, tall });
+  return aside('surface', { colour, relief, tall }, [], soon ? 0 : undefined);
 }
 /** Open these before the world that uses them is there. */
 export function squaresAhead(src: Source, list: Surface[]): void {
@@ -49,6 +49,9 @@ export class Surfaces {
   relief!: THREE.DataArrayTexture;
   /** once its pictures are in */
   there: Promise<void> = Promise.resolve();
+  /** each layer's relief on the page, as soon as that one is in: a wall is given its shape by the broadest of them, long before the rest are open */
+  private shapes: Promise<Uint8Array>[] = [];
+  shape(layer: number): Promise<Uint8Array> { return this.shapes[layer]; }
   /** which of them the feet of houses on a slope are built of */
   footing?: string;
   readonly metres: number[] = [];
@@ -64,21 +67,24 @@ export class Surfaces {
 
   at(id: string): number { return this.first.get(id) ?? -1; }
 
-  /** At once, for shaders to be written with; its pictures are there before the first of the world is drawn (aside.ts `later`). */
-  static load(src: Source, list: Surface[], steep = 2): Surfaces {
+  /** At once, for shaders to be written with. Until its pictures are in, each is one texel of the usual colour that lies flat, which is what they all are from high above
+   *  (aside.ts `later`): there is a world to see seconds before a town's thirty are open. `soon`: the one whose broadest squares are waited for (`shape`). */
+  static load(src: Source, list: Surface[], steep = 2, soon?: string): Surfaces {
     const s = new Surfaces(list, steep), all = list.flatMap((q) => { s.first.set(q.id, s.metres.length); return q.sizes.map((z) => { s.metres.push(z.metres); s.depth.push(z.depth); s.level.push(z.level ?? 0.5); s.rough.push(q.rough); return z.files; }); });
     // the seconds come last: other parts of a world count the layers by the list
     list.flatMap((q) => q.sizes).forEach((z, i) => { if (!z.other) return; s.second.set(i, all.length); all.push(z.other); for (const of of [s.metres, s.depth, s.level, s.rough]) of.push(of[i]); });
     const n = all.length, C = new Uint8Array(SIDE * SIDE * 4 * n), R = new Uint8Array(SIDE * SIDE * 4 * n);
-    s.colour = array(C, n);
-    s.relief = array(R, n);
-    s.relief.userData.kept = true; // grain.ts reads its broad shape
-    s.there = Promise.all(all.map(async (f, i) => {
-      const tall = s.depth[i] / s.metres[i], got = await once(called(f, tall), () => square(src, f, tall)), o = i * SIDE * SIDE * 4;
+    s.colour = array(new Uint8Array(4 * n).fill(128), n, 1);
+    s.relief = array(Uint8Array.from({ length: 4 * n }, (_, i) => (i % 4 === 2 ? Math.round(s.level[i >> 2] * 255) : 128)), n, 1);
+    const early = soon === undefined ? -1 : s.at(soon);
+    s.shapes = all.map(async (f, i) => {
+      const tall = s.depth[i] / s.metres[i], got = await once(called(f, tall), () => square(src, f, tall, i === early || (early >= 0 && i === s.second.get(early)))), o = i * SIDE * SIDE * 4;
       C.set(got.colour, o);
       R.set(got.relief, o);
-    })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; });
-    later(s.there);
+      return R.subarray(o, o + SIDE * SIDE * 4);
+    });
+    s.there = Promise.all(s.shapes).then(() => { fill(s.colour, C, n); fill(s.relief, R, n); });
+    later(s.there, true);
     return s;
   }
 
@@ -126,8 +132,15 @@ export class Surfaces {
   }
 }
 
-function array(data: Uint8Array, layers: number): THREE.DataArrayTexture {
-  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, SIDE, SIDE, layers);
+/** Larger pictures in the place of those that were there. */
+function fill(t: THREE.DataArrayTexture, data: Uint8Array, layers: number): void {
+  t.dispose(); // (the card's own is as large as it was made)
+  t.image = { data: data as Uint8Array<ArrayBuffer>, width: SIDE, height: SIDE, depth: layers };
+  t.needsUpdate = true;
+}
+
+function array(data: Uint8Array, layers: number, side: number): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, side, side, layers);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
