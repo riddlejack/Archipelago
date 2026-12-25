@@ -443,7 +443,7 @@ export class Furniture {
         // where the map marks some lamps, a gap in them near by is more likely real
         if (known && this.mappedNear(at.x, at.z)) continue;
         if (kind === 'span') { along(r.line, s, this.p); this.hang({ x: this.p.x, z: this.p.z, yaw: at.yaw }, id); continue; }
-        if (kind === 'wall') { const w = this.onWall(r, s, side) ?? this.onWall(r, s, -side); if (w && !this.lampNear(w.x, w.z, 12)) this.lamp(LANTERNS.has(this.cc) || this.cc === '' ? 'wall' : 'poled', w, id), this.count.filled++; continue; }
+        if (kind === 'wall') { this.bracketed(r, s, side, id, 12); continue; }
         for (const d of [0, 1.5, -1.5, 3, -3, 5, -5]) {
           at = this.kerb(r, s + d, side, 0.55);
           if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
@@ -484,24 +484,33 @@ export class Furniture {
     const cut = (n: Node, e: 0 | 1): number => n.arms.find((a) => a.road === r && a.end === e)!.cut;
     return [cut(this.roads.nodes[r.a], 0) + more, r.line.len - cut(this.roads.nodes[r.b], 1) - more];
   }
-  /** Where the houses beside a road begin. */
-  wall(r: Road, s: number, side: number, most: number): number {
+  /** Where the houses beside a road begin, those with a wall `tall` enough for what is to hang there: at Bruges a street's name hung in the sky over the plinth of a statue. */
+  wall(r: Road, s: number, side: number, most: number, tall: number): number {
     along(r.line, s, this.p);
-    for (let o = 0.6; o < most; o += 0.1) if (this.built.solid(this.p.x - this.p.dz * o * side, this.p.z + this.p.dx * o * side)) return o;
+    for (let o = 0.6; o < most; o += 0.1) if (this.eaves(this.p.x - this.p.dz * o * side, this.p.z + this.p.dx * o * side) >= tall) return o;
     return 0;
   }
-  onWall(r: Road, s: number, side: number, most = 5): Spot | null {
-    const o = this.wall(r, s, side, most);
+  /** how far over the ground what stands there ends */
+  private eaves(x: number, z: number): number { return this.built.solid(x, z) ? this.built.top(x, z) - this.ground.height(x, z) : -Infinity; }
+  onWall(r: Road, s: number, side: number, most: number, tall: number): Spot | null {
+    const o = this.wall(r, s, side, most, tall);
     if (!o) return null;
     const { x, z, dx, dz } = this.p;
     return { x: x - dz * (o - 0.05) * side, z: z + dx * (o - 0.05) * side, yaw: facing(dz * side, -dx * side) };
+  }
+  /** A lamp on the wall of a house, on that side if it can be; none within `apart` of another. */
+  private bracketed(r: Road, s: number, side: number, id: number, apart: number): void {
+    const old = LANTERNS.has(this.cc) || this.cc === '', tall = old ? 4.8 : 5.6, w = this.onWall(r, s, side, 5, tall) ?? this.onWall(r, s, -side, 5, tall);
+    if (!w || (apart && this.lampNear(w.x, w.z, apart))) return;
+    this.lamp(old ? 'wall' : 'poled', w, id);
+    this.count.filled++;
   }
   /** A lamp on a wire from house to house. */
   private hang(at: Spot, id: number): void {
     const b = this.roads.beside(at.x, at.z, 6);
     if (!b || this.lampNear(at.x, at.z, 14)) return;
-    const o = [1, -1].map((side) => this.wall(b.road, b.s, side, 8));
-    if (!o[0] || !o[1]) { const w = this.onWall(b.road, b.s, o[0] ? 1 : -1); if (w) { this.lamp(LANTERNS.has(this.cc) || this.cc === '' ? 'wall' : 'poled', w, id); this.count.filled++; } return; }
+    const o = [1, -1].map((side) => this.wall(b.road, b.s, side, 8, 6.6));
+    if (!o[0] || !o[1]) { this.bracketed(b.road, b.s, 1, id, 0); return; }
     const { x, z, dx, dz } = this.p, y = this.ground.height(x, z) + 6.35, end = (d: number): [number, number, number] => [x - dz * d, y + 0.2, z + dx * d];
     this.lamp('span', { x, z, yaw: at.yaw }, id, 0.1);
     this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.006 });
@@ -703,17 +712,17 @@ export class Furniture {
   private drop(k: Spot, y: number, r: Road, s: number, side: number, seed: number): void {
     for (const e of [1, -1]) for (const two of [0, 1]) {
       if (hash(seed + two * 977, 72 + e) > (two ? 0.4 : 0.75)) continue;
-      const o = this.wall(r, s + (hash(seed + two * 977, 74) - 0.5) * 12, side * e, r.w / 2 + 11);
+      const o = this.wall(r, s + (hash(seed + two * 977, 74) - 0.5) * 12, side * e, r.w / 2 + 11, 2.4);
       if (!o) continue;
-      const x = this.p.x - this.p.dz * (o - 0.05) * side * e, z = this.p.z + this.p.dx * (o - 0.05) * side * e;
-      this.lines.push({ a: [k.x, y, k.z], b: [x, this.ground.height(x, z) + 4.4 + hash(seed + two, 75) * 1.2, z], sag: 0.25 + o * 0.02, r: 0.008 });
+      const at = (o: number): [number, number] => [this.p.x - this.p.dz * o * side * e, this.p.z + this.p.dx * o * side * e], [x, z] = at(o - 0.05);
+      this.lines.push({ a: [k.x, y, k.z], b: [x, this.ground.height(x, z) + Math.min(4.4 + hash(seed + two, 75) * 1.2, this.eaves(...at(o)) - 0.1), z], sag: 0.25 + o * 0.02, r: 0.008 });
     }
   }
   /** Lines to every house round a pole. */
   private ribs(k: Spot, y: number, seed: number): void {
     for (let i = 0; i < 9; i++) {
       const a = ((i + hash(seed, 680 + i) * 0.7) / 9) * Math.PI * 2, u = Math.sin(a), v = Math.cos(a);
-      for (let o = 3; o < 26; o += 0.4) if (this.built.solid(k.x + u * o, k.z + v * o)) { const x = k.x + u * (o - 0.1), z = k.z + v * (o - 0.1); if (o > 4.5) this.lines.push({ a: [k.x, y - (i % 3) * 0.06, k.z], b: [x, this.ground.height(x, z) + 4.7 + hash(seed, 690 + i) * 0.7, z], sag: 0.12 + o * 0.016, r: 0.005 }); break; }
+      for (let o = 3; o < 26; o += 0.4) if (this.eaves(k.x + u * o, k.z + v * o) > 2.4) { const x = k.x + u * (o - 0.1), z = k.z + v * (o - 0.1), top = this.eaves(k.x + u * o, k.z + v * o) - 0.1; if (o > 4.5) this.lines.push({ a: [k.x, y - (i % 3) * 0.06, k.z], b: [x, this.ground.height(x, z) + Math.min(4.7 + hash(seed, 690 + i) * 0.7, top), z], sag: 0.12 + o * 0.016, r: 0.005 }); break; }
     }
   }
 
