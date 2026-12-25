@@ -359,6 +359,8 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     kind.textContent = me.world ? me.world.begun ? 'Not finished yet' : 'Finished' : 'A rough copy, made on the spot';
+    await Promise.race([tried, wait(600)]); // (who comes by a link is here before the graphics card has been tried)
+    if (gone()) return;
     if (!me.world) stage.early();
     ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
@@ -475,7 +477,7 @@ stage.onOver = (a) => {
 };
 
 let gaveUp = false;
-void weak().then((w) => { stage.less ||= w; });
+const tried = weak().then((w) => { stage.less ||= w; }, () => undefined);
 /** Open a place again with less on the card, if that has not been tried in this visit. */
 function lighter(me: Going): boolean {
   if (gaveUp) return false;
