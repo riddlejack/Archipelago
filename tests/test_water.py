@@ -590,4 +590,17 @@ def test_no_ditch_full_of_water_lies_behind_a_basins_stone():
     G[z > 40] = .5  # farther off a lawn lies as low as it likes
     H = water._edged(SimpleNamespace(data={"masoned": [pool]}), g, G, L, both)
     by = ~both & (shapely.distance(pool, shapely.points(x, z)) < 5)
-    assert H[by].min() == pytest.approx(1.42) and H[by & (x > 14)].min() == pytest.approx(1.7) and np.array_equal(H[both], G[both]) and np.array_equal(H[z > 40], G[z > 40])
+    assert H[by].min() == pytest.approx(1.3 + water.BRIM) and H[by & (x > 14)].min() == pytest.approx(1.7) and np.array_equal(H[both], G[both]) and np.array_equal(H[z > 40], G[z > 40])
+
+
+def test_a_sunken_pool_lies_at_its_own_face_and_not_at_its_walls_foot():
+    """The lower basin of the Trocadero, three metres down between walls: cells at its edges had the wall in them, and the water stood two metres too high."""
+    h = np.concatenate([np.full(70, 1.4), np.linspace(1.5, 5.6, 40)])
+    assert water._flat(h) and not water._flat(np.linspace(0, 4, 80))
+
+
+def test_a_nameless_pool_beside_a_basin_in_a_town_is_of_the_same_works():
+    of = lambda x, side, cls="water", name=None: dict(poly=shapely.box(x, 0, x + side, side), cls=cls, kind="water", name=name, id="a")
+    great, by, off, pond = of(0, 50, "basin"), of(55, 15), of(200, 15), of(-20, 15, "pond")
+    water._waterworks([great, by, off, pond])
+    assert water._masoned(by, town=True) and not water._masoned(off, town=True) and not water._masoned(pond, town=True)

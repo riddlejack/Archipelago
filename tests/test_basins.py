@@ -6,12 +6,12 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import basins, kit as K
+from photocopy import basins, kit as K, water
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
 
-def garden(pool, *houses, **props):
+def garden(pool, *houses, ditch=99, **props):
     g = Grid(256, 256)
     x, z = g.centres()
     wet = shapely.contains_xy(pool, x, z)
@@ -19,6 +19,7 @@ def garden(pool, *houses, **props):
                         data={"near": {"building": [Feature(q, {"id": "h"}) for q in houses], "segment": [], "water": [Feature(pool, {"id": "p", **props})]}, "masoned": [pool], "water_wet": [wet],
                               "water_level": [np.where(wet, 1.5, 0).astype(np.float32)]})
     w.note = lambda *a: w.notes.append(a)
+    w.height = lambda x, z: np.where(np.asarray(x) > ditch, -1.0, 1.7)
     return w
 
 
@@ -36,7 +37,7 @@ def test_a_basin_has_a_low_stone_course_level_all_the_way_round():
 def test_the_stone_makes_way_for_a_house_at_the_water_and_a_swimming_pools_lies_low():
     w = garden(shapely.box(-10, -20, 10, 20), shapely.box(5, -5, 20, 5), **{"class": "swimming_pool"})
     (line, _, high), = basins.kerbs(w)
-    assert not shapely.LineString(line).intersects(shapely.box(5, -5, 20, 5)) and high < .2
+    assert not shapely.LineString(line).intersects(shapely.box(5, -5, 20, 5)) and water.BRIM < high < .3
 
 
 def test_no_water_no_stone():
@@ -45,3 +46,18 @@ def test_no_water_no_stone():
     out = K.Kit({})
     basins.stand(w, out)
     assert not out.P and not w.notes
+
+
+def test_a_basin_that_stands_over_lower_ground_has_a_wall_down_to_it():
+    w, out = garden(shapely.box(-10, -20, 10, 20), ditch=10.5), K.Kit({})
+    basins.stand(w, out)
+    P = np.array(out.P)
+    assert P[P[:, 0] > 9.5, 1].min() < -1 and P[P[:, 0] < -9.5, 1].min() > .9
+
+
+def test_a_basin_below_its_lawn_has_a_wall_up_to_it():
+    w, out = garden(shapely.box(-10, -20, 10, 20)), K.Kit({})
+    w.height = lambda x, z: np.where(np.asarray(x) > 10.5, 4.0, 1.7)
+    basins.stand(w, out)
+    P = np.array(out.P)
+    assert P[P[:, 0] > 9.5, 1].max() == pytest.approx(4.1) and P[P[:, 0] < -9.5, 1].max() < 2

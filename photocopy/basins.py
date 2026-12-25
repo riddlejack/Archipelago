@@ -7,8 +7,8 @@ import shapely
 
 from . import kit as K
 
-HIGH, WIDE, LID = .30, .46, .12  # over the water; and its slab stands out a little over the face
-REACH, LEAST = 420.0, 20.0  # metres from the middle; square metres of water
+HIGH, FLUSH, WIDE, LID = .40, .24, .46, .12  # over the water, whose bank lies at water.BRIM; and its slab stands out a little over the face
+REACH, LEAST = 600.0, 20.0  # metres from the middle; square metres of water
 
 
 def kerbs(w) -> list[tuple[np.ndarray, float, float]]:
@@ -28,7 +28,7 @@ def kerbs(w) -> list[tuple[np.ndarray, float, float]]:
         if (i & wet).sum() < .5 * max(i.sum(), 1):
             continue
         y = float(np.median(level[i & wet]))
-        high = .16 if any(q.contains(p.representative_point()) for q in swum) else HIGH
+        high = FLUSH if any(q.contains(p.representative_point()) for q in swum) else HIGH
         about = p.buffer(3)
         shut = [f.geom.buffer(.2) for f in near.get("building", []) if f.geom.intersects(about)]
         shut += [f.geom.buffer(1.2) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.intersects(p.buffer(-1))]  # (a footbridge)
@@ -57,6 +57,11 @@ def stand(w, out: K.Kit) -> None:
             k = int(np.argmax(np.hypot(*np.diff(p, axis=0).T)))
             m = (p[k] + p[k + 1]) / 2
             p = np.concatenate([[m], p[k + 1:-1], p[:k + 1], [m]])
-        fences._solid(M, p, np.full(len(p), y - .5), np.full(len(p), y + high), WIDE, "face", "cap", .03, LID, (not shut, not shut))
+        p = shapely.get_coordinates(shapely.LineString(p).segmentize(2.5))
+        by = np.array([w.height(*(p + np.array(d)).T) for d in ((1.3, 0), (-1.3, 0), (0, 1.3), (0, -1.3), (0, 0))])
+        foot = np.minimum(y, by.min(0)) - .5  # (where the ground lies far lower the basin is a tank, with a wall of stone)
+        rise = by.max(0) - y  # and where it lies below its lawn it has a wall up to that
+        top = y + np.where(rise > 1, np.minimum(rise, 5) + .1, high)
+        fences._solid(M, p, foot, top, WIDE, "face", "cap", .03, LID, (not shut, not shut))
     out.join(M)
     w.note("stone round basins", "invented", "", f"{sum(float(np.hypot(*np.diff(p, axis=0).T).sum()) for p, *_ in found):,.0f} m of a low kerb round the pools of the town's gardens, along their mapped outlines")
