@@ -238,6 +238,8 @@ class TemporalPasses extends TempNode {
   }
 }
 
+/** Where beside a thing to look for what is behind it, and how far off, of the way that things near by have gone. */
+const BESIDE = [[1, 0, 0.25], [-1, 0, 0.25], [0, 1, 0.25], [0, -1, 0.25], [1, 0, 0.7], [-1, 0, 0.7], [0, 1, 0.7], [0, -1, 0.7]] as const;
 /** Where round a pixel to look for somebody who will have come to it, pixels. */
 const AROUND = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [9, 0], [-9, 0], [18, 0], [-18, 0]] as const;
 /** Added to the log of the distance of what moves before its sign is turned: over 14, the log of the nearest distance. */
@@ -645,6 +647,19 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         });
       });
       u.assign(was(z));
+      // what is to be seen now was behind something then: nobody knows what it looks like, and what lies beside that will do
+      const before: N = now(u).toVar();
+      If(before.lessThan(z.mul(0.88)), () => {
+        const side: N = length(way.mul(uOut)).clamp(2, 40).toVar();
+        const deep: N = before.mul(1.12).toVar();
+        const next: N = u.toVar();
+        for (const [x, y, r] of BESIDE) {
+          const q: N = u.add(vec2(x, y).mul(side.mul(r)).div(uOut)).clamp(0, 1).toVar();
+          const d: N = now(q).toVar();
+          If(d.greaterThan(deep), () => { deep.assign(d.mul(1.05)); next.assign(q); });
+        }
+        u.assign(next);
+      });
       if (SAID) {
         // what goes by itself: whoever will have come here by now, the nearest of them; and where they have left, what lies behind them
         const best: N = float(1e9).toVar();
