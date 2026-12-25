@@ -197,3 +197,23 @@ def test_what_the_map_draws_twice_stands_once():
     assert buildings._twice(parts, whole) == {"lodge"}
     assert [q.props["id"] for q in parts["tower"]] == ["a", "b", "d"]
     assert parts["tower"][0].props["height"] == 9.0 and parts["tower"][1].props["roof_shape"] == "gabled"
+
+
+def test_offices_about_yards_are_of_stone():
+    import numpy as np
+    from photocopy import facades as fa
+    kind = lambda **p: {fa.choose({"class": "office", "subtype": "commercial", **p}, 24.0, 5000, "britain", np.random.default_rng(i), i / 9, False, True).name for i in range(9)}
+    assert kind(yards=True) == {"civic"}
+    assert "civic" not in kind() | kind(yards=True, facade_material="glass")
+
+
+def test_what_is_taken_away_whole_leaves_no_part():
+    from types import SimpleNamespace as N
+    import shapely
+    from photocopy import buildings, houses
+    a, b = shapely.box(0, 0, 10, 10), shapely.box(10, 0, 20, 10)
+    frame = N(xz=lambda lat, lon: (lon, lat))
+    w = N(frame=frame, data={"footprints": [(a, 5, 0), (b, 9, 0)], "footprint_keys": ["hall/1", "hall/2"], "footprint_kin": {"hall/1": "hall", "hall/2": "hall"}})
+    assert not houses.tell(w, [{"house": "5, 5", "gone": True, "whole": True}])
+    said = w.data["fronts"]["told"]
+    assert said["hall"]["gone"] and buildings._without([({"id": "hall"}, shapely.union(a, b), True), ({"id": "next"}, b, True)], said)[0][0][0]["id"] == "next"
