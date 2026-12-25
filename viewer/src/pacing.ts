@@ -72,6 +72,25 @@ export class Pacer {
 
   /** No more frames to a world than this. One: somebody goes so fast that a picture shown from anywhere but where it was drawn comes apart. Then fewer frames, and all of them whole. */
   most = Infinity;
+  /** Somebody goes among things, or stands again (App.fast). What a world costs is known, so there is no waiting for a spell of late frames, or of soft ones: each of the two has the number of
+   *  pixels it had last time. True when the world is to be drawn from another number of them. */
+  among(on: boolean): boolean {
+    if (on === (this.most === 1)) return false;
+    const { ratio, every } = this, had = this.had[on ? 1 : 0];
+    this.had[on ? 0 : 1] = { ratio, every };
+    this.most = on ? 1 : Infinity;
+    this.each.length = this.cards.length = this.works = this.spell = 0;
+    this.skip = 1;
+    if (this.cost) {
+      const cost = this.cost * this.care, room = Math.max(this.step * 0.3, this.step * FULL - this.show), k = (room / cost - FIXED) / (1 - FIXED);
+      const r = Math.max(this.lo, Math.min(this.hi, had ? had.ratio : on ? Math.min(this.hi > 1.4 ? PLAIN[0] : this.hi, Math.max(k > 0 ? ratio * Math.sqrt(k) : 0, SOFT)) : ratio));
+      this.cost *= FIXED + (1 - FIXED) * (r / ratio) ** 2;
+      this.ratio = r;
+    }
+    this.every = on ? 1 : had?.every ?? every;
+    return this.ratio !== ratio;
+  }
+  private readonly had: ({ ratio: number; every: number } | null)[] = [null, null];
   /** ms from one world to the next as planned */
   get world(): number { return this.every * this.beat; }
 

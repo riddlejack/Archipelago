@@ -6,13 +6,14 @@ import { Pacer, Tardy, Whole, due, strain } from '../viewer/src/pacing.ts';
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
  *  ms of the page and `last` of the card. `others`: what another program takes of the card, 0 to 1, in turns of `turn` ms. From `at` seconds on, others. */
-function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity }) {
+function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, goes = null, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity }) {
   let r = seed;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Pacer(start, lo, hi), slot = 1000 / hz, log = [];
   g.look = look; g.most = most;
   let t = 0, owed = 0, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
+    if (goes && t > 8 && !g.listening && g.among(goes(t))) steps++;
     const only = g.listening || (left <= 1 && g.hush());
     let card = last + (only ? 0 : 1) * ((n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) / k) * near();
     if (n.others) card = card / (1 - n.others) + (rand() < 0.5 ? turn * rand() : 0);
@@ -64,6 +65,9 @@ e = live('a card with too many things to draw', { page: 30, own: 20, fixed: 110,
 is('it is no blur where that brings nothing', e.ratio > 0.6, e);
 e = live('the same, the whole world in every frame', { page: 30, own: 20, fixed: 70, each: 6, last: 3, noise: 0.35, most: 1, seconds: 70 });
 is('nor while riding', e.ratio > 0.6, e);
+// who walks a while, stands a while: six seconds each
+e = live('MacBook, 120 Hz, now walking, now standing', { hz: 120, page: 6, fixed: 8, each: 16, seconds: 68, goes: (t) => t % 12 < 6 });
+is('walking and standing are each as sharp as they were the last time, at once', e.fps > 72 && e.ratio > 0.9 && e.steps < 16, e);
 e = live('a card with too many pixels to draw', { page: 8, fixed: 20, each: 160, last: 3, seconds: 70, most: 1 });
 is('but it is where the pixels are what costs', e.ratio < 0.5, e);
 

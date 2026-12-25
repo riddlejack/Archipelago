@@ -981,8 +981,8 @@ export class App {
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
       if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
-      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
-      g.most = this.fast ? 1 : Infinity;
+      const other = g.among(this.fast);
+      if (g.frame(dt, this.work) || other) { this.ratio = g.ratio; this.resize(); }
       this.pieces.every = g.most === 1 ? 1 : Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
       g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
