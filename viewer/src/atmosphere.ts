@@ -37,16 +37,19 @@ export class Atmosphere {
   private base: number;
   readonly thin: number;
 
-  constructor(readonly air: Air) {
+  /** `known`: its two tables, where a worker has made them */
+  constructor(readonly air: Air, known?: { T: Float32Array; M: Float32Array }) {
     this.base = air.altitude * 0.75;
     // thin haze over a clear floor stands high, and a thick one with little above it lies low
     this.thin = Math.min(5000, Math.max(600, air.depth / air.near));
     const k = air.near * Math.exp((air.altitude - this.base) / this.thin);
     this.mieE = air.tint.map((t) => k * t) as V3;
     this.mieS = this.mieE.map((e, i) => e * air.white[i]) as V3;
-    this.T = this.transmittanceTable();
-    this.M = this.multipleTable();
+    this.T = known?.T ?? this.transmittanceTable();
+    this.M = known?.M ?? this.multipleTable();
   }
+
+  get tables(): { T: Float32Array; M: Float32Array } { return { T: this.T, M: this.M }; }
 
   private dust(h: number): number {
     return Math.exp(-Math.max(0, h - this.base) / this.thin);
@@ -226,8 +229,8 @@ export class Atmosphere {
 }
 
 /** What sky.ts keeps in its table, for a sun in one place: the clear sky, and the light of the air between here and things. */
-export type AirTables = { sky: Float32Array; near: Float32Array };
-export function airTables(o: { air: ConstructorParameters<typeof Atmosphere>[0]; sun: V3; w: number; h: number; a: number; far: number }): AirTables {
+export type AirTables = { sky: Float32Array; near: Float32Array; air?: { T: Float32Array; M: Float32Array } };
+export function airTables(o: { air: ConstructorParameters<typeof Atmosphere>[0]; sun: V3; w: number; h: number; a: number; far: number; all?: boolean }): AirTables {
   const air = new Atmosphere(o.air);
-  return { sky: air.table(o.sun, o.w, o.h), near: air.between(o.sun, o.w, o.a, o.far) };
+  return { sky: air.table(o.sun, o.w, o.h), near: air.between(o.sun, o.w, o.a, o.far), ...(o.all ? { air: air.tables } : {}) };
 }

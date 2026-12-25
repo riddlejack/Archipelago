@@ -115,7 +115,9 @@ export function raise(M: Mesh, h: House): boolean {
   }
   const corners = rings.reduce((a, r) => a + r.length / 2, 0);
   if (shape === 'gabled' || shape === 'hipped' || shape === 'mansard') {
-    sk = corners > 90 ? null : skeleton(rings, shape === 'mansard' ? 1.15 : Infinity);
+    const turned = shape === 'mansard' ? null : fronted(h);
+    if (turned) shape = 'gabled';
+    sk = corners > 90 ? null : turned ?? skeleton(rings, shape === 'mansard' ? 1.15 : Infinity);
     if (!sk || (shape === 'mansard' && !sk.left.length)) shape = 'flat';
   }
   const upstand = shape !== 'flat' ? 0 : !near ? 0 : h.area < 14 || !flat ? 0.2 : tall > 0.45 ? 0.9 : 0.45;
@@ -315,6 +317,31 @@ function rim(peak: [number, number] | null | undefined, top: number, L: number):
 // ------------------------------------------------------------------------------------------------------------ slopes
 
 interface Slopes extends Roofed { /** what the gables on its fronts end in */ ends: Map<number, NonNullable<ReturnType<typeof gable>>>; lift(i: number): number; lay(M: Mesh): number; /** how steep it is, and how deep the slope over an edge runs back at a spot along it before it meets another */ steep: number; back(i: number, u: number): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
+
+/** Carpenters' towns turn their gables to the street, also where the house is broader than it is deep: left to the outline alone, half of Rothenburg's Herrngasse showed
+ *  the street an eave. How many do, by the kind of house. */
+const FRONTED: [RegExp, number][] = [[/^franconian/, 0.9], [/^half timbered/, 0.55], [/^alsatian/, 0.4]];
+
+/** The skeleton of a house of four walls whose ridge runs from the street to the yard; null where it is none. */
+function fronted(h: House): Skeleton | null {
+  const { edges } = h, share = FRONTED.find(([k]) => k.test(h.kit.family))?.[1] ?? 0;
+  if (edges.length !== 4 || h.rings.length !== 1 || h.far > 1 || h.hung || /^(church|temple|mosque|civic|shed)$/.test(h.use) || roll(h.seed, 52) > share) return null;
+  const i = edges.reduce((a, e, j) => (e.face === FRONT && (a < 0 || e.L > edges[a].L) ? j : a), -1);
+  if (i < 0) return null;
+  const f = edges[i], l = edges[(i + 3) % 4], r = edges[(i + 1) % 4], b = edges[(i + 2) % 4], depth = Math.min(l.L, r.L);
+  if (f.L < 4.5 || f.L > 15.5 || depth < 0.45 * f.L || f.dx * b.dx + f.dz * b.dz > -0.95) return null;
+  // where the slopes beside a wall meet over it, and how far in from the eaves that is
+  const tip = (e: Edge, p: Edge, q: Edge): [number, number, number] | null => {
+    const sp = p.dz * e.dx - p.dx * e.dz, sq = e.dz * q.dx - e.dx * q.dz, t = (e.L * sq) / (sp + sq);
+    return sp > 0.85 && sq > 0.85 ? [e.x + e.dx * t, e.z + e.dz * t, t * sp] : null;
+  };
+  const A = tip(f, l, r), B = tip(b, r, l);
+  if (!A || !B) return null;
+  const at = (t: number): number[] => A.map((a, j) => a + (B[j] - a) * t), nodes = edges.flatMap((e) => [e.x, e.z, 0]), faces: number[][] = [[], [], [], []];
+  nodes.push(...at(0.25), ...at(0.75));
+  faces[i] = [4]; faces[(i + 2) % 4] = [5]; faces[(i + 1) % 4] = [5, 4]; faces[(i + 3) % 4] = [4, 5];
+  return { nodes, faces, left: [] };
+}
 
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
