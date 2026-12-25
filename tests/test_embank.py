@@ -1142,9 +1142,43 @@ def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
     assert embank._unspurred(square)[0].shape == (4, 2)
 
 
+def test_two_walks_that_meet_are_as_broad_and_as_high_as_each_other_at_the_joint():
+    """Behind Hallstatt's wall one piece was 1.8 m broad, the next 2.8, and the ground had lifted each for itself: a dark crack ran across the way."""
+    g = Grid(32, 64)
+    x, z = g.centres()
+    G = (.08 * z + .1 * np.sin(z / 2) + .9 * np.clip(x - 1.9, 0, 9) * (z < 0)).astype(np.float32)  # on one side of the joint a bank comes near the wall
+    w = SimpleNamespace(data={}, height=lambda a, b: g.sample(G, np.asarray(a), np.asarray(b)))
+    top = lambda q: g.sample(G, q[:, 0], q[:, 1]) + .1
+    one, two = np.array([[0., -14.], [0., -7.], [0., 0.]]), np.array([[0., 0.], [0., 7.], [2., 14.]])
+    walls = [(q, top(q), top(q) - 4, False, False) for q in (one, two)]
+    comes, goes = {(0., 0.): one[1]}, {(0., 0.): two[1]}
+    (a, narrow, _), (b, wide, _) = embank._walks(w, walls, True, comes, goes)
+    assert narrow < wide  # (each as broad as its own ground allows)
+    assert np.abs(a[0][:, -1] - b[0][:, 0]).max() < 1e-6
+    assert np.ptp(b[0][:, -2, 0]) > np.ptp(b[0][:, 0, 0]) + .3  # and farther on the second is as broad as it can be
+    # its rear edge lies close to the paving that goes on there, also where the street climbs
+    rear = b[0][1, 1:-1]
+    assert (rear[:, 1] - w.height(rear[:, 0], rear[:, 2])).max() < .1
+
+
 def test_a_wall_that_only_goes_there_and_back_is_none():
     spur = np.array([[3.0, 3], [4, 3], [3, 3]])
     assert embank._unspurred(spur, np.ones(3))[0].shape == (2, 2)
     from types import SimpleNamespace as NS
     none = NS(data={"embanked": [(spur, np.full(3, 2.0), np.zeros(3), True, None)], "near": {}, "village": False}, place={}, frame=NS(lat=41.9, lon=-87.6), origin_elevation=180.0)
     assert not list(embank.things(none))
+
+
+def test_the_walk_behind_a_high_wall_does_not_go_down_into_the_pits_dug_beside_it():
+    """Beside a wall 13 m high the ground was dug away two metres and more in places, and the flagstones went up and down by metres from slab to slab (Hallstatt)."""
+    class Pits:
+        @staticmethod
+        def height(x, z):
+            x, z = np.asarray(x, float), np.asarray(z, float)
+            return np.where(np.abs(z) < 1.6 + .8 * (np.sin(x * 1.7) > .3), -12.0, .05 * x)
+    q = np.array([[0.0, 0], [15, 0]])
+    for broad in (2.0, 2.8):
+        P, s = embank._deck(Pits, q, .05 * q[:, 0], broad=broad)
+        assert np.abs(P[1:, :, 1] - .05 * P[1:, :, 0]).max() < .3
+    empty = SimpleNamespace(height=lambda x, z: np.full(np.shape(x), -12.0))
+    assert embank._deck(empty, q, np.zeros(2))[0][1:, :, 1].min() > -2.5  # and where nothing is behind the wall it is no slide
