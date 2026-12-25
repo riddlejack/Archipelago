@@ -1048,7 +1048,6 @@ def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_besid
     assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
 
 
-
 def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
     line = np.array([[0., 0.], [10., 0.], [20., 0.]])
     room = lambda tar: max(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))

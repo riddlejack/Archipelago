@@ -1649,8 +1649,6 @@ def _room(w, q: np.ndarray) -> float:
     return math.inf
 
 
-
-
 def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.ndarray | None]:
     """How far back a wall's flagstones reach at least, and how high they lie there at each of its corners. Where the ground stands a finger over the coping they ended short of it,
     and one saw down behind the wall."""
