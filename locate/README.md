@@ -26,7 +26,7 @@ To let it give cameras, have it work out where its photos were really taken, fro
 python -m locate.solve INDEX FOLDER
 ```
 
-That takes an hour or so for ten thousand photos on four cores, once. Photos added later wait for the next time it is run.
+That took about an hour for eleven thousand photos on four cores, once. A small set may give nothing: 351 photos around one bridge could not be laid on the map, since the places they were given fit no single layout. Photos added later wait for the next time it is run.
 
 Use pictures whose license allows it: Creative Commons BY and BY-SA with credit. Never Google Street View; its terms forbid it.
 

@@ -5,7 +5,7 @@ together (COLMAP's structure from motion), and each group is laid on the map by 
 place among many does no harm. What comes out is space.npz (see space.py). A group whose photos were all taken from one spot,
 or whose places tell nothing, is left out, and so are photos that end up hanging above or below the ground around them.
 
-Eleven thousand photos of central Chicago took an hour and a quarter on four cores. Needs pycolmap (pip install pycolmap)."""
+Eleven thousand photos of central Chicago took about an hour on four cores. Needs pycolmap (pip install pycolmap)."""
 
 from __future__ import annotations
 
