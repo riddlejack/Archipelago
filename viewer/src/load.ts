@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
-import { ask } from './ask';
+import { ask, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -258,7 +258,15 @@ export class Source {
       this.early.set(n, p);
     }
   }
-  private get(name: string): Promise<Blob> { return ask(this.url(name), (r) => r.blob()); }
+  private async get(name: string): Promise<Blob> {
+    try { return await ask(this.url(name), (r) => r.blob()); } catch (e) {
+      // a picture that is there only at its whole size comes at that, and costs nobody the place
+      const at = packed[name];
+      if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
+      if (at) packed[name] = at.replace('/half/', '/lib/').replace('#half', ''); else this.small.delete(name);
+      return ask(this.url(name), (r) => r.blob());
+    }
+  }
   private take(name: string): Promise<Blob> {
     const p = this.early.get(name);
     this.early.delete(name);
