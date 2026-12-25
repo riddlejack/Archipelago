@@ -143,6 +143,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `snowline.py` | where snow lay on the mountains that day, read off the photo cell by cell, with a rule learnt from those cells for the slopes it does not see; the satellite's picture is of another year |
 | `stipple.py` | with `--old`: each bush on far open ground, picked out of the photo as a dark spot of the size a bush has at that distance, and planted there |
 | `needles.py` | with `--old`: whether each tree the photo sees is a conifer or a broadleaf, by how dark it stands beside its neighbours, and what is hidden follows the nearest that are not |
+| `treetops.py` | without a laser: a wood grows or shrinks until its tops touch the line that the photo has them draw against the sky (a satellite had spruces of thirty meters on a steep shore as ten) |
 | `channel.py` | with `--old`: where the river ran. Today's river, seen through the solved camera, says what water looks like in this photo; its edge there is laid back on the ground, and the bank is filled or cut to it |
 | `flats.py` | the open stones beside a river as an old photo has them, pale or grown over, burnt into the near ground |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
