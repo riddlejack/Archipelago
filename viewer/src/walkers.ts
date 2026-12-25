@@ -7,6 +7,8 @@ import type { FolkDoc } from './folk';
 import type { Doable } from './person-gait';
 import type { Clear } from './doings-site';
 
+/** Metres from the middle of a world to where its edge begins. */
+const EDGE = 280;
 /** Metres from tar to tar: a strip no wider than this between two streets is no pavement. */
 const ISLAND = 9;
 
@@ -51,10 +53,22 @@ interface Band { x: number; z: number; r: number }
 const STAIRS = 40;
 interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean; /** somebody could step there for a moment, be it off the pavement */ step?(x: number, z: number): boolean }
 
+/** Beyond the middle of a great city most of those who are out do not fit into a world. Where somebody comes, so many of them are there after all; how far off, in metres,
+ *  they are called, and after how many more it is seen to again; and how many parties at most in one frame. */
+const CALLED = 0.6, CALL = 170, AGAIN = 25, AT_ONCE = 50;
+
 export class Walkers {
   readonly list: Walker[] = [];
   readonly standing: Stander[] = [];
   private readonly halts = new Cells<Band>(8);
+  /** of each walk, how many more parties would be standing there, and who they are, once somebody has come near */
+  private readonly more: Float32Array; private readonly called = new Map<number, Stander[]>();
+  private readonly about: Stander[] = []; private readonly seenFrom = { x: 1e9, z: 0 };
+  private readonly calling: [kept: (x: number, z: number, r?: number) => boolean, by: Clear];
+  /** somebody near is still to be called (`around`) */
+  waiting = false;
+  /** how many stand along 100 metres of a pavement toward the edge of the world, at this hour */
+  readonly rim: number;
   private readonly on: Walker[][];
   /** stretches of each walk nobody goes along: a photo was taken across them, or a house stands on them */
   private readonly shut: Cut[];
@@ -108,7 +122,39 @@ export class Walkers {
       this.list.push(k);
       this.on[w.id].push(k);
     }
+    const less = (CALLED * h) / Math.max(full, 1e-6), edge = all.filter((w, i) => w.c === 'pavement' && far[i] > EDGE), long = edge.reduce((q, w) => q + w.len, 0);
+    this.calling = [(x, z, r) => kept(x, z, r) || first(x, z, r), (x, z, r) => kept(x, z, r) || pass(x, z, r)];
+    this.more = Float32Array.from(all, (_, i) => (life === 'still' ? ((ask[i] - thin(i)) * less) / 1.45 : 0));
+    this.rim = life === 'still' && long > 400 ? (edge.reduce((q, w) => q + w.len * much[w.id], 0) / long) * less : 0;
     this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), (x, z, r) => kept(x, z, r) || first(x, z, r));
+  }
+
+  /** Those who are standing within sight of a place but were too many for the world: each walk's are worked out once, when somebody first comes near, a few walks in a frame. */
+  around(x: number, z: number): Stander[] {
+    if (!this.waiting && Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) < AGAIN) return this.about;
+    this.seenFrom.x = x; this.seenFrom.z = z;
+    this.waiting = false;
+    this.about.length = 0;
+    let left = AT_ONCE;
+    for (const w of this.walks.walks) {
+      const m = w.n >> 1;
+      if (this.more[w.id] <= 0 || Math.hypot(w.x[m] - x, w.z[m] - z) > CALL + w.len / 2) continue;
+      let l = this.called.get(w.id);
+      if (!l) {
+        if (left <= 0) { this.waiting = true; continue; }
+        const from = this.standing.length, n = Math.floor(this.more[w.id] + hash(w.id, 81));
+        for (let k = 0; k < n; k++) {
+          const i = 20000 + w.id * 41 + k, s = hash(i, 33) * w.len, g = hash(i, 34);
+          if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5) || this.shut[w.id].some(([a, b]) => s > a - 1.5 && s < b + 1.5)) continue;
+          this.halt(i, w, s, g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4, ...this.calling);
+        }
+        l = this.standing.splice(from).filter((p) => !this.round || this.round.room(p.x, p.z, 0.2));
+        left -= n + 1;
+        this.called.set(w.id, l);
+      }
+      this.about.push(...l);
+    }
+    return this.about;
   }
 
   /** One party that has stopped: a few against a wall or in a ring at the edge of the pavement, most on their way along it, wherever they would be walking. `by`: what is kept clear of those. */

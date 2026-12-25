@@ -325,6 +325,8 @@ def know(w, raw) -> dict[int, dict]:
         slim = h / math.sqrt(A) if h else 0
         if k is None and c in ("roof", "carport") and s in (None, "outbuilding", "commercial", "transportation") and not p.get("parts"):
             k = "canopy"
+        if k is None and c in ("shelter", "bandstand") and A < 260 and not p.get("parts"):  # a roof on posts in a park (by the lake before the Petronas Towers they were huts with doors)
+            k = "canopy"
         if k is None and 0.2 < h <= 1.6 and c is None and any(q.get("dataset") == "OpenStreetMap" for q in p.get("sources") or []):
             k = "platform"
         if k is None and _over_a_gate(p, A, cc):

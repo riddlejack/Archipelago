@@ -19,7 +19,7 @@ ARC, OPERA, PYRAMID = "Arc de Triomphe", "Palais Garnier", "Louvre Pyramid"
 SMALL = ("north", "east", "south")
 ROWS = [
     dict(name=ARC, at=(48.87378, 2.29504), front=(48.8737369, 2.2951766), way=294.6),
-    dict(name=OPERA, at=(48.8719, 2.3316), front=(48.8713955, 2.3319843), way=344.25, level="front"),
+    dict(name=OPERA, at=(48.8719, 2.3316), front=(48.8713955, 2.3319843), way=344.25, level=(48.8712224, 2.3320584)),
     dict(name=PYRAMID, at=(48.86102, 2.33584), front=(48.8610693, 2.3356281), way=110.8),
     dict(name=f"{PYRAMID}, {SMALL[0]}", at=(48.8613941, 2.3360778), front=(48.8613795, 2.3360288), way=65.7),
     dict(name=f"{PYRAMID}, {SMALL[1]}", at=(48.8608653, 2.3364417), front=(48.8608507, 2.3363926), way=65.7),
