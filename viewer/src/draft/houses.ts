@@ -275,6 +275,8 @@ function plots(all: Lot[], plot: Plot): Lot[] {
   const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
   const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc); // (there hardly a shop is on the map)
   if (!doors.length && !plot.old && !lively) return all;
+  const doorsBy = new Cells<ArrayLike<number>>(32);
+  for (const p of doors) doorsBy.add(p[0], p[1], p);
   const ways = new Cells<Line>(32);
   for (const q of plot.map.segment ?? []) if (q.kind === 2 && /^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$/.test(String(q.props.class))) for (const p of q.p) for (let i = 2; i < p.length; i += 2) if (Math.hypot(p[i], p[i + 1]) < 500) for (let t = 0, m = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 24); t < m; t++) ways.add(p[i - 2] + ((p[i] - p[i - 2]) * (t + 0.5)) / m, p[i - 1] + ((p[i + 1] - p[i - 1]) * (t + 0.5)) / m, { ax: p[i - 2], az: p[i - 1], bx: p[i], bz: p[i + 1], half: 0 });
   /** Does a street run along the long side of it? (Hanoi's houses are as long, and stand with their narrow end to it.) */
@@ -296,7 +298,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
     if ((deep > 42 && !block) || long < 0.8 * deep || (!front && (long < 21 || l.area < 200 || l.area < (block ? 0.6 : 0.78) * long * deep))) { out.push(l); continue; }
     if (!plot.old && !lively) {
       let n = 0;
-      for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }
+      doorsBy.near(((a0 + a1) / 2) * ux - ((b0 + b1) / 2) * uz, ((a0 + a1) / 2) * uz + ((b0 + b1) / 2) * ux, (long + deep) / 2 + 8, ({ 0: x, 1: z }) => { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; });
       if (n < (long > 40 && l.use !== 'flats' ? 1 : 2)) { out.push(l); continue; }
     }
     const m = Math.max(2, Math.round(long / (Math.max(l.told, 3.2 * l.floors) > 14 && lively ? 13 + 8 * dice(l.group, 'plot') : 8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
@@ -570,13 +572,16 @@ function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | 
   return { rings: [ring], edges: out };
 }
 
-export async function houses(plot: Plot): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
+/** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that. */
+export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
   const said = lots(plot);
   // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
   if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
   const near = roads(plot);
   main(said, plot, near);
-  const all = terraces(plots(said, plot), plot), kit = plot.kit;
+  const apart = plots(said, plot), kit = plot.kit;
+  await laid;
+  const all = terraces(apart, plot);
   // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
   if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
