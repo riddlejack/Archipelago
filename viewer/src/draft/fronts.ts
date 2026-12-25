@@ -85,6 +85,30 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const e = lid ? o : t; quad([p[i][0] - p[k][0], 0, p[i][1] - p[k][1]], [at(i, -e, -0.3), at(i, -e, up), at(i, e, up), at(i, e, -0.3)], DRY, stuff, col, size); }
   };
+  /** A gate of sheet iron: leaves in frames of angle iron, stiffened by ribs or bars, spikes along the top of many. */
+  const gate_ = (p: number[][], up: number, col: number[], make: number): void => {
+    wall(p, up, 0.03, METAL, col, 0, false);
+    const g = heights(p), a = p[0], b = p[p.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 0.7) return;
+    const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, leaves = Math.max(1, Math.round(L / 1.45)), broad = L / leaves, frame = col.map((v) => v * 0.72), y = (s: number): number => { const t = (Math.min(L, Math.max(0, s)) / L) * (p.length - 1), i = Math.min(p.length - 2, Math.floor(t)); return g[i] + (g[i + 1] - g[i]) * (t - i); };
+    const bar = (s0: number, s1: number, y0: number, y1: number, out = 0.045): void => {
+      const at = (s: number, h: number, t: number): number[] => [a[0] + ux * s - uz * t, y(s) + h, a[1] + uz * s + ux * t];
+      for (const e of [1, -1]) {
+        const o = out * e;
+        quad([-uz * e, 0, ux * e], [at(s0, y0, o), at(s0, y1, o), at(s1, y1, o), at(s1, y0, o)], DRY, METAL, frame, 0);
+        quad([0, 1, 0], [at(s0, y1, 0), at(s0, y1, o), at(s1, y1, o), at(s1, y1, 0)], DRY, METAL, frame, 0);
+        quad([-ux, 0, -uz], [at(s0, y0, 0), at(s0, y1, 0), at(s0, y1, o), at(s0, y0, o)], DRY, METAL, frame, 0); quad([ux, 0, uz], [at(s1, y0, 0), at(s1, y1, 0), at(s1, y1, o), at(s1, y0, o)], DRY, METAL, frame, 0);
+      }
+    };
+    for (let k = 0; k < leaves; k++) {
+      const s0 = k * broad + 0.015, s1 = (k + 1) * broad - 0.015, w = s1 - s0;
+      bar(s0, s0 + 0.06, 0.06, up); bar(s1 - 0.06, s1, 0.06, up);
+      for (const h of [0.06, make < 0.5 ? 0.98 : 0.5, ...(make < 0.5 ? [] : [up - 0.62]), up - 0.05]) bar(s0 + 0.06, s1 - 0.06, h, h + 0.05);
+      const ribs = Math.max(2, Math.round(w / (make < 0.5 ? 0.2 : 0.42)));
+      for (let i = 1; i < ribs; i++) bar(s0 + (w * i) / ribs - 0.012, s0 + (w * i) / ribs + 0.012, 0.11, up - 0.05, 0.03);
+      if (make > 0.25) for (let i = 0, n = Math.round(w / 0.13); i < n; i++) { const s = s0 + ((i + 0.5) * w) / n; bar(s - 0.009, s + 0.009, up, up + 0.13, 0.009); }
+    }
+  };
   const pier = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
     const y = plot.ground(x, z), c = (a: number, b: number, r: number, h: number): number[] => [x + dx * a * r - dz * b * r, y + h, z + dz * a * r + dx * b * r];
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const [p, q] = a ? [[a, -1], [a, 1]] : [[-1, b], [1, b]], look = [dx * a - dz * b, 0, dz * a + dx * b]; quad(look, [c(p[0], p[1], 0.17, -0.3), c(p[0], p[1], 0.17, up), c(q[0], q[1], 0.17, up), c(q[0], q[1], 0.17, -0.3)], DRY, BRICK, col, 4); quad(look, [c(p[0], p[1], 0.21, up), c(p[0], p[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up)], DRY, CONCRETE, COPE, 0); }
@@ -308,7 +332,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
               let j = i;
               while (j < line.length && !line[j]) j++;
               const p = some.slice(Math.max(0, i - 1), j + 1).map((s) => [s.x, s.z]);
-              if (p.length > 1 && p.every((q) => free(q[0], q[1]))) wall(p, up - 0.08, 0.05, METAL, tone(GATES[Math.floor(dice(id, 'gates') * GATES.length)]), 0, false);
+              if (p.length > 1 && p.every((q) => free(q[0], q[1]))) { gate_(p, up - 0.08, tone(GATES[Math.floor(dice(id, 'gates') * GATES.length)]), dice(id, 'make')); screens.push([p, up]); }
               i = j;
             }
             let run: number[][] = [];

@@ -16,3 +16,19 @@ def test_no_shrub_grows_before_the_lens_of_a_view_that_was_found():
         if not told:
             assert low[np.hypot(X - 4, Z).argmin() // 65, np.hypot(X - 4, Z).argmin() % 65] == 251
             assert X[gone].min() > -2 and X[gone].max() < 9 and (low[X < -3] == 120).all() and (low[X > 10] == 120).all()
+
+
+def test_no_shrub_grows_up_through_a_low_bridge():
+    """One stood in the lane at Nuremberg."""
+    from photocopy import plants
+    from test_bridges import BRIDGE, laid, road, valley
+    w = valley([road([(-100, 0), (-30, 0)]), road([(-30, 0), (30, 0)], road_flags=BRIDGE), road([(30, 0), (100, 0)])])
+    laid(w)
+    low = np.full((400, 400), 40, np.uint8)
+    plants.under_decks(w, low)
+    at = lambda x, z: low[int(z + 200), int(x + 200)]
+    assert at(-28, 0) == at(28, 3) == 255 and at(-28, 5.5) == 251  # by its ends the deck lies close over the bank, and none leans over the railing there
+    assert at(0, 0) == at(-28, 9) == at(-40, 0) == 40  # high over the river the ground is as it was
+    w.data["bridges"] = []
+    plants.under_decks(w, low := np.full((400, 400), 40, np.uint8))
+    assert (low == 40).all()

@@ -85,3 +85,19 @@ def test_a_photo_full_of_snow_says_so_and_one_of_grass_too():
     assert snowline.told(world(0, 24), snow, likely) == (None, None)  # white sand in summer
     assert snowline.told(world(.2, 1), grass, likely)[0] == 0
     assert snowline.told(world(0, 12), grass, likely) == (None, None)
+
+
+def test_a_photo_without_a_date_is_of_the_winter_if_its_ground_is_white(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from photocopy import __main__ as cli, parts
+    rng = np.random.default_rng(4)
+    im = np.full((120, 160, 3), (236, 238, 242), np.float32)
+    im[:40] = (110, 160, 225)
+    im = (im + rng.normal(0, 4, im.shape)).clip(0, 255).astype(np.uint8)
+    Image.fromarray(im).save(tmp_path / "a.png")
+    kinds = np.full((120, 160), parts.EARTH)
+    kinds[:40] = parts.SKY
+    monkeypatch.setattr(cli, "_likely", lambda arr, close=False: np.eye(14, dtype=np.float32)[kinds])
+    assert cli._winter(tmp_path / "a.png", 43).month == 1 and cli._winter(tmp_path / "a.png", -44).month == 7
+    assert cli._winter(tmp_path / "a.png", 20) is None  # a white beach

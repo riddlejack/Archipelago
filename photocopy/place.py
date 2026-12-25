@@ -14,10 +14,8 @@ import argparse
 import base64
 import hashlib
 import json
-import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -179,7 +177,7 @@ def tried(a, out: Path) -> None:
     mark = hashlib.sha256(a.file.read_bytes() + look.code().encode() + bytes([a.soft])).hexdigest()
     if a.stop:
         if look.at_work(pid):
-            os.killpg(int(pid.read_text()), signal.SIGTERM)  # it leads a group of its own: what it began goes with it
+            look.end(pid)
         return print("it is ended; what was built and drawn is kept")
     if a.at_it:
         try:
@@ -191,7 +189,7 @@ def tried(a, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     done = lambda: (out / "tried").is_file() and (out / "tried").read_text() == mark
     if look.at_work(pid) and of.is_file() and of.read_text() != mark and "with it" in log.read_text(encoding="utf-8"):
-        os.killpg(int(pid.read_text()), signal.SIGTERM)  # it is at an older state of the file; the world without the file is there and stays
+        look.end(pid)  # it is at an older state of the file; the world without the file is there and stays
         while look.at_work(pid):
             time.sleep(.2)
     if not done() and not look.at_work(pid):

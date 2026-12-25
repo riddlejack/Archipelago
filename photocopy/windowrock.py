@@ -233,6 +233,9 @@ def _local(q: dict, x, z):
     return (x - c[0]) * u[0] + (z - c[1]) * u[1] - q["s0"], (z - c[1]) * u[0] - (x - c[0]) * u[1]
 
 
+SLIVER = 3.0  # metres beside it in which the survey's grid may still hold a cell of it
+
+
 def _take_out(w, q: dict) -> np.ndarray:
     """The floor under it takes its place, in every map of heights that has it."""
     lo, hi, _ = _profile(q)
@@ -249,8 +252,10 @@ def _take_out(w, q: dict) -> np.ndarray:
         # each side's own floor runs in under it, and they meet in the middle
         t = np.clip((d - l + 1.2) / np.maximum(r - l + 2.4, .1), 0, 1)
         at = lambda e: g.sample(h, *_world(q, s, e))
-        a, b = at(l - 2.4 - g.cell), at(r + 2.4 + g.cell)
+        a, b = (np.minimum(at(near), at(far) + 1.5) for near, far in ((l - 2.4 - g.cell, l - 2.4 - SLIVER), (r + 2.4 + g.cell, r + 2.4 + SLIVER)))
         floor = a * (1 - t) + b * t
+        # its outermost cells are its own too: left standing they were a splinter beside one leg of Delicate Arch, and a shell before the other
+        m |= (s > lo) & (s < hi) & (d > l - 1.2 - SLIVER) & (d < r + 1.2 + SLIVER) & (h > floor + 1.5) & ndimage.binary_dilation(m, iterations=max(1, round(SLIVER / g.cell)))
         # nothing that stands beside it is floor
         floor = np.minimum(floor, np.interp(k, np.arange(n), ndimage.maximum_filter1d(np.where(q["lo"] - q["low"] > LEG, q["low"], q["lo"]), 3)) + 1.5)
         soft = ndimage.gaussian_filter(np.where(m, floor, h), 1 / g.cell)

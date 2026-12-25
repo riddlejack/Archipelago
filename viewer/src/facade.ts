@@ -14,6 +14,7 @@ import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
+import { dressed } from './skylights';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
@@ -1422,6 +1423,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           rough.assign(0.82); metal.assign(0);
         });
       });
+    });
+    // towers over 75 metres put on lights after dark (skylights.ts); a church's tower has none of that
+    If(dark.greaterThan(0.05).and(kind.lessThan(0.5)).and(f8.y.sub(f8.x).greaterThan(75)).and(abs(n.y).lessThan(0.4)).and(rec(3).w.lessThan(2.5)), () => {
+      emit.addAssign(dressed(u, rowAt(rowId, 0).y, p.y.sub(f8.x), f8.y.sub(f8.x), seed, du, dv).mul(lamps));
     });
     pN.assign(N0);
     pR.assign(rough);

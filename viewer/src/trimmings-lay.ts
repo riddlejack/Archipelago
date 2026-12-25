@@ -127,7 +127,7 @@ export class Layout {
   private at(u: number, out: number): [number, number] { const w = this.w; return [w.x0 + w.dx * u - w.dz * out, w.z0 + w.dz * u + w.dx * out]; }
   private level(u: number, out: number): number { const [x, z] = this.at(u, out); return this.ground.height(x, z); }
   /** Would this hang right over whoever has just come to a rough draft? The eyes of its first views are put where there is room, before anybody knows what hangs there. */
-  private lens(u: number, r: number): boolean { const [x, z] = this.at(u, 0.8); return this.doc.views?.slice(0, 3).some((v) => v.score !== undefined && Math.hypot(v.x - x, v.z - z) < r) ?? false; }
+  private lens(u: number, r: number): boolean { const [x, z] = this.at(u, 0.8); return this.doc.views?.slice(0, 4).some((v) => v.score !== undefined && Math.hypot(v.x - x, v.z - z) < r) ?? false; }
   /** Is there air in front of this stretch of wall, so many metres out? Asked beyond the cornices, which look solid from above. */
   private free(u0: number, u1: number, out: number): boolean {
     const n = Math.max(1, Math.ceil((u1 - u0) / 0.9));

@@ -1,5 +1,5 @@
 // Sand to sea island: the road to the lighthouse (the Ma-2210's last kilometre and a half, its hairpins below the
-// knoll) as its own mesh, so its edges stay sharp at every distance (it was paint on the ground: aux.png's road
+// knoll) as its own mesh, so its edges stay sharp at every distance (it was paint on the ground: extra.png's road
 // channel at a metre a texel; `?road=paint` brings that back to compare).
 //  - Where: road.json (pipeline/island_sand_to_sea_road.py): the measured centrelines moved onto the asphalt the
 //    2024 25 cm orthophoto shows (they lay a metre off it, up to 2.5 m), a point a metre, each with its width there
