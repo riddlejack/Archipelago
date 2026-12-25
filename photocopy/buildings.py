@@ -695,19 +695,28 @@ def faces(dx: float, dz: float) -> str:
 HILLS = {"italy", "iberia", "greece", "cyclades", "france", "balkans", "levant", "caucasus", "latin"}  # where old houses climb slopes on level footings of rubble
 
 
+DUG = {"alps", "germany", "north", "east_europe"}  # where they were dug into the slope: three floors over a foot of stone on the low side, however far the ground falls
+
+
+def _dug(f, lo: float, hi: float) -> float:
+    """The lowest floor of a house dug into a slope: up to two floors below the ground behind it, and stone under that."""
+    floor = max(f.fh, 2.6)
+    return hi + .12 - floor * min(2, max(0, math.floor((hi + .12 - lo - .9) / floor)))
+
+
 def _footing(j, info) -> float | None:
     """The one level an old house on a hillside is built up to all round, where the ground falls by more than a step under it."""
-    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
+    if not j.near or j.floor is not None or j.min_height or j.where not in HILLS | DUG or j.family.wall != fa.PUNCHED or not len(info) or j.plan:
         return None
     lo, hi = float(np.min(info[:, 2:4])), float(np.max(info[:, 2:4]))
     if hi - lo < .9:
         return None
     top, floor = hi + .12, max(j.family.fh, 2.6)
-    level = top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
+    level = _dug(j.family, lo, hi) if j.where in DUG else top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
     if level - lo > 1.3 and (info[:, 0] == FRONT).any() and len(info) == len(j.edges if j.edges is not None else ()):  # and where that leaves a shop up on a wall over the street it faces, the house starts at that street
         front = info[info[:, 0] == FRONT]
         street = float(np.min(front[:, 2:4].max(1)))
-        if street + .3 < level:
+        if street + .3 < level and not (j.where in DUG and j.ground + j.height - street > j.family.gh + 2.6 * j.family.fh):  # (not where that makes a fourth floor)
             return min(street + .12, j.ground + j.height - floor - .3)
     return min(level, j.ground + j.height - floor - .3) if level > lo + .3 else None
 
@@ -2077,6 +2086,10 @@ def raise_all(w, log) -> None:
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys
                 p, laser = {**p, "roof_shape": said_["shape"], "roof_height": None}, None
+        if where in DUG and near and not what and not laser and stilts is None and fam.wall == fa.PUNCHED and not (p.get("height") or p.get("min_height") or read.get("height")) and float(g.max() - g.min()) > 1.6:
+            hi = float(np.quantile(g, .8))  # (one corner may lie against the rock) floors are counted from the low side, on the map as in the valley: three of them, or one saw five
+            most = _dug(fam, float(g.min()), hi) + fam.gh + (min(p.get("num_floors") or 3, 9) - 1) * fam.fh + .3 + fam.knee
+            guess = float(np.clip(guess, 2.4, max(most, hi + 2.5) - mean))
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:
