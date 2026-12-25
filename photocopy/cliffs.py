@@ -1437,6 +1437,8 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
             a = np.where(ndimage.distance_transform_edt(~(low & ~wide)) * c < 5, .25, 1)
             if r == 0 and w.data.get("cut"):  # nor does rock swell over the edge of what people cut into it
                 a = np.where(ndimage.distance_transform_edt(surface.rasterize([(q, 1) for q in w.data["cut"]], grid(w, r)) == 0) * c < 2.5, .1, a)
+            if r == 0 and (beside := _past_rock(w, h)) is not None:  # nor across a bridge that goes by it: people walk there
+                a = np.where(beside, .05, a)
             a = ndimage.gaussian_filter(a, 1.5 / c)
         elif what == "cap":
             k = int(round(2.4 / c))  # (what a slope climbs behind a point is no brink over it)
@@ -1446,6 +1448,18 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
             a = ndimage.gaussian_filter((ndimage.minimum_filter if what == "low" else ndimage.maximum_filter)(h, int(14 / c) * 2 + 1), 3 / c)
         _cache[k] = a
     return a
+
+
+def _past_rock(w, h: np.ndarray) -> np.ndarray | None:
+    """Where, within six metres of a deck, rock stands higher than one walks on it (the Bastei's bridge runs from tower to tower)."""
+    g, near = grid(w, 0), []
+    for b in w.data.get("bridges") or []:
+        if b.outline is None or b.kind == "culvert":
+            continue
+        m = surface.rasterize([(b.outline.buffer(6), 1)], g) > 0
+        if m.any() and h[m].max() > float(b.y.min()) + 2:
+            near.append(m & (ndimage.maximum_filter(h, int(3 / g.cell) * 2 + 1) > float(b.y.min()) + 2))
+    return np.any(near, 0) if near else None
 
 
 def _room(w):
