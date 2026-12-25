@@ -65,13 +65,20 @@ function material(d: FarHousesDoc): THREE.MeshStandardNodeMaterial {
     // how much of this pixel is window: the square itself near by, its share of the wall where a pixel holds a whole one
     const f = abs(fract(q).sub(0.5)), part = smoothstep(px.mul(0.6).add(share.mul(0.5)), share.mul(0.5).sub(px.mul(0.6)), f), both = mix(part, share, smoothstep(0.45, 1.1, px));
     const glass = both.x.mul(both.y).mul(step(0.4, at.y)).mul(step(at.y, plan.z.sub(0.35))).mul(up.oneMinus()).toVar();
+    // near by a window has a pale surround and sill, a bar across, and as often as not a blind or a curtain in it
+    const near = smoothstep(0.35, 0.08, px.y).mul(up.oneMinus()).toVar(), rim = vec2(0.11, 0.13).div(vec2(plan.y, plan.x)), wide = smoothstep(px.mul(0.6).add(share.mul(0.5)).add(rim), share.mul(0.5).add(rim).sub(px.mul(0.6)), f);
+    const own = hash(id.x.mul(31).add(id.y.mul(7)).add(at.z.mul(71)).add(floor(seed.mul(4096)).mul(3)).add(9e4)).toVar(), h = fract(q.y).sub(0.5).div(share.y).add(0.5).toVar();
+    const bar = smoothstep(px.y.div(share.y).mul(0.6).add(0.035), 0.035, abs(h.sub(0.5))).mul(glass).mul(near), blind = step(0.42, own).mul(smoothstep(-0.03, 0.03, h.sub(own.mul(1.5).fract()))).mul(glass).mul(near).mul(0.55);
+    const frame = max(wide.x.mul(wide.y).mul(step(0.4, at.y)).mul(step(at.y, plan.z.sub(0.35))).sub(glass), 0).mul(near).add(bar).toVar(), eaves = smoothstep(0.62, 0.5, plan.z.sub(at.y)).mul(up.oneMinus()).mul(smoothstep(0.5, 0.15, fwidth(at.y)));
     const spots = texture(noiseTexture(), p.xz.add(p.y).div(37)).toVar();
     const plain = mix(wall, roof, up).mul(fract(seed.mul(3.3)).mul(0.24).add(0.88)).mul(spots.g.sub(0.5).mul(mix(float(0.12), float(0.5), up)).add(1)).mul(mix(smoothstep(-1, 9, at.y).mul(0.25).add(0.75), float(1), up));
     const lit = step(hash(id.x.add(id.y.mul(57)).add(at.z.mul(131)).add(floor(seed.mul(4096)).mul(17)).add(5e4)), float(LIT)), light = mix(lit, float(LIT), smoothstep(0.5, 1.3, max(px.x, px.y))).toVar();
     pN.assign(n);
     pR.assign(mix(float(0.92), float(0.3), glass));
     pE.assign(vec3(1, 0.74, 0.44).mul(glass).mul(light).mul(indoors).mul(GLOW).add(plain.mul(glass.oneMinus()).mul(lampLight(p, at.y))));
-    return vec4(mix(plain, vec3(0.045, 0.052, 0.06), glass.mul(0.9)), 1);
+    const trim = mix(vec3(0.62, 0.6, 0.56), plain.mul(0.62), step(0.6, fract(seed.mul(29.7)))).toVar();
+    const pane = mix(vec3(0.06, 0.07, 0.082), vec3(0.42, 0.4, 0.36), blind);
+    return vec4(mix(mix(mix(plain, trim, eaves.mul(0.7)), pane, glass.mul(0.9)), trim, frame), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
