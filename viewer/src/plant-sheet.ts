@@ -343,11 +343,12 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case PANICLE: // sagebrush in flower and after: a thin wand of tiny drooping heads
-      for (const [x0, a, L] of [[0, 0.03, 236], [-3, -0.16, 176], [4, 0.17, 150]]) {
-        twig(x0, 0, a, L, 2.6, 96, 0.06);
-        for (let t = 0.30; t < 1; t += 0.05) {
-          const s = r() < 0.5 ? -1 : 1, x = x0 + Math.sin(a) * L * t, y = -Math.cos(a) * L * t, l = (1.05 - t) * 34 + 7, b = a + s * (0.45 + r() * 0.3), [ex, ey] = twig(x, y, b, l, 1.6, 100, 0.06);
-          for (let q = 0; q < 1; q += 5 / l) { g.fillStyle = grey(90 + r() * 90, 0.03); g.beginPath(); g.ellipse(x + (ex - x) * q + (r() - 0.5) * 5, y + (ey - y) * q + (r() - 0.5) * 5, 1.7, 2.5, 0, 0, 7); g.fill(); }
+      // (each no wider than a finger: side twigs that stood off it by a third of its height made it a pale leaf as large as a hand)
+      for (const [x0, a, L] of [[-5, -0.20, 168], [6, 0.21, 176], [-2, -0.075, 214], [3, 0.07, 240]]) {
+        twig(x0, 0, a, L, 2.2, 84, 0.10);
+        for (let t = 0.34; t < 1; t += 0.034) {
+          const s = r() < 0.5 ? -1 : 1, x = x0 + Math.sin(a * (0.5 + t * 0.5)) * L * t, y = -Math.cos(a) * L * t, l = (1.02 - t) * 17 + 5, b = a + s * (0.26 + r() * 0.24), [ex, ey] = twig(x, y, b, l, 1.2, 92, 0.08);
+          for (let q = 0.1; q < 1.1; q += 4.2 / l) { g.fillStyle = grey(72 + r() * 104, 0.05); g.beginPath(); g.ellipse(x + (ex - x) * q + (r() - 0.5) * 4, y + (ey - y) * q + (r() - 0.5) * 3 + 1, 1.6, 2.3, 0, 0, 7); g.fill(); }
         }
       }
       break;
@@ -706,10 +707,14 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let i = 0; i < 5; i++) { g.fillStyle = grey(v * (0.8 + r() * 0.4), 0.03); g.beginPath(); g.ellipse(x + (r() - 0.5) * 11, y - r() * 9, 3.1, 5.4, (r() - 0.5), 0, 7); g.fill(); }
       }
       break;
-    case CANE: // bamboo: leaves like blades in fans of three to five at the end of thin twigs
-      for (const [x, y, a, L] of [[0, 0, 0.05, 130], [0, -20, -0.8, 92], [0, -34, 0.85, 92], [4, -90, -0.6, 70], [5, -100, 0.7, 66]] as [number, number, number, number][]) {
-        const [ex, ey] = twig(x, y, a, L, 2.4, 112);
-        for (let k = 0; k < 6; k++) { const b = a + (k - 2.5) * 0.42 + (r() - 0.5) * 0.25, l = 66 + r() * 38; over(ex + Math.sin(b) * l * 0.5, ey - Math.cos(b) * l * 0.5 + 5, 24, 0.3); leaf(ex, ey, b, l, 6.5 + r() * 2, 80 + r() * 90, (r() - 0.5) * 0.08, 0.35, 1.2); }
+    case CANE: // bamboo: one hair-thin twig and its leaves, by turns to one side and the other, each a drooping strap on a short stalk that points on along the twig
+      for (const [x, y, a, L, n] of [[0, 0, 0.10, 196, 11], [3, -58, -0.55, 96, 5], [8, -84, 0.62, 92, 5]] as [number, number, number, number, number][]) {
+        twig(x, y, a, L, 2.2, 112);
+        for (let k = 0; k < n; k++) {
+          const t = 0.14 + 0.86 * ((k + 0.6) / n), last = k === n - 1, s = k & 1 ? 1 : -1, b = last ? a : a + s * (0.36 + r() * 0.42), l = (last ? 60 : 66) + r() * 32, px = x + Math.sin(a * (0.5 + t / 2)) * L * t, py = y - Math.cos(a * (0.5 + t / 2)) * L * t;
+          over(px + Math.sin(b) * l * 0.4, py - Math.cos(b) * l * 0.4 + 4, 20, 0.28);
+          leaf(px, py, b, l, 7.0 + r() * 2.2, 78 + r() * 92, (r() - 0.5) * 0.08, 0.30, 1.2);
+        }
       }
       break;
     case ARROW: { // balsamroot: a long-stalked arrowhead, felted, with a pale rib
@@ -903,7 +908,9 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       break;
     case LITTER: // what lies under trees: dead leaves every way up, needles and bits of twig
       for (let k = 0; k < 90; k++) twig((r() - 0.5) * 236, -8 - r() * 236, r() * 6.283, 14 + r() * 34, 1.8 + r() * 1.6, 60 + r() * 80);
-      for (let k = 0; k < 75; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 104; leaf(Math.cos(a) * q, -126 + Math.sin(a) * q, r() * 6.283, 26 + r() * 24, 6 + r() * 6, 60 + r() * 130, 0.02 + r() * 0.16, 0.55); }
+      for (let k = 0; k < 105; k++) { // (each casts its shade on those below: all of one tone they ran together, and a heap of ovals was one great oak leaf)
+        const a = r() * 6.283, q = Math.sqrt(r()) * 104, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q; over(x, y, 24, 0.42); leaf(x, y, r() * 6.283, 22 + r() * 22, 6 + r() * 6, 70 + r() * 165, 0.02 + r() * 0.16, 0.55);
+      }
       break;
     case DUFF: // and under brush of dry country: leaves no longer than a fingernail is wide, gone grey, crumbs of bark and thin twigs, thinning out to all sides
       for (let k = 0; k < 46; k++) { const a = r() * 6.283, q = r() * 112; twig(Math.cos(a) * q, -128 + Math.sin(a) * q, r() * 6.283, 10 + r() * 30, 1.2 + r() * 0.9, 60 + r() * 100, 0.06); }

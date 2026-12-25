@@ -28,7 +28,7 @@ type N = any;
 const CELL = 24, FAR = 150, STEP = 4, /** balconies and fire escapes shape a front from farther off: they alone are laid beyond FAR */ SIGHT = 250;
 /** how many of each at most: the nearest squares come first, so what is left out is the farthest */
 const MOST: Record<Part, number> = {
-  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, blind: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
+  box: 12000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 5000, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, blind: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
 };
 const SHADOWS: Part[] = ['box', 'awning', 'blind', 'sheet'];
 

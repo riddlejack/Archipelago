@@ -1259,7 +1259,7 @@ def audience(L, S, p, a, P):
     inside = ahead > .8 * far  # in the picture
     room = v.get("clear", 25)
     small = room < 9  # a platform: there they stand close, and beside whoever looks
-    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < 95) & ~(inside & (far < room + 1.5))
+    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < (32 if small else 95)) & ~(inside & (far < room + 1.5))
     if p.town > .3:  # among houses they keep to the pavement and to paths, not to people's gardens
         free &= np.isin(L.k, (surface.PAVING, surface.COBBLE)) | (ndimage.distance_transform_edt(~L.way) * L.g.cell < 2.5)
     # as far on as the ground is not seen from above, by the brink where there is one, and rather in the picture than beside it
