@@ -685,6 +685,8 @@ def _classes(w: World):
                 k[sheer & (surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0)] = surface.ROCK
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
+            if walled := w.data.get("walled"):  # and round one with walls runs a stone edge, with no grass on it
+                k[(surface.rasterize([(p.buffer(g.cell + .7), 1) for p in walled], grid) > 0) & np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.FIELD))] = surface.PAVING
             if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ") and (k == surface.ROCK).any():  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
                 houses = surface.rasterize([(f.geom.buffer(7), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0
                 m = max(3, round(13 / grid.cell))
@@ -1229,7 +1231,7 @@ def _trees(w: World):
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     T = suburb.in_strips(w, T[~(falls.struck(w, T[:, 0], T[:, 1], T[:, 3]) | geysers.struck(w, T[:, 0], T[:, 1]))])
-    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]))]
+    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]) | _in_the_stream(w, T))]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1308,6 +1310,20 @@ def _through_floor(w, T: np.ndarray) -> np.ndarray:
         low = np.nonzero((T[:, 2] < 2.5) & g.contains(T[:, 0], T[:, 1]))[0]
         r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[low, 0], T[low, 1]))
         out[low] = told[r, c]
+    return out
+
+
+def _in_the_stream(w, T: np.ndarray) -> np.ndarray:
+    """Which trees (x, z, ...) would stand in more than half a metre of water: a crown over a river belongs to a trunk on its bank. (A mangrove does stand there.)"""
+    g, wet, level = w.grids[0], (w.data.get("water_wet") or [None])[0], (w.data.get("water_level") or [None])[0]
+    out = np.zeros(len(T), bool)
+    if wet is None or level is None or not len(T):
+        return out
+    m = np.flatnonzero(g.contains(T[:, 0], T[:, 1]))
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
+    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)
+    if (cover := (w.data.get("covers") or [None])[0]) is not None and cover.shape == wet.shape:
+        out[m] &= cover[r, c] != 95
     return out
 
 
@@ -1885,6 +1901,7 @@ def build(w: World, log=None) -> World:
     greatwall.raised(w)
     _classes(w)
     greatwall.laid(w)
+    drywall.squared(w)
     apron.even(w)
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
     kerbline.true(w)
