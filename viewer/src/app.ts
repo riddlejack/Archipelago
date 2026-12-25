@@ -72,6 +72,7 @@ import { shopsLit } from './lamplight';
 import { Weather, clockOf, moment, type Hour } from './weather';
 import { holdRoots } from './held';
 import { beat } from './motion';
+import { REUSE, Reuse } from './reuse';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -131,6 +132,8 @@ export class App {
   private ratio = Math.min(devicePixelRatio, LESS ? 1 : 2);
   /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
   private temporal: Temporal | null = null;
+  /** ground and rock worked out once and used again from frame to frame (reuse.ts) */
+  private reuse: Reuse | null = null;
   /** what of the sky each place sees; null under ?hollow=off */
   private hollow: Hollow | null = null;
   private world!: ReturnType<typeof pass>;
@@ -376,6 +379,7 @@ export class App {
     if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
+      if (REUSE) this.temporal.aside = (this.reuse = new Reuse(this.renderer, p, this.camera, this.temporal.context.value)).aside;
       this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
     }
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
@@ -879,13 +883,16 @@ export class App {
     was.at.copy(camera.position);
     was.turn.copy(camera.quaternion);
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
-    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || this.shutter.open.value > 0);
+    const w = Math.max(1, Math.floor(size.x * s)), h = Math.max(1, Math.floor(size.y * s)), kept = exposing || this.posing || this.shutter.open.value > 0;
+    t.begin(renderer, w, h, kept);
+    this.reuse?.begin(w, h, kept || this.q.has('still'));
     this.photo.shifted(camera);
     this.finish.phase.value = this.water.phase.value = t.phase.value;
     this.finish.thrift.value = exposing || this.posing || this.shutter.open.value > 0 || this.q.has('still') || this.q.get('shade') === 'whole' ? 0 : 1;
     if (this.hollow) this.hollow.thrift.value = this.finish.thrift.value;
     chance.turn.value = (chance.turn.value + 1) % 1024;
     this.pipeline.render();
+    this.reuse?.end();
     t.end();
   }
 
