@@ -338,6 +338,24 @@ dialog::backdrop { background: #131313a6; }
 }
 :is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .daily, :is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .more, :is([data-tight="3"], [data-tight="4"]) .finished, [data-tight="4"] .say { display: none; }
 @media (max-height: 640px) and (min-width: 761px) { .receipt li { padding: 3px 0; } :root { --tabs: 104px; } .tabs button { padding-bottom: 9px; } .tabs span { font-size: 15px; max-height: calc(var(--tabs) - 18px); } }
-@media (max-height: 480px) { :root { --tabs: 0px; } .tabs { display: none; } } /* a phone on its side */
+@media (max-height: 480px) { :root { --tabs: 0px; } .tabs, .receipt li:not(:last-child) { display: none; } } /* a phone on its side */
 @media (max-width: 760px) and (min-aspect-ratio: 1/1.15) { body:not([data-near]) .ask { width: 40vw; right: auto; } .finder input { font-size: 17px; } .enter { padding: 0 12px; font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01s !important; } }
+.cost h4 { font-weight: 650; font-size: 15px; margin: 18px 0 8px; }
+.cost .town ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.cost .town li { margin: 0; color: var(--ink); line-height: 1.35; }
+.cost .town button { display: block; width: 100%; padding: 0; background: none; border: 0; cursor: pointer; }
+.cost img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--ink); margin-bottom: 8px; }
+.cost b { display: block; font-weight: 450; font-size: 14px; color: var(--dim); }
+.cost strong { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.cost li span { display: block; font-weight: 650; }
+.cost small { display: block; font-size: 13px; color: var(--dim); }
+.cost .fine { font-size: 14px; color: var(--dim); }
+.panel .price { margin-top: 14px; font-size: 15px; text-wrap: pretty; }
+@media (max-width: 560px) {
+  .cost .town ul { grid-template-columns: 1fr; }
+  .cost .town li { display: grid; grid-template-columns: 46% 1fr; grid-template-rows: repeat(5, auto) 1fr; column-gap: 12px; }
+  .cost .town li > button, .cost .town li > img { grid-row: 1 / 7; margin: 0; }
+  .cost img { margin: 0; }
+}
+.cost h3 { scroll-margin-top: 20px; }
