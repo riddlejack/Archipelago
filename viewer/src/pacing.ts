@@ -23,6 +23,8 @@ export type Look = 'sharp' | 'balanced' | 'smooth';
 const LOOKS: Record<Look, number> = { sharp: 80, balanced: 45, smooth: 17.5 };
 /** pixels a side that nobody calls blurred, on a screen that has two and on one that has one; and what is given up before the world gets really slow */
 const PLAIN = [1.2, 0.85], SOFT = 0.65, SLOWEST = 350;
+/** ... and fewer than this only for who asks for a smooth picture above all (Whole) */
+const LEAST = 0.5;
 /** seconds that are judged together, and frames at least; how full a frame may be */
 const SPELL = 0.45, FEW = 6, FULL = 0.92;
 /** of what a world costs, what does not go by its pixels */
@@ -163,6 +165,8 @@ export class Whole {
   private works = 0;
   private spell = 0;
   private skip = 1;
+  /** `sharp`: thirty frames a second will do. `smooth`: any number of pixels will. Else not so few that all is a blur, for the little that the last of them cost */
+  look: Look | 'auto' = 'auto';
   private readonly lo: number;
   private readonly hi: number;
   constructor(ratio: number, lo: number, hi: number) { this.ratio = ratio; this.lo = lo; this.hi = hi; }
@@ -174,7 +178,8 @@ export class Whole {
     this.frames++;
     this.works += work;
     this.spell += dt;
-    if (dt > 0.021) this.late++;
+    const beats = this.look === 'sharp' ? 2 : 1;
+    if (dt > (beats - 1) / 60 + 0.021) this.late++;
     if (this.spell < SPELL || this.frames < FEW) return false;
     const c = this.cards.splice(0).sort((a, b) => a - b), late = this.late / this.frames, page = this.works / this.frames;
     this.spell = this.frames = this.late = this.works = 0;
@@ -184,8 +189,8 @@ export class Whole {
     const cost = mean(c.slice(0, Math.max(3, Math.ceil(c.length * 0.9))));
     this.cost += (cost - this.cost) * (this.cost ? 0.5 : 1);
     // late though the card had time: it hands its frames over later than it says. (Not where it is the page that takes so long)
-    if (late > SOME && page < 11 && this.cost < 17) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
-    const { ratio, lo, hi } = this, room = (1000 / 60) * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
+    if (late > SOME && page < 11 && this.cost < 17 * beats) this.care = Math.min(MOST_CARE, this.care * 1.08); else if (late <= SOME) this.care = Math.max(1, this.care * 0.99);
+    const { ratio, hi } = this, lo = this.look === 'smooth' ? this.lo : Math.max(this.lo, LEAST), room = (1000 / 60) * beats * FULL / this.care, most = (budget: number): number => { const k = (budget / this.cost - FIXED) / (1 - FIXED); return k > 0 ? ratio * Math.sqrt(k) : 0; };
     let r = most(room);
     // (where sixty a second are out of reach they are not worth every last pixel)
     if (r < SOFT) r = Math.min(SOFT, Math.max(r, most(room * 2)));

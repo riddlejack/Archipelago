@@ -747,6 +747,7 @@ export class App {
     if (!old && queue && this.temporal && this.q.get('govern') !== 'late') {
       const g = (this.even ??= new Whole(this.ratio, lo, hi));
       this.card ??= cardTime(queue, (ms) => this.even?.card(ms));
+      g.look = this.asked_.look;
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
