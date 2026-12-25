@@ -430,7 +430,7 @@ header,.was{display:none}[data-k="link"],[data-k="receipt"],[data-k="shutter"]{d
 .pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
 .tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
 .spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
-.hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 112px)}
+.hint{border-radius:0;background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px}.toast{font-size:15px;padding:10px 16px;text-shadow:none}.hint[data-on]~.toast{bottom:calc(var(--foot) + 112px)}
 .ways{padding:0;gap:0;background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}.ways button{height:44px;padding:0 17px 0 13px;border-radius:0;opacity:1;font-weight:650;font-size:15px}.ways button[aria-pressed="true"]{background:#131313;color:#f4f4f2}
 .stick,.lift button{border:0;border-radius:0;background:#f4f4f2b8}.stick i{border-radius:0;background:#131313}.lift button{background:#f4f4f2;color:#131313}
 .sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}

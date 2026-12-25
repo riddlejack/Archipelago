@@ -1574,7 +1574,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
                 fronts[one["x"], one["z"]] = tops[x, z]
             one = frame.past_the_post(w, frame.over_the_fence(w, _to_rail(w, one)), posts, lambda X, Z: _open(w, X, Z, 1.0))
             if not fall and not held:
-                one = frame.less_sky(w, frame.over_the_brink(w, one, w.look is None))
+                one = frame.off_the_wall(w, frame.less_sky(w, frame.over_the_brink(w, one, w.look is None)))
                 if name.startswith("Towards ") and w.look is None:
                     one = frame.to_the_tops(w, one)
             if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky

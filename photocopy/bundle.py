@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, touches, trams, trees, treetops, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -83,6 +83,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         for m in w.data["gone"].values():
             if q := m.get("kinds"):  # of the kind and in the light a photo has them (needles.py)
                 T[q["at"][:, None], [4, 5, 6, 7, 8, 11]] = q["look"]
+    if grown:
+        T = treetops.lay(w, T)
     if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
         T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
