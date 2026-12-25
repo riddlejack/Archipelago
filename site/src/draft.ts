@@ -9,7 +9,7 @@ export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses'
 export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
-const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
+const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null, firm?: boolean, half?: boolean) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
 
 /** Where the open maps are read just now, and whether rough copies are made at all. */
 export const from: Promise<Sources> = settle(DATA);
@@ -33,10 +33,10 @@ export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Pro
   return stub(ask);
 }
 
-/** Somebody may soon want a draft, or looks at a place that could be the one: what a draft asks first is asked now. */
-export async function ready(at: { lat: number; lon: number } | null = null): Promise<void> {
+/** Somebody may soon want a draft, or looks at a place that could be the one: what a draft asks first is asked now. `firm`: they have rested on it, so its map is fetched too. */
+export async function ready(at: { lat: number; lon: number } | null = null, firm = false): Promise<void> {
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData || new URLSearchParams(location.search).has('stub')) return;
-  if ((await from).drafts !== 'resting') (await Object.values(real)[0]?.())?.ready(DATA, at);
+  if ((await from).drafts !== 'resting') (await Object.values(real)[0]?.())?.ready(DATA, at, firm && !lean(), lean());
 }
 
 /** Let go of what a draft was made of. */

@@ -59,10 +59,15 @@ const finder = new Finder({
 /** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
 function look(p: { lat: number; lon: number } | null): void {
   earth.look(p);
+  clearTimeout(resting);
   if (!p) return;
-  const w = places.world(p);
-  if (w?.picture) new Image().src = w.picture; else void ready(p);
+  const w = places.world(p), at = { lat: at5(p.lat), lon: at5(p.lon) };
+  if (w?.picture) { new Image().src = w.picture; return; }
+  void ready(at);
+  // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
+  if (guesses < 4) resting = window.setTimeout(() => { if (!now) { guesses++; void ready(at, true); } }, 600);
 }
+let resting = 0, guesses = 0;
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });

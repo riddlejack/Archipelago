@@ -16,12 +16,13 @@ export interface Options { /** where kits/ and lib/ lie */ data: string; /** the
 let spare: { w: Worker; since: number } | null = null;
 /** THE FIRST SECOND AND A HALF OF A DRAFT, done while somebody still types: the maker and its hands start, and ask which release of the map there is, how each of its
  *  files begins and which kits there are, all of it one question after another over the whole line, and the same for every place. `at`: a place somebody looks
- *  at, whose parts of those files' tables are looked up as well. Half a megabyte in all, and nothing of the place itself. Switch: ?ready=off. */
-export function ready(data: string, at: { lat: number; lon: number } | null = null): void {
+ *  at, whose parts of those files' tables are looked up as well. Half a megabyte in all, and nothing of the place itself. `firm`: they have rested on that place, and what a
+ *  draft fetches of it (5 to 40 MB) is fetched now. Switch: ?ready=off. */
+export function ready(data: string, at: { lat: number; lon: number } | null = null, firm = false, half = false): void {
   if (new URLSearchParams(location.search).get('ready') === 'off') return;
   if (spare && performance.now() - spare.since > 1.8e6) { spare.w.terminate(); spare = null; } // (a tab that was left open: there may be a newer map)
   if (!spare) { const w = new Maker(); spare = { w, since: performance.now() }; w.onerror = () => { if (spare?.w === w) spare = null; w.terminate(); }; }
-  spare.w.postMessage({ ready: new URL(data.replace(/\/?$/, '/'), location.href).href, at } satisfies Ready);
+  spare.w.postMessage({ ready: new URL(data.replace(/\/?$/, '/'), location.href).href, at, firm, half } satisfies Ready);
 }
 
 export async function draft(lat: number, lon: number, o: Options): Promise<Record<string, string>> {
