@@ -75,6 +75,23 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
     // (and smoothing has cut the corners: back to where the tar ends)
     for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
+    // where a street is a hand broader from one piece of the map to the next, its kerb would jump: drawn out like a string between the two, on the tar's
+    // side of the line, never more than a step from it (a bay for cars stays a bay, and round a corner the string lies against the stones)
+    if (n > 12) {
+      const x0 = [...x], z0 = [...z];
+      for (let k = 0; k < 14; k++) {
+        const a = [...x], b = [...z];
+        for (let i = 0; i < n; i++) {
+          if (!closed && (i < 2 || i > n - 3)) continue;
+          let u = (a[w(i - 2)] + 2 * a[w(i - 1)] + 2 * a[i] + 2 * a[w(i + 1)] + a[w(i + 2)]) / 8, v = (b[w(i - 2)] + 2 * b[w(i - 1)] + 2 * b[i] + 2 * b[w(i + 1)] + b[w(i + 2)]) / 8;
+          let d = (u - x0[i]) * ox[i] + (v - z0[i]) * oz[i]; // how far out over the pavement it would lie
+          if (d > 0) { const e = field.read(u, v); d = e > 0 ? Math.min(d, e) : 0; } else d = Math.min(0, d + 0.6);
+          u -= ox[i] * d; v -= oz[i] * d;
+          x[i] = u; z[i] = v;
+        }
+      }
+      for (let i = 0; i < n; i++) { const dx = x[w(i + 1)] - x[w(i - 1)], dz = z[w(i + 1)] - z[w(i - 1)], l = Math.hypot(dx, dz) || 1; ox[i] = dz / l; oz[i] = -dx / l; }
+    }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
     for (const d of [-1, 1]) for (let i = 0; i < n; i++) {

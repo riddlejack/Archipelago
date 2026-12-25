@@ -210,6 +210,7 @@ class Checks {
       for (const [u, v] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
         const X = x + u, Z = z + v, g = this.ground(X, Z);
         if (g > y - 0.5 || this.top(X, Z) !== null) continue;
+        if ([1, 2, 3].some((q) => this.ground(X + u * q, Z + v * q) > y)) continue; // the shore itself, a step further on: rock falls off steeply under the edge
         let held = false; // a dam, a quay or a weir may hold it
         for (let q = 0; q <= 8 && !held; q++) if (this.soup.touching(x + (u * q) / 8, y - 0.2, z + (v * q) / 8, 0.25) >= 0) held = true;
         this.soup.plumb(X, Z, (q) => { if (q > g + 0.1) held = true; });
@@ -227,7 +228,8 @@ class Checks {
       if (Math.abs(x) > REACH || Math.abs(z) > REACH || !(tall >= 2.5)) continue;
       this.count('trees'); big.push(i);
       const g = this.ground(x, z), slope = Math.max(Math.abs(this.ground(x + 1, z) - this.ground(x - 1, z)), Math.abs(this.ground(x, z + 1) - this.ground(x, z - 1))) / 2, is = `a tree ${r2(tall)} m tall`;
-      if (Math.abs(foot - g) > 0.5 + slope * 1.5) this.add(foot > g ? 'tree in the air' : 'tree sunk', x, foot, z, Math.abs(foot - g), `${is} stands ${r2(foot - g)} m over the ground`);
+      // (those that hold on in a cliff or on an arch stand on its own mesh)
+      if (!(T as unknown as { held: Uint8Array }).held[i / 12] && Math.abs(foot - g) > 0.5 + slope * 1.5) this.add(foot > g ? 'tree in the air' : 'tree sunk', x, foot, z, Math.abs(foot - g), `${is} stands ${r2(foot - g)} m over the ground`);
       let roof = 0;
       if (plan?.solid(x, z)) this.soup.plumb(x, z, (q, t) => { if (this.soup.whose[t] >= 0 && q > g + 2.2) roof = Math.max(roof, q); });
       if (roof && foot < roof - 1) this.add('tree through a house', x, y, z, tall, `${is} grows inside a house ${r2(roof - g)} m tall`);
@@ -474,11 +476,11 @@ class Checks {
       const off = y > high ? y - high : y < low ? y - low : 0;
       if (Math.abs(off) > 2.2) { const q = `${Math.round(x / 6)},${Math.round(z / 6)}`; if (!sinks.has(q)) { sinks.add(q); this.add(off > 0 ? 'spike in the land' : 'pit in the land', x, y, z, Math.abs(off), `the ground stands ${r2(off)} m from all that is two metres round it`); } }
     }
-    const next = a.terrain.rings[1], half = r.ring.half - c * 1.5;
+    const next = a.terrain.rings[1], beyond = (x: number, z: number): number => (a.terrain.all.find((m) => (m as unknown) !== r && m.holds(x, z)) ?? next).height(x, z), half = r.ring.half - c * 1.5;
     if (next) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       let worst = 0, wx = 0, wz = 0, m = 0;
       for (let s = -half + 4; s < half - 4; s += 4) {
-        const x = r.ring.cx + ux * half + uz * s, z = r.ring.cz + uz * half + ux * s, d = r.height(x, z) - next.height(x + ux * c, z + uz * c), hill = Math.max(Math.abs(next.height(x + 8, z) - next.height(x - 8, z)), Math.abs(next.height(x, z + 8) - next.height(x, z - 8))) / 16;
+        const x = r.ring.cx + ux * half + uz * s, z = r.ring.cz + uz * half + ux * s, d = r.height(x, z) - beyond(x + ux * 2 * c, z + uz * 2 * c), hill = Math.max(Math.abs(next.height(x + 8, z) - next.height(x - 8, z)), Math.abs(next.height(x, z + 8) - next.height(x, z - 8))) / 16;
         const off = Math.abs(d) - hill * 6;
         if (this.deep(x, z, r.height(x, z)) > 0.5) continue;
         if (off > 1.5) m += 4;
