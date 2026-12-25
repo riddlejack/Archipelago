@@ -1996,6 +1996,8 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
+    high = mid[np.nan_to_num(told_high) > 60]
+    high = cKDTree(high) if len(high) > 5 and where in fa.NEW_WORLD else None
     for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
@@ -2090,6 +2092,9 @@ def raise_all(w, log) -> None:
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, **({"num_floors": 1} if hut else {})}  # a kiosk on a square in a city: no small house with chimneys
                 if hut:
                     guess, laser = min(guess or 3.4, 3.8), None
+            if high and near and not beside and 60 < poly.area < 4000 and (guess or 8) < 16 and not any(p.get(k) for k in ("facade_material", "facade_color", "roof_shape", "wing")) and p.get("class") in (None, "retail", "commercial", "kiosk", "service") \
+                    and p.get("subtype") in (None, "commercial", "service") and len(high.query_ball_point((poly.centroid.x, poly.centroid.y), 220)) > 5:
+                p = {**p, "facade_material": "glass"}  # what stands low and by itself among the towers of an American downtown is a pavilion on a plaza (by Chicago's bridge stood an orange house)
             if center:
                 p = {**p, "old": True}
             if any(shapely.Polygon(q).area > 60 for q in poly.interiors):
