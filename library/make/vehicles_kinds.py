@@ -332,34 +332,41 @@ def underside(k: Build, d):
     k.flush(c, "under")
 
 
+def built(d, skin, lod, wraps):
+    """One level of it, cut and dressed."""
+    k = Build(d.body, skin, min(lod, FAR) if lod == SPECK else lod, (d.tris[0] * 2 // 5, *d.tris[1:]) if lod == SPECK else d.tris, d.most)
+    k.speck = lod == SPECK
+    k.nose, k.back = wraps
+    arches(k, d)
+    if d.first:
+        d.first(k)
+    hollow(k, d)
+    underside(k, d)
+    patches(k, d)
+    grille(k, d)
+    lamps(k, d)
+    windows(k, d)
+    gaps(k, d)
+    handles(k, d)
+    mirrors(k, d)
+    cabin(k, d)
+    small(k, d)
+    return k
+
+
 def dress(d, name):
     b = d.body
     skin = Skin(b, d.grid)
     levels, wraps = [], (Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False))
     for lod in (NEAR, MID, FAR, SPECK):
-        k = Build(b, skin, min(lod, FAR) if lod == SPECK else lod, (d.tris[0] * 2 // 5, *d.tris[1:]) if lod == SPECK else d.tris, d.most)
-        k.speck = lod == SPECK
-        k.nose, k.back = wraps
-        arches(k, d)
-        if d.first:
-            d.first(k)
-        hollow(k, d)
-        underside(k, d)
-        patches(k, d)
-        grille(k, d)
-        lamps(k, d)
-        windows(k, d)
-        gaps(k, d)
-        handles(k, d)
-        mirrors(k, d)
-        cabin(k, d)
-        small(k, d)
-        wheels = seen_wheels(b, d)
-        levels += V.finish(k, 160, wheels)
+        k = built(d, skin, lod, wraps)
+        levels += V.finish(k, 160, seen_wheels(b, d), built(NS(**{**d.__dict__, **d.right, "extras": None}), skin, lod, wraps) if d.right else k if d.shift else None, d.shift)
     lamp = lambda W, u, y: [round(float(W.at(u)[0]), 3), round(y, 3), round(float(W.at(u)[1]), 3)]
     plate = lambda W, y, out=0: [(p := _plate(b, y, W.s))[0], round(p[1] + out * W.s, 3), 0 if out else p[2]]
     info = dict(kind=d.kind, year=d.year, zf=b.zf, zr=b.zr, half=round(b.w0 + b.flare[0], 3), high=round(d.high, 3), axles=list(b.axles), wheelR=b.wheel[0], wheelW=b.wheel[1], wheelX=d.wheelX, wheels=d.wheels,
-                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[d.plate_nose or plate(k.nose, d.plates[0]), plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
+                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[d.plate_nose or plate(k.nose, d.plates[0]), d.plate_tail or plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
+    if d.till:
+        info["till"] = d.till
     if d.where:
         info["where"] = d.where
     if getattr(d, "zr_all", None):  # there is more of it behind the body
@@ -373,6 +380,9 @@ def dress(d, name):
         info["cab"] = True
     if getattr(d, "three", False):
         info["three"] = True
+    if d.rolls:
+        info["rolls"] = [[round(x + d.shift, 3), z] for x, z in d.rolls]
+    info.update(d.more)
     return info, levels
 
 
@@ -400,16 +410,16 @@ def _plate(b, y, s):
 def seen_wheels(b, d):
     """Plain drums in the arches, to shade them by."""
     out = []
-    for z in b.axles:
-        for s in (-1, 1):
-            m = M.cylinder(b.wheel[1], b.wheel[0], b.wheel[0], 20).rotate((0, 90, 0)).translate((d.wheelX - b.wheel[1], b.wheel[0], z)).to_mesh()
+    for x, z in d.rolls or [(d.wheelX, z) for z in b.axles]:
+        for s in (1,) if d.rolls else (-1, 1):
+            m = M.cylinder(b.wheel[1], b.wheel[0], b.wheel[0], 20).rotate((0, 90, 0)).translate((x if x < 0 else x - b.wheel[1], b.wheel[0], z)).to_mesh()
             t = np.asarray(m.vert_properties)[:, :3][np.asarray(m.tri_verts)] * [s, 1, 1]
             out.append(t)
     return np.concatenate(out)
 
 
 def design(**k):
-    d = NS(plate_out=0, cab_back=-.5, plate_nose=None, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1500, 3400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(plate_out=0, cab_back=-.5, plate_nose=None, plate_tail=None, till=None, right=None, shift=0, rolls=None, more={}, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1500, 3400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

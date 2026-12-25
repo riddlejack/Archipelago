@@ -669,7 +669,7 @@ export class Furniture {
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
-      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < 2.6 || rural && r.rank < 2) continue;
+      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : hung ? 4 : 3) || r.oneway && r.w > (hung ? 13 : 9) || r.walls < (east || hung ? 1.9 : 2.6) || rural && r.rank < 2) continue; // (the lanes of Tokyo have theirs against the walls)
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
       // and a street at the edge of a downtown, by a lake say, had its wires buried with the rest
@@ -684,7 +684,7 @@ export class Furniture {
       for (let i = 0; i <= n; i++) for (const d of [0, 1.5, -1.5, 3, -3]) {
         const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
         if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
-        const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.28 ? 3 : u < 0.4 ? 1 : 0) : u < 0.18 ? 1 : 0;
+        const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.34 ? 3 : u < 0.46 ? 1 : 0) : u < 0.18 ? 1 : 0;
         this.stock(`pole ${can}`, () => pole(side, can)).add(k.x, y, k.z, k.yaw + (hash(id, 662) - 0.5) * 0.05);
         if (look.swags && hash(id, 663) < 0.35 && !rural) this.stock('coil', S.coil).add(k.x, y, k.z, k.yaw + hash(id, 664) * 6.28);
         this.take(k.x, k.z, 0.35);
@@ -745,9 +745,40 @@ export class Furniture {
     }
   }
 
+  /** What people who live on lawns have out by their drives: bins at the kerb on the day the lorry comes, which is the same for a whole street; here and there a basket. */
+  private yards(): void {
+    const { cars = [], mouths = [] } = this.doc.drives ?? {}, down = this.cc === 'AU' || this.cc === 'NZ', first = this.doc.views?.[0];
+    const [body, lids] = down ? [0x1d3a2b, [0xa3231d, 0xd0a51c]] : [0x23282a, [0x23282a, 0x1f4b8c]];
+    for (const [i, [x, z]] of mouths.entries()) {
+      const b = this.roads.beside(x, z, 12);
+      if (!b || !b.road.lawns || (first && Math.hypot(first.x - x, first.z - z) < 7)) continue;
+      const road = this.roads.roads.indexOf(b.road), e = hash(road, 497) < 0.5 ? -1 : 1;
+      if (hash(road, 501) < 0.4 && hash(i, 502) < 0.8) for (const two of [0, 1]) {
+        if (two && hash(i, 503) > 0.65) continue;
+        const k = this.kerb(b.road, Math.max(0, Math.min(b.road.line.len, b.s + e * (3.5 + two * 0.95 + hash(i + two, 504) * 0.2))), b.side, 0.62), lid = lids[two];
+        if (Math.hypot(k.x - x, k.z - z) > 6.5 || !this.clear(k.x, k.z, 0.35)) continue;
+        this.stock(`cart ${two}`, () => S.cart(two && !down ? lid : body, lid)).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + (hash(i + two, 505) - 0.5) * 0.4);
+        this.take(k.x, k.z, 0.4);
+        this.count.small++;
+      }
+    }
+    if (down) return;
+    for (const [i, [x, z]] of cars.entries()) {
+      if (hash(i, 506) > 0.09) continue;
+      const m = mouths.reduce<[number, number] | null>((a, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot((a ?? [1e9, 0])[0] - x, (a ?? [0, 1e9])[1] - z) ? q : a), null), L = m ? Math.hypot(x - m[0], z - m[1]) : 0;
+      if (!m || L < 5 || L > 30) continue;
+      const ux = (x - m[0]) / L, uz = (z - m[1]) / L, e = hash(i, 507) < 0.5 ? 1 : -1, t = Math.max(4.5, L - 4), bx = m[0] + ux * t - uz * e * 3.4, bz = m[1] + uz * t + ux * e * 3.4;
+      if (!this.clear(bx, bz, 0.5)) continue;
+      this.stock('basket', () => S.basket()).add(bx, this.ground.height(bx, bz), bz, Math.atan2(uz * e, -ux * e));
+      this.take(bx, bz, 0.5);
+      this.count.small++;
+    }
+  }
+
   /** What else stands along the kerb of a town: something to pay for the parking with, cupboards, the morning's rubbish. */
   private pavement(): void {
     if (this.cc === 'US') this.boxes();
+    if (/^(US|CA|AU|NZ)$/.test(this.cc)) this.yards();
     const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', then = this.doc.traffic?.year ?? 2020, bags = ny && (hour > 16.5 || hour < 7 || then < 1999);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 5);

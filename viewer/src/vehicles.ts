@@ -9,6 +9,9 @@ export const SIZE: Record<string, [number, number]> = {
   city: [3.6, 1.65], wagon: [4.75, 1.84], suv_small: [4.4, 1.84], pickup_big: [5.9, 2.03], box_truck: [7.4, 2.3], truck: [9.6, 2.5], minibus: [5.4, 1.9], kei: [3.4, 1.48], keivan: [3.4, 1.48],
   rickshaw: [2.75, 1.35], cycle_rickshaw: [2.6, 1.15], motorcycle: [2.1, 0.78], scooter: [1.85, 0.7], bicycle: [1.75, 0.6], ebike: [1.8, 0.64], cargo_bike: [2.5, 0.8],
 };
+/** and where a country has a design of its own (vehicle-choice.ts), that one's */
+const OWN: Record<string, Partial<typeof SIZE>> = { PH: { minibus: [6.65, 1.95], rickshaw: [2.3, 1.9] }, NG: { minibus: [4.75, 1.9] } }, USUAL = { ...SIZE };
+export const sized = (cc: string): void => void Object.assign(SIZE, USUAL, OWN[cc.toUpperCase()]);
 export const TWO = new Set(['motorcycle', 'scooter', 'bicycle', 'ebike', 'cargo_bike']);
 export const PEDAL = new Set(['bicycle', 'ebike', 'cargo_bike', 'cycle_rickshaw']);
 /** too long for a back street */

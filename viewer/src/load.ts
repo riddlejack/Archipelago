@@ -57,7 +57,7 @@ export interface PlantsDoc {
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
   /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
@@ -163,7 +163,7 @@ export interface WorldDoc {
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** shops along it: how much of its kerb is parked full in the day, 0 to 1 */ s?: number; /** cars and riders on a hundred metres of it by day, where that is known better than from its class */ k?: number; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** shops along it: how much of its kerb is parked full in the day, 0 to 1 */ s?: number; /** cars and riders on a hundred metres of it by day, where that is known better than from its class */ k?: number; /** on a campus, its wires under the ground */ u?: 1; /** its speed limit by the map, km/h */ l?: number; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;

@@ -121,6 +121,7 @@ PLACES = """
 13.41245,103.86236>13.41245,103.86527 10 1500 .12 sights|the causeway of Angkor Wat
 30.3223,35.4517 21 1000 .13 sights|the Treasury at Petra
 -7.60796,110.20446>-7.60796,110.20540 10 1100 .06 sights|the way up to Borobudur
+-7.60727,110.20340>-7.60727,110.20440 11 900 .05 sights|the north side of Borobudur
 -7.60872,110.20382>-7.60960,110.20382 10 1000 .05 sights|the south side of Borobudur
 -7.75200,110.49140 22 1000 .05 sights|the court of Prambanan
 29.97500,31.13905 45 1100 .035 sights|the square before the Sphinx

@@ -3,13 +3,13 @@
 // mirrors is the street (vehicle-street.ts).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, select, sin, smoothstep, step,
+  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, select, sin, smoothstep, step,
   texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { beat, stepped } from './motion';
 import { MAT } from './vehicle-kit';
-import { BOARDS, NAMES, lettered } from './vehicle-names';
+import { BOARDS, NAMES, lettered, sheets } from './vehicle-names';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
 import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
 import { noiseTexture } from './noise';
@@ -20,7 +20,7 @@ import type { Sky } from './sky';
 type N = any;
 
 /** What the materials of one Cars share. `unit` is the light that comes out as white on screen. */
-export interface Shared { sky: Sky; unit: N; sheet: THREE.DataTexture; dirt: N; tar: N; rows: N }
+export interface Shared { sky: Sky; unit: N; sheet: THREE.DataTexture; dirt: N; tar: N; rows: N; /** how many of the names on the sheet are firms', and how many each of the country's own boards has */ firms: N; each: N }
 
 /** By material: colour, how rough; how far a metal, how much lacquer, how much dirt it takes. The paints' colours come with each car. */
 const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, metal: number, coat: number, dirt?: number]> = {
@@ -30,15 +30,16 @@ const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, met
   trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
   glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.60, 0.61, 0.62, 0.2, 0.9, 0.3], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
   tail: [0.125, 0.004, 0.005, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.27, 0.075, 0.008, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
-  under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
+  under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], cloth2: [0.46, 0.45, 0.42, 0.9, 0, 0], cloth3: [0.32, 0.07, 0.06, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
 };
 
 export function shared(sky: Sky, plate: PlateStyle, dirt: number, tar: [number, number, number], cc = '', tags = 0): Shared {
   const n = Object.keys(MAT).length, boards = Object.values(BOARDS), a = Array.from({ length: n * 2 + boards.length }, () => new THREE.Vector4());
   if (lettered(cc)) boards.forEach((b, i) => a[n * 2 + i].set(...b));
+  const [firms, each] = sheets(cc);
   for (const [k, i] of Object.entries(MAT)) { const [r, g, b, rough, metal, coat, d] = LOOKS[k]; a[i * 2].set(r, g, b, rough); a[i * 2 + 1].set(metal, coat, d ?? 0, 0); }
-  return { sky, unit: uniform(4).setGroup(renderGroup), sheet: plateSheet(plate, cc, tags), dirt: uniform(dirt), tar: uniform(new THREE.Vector3(...tar)), rows: uniformArray(a, 'vec4') };
+  return { sky, unit: uniform(4).setGroup(renderGroup), sheet: plateSheet(plate, cc, tags), dirt: uniform(dirt), tar: uniform(new THREE.Vector3(...tar)), rows: uniformArray(a, 'vec4'), firms: uniform(firms), each: uniform(each) };
 }
 
 /** Turns a vector of the car's own frame into the world's: leaned by `roll`, nose up by `pitch`, then round to `yaw`. */
@@ -76,7 +77,7 @@ function frame(k: Shared, wheel: boolean) {
   };
   const body = wheel ? turned(P.mul(vec3(D.z, C.w, C.w)), true).add(C.xyz) : P;
   // nobody at the wheel: they are folded away into a point
-  const crew = wheel ? float(0) : max(is('skin'), max(is('cloth'), is('hair'))).mul(oneMinus(D.w));
+  const crew = wheel ? float(0) : min(['skin', 'hair', 'cloth', 'cloth2', 'cloth3'].reduce((a: N, m) => a.add(is(m)), float(0)), 1).mul(oneMinus(D.w));
   const placed = select(crew.greaterThan(0.5), vec3(0, 0.5, 0), body);
   const position = toWorld(placed, A.w, B.x, B.y).add(A.xyz), normal = toWorld(turned(nor.xyz), A.w, B.x, B.y);
   return { A, B, C, D, P, nor, part, one, two, is, position, normal, placed,
@@ -119,7 +120,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   const kind = varying(wheel ? vec4(0, P.y, P.z, P.x) : vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
   // the side of a van or a lorry's box, if it is light, and of most of them: where a firm's name stands on it, and whose
   const board = wheel ? null : varying((() => {
-    const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(step(0.6, abs(f.nor.x))).mul(max(step(0.30, bright), is('box'))).mul(step(fract(B.w.mul(83.1)), 0.72));
+    const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(max(step(0.6, abs(f.nor.x)), step(0.6, f.nor.z))).mul(max(step(0.30, bright), max(is('box'), is('white')))).mul(max(step(fract(B.w.mul(83.1)), 0.72), is('white')));
     return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
   })()) as N;
   const dusty = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, flake = dusty.z, ribbed = dusty.w;
@@ -140,11 +141,11 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
         glowing.addAssign(px.mul(step(1.5, kind.x)).mul(oneMinus(sign)).mul(varying(on)).mul(0.16));
       });
     }
-    if (board) If(board.z.greaterThan(0.01), () => {
-      const on_ = vec2(board.x.sub(p.z).div(board.z).mul(p.x.sign()), board.y.sub(p.y).div(board.w)).toVar();
+    if (board) If(abs(board.z).greaterThan(0.01), () => {
+      const on_ = vec2(select(board.z.lessThan(0), p.x.sub(board.x), board.x.sub(p.z).mul(p.x.sign())).div(abs(board.z)), board.y.sub(p.y).div(board.w.mod(2))).toVar();
       If(max(abs(on_.x), abs(on_.y)).lessThan(0.985), () => {
-        const n = floor(whose.add(0.5)), cell = vec2(n.mod(2), floor(n.div(2))), at = cell.add(on_.mul(0.5).add(0.5)).mul(vec2(NAMES.w, NAMES.h)).add(vec2(0, SHEET.names)).div(vec2(SHEET.w, SHEET.h));
-        col.mulAssign(texture(k.sheet, at).level(clamp(L.mul(0.19).div(board.z).log2(), 0, 5)).rgb);
+        const own = floor(board.w.div(2)), w = floor(whose.add(0.5)), n = select(own.lessThan(0.5), w.mod(k.firms), k.firms.add(own.sub(1).mul(k.each)).add(w.mod(k.each))), cell = vec2(n.mod(2), floor(n.div(2))), at = cell.add(on_.mul(0.5).add(0.5)).mul(vec2(NAMES.w, NAMES.h)).add(vec2(0, SHEET.names)).div(vec2(SHEET.w, SHEET.h));
+        col.mulAssign(texture(k.sheet, at).level(clamp(L.mul(0.19).div(abs(board.z)).log2(), 0, 5)).rgb);
       });
     });
     if (!far) {

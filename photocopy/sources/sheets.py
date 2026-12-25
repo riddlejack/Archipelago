@@ -229,7 +229,7 @@ SQUARES = {"CA": _canada, "NZ": _zealand, "GB": _scotland, "CH": _swiss}
 
 def scan(frame: Frame, grids: list[Grid], cc: str | None) -> tuple[str, list[Rasters]] | None:
     """Whose sheets they are (a key of NAME), and the near and the middle ring as a laser saw them. None where the country has no such sheets or nobody flew here."""
-    for key in {"GB": ("GB", "EN")}.get(cc, (cc,) if cc in NAME else ()):
+    for key in {"GB": ("GB", "EN") if frame.lat < 55.85 else ("GB",)}.get(cc, (cc,) if cc in NAME else ()):
         def sheet(g, what):
             a = _served(key, frame, g, what) if key in SERVED else _read(SQUARES[key](frame, g, what), frame, g)
             return a if a is not None and np.isfinite(a).any() else None
