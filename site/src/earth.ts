@@ -45,6 +45,8 @@ export class Earth extends Atlas {
   private late = 0;
   private bound = false;
   private bare = false;
+  /** the map was last drawn for something that moved */
+  private coarse = false;
   /** a spot is being chosen by moving the map under a mark in the middle of the window: a tap brings what was tapped there */
   private pinned = false;
   /** nothing of it is seen, or nothing of it need move */
@@ -55,7 +57,7 @@ export class Earth extends Atlas {
     into.append(this.root);
     this.cv.setAttribute('aria-label', 'The globe. Drag to turn it, scroll to come closer, click a street to go there. The search does the same from the keyboard.');
     // (on the way to a place, what comes in one after another is drawn together)
-    this.streets = new Streets(() => { if (!this.bound) this.dirty = true; else this.late ||= window.setTimeout(() => { this.late = 0; this.dirty = true; }, 350); });
+    this.streets = new Streets(() => { if (!this.bound) this.dirty = true; else this.late ||= window.setTimeout(() => { this.late = 0; this.dirty = true; }, 350); }, () => { this.dirty = true; });
     this.lat = 24;
     // the visitor's own side of the Earth, as near as the clock says
     this.lon = -new Date().getTimezoneOffset() / 4;
@@ -104,6 +106,7 @@ export class Earth extends Atlas {
 
   private live(dt: number, now: number): void {
     this.roll(dt);
+    if (this.coarse && !this.busy) this.dirty = true;
     // it turns in steps, as if copied anew each time
     if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500 && this.pace < 0.034) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
     if (this.mark && !calm && now - this.mark.since < 600) this.dirty = true;
@@ -199,7 +202,9 @@ export class Earth extends Atlas {
   span(m: number): number { return this.scale(m); }
   /** pixels a metre */
   get px(): number { return this.R / EARTH; }
-  get view(): View { return { lat: this.lat, lon: this.lon, px: this.px, w: this.w, h: this.h }; }
+  get view(): View { return { lat: this.lat, lon: this.lon, px: this.px, w: this.w, h: this.h, sx: this.shift[0], sy: this.shift[1] }; }
+  /** Something of it moves just now. */
+  private get busy(): boolean { return !!this.flight || this.grip || !!this.pull.left || Math.abs(this.spin) > 1e-4 || performance.now() - this.stirred < 220; }
 
   /** Turn to a place without leaving the whole Earth: what is under the finger in the list of the search. */
   look(p: { lat: number; lon: number } | null): void {
@@ -342,7 +347,9 @@ export class Earth extends Atlas {
     document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
     if (px > 0.0012 && !this.bare) {
       if (!this.flight) this.streets.want(Math.abs(this.pull.left) > 0.5 ? { ...v, px: Math.min(v.px * Math.exp(this.pull.left), this.scale(300) / EARTH) } : v); // (while the wheel still pulls: what it is pulling towards)
-      if (this.streets.draw(g, r, v, (a, b) => this.project(a, b), calm || this.bound)) this.dirty = true;
+      const busy = !this.bound && this.busy, f = this.flight;
+      if (this.streets.draw(g, r, v, calm || this.bound, busy, busy && (this.pull.left < -0.05 || !!f && f.b[2] < f.a[2] || !!f?.dip))) this.dirty = true;
+      this.coarse = busy;
       g.setTransform(r, 0, 0, r, 0, 0);
     }
     this.names(px);
