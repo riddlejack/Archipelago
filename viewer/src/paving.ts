@@ -8,6 +8,7 @@ import {
 } from './nodes';
 import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
+import { trodden } from './leaf-light';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
 import { aside } from './aside';
@@ -257,6 +258,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   mat.normalNode = transformNormalToView(pN);
   mat.userData.faced = true;
   mat.roughnessNode = pR;
+  mat.setupLightingModel = () => trodden(pR) as never;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, normalize(attribute('normal', 'vec3')), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
   mat.shadowSide = THREE.FrontSide;
@@ -283,6 +285,7 @@ function matMaterial(): THREE.Material {
   mat.normalNode = transformNormalToView(pN);
   mat.userData.faced = true;
   mat.roughnessNode = float(0.8);
+  mat.setupLightingModel = () => trodden(float(0.8)) as never;
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
   return mat;
 }
