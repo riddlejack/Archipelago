@@ -15,8 +15,9 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 async function world(path: string, back: string | null): Promise<void> {
   let rest: Promise<WorldDoc> | undefined, begun: App | null = null;
   if (q.has('early')) { // opened while its draft is still being made (stage.ts)
-    App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
     const stage = Stage.of(q)!;
+    // (whoever awaits it below hears of it)
+    App.begin(q).then((r) => (r.backend as unknown as { device?: { lost?: Promise<unknown> } }).device?.lost?.then(() => stage.stale(window))).catch(() => undefined);
     void stage.coming().then((c) => { App.ahead(c); if (c.eve) (begun = new App('./')).dawn(c.eve, c); }); // (a finished place has no kit)
     const told = await Promise.race([stage.told(), ...(q.get('lies') === 'off' ? [] : [stage.lying()])]);
     if (typeof told === 'string') path = told; else hand(told);

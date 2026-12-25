@@ -1132,14 +1132,17 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
-    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old."""
+    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old. `most`: the files that at least half of the kits
+    name, which a page may fetch before anybody has chosen a place."""
     from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives, towns
-    held = []
+    held, used = [], Counter()
     for p in sorted((Path(out) / "kits").glob("*.json")):
         if p.name != "index.json":
-            k = json.loads(p.read_text())
+            text = p.read_text()
+            k = json.loads(text)
+            used.update(set(re.findall(r'"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"', text)))
             held.append({q: k.get(q) for q in ("id", "at", "cc", "rc", "eco", "biome", "kind", "month")} | dict(tz=str(zone(*k["at"]))))
     if not held:
         return {}
@@ -1188,7 +1191,7 @@ def index(out: Path) -> dict:
     from . import nd as ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
-    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
+    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text()), most=[n for n, k in used.most_common() if 2 * k >= len(held)]) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]

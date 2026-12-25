@@ -47,6 +47,17 @@ const early = (): void => {
   void fetch('view.html').then((r) => r.text()).then((t) => { for (const [, tag, to] of t.matchAll(/<(script|link)[^>]*?(?:src|href)="([^"]+\.(?:js|css))"/g)) document.head.append(el('link', { rel: tag === 'script' ? 'modulepreload' : 'prefetch', href: to, as: tag === 'script' ? 'script' : 'style', crossorigin: '' })); }).catch(() => {});
 };
 early.done = false;
+/** And with nobody in a hurry: the frame the next place will open in, with its program read, the graphics card found and what all places share laid ready (stage.ts, `early`). It takes the page a
+ *  quarter of a second, so not while somebody turns the globe. A small computer keeps its memory until somebody has chosen. Switch: ?waiting=off. */
+async function beforehand(): Promise<void> {
+  const { connection: line, deviceMemory: gb = 8 } = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+  if (line?.saveData || gb < 8 || (navigator.hardwareConcurrency || 2) < 4 || new URLSearchParams(location.search).get('waiting') === 'off') return;
+  await tried;
+  for (let i = 0; i < 100 && !now; i++) {
+    if (earth.quiet && !document.hidden) { early(); stage.early(); return; }
+    await wait(300);
+  }
+}
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
 interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
@@ -605,7 +616,7 @@ async function leave(): Promise<void> {
   app = null;
   stage.close();
   await earth.up();
-  if (!now) void ready();
+  if (!now) { void ready(); setTimeout(() => void beforehand(), 1500); }
 }
 
 // ---------------------------------------------------------------- in the place
@@ -697,6 +708,7 @@ else {
   const soon = (tries: number): void => { if (!now) { if (earth.quiet || !tries) void ready(); else setTimeout(() => soon(tries - 1), 300); } };
   setTimeout(() => soon(20), 1200);
   // (and the globe lies still: what takes a place's first visit longest is made meanwhile)
+  setTimeout(() => void beforehand(), 2200);
   setTimeout(() => ahead(SHADERS), 2500);
   for (const t of ['pointerdown', 'pointermove', 'wheel'] as const) held.addEventListener(t, (e) => { if (t !== 'pointermove' || e.buttons) rest(700); }, { passive: true });
 }
