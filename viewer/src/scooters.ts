@@ -126,8 +126,8 @@ export class Rows {
         const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
         const [way, off, gap, on] = packed ? [0, 0, 0, false] : strip > 1.75 ? [1.2, r.w / 2 - 1.0, 0.78, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
-          const id = r.id * 131 + side * 57 + run, many = this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
-          if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
+          const id = r.id * 131 + side * 57 + run, busy = this.built.density(along(r.line, s, p).x, p.z), seen = this.share > 0.3 && this.ahead(p.x, p.z) > 0 /* (the street a visitor first looks along has a row of them) */, many = (seen ? 2 : 0) + (this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14));
+          if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1) * (seen ? 1.8 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
             along(r.line, s, p);
             let out = off, turn = way;
             if (!gap) {
