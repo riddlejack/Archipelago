@@ -548,6 +548,8 @@ SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("
 
 def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
     """The family under the roof of its region (COVERS), and between the timbers of the Eifel and the Sauerland the white they are limed with there."""
+    if cc == "FR" and f.name == "half timbered":  # (between French timbers lies lime with sand in it, cream and buff; one panel in nine is a faded rose, none is orange)
+        f = replace(f, walls=("#e9e2d0", "#e3d6b8", "#e6dcc4", "#d8c8a8", "#e4dccb", "#cfbd9f", "#c6c5b2", "#e9e2d0", "#cfb5a2"))
     share = next((s for c, (a, b, u, v), s in COVERS if c == cc and a <= lat <= b and u <= lon <= v), None)
     if share and share >= .5 and f.name == "church" and f.roof_skin in (TILE, SLATE):  # (where the houses have slate the church has)
         return replace(f, roof_skin=SLATE, roof=SLATES)
