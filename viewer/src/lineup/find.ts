@@ -187,31 +187,39 @@ export class Finder {
   }
   /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
   along(views: View[], reach: number): number[] {
-    const { w, h, k, far } = this.fine, { px, W, at } = this.sheet(views, 0.8, k, w, h), jump = (0.03 / Math.LN2 / SPAN) * 65535, ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
+    const { w, h, k, far } = this.fine, { px, W, at } = this.sheet(views, 0.8, k, w, h), n = w * h, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535), ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
+    const code = new Uint16Array(n), kind = new Uint8Array(n), way = new Uint8Array(n), across = new Uint8Array(n), down = new Uint8Array(n);
+    // how strongly there is a line between two pixels side by side: the sky's edge counts double, corners of a house a little less
+    const mark = (a: number, b: number): number => {
+      const p = kind[a], q = kind[b];
+      if (p !== q && (p === SKY || q === SKY)) return 10;
+      if (p === SKY || (p === GROUND && q === GROUND)) return 0;
+      const d = code[a] - code[b];
+      if (d > jump || d < -jump) return 5;
+      if (p !== HOUSE || q !== HOUSE) return 0;
+      const u = way[a], v = way[b];
+      if (u === v) return 0;
+      if (!u || !v) return 3;
+      const s = Math.abs(u - v); return Math.min(s, 254 - s) > 32 ? 3 : 0;
+    };
     return views.map((_, i) => {
-      const o = at(i), row = -W * 4, first = o + (h - 1) * W * 4; let sum = 0, all = 0;
-      const kind = (x: number, y: number) => px[first + y * row + x * 4 + 3], code = (x: number, y: number) => { const a = first + y * row + x * 4; return px[a] * 256 + px[a + 1]; }, way = (x: number, y: number) => px[first + y * row + x * 4 + 2];
-      const mark = (x: number, y: number, X: number, Y: number): number => { // how strongly there is a line between two pixels side by side
-        const a = kind(x, y), b = kind(X, Y);
-        if (a !== b && (a === SKY || b === SKY)) return 2;
-        if (a === SKY) return 0;
-        if (a === GROUND && b === GROUND) return 0;
-        if (Math.abs(code(x, y) - code(X, Y)) > jump) return 1;
-        if (a !== HOUSE || b !== HOUSE) return 0;
-        const p = way(x, y), q = way(X, Y), t = !p !== !q ? 90 : !p ? 0 : Math.abs(((((p - q) * 360) / 254 + 540) % 360) - 180);
-        return t > 45 ? 0.6 : 0;
-      };
-      for (let y = 3; y < h - 3; y += 1) for (let x = 3; x < w - 3; x += 1) {
-        const across = mark(x - 1, y, x, y), down = mark(x, y - 1, x, y), m = Math.max(across, down);
-        if (!m) continue;
-        // which way it runs: looked up among the marks a few pixels on
-        let gx = 0, gy = 0;
-        for (let t = -2; t <= 2; t++) { if (mark(x + t - 1, y - 2, x + t, y - 2)) gx -= t; if (mark(x + t - 1, y + 2, x + t, y + 2)) gx += t; if (mark(x - 2, y + t - 1, x - 2, y + t)) gy -= t; if (mark(x + 2, y + t - 1, x + 2, y + t)) gy += t; }
-        // steep lines are told by how x moves with y, flat ones by how y moves with x
-        const angle = across >= down && Math.abs(gx) <= 4 && !(down && Math.abs(gy) < Math.abs(gx)) ? Math.atan2(-gx / 4, 1) : Math.atan2(1, -gy / 4), t = ((angle / Math.PI) % 1 + 1) % 1;
-        const d = far[Math.min(ways - 1, Math.floor(t * ways))][y * w + x]; all += m; sum += m * fall[Math.min(255, Math.round(d * 10))];
+      const o = at(i); let sum = 0, all = 0;
+      for (let y = 0, b = 0; y < h; y++) for (let x = 0, a = o + (h - 1 - y) * W * 4; x < w; x++, a += 4, b++) { code[b] = (px[a] << 8) | px[a + 1]; way[b] = px[a + 2]; kind[b] = px[a + 3]; }
+      for (let y = 1, b = w; y < h; y++) for (let x = 0; x < w; x++, b++) {
+        across[b] = x && (kind[b] !== kind[b - 1] || code[b] !== code[b - 1] || way[b] !== way[b - 1]) ? mark(b - 1, b) : 0;
+        down[b] = kind[b] !== kind[b - w] || code[b] !== code[b - w] || way[b] !== way[b - w] ? mark(b - w, b) : 0;
       }
-      return all < 150 ? 0 : sum / all;
+      for (let y = 3; y < h - 3; y++) for (let x = 3, b = y * w + 3; x < w - 3; x++, b++) {
+        const s = across[b], t = down[b], m = s > t ? s : t;
+        if (!m) continue;
+        // which way it runs: steep lines are told by how x moves with y, flat ones by how y moves with x
+        let gx = 0, gy = 0;
+        if (s) for (let q = -2; q <= 2; q++) { if (across[b + q - 2 * w]) gx -= q; if (across[b + q + 2 * w]) gx += q; }
+        if (t) for (let q = -2; q <= 2; q++) { if (down[b - 2 + q * w]) gy -= q; if (down[b + 2 + q * w]) gy += q; }
+        const angle = s && !(t && Math.abs(gy) < Math.abs(gx)) ? Math.atan2(-gx / 4, 1) : Math.atan2(1, -gy / 4), turn = (((angle / Math.PI) % 1) + 1) % 1;
+        all += m; sum += m * fall[Math.min(255, Math.round(far[Math.min(ways - 1, Math.floor(turn * ways))][b] * 10))];
+      }
+      return all < 750 ? 0 : sum / all;
     });
   }
   /** How far a camera strays from what is known beforehand. */

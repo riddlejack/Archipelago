@@ -105,12 +105,13 @@ export class Draw {
   close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
-/** Triangles put in order by where they lie, near the middle in lots of 200 m and in ever larger ones farther out, and thinned out for being seen from afar. */
+/** Meters to the side of a lot: within 1 km of the middle, within 8, within 40, and beyond. */
 const LOTS = [200, 1000, 5000, 20000];
+/** Triangles put in order by where they lie, in lots that grow with the distance from the middle, and thinned out for being seen from afar. */
 export function sorted(P: Float32Array, index: Uint32Array, [mx, mz]: [number, number], kind: number): { index: Uint32Array; lots: Lot[] } {
   const n = index.length / 3, where = new Uint32Array(n), names = new Map<number, number>(), sizes: number[] = [];
   for (let t = 0; t < n; t++) {
-    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, far = Math.max(Math.abs(x), Math.abs(z)), k_ = far < 1000 ? 0 : far < 8000 ? 1 : far < 40000 ? 2 : 3, s = LOTS[k_], key = (Math.floor(x / s) + 200) * 1000 + Math.floor(z / s) + 200 + k_ * 1e6;
+    const a = index[t * 3] * 3, x = P[a] - mx, z = P[a + 2] - mz, far = Math.max(Math.abs(x), Math.abs(z)), l = far < 1000 ? 0 : far < 8000 ? 1 : far < 40000 ? 2 : 3, s = LOTS[l], key = (l * 1000 + Math.floor(x / s) + 500) * 1000 + Math.floor(z / s) + 500;
     let k = names.get(key); if (k === undefined) { k = names.size; names.set(key, k); sizes.push(0); } where[t] = k; sizes[k]++;
   }
   const from: number[] = []; let sum = 0; for (const s of sizes) { from.push(sum); sum += s; }
