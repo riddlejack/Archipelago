@@ -95,6 +95,8 @@ export class Rig {
   /** How much water stands over feet at height `y`, and whether somebody has room to stand there; whoever knows says so here. */
   depth: (x: number, z: number, y: number) => number = () => 0;
   room: (x: number, z: number) => boolean = () => true;
+  /** whether a house stands there, higher than one's eyes */
+  house: (x: number, z: number) => boolean = () => false;
   /** A car stands on this very spot, or passes over it. */
   taken: (x: number, z: number, y: number) => boolean = () => false;
   /** How many metres farther one would go rather than stand here, with a post or a wall in one's face. */
@@ -273,15 +275,15 @@ export class Rig {
     this.setMode(over ? 'air' : 'walk'); // (in the middle of a harbor there is nowhere to stand)
   }
 
-  private settle(to: THREE.Vector3, turn = true): void {
+  private settle(to: THREE.Vector3, turn = true, yaw = this.yaw): void {
     // (with a van or a wall in one's face there is nothing to see: then turned as little as it takes to look along the street)
-    const free = (d: number): number => Math.min(this.view(to.x, to.z, this.yaw + d), this.view(to.x, to.z, this.yaw + d - 14) * 2.5, this.view(to.x, to.z, this.yaw + d + 14) * 2.5);
+    const free = (d: number): number => Math.min(this.view(to.x, to.z, yaw + d), this.view(to.x, to.z, yaw + d - 14) * 2.5, this.view(to.x, to.z, yaw + d + 14) * 2.5);
     let by = 0;
     if (turn && free(0) < 8) {
       const ways = Array.from({ length: 24 }, (_, k) => (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 15), far = ways.map(free), good = Math.min(16, Math.max(...far));
       by = ways[far.findIndex((v) => v >= good)];
     }
-    void this.fly({ position: [to.x, to.y + EYE, to.z], yaw: this.yaw + by, pitch: clamp(this.pitch, -12, 12), roll: 0, vfov: 60 }, 'walk');
+    void this.fly({ position: [to.x, to.y + EYE, to.z], yaw: yaw + by, pitch: clamp(this.pitch, -12, 12), roll: 0, vfov: 60 }, 'walk');
   }
 
   /** Out of the air to a spot on the ground, by itself the one ahead; or the nearest one to it that is dry and not inside a house. */
@@ -291,12 +293,18 @@ export class Rig {
     if (!asked && was && Math.hypot(was.x - this.pos.x, was.z - this.pos.z) < 60 && Math.abs(was.y - this.pos.y) < 40) return this.settle(new THREE.Vector3(was.x, was.y - EYE, was.z), false);
     let at = asked ?? this.ahead();
     const q = this.yard;
-    if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
+    // (from beyond the finished part to a good way inside it, and facing the middle: at its very corner there is little to see and nowhere to go)
+    let yaw = this.yaw;
+    if (q) {
+      const rim = asked ? 12 : Math.min(90, q.half * 0.2), far = q.half - rim, x = clamp(at.x, q.cx - far, q.cx + far), z = clamp(at.z, q.cz - far, q.cz + far);
+      if ((x !== at.x || z !== at.z) && (q.cx - x) * Math.sin(yaw * D) - (q.cz - z) * Math.cos(yaw * D) < 0) yaw = Math.atan2(q.cx - x, z - q.cz) / D;
+      at = new THREE.Vector3(x, at.y, z);
+    }
     at.y = this.top(at.x, at.z, at.y);
     // (nobody pointed at a spot: then a path or a street close by, rather than the bushes beside it)
-    const y = this.floor(at.x, at.z, at.y), no = (!asked && this.rough(at.x, at.z) > 1) || this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
+    const y = this.floor(at.x, at.z, at.y), no = (!asked && this.rough(at.x, at.z) > 1) || this.depth(at.x, at.z, y) > WADE || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => !this.room(at.x + Math.sin(k * 45 * D), at.z + Math.cos(k * 45 * D))) || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
     const to = no ? this.ashore(at.x, at.z, at.y) : new THREE.Vector3(at.x, y, at.z);
-    if (to) return this.settle(to);
+    if (to) return this.settle(to, true, yaw);
     // nothing but water, or walls: low over it, and still flying
     this.setMode('air');
     this.climb = { to: new THREE.Vector3(at.x, Math.max(this.under(at.x, at.z), this.over(at.x, at.z)) + 8, at.z), pitch: null, for: 0 };
@@ -626,8 +634,23 @@ export class Rig {
           this.stuck = -1.5;
           if (this.outside(a, b)) this.onEdge(); else if (this.low(a, b)) { this.trail = this.past(push.clone().normalize()); this.detour = { yaw: this.yaw, idle: 0 }; }
         }
+        // (who goes on along a wall soon looks along it too, down the street, and not at the wall; who goes straight at it wants to see it)
+        if (along && !this.down.size && !this.trail.length && wish > 0.3 && push.dot(F) > wish * 0.8) {
+          const turn = Math.atan2(F.x * along[1] - F.z * along[0], F.x * along[0] + F.z * along[1]) / D;
+          if (Math.abs(turn) < 65) this.yaw += clamp(turn * 2, -45, 45) * dt;
+        }
         if (along) v.set(along[0], 0, along[1]); else v.set(0, 0, 0);
       }
+      // (whoever has come too near to one on one side, past a cart or a post, leaves it again while going on)
+      if (pace_ > 0.3 && !wide && !this.trail.length && !this.walkTo) {
+        let x = 0, z = 0;
+        for (let i = 0; i < 16; i++) { const p = Math.sin(i * 0.3927), q = Math.cos(i * 0.3927); if (bad(px + p * 0.6, pz + q * 0.6)) { x -= p; z -= q; } }
+        const n = Math.hypot(x, z);
+        if (n > 1 && !bad(px + (x / n) * 0.7, pz + (z / n) * 0.7)) { v.x += (x / n) * 0.8; v.z += (z / n) * 0.8; }
+      }
+      // (the plan knows a house to a quarter of a metre: closer than that to its wall and one may be behind it, in an empty house)
+      const at = (u: number, w: number): boolean => [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.house(u + Math.sin(i * 0.785) * 0.36, w + Math.cos(i * 0.785) * 0.36));
+      if ((v.x || v.z) && !at(px, pz) && at(px + v.x * dt, pz + v.z * dt)) { if (!at(px + v.x * dt, pz)) v.z = 0; else if (!at(px, pz + v.z * dt)) v.x = 0; else v.set(0, 0, 0); }
       const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
       if (here - next > 1.2 || this.depth(u, w, next) > deep) v.set(0, 0, 0);
       this.detour.idle = Math.hypot(v.x, v.z) > 0.3 ? 0 : this.detour.idle + dt;

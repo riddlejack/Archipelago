@@ -56,3 +56,21 @@ def test_a_wide_church_cut_through_by_a_court_still_has_its_nave():
     M = B.Mesh()
     landmarks.build(j, M, np.random.default_rng(1))
     assert len(M.T) and np.isfinite(np.array(M.P, float)).all()
+
+
+def moroccan(poly, **p):
+    look, fam = landmarks.look("mosque", {"class": "mosque", **p}, "arid", poly.area, 7, "MA", 34.06, -4.97)
+    return B.Job(poly, -0.5, 0.0, 12.0, 0, None, None, fa.settle(fam, 7), 7, True, {"id": "x", "class": "mosque", "look": look, "qibla": 94, "cc": "MA"})
+
+
+@pytest.mark.parametrize("long, wide, turn", [(38, 27, 0), (38, 27, 33), (14, 9, 10), (95, 60, 70)])
+def test_a_mosque_in_morocco_has_aisles_under_tiles_and_one_square_minaret(long, wide, turn):
+    """Chefchaouen's had an onion dome of turquoise, 20 m high."""
+    j = moroccan(shapely.affinity.rotate(shapely.box(-long / 2, -wide / 2, long / 2, wide / 2), turn))
+    assert j.tags["look"].dome == "naves"
+    P, K, top, M = raised(j)
+    assert np.isfinite(P).all() and 11 <= top <= 61
+    high = P[P[:, 1] > 9.5]  # nothing but the minaret stands above the ridges
+    assert np.ptp(high[:, 0]) < .3 * top + 1.5 and np.ptp(high[:, 2]) < .3 * top + 1.5
+    out = shapely.points(P[:, 0], P[:, 2])
+    assert shapely.distance(j.poly, out).max() < 2.5

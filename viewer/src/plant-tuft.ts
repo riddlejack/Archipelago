@@ -10,7 +10,7 @@ import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { BED, GRAVEL, MOWN, ROCK, SAND } from './plant-ground';
-import { patches, worn } from './floor';
+import { ABOVE, patches, worn } from './floor';
 import { FRONTS, pack, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 import { GREEN, GREY, STRAW, withered } from './grass-colour';
 
@@ -132,7 +132,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
     // (seen along the ground such rows run together. Whoever looks down on them, from a height or at a slope, sees between them, and a meadow was corduroy: there each is a tuft no wider than
     // it grew, stands as it likes, and the ground between is turf from above, terrain.ts)
-    const square = smoothstep(0.07, 0.24, dot(to, up).div(dist)).toVar();
+    const square = smoothstep(0.07, 0.24, dot(to, up).div(dist)).mul(ABOVE).toVar();
     if (ring.size > 2) wide.mulAssign(mix(float(1), float(1 / ring.stretch).mul(mix(float(1), float(0.72), mown)), square));
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
@@ -144,7 +144,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x)).toVar();
     // (short grass seen from higher up than anybody stands is its own top and nothing else, which the ground has: tufts on that were scratches)
-    dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.4, 4.6, to.y))));
+    dens.mulAssign(oneMinus(smoothstep(0.04, 0.13, dot(to, up).div(dist)).mul(smoothstep(0.24, 0.10, high)).mul(smoothstep(0.25, 0.5, full)).mul(smoothstep(2.2, 3.2, to.y)).mul(ABOVE)));
     if (ground.tide) { // (the class was asked a step to one side, and out there it may be the sea's bed)
       const shore = step(abs(row.toFloat().sub(ROCK)), 0.5).add(step(abs(row.toFloat().sub(SAND)), 0.5)).add(loose).min(1);
       dens.mulAssign(step(0.5, abs(ground.classNode(root2).toFloat().sub(BED))));
@@ -183,10 +183,12 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...STRAW).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x));
-    vGreen.assign(leaf.mul(tone));
+    // (seen from above green and withered blades lie side by side as fine as dust, and make the one colour that was measured from there: told apart, whole tufts of either were confetti)
+    const calm = square.mul(full.min(1)).mul(0.88).toVar(), one = base.mul(tone.mul(0.5).add(0.62)).toVar();
+    vGreen.assign(mix(leaf.mul(tone), one, calm));
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
     const straw = mix(leaf.mul(ratio), vec3(...STRAW).mul(0.8), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
-    vStraw.assign(vec4(straw.mul(tone), some));
+    vStraw.assign(vec4(mix(straw.mul(tone), one, calm), some));
     // tall grasses of hot country redden as they ripen, one stand before the next
     const rust = smoothstep(0.30, 0.48, A.x).mul(smoothstep(0.36, 0.66, mix(n2.g, h.y, 0.6)));
     vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(mix(vec3(1.02, 0.96, 0.74), vec3(0.96, 0.78, 0.55), rust)), smoothstep(0, 0.45, some)).mul(tone));
@@ -215,7 +217,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     pAO.assign(mix(mix(float(1.5), deep.mul(1.45).add(0.45), vUp.w), deep.mul(0.35).add(1.05), vAlong.w));
     col.mulAssign(mix(mix(float(1), deep.mul(0.74).add(0.45), vUp.w), deep.mul(0.35).add(0.95), vAlong.w));
     // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
-    col.mulAssign(mix(vec3(1.38, 1.38, 1.62), vec3(1), smoothstep(1.4, 9, vUV.w)));
+    col.mulAssign(mix(mix(vec3(1.38, 1.38, 1.62), vec3(1.2, 1.2, 1.2), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w)));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong.xyz));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.xyz.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pDead.assign(max(dead, oneMinus(leafy)));
@@ -232,7 +234,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
   m.normalNode = transformNormalToView(pNor);
   m.roughnessNode = mix(float(0.74), float(0.92), pDead);
   m.metalnessNode = float(0);
-  m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6)) as never;
+  m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6), 0.15) as never; // (in a sward each blade has others before it wherever the light comes in low)
   m.aoNode = pAO;
   return m;
 }

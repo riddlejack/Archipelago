@@ -4,7 +4,7 @@ import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER,
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { arcade, pier, type Span } from './houses-spans';
-import type { Garage, KitHouse } from './plot';
+import { GALLERIES, type Garage, type KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
 const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
@@ -185,10 +185,13 @@ export function raise(M: Mesh, h: House): boolean {
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if ((k.front[2] >= 32 || (/^(painted )?tenement$/.test(k.family) && roll(h.seed, 71) < 0.85)) && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
-      const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
+      const hall = GALLERIES[k.family], deep = hall && roll(h.seed, 67) < hall[2] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
       if (walk) dress &= 23;
       else if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
-      else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
+      else if (hall && low === 1 && close && e.room > 1.8 && roll(h.seed, 68) < 0.75) { // a slab of concrete cast with the floor over the shop, against sun and rain, held by nothing
+        const out = Math.min(1.3, e.room - 0.6), [cx, cz] = [ax + (e.dx * e.L + e.dz * -out) / 2, az + (e.dz * e.L + e.dx * out) / 2];
+        M.box(cx, cz, e.dx, e.dz, e.L / 2 - 0.03, out / 2, g.first - 0.04, g.first + 0.1, TRIM, TRIM, true);
+      } else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
     const lift = peak ? peak[1] - wallTop : 0;
     if (garaged) {
@@ -427,8 +430,7 @@ function lean(M: Mesh, h: House, top: number): number {
 
 // ------------------------------------------------------------------------------------------------------------ on the walls and on the roof
 
-/** Balconies as wide as the front on every floor, one over another: how deep, and whether they are cast iron on posts that stand at the kerb, or masonry. */
-const GALLERIES: Record<string, [number, boolean]> = { 'creole townhouse': [1.9, true], 'khmer row house': [1.5, false] };
+/** Balconies as wide as the front on every floor, one over another. */
 function gallery(M: Mesh, e: Edge, g: Grid, deep: number, iron: boolean, close: boolean, over: boolean, posted: boolean): void {
   const nx = -e.dz, nz = e.dx, L = e.L, at = (u: number, o: number): Pt => [e.x + e.dx * u + nx * o, e.z + e.dz * u + nz * o], posts = Math.max(1, Math.round(L / (iron ? 2.7 : 3.6))), kind = iron ? IRON : TRIM, thick = iron ? 0.12 : 0.2, eave = g.first + g.floors * g.storey - 0.35;
   const [mx, mz] = at(L / 2, deep / 2), lines: [Pt, Pt][] = [[at(0.03, deep - 0.05), at(L - 0.03, deep - 0.05)], [at(0.05, 0), at(0.05, deep - 0.05)], [at(L - 0.05, deep - 0.05), at(L - 0.05, 0)]];
