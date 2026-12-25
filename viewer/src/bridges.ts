@@ -134,6 +134,8 @@ export class Bridges {
   private readonly lots: { mesh: THREE.Mesh; thick: Float32Array; box: THREE.Box3; hidden?: boolean }[] = [];
   /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
   readonly parts: THREE.Mesh[] = [];
+  /** the bars that lie level, of railings and fences: both ends of each, one after another */
+  readonly bars: number[] = [];
 
   /** what polished steel mirrors, if the place has any */
   shine: Shine | null = null;
@@ -216,6 +218,8 @@ export class Bridges {
         const o = (first + j) * 12;
         a.set(M.subarray(o, o + 4), j * 4); b.set(M.subarray(o + 4, o + 8), j * 4); c.set(M.subarray(o + 8, o + 12), j * 4);
         thick[j] = k === 2 ? 9 : Math.max(M[o + 3], M[o + 7]);
+        const long = Math.hypot(M[o + 4] - M[o], M[o + 6] - M[o + 2]);
+        if (thick[j] < 0.2 && long > 0.6 && long < 12 && Math.abs(M[o + 5] - M[o + 1]) < long * 0.6) this.bars.push(M[o], M[o + 1], M[o + 2], M[o + 4], M[o + 5], M[o + 6]);
       }
       const g = new THREE.InstancedBufferGeometry(), s = shapes[k];
       for (const q of ['position', 'normal']) g.setAttribute(q, s.attributes[q]);

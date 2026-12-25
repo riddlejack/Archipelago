@@ -606,9 +606,15 @@ def dressed(w, k: np.ndarray) -> np.ndarray:
     return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
 
 
+def _steps_on(v: np.ndarray, band: np.ndarray, r: np.ndarray, c: np.ndarray, cell: float, on: float) -> tuple[np.ndarray, np.ndarray]:
+    """For cells behind walls, whose distances `v` and `band` are as `_signed` gives them: the cells straight behind those, `on` metres from the wall."""
+    d = np.column_stack([u[r, c] for u in np.gradient(ndimage.gaussian_filter(np.where(band, v, 0.), 1.0))])
+    d *= ((on - v[r, c]) / cell / np.maximum(np.hypot(*d.T), 1e-6))[:, None]
+    return tuple(np.clip(np.rint(p + q).astype(int), 0, len(v) - 1) for p, q in zip((r, c), d.T))
+
+
 def behind(w, k: np.ndarray, reach: float = 3.6, on: float = 4.4) -> np.ndarray:
-    """Right behind a wall the ground is dug down to its foot, which looks as steep as a crag to whoever paints it: a strip of bare rock lay between the sea wall's flagstones and the
-    square they belong to (Liberty Island). It is laid with what lies a few steps on."""
+    """Right behind a wall the ground is dug down to its foot, which looks as steep as a crag to whoever paints it. It is laid with what lies a few steps on."""
     lines, g = [q for q in standing(w) if len(q) > 1], w.grids[0]
     if not lines or not (k == surface.ROCK).any():
         return k
@@ -619,14 +625,23 @@ def behind(w, k: np.ndarray, reach: float = 3.6, on: float = 4.4) -> np.ndarray:
         strip &= ~np.kron(wet, np.ones((k.shape[0] // g.n,) * 2, bool))
     if not strip.any():
         return k
-    up, r, c = np.gradient(ndimage.gaussian_filter(np.where(band, v, 0.), 1.0)), *np.nonzero(strip)
-    d = np.column_stack([u[r, c] for u in up])
-    d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
-    far = ((on - v[r, c]) / f.cell)[:, None] * d
-    i, j = (np.clip(np.rint(p + q).astype(int), 0, k.shape[0] - 1) for p, q in ((r, far[:, 0]), (c, far[:, 1])))
-    k, there = k.copy(), k[i, j]
+    r, c = np.nonzero(strip)
+    k, there = k.copy(), k[_steps_on(v, band, r, c, f.cell, on)]
     k[r, c] = np.where(np.isin(there, (surface.PAVING, surface.COBBLE, surface.ASPHALT, surface.GRASS, surface.GRAVEL)), there, k[r, c])
     return k
+
+
+def no_crag(w, g, steep: np.ndarray, reach: float = 4.6, on: float = 5.6) -> np.ndarray:
+    """The cells at a wall that are no cliff, however `steep` they are there: a step before it, and behind it as far as the ground was dug down to its foot, unless what lies farther on is as steep
+    itself. A ridge of crag stood between the sea wall's flagstones and the square they belong to, all round Liberty Island."""
+    lines = [q for q in standing(w) if len(q) > 1]
+    if not lines:
+        return np.zeros(steep.shape, bool)
+    v, band = _signed(lines, g, on + 2)
+    r, c = np.nonzero(band & (v > 0) & (v < reach))
+    out = band & (np.abs(v) < 2)
+    out[r, c] |= steep[_steps_on(v, band, r, c, g.cell, on)] < .5
+    return out
 
 
 def pits(w) -> None:
