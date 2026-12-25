@@ -471,6 +471,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
+    _bare_white(w)
 
     _skies(w, when, chosen)
     try:
@@ -559,6 +560,14 @@ def _frozen(w: World, r: int, shape: tuple) -> np.ndarray | None:
         return None
     k = shape[0] // got.shape[0]
     return ndimage.binary_dilation(np.kron(got, np.ones((k, k), bool)) if k > 1 else got, iterations=max(1, round(20 / w.grids[r].cell * k)) if w.grids[r].cell < 20 else 1)
+
+
+def _bare_white(w: World) -> None:
+    """The land cover takes white scree for everlasting snow, as the eye does from above. Where the infrared saw none it is bare ground."""
+    for r, cov in enumerate(w.data["covers"]):
+        if cov is None or not (white := cov == 70).any() or (cold := _frozen(w, r, cov.shape)) is None:
+            continue
+        w.data["covers"][r] = np.where(white & ~cold, np.uint8(60), cov)
 
 
 def _thawed(w: World, up: np.ndarray) -> np.ndarray:
