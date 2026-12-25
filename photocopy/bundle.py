@@ -213,6 +213,17 @@ def _streets(w: World) -> list[dict]:
     return out
 
 
+BURIED = set("PL CZ SK HU SI HR AT CH DE FR BE LU NL DK SE NO FI IS EE LV LT GB IE LI MC".split())
+
+
+def _built(w: World, x: float, z: float, r: float = 70.0) -> float:
+    """The share of the ground round a spot that houses stand on."""
+    if "built_tree" not in w.data:
+        w.data["built_tree"] = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data.get(scope, {}).get("building", [])])
+    about, tree = shapely.Point(x, z).buffer(r, 6), w.data["built_tree"]
+    return float(shapely.area(shapely.intersection(tree.geometries[tree.query(about, predicate="intersects")], about)).sum() / about.area)
+
+
 def _street(w: World, s, c: str, over, q) -> dict:
     """One line of a street for the viewer: x, y, z along it, how wide, which way, what lies across it, and whether it is on a bridge."""
     out = dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(q, 2).ravel().tolist())
@@ -224,6 +235,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["v"] = 1  # a private one: whoever lives there, now and then
     if s.props.get("wires") is False or any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
         out["u"] = 1  # somebody saw none; and on a campus they went under the ground long ago
+    elif (getattr(w, "place", None) or {}).get("cc") in BURIED and _built(w, q[len(q) // 2, 0], q[len(q) // 2, 2]) > .2:
+        out["u"] = 1  # nor do they hang in the middle of a town there (a row of them stood before Krakow's castle)
     if s.props.get("lawn") is not None:
         out["g"] = 1  # houses with a drive each: few cars stand in the street
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):

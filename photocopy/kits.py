@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
@@ -362,7 +363,7 @@ def streets(kit: dict, lib: Path) -> None:
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
     place.data = dict(kerb_runs=[[0, 0, k] for k in kinds])
-    q["laid"] = [a or b for a, b in zip(q["laid"], pv.laid_in(place))]
+    q["laid"] = [b or a for a, b in zip(q["laid"], pv.laid_in(place))]
     q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
 
 
@@ -564,7 +565,7 @@ def save(kit: dict, folder: Path, out: Path) -> Path:
         if not src.is_file():
             print(f"{kit['id']}: {f} is named and not there")
         elif not to.is_file() or to.stat().st_size != src.stat().st_size:
-            new = to.with_name(f"{to.name}.{kit['id']}.new")  # two bakers may bring the same file at once
+            new = to.with_name(f"{to.name}.{kit['id']}.{os.getpid()}.new")  # two bakers may bring the same file at once, for the same region too
             shutil.copyfile(src, new)
             new.replace(to)
     p = out / "kits" / f"{kit['id']}.json"

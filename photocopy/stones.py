@@ -96,11 +96,27 @@ SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and gras
 SHEER = ("granite", "gneiss")  # without beds: their great walls have no ledge every few metres for green to hold on to
 
 
+BRUSH = ((.019, .035, .012), (.044, .058, .020))  # bushes, ferns and young trees, which root on the walls of a wooded mountain as moss and turf do on a bare one
+
+
+def wooded(w) -> float:
+    """How far, 0 to 1, the country round the cliffs is forest."""
+    data, near, all_ = getattr(w, "data", {}), 0, 0
+    for r in (0, 1):
+        face, cover = (data.get("cliff") or {}).get(r), (data.get("covers") or [None] * 2)[r]
+        if face is None or cover is None or face.shape != cover.shape or not face.any():
+            continue
+        about = ndimage.binary_dilation(face[::4, ::4], iterations=max(1, round(120 / w.grids[r].cell / 4))) & ~np.isin(cover[::4, ::4], (50, 80))
+        near, all_ = near + (cover[::4, ::4][about] == 10).sum() * w.grids[r].cell**2, all_ + about.sum() * w.grids[r].cell**2
+    return float(np.interp(near / all_, [.35, .7], [0, 1])) if all_ else 0.
+
+
 def mossy(w) -> tuple:
-    """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back."""
+    """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back; in a forest it is brush, and dark."""
     now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["warm"][w.when.month - 1]
     green = float(np.interp(now, [3, 9], [0, 1]))
-    return tuple(tuple(round(a + (b - a) * green, 4) for a, b in zip(p, q)) for p, q in zip(MOSS, SUMMER))
+    dark = wooded(w)
+    return tuple(tuple(round((a + (b - a) * green) * (1 - dark) + c * dark, 4) for a, b, c in zip(p, q, t)) for p, q, t in zip(MOSS, SUMMER, BRUSH))
 
 
 def _salt(w) -> float:

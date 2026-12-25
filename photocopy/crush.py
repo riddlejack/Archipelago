@@ -120,6 +120,9 @@ PLACES = """
 27.17502,78.04219 47 1000 .055 sights|the platform of the Taj Mahal
 13.41245,103.86236>13.41245,103.86527 10 1500 .12 sights|the causeway of Angkor Wat
 30.3223,35.4517 21 1000 .13 sights|the Treasury at Petra
+-7.60796,110.20446>-7.60796,110.20540 10 1100 .06 sights|the way up to Borobudur
+-7.60872,110.20382>-7.60960,110.20382 10 1000 .05 sights|the south side of Borobudur
+-7.75200,110.49140 22 1000 .05 sights|the court of Prambanan
 29.97500,31.13905 45 1100 .035 sights|the square before the Sphinx
 29.97487,31.13760>29.97492,31.13835 12 1200 .10 sights|the way along the Sphinx
 29.98045,31.13421 60 1100 .035 sights|the entrance of the Great Pyramid
@@ -362,4 +365,11 @@ def find(w, p, a) -> list[dict]:
                 clock if clock in CLOCKS else "shops", str(t.get("name") or "the crowd there"), t.get("why") or "whoever looked it up", "surveyed")
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"  touch left out: footfall needs a number of people an hour and at ({type(e).__name__}: {e}): {t}", file=sys.stderr)
-    return out[:8]
+    out = out[:8]
+    if out and w.data.get("touches"):
+        from . import things
+        for q in things.mirrors(w):  # nobody close under polished steel, or a giant lies in its curve
+            for c in out:
+                if _far((q.centroid.x, q.centroid.y), c["at"][:2], c["at"][-2:]) < c["r"] + 40:
+                    c.setdefault("off", []).append([round(float(v), 1) for xz in list(q.buffer(4, quad_segs=2).simplify(.3).exterior.coords)[:-1] for v in xz])
+    return out

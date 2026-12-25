@@ -183,7 +183,8 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       n.xy.assign(spin(nr.xy, nh));
       aroundRoot(aside);
     }).ElseIf(part.lessThan(TAIL + 0.5), () => {
-      const lift = pitch.mul(mix(float(1), float(0.3), hop)), q = bend(f6.z, f6.w.add(lift), f7.x.add(lift), loc.x).toVar();
+      // (one that hangs down behind a leaper lies on the ground while it stands, and streams after it as it leaps)
+      const rests = step(f6.w, -1.5).mul(hop).toVar(), streams = rests.mul(go), lift = pitch.mul(mix(float(1), mix(float(0.3), float(0.12), rests), hop)), q = bend(f6.z, f6.w.add(lift).sub(streams.mul(0.9)), f7.x.add(lift).sub(streams.mul(0.1)), loc.x).toVar();
       p.xy.assign(trunk(f6.xy).add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)));
       n.xy.assign(spin(nr.xy, q.z));
       const beat = sin(clock.mul(3.1).add(seed.mul(30)).sub(loc.x.mul(1.4))).mul(smoothstep(-0.2, 0.6, sin(clock.mul(0.43).add(seed.mul(12))))).mul(f7.w);
@@ -216,7 +217,8 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     v.nor.assign(vec3(n.x.mul(cy).sub(n.z.mul(sy)), n.y, n.x.mul(sy).add(n.z.mul(cy))));
     const col = load(2, vi).toVar();
     // a coat of its own colour, as light and dark from part to part as its kind's is; eyes and horns keep theirs
-    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).min(1.5), wears = mix(col.rgb, W.xyz.mul(light), step(-1.5, col.a).mul(step(0.0005, plain)));
+    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).toVar(), pale = smoothstep(1.3, 2.0, light).mul(hop), // a red kangaroo's legs, belly and tail are as pale as a gray one's
+      wears = mix(col.rgb, mix(W.xyz.mul(light.min(1.5)), col.rgb, pale), step(-1.5, col.a).mul(step(0.0005, plain)));
     v.col.assign(vec4(wears.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)), seed));
     v.pos.assign(vec4(rest.xyz, part));
     v.mark.assign(vec4(col.a, load(4, int(8)).yzw));

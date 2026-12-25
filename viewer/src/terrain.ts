@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { downhill, glades, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
+import { downhill, glades, patches, scree, scrub, slabs, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -491,6 +491,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
+    if (wild && !wild.whole && g.ring.cell <= 8) { // bare rock one can walk on is a beach from afar, unless its beds and joints are drawn
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const flat = slabs(p, n, foot, same(float(6)).mul(smoothstep(0.66, 0.8, n.y)).mul(smoothstep(16, 55, dist)).mul(smoothstep(1.12, 1.02, green(seen))));
+      col.mulAssign(flat.tint);
+      up.assign(normalize(up.add(flat.tilt)));
+      open.mulAssign(flat.open);
+    }
     // which way the slope falls on the whole, over a hundred metres and more, and how far this spot lies in a hollow of it
     const whole = texture(normal, lies).level(Math.max(0, Math.log2(130 / g.ring.cell))).toVar(), sunk = texture(normal, lies).level(3).z.sub(nt.z).toVar(), down = g.index > 0 ? downhill(p.xz, vec3(whole.x.sub(0.5), 0, whole.y.sub(0.5))) : undefined;
     if (afar && !afar.column) { // the green on a mountain wall has edges
@@ -517,10 +524,16 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       timber.assign(stand.mul(step(opens, texture(noiseTexture(), p.xz.div(67)).b.mul(1.2).sub(0.1).clamp(0.08, 0.92)))); // (toward a glade the trees stand further and further apart)
     }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.55, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);
+    }
+    if (wild && g.index === 1) { // where trees of their own stand, what is between them in a wood is more of it, lower and in their shade: painted ground there was green felt with tufts on it
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.5, n.y)).mul(step(420, dist)), null, col), far = smoothstep(420, 700, dist).toVar();
+      col.assign(mix(col, y.col.mul(0.85), far));
+      up.assign(normalize(mix(up, y.n, far)));
+      open.mulAssign(mix(float(1), y.open, far));
     }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
@@ -687,6 +700,28 @@ export class Terrain {
       return (h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + n] * (1 - a) + h[q + n + 1] * a) * b;
     }
     return this.rings[this.rings.length - 1].height(x, z);
+  }
+
+  private readonly evens = new Map<number, boolean>();
+  /** Whether the ground surely differs by less than 35 cm within half a metre of a spot: known for squares of two metres, so that who asks for every
+   *  step of every pavement seldom needs the heights themselves. False says nothing. */
+  even(x: number, z: number): boolean {
+    const i = Math.floor(x / 2), j = Math.floor(z / 2), key = (i + 32768) * 65536 + j + 32768, was = this.evens.get(key);
+    if (was !== undefined) return was;
+    const x0 = i * 2 - 0.5, x1 = x0 + 3, z0 = j * 2 - 0.5, z1 = z0 + 3;
+    let even = false;
+    for (const { ring: r, h } of this.all) {
+      const in_ = r.half - r.cell;
+      if (x1 <= r.cx - in_ || x0 >= r.cx + in_ || z1 <= r.cz - in_ || z0 >= r.cz + in_) continue; // (none of it is this one's)
+      if (x0 <= r.cx - in_ || x1 >= r.cx + in_ || z0 <= r.cz - in_ || z1 >= r.cz + in_) break; // (some of it is, and some the next one's)
+      const n = r.height.n, at = (v: number, c: number) => Math.min(n - 2, Math.max(0, Math.floor((v - c + r.half) / r.cell - 0.5)));
+      let low = Infinity, high = -Infinity;
+      for (let b = at(z0, r.cz); b <= at(z1, r.cz) + 1; b++) for (let a = at(x0, r.cx); a <= at(x1, r.cx) + 1; a++) { const y = h[b * n + a]; low = Math.min(low, y); high = Math.max(high, y); }
+      even = high - low < 0.35;
+      break;
+    }
+    this.evens.set(key, even);
+    return even;
   }
 
   /** The heights that `height` reads within so far of a spot, for sums done aside. */

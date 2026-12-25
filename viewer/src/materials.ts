@@ -34,8 +34,8 @@ export interface Surface {
 
 const called = (f: Pictures, tall: number): string => `surface ${f.colour} ${f.relief} ${tall}`;
 async function square(src: Source, f: Pictures, tall: number): Promise<{ colour: ArrayLike<number>; relief: ArrayLike<number> }> {
-  const [colour, relief] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]);
-  return aside('surface', { colour, relief, tall }, [colour, relief]);
+  const [colour, relief] = await Promise.all([src.sealed(f.colour), src.sealed(f.relief)]);
+  return aside('surface', { colour, relief, tall });
 }
 /** Open these before the world that uses them is there. */
 export function squaresAhead(src: Source, list: Surface[]): void {

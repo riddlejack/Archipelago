@@ -43,6 +43,8 @@ export interface WaterDoc {
   /** `sea`: which of the ring's water is the sea's: a map of it, or 1 for all and 0 for none. */
   maps: ({ file: string; n: number; sea?: string | number } | null)[];
   reach: number;
+  /** how steeply what stands past the water rises from it, radians, where that is much */
+  over?: number;
   falls?: FallsDoc;
 }
 
@@ -103,11 +105,12 @@ export class Water {
     const m = this.maps[0];
     if (!m) return null;
     const { n, px } = m;
+    if (this.nearest?.px === px) return this.nearest.map; // (a street asks a million times as it opens)
     const at = (x: number, z: number) => {
       const i = Math.floor(((x - m.cx) / m.half * 0.5 + 0.5) * n), j = Math.floor(((z - m.cz) / m.half * 0.5 + 0.5) * n);
       return i < 0 || j < 0 || i >= n || j >= n ? -1 : (j * n + i) * 4;
     };
-    return {
+    const map: NonNullable<Water['near0']> = {
       top: (x, z) => this.top(x, z),
       wet: (x, z) => { const k = at(x, z); return k >= 0 && px[k + 2] > 1; },
       // the edge itself is always slow: what counts is how fast the water runs a few steps out
@@ -117,7 +120,18 @@ export class Water {
         return v;
       },
     };
+    this.nearest = { px, map };
+    return map;
   }
+  /** Whether the near ring's map has no water anywhere in a square (as `near0.wet` would find at each of its spots). */
+  dry(x0: number, z0: number, x1: number, z1: number): boolean {
+    const m = this.maps[0];
+    if (!m) return true;
+    const { n, px } = m, at = (v: number, c: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - c) / m.half * 0.5 + 0.5) * n)));
+    for (let j = at(z0, m.cz); j <= at(z1, m.cz); j++) for (let i = at(x0, m.cx); i <= at(x1, m.cx); i++) if (px[(j * n + i) * 4 + 2] > 1) return false;
+    return true;
+  }
+  private nearest: { px: ArrayLike<number>; map: NonNullable<Water['near0']> } | null = null;
 
   /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
   private tops: Map<number, number[]> | null = null;
@@ -153,8 +167,18 @@ export class Water {
     }
     return y;
   }
-  /** How much water stands over a height `y` in the near ring; 0 where it is dry. */
-  deep(x: number, z: number, y: number): number { return this.near0?.wet(x, z) ? Math.max(0, (this.brim(x, z) ?? y) - y) : 0; }
+  /**
+   * How much water stands over a height `y` in the near ring; 0 where it is dry. A river's bed often runs on for a few metres past the
+   * edge the map gives the river, to the foot of the wall that holds it: lower than the water next to it, it is under water too.
+   */
+  deep(x: number, z: number, y: number): number {
+    const near = this.near0, over = (u: number, v: number): number => Math.max(0, (this.brim(u, v) ?? y) - y);
+    if (!near) return 0;
+    if (near.wet(x, z)) return over(x, z);
+    let least = Infinity;
+    for (const r of [2, 5]) for (let k = 0; k < 8; k++) { const u = x + Math.cos(k * 0.785) * r, v = z + Math.sin(k * 0.785) * r; if (near.wet(u, v)) least = Math.min(least, over(u, v)); }
+    return least < Infinity ? least : 0;
+  }
   /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
   private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
     const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
@@ -203,6 +227,7 @@ export class Water {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
     if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at), await Weave.load(new Source(''))); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
+    w.glass.over = d.over ?? w.glass.over;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
       const p = new Uint8Array(await src.bin(m.file)), k = m.n * m.n, out = new Uint8Array(k * 4);
@@ -672,7 +697,7 @@ out.assign(vec3(e.at, 1));
         brisk.assign(smoothstep(0.15, 0.8, v).mul(K.runs));
         stir.assign(smoothstep(0.42, 0.68, boil).mul(1.05).add(smoothstep(0.52, 0.66, carried(43, 0.2)).mul(0.5)).add(0.4)); // sparks gather where the water wells up
         const lanes = smoothstep(0.40, 0.60, texture(noiseTexture(), vec2(shore.div(31), dot(P.xz, vec2(0.7, 0.7)).div(230)).add(boil.mul(0.06))).r.mul(0.6).add(carried(43, 0.2).mul(0.4))).mul(1.25).add(0.3).toVar(); // slicks and ruffled water lie side by side, drawn out along the banks
-        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
+        const quick = v.mul(0.058).add(v.mul(0.3).min(0.014)) /* (one that is held behind a lock has only the wind's ripples, and towers and boats lie in it as broken streaks) */.add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar

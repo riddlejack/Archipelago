@@ -40,3 +40,41 @@ def test_the_hall_under_a_belfry_is_as_old_as_it():
     p = landmarks.beneath(hall, bell)
     assert p["castle"] and p["roof_shape"] == "hipped" and 15 < p["height"] <= 19 and p["facade_material"] == "stone"
     assert landmarks.beneath(hall, None) == {} == landmarks.beneath({**hall, "class": "townhall"}, bell)
+
+
+def test_istanbuls_mosques_are_of_grey_stone_under_lead():
+    for name, plaster in (("Sultanahmet Camii", False), ("Ayasofya", True)):
+        assert landmarks.told(name) == "mosque", name
+        kin, f = landmarks.look("mosque", {"name": name}, "levant", 4000, 7, "TR", 41.0)
+        assert kin.tower == "pencil" and kin.dome == "low" and (f.skin == landmarks.fa.STUCCO) == plaster
+        for c in (*f.roof, *f.accent):
+            r, _, b = (int(c[k:k + 2], 16) for k in (1, 3, 5))
+            assert b > r, "lead, and no orange tiles"
+
+
+def test_the_tower_over_an_old_towns_gate_has_a_steep_roof():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    kin, f = landmarks.look("castle tower", {"name": "Markusturm", "height": 27.0}, "germany", 54, 7, "DE", 49.4)
+    q = shapely.box(-3.7, -3.7, 3.7, 3.7)
+    P = np.asarray(build_one(Job(q, 0., 0., 27., 0, None, None, fa.settle(f, 7), 7, True, {"name": "Markusturm", "height": 27.0, "what": "castle tower", "look": kin}, where="germany"))[0], float)
+    top = P[P[:, 1] > 26]
+    assert len(top) and np.abs(top[:, [0, 2]]).max() < 1 and P[:, 1].max() < 28.5
+
+
+def test_an_american_town_church_is_of_brick_or_stone_and_a_village_church_of_white_boards():
+    from photocopy import facades as fa
+    boards = lambda area, **p: np.mean([landmarks.look("church", {"name": "First Baptist Church", **p}, "us_east", area, seed, "US", 32.1)[1].skin == fa.CLAPBOARD for seed in range(200)])
+    assert boards(800) == 0, "nobody boards a church as large as Savannah's Wesley Monumental"
+    assert boards(300, town=True) < .2 and boards(300) > .5
+    for seed in range(60):
+        f = landmarks.look("church", {"name": ""}, "us_east", 900, seed, "US", 32.1)[1]
+        r, _, b = (int(f.walls[0][k:k + 2], 16) for k in (1, 3, 5))
+        assert (r > 1.6 * b) == (f.skin == fa.BRICK), "red brick, gray and buff stone"
+
+
+def test_a_town_walls_far_towers_have_their_roofs_too():
+    from types import SimpleNamespace
+    w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))
+    some = [(dict(name="Männliturm", height=33.0), shapely.box(0, 0, 7.5, 7.5), False), (dict(name="Turm Residenz", height=33.0, num_floors=10), shapely.box(0, 0, 9, 9), False), (dict(name="Haus", height=9.0), shapely.box(0, 0, 9, 9), False)]
+    assert {i: q["what"] for i, q in landmarks._afar(w, some).items()} == {0: "castle tower"}

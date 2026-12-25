@@ -343,6 +343,15 @@ export class Rocks {
     return much > 0.002 ? { much, worn, round: worn || washed, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
+  /**
+   * Whether a stone of a river's is one it never rolled far. What a cliff or a fall let go beside the water still has its corners
+   * some hundreds of metres on, and the largest of any river only shift a little in the worst floods.
+   */
+  private unrolled(x: number, z: number, size: number, any: number): boolean {
+    if (size > 0.3 && this.feet.some((f) => Math.hypot(x - f.x, z - f.z) < 350)) return any > 0.12;
+    return any < 0.7 * smooth(0.8, 2, size);
+  }
+
   /** The quarried blocks of a breakwater: side by side, broken and not rounded, all of one grey, dark and green where the tide comes. */
   private guard(t: number, x0: number, z0: number, r: () => number, out: number[]): void {
     const G = BLOCKS[t], g = this.ground, plot = TIERS[t].plot;
@@ -367,8 +376,9 @@ export class Rocks {
       const x = x0 + r() * T.plot, z = z0 + r() * T.plot, roll = r(), u = r(), spin = r() * 6.283, flat = 0.78 + r() * 0.4, which = r(), tone = r(), lean = r() * 6.283;
       const lie = this.lies(x, z, t);
       if (!lie || roll > lie.much) continue;
-      const flatness = lie.round ? 0.5 + (flat - 0.78) * 0.9 : flat; // a river rolls its stones flat, and lays them down that way
       const size = (T.from ** -STEEPEST + u * (T.to ** -STEEPEST - T.from ** -STEEPEST)) ** (-1 / STEEPEST);
+      const near = lie.round && this.unrolled(x, z, size, (tone * 7.3 + which) % 1), round = lie.round && !near, worn = lie.worn && !near;
+      const flatness = round ? 0.5 + (flat - 0.78) * 0.9 + 0.2 * smooth(0.4, 1.5, size) : flat; // a river rolls its stones flat, and lays them down that way
       if (size > lie.most) continue;
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
       if (Math.hypot(x, z) < CLEAR + size * 1.6 || (size > 0.35 && g.mark(x, z) === OPEN)) continue;
@@ -380,11 +390,11 @@ export class Rocks {
       // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], K = this.kind, pale = lie.worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const dyed = DYES[worn ? pick(tone) : 0], K = this.kind, pale = worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = worn ? 0.25 : own, hue = worn ? 0.82 + which * 0.36 : k0;
       // what broke off a cliff is the cliff's own rock: its usual colour, with a little of what is seen from above, be that lichen, dust or shade
-      const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? dyed[i] ** (K || size > 0.3 ? 0.45 : 1) : 1));
+      const mixed = (v: number, i: number) => (K && !worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (worn ? dyed[i] ** (K || size > 0.3 ? 0.45 : 1) : 1));
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
-      const shape = lie.round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
+      const shape = round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
     this.guard(t, x0, z0, r, out);

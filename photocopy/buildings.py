@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
+from . import bagan, cloister, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -68,7 +68,8 @@ def tag_colour(v: str | None) -> np.ndarray | None:
         # a colour somebody typed is purer and brighter than paint that has stood in the weather
         grey = float(c @ (.21, .72, .07))
         pure = (c.max() - c.min()) / max(c.max(), 1e-3)
-        return np.clip(grey + (c - grey) * (1 - .55 * pure ** 1.5), .012, .80) * (1 - .25 * pure)
+        c = np.maximum(grey + (c - grey) * (1 - .55 * pure ** 1.5), .012)
+        return c * min(1.0, .80 / float(c.max())) * (1 - .25 * pure)  # (all three together: with the red alone held down, every cream and bisque wall turned green)
     except ValueError:
         return None
 
@@ -388,6 +389,9 @@ def build_one(j: Job):
             return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
+    elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
+        from . import soot
+        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia")
     if not M.T:
         return None
     return *M.arrays(), *done, M.items, j.tags.get("towers")
@@ -1249,11 +1253,12 @@ def weathered(clay, rng):
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
-    if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") not in ("wood", "plaster"):
-        # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this
-        wall[1] = min(wall[1], wall[2] + .6 * (wall[0] - wall[2]))
+    if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") != "wood":
+        # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this, and no limewash either ("beige" on a chart has as much green as red)
+        wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
+    told_wall = wall is not None
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]
@@ -1268,7 +1273,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = np.array(linear(f.roof[j.seed % len(f.roof)]))
     told = roof
     if p.get("roof_material") in ROOF_MATERIAL and not f.roofed:
-        h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
+        h, laid = ROOF_MATERIAL[p["roof_material"]]
+        roof_skin = laid if roof_skin % 1 == 0 else roof_skin  # (tiles in figures stay so whatever a map calls them)
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
         roof = fa.paint(f.roof, rng) if pitched or f.roof_skin == fa.FELT else fa.paint(("#8d8a84", "#a8a59e", "#75736f", "#bdbab3"), rng)
@@ -1277,7 +1283,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     wall = fa.paint(f.walls, rng) if wall is None else wall
     if skin == fa.RUBBLE and (wall_told or f.name not in vernacular.OWN):  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
-    if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
+    if int(roof_skin) == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
         wall = _fired(wall)
@@ -1285,9 +1291,13 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
         roof = tone if told is None else told
+    if roof_skin == fa.SEAM and not f.roofed and j.where in fa.CLAY and roof[0] > 1.7 * roof[2] and roof[0] > 1.35 * roof[1]:  # no zinc is brown: such a roof is of flat clay tiles (Chartres had wooden boards there)
+        roof_skin = fa.SLATE
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
+    elif told_wall and f.name in ("church", "castle", "castle hall", "castle tower") and skin == fa.ASHLAR:  # cut from the same stone: a gray cathedral had wreaths of gold (Burgos)
+        trim = .75 * wall * min(1.1, .8 / float(wall.max())) + .25 * trim
     infill = fa.paint(f.infill, own) if f.infill else wall
     # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
     age = own.random()
@@ -1450,6 +1460,16 @@ def _one_roof(sub: list) -> list:
     return sub
 
 
+def _carried(sub: list) -> list:
+    """A stage of a tower on which the next one stands has no roof of its own: out of the tower at the end of Prague's Charles Bridge a second roof stuck halfway up."""
+    out = []
+    for q, g in sub:
+        on = [a for r, a in sub if a is not g and q.get("height") and abs((r.get("min_height") or -9) - q["height"]) < 1.2 and a.intersects(g)]
+        flat = on and not q.get("roof_shape") and shapely.union_all(on).intersection(g).area > .5 * g.area
+        out.append(({**q, "roof_shape": "flat"} if flat else q, g))
+    return out
+
+
 def _winged(w, p: dict, poly, sub) -> bool:
     """A great house of wings and towers, each drawn on the map and each of a height of its own. One roof fitted over them all would lie flat, so the laser measures them one at a time."""
     if not (p.get("castle") or p.get("railway") or p.get("class") == "palace") or len(sub) < 4 or sum(g.area for _, g in sub) < .4 * poly.area:
@@ -1460,13 +1480,20 @@ def _winged(w, p: dict, poly, sub) -> bool:
     return float(np.ptp(h)) > 6
 
 
+def _drawn(p: dict, poly, sub) -> bool:
+    """A tower that somebody has drawn stage by stage, as each of the Kremlin's is: a square body, narrower ones on it, steep green tents with a star. The one shape we have for a castle's tower knows none of that."""
+    levels = {round(float(q["height"])) for q, g in sub or [] if q.get("height") and g.area > 3}
+    return len(levels) >= 4 and max(levels) > 1.4 * min(levels) and any(q.get("roof_shape") not in (None, "flat") for q, _ in sub) and sum(g.area for q, g in sub if not q.get("min_height")) > .5 * poly.area
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
     out, scan = [], w.data["scans"][0]
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
-        if i in marks:
+        drawn = i in marks and marks[i].get("what") == "castle tower" and _drawn(p, poly, sub)
+        if i in marks and not drawn:
             sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
             p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
@@ -1478,9 +1505,9 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 feet = {id(g): float(v) for (_, g), v in zip(c, y)}
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
-        elif sub and (scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
-            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway") if p.get(k)}}
-            sub = _one_roof(_body(poly, sub))
+        elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway", "untoothed") if p.get(k)}}
+            sub = _carried(_one_roof(_body(poly, sub)))
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
@@ -1603,9 +1630,10 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
-def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None) -> list[np.ndarray]:
+def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None, feet: np.ndarray | None = None) -> list[np.ndarray]:
     """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
-    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses)."""
+    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses).
+    `feet`: how high over the ground each begins. What hangs in the air hides nothing below it (the wide head of Milan's Torre Velasca had left its shaft without a window)."""
     from . import surface
     R = [np.concatenate(rings(p)) for p, _ in near]
     D = []
@@ -1628,9 +1656,14 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         q = shapely.points(A + d * s + N * 0.7)
         i, k = tree.query(q, predicate="intersects")
         m = who[i] != k
+        if feet is not None:
+            m &= feet[k] < feet[who[i]] + 4
         h = np.full(len(A), -1e9)
         np.maximum.at(h, i[m], tops[k[m]])
         beside = np.minimum(beside, h)
+    if feet is not None and (feet > 4).any():
+        solid[feet > 4] = shapely.Polygon()
+        tree = shapely.STRtree(solid)
     # room before each wall, up to nine metres: to a neighbour, or to the wheels
     room = np.full(len(A), 9.0)
     q = shapely.linestrings(np.stack([mid + N * .15, mid + N * 9.0], 1))
@@ -1768,6 +1801,7 @@ def raise_all(w, log) -> None:
     found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
+    found = castles.curtains(w, found)
     castles.mark(w, found)
     castles.railway(w, found)
     castles.cloisters(w, found)
@@ -1775,6 +1809,7 @@ def raise_all(w, log) -> None:
     castles.old_town(w, found)
     eastern.mark(w, found)
     dzong.mark(w, found)
+    cloister.mark(w, found)
     bagan.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
@@ -1868,6 +1903,10 @@ def raise_all(w, log) -> None:
         grounds.append(mean)
         if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
             continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
+        if what == "canopy" and near and poly.length > 16 and 2 * poly.area / poly.length < 2.4:  # a strip as thin as an awning, along the fronts of houses, hangs on them
+            row = [raw[i][1] for i in tree.query(poly, predicate="dwithin", distance=1.5) if raw[i][0] is not p and raw[i][0].get("what") != "canopy" and raw[i][1].area > 25]
+            if row and shapely.buffer(shapely.union_all(row), 1.5).intersection(poly.exterior).length > .28 * poly.length:
+                p = {**p, "leans": True}
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
@@ -1888,7 +1927,9 @@ def raise_all(w, log) -> None:
         seen = p.get("seen_height") if guess is None and not what else None  # measured from space, good to about a floor
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
-            kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            town = bool(what == "church" and houses) and float(sizes[about.query_ball_point((c.x, c.y), 150)].sum()) > 14000  # a fifth of the ground about it is under roofs
+            kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            fam = landmarks.glazed(kin, fam, p, poly.area, w.place.get("cc") or "", lat, lon)
             fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
@@ -1967,6 +2008,8 @@ def raise_all(w, log) -> None:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
         if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12 and not (p.get("castle") or p.get("part") or p.get("has_parts") or p.get("name")):  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
             guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
+        if not what and near and poly.area < 20 and len(xy) > 7 and 4 * math.pi * poly.area > .84 * poly.length ** 2 and where in fa.OLD_WORLD and not any(p.get(k) for k in ("class", "subtype", "facade_material", "facade_color")):
+            fam = replace(fam, skin=fa.RUBBLE, walls=("#8a8478", "#7f7a6e"), trim=("#8f897c",))  # a round hut that nobody has a word for is a well house or a dovecote, old and of stone (a white drum stood below Edinburgh's castle)
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
@@ -1999,7 +2042,7 @@ def raise_all(w, log) -> None:
     palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
-        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]))):
+        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]), np.array([float(jobs[i].min_height or 0) for i in close]))):
             jobs[i].edges = e
     if faced := tract.fit(w, jobs, keys):
         w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")

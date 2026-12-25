@@ -108,3 +108,32 @@ def test_no_guessed_tree_stands_before_a_cathedrals_doors():
     w = NS(look=None, data=dict(views=[dict(x=0.0, z=0.0, y=1.65, yaw=0.0)], beheld={(0.0, 0.0): (np.array([0, 90.0, -100.0]), 40.0, 50.0)}, scans=[None], near={"land": [f]}, trees=np.array([front, aside, behind, mapped], np.float32)))
     build._part(w)
     assert w.data["trees"][:, [0, 2]].tolist() == [[40, -60], [1, -130], [-4, -50]]
+
+
+def test_a_plain_house_across_a_third_of_the_picture_counts_against_it():
+    """Before Cologne's cathedral stood a gray office block."""
+    from types import SimpleNamespace as NS
+    look = frame.Look.__new__(frame.Look)
+    look.f, n = NS(az=np.arange(-57, 58, 3.0)), 39
+    look.i, look.lo = np.arange(n), np.full(n, -2.0)
+    look.d, look.hi, look.stands = np.full(n, 60.0), np.full(n, 25.0), look.f.az < -15
+    inside = np.abs(look.f.az) < 36
+    assert .2 < look._dull(0, inside, 5, 48) < .4
+    assert look._dull(-40, np.abs(look.f.az + 40) < 36, 5, 48) == 0, "but what one looks at may be as broad as it likes"
+    look.hi = np.full(n, 6.0)
+    assert look._dull(0, inside, 5, 48) == 0, "and a low one hides nothing"
+
+
+def test_a_garden_wall_or_a_beached_boat_close_by_counts():
+    w = _world()
+    line = np.column_stack([np.linspace(-9, 9, 13), np.full(13, -4.0)])
+    w._fences = [dict(sort="concrete", line=line, foot=np.zeros(13), top=np.full(13, 1.9), high=1.9)]
+    look = frame.Look(w, (0, 1.65, 0), 0)
+    s = look.seen(0, 2)
+    assert s.near > .35 and s.near + s.floor + s.sky + s.far < 1.02
+    assert not look.sees(np.array([[0, 1.0, -40.0]]), .4)[0] and look.sees(np.array([[0, 60.0, -300.0]]), .4)[0]
+    v, left = frame.better(w, V, OPEN(w))
+    assert np.hypot(v["x"], v["z"]) > 3 and left < s.cost
+    w._fences = []
+    w.data["boats"] = [dict(at=(0.5, 0.0, -4.0), way=(1.0, 0.0), long=5.0, ashore=True), dict(at=(0.5, 0.0, -9.0), way=(1.0, 0.0), long=5.0, ashore=False)]
+    assert .15 < frame.Look(w, (0, 1.65, 0), 0).seen(0, 2).near < .5

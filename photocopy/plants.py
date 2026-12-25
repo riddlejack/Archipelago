@@ -37,10 +37,10 @@ SWARD = {
     MOWN:   (.065, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, salt=None, **name):
     """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
     fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
+    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, salt=salt, **name)
 
 
 SETTLED = (.45, 1.0)  # on a bar the river has left, a stem here and there first, then thickets
@@ -216,6 +216,27 @@ def blown(w) -> np.ndarray | None:
     return out if (out > .1).any() else None
 
 
+def salted(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which of these points on wild ground lie in the reach of the waves, where salt keeps every woody thing off the rock: less than some three metres
+    and a half over an open sea and ten metres from it, two in a sheltered bay. Mangroves excepted; and what stands in a town's paving or lawn, somebody looks after."""
+    g, sea = w.grids[0], (w.data.get("water_sea") or [None])[0]
+    out = np.zeros(len(x), bool)
+    m = g.contains(x, z)
+    if sea is None or not sea.any() or not m.any():
+        return out
+    d = ndimage.distance_transform_edt(~sea) * g.cell
+    open_ = np.clip(ndimage.uniform_filter(sea.astype(np.float32), max(3, int(160 / g.cell))) / .45, 0, 1)
+    k = w.data["classes"][0]
+    wild = np.isin(k[::k.shape[0] // g.n, ::k.shape[0] // g.n], (ROCK, SCRUB, SAND, GRASS, SOIL, GRAVEL)) & (w.data["plants"]["low"] != 254 if "plants" in w.data and "low" in w.data["plants"] else True)
+    if (cover := (w.data.get("covers") or [None])[0]) is not None:
+        at = np.arange(g.n) * cover.shape[0] // g.n
+        wild &= cover[np.ix_(at, at)] != 95
+    reach = wild & (d < 10) & (w.ground[0] + w.origin_elevation < 2 + 1.6 * open_)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(x[m], z[m]))
+    out[m] = reach[r, c]
+    return out
+
+
 def _calm(c: tuple) -> tuple:
     """A leaf held in the hand is brighter than a bush of them, where each shades the next: strong greens are taken down, and lose some of their purity."""
     r, g, b = c
@@ -250,7 +271,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None, q.known.get("salt"),
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
@@ -468,6 +489,9 @@ def ground(w) -> tuple[np.ndarray, int]:
     cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
+    from . import chandi
+    if kept := [(q, 1) for q in chandi.garden(w)]:  # where a garden is kept round a temple nobody leaves a bush of the wood standing either
+        out[(rasterize(kept, g) > 0) & (out != 253)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
     from . import greatwall, necropolis, standing, things
     foot += [(q.buffer(.7), 1) for q in necropolis.feet(w)] + [(q.buffer(.2), 1) for q in standing.feet(w)] + [(q, 1) for q in greatwall.strip(w, greatwall.FOOT)]
@@ -618,6 +642,10 @@ def bared(w) -> None:
     dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
+    # Sand that is red even from the air, with gray brush and straw mixed into every square, is redder still between them (Munsell 2.5YR 4/6 to 5/8 round Uluru).
+    rust = fade * dry * np.clip((red - 1.9) / .5, 0, 1)
+    for i, part in enumerate((.13, -.10, -.18)):
+        c[..., i] *= 1 + rust * part
 
 
 def grow(w) -> None:

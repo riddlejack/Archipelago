@@ -7,6 +7,8 @@ import pytest
 import shapely
 
 from photocopy import build, views
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
 
 
 def test_views_are_open_dry_and_apart(world):
@@ -412,3 +414,63 @@ def test_a_monastery_on_its_rock_is_what_one_looks_at():
     f = NS(az=np.arange(0, 360, 3.0), eye=np.array([0.0, 1.65, 0.0]), sees=lambda Q, by: np.ones(len(Q), bool))
     v = views._cloisters(f, P)
     assert v[30] > .6 and v[0] == 0 and v[90] == 0
+
+
+def test_a_mountain_as_broad_as_the_town_is_what_one_looks_at():
+    """Cape Town's first view had its back half turned on Table Mountain, for a table has no horn."""
+    from types import SimpleNamespace as NS
+    az, elev = np.arange(0, 360, 3.0), np.full((120, 2), -5.0)
+    table = views._between(az, 180) < 30
+    elev[:, 1] = np.where(table, 9, 1)
+    f = NS(az=az, eye=np.array([0.0, 2, 0]), d=np.array([50.0, 6000.0]), elev=elev, skyline=elev.max(1))
+    peak = dict(name="Table Mountain", x=0.0, z=6000.0, y=1000.0, known=4)
+    v = views._massif([peak], f)
+    assert v[60] > .6 and v[0] == 0 and v[60] > v[53] and not views._massif([dict(peak, known=0)], f).any()
+
+
+def test_a_towns_gate_is_told_from_a_hotel_and_a_motor_works():
+    from photocopy import views
+    old = ["Markusturm", "Klingentor", "Brama Floriańska", "Staroměstská věž", "Porta Nuova", "Galata Kulesi", "Zytglogge clock tower", "Raekoja torn"]
+    assert all(views.GATES.search(q) for q in old)
+    assert not any(views.GATES.search(q) for q in ["Elektromotor", "Rathaus", "Turmcafé Müller", "Harry's Bar", "Portal Verlag"])
+
+
+def test_a_fjord_is_a_look_between_two_walls():
+    az = np.arange(0, 360, views.STEP)
+    d = np.array([100.0, 1000.0, 4000.0])
+    elev = np.full((len(az), 3), -5.0)
+    side = views._between(az, 90)
+    elev[(side >= 9) & (side <= 40), 2] = 20.0  # high to the left and to the right, a kilometre and more away
+    f = SimpleNamespace(az=az, d=d, elev=elev, skyline=elev.max(1))
+    t = views._trough(f, np.zeros(len(az), bool))
+    assert t.max() > .9 and views._between(az[t.argmax()], 90) < 7
+    assert t[views._between(az, 270) < 60].max() == 0
+    assert views._trough(f, np.ones(len(az), bool)).max() == 0, "not from under a house's wall"
+
+
+def test_a_city_of_towers_across_the_water_is_a_skyline():
+    g = Grid(1024, 256)
+    tower = lambda k, h: Feature(shapely.box(-600 + 40 * k, -920, -580 + 40 * k, -900), {"height": h})
+    w = SimpleNamespace(grids=[g], data=dict(near=dict(building=[tower(k, 150.0 + 5 * k) for k in range(30)]), wet={0: np.ones((256, 256), bool)}))
+    v = dict(x=0.0, y=2.0, z=0.0, yaw=0.0)
+    assert 10 < views.skyline(w, v) < 25
+    assert views.skyline(w, dict(v, yaw=180.0)) == 0
+    w.data["wet"][0][:] = False
+    assert views.skyline(w, v) == 0, "from a street it is only a street"
+
+
+def test_lights_come_on_after_sunset():
+    from datetime import datetime, timezone
+
+    from photocopy import daylight, geo
+    w = SimpleNamespace(when=datetime(2023, 7, 15, 1, 30, tzinfo=timezone.utc), frame=SimpleNamespace(lat=22.29, lon=114.17))
+    t = daylight.dusk(w, lambda t: 0.0)
+    assert -7.5 < geo.sun(22.29, 114.17, t)[0] < -6 and 11 <= t.hour <= 12, "half past seven in the evening there"
+    assert daylight.dusk(w, lambda t: 1.0) is None
+
+
+def test_a_mosque_is_met_from_its_court():
+    w = SimpleNamespace(data=dict(near={}), place=dict(cc="TR"), frame=SimpleNamespace(lat=41.0054, lon=28.9768))
+    f = SimpleNamespace(props={"class": "mosque"}, geom=shapely.box(-30, -30, 30, 30))
+    x, z = views._front(w, f, np.zeros(2), 60.0, 40.0)
+    assert x < -.3 and z < -.7, "Mecca lies to the south-east of Istanbul"

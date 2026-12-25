@@ -638,3 +638,35 @@ def test_the_flagstones_behind_a_wall_reach_the_ground_though_it_stands_a_finger
     else:
         raise AssertionError("the walk ends short of the ground")
     assert embank._rear(w, line, top - 3, .9) == (.9, None) and embank._rear(w, line, top, 2.8) == (2.8, None)
+
+
+def test_a_wall_that_bends_a_little_is_lit_as_one():
+    ln = np.array([[0., 0], [10, 0], [20, 1.5], [20, 12]])
+    n = embank._facing(ln, before=np.array([-10., -1.0]))
+    assert np.isnan(n[2, 0])  # a corner has two sides
+    assert np.allclose(np.hypot(n[:2, 0], n[:2, 2]), 1) and abs(n[0, 0]) > .03 and abs(n[1, 0]) > .05
+    assert (n[:2, 2] > .9).all()
+
+
+def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
+    n = 60
+    good = np.zeros(n, bool)
+    good[5:15] = True  # ten points of a piece of twenty eight: no wall is built there
+    k = dict(at=[0, n], good=good)
+    assert embank._pieces(k, np.zeros(n, bool)) == []
+    good[3:28] = True
+    assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]
+
+
+@pytest.mark.parametrize("among_houses", [True, False])
+def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, monkeypatch):
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    x, z = g.centres()
+    town = np.ones((g.n, g.n), bool) if among_houses else (x < -100) & (z < -100)
+    monkeypatch.setattr(embank, "_town", lambda w, g: (town, np.zeros((g.n, g.n), bool)))
+    embank.lay(w)
+    made = (w.data.get("made_ground") or {}).get(0)
+    way = (abs(x - 26) < 1) & (abs(z) < 50)
+    assert (made is not None and made[way].mean() > .9) == among_houses
