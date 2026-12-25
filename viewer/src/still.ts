@@ -3,7 +3,7 @@
 //   photo | photo=ID        where a photo was taken
 //   view=2                  one of the good spots the world found for itself, counted from 1
 //   at=x,y,z,yaw,pitch,vfov as in a link to a view
-//   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres
+//   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres, round= from which side in degrees (face= the same counted from where it looks: 0 before it, 180 behind), over= how high the eye is above the ground
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
 //   later=                  seconds on, for whatever moves: people, cars, the train that is due in half a minute
@@ -44,12 +44,12 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
     if (v.length < 5 || !v.every(Number.isFinite)) throw new Error(`not a place to stand: ${w.get('at')}`);
     p = { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] || 48 };
   } else if (w.has('beside')) {
-    const name = w.get('beside')!.replaceAll('_', ' '), a = app.life.visit(name);
+    const name = w.get('beside')!.replaceAll('_', ' '), a = app.life.visit(name, app.clock);
     if (!a) throw new Error(`no ${name} here; there are: ${[...new Set(app.life.roll.map((q) => q.name))].join(', ') || 'no animals'}`);
     // from the side its photographer stands on, looking down on it a little, over the grass
-    const from = d?.pose.position ?? app.camera.position.toArray(), away = Math.hypot(from[0] - a.at[0], from[2] - a.at[2]) || 1, far = n('back', 1.5 + a.size * 5), ux = (from[0] - a.at[0]) / away, uz = (from[2] - a.at[2]) / away;
+    const from = d?.pose.position ?? app.camera.position.toArray(), away = Math.hypot(from[0] - a.at[0], from[2] - a.at[2]) || 1, far = n('back', 1.5 + a.size * 5), own = w.has('face') && a.heading !== undefined, u0 = own ? Math.cos(a.heading!) : (from[0] - a.at[0]) / away, u1 = own ? Math.sin(a.heading!) : (from[2] - a.at[2]) / away, q = n(own ? 'face' : 'round') * RAD, ux = u0 * Math.cos(q) - u1 * Math.sin(q), uz = u0 * Math.sin(q) + u1 * Math.cos(q);
     const flies = /^(soar|loop|dart|line)$/.test(a.how); // and up at it, if it is on the wing
-    const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = flies ? Math.max(app.terrain.height(x, z) + 1.6, a.at[1] - far * 0.55) : Math.max(app.terrain.height(x, z) + 0.3, a.at[1]) + a.size * 0.5 + far * 0.22;
+    const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = w.has('over') ? app.terrain.height(x, z) + n('over') : flies ? Math.max(app.terrain.height(x, z) + 1.6, a.at[1] - far * 0.55) : Math.max(app.terrain.height(x, z) + 0.3, a.at[1]) + a.size * 0.5 + far * 0.22;
     if (flies || a.how === 'swimming') app.clock = app.life.held ?? app.clock;
     return void app.pose({ position: [x, y, z], yaw: Math.atan2(-ux, uz) / RAD, pitch: Math.atan2(a.at[1] + (flies ? 0 : a.size * 0.5) - y, far) / RAD, roll: 0, vfov: n('vfov', 32) });
   } else {

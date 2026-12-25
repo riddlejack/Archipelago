@@ -75,7 +75,9 @@ export function embankAfield(plot: Plot, far: { banks: Float64Array[]; wet: Uint
 /** Finds where the walls stand, and makes the ground meet them. Before the streets are laid. */
 export function embank(plot: Plot): void {
   const S = plot.shore, land = plot.lands[0];
-  if (!S || plot.living === 'suburb' || (plot.map.building?.length ?? 0) < 20) return;
+  if (!S) return;
+  const loose = plot.living === 'suburb' || (plot.map.building?.length ?? 0) < 20; // (nobody walls the banks there, but a pier has its sides anywhere)
+  if (loose && !S.piers) return;
   const { wet, level } = S, { h, n } = land, cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   const roof = new Uint8Array(N * N), street = new Uint8Array(N * N), soft = new Uint8Array(N * N);
   for (const s of plot.map.building ?? []) if (s.kind === 3) fill(s.p, HALF, N, (j, a, b) => { roof.fill(1, j * N + a, j * N + b + 1); });
@@ -114,8 +116,8 @@ export function embank(plot: Plot): void {
     if (turned > 0) for (const w of way) { w[0] = -w[0]; w[1] = -w[1]; }
     for (let i = 0; i < m; i++) {
       const [x, z] = p[i], [u, v] = way[i], q = cell(x + u * 2, z + v * 2);
-      if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || ![0.7, 1.2, 1.8].some((d) => lake(x - u * d, z - v * d)) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
-      good[i] = toHouse[q] < 3 || ((toHouse[q] < (city ? 24 : 9) || toStreet[q] < (city ? 22 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
+      if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || ![0.7, 1.2, 1.8].some((d) => lake(x - u * d, z - v * d)) || lake(x + u * 1.8, z + v * 1.8) || (soft[q] && !S.piers?.[q])) continue;
+      good[i] = S.piers?.[q] ? 1 : loose ? 0 : toHouse[q] < 3 || ((toHouse[q] < (city ? 24 : 9) || toStreet[q] < (city ? 22 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
     }
     // small gaps are walled too, and nobody builds a few metres of quay
     const built = (a: number, b: number): boolean => { for (let k = a + 1; k < b; k++) { const i = (from + k) % m, q = cell(p[i][0] + way[i][0] * 2, p[i][1] + way[i][1] * 2); if (q < 0 || soft[q] || (toHouse[q] > 28 && toStreet[q] > 26)) return false; } return true; };
