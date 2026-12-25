@@ -42,6 +42,9 @@ export class Glow {
   }
 }
 
+/** `?slim=off`: posts are as thin as they are */
+const SLIM = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('slim') === 'off');
+
 const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
 
 export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMaterial {
@@ -49,7 +52,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
   // at: place and yaw. more: clock, stretch of an arm, a colour, how strong its lamp is
   const at = attribute('at', 'vec4') as N, more = attribute('more', 'vec4') as N, paint = varying(attribute('paint', 'vec3')) as N, stuff = varying(attribute('stuff', 'vec3')) as N;
   const cs = cos(at.w), sn = sin(at.w), turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
-  m.positionNode = Fn(() => {
+  const stands = (eye: boolean): N => Fn(() => {
     const p = vec3(positionGeometry).toVar();
     p.z.assign(select(p.z.greaterThan(0.4).and(more.y.greaterThan(0)), p.z.sub(0.4).mul(more.y).add(0.4), p.z));
     // feet go down into sloping ground
@@ -58,8 +61,15 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     p.y.assign(select(p.y.greaterThan(1.2).and(more.y.lessThan(0)), max(p.y.add(more.y), 1.2), p.y));
     // what one lamp shows in several shapes, one over another: those that are out lie behind the panel
     if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
-    return turn(p).add(at.xyz);
+    const w = turn(p).add(at.xyz).toVar();
+    // A post thinner than a drawn pixel falls between them: drawn at 0.4 of the screen's sharpness, a bridge's lamps hung in the air with no middle to their
+    // posts. The eye has it three quarters of a pixel wide at least, and never more than three times as thick as it is. (To the sides alone: made thicker toward the eye, it came through
+    // the sign it carries. Its shade is as thick as the thing itself.)
+    if (eye && !glass) { const r = fract(attribute('stuff', 'vec3').z as N), least = min(length(w.sub(cameraPosition)).mul(g.pixel).mul(0.375), r.mul(3)), n = turn(attribute('normal', 'vec3')), to = normalize(w.sub(cameraPosition)); w.addAssign(n.sub(to.mul(dot(n, to))).mul(max(least.sub(r), 0)).mul(step(0.002, r))); }
+    return w;
   })();
+  m.positionNode = stands(SLIM);
+  if (SLIM && !glass) (m as N).castShadowPositionNode = stands(false);
   const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1);
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
   const own = property('vec3', 'propOwn') as N, rough = property('float', 'propRough') as N, nW = property('vec3', 'propLie') as N;

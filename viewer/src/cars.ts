@@ -12,8 +12,9 @@ import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould 
 import type { Walls } from './vehicle-walls';
 import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
-import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
+import { carMaterial, glassMaterial, paneMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
+import { FOLLOWED } from './motion';
 import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { breath } from './breath';
@@ -151,6 +152,8 @@ export class Cars {
   private readonly paint: [THREE.Material, THREE.Material];
   private readonly rubber: THREE.Material;
   private readonly glass: THREE.Material;
+  /** what tells how far a pane has gone */
+  private readonly panes: THREE.Material | null;
   private parked: { at: CarAt; look: Look }[] = [];
   private facts = new Float32Array(0);
   private moving: CarAt[] = [];
@@ -181,6 +184,7 @@ export class Cars {
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);
     this.glass = glassMaterial(this.k);
+    this.panes = FOLLOWED ? paneMaterial(this.k) : null;
     this.patches = new Slots(new THREE.Mesh(patchGeometry(), patchMaterial(this.shade)), ['carA', 'carB', 'carC', 'carD']);
     this.beams = new Slots(...beamMeshes(this.k));
     this.halos = new Slots(new THREE.Mesh(haloGeometry(), haloMaterial(this.k)), NAMES);
@@ -301,8 +305,8 @@ export class Cars {
   private herd(material: THREE.Material, map = -1): Herd {
     const key = `${material.uuid} ${map}`;
     let h = this.herds.get(key);
-    if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.glass : null, (m, glass) => {
-      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else { m.receiveShadow = true; const of = material === this.paint[1] ? this.close : material === this.rubber ? this.shod : null; if (waited.on && of) { waited.for.add(m); of.push(m); } }
+    if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.panes ? [this.glass, this.panes] : [this.glass] : [], (m, glass) => {
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = m.material === this.panes ? 4.5 : 4; else { m.receiveShadow = true; const of = material === this.paint[1] ? this.close : material === this.rubber ? this.shod : null; if (waited.on && of) { waited.for.add(m); of.push(m); } }
       this.group.add(m);
     })));
     return h;

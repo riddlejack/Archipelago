@@ -428,6 +428,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => () => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
+  if (form === 'vine') return [0.2, 0.5, 0.8].map((t, i) => () => shrubby(form, seed + i * 7, leaf, null, at(t), [0.50, 0.42, 0.46][i]));
   const o = LOOKS[form] ? form : 'shrub';
   return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own && dressed(o, own.doc, own.cells, at(t))));
 }

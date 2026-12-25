@@ -807,6 +807,8 @@ export class App {
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure, sunlit: 0.45 + 0.55 * this.sky.darkness.value }); // (what is bright after dark is not lit by the sun, and is hidden from its light like all else)
   }
 
+  /** How many rows of pixels the world is drawn in, no more than the window has: what is thinner than one of them is held to its width (instances.ts). */
+  private get rows(): number { return innerHeight * Math.min(1, this.ratio); }
   resize(w = innerWidth, h = innerHeight): void {
     this.pieces?.drop();
     const want = this.q.has('hold') || this.q.has('still') ? 1 : this.ratio;
@@ -1206,7 +1208,7 @@ export class App {
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
     this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks?.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
-    this.street.update(this.camera, this.clock); // (who stands before the mirror was drawn as the mirror sees them)
+    this.street.update(this.camera, this.clock, this.rows); // (who stands before the mirror was drawn as the mirror sees them)
     this.water.group.visible = true;
     this.camera.userData.also = also;
     this.terrain.update(this.camera);
@@ -1219,7 +1221,7 @@ export class App {
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
-    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
+    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
@@ -1291,7 +1293,7 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.far?.update(this.camera.position, this.metres(this.camera), Horizon.now);
     yield* this.street.steps(this.camera, this.clock);
-    this.street.update(this.camera, this.clock);
+    this.street.update(this.camera, this.clock, this.rows);
     this.lampAfar();
     if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
