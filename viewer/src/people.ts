@@ -117,7 +117,7 @@ export function posesAhead(): void { laid ??= aside('bakePoses', undefined); }
 function posed(): { texture: THREE.DataTexture; data: Float32Array } {
   const { rows } = layPoses(), tall = Math.ceil(rows / ABREAST), data = new Float32Array(tall * ABREAST * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2 * ABREAST, tall, THREE.RGBAFormat, THREE.FloatType);
   posesAhead();
-  later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }));
+  later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }), true);
   laid = null;
   return { texture, data };
 }

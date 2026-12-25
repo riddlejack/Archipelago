@@ -335,3 +335,24 @@ def test_a_walk_of_boards_along_a_beach_does_not_climb_over_the_paths_to_the_wat
     b, = laid(w)
     assert b.kind == "boardwalk"
     assert .1 < (b.y - b.low).min() and (b.y - b.low).max() < .4
+
+
+def test_a_round_over_a_plaza_lies_level_all_the_way():
+    """Its pieces lead only to one another. The laser saw the street, and over a part of it a tree; each piece had a hump of its own."""
+    def piece(y, kind="tertiary"):
+        n = len(y)
+        s = np.linspace(0, 60, n)
+        return bridges.Bridge(s, np.column_stack([s, 0 * s]), np.tile([0.0, 1.0], (n, 1)), np.full(n, 6.0), np.array(y, float), np.full(n, 8.5), None, "Plaza Drive", {}, lines=[(0.0, 9.0, kind, 0, 60.0)], more=dict(rest=True))
+    flat, tree, path = piece([9.0] * 31), piece([9.0] * 20 + [10.3] * 8 + [9.0] * 3), piece([0.0] * 31, "footway")
+    flat.road = tree.road = (-4.5, 4.5)
+    path.road = None
+    flat.more["lain"], tree.more["flat"] = flat.y.copy(), True
+    free = {(0, 0): (1, -2), (0, 1): (1, -1), (1, 0): (0, -2), (1, 1): (2, -1)}
+    bridges._stacked([flat, tree, path], free)
+    assert flat.more.get("seen") and tree.more.get("seen") and not path.more.get("seen")
+    assert np.abs(tree.y - 9).max() < .1
+    high, flat = piece([12.0] * 31), piece([9.0] * 31)  # one that leads to something else was seen before that was built
+    high.road = flat.road = (-4.5, 4.5)
+    flat.more["lain"] = flat.y.copy()
+    bridges._stacked([flat, high], {(0, 1): (1, -1), (1, 0): (0, -2)})
+    assert not flat.more.get("seen")

@@ -5,6 +5,7 @@ import {
   smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
+import { PHONE, LESS } from './less';
 import { reaches, recorded, supposed } from './afterglow';
 import { aside } from './aside';
 import { Atmosphere, PLAIN, type AirTables } from './atmosphere';
@@ -147,16 +148,16 @@ export class Sky {
 
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
     // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage
-    this.low = new Clouds(renderer, q.has('hold'), Number(q.get('clouds')) || (q.has('hold') ? 1280 : matchMedia('(pointer: coarse)').matches ? 1024 : 2048), new THREE.Vector2(seed() * 30000, seed() * 30000), () => this.cover.value);
+    this.low = new Clouds(renderer, q.has('hold'), Number(q.get('clouds')) || (q.has('hold') ? 1280 : PHONE || LESS ? 1024 : 2048), new THREE.Vector2(seed() * 30000, seed() * 30000), () => this.cover.value);
     this.low.record(w);
     this.amount(null);
     this.glare = new Glare(this.low);
     this.dark = new Night(renderer, doc, this.low, q.has('hold'));
-    this.shade = new Shade(renderer, this.low, matchMedia('(pointer: coarse)').matches ? 512 : 1024);
+    this.shade = new Shade(renderer, this.low, PHONE || LESS ? 512 : 1024);
     (this.sun as unknown as { shade: Shade }).shade = this.shade;
 
     // four maps, the far two kept between frames (sun-maps.ts); `?farshadow=every` for three's own two, all drawn in every frame
-    if (q.get('farshadow') !== 'every') (this.sun as unknown as { shadow: SunMaps }).shadow = new SunMaps(matchMedia('(pointer: coarse)').matches ? 1536 : 2048);
+    if (q.get('farshadow') !== 'every') (this.sun as unknown as { shadow: SunMaps }).shadow = new SunMaps(LESS ? 1024 : PHONE ? 1536 : 2048);
     else asOne(this.sun.shadow);
     this.sun.castShadow = true;
     scene.add(this.sun);

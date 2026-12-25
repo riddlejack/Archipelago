@@ -255,9 +255,13 @@ export class Source {
 
   private readonly early = new Map<string, Promise<Blob>>();
 
-  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. */
-  ahead(names: Iterable<string>): void {
+  /** those that may come after the others */
+  private readonly late = new Set<string>();
+
+  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. `late`: behind all that was asked for without it. */
+  ahead(names: Iterable<string>, late = false): void {
     for (const n of names) if (!this.early.has(n) && !packed[n]) {
+      if (late) this.late.add(n);
       const p = this.track(this.get(n));
       p.catch(() => undefined); // whoever wants it hears of it
       this.early.set(n, p);
@@ -265,7 +269,7 @@ export class Source {
   }
   private async get(name: string): Promise<Blob> {
     const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
-    try { return await ask(this.url(name), whole); } catch (e) {
+    try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];
       if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
@@ -320,12 +324,16 @@ export class Source {
   }
 }
 
-/** Every file of its own that a world is drawn from. Its photos come when they are looked at. */
-export function files(doc: WorldDoc): Set<string> {
+/** What a world seen from above can do without: a third of a town's megabytes. (The shape of cliffs is cut by the pictures of their rock.) */
+const NEARBY = ['paving', 'facing', 'plants', 'marks', 'bulbs', 'scars', 'garden'];
+
+/** Every file of its own that a world is drawn from, or `first` those of its first picture from above (App.furnish). Its photos come when they are looked at. */
+export function files(doc: WorldDoc, first = false): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k) && !(first && (NEARBY.includes(k) || (k === 'materials' && !doc.cliffs)))) look(v);
+  if (first) for (const { tile } of doc.trees?.library ?? []) if (tile) out.delete(tile.file);
   return out;
 }
 
