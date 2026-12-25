@@ -14,8 +14,8 @@ NEAR, FAR = 45.0, 420.0  # from the edge to who looks at it
 EYE = 1.65
 
 
-def rim(w, reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndarray] | None:
-    """The points of the edge at the middle of the world (x, y, z), and which way it falls away at each; None where nothing falls away there."""
+def rim(w, reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """The points of the edge nearest the middle of the world (x, y, z), and the ways down from it: which point, and in which direction it falls away. None where nothing does."""
     t = np.arange(-reach, reach + step, step)
     X, Z = (v.ravel() for v in np.meshgrid(t, t))
     k = np.hypot(X, Z) <= reach
@@ -28,18 +28,24 @@ def rim(w, reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndar
     on &= np.sort(np.abs(beside), 1)[:, len(a) // 3] < 5  # it stands on something: the top, and not half way down the face
     if on.sum() < 5:
         return None
-    m = np.maximum(fall[on] - DROP * .6, 0)
-    way = np.column_stack([m @ np.sin(a), -(m @ np.cos(a))])
-    return np.column_stack([X[on], y[on], Z[on]]), way / np.maximum(np.hypot(*way.T), 1e-6)[:, None]
+    first = np.flatnonzero(on)[np.hypot(X[on], Z[on]).argmin()]
+    on &= np.hypot(X - X[first], Z - Z[first]) < 70
+    i, j = np.nonzero(fall[on] > DROP)
+    return np.column_stack([X[on], y[on], Z[on]]), i, np.column_stack([np.sin(a[j]), -np.cos(a[j])])
 
 
-def face(w, top: np.ndarray, way: np.ndarray, steps=(3, 6, 10, 15, 21, 28, 36, 45)) -> np.ndarray:
-    """Points down the wall under an edge, as far as it is steep."""
+def face(w, top: np.ndarray, which: np.ndarray, way: np.ndarray, depths=(8, 20, 38, 62, 95), most: int = 700) -> np.ndarray:
+    """Points down the wall under an edge, just outside of it, as far as it is steep."""
+    some = np.random.default_rng(3).permutation(len(which))[:most]
+    top, way, s = top[which[some]], way[some], np.arange(1.0, RUN + 1)
+    x, z = top[:, :1] + way[:, :1] * s, top[:, 2:] + way[:, 1:] * s
+    fall = top[:, 1:2] - w.height(x.ravel(), z.ravel()).reshape(x.shape)
     P = []
-    for s in steps:
-        x, z = top[:, 0] + way[:, 0] * s, top[:, 2] + way[:, 1] * s
-        y = w.height(x, z)
-        P.append(np.column_stack([x, y + .5, z])[(top[:, 1] - y > .9 * s) & (top[:, 1] - y < 260)])
+    for d in depths:
+        deep = fall >= d
+        i = np.where(deep.any(1), deep.argmax(1), -1)
+        ok = (i >= 0) & (s[i] < 8 + 1.1 * d)
+        P.append(np.column_stack([x[ok, i[ok]], top[ok, 1] - d + .5, z[ok, i[ok]]]))
     return np.concatenate(P)
 
 
@@ -56,47 +62,54 @@ def views(w, reach: float, free=None) -> list[tuple]:
     got = rim(w)
     if got is None:
         return []
-    top, way = got
-    wall = face(w, top, way)
+    top, which, way = got
+    wall = face(w, top, which, way)
     if len(wall) < 12:
         return []
     c = np.average(top, axis=0)
-    t = np.arange(-FAR, FAR + 1, 9.0)
-    X, Z = (v.ravel() for v in np.meshgrid(t, t))
-    away = np.min(np.hypot(X[:, None] - top[None, ::3, 0], Z[:, None] - top[None, ::3, 2]), 1)
-    k = (away > NEAR) & (away < FAR)
-    X, Z, away = X[k] + c[0], Z[k] + c[2], away[k]
-    y = w.height(X, Z)
-    level = y - np.median(top[:, 1])
-    steep = np.maximum(np.abs(w.height(X + 3, Z) - w.height(X - 3, Z)), np.abs(w.height(X, Z + 3) - w.height(X, Z - 3))) / 6
-    ok = (level > -14) & (level < 60) & (steep < .6)
-    if free is not None:
-        ok &= free(X, Z)
-    if not ok.any():
-        return []
-    X, Z, y, level, away = X[ok], Z[ok], y[ok], level[ok], away[ok]
-    some = np.random.default_rng(3).permutation(len(wall))[:90]
-    T, W = top[:: max(1, len(top) // 40)], wall[some]
-    best = None
-    for x, z, g, up, r in zip(X, Z, y, level, away):
-        eye = np.array([x, g + EYE, z])
+    some = np.random.default_rng(3)
+    T, W = some.permutation(top)[:30], some.permutation(wall)[:80]
+
+    def stands(X, Z):
+        """Where one can be of these spots, and how high."""
+        away = np.min(np.hypot(X[:, None] - top[None, ::3, 0], Z[:, None] - top[None, ::3, 2]), 1)
+        y = w.height(X, Z)
+        level = y - np.median(top[:, 1])
+        steep = np.maximum(np.abs(w.height(X + 2, Z) - w.height(X - 2, Z)), np.abs(w.height(X, Z + 2) - w.height(X, Z - 2))) / 4
+        k = (away > NEAR) & (away < FAR) & (level > -14) & (level < 60) & (steep < .6)
+        if free is not None:
+            k &= free(X, Z)
+        return X[k], Z[k], y[k], level[k]
+
+    def worth(x, z, g, up, more=0.0):
+        eye = np.array([x, g + EYE + more, z])
         a, b = sees(w, eye, T + [0, .6, 0]), sees(w, eye, W)
         if b.mean() < .12 or a.mean() < .15:
-            continue
+            return 0.0, None
         Q = np.concatenate([T[a], W[b]])
         az = np.degrees(np.arctan2(Q[:, 0] - x, -(Q[:, 2] - z)))
         mid = math.degrees(math.atan2(np.sin(np.radians(az)).mean(), np.cos(np.radians(az)).mean()))
         off = (az - mid + 180) % 360 - 180
         lo, hi = np.percentile(off, [6, 94])
         wide = (hi - lo) / 72  # of the breadth of a picture
-        good = 1.0 * min(b.mean() / .55, 1) + .5 * min(a.mean() / .6, 1) + .8 * float(np.interp(wide, [.08, .25, .5, .85], [0, 1, 1, .3])) + .4 * float(np.interp(up, [-14, 0, 30, 60], [0, 1, 1, .2]))
-        if best is None or good > best[0]:
-            drop = np.degrees(np.arctan2(Q[:, 1] - eye[1], np.hypot(Q[:, 0] - x, Q[:, 2] - z)))
-            out = way.mean(0)  # and the open side has the greater part of what is left of the picture
-            side = math.copysign(1, math.sin(math.radians(math.degrees(math.atan2(out[0], -out[1])) - mid)))
-            best = good, x, z, (mid + (lo + hi) / 2 + side * 11) % 360, float(np.percentile(drop, 90)), float(np.percentile(drop, 12))
+        good = min(b.mean() / .45, 1) + .5 * min(a.mean() / .6, 1) + .8 * float(np.interp(wide, [.08, .25, .5, .85], [0, 1, 1, .3])) + .4 * float(np.interp(up, [-14, 0, 30, 60], [0, 1, 1, .2]))
+        drop = np.degrees(np.arctan2(Q[:, 1] - eye[1], np.hypot(Q[:, 0] - x, Q[:, 2] - z)))
+        return good, (mid + (lo + hi) / 2, *np.percentile(drop, [90, 12]))
+
+    t = np.arange(-FAR, FAR + 1, 9.0)
+    # from anywhere near a brink the wall shows only to who goes up to it: first the likely corners, as if one were taller, and then each to the step
+    rough = sorted(((worth(*q, more=5.0)[0], q[0], q[1]) for q in zip(*stands(*(v.ravel() + d for v, d in zip(np.meshgrid(t, t), c[[0, 2]]))))), reverse=True)[:14]
+    best, t = None, np.arange(-8.0, 8.1, 2.0)
+    for v, x, z in rough:
+        if v > 0:
+            for q in zip(*stands(*(v.ravel() + d for v, d in zip(np.meshgrid(t, t), (x, z))))):
+                got = worth(*q)
+                if got[0] > (best[0] if best else 0):
+                    best = got[0], q[0], q[1], got[1]
     if best is None:
         return []
-    good, x, z, yaw, high, low = best
+    good, x, z, (yaw, high, low) = best
+    out = way.mean(0)  # the open side has the greater part of what is left of the picture
+    yaw += 11 * math.copysign(1, math.sin(math.atan2(out[0], -out[1]) - math.radians(yaw)))
     pitch = max(min((high + low) / 2, high - 6), -18.0)  # (a strip of sky over it)
-    return [(3.2 + 2.4 * good / 2.7 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw, pitch, None, "", True)]
+    return [(3.2 + 2.4 * good / 2.7 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw % 360, float(pitch), None, "", True)]

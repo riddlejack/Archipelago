@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, ledge, megaliths, mosques, necropolis, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -805,6 +805,13 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
     return [best] if best else []
 
 
+def _ledge(w, reach: float) -> list[tuple]:
+    """The rock over a drop that somebody typed in, from beside it."""
+    here = shapely.Point(0, 0)
+    known = [(q.geom.distance(here), q.name) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.geom.distance(here) < 160]
+    return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in ledge.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
+
+
 def _own_tower(houses: list, tall: np.ndarray) -> list[tuple[int, int]]:
     """The great houses with a name that have their tower beside them as an outline of its own: which house, and which outline is the tower."""
     tree, out = shapely.STRtree([f.geom for f in houses]), []
@@ -1413,7 +1420,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     home = own[0][-1] if own else None
     framed = {}  # (the lens and the pitch for a long low bridge)
     hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
-    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach, houses) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
+    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach, houses) + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
