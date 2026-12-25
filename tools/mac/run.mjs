@@ -21,7 +21,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
@@ -744,6 +744,13 @@ for (const its of mine) for (const query of its.queries ?? [its.query]) {
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
   if (place.stay) for (const e of engines) await tell(place, 'stay', e, await stay(place, e));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
+}
+// "tests": ["whereabouts-card.mjs --many 40000"]: tests of the repository's own that need a real card
+for (const t of part === 1 ? ask.tests ?? [] : []) {
+  const [file, ...rest] = t.split(' ');
+  if (!/^[a-z-]+\.mjs$/.test(file) || rest.some((w) => !/^[\w-]+$/.test(w))) throw new Error(`no such test: ${t}`);
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', `tests/${file}`, ...rest], { encoding: 'utf8', timeout: 300000 });
+  await tell({ name: t }, 'test', null, { ok: r.status === 0, said: `${r.stdout}${r.stderr}`.slice(-3000) });
 }
 server.close();
 process.exit();

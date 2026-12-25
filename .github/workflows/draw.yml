@@ -130,7 +130,7 @@ jobs:
         part: ${{ fromJSON(inputs.macs) }}
     steps:
       - uses: actions/checkout@v5
-        with: { persist-credentials: false, sparse-checkout: tools/mac }
+        with: { persist-credentials: false, sparse-checkout: "tools/mac\ntests\nviewer/src" }
       - uses: actions/download-artifact@v5
         with: { name: web, path: web }
       - uses: actions/download-artifact@v5
