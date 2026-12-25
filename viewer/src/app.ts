@@ -38,6 +38,7 @@ import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
+import { panesNear } from './cars-material';
 import { loadKit } from './person-kit';
 import { blind } from './person-look';
 import { Rain } from './rain';
@@ -86,6 +87,8 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 const DRAWN = 2_200_000;
 /** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
 const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'when';
+/** `?rides=own`, being tried: whoever rides has the camera go at its own pace too, where `whole` draws the whole world in every frame for a rider, however long that takes. */
+const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -621,6 +624,7 @@ export class App {
       this.anew = false;
       this.show?.update(dt);
       if (this.pieces) this.follow(dt);
+      panesNear.value = this.apace && RIDES ? 10 : 0;
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
@@ -660,7 +664,7 @@ export class App {
     const off = t.away(c);
     // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
     const held = dt > 0.2 ? 0.3 : 1;
-    if (off.turn > 0.9 * held || off.metres > 0.6 * held * this.clear(c.position)) this.last = null;
+    if (off.turn > 0.9 * held || off.metres > (RIDES && this.street.rider ? 1.2 : 0.6) * held * this.clear(c.position)) this.last = null;
     if (!this.last) {
       // (that is this frame's work, and no measure of what a piece costs)
       this.shaders.moving(() => this.draw());
@@ -709,7 +713,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? 0.06 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? (RIDES ? 1.2 : 0.06) : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
