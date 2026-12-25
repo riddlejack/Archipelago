@@ -622,6 +622,9 @@ def take(w, cc: str, gone: list) -> list:
             kind[id(f)] = k
     if not kind:
         return gone
+    great = [one(f) for f in whole if id(f) in kind and one(f).area > 400]
+    porches = {id(f) for f in whole if one(f).area < 60 and any(q.distance(one(f)) < 2 and not q.equals(one(f)) for q in great)}  # a gatehouse or a dome drawn as a building of its own
+    kind = {k: v for k, v in kind.items() if k not in porches}
     others = shapely.STRtree([one(f) for f in whole]) if whole else None
 
     def room(at, way):
@@ -684,15 +687,19 @@ def take(w, cc: str, gone: list) -> list:
                      "name": name, "called": _called(f), "tone": TONES.get(cc, TONE), "measured": len(high) > 2, "blue": True,
                      "rich": cc == "IR" or w.frame.lon > 65.5})  # (in Bukhara and Khiva the walls between the niches are bare brick; Samarkand and Isfahan glazed them too)
         out |= {id(f), *(id(p) for p in own)}
-    towers = [f for f in whole if id(f) not in out and re.search(r"(?i)minor|minar|минарет|مناره|منار", plain(_name(f))) and f.geom.area < 260 and roundness(one(f)) > .8]
+    out |= porches
+    towers = [f for f in sorted(whole, key=lambda f: -f.geom.area) if id(f) not in out and re.search(r"(?i)minor|minar|минарет|مناره|منار", plain(_name(f))) and f.geom.area < 260 and roundness(one(f)) > .8]
     for f in towers:
+        if id(f) in out:
+            continue
         q = one(f)
-        own = [p for p in parts if q.buffer(1.5).contains(p.geom.centroid)]
+        own = [p for p in [*parts, *whole] if q.buffer(1.5).contains(p.geom.centroid) and one(p).area < 1.5 * q.area]
         r = math.sqrt(q.area / math.pi)
-        H = max([float(p.props.get("height") or 0) for p in [f, *own]]) or float(np.clip(7.5 * r + 8, 14, 48))
+        told_ = [t.props.get("height") for t in near.get("infrastructure", []) if t.props.get("class") in ("minaret", "observation") and q.buffer(1.5).contains(t.geom.centroid)]
+        H = max([float(p.props.get("height") or 0) for p in [f, *own]] + [float(v or 0) for v in told_]) or float(np.clip(7.5 * r + 8, 14, 48))
         done.append({"kind": "registan", "sort": "tower", "poly": shapely.Polygon(q.exterior), "plan": {"wings": [], "portals": [], "domes": [], "minarets": [(q.centroid.x, q.centroid.y, min(r, H / 5), H, False, 0.0)]}, "tall": H,
                      "name": plain(_name(f)), "called": _called(f), "tone": TONES.get(cc, TONE), "measured": False, "blue": cc in ("UZ", "TM") and w.frame.lon < 61.5})  # (Khiva's towers are glazed from foot to head; Bukhara's are older, and bare)
-        out |= {id(f), *(id(p) for p in own)}
+        out |= {id(f), *(id(p) for p in own), *(id(p) for p in whole if q.buffer(1.5).contains(one(p)))}  # (some towers are drawn ring by ring, each a building)
     if not done:
         return gone
     w.data["tombs"] = (w.data.get("tombs") or []) + done
