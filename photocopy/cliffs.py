@@ -722,11 +722,17 @@ def _washed(w) -> bool:
     return bool(known := w.fact("rock")) and known.value in WASHED
 
 
+def slick(w) -> bool:
+    """Whether it is sandstone nearly all through, which wears to bare smooth slabs."""
+    told = w.fact("rock")
+    return bool(told and (told.shares or {}).get("sandstone", 0) > .7)
+
+
 def bald(w, r: int, k: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
     """The classes of a ring where a tower of cemented rubble has a bare round shoulder: neither turf nor soil keeps a hold there once it is steeper than some 27 degrees, though a satellite's square on it is half the
     lawn of the top. (Meteora's towers wore grass down to the edge of their walls, like loaves with moss on them.) Among needles it is the other way about: what leans back there under 40 degrees is what
-    has crumbled off them, and no wall with beds in it."""
-    if (fins := w.data.get("fins" if r == 0 else "fins_wide")) is not None and not w.data.get("column"):
+    has crumbled off them, and no wall with beds in it. But fins of sandstone (Arches) stand on bare rock: it wears away grain by grain, and leaves no rubble."""
+    if (fins := w.data.get("fins" if r == 0 else "fins_wide")) is not None and not w.data.get("column") and not slick(w):
         g, q = w.grids[r], w.grids[0] if r == 0 else grid(w, WIDE)
         x, z = Grid(g.half, len(k), g.cx, g.cz).centres()
         near = q.sample(ndimage.binary_dilation(fins, iterations=2).astype(np.float32), x, z) * q.contains(x, z) > .3
@@ -1684,6 +1690,14 @@ def _lush(w, r: int) -> np.ndarray | None:
     return (ndimage.gaussian_filter(seen * land, s) / np.maximum(ndimage.gaussian_filter(land, s), 1e-6)).astype(np.float32)
 
 
+def _gale(w) -> float:
+    """What is left of the bushes on walls that stand in the sea's spray, 1 for all: round a warm sea they hold on everywhere (Liguria), on the Channel and the cold oceans
+    salt and gales leave turf on the brink and the wall bare (Etretat, Durdle Door, Moher)."""
+    from . import stones
+    warm = w.fact("climate.warm")
+    return 1 - stones._salt(w) * (1 - float(np.interp(warm.value, [12.5, 15], [.04, 1]))) if warm else 1.0
+
+
 def hung(w) -> np.ndarray | None:
     """Where bushes hold on in the walls of the near ground: in green country that is not cold, on ledges and in hollows, above the spray, in clumps, the fewer the steeper it is."""
     face, sea = (w.data.get("cliff") or {}).get(0), (w.data.get("sea") or {}).get(0)
@@ -1707,7 +1721,9 @@ def hung(w) -> np.ndarray | None:
     sheer = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 5 / g.cell), g.cell))[::4, ::4]
     w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1]) * np.interp(sheer, [1.5, 2.6], [1, .06])]).astype(np.float32)
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
-        likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
+        left = _gale(w)
+        w.data["hangs"][2] *= left
+        likely = left * likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
     if over := [(falls.gap(f).buffer(1), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # (nor where a river goes over)
         likely = np.where(surface.rasterize(over, g) > 0, 0, likely)
     return face & (rng.random(h.shape) < likely)
@@ -2373,5 +2389,7 @@ def pack(w, out) -> dict | None:
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
     tight = [round(float(v), 1) for line in w.data.get("clefts") or [] for v in np.vstack([line[::2], line[-1:]]).ravel()]
-    return dict(bedded=round(rock.bedded, 2), **(dict(tight=tight) if tight else {}), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
+    if arched := not tight:  # wind and rain have rubbed an arch as smooth as water does a gorge: the same net of joints as in the walls about it made a thing of bricks of Delicate Arch
+        tight = [round(float(v), 1) for v in np.ravel(windowrock.line(w))]
+    return dict(bedded=round(rock.bedded, 2), **(dict(tight=tight, **(dict(wind=True) if arched else {})) if tight else {}), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
                 weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), **(dict(shown=c) if (c := shown(tiles)) else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

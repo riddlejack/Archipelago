@@ -79,7 +79,31 @@ WY|##-####|WYOMING||#2a3f6b|white||-`;
 interface State { text: string; head?: string; foot?: string; ground: string; ink: string; art?: string; bare: number; name?: string }
 const STATE: Record<string, State> = Object.fromEntries(STATES.trim().split('\n').map((l) => { const [k, text, head, foot, ground, ink, art, bare, name] = l.split('|'); return [`US-${k}`, { text, head: head || undefined, foot: foot || undefined, ground, ink, art: art || undefined, bare: bare === '-' ? Infinity : +bare, name }]; }));
 
-export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999): PlateStyle {
+/** Where a number tells the town: what it starts with there. */
+const TOWN: Record<string, string> = {
+  DE: 'B Berlin|HH Hamburg|M München|K Köln|F Frankfurt am Main|S Stuttgart|D Düsseldorf|L Leipzig|DO Dortmund|E Essen|HB Bremen|DD Dresden|H Hannover|N Nürnberg|HL Lübeck|GÖ Göttingen|HD Heidelberg|FR Freiburg im Breisgau|P Potsdam|HRO Rostock|KI Kiel|MZ Mainz|R Regensburg|A Augsburg|BN Bonn|MS Münster|KA Karlsruhe|MA Mannheim|WI Wiesbaden|TR Trier|WÜ Würzburg|BA Bamberg|EF Erfurt|WE Weimar|J Jena|HAL Halle (Saale)|MD Magdeburg|C Chemnitz|AC Aachen|BS Braunschweig|BI Bielefeld|BO Bochum|W Wuppertal|DU Duisburg|KS Kassel|SN Schwerin|HST Stralsund|HWI Wismar|LG Lüneburg|KN Konstanz|TÜ Tübingen|UL Ulm|PA Passau|GR Görlitz|AN Rothenburg ob der Tauber|HZ Quedlinburg|OAL Füssen|GAP Garmisch-Partenkirchen|BGL Berchtesgaden',
+  AT: 'W Wien|S Salzburg|G Graz|I Innsbruck|L Linz|K Klagenfurt am Wörthersee|GM Hallstatt|B Bregenz',
+  PL: 'KR Kraków|WE Warszawa|GD Gdańsk|DW Wrocław|PO Poznań|EL Łódź|LU Lublin|KTT Zakopane|CT Toruń|ZS Szczecin|SK Katowice',
+  TR: '34 İstanbul|34 Istanbul|34 Beyoğlu|34 Fatih|34 Kadıköy|06 Ankara|35 İzmir|07 Antalya|50 Göreme|48 Bodrum',
+  ZA: 'CA Cape Town|CL Stellenbosch',
+};
+/** And where the state, the canton or the county. */
+const SHIRE: Record<string, (s: string) => string | null> = {
+  IN: (s) => `${s === 'TG' ? 'TS' : s === 'CT' ? 'CG' : s === 'UT' ? 'UK' : s}##@@####`, CH: (s) => `${s}·######`, IE: (s) => `##·${({ CO: 'C' } as Record<string, string>)[s] ?? s}·####`, IT: () => null,
+  AU: (s) => ({ VIC: '#@@·#@@', QLD: '###·@@#', WA: '#@@@·###', SA: 'S###·@@@', TAS: '@##·@@', ACT: '@@@·##@', NT: '@@·##·@@' } as Record<string, string>)[s] ?? null,
+  ZA: (s) => (({ GP: '@@ ## @@ GP', GT: '@@ ## @@ GP', KZN: 'ND ######', NL: 'ND ######', WC: 'CA ######' } as Record<string, string>)[s] ?? null),
+};
+/** What Australia's states paint them, where it is not New South Wales' yellow. */
+const PAINT: Record<string, [ground: string, ink: string]> = { 'AU-VIC': ['white', '#1f3d7a'], 'AU-QLD': ['white', '#6d1732'], 'AU-WA': ['white', '#1b3f94'], 'AU-SA': ['white', 'black'], 'AU-TAS': ['white', '#1b3f94'], 'AU-ACT': ['white', '#1b3f94'], 'AU-NT': ['white', '#a3501f'] };
+/** The number as people of that very town have it, or null where nothing in it says so. */
+function local(cc: string, rc: string | undefined, town: string | undefined): string | null {
+  const t = town && TOWN[cc]?.split('|').find((q) => q.slice(q.indexOf(' ') + 1) === town), k = t ? t.slice(0, t.indexOf(' ')) : null;
+  if (k) return cc === 'DE' ? `${k} @@ ${k.length > 2 ? '###' : '####'}` : cc === 'TR' ? `${k} @@@ ##` : cc === 'AT' ? `${k} #####@` : cc === 'PL' ? `${k} ${k.length > 2 ? '####' : '#####'}` : `${k} ######`;
+  const s = rc?.slice(rc.indexOf('-') + 1);
+  return s && /^[A-Z]{1,3}$/.test(s) ? SHIRE[cc]?.(s) ?? null : null;
+}
+
+export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999, town?: string): PlateStyle {
   const us = ['US', 'CA', 'MX', 'PR'].includes(cc), st = rc ? STATE[rc] : undefined, small: Record<string, [number, number]> = { us: [0.305, 0.152], long: [0.52, 0.11], square: [0.33, 0.165] };
   const face = (f?: [string, string, string]): Face | null => {
     if (!f) return us ? { w: 0.305, h: 0.152, ground: HUE.white, ink: '#1d2f63' } : { w: 0.52, h: 0.11, ground: HUE.white, ink: HUE.black };
@@ -97,7 +121,8 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
     const f = year < 2000 ? rear : { ...rear, ground: hue(st.ground), ink: hue(st.ink), art: st.art, name: st.name && hue(st.name) };
     return { front: year >= st.bare ? null : { ...f }, rear: f, text: st.text, head: st.head, foot: year < 2000 ? undefined : st.foot };
   }
-  return { front: face(look?.front), rear, text: TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: us ? place : cc === 'JP' ? '### @' : undefined };
+  const own = rc ? PAINT[rc] : undefined, dyed = (f: Face | null): Face | null => (f && own ? { ...f, ground: hue(own[0]), ink: hue(own[1]) } : f);
+  return { front: dyed(face(look?.front)), rear: dyed(rear)!, text: local(cc, rc, town) ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: us ? place : cc === 'JP' ? '### @' : undefined };
 }
 
 /** Where a plate may be cut in two, from left to right across it: at the gap in its number that lies nearest the middle. Any left half goes

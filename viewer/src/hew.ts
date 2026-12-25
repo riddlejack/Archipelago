@@ -20,6 +20,7 @@ export interface HewDoc {
   layers?: number[][];
   /** the middle of clefts whose width was told, x and z in turn: there the rock's big forms stand out little (`room` in bulge.ts) */
   tight?: number[];
+  /** it was the wind that rubbed it: such rock bears little of the film that water leaves */ wind?: boolean;
 }
 
 /** what is known of each corner of a wall besides which way it looks now, in the order in which it is handed on */

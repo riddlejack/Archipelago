@@ -1926,7 +1926,7 @@ def raise_all(w, log) -> None:
         raw[i], told_floors[i] = ({**raw[i][0], "num_floors": None}, *raw[i][1:]), np.nan
     like = quarters.neighbours(mid, room, told_floors, told_high, quarter & np.isnan(told_floors) & np.isnan(told_high), [int(hashlib.sha1(r[0]["id"].encode()).hexdigest()[:8], 16) for r in raw])
     grounds: list[float] = []
-    shore = carpentry.shoreline(w) if home else None
+    shore, shores = carpentry.shoreline(w) if home else None, {}
     rails = halls.tracks(w)
     greens = [f.geom for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.props.get("class") in ("park", "garden", "grass", "playground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 1500]
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
@@ -2088,6 +2088,8 @@ def raise_all(w, log) -> None:
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
             if stilts := carpentry.afloat(w, poly, fam, base, mean, g, shore, others, np.random.default_rng(seed + 6)):
                 mean = stilts[0]
+        if home and not what and stilts is None and poly.area < 2500:
+            mean = carpentry.dry(w, poly, mean, shores)
         if said_ := (said.get(key) or told_of.kin(said.get(p.get("kin") or ""))).get("told"):
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys

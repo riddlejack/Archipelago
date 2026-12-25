@@ -201,6 +201,9 @@ def test_a_castle_in_the_thick_of_a_town_leaves_the_neighbours_their_houses():
     raw = [({"id": "c", "name": "Castello Doria", "height": 9.0}, shapely.box(-12, -12, 20, 12), True), ({"id": "t", "height": 60.0}, shapely.box(-2, 12, 2, 16), True), *houses]
     assert castles.mark(w, raw) == 2
     assert raw[0][0]["castle"] and raw[1][0]["castle"] and 20 < raw[1][0]["height"] < 30 and not any(r[0].get("castle") for r in raw[2:])
+    # drawn as a yard with a tower in it (`yards`), it needs no neighbour's house for a keep
+    raw = [({"id": "w", "castle": True, "class": "tower", "height": 15.0}, shapely.Point(-40, 0).buffer(3.6), True), *[({"id": f"n{i}"}, q, True) for i, (_, q, _) in enumerate(houses)], ({"id": "near"}, shapely.box(2, 2, 10, 10), True)]
+    assert castles.mark(w, raw) == 0 and not raw[-1][0].get("castle")
 
 
 def test_a_hotel_called_a_chateau_is_no_castle():

@@ -147,6 +147,8 @@ export interface WorldDoc {
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
+  /** how light the ground before the walls is (photocopy/thrown.py) */
+  thrown?: { map: string; half: number; cx: number; cz: number; full: number } | null;
   /** where snow lies in patches, if it does */
   snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
@@ -222,6 +224,8 @@ export const hand = (files: Record<string, string>): void => { Object.assign(pac
 export class Source {
   done = 0;
   total = 0;
+  /** bytes that are here */
+  bytes = 0;
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
@@ -260,12 +264,13 @@ export class Source {
     }
   }
   private async get(name: string): Promise<Blob> {
-    try { return await ask(this.url(name), (r) => r.blob()); } catch (e) {
+    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    try { return await ask(this.url(name), whole); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];
       if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
       if (at) packed[name] = at.replace('/half/', '/lib/').replace('#half', ''); else this.small.delete(name);
-      return ask(this.url(name), (r) => r.blob());
+      return ask(this.url(name), whole);
     }
   }
   private take(name: string): Promise<Blob> {
