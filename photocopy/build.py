@@ -1274,9 +1274,11 @@ def _trees(w: World):
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
-    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
-                                         if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
-                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w))
+    roads = [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
+             if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+             for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2] + suburb.kept_clear(w) + paving.trodden(w)
+    P = trees.off_road(P, T[i, 5] == 0, roads)
+    P = trees.off_walls(P, T[i, 5] == 0, [p for p, _ in foot], roads)
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone

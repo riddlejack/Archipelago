@@ -443,7 +443,7 @@ class Checks {
       await new Promise((f) => requestAnimationFrame(f)); a.draw();
       for (const p of a.street.about) {
         const id = `${p.seed},${Math.round(p.x)},${Math.round(p.z)}`;
-        if (seen.has(id)) continue;
+        if (seen.has(id) || a.street.trams?.spots.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5.5)) continue; // (or rides on the running board of a cable car)
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);

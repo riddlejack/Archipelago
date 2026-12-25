@@ -1210,12 +1210,106 @@ def _broader(streets: list[tuple], g) -> tuple[np.ndarray, np.ndarray]:
     return broadest, off
 
 
+# how steeply a street may lean where another climbs across it, and where one only comes into it from the side; and how fast a lane is brought to the height of the street it meets
+LEAN, SIDE, RAMP = .16, .07, .06
+
+
+def _ease(t):
+    t = np.clip(t, 0, 1)
+    return 1 - t * t * (3 - 2 * t)
+
+
+def _crossings(laid: list[tuple]) -> list[np.ndarray]:
+    """Where streets meet, the ground is one plane: each leans as the other climbs. (Each lying level across itself, the corner between two that climb had half the
+    height of both, and the street that ran on fell off the broad one's edge in a step.) What is narrower is then brought up or down to the broader one, over a length
+    that suits the difference. `laid`: of each its points, the way to its left, its heights, half its breadth, its class. Gives new heights and, to the right and to the left, the lean."""
+    drives = [half > (2 if kind == "service" else 1.7) for _, _, _, half, kind in laid]
+    step = [float(np.median(np.hypot(*np.diff(p, axis=0).T))) or 1 for p, *_ in laid]
+    lean = [np.zeros((2, len(y))) for _, _, y, _, _ in laid]
+    up = [np.array(y, float) for _, _, y, _, _ in laid]
+    which = [np.column_stack([np.full(len(q[0]), a), np.arange(len(q[0]))]) for a, q in enumerate(laid) if drives[a]]
+    if len(laid) < 2 or not which:
+        return up, lean
+    which, tree = np.concatenate(which), spatial.cKDTree(np.concatenate([q[0] for a, q in enumerate(laid) if drives[a]]))
+    meets = []
+    for b, (p, *_) in enumerate(laid):
+        out, last = [], {}
+        for i, found in enumerate(tree.query_ball_point(p, 1.3)):
+            for e in found:
+                a, k = which[e]
+                if a == b:
+                    continue
+                d, was = math.dist(p[i], laid[a][0][k]), last.get(a)
+                if was and i - was[0] < 9:
+                    if d < was[3]:
+                        was[:] = [i, a, k, d]
+                else:
+                    last[a] = [i, a, k, d]
+                    out.append(last[a])
+        meets.append(out)
+    rise = [np.gradient(ndimage.uniform_filter1d(y, 3, mode="nearest")) / step[a] for a, y in enumerate(up)]
+    for a, (p, side, y, half, kind) in enumerate(laid):
+        wants = []
+        for i, b, k, _ in meets[a] if drives[a] else ():
+            far = max(1, math.ceil((half + 4) / step[b]))
+            for e in (-1, 1):
+                if not 0 <= (to := k + e * far) < len(laid[b][0]):
+                    continue
+                v = laid[b][0][to] - laid[b][0][k]
+                l = float(np.hypot(*v)) or 1
+                cross, along = float(v @ side[i]) / l, float(v[0] * side[i][1] - v[1] * side[i][0]) / l
+                if abs(cross) < .5:
+                    continue
+                more = ((up[b][to] - up[b][k]) / l - rise[a][i] * along) / cross
+                wants.append((i, cross > 0, more * min(1, laid[b][3] / (half * .6)) * (.5 if laid[b][4] == "service" else 1), laid[b][3] + 1))
+        n = np.arange(len(y))
+        for right in (0, 1):
+            total, share = np.zeros(len(y)), np.zeros(len(y))
+            for i, s, l, long in wants:
+                if s != right:
+                    continue
+                through = any(t != s and abs(j - i) * step[a] < 6 and m * l > 0 for j, t, m, _ in wants)
+                f = _ease((np.abs(n - i) * step[a] - long) / 9)
+                total += np.clip(l, *((-LEAN, LEAN) if through else (-SIDE, SIDE))) * f
+                share += f
+            lean[a][right] = total / np.maximum(1, share)
+    for b in sorted(range(len(laid)), key=lambda q: -laid[q][3]):
+        p, n = laid[b][0], len(up[b])
+        total, share = np.zeros(n), np.zeros(n)
+        for i, a, k, _ in meets[b]:
+            q, side, _, half, _ = laid[a]
+            if laid[b][3] >= half - .8:
+                continue
+            v = p - q[k]
+            off, f = v @ side[k], k + (v[:, 0] * side[k][1] - v[:, 1] * side[k][0]) / step[a]
+            at = np.arange(len(up[a]))
+            high = np.interp(f, at, up[a]) + np.where(off > 0, np.interp(f, at, lean[a][1]), np.interp(f, at, lean[a][0])) * off
+            on = (np.abs(off) <= half + (WALKED + MOUTH) / 2) & (f >= -1) & (f <= len(at))
+            for e in (-1, 1):
+                j, more = i, None
+                while 0 <= j < n and on[j]:
+                    more = high[j] - up[b][j]
+                    if j != i or e > 0:
+                        total[j] += more * 50
+                        share[j] += 50
+                    j += e
+                if more is None:
+                    continue
+                far = min(40, max(8, abs(more) / RAMP))
+                rest = np.arange(j, n if e > 0 else -1, e)[:int(far / step[b]) + 1]
+                f = _ease((np.arange(len(rest)) + 1) * step[b] / far)
+                total[rest] += more * f
+                share[rest] += f
+        up[b] = up[b] + total / np.maximum(1, share)
+    return up, lean
+
+
 def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = (), mouths: bool = False) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
     `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say; `mouths`: whether a narrow street that comes into a broad one gives way to it (_broader)."""
-    at, up, broad, halves = [], [], [], []
+    at, up, broad, halves, laid = [], [], [], [], []
     tips = [(b.c[-e], float(b.y[-e]), float(np.asarray(b.half)[-e])) for b in w.data.get("bridges") or [] if b.road is not None and not b.rail for e in (0, 1)]
     tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
 
@@ -1261,8 +1355,13 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.where(brink, -9, reach)), halves.append(np.full(n, surface.width_of(s) / 2 if mouths else 0))
+        laid.append((p, side, y, surface.width_of(s) / 2, s.props.get("class"))) if mouths else None
     if not at:
         return
+    if mouths:
+        up, leans = _crossings(laid)
+        rises = np.concatenate([np.gradient(y) / max(math.dist(q[0][0], q[0][1]), .1) for y, q in zip(up, laid)])
+        leans, sides = np.concatenate(leans, axis=1), np.concatenate([q[1] for q in laid])
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
     g = w.grids[0]
     x, z = g.centres()
@@ -1272,10 +1371,18 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     d, i = tree.query(np.column_stack([x, z]), k=6)
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
-    target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
+
+    def high(i, x, z):  # there, by each of the points it is reckoned from
+        if not mouths:
+            return up[i]
+        dx, dz = x[:, None] - at[i, 0], z[:, None] - at[i, 1]
+        off, along = dx * sides[i, 0] + dz * sides[i, 1], dx * sides[i, 1] - dz * sides[i, 0]
+        return up[i] + rises[i] * np.clip(along, -1.5, 1.5) + leans[(off > 0).astype(int), i] * np.clip(off, -halves[i] - MOUTH, halves[i] + MOUTH)
+    halves = np.concatenate(halves)
+    target, reach = (high(i, x, z) * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     if mouths:
-        halves, (wide, off) = np.concatenate(halves), (q[:, near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
+        wide, off = (q[:, near] for q in _broader([(s.geom, surface.width_of(s) / 2) for s, *_ in streets], g))
         here = np.flatnonzero((halves[i] < wide[0][:, None] - .8).any(1))
         for a in range(0, len(here), 40000):  # (of so many points some are the broad street's)
             c = here[a:a + 40000]
@@ -1288,10 +1395,11 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             k = np.maximum(reached, 1e-6) / np.maximum(d, .3) ** 3
             # (what gives way is reckoned by itself and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
             leads, gives = k * (say > .999), k * say * (say <= .999)
-            high, low = ((up[i] * v).sum(1) / np.maximum(v.sum(1), 1e-12) for v in (leads, gives))
+            y = high(i, x[c], z[c])
+            first, low = ((y * v).sum(1) / np.maximum(v.sum(1), 1e-12) for v in (leads, gives))
             told = np.where((leads * (reached > 0)).any(1), np.where(gives > 0, say * (reached > 0), 0).max(1), 1)
             told = np.where((gives > 0).any(1), told, 0)
-            target[c], t[c] = high + (low - high) * told, reached.max(1)
+            target[c], t[c] = first + (low - first) * told, reached.max(1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river

@@ -412,6 +412,32 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
 
 
+def test_streets_that_cross_on_a_hill_lie_in_one_plane(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 256)
+    x, z = g.centres()
+    monkeypatch.setattr(things, "grounds", lambda w: [])
+    for broad, narrow in ((12, 5), (7, 7)):
+        ways = [Feature(shapely.LineString([(0, -55), (0, 55)]), {"class": "residential", "subtype": "road", "id": "a", "width": broad}),
+                Feature(shapely.LineString([(-55, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": narrow})]
+        w = SimpleNamespace(grids=[g], ground=[(.14 * x + .05 * z).astype(np.float32)], data={"near": {"building": [], "segment": ways}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+        paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+        along = np.arange(-30, 30.1, .5)
+        for off in (0, narrow / 2):  # the narrow one climbs on across the broad one, in its middle and along its kerb
+            assert np.abs(np.diff(w.height(along, np.full(len(along), off))) / .5 - .14).max() < .1
+    # a lane that comes in from one side only is brought to its height over some metres
+    ways[1] = Feature(shapely.LineString([(0, 0), (55, 0)]), {"class": "residential", "subtype": "road", "id": "b", "width": 5})
+    ways[0].props["width"] = 12
+    w.ground[0] = (.14 * x + .05 * z).astype(np.float32)
+    paving._grade(w, [(s, s.props["width"] / 2 + 3.2) for s in ways], mouths=True)
+    up = w.height(np.arange(0, 40.1, .5), np.zeros(81))
+    assert np.diff(up).max() / .5 < .3 and np.diff(up).min() > 0
+
+
 def test_a_village_has_no_sawn_slabs():
     w = town("AT")
     w.data["village"] = False
