@@ -364,6 +364,8 @@ export class People {
   }
   /** Whether everybody is in what the weather asks for. */
   get dressed(): boolean { return !this.change; }
+  /** Whether nothing is left to be made for them. */
+  get ready(): boolean { return !this.change && this.shapes.whole; }
   private changing(ms: number): void {
     const c = this.change;
     if (!c) return;
@@ -393,6 +395,7 @@ export class People {
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
   private acts(a: Doable, k: Known): Doable {
     a = this.then(a) as Doable;
+    if (/^lean(Phone|Talk)?$/.test(a) && (k.who.old || BOTTOMS[k.who.wears.bottom]?.skirt)) return 'leanRest'; // (no shoe up on the wall)
     if (a === 'shade' && !(this.place.air.sun > 0.45)) return 'hip'; // no hand before the eyes without sun
     // nor does anybody in a robe or a skirt to the shoes cross their legs: it would part
     if (a === 'sitCross' && ((TOPS[k.who.wears.top]?.hem ?? 1) < 0.3 || (BOTTOMS[k.who.wears.bottom]?.skirt?.hem ?? 1) < 0.3)) return 'sit';

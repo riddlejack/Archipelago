@@ -6,7 +6,13 @@ import type { WorldDoc } from './load';
 const KERB = 0.15;
 const WALKED = new Set(['foot', 'shared']);
 
-interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number; /** where its middle line turns off to a corner of the deck, and metres right of it say nothing */ bent: boolean; deck: NonNullable<WorldDoc['decks']>[number] }
+interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number; /** how far it reaches past its two ends, in parts of its length */ before: number; after: number; /** where its middle line turns off to a corner of the deck, and metres right of it say nothing */ bent: boolean; deck: NonNullable<WorldDoc['decks']>[number] }
+
+/** How wide open it is on the outer side of a bend, between a piece that runs (dx, dz) and the one that begins at p[j]. */
+function bend(p: number[], j: number, dx: number, dz: number): number {
+  const u = p[j + 4] - p[j], v = p[j + 6] - p[j + 2], m = Math.hypot(u, v);
+  return m < 1e-3 ? 0.3 : (Math.hypot(u / m - dx, v / m - dz) / 2) * Math.max(p[j + 3], p[j + 7]) * 1.15 + 0.05;
+}
 
 /** Which way the middle line of a deck runs, so many metres along. */
 function way(p: number[], at: number): [number, number] {
@@ -19,7 +25,7 @@ function way(p: number[], at: number): [number, number] {
 }
 
 /** metres over the ground: as low as this a deck is what one walks on there, and from HEAD on one walks under it, beams and all */
-export const STEP_ON = 1.1;
+export const STEP_ON = 2.2;
 const HEAD = 2.5;
 export class Decks {
   private readonly pieces = new Cells<Piece>(16);
@@ -36,8 +42,12 @@ export class Decks {
       for (let i = 0; i + 7 < p.length; i += 4) {
         const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz);
         if (l < 1e-3) continue;
-        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole, bent: (s < 14 && s < whole / 2 && dx * from[0] + dz * from[1] < 0.93 * l) || (s + l > whole - 14 && s > whole / 2 && dx * to[0] + dz * to[1] < 0.93 * l), deck };
+        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole, bent: (s < 14 && s < whole / 2 && dx * from[0] + dz * from[1] < 0.93 * l) || (s + l > whole - 14 && s > whole / 2 && dx * to[0] + dz * to[1] < 0.93 * l), deck, before: 0, after: 0 };
         s += l;
+        // round a bend the pieces leave a wedge open on the outer side, as wide as the bend is sharp: whoever crossed it fell to the ground for a tenth of a second.
+        // Where one deck ends and the next begins at an angle there is one too
+        q.before = Math.max(0.02, Math.min(3, i > 0 ? bend(p, i - 4, dx / l, dz / l) : 0.35) / l);
+        q.after = Math.max(0.02, Math.min(3, i + 11 < p.length ? bend(p, i + 4, dx / l, dz / l) : 0.35) / l);
         // filed under every cell it touches, once each
         const seen = new Set<string>(), h = Math.max(q.ah, q.ah + q.dh);
         for (let a = 0; a <= l + 4; a += 4) for (let v = -h; v <= h + 4; v += 4) {
@@ -53,9 +63,9 @@ export class Decks {
     if (!this.any) return;
     this.pieces.near(x, z, 0, (q) => {
       const t = ((x - q.ax) * q.dx + (z - q.az) * q.dz) / q.len2;
-      if (t < -0.02 || t > 1.02) return;
+      if (t < -q.before || t > 1 + q.after) return;
       const l = Math.sqrt(q.len2), v = (-(x - q.ax) * q.dz + (z - q.az) * q.dx) / l;
-      if (Math.abs(v) <= q.ah + q.dh * t + 0.05) f(q, v, t, q.ay + q.dy * t);
+      if (Math.abs(v) <= q.ah + q.dh * t + 0.05) f(q, v, t, q.ay + q.dy * Math.min(1, Math.max(0, t)));
     });
   }
 
@@ -72,6 +82,13 @@ export class Decks {
       }
       if (best === null || (by === undefined ? y > best : Math.abs(y - by) < Math.abs(best - by))) best = y;
     });
+    return best;
+  }
+
+  /** The same for somebody known to be up there: a step beside its edge, or in a crack between two decks, they still are. */
+  aboard(x: number, z: number): number | null {
+    let best = this.height(x, z);
+    if (best === null) for (const [u, v] of [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) { const y = this.height(x + u, z + v); if (y !== null && (best === null || y > best)) best = y; }
     return best;
   }
 

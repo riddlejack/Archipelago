@@ -203,6 +203,8 @@ export class Shapes {
     doneHanging(); doneCombing(); doneVeiling();
   }
 
+  /** Whether every shape that was asked for is made. */
+  get whole(): boolean { return !this.next && !this.queue.length; }
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
     if (this.next || !this.queue.length) { larder.clear(); return; }

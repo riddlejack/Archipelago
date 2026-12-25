@@ -27,6 +27,8 @@ export interface Kept { party: Party; /** the spot they are of, and they are the
 /** A spot with those who have been made up for it so far. */
 interface Crew { spot: SpotDoc; key: number; table: number[]; /** how many there are to call on, and how many of them are here in the busiest hour of a day like this */ made: number; want: number; stay: number }
 
+/** those who are on their way through a place, not busy at a spot in it */
+const ABOUT = /^(stroll|promenade|jog|hike)$/;
 export class Doings {
   readonly group: THREE.Group;
   /** how many there can be, in the busiest hour of each doing, and how many there are now */
@@ -102,12 +104,15 @@ export class Doings {
     return Math.abs(ahead) > Math.abs(left) ? (ahead > 0 ? 'slopeUp' : 'slopeDown') : left > 0 ? 'slopeL' : 'slopeR';
   }
 
+  /** Whether all go about who would, or only some of them (Street.life). */
+  busy = false;
+  private stays(k: Kept): boolean { return this.busy || !k.party.find || !ABOUT.test(k.of.spot.do) || hash(k.of.key + Math.round(k.nth * 97), 61) < 0.35; }
   /** Move the clock: who is out follows the hour. */
   hour(h: number): void {
     this.now = h;
     this.here = 0;
     this.from.x = Infinity;
-    for (const k of this.all) if ((k.here = (k.due = k.nth < k.of.want * byHour(k.of.table, h)) && !k.gone)) this.here += k.party.people.length;
+    for (const k of this.all) if ((k.here = (k.due = k.nth < k.of.want * byHour(k.of.table, h) && this.stays(k)) && !k.gone)) this.here += k.party.people.length;
   }
 
   private wet = false; private snowy = false; private hard = 0; private looked = 0;
