@@ -1135,6 +1135,21 @@ def _climbs(y: np.ndarray) -> np.ndarray:
     return np.repeat([q for q, _ in kept], [n for _, n in kept])
 
 
+def _beyond(w, x: np.ndarray, z: np.ndarray, to: np.ndarray, far: np.ndarray, own: float = 1.2) -> np.ndarray:
+    """Which of these spots lie beyond a wall, seen from the street beside them (`to`, `far` metres off). The street's height ends at its wall: carried on over it, it made a dune of the yard
+    below, and the wall, which held nothing up any more, was taken away (`_unheld`). What lies in the street itself is the street, though a wall of the survey's runs through it."""
+    out = np.zeros(len(x), bool)
+    walls = [shapely.LineString(q) for q in embank.standing(w) if len(q) > 1]
+    if not walls or not len(x):
+        return out
+    g = w.grids[0]
+    near = np.flatnonzero((far > own) & (g.sample((surface.rasterize([(q.buffer(12), 1) for q in walls], g) > 0).astype(np.float32), x, z) > .1))
+    if len(near):
+        hit = shapely.STRtree(walls).query(shapely.linestrings(np.stack([np.column_stack([x[near], z[near]]), to[near]], 1)), predicate="intersects")[0]
+        out[near[np.unique(hit)]] = True
+    return out
+
+
 def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = ()) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
@@ -1202,6 +1217,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
+    level[_beyond(w, x, z, at[i[:, 0]], d[:, 0])] = 0
     w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
     from . import things
@@ -1217,6 +1233,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
     level, far = (up[i] * k).sum(1) / k.sum(1), np.clip((broad[i[:, 0]] + (beside + 2 if beside else 7.5) - d[:, 0]) / 2, 0, 1)
+    far[_beyond(w, x, z, at[i[:, 0]], d[:, 0])] = 0
     lift = np.zeros(w.ground[0].shape, np.float32)
     for turn in range(3 if beside else 1):  # what is smoothed takes a few turns to come down
         more = level - w.ground[0][foot]
@@ -1557,7 +1574,10 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
     kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
     squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
-    if hems := [(q, p) for q in hems for p, _ in squares.apart([(q.buffer(squares.EDGE / 2, cap_style="flat"), 0)], w.data["paved"] + left)]:
+    there = np.asarray([*w.data["paved"], *left], object)
+    by = shapely.STRtree(there) if hems else None  # (all of a city's stones looked over for each hem were five minutes of London)
+    strips = [(q, q.buffer(squares.EDGE / 2, cap_style="flat")) for q in hems]
+    if hems := [(q, p) for q, strip in strips for p, _ in squares.apart([(strip, 0)], list(there[by.query(strip)]))]:
         squares.lay(w, houses, [(p, CONCRETE) for _, p in hems], lambda *_: tuple(v * .8 for v in h.kerb), h.high, along=[q for q, _ in hems])
     w.data.pop("manners", None)
     join(w, left)

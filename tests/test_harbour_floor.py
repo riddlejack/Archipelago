@@ -83,6 +83,10 @@ def test_a_ledge_of_a_cliff_is_no_wall():
     assert not embank._crag(w, g, k, np.zeros_like(rising)).any()  # level behind: a terrace somebody built
     w.data["near"]["segment"] = [Feature(shapely.LineString([(33, -40), (33, 40)]), {"id": "lane", "class": "footway"})]
     assert not embank._crag(w, g, k, rising).any()  # it carries a lane
+    sea = np.where(x < 24, -40, 0).astype(np.float32)
+    assert embank._crag(w, g, k, sea).all()  # but on the brink of a sea cliff a footpath has no wall under it
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(33, -40), (33, 40)]), {"id": "road", "class": "residential"})]
+    assert not embank._crag(w, g, k, sea).any()  # and a road has
 
 
 def test_a_rock_in_the_sea_keeps_the_sides_the_survey_has():

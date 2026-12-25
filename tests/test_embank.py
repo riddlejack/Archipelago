@@ -691,3 +691,32 @@ def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, m
     made = (w.data.get("made_ground") or {}).get(0)
     way = (abs(x - 26) < 1) & (abs(z) < 50)
     assert (made is not None and made[way].mean() > .9) == among_houses
+
+
+def test_a_promenade_under_the_maps_too_wide_river_lies_as_high_as_its_bank():
+    """The map had Tower Bridge's riverside walk in the water: it was laid a step over the Thames, two metres down in a ditch before its own pavement."""
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(33, -200), (33, 200)]), {"id": "walk", "class": "footway", "subtype": "road"}),
+                                 Feature(shapely.LineString([(-27, -200), (-27, 200)]), {"id": "berge", "class": "footway", "subtype": "road"})]
+    w.data["wet"][0] |= (x > 0) & (x < 36)  # five metres too wide on this side
+    w.data["water_wet"] = [w.data["wet"][0].copy()]
+    w.ground[0] = np.where(w.data["wet"][0], -6, w.ground[0]).astype(np.float32)  # as water.fill leaves it
+    embank.lay(w)
+    s = np.linspace(-150, 150, 60)
+    assert w.height(np.full(60, 33.), s) == pytest.approx(np.zeros(60), abs=.25)
+    assert w.height(np.full(60, -29.), s) == pytest.approx(np.full(60, -3.65), abs=.3)  # and one that does lie at the water's side stays there
+
+
+@pytest.mark.parametrize("cover,want", [(50, True), (30, False)])
+def test_paving_that_nobody_could_stand_on_is_a_wall_and_a_green_bank_stays(cover, want):
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.interp(x, [58, 63], [0, 2.6]).astype(np.float32) + np.where(abs(x) < 30, -6, 0)  # smeared over five metres
+    w.ground[0] = w.data["survey"].copy()
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if not 60 < f.geom.centroid.x < 76]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(69, -200), (69, 200)]), {"id": "street", "class": "residential", "subtype": "road"})]
+    w.data["covers"] = [np.full(x.shape, cover, np.uint8)]
+    embank.lay(w)
+    got = [q for q in w.data["embanked"] if 55 < np.mean(q[0][:, 0]) < 66 and q[1].mean() > 2]
+    assert (len(got) > 5) == want
