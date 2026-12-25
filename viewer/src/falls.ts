@@ -364,7 +364,7 @@ export class Falls {
 }
 
 /** The way this pixel looks. */
-function looking(): N {
-  const p = screenUV.mul(vec2(2, -2)).add(vec2(-1, 1)), v = vec3(p.x.div(cameraProjectionMatrix[0].x), p.y.div(cameraProjectionMatrix[1].y), -1);
+export function looking(): N {
+  const p = screenUV.mul(vec2(2, -2)).add(vec2(-1, 1)).add(cameraProjectionMatrix[2].xy) /* (a lens may be shifted: photo.ts `upright`) */, v = vec3(p.x.div(cameraProjectionMatrix[0].x), p.y.div(cameraProjectionMatrix[1].y), -1);
   return normalize(cameraViewMatrix.transpose().mul(vec4(v, 0)).xyz);
 }
