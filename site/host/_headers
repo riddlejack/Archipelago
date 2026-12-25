@@ -11,6 +11,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /data/kits/*
   Cache-Control: public, max-age=600, stale-while-revalidate=3600
+/data/sources.json
+  Cache-Control: public, max-age=0, must-revalidate
 /data/tall/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /data/places/*

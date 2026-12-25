@@ -35,10 +35,10 @@ FAMOUS = [
     dict(name="Reims", portals="deep", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#c9c2b3", trim="#d3ccbd", lead="#7d8488"),
     dict(name="Amiens", portals="deep", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cbc4b5", trim="#d4cdbe", lead="#777e84"),
     dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#b8b3a9", trim="#c2bdb3", lead="#8d9e93"),
-    dict(name="Cologne", at=(50.9413, 6.9583), front="spire", single=True, rose=0, kings=-1, stone="#5f594e", trim="#827b6e", lead="#6b7478"),
+    dict(name="Cologne", wheel=False, at=(50.9413, 6.9583), front="spire", single=True, rose=0, kings=-1, stone="#5f594e", trim="#827b6e", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#c6bfb0", trim="#cfc8b9", lead="#777e84"),
     dict(name="Westminster Abbey", english=True, at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c3bcad", trim="#cec8b8", lead="#7c8488", tops=68.6),
-    dict(name="York Minster", english=True, at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#c6bfb0", trim="#d0caba", lead="#7c8488", tops=60.0),
+    dict(name="York Minster", wheel=False, english=True, at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#c6bfb0", trim="#d0caba", lead="#7c8488", tops=60.0),
     dict(name="Saint Patrick's, New York", at=(40.7585, -73.9762), front="spire", rose=4.0, kings=-1, stone="#d3d0c6", trim="#dcd9d0", lead="#707a7c",
          told=dict(long=86.0, half=7.4, eave=30.0, ridge=42.0, steps=[(18.4, 12.5), (13.6, 19.5)], cross=(54.5, 7.4, 23.5, 23.5), tower=(9.6, 9.6), top=42.0, drum=16.5)),  # (the map has its outline and its two spires)
     dict(name="Milan", at=(45.4641, 9.1916), front="duomo", rose=0, kings=-1, stone="#d9d0c5", trim="#e0d8ce", lead="#b9b2a6"),  # (duomo.py)
@@ -104,6 +104,9 @@ def _box(g) -> tuple[np.ndarray, float, float]:
     a, b = q[1] - q[0], q[2] - q[1]
     la, lb = float(np.hypot(*a)), float(np.hypot(*b))
     return (a / la, la, lb) if la >= lb else (b / lb, lb, la)
+
+
+ROSES = ("FR", "ES", "PT", "IT", "MC", "US", "CA")  # where a great church has a wheel window as a matter of course
 
 
 def famous(lat: float, lon: float) -> dict | None:
@@ -767,17 +770,15 @@ def saint(M, c, y, h, way, seed=0, size="t"):
 # ------------------------------------------------------------------------------------------------ the body of the church
 
 def _flyer(M, S, u0, v0, u1, v1, y0, y1, thick=.85, lean=.55):
-    """An arch thrown from a pier at (u0, v0) up to the wall at (u1, v1): straight on top, a quarter circle under it."""
+    """An arch thrown from a pier at (u0, v0) up to the wall at (u1, v1): straight on top, hollow under it."""
     a, b = np.array(S.w(u0, v0)), np.array(S.w(u1, v1))
     L = float(np.hypot(*(b - a)))
     d = (b - a) / L
     s = np.array([-d[1], d[0]])
     X = np.linspace(0, L, 11)
     top = y0 + (y1 - y0) * X / L
-    drop = L * lean
-    r = (L * L + drop * drop) / (2 * drop)
-    under = (y1 - 1.0) - r + np.sqrt(np.maximum(r * r - (L - X) ** 2, 0))
-    under = np.minimum(under, top - .75)
+    t = X / L  # thinnest at two thirds of the way, and swelling in a curve to where it springs from the pier (a steep one was a plank)
+    under = top - .62 - np.where(t < .66, (.7 + lean * .55 * L) * (1 - t / .66) ** 2, (.25 + .05 * L) * ((t - .66) / .34) ** 2)
     P = lambda i, y, k: (float(a[0] + d[0] * X[i] + s[0] * k), S.y + float(y), float(a[1] + d[1] * X[i] + s[1] * k))
     h = thick / 2
     for i in range(len(X) - 1):
@@ -1136,8 +1137,8 @@ def arcade(W: Wall, y0, y1, step, z=0.0, back=1.2, x0=0.0, x1=None, figures=0.0,
             saint(W.M, W.P(x0 + s * (i + .5), 0, z - back * .42)[::2], W.S.y + y0, figures, W.n, (i * 5) % 6, "f")
 
 
-def _belfry(M, S, t: Tower, y0, y1, fine, flat):
-    """The open top of a tower: two tall lights to a side with sloping boards in them, a pier at every corner."""
+def _belfry(M, S, t: Tower, y0, y1, fine, flat, two=False):
+    """The open top of a tower: two tall lights to a side with sloping boards in them, a pier at every corner. `two`: also in England, over the crossing."""
     a, b = t.a / 2, t.b / 2
     C = [(t.u - a, t.v - b), (t.u - a, t.v + b), (t.u + a, t.v + b), (t.u + a, t.v - b)]
     h = y1 - y0
@@ -1147,7 +1148,7 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
         g = shapely.box(0, y0, W.L, y1)
         one = bool(S.style.get("single"))  # one great window to a side, under a gable as high as the storey lets it
         english = bool(S.style.get("english"))  # one broad window with boards in it, and no gable
-        lit = [(W.L / 2, W.L * .44)] if english else [(W.L / 2, W.L * .31)] if one else [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
+        lit = [(W.L * .30, W.L * .25), (W.L * .70, W.L * .25)] if english and two else [(W.L / 2, W.L * .44)] if english else [(W.L / 2, W.L * .31)] if one else [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
         top = y1 - h * (.19 if one else .12)
         for x, ww in lit:
             g = g.difference(lancet(x, ww, y0 + h * .07, top, 9))
@@ -1160,7 +1161,7 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
             W.plate(rib(L, .3).intersection(shapely.box(x - ww, top - ww * 1.1, x + ww, y1)), .22, 0, TRIM)
             W.flat(L, -1.95, SHEET)
             if english:
-                W.plate(tracery(x, ww, y0 + h * .07, top, 3, .3), -.6, -1.0, TRIM)
+                W.plate(tracery(x, ww, y0 + h * .07, top, 2 if two else 3, .22 if two else .3), -.6, -1.0, TRIM)
             elif one:
                 W.plate(tracery(x, ww, y0 + h * .07, top, 2, .3), -.75, -1.15, TRIM)
                 gablet(W, x, ww * .66, top - ww * .62, min(ww * 1.75, y1 - top + ww * .5), .2, .75, 5 if fine else 0)
@@ -1192,7 +1193,7 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
                     M.bar(A, B, w, w * 1.15, K.BOX, TRIM)
 
 
-def tower(M, S, t: Tower, y0, fine):
+def tower(M, S, t: Tower, y0, fine, crossing=False):
     flat = S.style.get("front") == "tier"
     spire = t.tip > t.top + 8
     lead = (K.METAL, S.style.get("lead", "#7c8387"), 0)
@@ -1210,7 +1211,7 @@ def tower(M, S, t: Tower, y0, fine):
     elif t.top - y0 > 9:
         k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else .8 if S.style.get("royal") else 1))))
         for i in range(k):
-            _belfry(M, S, t, y0 + (t.top - y0) * i / k, y0 + (t.top - y0) * (i + 1) / k, fine, flat)
+            _belfry(M, S, t, y0 + (t.top - y0) * i / k, y0 + (t.top - y0) * (i + 1) / k, fine, flat, crossing)
     elif t.top > y0:
         M.box(S.w(t.u, t.v), S.e, (a, b), S.y + y0, S.y + t.top, BLANK)
     C = [(t.u - a, t.v - b), (t.u - a, t.v + b), (t.u + a, t.v + b), (t.u + a, t.v - b)]
@@ -1221,7 +1222,7 @@ def tower(M, S, t: Tower, y0, fine):
             _slope(M, S, [(C[1], t.top + .2), (C[2], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
             _slope(M, S, [(C[2], t.top + .2), (C[3], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
             _slope(M, S, [(C[3], t.top + .2), (C[0], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
-    if not flat and not S.old:
+    if not flat and not S.old and not (crossing and S.style.get("name") == "York Minster"):  # (whose great tower ends in a battlement and nothing else)
         tall_ = float(np.clip(.6 * (t.drum or 0), 8, 13))
         for p in C:
             pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (tall_ if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
@@ -1471,12 +1472,28 @@ def arms(M, S: Scheme, fine: bool) -> None:
         ph = min(eave * .30, 11)
         cl0, cl1 = cy - r * 1.18 - eave * .14, cy - r * 1.22
         holes = [lancet(c, W.L * .44, -.7, ph, 9), shapely.Point(c, cy).buffer(r * 1.17, quad_segs=12), shapely.box(1.6, cl0, W.L - 1.6, cl1)]
+        wheel, english = S.style.get("wheel", True), S.style.get("english")
+        if not wheel:  # no rose unless one is known: Germany has one tall window over three doors (Cologne), England a row of slender ones (York)
+            three = W.L > 12 and not english
+            step = (W.L - 3.6) / 3
+            doors = [(c + k * step, step * (.86 if k == 0 else .70), ph * (1 if k == 0 else .84)) for k in ((-1, 0, 1) if three else (0,))] if not english else [(c, min(W.L * .2, 4.2), eave * .19)]
+            sill = (ph + (doors[0][1] if three else W.L * .3) * .55) if not english else eave * .30
+            n = 5 if english and W.L > 14 else 3
+            tall = [(c, W.L * .5, sill, eave - 1.8)] if not english else [(c + (k - (n - 1) / 2) * W.L * .74 / n, W.L * .74 / n * .66, sill, eave - 1.6) for k in range(n)]
+            holes = [lancet(x, w_, -.7, h_, 9) for x, w_, h_ in doors] + [lancet(*q) for q in tall]
         W.plate(shapely.box(0, S.low, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
-        portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
-        rose(W, c, cy, r, fine=fine, petals=16 if r > 4.5 and fine else 12)
-        W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
-        arcade(W, cl0, cl1, (W.L - 3.2) / 8, z=-.3, x0=1.6, x1=W.L - 1.6, wall=False)
-        W.ledge(cl0 - .1, .4, .5)
+        if wheel:
+            portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
+            rose(W, c, cy, r, fine=fine, petals=16 if r > 4.5 and fine else 12)
+            W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
+            arcade(W, cl0, cl1, (W.L - 3.2) / 8, z=-.3, x0=1.6, x1=W.L - 1.6, wall=False)
+            W.ledge(cl0 - .1, .4, .5)
+        else:
+            for i, (x, w_, h_) in enumerate(doors):
+                portal(W, x, w_, h_, 2.2, 0 if english else w_ * .9, fine, (11 if s > 0 else 17) + i, side=True)
+            for q in tall:
+                window(W, *q, many=1 if english else 6 if q[1] > 6 else 4, deep=.9)
+            W.ledge(sill - .5, .4, .5)
         W.ledge(eave, .7, .7)
         rail(W, eave, 1.3, z=.4, step=1.0 if fine else 3)
         G = Wall(M, S, *(((u - w, l - .9), (u + w, l - .9)) if s > 0 else ((u + w, -l + .9), (u - w, -l + .9))))
@@ -1568,7 +1585,7 @@ def lantern(M, S: Scheme, fine: bool) -> None:
         u, r, top, tip = S.lantern
         t = Tower(u, 0.0, 2 * r, 2 * r, top, tip, 1.5 if tip > top else 0)
         M.box(S.w(u, 0), S.e, (r, r), S.y + S.eave - 1, S.y + S.eave + 1, BLANK)
-        tower(M, S, t, S.eave + 1, fine)
+        tower(M, S, t, S.eave + 1, fine, True)
         if S.helm:
             q = r + .5
             C = [(u - q, -q), (u - q, q), (u + q, q), (u + q, -q)]
@@ -1639,7 +1656,7 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     if style:
         return read(p, poly, parts, at, style) if parts else None
     stone, trim = next((q[1:] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN[cc])
-    style = dict(stone=stone, trim=trim, lead="#7a8186", kings=-1, alike=False, **({"english": True} if cc == "GB" else {}))
+    style = dict(stone=stone, trim=trim, lead="#7a8186", kings=-1, alike=False, wheel=cc in ROSES, **({"english": True} if cc == "GB" else {}))
     S = read(p, poly, parts, at, style) if parts and p.get("class") == "cathedral" else None
     if S is None or len(S.towers) != 2 and not (S.lantern and not S.towers) or not S.cross or S.ridge - S.eave < 1.1 * S.half:
         if p.get("class") not in ("church", "cathedral", "abbey", "monastery", "basilica") or w.data.get("lidar") is not None and not parts:
@@ -1647,10 +1664,10 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
         S = guess(p, poly, parts, max(at, _ground(w, poly)), style | {"front": "gable", "rose": 0, "lead": "#5f666c", "pair": cc == "FR" and p.get("class") == "cathedral", "old": p.get("class") != "cathedral" and poly.area < 3000})
         if S:
             if S.towers:
-                S.style["rose"] = 5.0
+                S.style["rose"] = 5.0 if cc in ROSES else 0
             S.under = poly
             S.low = float(np.clip(_ground(w, poly.buffer(1.5), 3) - S.y - 1, -24, -.6))
         return S
     spires = bool(S.towers) and all(t.tip > t.top + 12 for t in S.towers)
-    S.style.update(front="spire" if spires else "gable", rose=0 if spires or lat > 50.8 else 5.0)
+    S.style.update(front="spire" if spires else "gable", rose=0 if spires or lat > 50.8 or cc not in ROSES else 5.0)
     return S

@@ -4,6 +4,7 @@ import { memory } from './give';
 import type { Done, Task } from './hand';
 import Hand from './hand?worker';
 import { here, type Ask as AskOf, type Got, type Job, type Lend } from './helper';
+import { settle } from '../sources';
 import { make, ready, type Common, type Made, type Step } from './make';
 
 export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over before its first views are chosen */ stands?: boolean };
@@ -16,7 +17,7 @@ const post = (w: Word, give: Transferable[] = []): void => (self as unknown as W
 interface Hired { worker: Worker; busy: number }
 const most = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number) => void; done: (d: Done) => void }>();
 let asked = 0;
-function hire(): void {
+function hire(data: string): void {
   let h: Hired;
   try { h = { worker: new Hand(), busy: 0 }; } catch { return; }
   h.worker.onmessage = ({ data }: MessageEvent<Done>) => {
@@ -30,6 +31,7 @@ function hire(): void {
     if (k >= 0) hands.splice(k, 1);
     for (const [id, w] of [...out]) if (w.by === h) { out.delete(id); w.done({ id, error: e.message || 'it did not start' }); }
   };
+  h.worker.postMessage({ settle: data });
   hands.push(h);
 }
 /** Who has fetched what lies far off, and will be asked for its ground. */
@@ -47,7 +49,9 @@ const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: nu
 };
 
 self.onmessage = (e: MessageEvent<Ask | Ready>) => {
-  if (most > 1 && !hands.length) for (let i = 0; i < most; i++) hire();
+  const from = 'ready' in e.data ? e.data.ready : e.data.data;
+  void settle(from);
+  if (most > 1 && !hands.length) for (let i = 0; i < most; i++) hire(from);
   // (what it could not have now is asked for again when it is needed)
   if ('ready' in e.data) { const { ready: data, at } = e.data; void Promise.all([ready(data, at), lend('ready', at)]).catch(() => undefined); return; }
   const { lat, lon, data, half, name, stories, stands } = e.data, had: Record<string, unknown> = {};

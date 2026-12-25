@@ -2,7 +2,7 @@
 import { Weather, moment, words } from './weather';
 import * as THREE from 'three/webgpu';
 import type { App } from './app';
-import { Rig, type Mode } from './controls';
+import { broad, Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Guide } from './guide';
 import { Marks } from './marks';
@@ -340,7 +340,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }), 'walk', seconds);
+    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: broad(v.lens ?? 48, a.camera.aspect) }), 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;

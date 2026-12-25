@@ -568,7 +568,7 @@ export class Plants {
         if (c < 0 || g.nearWater(x, z) < 0.2 || c === MOWN && v < 60) continue;
         const pick = which(v / 100, c, x, z, r());
         const u = x + (r() - 0.5) * 0.7, w = z + (r() - 0.5) * 0.7;
-        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min(v / 100, this.kinds[pick].h[1] * 1.45) * (1 + r() * 0.2), r, 0.45 + 1.13 * Math.sqrt(near));
+        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min((v / 100) * (1 + r() * 0.2), this.kinds[pick].h[1] * 1.3), r, 0.45 + 1.13 * Math.sqrt(near));
       }
     }
     return out.map((v) => Float32Array.from(v));

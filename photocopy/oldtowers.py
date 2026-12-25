@@ -85,28 +85,3 @@ def front(M, p, d, L: float, g, n: int, j, street: bool, whole: bool = True) -> 
     if f.cornice[0] > .3 and L < 90:  # brackets under the great cornice
         for u in np.arange(.3, L - .2, max(.62, L / 120)):
             M.box(at(float(u), f.cornice[0] * .32), d, (.11, f.cornice[0] * .32), top - f.cornice[1] * .62, top - f.cornice[1] * .30, TRIM, under=True)
-
-
-def corners(M, j, blocks) -> None:
-    """On each step of the tower's top, urns or little obelisks at its corners."""
-    from . import ornament as o
-    from .buildings import FLAT, TRIM
-    f = j.family
-    if f.name not in KINDS or j.height < 34 or j.seed % 5 < 2:
-        return
-    for b in blocks:
-        if b.kind != FLAT or b.poly.area < 40:
-            continue
-        ring = np.asarray(b.poly.simplify(.5).exterior.coords)[:-1, :2]
-        if len(ring) > 10:
-            continue
-        c = np.array(b.poly.centroid.coords[0])
-        for v in ring:
-            w = v + (c - v) / max(np.hypot(*(c - v)), 1e-6) * .55
-            y = float(b.top(*v)) + (.9 if f.cornice[1] > .45 else .45)
-            if f.name == "deco tower":
-                M.box(tuple(w), (1, 0), (.45, .45), y - .2, y + 1.3, TRIM)
-                o.pinnacle(M, tuple(w), (1, 0), .6, y + 1.3, 1.8, TRIM)
-            else:
-                M.box(tuple(w), (1, 0), (.4, .4), y - .2, y + .8, TRIM)
-                o.finial(M, tuple(w), y + .8, 1.5)

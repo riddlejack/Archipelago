@@ -34,6 +34,10 @@ export class Places {
   world(at: { lat: number; lon: number }): World | null {
     return this.best(this.worlds, at);
   }
+  /** The finished worlds, the closest first. */
+  near(at: { lat: number; lon: number }, many: number): World[] {
+    return this.worlds.map((w) => ({ w, m: metres({ lat: w.at[0], lon: w.at[1] }, at) })).sort((a, b) => a.m - b.m).slice(0, many).map((q) => q.w);
+  }
   /** What people have told of spots round here, for a draft to tell on. */
   stories(at: { lat: number; lon: number }): Story[] {
     return this.improved.flatMap((q) => (metres({ lat: q.at[0], lon: q.at[1] }, at) < 5000 && Array.isArray(q.stories) ? q.stories : []))

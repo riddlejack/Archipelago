@@ -679,7 +679,6 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
-        oldtowers.corners(M, j, main)
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
