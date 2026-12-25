@@ -87,7 +87,7 @@ def _pod(wear: dict, long: float, tall: float, wide: float, fine: int) -> K.Kit:
         N /= np.linalg.norm(N, axis=2, keepdims=True)
         U = np.stack([np.repeat(k[:, None] * long / 2, len(q), 1), np.repeat(q[None] * wide / 2, len(k), 0)], 2)
         _bent(M, P, N, U, kind)
-    third, low, roof = .36, math.radians(84), math.radians(24)
+    third, low, roof = .36, math.radians(104), math.radians(24)
     skin(low, 2 * math.pi - low, -1, 1, IRON)
     for a, b in ((-1, -third), (third, 1)):
         skin(-low, low, a, b, GLASS)
