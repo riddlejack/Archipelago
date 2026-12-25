@@ -369,3 +369,30 @@ def test_a_round_over_a_plaza_lies_level_all_the_way():
     flat.more["lain"] = flat.y.copy()
     bridges._stacked([flat, high], {(0, 1): (1, -1), (1, 0): (0, -2)})
     assert not flat.more.get("seen")
+
+
+def test_a_road_goes_on_from_a_bridge_as_high_as_the_deck():
+    """The map ended Tower Bridge five metres before its outline did, and the road beyond began on the ground under the deck: nobody could drive across."""
+    lines = [road([(-100, 0), (-20, 0)], "secondary"), road([(-20, 0), (20, 0)], "secondary", road_flags=BRIDGE), road([(20, 0), (100, 0)], "secondary"), road([(-20, 0), (-20, 90)], "steps"), road([(-22, -60), (-22, 60)], "footway")]
+    deck = Feature(shapely.box(-30, -6, 30, 6), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("name", "Bridge")]})
+    w = valley(lines, [deck])
+    laid(w)
+    west, over, east, steps, under = (np.reshape(s["p"], (-1, 3)) for s in bundle._streets(w))
+    assert abs(west[-1, 1] - over[0, 1]) < .1 and abs(east[0, 1] - over[-1, 1]) < .1 and np.abs(west[:, 1]).max() < .5
+    assert abs(steps[0, 1] - over[0, 1]) < .1 and steps[1, 1] < -4, "stairs go down from the deck at once"
+    assert under[:, 1].max() < -4, "and a path that only passes below stays there"
+
+
+def test_the_road_on_the_lower_of_two_decks_stays_on_it():
+    """Porto's Luís I: both have one plan, and the cars from the quay drove along the upper one, among the trams."""
+    def deck(y, half):
+        s = np.linspace(0, 2 * half, 31)
+        b = bridges.Bridge(s, np.column_stack([s - half, 0 * s]), np.tile([0.0, 1.0], (31, 1)), np.full(31, 4.0), np.full(31, float(y)), np.full(31, -8.0), (-3, 3), "Luís I", {})
+        b.outline = bridges._band(b)
+        return b
+    w = valley([])
+    w.data["bridges"] = [deck(50, 90), deck(1, 40)]
+    for p in ([(-35, 0), (0, 0), (35, 0)], [(35, 0), (0, 0), (-35, 0)]):
+        assert np.allclose(bridges.street_height(w, p), 1)
+    w.data["bridges"].reverse()
+    assert np.allclose(bridges.street_height(w, [(-88, 0), (-60, 0), (0, 0), (60, 0), (88, 0)]), 50), "who comes from the hill crosses on the upper one"
