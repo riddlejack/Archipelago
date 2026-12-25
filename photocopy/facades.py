@@ -385,6 +385,9 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     return f
 
 
+CLAY = {"france", "germany", "low", "alps", "britain", "east_europe", "north"}  # where steep roofs of small flat clay tiles are at home
+
+
 def _tiled(p: dict) -> bool:
     """Is its roof the red of burnt clay as the satellite sees it (above.py)? Offices and flats of the last hundred years have flat ones, of gravel or felt."""
     seen = p.get("roof_seen")

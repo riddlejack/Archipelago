@@ -1188,10 +1188,11 @@ def tower(M, S, t: Tower, y0, fine):
             _slope(M, S, [(C[2], t.top + .2), (C[3], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
             _slope(M, S, [(C[3], t.top + .2), (C[0], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
     if not flat and not S.old:
+        tall_ = float(np.clip(.6 * (t.drum or 0), 8, 13))
         for p in C:
-            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (8 if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (tall_ if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
             if lace:  # and arches as thin as ribs lean from there on the octagon
-                _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .66, t.v + (p[1] - t.v) * .66, t.top + t.drum * .42, t.top + t.drum * .62, .4, .3)
+                _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .50, t.v + (p[1] - t.v) * .50, t.top + tall_ * .30, t.top + tall_ * .30 + .3 * math.hypot(a, b), .4, .3)
     if spire:
         r = min(a, b) * (.80 if lace else .94)
         drum = t.drum or min((t.tip - t.top) * .22, 16)

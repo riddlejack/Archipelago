@@ -502,7 +502,7 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
     for p in _parts(left, .6 if few else 2):  # (one by one: the next may lean on the last)
-        out.append(_lean(p, out, eave))
+        out.append(_lean(p, out, eave, few))
     return out
 
 
@@ -547,7 +547,7 @@ def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
     return out + [Block(q, [(0, 0, eave)], FLAT) for q in _parts(left, .03)]
 
 
-def _lean(p, blocks, eave) -> Block:
+def _lean(p, blocks, eave, flat: bool = False) -> Block:
     """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom, or it gets one that leans on the wall it stands against.
     A flat lid on it was a box without windows that cut through a gabled roof (Hallstatt)."""
     big = [b for b in blocks if b.kind in (GABLE, HIP)]
@@ -557,6 +557,8 @@ def _lean(p, blocks, eave) -> Block:
     lows = [float(np.min(b.top(*at))) for b in big]
     if lows[0] > eave - 1.0:
         return Block(p, big[0].planes, big[0].kind)
+    if flat:  # a buttress or a stair of an abbey ends in stone
+        return Block(p, [(0, 0, eave)], FLAT)
     next_ = [(float(p.boundary.intersection(b.poly.buffer(.6)).length), k) for k, b in enumerate(big)]
     for _, k in sorted(next_, reverse=True):
         if (next_[k][0] > .5 or big[k].poly.distance(p) < 2) and eave - 2.0 < lows[k] < eave + 1.5:

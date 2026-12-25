@@ -1289,6 +1289,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
         roof = tone if told is None else told
+    if roof_skin == fa.SEAM and not f.roofed and j.where in fa.CLAY and roof[0] > 1.7 * roof[2] and roof[0] > 1.35 * roof[1]:  # no zinc is brown: such a roof is of flat clay tiles (Chartres had wooden boards there)
+        roof_skin = fa.SLATE
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
