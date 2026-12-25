@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
+import { reuse } from './reuse';
 import type { Source, WorldDoc } from './load';
 import { scree, scrub, type Afar, type ColumnDoc } from './afar';
 import type { CliffTile } from './cliff-sums';
@@ -365,6 +366,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
   keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
+  if (instead) reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, length(vec3(skin.at).sub(G!.eye)).lessThan(instead), () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
   return mat;
 }
 
