@@ -1444,7 +1444,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) in hung and (x, z) in framed and fall:
             one = dict(one, lens=framed[x, z][0], pitch=framed[x, z][1])
         if (x, z) not in hung:
-            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z), beside=.4 if fall and (x, z) in tops else 0)
+            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z), beside=.4 if fall and (x, z) in tops else .3 if road else 0)
             one, held = frame.forward(w, one), False
             if fall and (w.data.get("overlook") or {}).get("walls") and name == w.data["overlook"]["name"]:  # its walls and towers from end to end, and not the sky over them
                 one = dict(one, lens=min(one.get("lens") or 48, float(np.clip(w.data["overlook"].get("wide", 60) / 1.45, 30, 48))))
