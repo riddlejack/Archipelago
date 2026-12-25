@@ -192,6 +192,8 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | Which house a shop is in, in rough drafts | © OpenStreetMap contributors, read from the tiles of the OpenStreetMap Foundation or of VersaTiles | [ODbL](https://www.openstreetmap.org/copyright) |
 | Year, floors and walls of houses, France, in rough drafts | BD TOPO, © IGN | [Licence Ouverte 2.0](https://geoservices.ign.fr/bdtopo) |
 | Year of houses, the Netherlands, in rough drafts | Basisregistratie Adressen en Gebouwen, Kadaster | [public domain](https://www.pdok.nl/introductie/-/article/basisregistratie-adressen-en-gebouwen-ba-1) |
+| Year of houses, Chicago, to line a photo up with the town of its day | Building Footprints, City of Chicago | [the city's terms of use](https://data.cityofchicago.org/d/syp8-uezg) |
+| Year of houses, New York, to line a photo up with the town of its day | Building Footprints, NYC Office of Technology and Innovation | [NYC Open Data, free to use](https://opendata.cityofnewyork.us/overview/) |
 | Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
 | Ground, parts of Italy, 1 m | Piano Straordinario di Telerilevamento Ambientale, Ministero dell'Ambiente e della Sicurezza Energetica (CC BY 4.0) | [CC BY 4.0](https://sim.mase.gov.it/portalediaccesso/) |
 | Ground and sea bed, Victoria's coast, 2.5 m | Victorian Coastal Digital Elevation Model 2021, © State of Victoria, Department of Energy, Environment and Climate Action (CC BY 4.0) | [CC BY 4.0](https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm) |
