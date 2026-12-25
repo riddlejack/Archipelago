@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
+from . import bands, bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright, windowrock
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -75,7 +75,7 @@ def over_sheet(w, a: np.ndarray | None) -> np.ndarray | None:
 def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
-    done, was, mapped, cleft = False, ground(w, WIDE), 0.0, 0.0
+    done, was, mapped, cleft, slot = False, ground(w, WIDE), 0.0, 0.0, 0.0
     outer = None
     lying = pillars.lie(w.ground[1], w.grids[1]) if pillars.here(w) else None
     for r in (*SHEETS, 1):
@@ -132,19 +132,27 @@ def sharpen(w) -> None:
             open_ = crags.fingers(h, g.cell, *g.centres(), crags.built(w, g))
             cleft += float((h - open_ > 3).sum()) * g.cell**2 / 1e4 if r == WIDE else 0
             h = open_
+        elif r != 1 and not lying and float(np.median(nat)) >= crags.BLUR - 1 and (relief.layered(ground(w, r), g.cell) or 0) > .5:  # (a survey this coarse has the great wall of a butte, and not one of the joints that part it)
+            open_ = crags.fingers(h, g.cell, *g.centres(), crags.built(w, g), level=True)
+            slot += float((h - open_ > 3).sum()) * g.cell**2 / 1e4 if r == WIDE else 0
+            h = open_
         if level := [(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty]:
             h = np.where(surface.rasterize(level, g) > 0, ground(w, r), h)  # someone looked, and laid it level: a higher rock across a cleft would have lifted it
         put(w, r, h)
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
+    if done or mapped or cleft or slot:
+        _seated(w)
     if mapped > 2000:
         w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
     if cleft > .1:
         w.note("clefts between the fingers of rock", "inferred", "", f"over {cleft:.0f} ha of wall: cemented rubble opens along upright joints, one every 15 to 40 m, and a survey this coarse bridges them; where each lies is a guess")
+    if slot > .1:
+        w.note("open joints in the great walls", "inferred", "", f"over {slot:.0f} ha: level beds part along upright joints, one every 20 to 60 m, and a survey this coarse bridges them; where each lies is a guess")
     if lying and (tall := float((lying[3] - lying[2] > pillars.TALL[1]).sum()) * w.grids[1].cell**2) > 1e5:
         w.note("a forest of stone pillars", "inferred", "", f"over {tall / 1e6:.1f} km2: level sandstone comes apart along upright joints here, and the survey knows only the mean height of pillars and gaps. How many stand and how high follows from it, which ones is a guess")
         done = w.data["pillars"] = True
-    if done or mapped or cleft:
+    if done or mapped or cleft or slot:
         # the middle ring moves with the sheet that lies on it
         w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
         if lying:
@@ -153,6 +161,19 @@ def sharpen(w) -> None:
             beyond = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) > q.half
             w.ground[1] = np.where(beyond, pillars.stand(w.ground[1], x, z, lying, g.cell, crags.built(w, g)), w.ground[1])
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _seated(w) -> None:
+    """The finest square's rim lies on the wide sheet again. What was guessed of a wall there looked for its brink and foot past the square's edge and found neither: down a tower of the Torres del Paine
+    the two stood tens of metres apart, and the ground looked out through the rock in a dark band."""
+    g, q = w.grids[0], grid(w, WIDE)
+    if abs(g.cx - q.cx) + g.half > q.half or abs(g.cz - q.cz) + g.half > q.half:
+        return
+    x, z = g.centres()
+    t = np.clip((np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half - .84) / .15, 0, 1)
+    on = t > 0
+    t = t[on] ** 2 * (3 - 2 * t[on])
+    w.ground[0][on] += (t * (q.sample(ground(w, WIDE), x[on], z[on]) - w.ground[0][on])).astype(w.ground[0].dtype)
 
 
 def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarray:
@@ -686,6 +707,17 @@ def _washed(w) -> bool:
     return bool(known := w.fact("rock")) and known.value in WASHED
 
 
+def bald(w, r: int, k: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
+    """The classes of a ring where a tower of cemented rubble has a bare round shoulder: neither turf nor soil keeps a hold there once it is steeper than some 27 degrees, though a satellite's square on it is half the
+    lawn of the top. (Meteora's towers wore grass down to the edge of their walls, like loaves with moss on them.)"""
+    if not _washed(w):
+        return k
+    wall = ndimage.maximum_filter(slope[::4, ::4] > 1.3, 2 * max(1, round(60 / (4 * cell))) + 1).repeat(4, 0).repeat(4, 1)[:k.shape[0], :k.shape[1]]
+    rng = np.random.default_rng(11)
+    drift = sum(a * ndimage.zoom(rng.standard_normal((int(len(k) * cell / q) + 4,) * 2), q / cell, order=1)[:len(k), :len(k)] for a, q in ((.05, 40.0), (.05, 14.0)))
+    return np.where(wall & (slope > .5 + drift) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.GRAVEL)), surface.ROCK, k).astype(k.dtype)
+
+
 class Rock:
     """How a place's rock breaks. `bedded` is 0 for one mass cut by joints and 1 for flat beds laid one on another."""
 
@@ -963,7 +995,7 @@ def crumbs(w) -> None:
     _out_of_shade(w)
     _bleached(w)
     much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
-    rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+    rock = _iron(tint) * ((_desert(w) > 0) if not w.data.get("column") else _desert(w))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
     if not much + rock:
         return
     for r, (c, k) in enumerate(zip(w.data["colours"], w.data["classes"])):
@@ -972,7 +1004,9 @@ def crumbs(w) -> None:
         own = k[np.ix_(at, at)]
         if rock and r:
             _lit(c, own == surface.ROCK, w.grids[r].half * 2 / n)
-        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB, surface.GRASS))), (rock, own == surface.ROCK)):
+        fell = (w.data.get("talus") or {}).get(r)  # (what fell from the walls is the same stone: left out, orange sand ended at gray scree along a line)
+        fell = fell[np.ix_(at, at)] & (own == surface.GRAVEL) if fell is not None else False
+        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB, surface.GRASS)) | fell), (rock, own == surface.ROCK)):
             c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
 
@@ -1443,6 +1477,9 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     if (pile := w.data.get("column")) and not (real and rock.stone["true"]):
         c, soil = column.rock(pile, x, y + rock.sway(x, y, z), z)
         c = _dusted(look, pile, x, y, z, c)
+    elif (seen := w.data.get("bands")) and not real:
+        much = bands.times(seen, x, y + rock.sway(x, y, z), z)
+        c, soil = c * much, soil * much ** .7
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     if not real:
@@ -1464,6 +1501,12 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         a, many = max(3.0, 2.6 * v), np.clip(n[0](x / 90, y / 700, z / 90) * 1.6 + .45, 0, 1)
         ran = np.clip(n[1](x / (3.5 * a), y / 460, z / (3.5 * a)) + .5 * n[2](x / a, y / 210, z / a) - .22, 0, .42) / .42
         c *= (1 - .42 * (1 - B / .4) * ran * many * np.exp(-under / 160) * np.clip(under / 3, 0, 1) * (N[:, 1] < .6))[:, None]
+    elif not real and not pile and dry < .5:  # and beds or none, a wall steeper than some 65 degrees is told by what ran down it: black where water comes over a rim after every rain, pale with lime between
+        a, wall = max(2.6, 2.6 * v), np.clip((.48 - N[:, 1]) / .2, 0, 1) * np.clip(under / 5, 0, 1)
+        many = np.clip(n[0](x / 75, y / 600, z / 75) * 1.7 + .5, 0, 1)
+        ran = np.clip(n[1](x / (3.1 * a), y / 380, z / (3.1 * a)) + .55 * n[2](x / a, y / 170, z / a) - .16, 0, .4) / .4
+        pale = np.clip(n[2](x / (4.3 * a), y / 260, z / (4.3 * a)) - .08, 0, .45) / .45
+        c *= (1 + wall * (.16 * pale * (1 - ran) - .52 * ran * many))[:, None]
     if pile and not (real and rock.stone["true"]):
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]

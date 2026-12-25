@@ -52,7 +52,7 @@ TRUST = (0, 1.2, 3.5, 7.5, 15, 30, 80), (.50, .62, .68, .77, .82, .87, .92)
 OF_WALL = {"brick": 0, "plaster": 1, "clay": 1, "concrete": 2, "cement_block": 2, "wood": 3, "timber_framing": 3, "metal": 4, "stone": 5, "glass": 6}
 OF_SHAPE = {"flat": 0, "gabled": 1, "saltbox": 1, "gambrel": 4, "hipped": 2, "half_hipped": 2, "pyramidal": 3, "mansard": 4, "skillion": 5, "sawtooth": 5, "round": 6, "dome": 6, "onion": 6}
 OF_ROOF = {"roof_tiles": 0, "metal": 1, "copper": 1, "concrete": 2, "gravel": 4, "eternit": 3, "tar_paper": 4, "slate": 5, "thatch": 6, "grass": 7}
-OF_SURFACE = {"paved": 0, "metal": 0, "paving_stones": 1, "gravel": 2, "unpaved": 4, "dirt": 3}
+OF_SURFACE = {"paved": 0, "metal": 0, **dict.fromkeys(("paving_stones", "sett", "cobblestone", "unhewn_cobblestone"), 1), "gravel": 2, "unpaved": 4, "dirt": 3}
 OF_ROAD = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 1, "tertiary": 2, "residential": 3, "unclassified": 3, "service": 4, "track": 5, "path": 6, "footway": 6, "cycleway": 6, "bridleway": 6,
            "living_street": 7, "pedestrian": 7}
 FLOOR_FROM, WIDTH_FROM = (1, 2, 3, 4, 5, 7, 10, 20), (0, 3, 4.5, 6, 7.5, 10, 14)

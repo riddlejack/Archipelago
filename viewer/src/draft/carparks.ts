@@ -1,6 +1,8 @@
 // CAR PARKS, and the cars that stand before shops: photocopy/carparks.py for the draft. The map draws a car park as an outline and its aisles as thin
 // lines. Here the outline is tarred, and along each aisle, or in as many rows as there is room for, lie painted bays. Which of them are taken is made up.
 import type { WorldDoc } from '../load';
+import { gaps } from './gaps';
+import { YARDS, green } from './ground';
 import { POINT, type Kerbs } from './roads-kerbs';
 import { fill } from './roads-field';
 import { GROUND } from './roads-tar';
@@ -42,6 +44,10 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
     const o = i * POINT, q = o + POINT, p = K.p, w = p[o + 4] + 0.3, v = p[q + 4] + 0.3;
     if (Math.hypot(p[q] - p[o], p[q + 1] - p[o + 1]) < 30) fill([[p[o], p[o + 1], p[o] + p[o + 2] * w, p[o + 1] + p[o + 3] * w, p[q] + p[q + 2] * v, p[q + 1] + p[q + 3] * v, p[q], p[q + 1]]], half, n, (j, a, b) => { walk.fill(1, j * n + a, j * n + b + 1); });
   }
+  for (const [first, many] of K.runs) for (let i = first; i + 1 < first + many; i++) { // (2: under its slabs)
+    const o = i * POINT, q = o + POINT, p = K.p;
+    if (Math.hypot(p[q] - p[o], p[q + 1] - p[o + 1]) < 30) fill([[p[o], p[o + 1], p[o] + p[o + 2] * p[o + 4], p[o + 1] + p[o + 3] * p[o + 4], p[q] + p[q + 2] * p[q + 4], p[q + 1] + p[q + 3] * p[q + 4], p[q], p[q + 1]]], half, n, (j, a, b) => { walk.fill(2, j * n + a, j * n + b + 1); });
+  }
   const open = (o: number): boolean => o >= 0 && !solid[o] && !walk[o] && !(own[o] && own[o] < 65535);
   /** Lays one bay where all of it is free; `k`: the car park it must lie in, or 0 for anywhere. */
   const lay = ([x, z, u, v]: Bay, k: number, w = wide): boolean => {
@@ -73,11 +79,19 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   };
 
   // ---- those the map has
-  const parks: { s: Shape; area: number; far: number }[] = [], green: Shape[] = [];
-  for (const l of ['land_use', 'infrastructure', 'land']) for (const s of plot.map[l] ?? []) {
+  const parks: { s: Shape; area: number; far: number }[] = [], lawns: Shape[] = [];
+  // (and those it has not: gaps in a downtown of the countries that tear down for them)
+  const missing: Shape[] = [];
+  if (STRIPS.test(cc) && plot.living === 'city') {
+    const known = new Uint8Array(n * n);
+    for (const l of ['land_use', 'land', 'infrastructure', 'water']) for (const s of plot.map[l] ?? []) if (s.kind === 3 && !/^(residential|commercial|retail|industrial|developed|land|neighbou?rhood|landuse)$/.test(String(s.props.class ?? s.props.subtype ?? ''))) fill(s.p, half, n, (j, a, b) => { known.fill(1, j * n + a, j * n + b + 1); });
+    missing.push(...gaps(plot, half, (x, z) => { const o = cell(x, z); return open(o) && !known[o] && of[o] === 255 && sheet[o] > 0.8; }, (x, z) => (plot.seen ? green(plot.seen, x, z) : 0)));
+    for (const s of missing) if (s.props.class === 'grass') fill(s.p, half, n, (j, a, b) => { for (let o = j * n + a; o <= j * n + b; o++) if (open(o) && !known[o] && of[o] === 255) of[o] = 1; });
+  }
+  for (const l of ['land_use', 'infrastructure', 'land', 'missing']) for (const s of l === 'missing' ? missing.filter((q) => q.props.class === 'parking') : plot.map[l] ?? []) {
     if (s.kind !== 3 || !s.p[0]) continue;
     const c = String(s.props.class ?? '');
-    if (l !== 'infrastructure' && /^(grass|garden|flowerbed|scrub|wood)$/.test(c)) { green.push(s); continue; }
+    if (l !== 'infrastructure' && /^(grass|garden|flowerbed|scrub|wood)$/.test(c)) { lawns.push(s); continue; }
     if (c !== 'parking') continue;
     const t = told<Record<string, string>>(s.props, 'source_tags') ?? {}, made = t.surface ?? String(s.props.surface ?? 'asphalt');
     if (/underground|multi-storey|rooftop|street_side|lane/.test(t.parking ?? '') || !/asphalt|concrete$|paved|chipseal|^$/.test(made) || /un(paved|hewn)/.test(made)) continue;
@@ -89,9 +103,12 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
   parks.sort((a, b) => a.far - b.far);
   parks.forEach(({ s, area }, k) => {
     fill(s.p, half, n, (j, a, b) => { for (let o = j * n + a; o <= j * n + b; o++) if (!free[o] && open(o)) free[o] = k + 1; });
-    for (const g of green) if (Math.max(...g.p[0]) - Math.min(...g.p[0]) < 4 * half) { const b = g.p[0]; let q = 0; for (let i = 0, j = b.length - 2; i < b.length; j = i, i += 2) q += b[j] * b[i + 1] - b[i] * b[j + 1]; if (Math.abs(q) / 2 < 0.8 * area) fill(g.p, half, n, (j, u, v) => { for (let o = j * n + u; o <= j * n + v; o++) if (free[o] === k + 1) free[o] = 0; }); }
+    for (const g of lawns) if (Math.max(...g.p[0]) - Math.min(...g.p[0]) < 4 * half) { const b = g.p[0]; let q = 0; for (let i = 0, j = b.length - 2; i < b.length; j = i, i += 2) q += b[j] * b[i + 1] - b[i] * b[j + 1]; if (Math.abs(q) / 2 < 0.8 * area) fill(g.p, half, n, (j, u, v) => { for (let o = j * n + u; o <= j * n + v; o++) if (free[o] === k + 1) free[o] = 0; }); }
   });
   for (let o = 0; o < n * n; o++) if (free[o]) of[o] = 3;
+  // (and up to the walk's own edge: a hand's breadth left between them would be paved, and end in teeth)
+  const paved = (o: number): boolean => of[o] === 255 || of[o] === 4 || of[o] === 12;
+  for (let j = 4; j < n - 4; j++) for (let o = j * n + 4; o < j * n + n - 4; o++) if (walk[o] !== 2 && !free[o] && !solid[o] && !own[o] && paved(o)) for (let d = 1; d < 5; d++) if (free[o - d] || free[o + d] || free[o - d * n] || free[o + d * n]) { of[o] = 3; break; }
   const ways = new Filed<Road>(32);
   for (const r of all) if (r.cls === 'service' && !r.up && !r.deep) for (let i = 0; i + 3 < r.p.length; i += 2) ways.put(r, Math.min(r.p[i], r.p[i + 2]), Math.min(r.p[i + 1], r.p[i + 3]), Math.max(r.p[i], r.p[i + 2]), Math.max(r.p[i + 1], r.p[i + 3]));
   let laid = 0;
@@ -124,7 +141,8 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
 
   // ---- before shops that stand far back
   const strips = STRIPS.test(cc);
-  if (!plot.old && (strips || DRIVEN_UP.test(cc))) {
+  const bazaar = plot.old && YARDS.test(cc);
+  if (bazaar || (!plot.old && (strips || DRIVEN_UP.test(cc)))) {
     const trade = new Filed<ArrayLike<number>>(16), OUT = strips ? 2.7 : 1.9, NEED = strips ? 5.8 : 0.6;
     for (const q of plot.map.place ?? []) if (q.kind === 1 && q.p[0]) trade.put(q.p[0], q.p[0][0], q.p[0][1]);
     for (const s of plot.map.building ?? []) if (s.kind === 3 && s.p[0] && s.props.is_underground !== true) for (let r = s.p[0], i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
@@ -138,10 +156,10 @@ export function carparks(plot: Plot, all: Road[], K: Kerbs, sheet: Float32Array,
       // how far it is to the pavement or the tar, every bay for itself
       const reach = (d: number): number => { for (let w = 0.8; w < 42; w += 0.5) { const o = cell(r[j] + u * d + nx * w, r[j + 1] + v * d + nz * w); if (o < 0 || solid[o] || (own[o] && own[o] < 65535)) return 0; if (walk[o] || sheet[o] < 0.05) return w; } return 0; };
       const w = strips ? wide : 2.9, m = Math.floor((L - 0.6) / w), luck = dice(s.id, i, 'court');
-      if (!strips && luck > 0.8) continue;
+      if (!strips && luck > (bazaar ? 0.55 : 0.8)) continue; // (the rest of a bazaar's yards are full of motorcycles: scooters.ts)
       for (let q = 0; q < m; q++) {
         const d = (L - m * w) / 2 + (q + 0.5) * w, room = reach(d);
-        if (room < OUT + DEEP + NEED) continue;
+        if (room < OUT + DEEP + NEED || (bazaar && room > 16)) continue;
         const x = r[j] + u * d, z = r[j + 1] + v * d, b: Bay = [x + nx * (OUT + DEEP), z + nz * (OUT + DEEP), -nx, -nz];
         if (!strips && dice(s.id, i, Math.floor(q / 3), 'court') + 0.25 * dice(s.id, i, q, 'one') > 0.72) continue;
         if (!lay(b, 0, w)) continue;

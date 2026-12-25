@@ -799,7 +799,8 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);
     });
   });
-  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).filter((p) => !GONE.test(p.name)).map((p) => ({ ...p, kind: trade(p.t) }))
+  const ways = new Set((plot.map.segment ?? []).map((s) => String(s.props['@name'] ?? '').toLowerCase())); // (somebody put the street itself on the map as a place)
+  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).filter((p) => !GONE.test(p.name) && !(p.name && ways.has(p.name.toLowerCase()))).map((p) => ({ ...p, kind: trade(p.t) }))
     .filter((p) => (p.kind >= 0 || UPSTAIRS.test(p.t)) && p.name && p.name.length < 60 && p.conf > 0.55 && (p.s.props.operating_status ?? 'open') === 'open').sort((a, b) => b.conf - a.conf);
   for (const p of places) {
     const [x, z] = p.s.p[0], low = p.name.toLowerCase();
