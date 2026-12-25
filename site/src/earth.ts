@@ -107,6 +107,8 @@ export class Earth extends Atlas {
     // it turns in steps, as if copied anew each time
     if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500 && this.pace < 0.034) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
     if (this.mark && !calm && now - this.mark.since < 600) this.dirty = true;
+    // left lying with a pole in front, it rolls back upright, once the whole of it is seen again
+    if (!this.bound && !this.flight && !this.grip && this.R < this.whole * 1.05 && Math.abs(this.lat) > 50 && now - this.held > 600) { this.lat += (Math.sign(this.lat) * 49.9 - this.lat) * (1 - Math.exp(-dt * 3)); this.dirty = true; }
     if (this.pass >= 0) {
       this.pass += dt / 1.5;
       const r = this.cv.width / this.w, x = this.w / 2 + this.shift[0] + this.R * 1.25 * (this.pass * 2 - 1);
@@ -175,15 +177,21 @@ export class Earth extends Atlas {
     this.zoom(Math.exp(go), x, y);
     this.held = this.stirred;
   }
-  /** Two fingers turn it, as a drag does; a pinch, and the wheel of a mouse, come closer. */
+  /** The wheel, a pinch and two fingers up and down come closer or go farther, as on every map of the web; two fingers sideways turn it. */
   protected override wheel(e: WheelEvent): void {
     if (this.bound) return;
     this.held = this.stirred = performance.now();
-    if (e.ctrlKey) return this.zoom(Math.exp(-clamp(e.deltaY, -60, 60) * (fingers(e) ? 0.011 : 0.0032)), e.clientX, e.clientY);
-    if (!fingers(e)) { this.pull = { left: clamp(this.pull.left - clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * 0.0032, -2.4, 2.4), x: e.clientX, y: e.clientY }; return; }
+    const mine = fingers(e);
+    if (e.ctrlKey) return this.zoom(Math.exp(-clamp(e.deltaY, -60, 60) * (mine ? 0.011 : 0.0032)), e.clientX, e.clientY);
+    if (!mine) {
+      // (a Mac sends a slow notch as 4, Windows every one as 100)
+      const by = clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240), least = by && Math.sign(by) * Math.max(Math.abs(by), 45);
+      this.pull = { left: clamp(this.pull.left - least * 0.0032, -2.4, 2.4), x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return this.zoom(Math.exp(-clamp(e.deltaY, -80, 80) * 0.005), e.clientX, e.clientY);
     this.aimed = null;
     this.lon += e.deltaX / this.R / D / Math.max(0.2, Math.cos(this.lat * D));
-    this.lat = clamp(this.lat - e.deltaY / this.R / D, -88, 88);
     this.dirty = true;
   }
 

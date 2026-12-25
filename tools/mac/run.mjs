@@ -581,7 +581,7 @@ async function forget() {
 /** "way": "globe": the front page as somebody plays with it: the Earth turns by itself, is dragged round, then the wheel goes down to the place, about over it, and out again. How many frames a second,
  *  and how late the latest came, in each part; and a picture where the wheel stopped. */
 async function globe(place, engine) {
-  const { browser, page, trouble } = await open(`${home}/site/`, true, LAPTOP, engine), parts = {}, [lat, lon] = place.at.split(',').map(Number);
+  const { browser, page, trouble } = await open(`${home}/site/`, true, LAPTOP, engine, place.functions ? 'functions' : !!place.stops), parts = {}, [lat, lon] = place.at.split(',').map(Number);
   const part = async (name, does) => {
     await page.evaluate(() => { const l = (window.__at = []); const on = (t) => { if (window.__at !== l) return; l.push(t); requestAnimationFrame(on); }; requestAnimationFrame(on); });
     await does();
@@ -604,7 +604,8 @@ async function globe(place, engine) {
     await part('on to its streets', () => wheel(24, -100)); await part('at rest there', () => rest(2500)); await shot('3-streets');
     await part('about over it', async () => { await mouse.move(720, 400); await mouse.down(); for (let i = 0; i < 90; i++) { await mouse.move(720 + 260 * Math.sin(i / 14), 400 + 160 * Math.sin(i / 9)); await rest(16); } await mouse.up(); }); await shot('4-moved');
     await part('out again', () => wheel(72, 100)); await shot('5-out');
-    return { parts, metresAcross: await page.evaluate(() => { const e = window.photocopySite.earth; return Math.round(e.w / e.px); }), trouble };
+    const stops = []; for (const f of page.frames()) stops.push(...((await within(20, f.evaluate(() => window.__card?.stops?.slice())).catch(() => null)) ?? []));
+    return { parts, stops, metresAcross: await page.evaluate(() => { const e = window.photocopySite.earth; return Math.round(e.w / e.px); }), trouble };
   } catch (e) { return { parts, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
