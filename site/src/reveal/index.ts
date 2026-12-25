@@ -116,6 +116,7 @@ export class Reveal {
 
   private async open(): Promise<void> {
     const { shot } = this.ask, typed = !shot.placed, im = el('img', { src: shot.url, alt: 'Your photo', draggable: 'false' });
+    if (shot.whose) this.tags[0].textContent = im.alt = shot.whose;
     const ok = await im.decode().then(() => true, () => false);
     if (this.stop.signal.aborted) return;
     this.aspect = ok ? im.naturalWidth / im.naturalHeight : 1.5;
@@ -190,7 +191,9 @@ export class Reveal {
   private others: Camera[] = [];
   /** Look for the camera, as soon as there is enough to tell it by. A hand on the drawing ends it. */
   private async search(): Promise<void> {
-    if (this.seeking !== 'soon' || !this.image || !this.parts.ready || this.touched) return;
+    if (this.seeking !== 'soon' || !this.image || this.touched) return;
+    if (this.ask.shot.pose) { this.seeking = 'done'; return; }
+    if (!this.parts.ready) return;
     // (without a graphics card it takes minutes, and stops the whole page meanwhile)
     if (!patient && this.sheet?.slow) { this.seeking = 'done'; if (this.doing === 'line') this.does('line'); return; }
     this.seeking = 'now';
@@ -231,7 +234,7 @@ export class Reveal {
   private begin(): void {
     if (this.doing !== 'wait' || this.stop.signal.aborted) return;
     this.root.setAttribute('data-sheet', '');
-    this.does('line');
+    if (this.ask.shot.pose) { this.exactly(); this.fits(); } else this.does('line');
   }
 
   // -------------------------------------------------------------- what one is doing
@@ -543,6 +546,7 @@ export class Reveal {
     const { lat, lon } = this.ask.spot, { x, z } = where(app, lat, lon);
     this.app = app;
     this.off = [x, app.terrain.height(x, z) - this.ground(0, 0), z];
+    this.exactly();
     this.follow();
     if (!this.sheet) { uncover(); return this.end(); } // (nothing to draw a photo with)
     const done = new Promise<void>((f) => { this.stepIn = f; this.stop.signal.addEventListener('abort', () => f(), { once: true }); });
@@ -554,6 +558,14 @@ export class Reveal {
     this.sweep({ paper: 0 }, 900);
     if (this.doing === 'slide') this.does('slide');
     return done;
+  }
+  /** Where the camera is known beforehand. */
+  private exactly(): void {
+    const p = this.ask.shot.pose;
+    if (!p || this.touched) return;
+    const [x, y, z] = p.position, { off } = this;
+    this.camera = { x: x - off[0], y: y - off[1], z: z - off[2], yaw: p.yaw, pitch: p.pitch, roll: p.roll ?? 0, vfov: p.vfov };
+    this.first = { ...this.camera };
   }
   /** What the copy calls the spot of a camera on the paper. */
   private there(c: Camera): Camera { return { ...c, x: c.x + this.off[0], y: c.y + this.off[1], z: c.z + this.off[2] }; }
