@@ -37,10 +37,10 @@ SWARD = {
     MOWN:   (.065, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, salt=None, **name):
     """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
     fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
+    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, salt=salt, **name)
 
 
 SETTLED = (.45, 1.0)  # on a bar the river has left, a stem here and there first, then thickets
@@ -271,7 +271,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None, q.known.get("salt"),
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
