@@ -667,3 +667,21 @@ def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
         column.find(w)
         return w.data["layered"]
     assert of(dict(granite=.64, gneiss=.25, slate=.11)) == 0 and of(dict(sandstone=.7, limestone=.3)) == .45
+
+
+def test_the_fine_sheet_prefers_named_towers_in_view_to_a_longer_wall_behind_a_hill():
+    from photocopy.raster import Grid
+
+    near, g = Grid(512, 1024), Grid(4096, 256)
+    x, z = g.centres()
+    h = np.zeros((256, 256), np.float32)
+    h[(np.abs(z - 3000) < 300) & (np.abs(x) < 1800)] = 300  # a long mesa to the south
+    h[(np.abs(z - 1500) < 200) & (np.abs(x) < 2500)] = 260  # with a hill of soft slopes before it
+    h = np.where(np.abs(z - 1500) < 700, np.maximum(h, 260 * np.clip(1 - np.abs(z - 1500) / 700, 0, 1) * (np.abs(x) < 2500)), h).astype(np.float32)
+    towers = [(1500.0, -1400.0), (2300.0, -900.0)]
+    for a, b in towers:
+        h[np.hypot(x - a, z - b) < 160] = 300
+    cx, cz = relief.stage(h, near, 4096, None, towers)
+    assert all(abs(a - cx) < 1800 and abs(b - cz) < 1800 for a, b in towers)
+    seen = relief._seen(h, g.cell)
+    assert seen[np.hypot(x - 1500, z + 1400) < 160].max() == 1 and seen[(np.abs(z - 3000) < 250) & (np.abs(x) < 1000)].mean() < .2
