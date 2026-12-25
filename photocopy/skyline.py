@@ -256,6 +256,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
     found = [*found, *marvels.alone(w)]
     for i, (p, poly, near) in enumerate(found):
+        p = marvels.yard(w, p, poly)
         sub = p.get("parts")
         if ships.afloat(p, poly) or ships.hull(p, poly) and _wet_round(w, poly) > .5:
             at = ships.water_at(w, poly)

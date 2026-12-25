@@ -1659,7 +1659,8 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
 def core(S: Scheme):
     """The ground inside it, for whatever asks where buildings stand."""
     if S.style.get("front") == "marvel":
-        return shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(-.5)
+        g = shapely.Polygon([S.w(*q) for q in S.style["outline"]])  # (well inside: on falling ground it stood before the steps of the Paris opera as a cellar with windows)
+        return next((c for m in (6, 3, 1.5) if (c := g.buffer(-m)).area > 4), g.buffer(-.5))
     wa = S.steps[0][0] - 1.5
     g = shapely.box(5, -wa, S.long - 1.5, wa)
     if not S.square:
