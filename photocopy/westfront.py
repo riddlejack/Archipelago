@@ -32,6 +32,12 @@ def choose(j, A, E, front) -> tuple | None:
         mid, wide = float(np.array(nave) @ across), min(wide, 60)
     elif j.tags.get("parts") and wide > 60 and (high := max((m for m in A if m.role != "tower" and m.foot < j.ground + 2.5 and m.poly.area > .08 * j.poly.area and m.peak - j.ground > 18), key=lambda m: m.peak, default=None)) is not None:
         mid, wide = float(np.array([high.poly.centroid.x, high.poly.centroid.y]) @ across), 60  # (nor one that belongs to the same outline: Toledo's)
+    pair = sorted((m for m in A if m.role == "tower" and m.poly.area > 30 and m.foot < j.ground + 2), key=lambda m: -(np.array([m.poly.centroid.x, m.poly.centroid.y]) @ front))[:2]
+    if len(pair) == 2 and .7 < pair[0].poly.area / pair[1].poly.area < 1.4 and abs(pair[0].peak - pair[1].peak) < .15 * pair[0].peak:  # two alike, side by side: the door is between them, whatever chapel stands farther out (Bayeux)
+        T = np.array([[m.poly.centroid.x, m.poly.centroid.y] for m in pair])
+        gap = abs((T[0] - T[1]) @ across)
+        if gap > 8 and abs((T[0] - T[1]) @ front) < 4 and max(T @ front) > far - 22:
+            mid, wide, far = float((T @ across).mean()), min(wide, 1.6 * gap), min(far, float((T @ front).max()) + 9)
     best = (0.0, None)
     for m in A:
         q = np.array([m.poly.centroid.x, m.poly.centroid.y])
@@ -105,8 +111,8 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
     if free(c, w, sill):
         while w > 1.6 and room(w) < w * 1.45:
             w *= .92
-        if look.rose and door and 4.5 < room(w) < 2.2 * w and L > 12:
-            r = min(room(w) * .40, L * .20, 6.0)
+        if look.rose and door and (4.5 < room(w) < 2.2 * w and L > 12 or look.known.get("middle") == "rose" and room(w) > 5):
+            r = min(room(w) * .40, L * (.36 if look.known.get("middle") == "rose" else .20), 6.0)
             yy = min(H + G * .22, sill + room(w) * .5)
             holes.append(("rose", c, r, max(yy, sill + r)))
         elif room(w) > 2.2:

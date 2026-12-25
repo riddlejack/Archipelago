@@ -292,6 +292,19 @@ def test_pinnacles_higher_than_the_top_of_a_tower_are_a_crown_without_a_spire():
     assert hat(pile) and not hat(pile + spikes)
 
 
+def test_a_church_is_not_as_high_as_its_towers():
+    """Bayeux: the map gives the whole the height of a tower, the towers and the nave theirs, and nothing to what is between. All of that had stood 65 m high."""
+    from types import SimpleNamespace as N
+    from photocopy import masses, roofs
+    whole = shapely.box(-50, -24, 46, 24)
+    parts = [({"height": 60.0, "roof_shape": "hipped", "roof_height": 30.0}, shapely.box(-50, z - 4, -42, z + 4)) for z in (-12, 12)]
+    parts += [({"height": 20.0, "roof_shape": "gabled"}, shapely.box(-42, -11, 46, 11))]
+    j = N(poly=whole, ground=0.0, base=0.0, tags={"height": 76.5}, where="france", family=None, near=True)
+    A = masses.from_parts(j, parts, 76.5)
+    assert max(m.peak for m in A if m.role != "tower") < 21
+    assert sum(m.role == "tower" for m in A) == 2 and all(m.kind != roofs.HIP or m.cap or m.rise > 25 for m in A if m.role == "tower")
+
+
 def test_a_hall_on_open_arches_lets_one_walk_through():
     """Bergamo's Palazzo della Ragione: the map hangs a hall of five metres' height over a dozen piers, and it had got a blank wall all round."""
     from photocopy import buildings as B, classical

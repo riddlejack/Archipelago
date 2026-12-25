@@ -1312,7 +1312,7 @@ def cap(j, M, m, P, c, look, front, near):
     told = m.tags.get("roof_color")
     if look.arch == 3 and near and look.known.get("pierced") and h > 1.6 * side and side > 5 and kind != "flat":
         return _lace(j, M, m, P, c, side, (y, min(.8 * side, .34 * h)))
-    bare = getattr(j, "where", "") in ("iberia", "italy") and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
+    bare = (getattr(j, "where", "") in ("iberia", "italy") or getattr(j, "where", "") in ("france", "britain") and j.poly.area > 2400) and h > 1.7 * side and side > 4 and j.family.skin == fa.ASHLAR and not told and not m.tags.get("roof_material")  # (no round tile stays on a slope so steep: Barcelona's spire stood under a red cone)
     if look.arch == 3 and near and (bare or told and told == m.tags.get("facade_color")) and h > 1.6 * side and side > 2 and kind in ("broach", "needle", "helm", "cone", "spire", "pyramid"):
         # said to be of one color with its walls: masons' work to the tip, a gable on every face and leaves up the edges (Vienna's two old towers stood under gray slate)
         from . import gothic

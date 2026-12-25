@@ -661,7 +661,7 @@ def _weathered(c: str, most: float = 1.2) -> str:
 
 
 # What no map says and everybody counts who has seen the photograph: how many doors, a rose or a window, what the towers end in. (latitude, longitude, facts)
-#   middle   "window" where a rose would be guessed, and `fill`, how much of its bay it takes; "roses" for one in every bay
+#   middle   "rose", or "window" where a rose would be guessed, and `fill`, how much of its bay it takes; "roses" for one in every bay
 #   doors    arches side by side in every bay, open and bare; none: one carved portal each
 #   pierced  its spires are stone lace, whatever the map covers them with
 #   crowned  how high two towers go that the map leaves out over the front: a square storey of open columns, and a round one on it
@@ -670,6 +670,9 @@ COUNTS = [
     (47.2181, -1.5507, dict(middle="window", fill=.84, stone="#c9c4b8")),  # Nantes: white tuff of the Loire
     (47.9017, 1.9103, dict(middle="roses", doors=(2, 1, 2), crowned=82.0, stone="#beb8aa")),  # Orleans
     (50.8478, 4.3601, dict(middle="window", doors=(1, 2, 1))),  # Brussels
+    (49.2756, -0.7038, dict(middle="window")),  # Bayeux
+    (42.5994, -5.5667, dict(middle="rose")),  # Leon
+    (42.3407, -3.7043, dict(middle="rose")),  # Burgos
     (49.0195, 12.0982, dict(pierced=True, stone="#a9a599")),  # Regensburg
     (51.1660, 13.4710, dict(pierced=True)),  # Meissen
     (48.2152, 16.3586, dict(pierced=True)),  # Vienna's Votive Church
@@ -713,7 +716,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             if (wall := rgb(f.walls[0]))[0] > 1.4 * wall[2]:  # carved out of the same red stone as the wall, and only a little paler where hands and rain have kept it clean (Strasbourg's had cream lace on it)
                 f = replace(f, trim=tuple("#" + "".join(f"{round(.66 * w + .34 * v):02x}" for w, v in zip(wall, rgb(t))) for t in f.trim))
         if area > 1500 and (known := counted(lat, lon)):
-            l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") == "roses")
+            l = replace(l, known=known, rose=l.rose and known.get("middle") != "window" or known.get("middle") in ("rose", "roses"))
             if known.get("stone"):
                 f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
