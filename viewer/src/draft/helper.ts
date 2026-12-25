@@ -6,9 +6,12 @@ import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
 import { settle, type Told } from './places';
-import { overland, survey, type Part, type Plot, type Shape } from './plot';
+import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
+import type { Trim } from './roads-rest';
+import { tarOf } from './roads-tar';
 import { seen, type Seen } from './sat';
+import { second } from './second';
 import { lidded, waterAfar, type Held } from './water';
 
 /** A plot without what can't be sent from one worker to another. */
@@ -34,6 +37,22 @@ function beyond({ lat, lon, month }: Spot): Promise<[Shape[], Shape[], Seen | nu
     p.catch(() => kept.delete(key));
   }
   return p;
+}
+
+/** The shops of the map, its doors and the shops of a second map: in a big city tens of thousands of entries, which would take longer to hand over than to read. Whoever fetches them keeps them for `shops`. */
+type Trade = { lat: number; lon: number; far: number; thrifty: boolean };
+interface Traded { places: Promise<Shape[]>; doors: Promise<Shape[]>; twice: Promise<Shape[]> }
+const trades = new Map<string, Traded>();
+function traded({ lat, lon, far, thrifty }: Trade): Traded {
+  const key = `${lat} ${lon} ${far}`, f = new Frame(lat, lon);
+  let t = trades.get(key);
+  if (!t) trades.set(key, (t = {
+    places: survey(f, 'places', ['place'], far, 14).catch(() => []),
+    // (which house a shop is in: by its house number, and by a second map of the same shops)
+    doors: survey(f, 'addresses', ['address'], far + 60, 14).catch(() => []),
+    twice: thrifty ? Promise.resolve([]) : second(f, far).catch(() => []),
+  }));
+  return t;
 }
 
 let standing: { made: ReturnType<typeof houses>; go: () => void; plot: Plot } | null = null;
@@ -67,12 +86,20 @@ export const JOBS = {
   /** the colours of the middle square */
   colours: ({ lat, lon, month }: Spot): Promise<Seen | null> => seen(new Frame(lat, lon), 4300, 860, month, 20, 2),
   beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),
-  /** which shop is in which house (places.ts): the map's places, its doors and the other map's, `far` metres round the spot, with no more of the houses and streets than that takes */
-  shops: async ({ places, doors, twice, buildings, streets, far, cc }: { places: Shape[]; doors: Shape[]; twice: Shape[]; buildings: Shape[]; streets: Shape[]; far: number; cc: string }): Promise<Told> => settle(places, doors, twice, buildings, streets, far, cc),
+  /** what the maps know of the shops round the spot */
+  trade: async (o: Trade): Promise<void> => { traded(o); },
+  /** which shop is in which house (places.ts), `far` metres round the spot, with no more of the houses and streets than that takes */
+  shops: async ({ buildings, streets, cc, ...o }: Trade & { buildings: Shape[]; streets: Shape[]; cc: string }): Promise<Told> => {
+    const t = traded(o), [places, doors, twice] = await Promise.all([t.places, byNow(t.doors), byNow(t.twice)]);
+    trades.clear();
+    return settle(places, doors, twice, buildings, streets, o.far, cc);
+  },
   /** the near square's ground, as far as it goes without its streets; `layer`: what of the map says it (`bared`) */
   early: async ({ plot, layer, sat, houses: roofs }: { plot: Sent; layer: Shape[]; sat: Seen | null; houses: Roofs }): Promise<Early> => early(whole(plot), layer, sat, roofs),
-  /** the yards between the pavements and the houses */
-  yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask),
+  /** the yards between the pavements and the houses; what the kerbs and the classes learn of them comes long before */
+  yards: ({ plot, ...ask }: YardsAsk & { plot: Sent }, step: (done: number, part?: Trim) => void): ReturnType<typeof yardsOf> => yardsOf(whole(plot), ask, (t) => step(0, t)),
+  /** the streets' tar (roads-tar.ts) */
+  tar: tarOf,
   /** the ground past the near square, with its pictures, and the far rings' water */
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
@@ -87,6 +114,8 @@ export type Job = keyof Jobs;
 export type Ask<J extends Job> = Parameters<Jobs[J]>[0];
 export type Got<J extends Job> = Awaited<ReturnType<Jobs[J]>>;
 /** Has a job done by whoever is free. */
-export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, close?: Close) => void) => Promise<Got<J>>;
+/** what a job hands over before it is done */
+export type Sooner<J extends Job> = Parameters<Jobs[J]> extends [unknown, (done: number, part?: infer P) => void] ? P : never;
+export type Lend = <J extends Job>(job: J, ask: Ask<J>, step?: (done: number, part?: Sooner<J>) => void) => Promise<Got<J>>;
 /** Does it on the spot. */
-export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, close?: Close) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
+export const here: Lend = <J extends Job>(job: J, ask: Ask<J>, step: (done: number, part?: Sooner<J>) => void = () => undefined): Promise<Got<J>> => (JOBS[job] as unknown as (a: Ask<J>, s: typeof step) => Promise<Got<J>>)(ask, step);
