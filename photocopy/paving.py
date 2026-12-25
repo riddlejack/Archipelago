@@ -410,8 +410,10 @@ def _eased(area):
             at = np.stack([np.where(some[:, None], c - by * np.minimum(.27, .8 / a)[:, None], c), c + to * np.minimum(.27, .8 / b)[:, None]], 1)
             c = at.reshape(-1, 2)[np.stack([np.ones(len(c), bool), some], 1).ravel()]
         return c
-    out = shapely.multipolygons([shapely.Polygon(ring(q.exterior), [ring(h) for h in q.interiors]) for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and not q.is_empty])
-    return shapely.make_valid(out.simplify(.002)) if len(out.geoms) else area
+    parts = [shapely.Polygon(ring(q.exterior), [ring(h) for h in q.interiors]) for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and not q.is_empty]
+    if not parts:  # (a gorge, a wild shore: no road at all, and shapely makes nothing of nothing)
+        return area
+    return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
 def _bent(ring) -> np.ndarray:

@@ -237,3 +237,11 @@ def test_a_private_road_is_told_to_the_viewer():
     assert bundle._street(w, of(own), "residential", None, line)["v"] == 1
     assert "v" not in bundle._street(w, of(None), "residential", None, line)
     assert "v" not in bundle._street(w, of([dict(access_type="designated", when=dict(recognized=None, mode=["hgv"]))]), "residential", None, line)
+
+
+def test_a_speed_limit_by_the_map():
+    from types import SimpleNamespace as N
+    from photocopy import surface
+    said = lambda *r: surface.limit(N(props=dict(speed_limits=list(r))))
+    assert said(dict(max_speed=dict(value=20, unit="mph"))) == 32 and said(dict(max_speed=dict(value=50, unit="km/h"))) == 50
+    assert said(dict(max_speed=dict(value=30, unit="mph"), between=[0, .4])) == said(dict(max_speed=dict(value=80, unit="km/h"), when=dict(vehicle=[1]))) == said() == 0

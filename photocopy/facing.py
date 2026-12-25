@@ -34,6 +34,7 @@ COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
 GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "thatch": None, "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
 COLOURED = ("brick",)  # what is never painted another colour than it was fired
 DRY = ("IT", "GR", "ES", "PT", "FR", "HR", "ME", "AL", "TR", "MT", "CY", "NP", "PE", "CN")  # hill towns whose footings are of field stones, with little mortar to be seen
+FLAT_TILES = ("FR", "BE", "LU", "GB", "DE", "CZ", "PL", "CH", "AT", "SK", "SI", "HU", "NL", "DK")  # countries of small flat clay tiles
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one
 BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
@@ -101,12 +102,14 @@ def dress(w, doc: dict, out) -> int:
     much: dict[str, float] = {}
     for i, family in enumerate(faces):
         year = fa.SINCE.get(family, OLD)
-        roof = SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))
+        roof = None if F[i, 7] % 1 else SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))  # (figures in glazed tiles: landmarks.glazed)
         for side, skin, share in ((0, SKINS.get(int(F[i, 3])), seen[i]), (1, roof, roofs[i] * .5)):
             told = said.get(m["spans"][i][0], {}).get("covered" if side else "laid")
             told = told if told in kinds() and kinds()[told]["for"]["skin"] == skin else None
             tone = tuple(np.maximum(np.round(np.array(F[i, :3], float), 2), .01).tolist()) if side == 0 and skin in COLOURED else None
             fit = (told,) if told else suited(skin, family, cc, year, tone) if skin else ()
+            if side and skin == "shingle" and not told and cc in FLAT_TILES and F[i, 4] > 1.7 * F[i, 6] and F[i, 4] > 1.35 * F[i, 5]:
+                fit = ("roof-plain-tile",)  # no slate is as brown as burnt clay
             want[side].append((skin, fit))
             if fit:
                 much[fit[0]] = much.get(fit[0], 0) + share

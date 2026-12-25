@@ -50,6 +50,20 @@ def test_a_brink_drawn_as_a_line_parts_top_and_foot():
     assert row[128 - 5] > 36 and row[128 + 6] < 4
 
 
+def test_the_floor_of_a_gorge_that_somebody_told_is_not_filled_by_the_rock_on_the_map():
+    """Petra's way through the cliff: the map has one bare rock over all of it, and the floor of the cleft stands in the place file."""
+    g, _, seen = _tower()
+    way = LineString([(-110, 0), (110, 0)]).buffer(6)
+    still = crags.told(SimpleNamespace(data=dict(told_land=[way])), g)
+    seen = np.where(still, 1.9, seen).astype(np.float32)
+    drawn = _drawn(g, (Point(0, 0).buffer(70), "bare_rock"))
+    filled, _ = crags.stand(seen, 30.0, *drawn, g.cell)
+    h, new = crags.stand(seen, 30.0, *drawn, g.cell, still)
+    assert np.abs(filled - seen)[still].max() > 5  # what happened without
+    assert np.array_equal(h[still], seen[still]) and new.any() and not (new & still).any()
+    assert crags.told(SimpleNamespace(data={}), g) is None
+
+
 def test_a_line_where_the_survey_sees_no_drop_changes_nothing():
     g = Grid(256, 256)
     x, z = g.centres()

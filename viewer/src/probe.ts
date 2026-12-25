@@ -125,6 +125,9 @@ export class Probe {
     this.lay(1);
   }
 
+  /** Something was left out of the last picture, for its shaders were still being made (side-by-side.ts): once more, or glass mirrors the sky where houses stand. */
+  again(): void { this.stale = true; }
+
   /** Boards and lamps are as strong as the eye is shut, and after a leap from noon to dusk the old picture would glow like a furnace: true when it has to be
    *  taken again for that, once whatever shines has been told. */
   leapt(exposure: number): boolean {
@@ -146,10 +149,12 @@ export class Probe {
     }
     if (this.settling > 0 && !this.next) { this.settling--; this.lay(this.settling ? 0.3 : 1); }
     const now = performance.now(), moved = this.was.distanceTo(eye);
-    if (this.next) return still ? FACES.length - this.next : +(!wait && this.frame % 2 === 0);
-    if (still ? moved < 0.05 && !this.stale : moved < STEP && !this.stale && now - this.when < OLD) return 0;
+    // (with water in sight, which is drawn from below as well, it takes its time; it once never came, and every shop by a canal mirrored open sky)
+    const turn = +(this.frame % (wait ? 6 : 2) === 0);
+    if (this.next) return still ? FACES.length - this.next : turn;
+    if (still ? moved < 0.05 && !this.stale : moved < STEP && !this.stale && (wait || now - this.when < OLD)) return 0;
     if (moved > 60) return FACES.length;
-    return still ? FACES.length : +(!wait && this.frame % 2 === 0);
+    return still ? FACES.length : turn;
   }
 
   /** Draw the next `n` squares. `exposure` is the sky's, `eased` the eye's own on top of it. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */

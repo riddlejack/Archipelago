@@ -229,6 +229,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
     out = dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(q, 2).ravel().tolist())
     if way := surface.one_way(s):
         out["o"] = way
+    if limit := surface.limit(s):
+        out["l"] = limit
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
     if any("as_private" in (((q.get("when") or {}).get("recognized")) or []) for q in s.props.get("access_restrictions") or []):

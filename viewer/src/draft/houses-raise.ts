@@ -36,6 +36,10 @@ export interface House {
   stacks: number;
   /** and how one is built there: pots on it, how long and how wide it is, metres */
   stack?: [number, number, number];
+  /** near by, where every house on its lawn has a gutter along its eaves and a pipe down each corner of its front */
+  guttered?: boolean;
+  /** no roof there rises more than this over its eaves, however deep the house */
+  most?: number;
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -271,7 +275,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   let deep = 0;
   for (let i = 2; i < N.length; i += 3) deep = Math.max(deep, N[i]);
   const pitch = shape === 'mansard' ? 2.6 : Math.min((k.pitch > 0.05 ? k.pitch : 0.42) * (0.92 + 0.16 * roll(h.seed, 31)), (h.rise || 7) / Math.max(deep, 0.5));
-  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (pitch > 0.9 ? 7.5 : 4.4) / Math.max(deep, 0.5));
+  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (h.most ?? (pitch > 0.9 ? 7.5 : 4.4)) / Math.max(deep, 0.5));
   // (what is broad has no roof as high as itself: a hall of shops lies under a low one, and shows the street an eave and not one gable over them all)
   const hall = !/^(church|temple|mosque|civic|shed)$/.test(h.use);
   const next: number[] = [], prev: number[] = [];
@@ -342,6 +346,21 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        if (h.guttered && Math.abs(ya - yb) < 0.08 && e.L > 1.2) {
+          const foot = Math.min(ya, yb) - 0.115;
+          M.ledge(A, B, foot, foot + 0.115, 0.12);
+          // down from it: slanting back to the wall under the eaves, then along the corner, with a shoe that throws the water off
+          if (e.face === FRONT && e.L > 4) for (const [u, on, floor] of [[0.16, edges[p].face !== FRONT || e.L > 6, e.ga], [e.L - 0.16, edges[q].face !== FRONT || e.L > 6, e.gb]] as const) {
+            if (!on) continue;
+            const at = (v: number, o: number): Pt => [e.x + e.dx * v + nx * o, e.z + e.dz * v + nz * o], w = 0.04, d = 0.06, bend = Math.min(foot, top) - 0.32 - oi * 0.35;
+            if (bend - floor < 1.2) continue;
+            const [l0, r0, l1, r1] = [at(u - w, oi + 0.07), at(u + w, oi + 0.07), at(u - w, d), at(u + w, d)], up = foot + 0.02;
+            M.flat4([[l1[0], bend, l1[1]], [r1[0], bend, r1[1]], [r0[0], up, r0[1]], [l0[0], up, l0[1]]], nx * 0.7, -0.7, nz * 0.7, TRIM);
+            for (const [v, s_] of [[u - w, -1], [u + w, 1]] as const) { const a0 = at(v, oi + 0.07), a1 = at(v, oi), b0 = at(v, d), b1 = at(v, 0); const four: [number, number, number][] = [[b1[0], bend + 0.05, b1[1]], [b0[0], bend, b0[1]], [a0[0], up, a0[1]], [a1[0], up, a1[1]]]; M.flat4(s_ < 0 ? four : four.reverse(), e.dx * s_, 0, e.dz * s_, TRIM); }
+            M.ledge(at(u - w, 0), at(u + w, 0), floor + 0.14, bend + 0.03, d);
+            M.ledge(at(u - w, 0), at(u + w, 0), floor + 0.06, floor + 0.15, 0.26);
+          }
+        }
       }
       const rake = (g: [number, number], s: [number, number], m: Edge, o_: number, left: boolean): void => {
         if (o_ <= 0) return;
