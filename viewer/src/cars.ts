@@ -216,6 +216,7 @@ export class Cars {
   /** Cars that stay where they are. */
   setParked(list: CarAt[]): void {
     const looks = this.choice.apart(list);
+    this.home = null;
     this.parked = list.map((at, i) => ({ at, look: looks[i] }));
     this.facts = new Float32Array(list.length * F);
     this.from.set(1e9, 0, 0);
@@ -224,6 +225,21 @@ export class Cars {
     this.casts.forEach((s) => { s.sent = -1; });
     this.stale = true;
   }
+
+  /** Cars that stand where they are only as long as the eye is near, beside those of `setParked`. */
+  setAround(list: CarAt[]): void {
+    const of = list.map((at) => { let look = this.around.get(at); if (!look) this.around.set(at, (look = this.choice.look(at.kind, at.seed))); return { at, look }; });
+    this.home ??= { parked: this.parked, facts: this.facts };
+    this.parked = [...this.home.parked, ...of];
+    this.facts = new Float32Array(this.parked.length * F);
+    this.facts.set(this.home.facts);
+    this.from.set(1e9, 0, 0);
+    of.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, (this.home!.parked.length + i) * F); });
+    this.casts.forEach((s) => { s.sent = -1; });
+    this.stale = true;
+  }
+  private readonly around = new WeakMap<CarAt, Look>();
+  private home: { parked: { at: CarAt; look: Look }[]; facts: Float32Array } | null = null;
 
   /** Cars on the move; read in place at the next update. */
   setMoving(list: CarAt[]): void {
