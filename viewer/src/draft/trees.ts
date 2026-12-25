@@ -5,6 +5,7 @@ import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green,
 import { RINGS, dice, within, type Kit, type Part, type Plot } from './plot';
 import { Files } from './roads-net';
 import { lumps } from './raster';
+import { fill } from './roads-field';
 import type { Seen } from './sat';
 
 type Kind = Kit['trees']['kinds'][number];
@@ -155,6 +156,8 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
   const far = Math.max(13, Math.sqrt((share * 6.7e7) / 90_000));
   // how far a crown reaches from its trunk, by the kinds there are
   const reach = (l: Kind[]): number => { let a = 0, b = 0; for (const k of l) { a += k.share * (0.4 * k.h[0] + 0.6 * k.h[1]) * k.r; b += k.share; } return b ? Math.max(1.6, a / b) : 3; }, broadG = reach(garden), broadW = reach(wood);
+  const rows = (plot.map.land_use ?? []).filter((q) => q.props.class === 'vineyard'), sheets = rows.length ? [H, M].map((half) => { const on_ = new Uint8Array(1024 * 1024); for (const q of rows) fill(q.p, half, 1024, (j, a, e) => { on_.fill(1, j * 1024 + a, j * 1024 + e + 1); }); return on_; }) : null;
+  const vined = (x: number, z: number): boolean => { if (!sheets) return false; const r = Math.max(Math.abs(x), Math.abs(z)) < H ? 0 : 1, half = [H, M][r]; return sheets[r][Math.floor(((z + half) / (2 * half)) * 1024) * 1024 + Math.floor(((x + half) / (2 * half)) * 1024)] === 1; };
   // one net of squares for all of them: farther off, only some of its squares count, always the same ones
   const NET = 5.2, i0 = Math.floor((-M - ex) / NET), i1 = Math.ceil((M - ex) / NET), j0 = Math.floor((-M - ez) / NET), j1 = Math.ceil((M - ez) / NET), thin = [1, (NET / 7.5) ** 2, (NET / far) ** 2];
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
@@ -166,6 +169,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     // (behind the houses of a town trees stand in paved yards as well, clear of the streets; in a suburb of lawns what is paved is a drive or a walk)
     const yard = c === PAVING && !homes && (lush || (s0 !== null && plot.living !== 'country')) && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
     if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL && !yard) continue;
+    if (c === SOIL && vined(X, Z)) continue; // (nothing shades a vine)
     const g = s0 ? green(s0, X, Z) : 0.5;
     let l: Kind[], keep: number, size = 1, wide = 1;
     if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X - ex, Z - ez, 70); }
