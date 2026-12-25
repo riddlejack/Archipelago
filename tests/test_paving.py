@@ -165,6 +165,23 @@ def test_bricks_end_in_a_band_of_concrete_where_side_walks_are_poured():
             assert all(ring(q).intersection(ring(o)).area < .05 for r, o in flat if o is not q and r[2] != paving.CONCRETE)
 
 
+def test_bricks_reach_the_gutter_where_a_bed_only_comes_under_it(monkeypatch):
+    plant = paving.planted
+
+    def edge(bed):
+        monkeypatch.setattr(paving, "planted", lambda w: plant(w) + bed)
+        w = town("US")
+        w.data["near"]["segment"][0].props["road_surface"] = [{"value": "paving_stones", "between": None}]
+        paving.lay(w)
+        q = max((q for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05), key=len)
+        ends = np.concatenate([q[:, :2], q[:, :2] + q[:, 2:4] * q[:, 4:5]])
+        return ends[(ends[:, 0] > -50) & (ends[:, 0] < -44), 1].max()
+
+    whole = edge([])
+    assert abs(edge([shapely.box(-52, whole - .12, -42, whole + 1)]) - whole) < .01  # it left a gap as broad as a hand
+    assert whole - 1.1 < edge([shapely.box(-52, whole - .8, -42, whole + 1)]) < whole - .7  # a bed that does stand in the street keeps them off
+
+
 def test_a_road_somebody_calls_brick_is_red_or_as_told():
     from photocopy import facades, touches
     for how, want in (({}, paving.BRICK), ({"colour": "#b08a50"}, facades.linear("#b08a50"))):
