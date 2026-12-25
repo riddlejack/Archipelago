@@ -14,7 +14,7 @@ from datetime import timezone
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.special import ndtri
 
 from . import channel, falls, folk, fountains, geo, geysers, surface, things

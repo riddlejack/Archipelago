@@ -1261,7 +1261,7 @@ def weathered(clay, rng):
 
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
-    wall, skin = tag_colour(p.get("facade_color")), f.skin
+    wall, skin = tag_colour(p.get("facade_color")) if not getattr(p.get("look"), "laid", False) else None, f.skin
     if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") != "wood":
         # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this, and no limewash either ("beige" on a chart has as much green as red)
         wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
@@ -1475,6 +1475,11 @@ def _carried(sub: list) -> list:
     """A stage of a tower on which the next one stands has no roof of its own: out of the tower at the end of Prague's Charles Bridge a second roof stuck halfway up."""
     out = []
     for q, g in sub:
+        # (nor has a storey through which two towers rise: Lübeck's Holstentor had lost its middle one to a slope, and one saw the sky there)
+        through = [a for r, a in sub if a is not g and q.get("min_height") and (r.get("height") or 0) > (q.get("height") or 1e9) + 3 and (r.get("min_height") or 0) <= q["min_height"] and a.intersects(g)]
+        if through and not q.get("roof_shape") and shapely.union_all(through).intersection(g).area > .3 * g.area:
+            out.append(({**q, "roof_shape": "flat"}, g))
+            continue
         on = [a for r, a in sub if a is not g and q.get("height") and abs((r.get("min_height") or -9) - q["height"]) < 1.2 and a.intersects(g)]
         flat = on and not q.get("roof_shape") and shapely.union_all(on).intersection(g).area > .5 * g.area
         out.append(({**q, "roof_shape": "flat"} if flat else q, g))
@@ -1519,6 +1524,11 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
         elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway", "untoothed") if p.get(k)}}
             sub = _carried(_one_roof(_body(poly, sub)))
+            made = [q["facade_material"] for q, _ in sub if q.get("facade_material")]
+            if len(made) > 2 and len(set(made)) == 1:  # what somebody says of all the storeys goes for the towers beside them, of which nobody said a thing
+                sub = [(q if q.get("facade_material") or q.get("facade_color") or q.get("roof_shape") == "flat" and (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9) else {**q, "facade_material": made[0]}, g) for q, g in sub]
+            if near and landmarks.GATE.search(p.get("name") or "") and p.get("subtype") in (None, "civic") and p.get("class") in (None, "civic", "gatehouse", "tower") and any(q.get("roof_shape") in SLOPING for q, _ in sub):
+                own["castle"] = True  # the gate of a town's old wall: slits and small pointed windows, and no pilasters
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building

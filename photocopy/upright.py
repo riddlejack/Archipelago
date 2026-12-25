@@ -8,7 +8,7 @@ import math
 import warnings
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from . import stones, strand, trees

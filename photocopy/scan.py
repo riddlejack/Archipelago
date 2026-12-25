@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import rockface, together
 from .rockface import Face

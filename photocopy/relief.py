@@ -6,7 +6,7 @@ ground faces and how much sky it sees, so that light falls on gullies and ledges
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import column, dress, geo, knolls, rills, surface
 from .raster import Grid

@@ -163,7 +163,7 @@ class Rasters:
 
 
 def rasterise(P: Points, grid: Grid) -> Rasters:
-    from scipy import ndimage
+    from .. import nd as ndimage
     n = grid.n
     r, c = grid.rc(P.x, P.z)
     i = (np.clip(np.rint(r), 0, n - 1) * n + np.clip(np.rint(c), 0, n - 1)).astype(np.int64)

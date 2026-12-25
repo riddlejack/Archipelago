@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
 LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen

@@ -5,7 +5,7 @@ and surveys run out somewhere past it. The satellite saw which of it was dry san
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import cliffs, geo, strand, surface, water
 from .raster import Grid, closed, fill

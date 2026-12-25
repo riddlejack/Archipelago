@@ -16,7 +16,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy import fft, ndimage
+from scipy import fft
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from . import panels, parts

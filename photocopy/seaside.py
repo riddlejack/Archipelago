@@ -13,7 +13,8 @@ from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
-from scipy import ndimage, optimize
+from scipy import optimize
+from . import nd as ndimage
 
 from .camera import Camera
 
