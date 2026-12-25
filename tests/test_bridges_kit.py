@@ -852,3 +852,67 @@ def test_a_great_house_ends_beside_a_famous_deck():
     hotel, shed, far = shapely.box(4, 0, 64, 50), shapely.box(3, 0, 9, 6), shapely.box(20, 0, 60, 40)
     assert _beside_decks(hotel, [deck]).bounds == pytest.approx((5.8, 0, 64, 50))
     assert _beside_decks(shed, [deck]) is shed and _beside_decks(far, [deck]) is far  # (a small one is held low under it instead)
+
+
+def bastei_place():
+    from photocopy.raster import Grid
+    x = np.arange(-120, 121, 1.0)
+    X, Z = np.meshgrid(x, x)
+    ground = np.where(np.abs(X) > 47, 20.0, -20.0)
+    w = SimpleNamespace(grids=[Grid(120.5, 241)], ground=[ground], frame=SimpleNamespace(xz=lambda lat, lon: (0.0, 0.0)), note=lambda *a: None)
+    w.height = lambda px, pz: w.ground[0][np.clip(np.round(np.asarray(pz) + 120).astype(int), 0, 240), np.clip(np.round(np.asarray(px) + 120).astype(int), 0, 240)]
+    s = np.linspace(0, 95.3, 48)
+    b = Bridge(s=s, c=np.column_stack([47.65 - s, np.zeros(48)]), n=np.tile([0, -1.0], (48, 1)), half=np.full(48, 1.3), y=np.full(48, 20.0), low=np.zeros(48), road=None, name="Basteibrücke", tags={"surface": "wood"}, kind="arch",
+               more={"build": "bastei", "stone": "#b0a288"}, outline=shapely.box(-47, -1, 47, 1))
+    return w, b
+
+
+def test_the_bastei_s_seven_arches_stand_on_rocks():
+    from photocopy import bastei
+    w, b = bastei_place()
+    bastei.settle(w, [b])
+    assert b.c[0, 0] < b.c[-1, 0] and len(b.more["arches"]) == 7 and "build" not in b.more
+    assert float(b.wide(41.5)) > 2.4 and float(b.wide(35)) < 1.7, "let out into its bastions"
+    at = lambda s, v: float(w.height(-47.65 + s, v))
+    deck = lambda s: float(b.deck(s))
+    assert at(51.5, 9) > deck(51.5) + 15 and -8 < at(55.2, 0) - deck(55) < -5 and at(34, 0) < -19
+    assert all(at(s, v) < deck(s) for s in np.arange(10, 94, 1) for v in (-2, 0, 2)), "one walks over the rocks"
+    M = kit.Kit(kit.skins(spans.family(b, "germany", FAMILIES["church"])))
+    spans.arch(M, b, "germany", np.random.default_rng(1))
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    ok = np.linalg.norm(n, axis=1) > 1e-6
+    assert ((n * np.asarray(M.N)[T[:, 0]]).sum(1)[ok] > 0).mean() > .995, "every stone faces outward"
+    # a great arch is open under its crown, and a wall stands beside it
+    side = np.abs(P[T][:, :, 2]).min(1) > 1.4
+    low = lambda s: P[T][side & (P[T][:, :, 0].min(1) <= s - 47.65) & (P[T][:, :, 0].max(1) >= s - 47.65)][:, :, 1].min()
+    assert low(34.4) > deck(34.4) - 2.2 and low(27.7) < deck(27.7) - 8
+
+
+def test_rock_does_not_swell_across_a_bridge():
+    from photocopy import cliffs
+    w, b = bastei_place()
+    b.outline = shapely.box(-47, -2, 47, 2)
+    x = np.arange(-120, 121, 1.0)
+    X, Z = np.meshgrid(x, x)
+    w.ground = [np.where((np.abs(X) < 10) & (Z > 4) & (Z < 14), 40.0, -20.0)]  # a tower beside the middle
+    w.data = {"bridges": [b]}
+    near = cliffs._past_rock(w, w.ground[0])
+    assert near[125, 120] and not near[120 - 40, 120] and not near[125, 160], "by the tower, and nowhere else"
+    b.y = b.y + 60
+    assert cliffs._past_rock(w, w.ground[0]) is None, "a deck far above the rocks is in nobody's way"
+
+
+def test_a_footway_the_map_calls_asphalt_is_tar():
+    w, b = bastei_place()
+    b.tags = {"surface": "asphalt"}
+    laid = []
+    M = SimpleNamespace(face=lambda *a, **k: laid.append(a[2]))
+    real, spans.lie = spans.lie, lambda *a, **k: laid.append(a[6])
+    try:
+        spans.floor(M, b, "germany")
+        b.tags = {}
+        spans.floor(M, b, "germany")
+    finally:
+        spans.lie = real
+    assert laid == [spans.ROAD, spans.FLAGS]
