@@ -8,6 +8,7 @@ no farther out than it takes. A ground surveyed from the air is never touched.""
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,6 +21,8 @@ SHEER = 800.0  # but what is called a tower or a needle can be missing whole: th
 ABOUT = 200.0  # metres in which the survey's own top of that mountain is looked for
 ASTRAY = 18.0  # metres: how far to one side the brink of a wall may stand from where such a survey has it
 BROAD = 24.0  # and how small a step in a wall it can know of
+# Pillars that stand free are slimmer than such a survey's points lie apart, and the map often has another number for their height: how high each stands over its foot, and half its width there
+STANDS = {"old man of storr": (48, 9), "old man of hoy": (137, 15), "old man of stoer": (60, 9), "am buachaille": (65, 13), "lange anna": (47, 11), "spider rock": (229, 42), "totem pole": (116, 9), "roque cinchado": (27, 6)}
 
 
 @dataclass
@@ -33,12 +36,30 @@ class Horn:
     name: str | None = None
     lean: float = 2.6  # metres up in one
     tower: bool = False
+    pillar: float = 0.0  # half its width at the foot, metres, where it is one that stands free
+
+
+def _free(f, rings: list[tuple]) -> Horn | None:
+    """A pillar everybody knows, where the map has it, if only a coarse survey was there."""
+    known = STANDS.get(re.sub(r"^the ", "", (f.name or "").strip().lower()))
+    if not known or f.geom.geom_type != "Point":
+        return None
+    (high, wide), x, z = known, f.geom.x, f.geom.y
+    ring = next((r for r in rings if bool(r[0].contains(x, z, 200))), None)
+    if ring is None or float(ring[0].sample(ring[2], np.array([x]), np.array([z]))[0]) < COARSE:
+        return None
+    a = np.arange(0, 2 * np.pi, .26)
+    foot = float(np.median(ring[0].sample(ring[1], x + 1.5 * wide * np.cos(a), z + 1.5 * wide * np.sin(a))))
+    return Horn(x, z, foot + high, float(high), 4.0 * wide, zlib.crc32(f.name.encode()), f.name, pillar=float(wide))
 
 
 def missing(feats, rings: list[tuple]) -> list[Horn]:
     """The summits that a survey cut off. feats: the map's peaks; rings: (grid, height over the sea, metres between the survey's points), finest first."""
     out: list[Horn] = []
     for f in feats:
+        if alone := _free(f, rings):
+            out.append(alone)
+            continue
         top = f.props.get("elevation")
         if not top or f.geom.geom_type != "Point":
             continue
@@ -84,6 +105,17 @@ def _block(dx: np.ndarray, dz: np.ndarray, q: Horn) -> np.ndarray:
     return roof + np.maximum(out, 0)
 
 
+def _pillar(dx: np.ndarray, dz: np.ndarray, q: Horn) -> np.ndarray:
+    """The same for a pillar that stands free: sheer from a foot of broken rock to a slanting point, broader one way than the other, with a shoulder on one side, and leaning a little."""
+    p = np.random.default_rng(q.seed).uniform(0, 2 * np.pi, 3)
+    u, v = dx * np.cos(p[0]) + dz * np.sin(p[0]), (dz * np.cos(p[0]) - dx * np.sin(p[0])) * 1.45
+    high, a = q.lift, np.arctan2(v, u)
+    out = (np.abs(u) ** 2.6 + np.abs(v) ** 2.6) ** (1 / 2.6) / q.pillar / (1 + .1 * np.sin(3 * a + p[1]) + .06 * np.sin(5 * a + p[2]))  # 1 at its foot
+    body = high * np.interp(out, [0, .16, .4, .62, .8, 1], [0, .06, .26, .5, .78, .97])
+    body = np.where((u > .3 * q.pillar) & (out < .8), np.maximum(body, .42 * high), body)
+    return body + np.maximum(out - 1, 0) * q.pillar * .8
+
+
 def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.ndarray:
     """The heights of a ring (metres over the sea) with the horns on it."""
     if not horns or not (native >= COARSE).any():
@@ -103,9 +135,11 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         if q.tower:
             falls = _block(dx, dz, q)
             falls -= falls[np.unravel_index(r.argmin(), r.shape)]
+        if q.pillar:
+            falls = _pillar(dx, dz, q)
         up, old = q.top - falls, h[sl]
-        soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
-        new = old + (up - old) * soft + 22 * soft * (1 - soft)
+        soft = np.clip(.5 + (up - old) / (2 if q.pillar else 44), 0, 1)  # and it grows out of the old shoulder without a seam
+        new = old + (up - old) * soft + (1 if q.pillar else 22) * soft * (1 - soft)
         new = old + (np.minimum(np.maximum(new, old), np.maximum(q.top, old)) - old) * np.clip((1.3 * q.reach - r) / (.3 * q.reach), 0, 1)
         h[sl] = np.where(native[sl] >= COARSE, new, old)
     return h

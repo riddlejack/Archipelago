@@ -132,3 +132,15 @@ def test_a_tower_of_rock_has_plane_sides_and_is_pale():
     cliffs._towers(w)
     assert colour[128, 128].min() > .19 and kinds[128, 128] == surface.ROCK
     assert np.allclose(colour[3, 3], .08) and kinds[3, 3] == surface.GRASS
+
+
+def test_a_pillar_everybody_knows_stands_where_the_map_has_it():
+    g = Grid(256, 512)
+    x, z = g.centres()
+    slope = (400 + .3 * x).astype(np.float32)
+    coarse = np.full(x.shape, 30.0, np.float32)
+    q, = summits.missing([peak(40, -20, 137, "The Old Man of Storr")], [(Grid(256, 512), slope, coarse)])
+    new = summits.put_back(slope, coarse, g, [q])
+    assert 44 < (new - slope).max() < 52 and np.hypot(*(np.argwhere(new - slope > 40).mean(0) - [512 / 2 - 20, 512 / 2 + 40])) < 6
+    assert ((new - slope) > 5).sum() < 40 * 40 and np.allclose(new[:60], slope[:60])
+    assert summits.missing([peak(40, -20, 137, "Old Man of Storr")], [(g, slope, coarse / 30)]) == []  # a laser saw it
