@@ -595,7 +595,7 @@ export class Reveal {
     await this.glide(c);
     if (this.touched || this.stop.signal.aborted) return;
     if (sure !== 'no') this.settle();
-    if (sure === 'yes') { this.does('line'); await wait(calm ? 0 : 700); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
+    if (sure === 'yes') { this.does('line'); this.head.textContent = 'Found it'; this.says('The lines lie on your photo.'); await wait(calm ? 0 : 900); if (!this.touched && this.doing === 'line') this.fits(); } else this.does('line');
   }
   /** What was found counts as known, and corners pulled from now on change it only a little. */
   private settle(): void {
