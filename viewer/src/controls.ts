@@ -12,6 +12,10 @@ const WADE = 1;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** A lens for a window that stands upright, as a phone does. By its height alone it would show 23 degrees from side to side, one tower of Tower Bridge:
+ *  so it opens, though not as far as it would lie down, or all would be small and the ground and the sky everything. */
+export const broad = (vfov: number, aspect: number) => (aspect >= 1 ? vfov : Math.min(Math.max(vfov, 78), (2 * Math.atan(Math.tan((vfov * D) / 2) * aspect ** -0.6)) / D));
+
 interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; lift: number; /** from and to, yaw and pitch, where the horizon is level at both ends: it then stays so on the way */ level: [number, number, number, number] | null; done: () => void; mode: Mode }
 
 export class Rig {
@@ -349,7 +353,7 @@ export class Rig {
     this.roll *= settle;
     const risen = () => Math.atan(-2 * this.off[1] * Math.tan((this.fov * D) / 2)) / D, was = risen();
     if (!this.looking) this.off = [this.off[0] * settle, this.off[1] * settle];
-    const want = this.mode === 'air' ? 45 : 60;
+    const want = broad(this.mode === 'air' ? 45 : 60, this.camera.aspect);
     if (!this.looking) this.fov = want + (this.fov - want) * settle;
     this.pitch = clamp(this.pitch + was - risen(), -85, 85); // (as a risen lens comes down the head goes up, and one goes on looking at the same tower)
 

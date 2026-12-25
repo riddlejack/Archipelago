@@ -510,7 +510,7 @@ def _skies(w: World, when: datetime, chosen: bool):
     try:
         w.data["weather"], w.credits["weather"] = weather.at(*at, when)
         w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+               f"a fair day the place really had: {when.day} {when:%B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(*at, when)
     except net.Unavailable as e:
         w.data["weather"] = None
