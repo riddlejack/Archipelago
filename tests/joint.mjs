@@ -1,5 +1,6 @@
 // Do shapes drawn jointly (viewer/src/joint.ts) look the same as each by itself, on this card? Shapes as large as cars come in one after another, as models do while
-// somebody walks, and both ways are drawn after each. The cloud's software card says yes where a real one had cars in shards (GitHub's Mac, 2026-12-25).
+// somebody walks, and both ways are drawn after each. The cloud's software card said yes where a real one had cars in shards: asked to add more than 65,535 to each corner's number, an
+// Apple card gets it wrong (GitHub's Mac, 2026-12-25).
 //   node tests/joint.mjs            CHROME=/path BROWSER=webkit OUT=folder: another browser, and the pictures
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -29,7 +30,7 @@ window.go = async (many) => {
     const lot = shapes.add(g), single = new THREE.InstancedBufferGeometry(); herd.members.push({ lot, clear: null, data: who, n: 2 }); herd.changed = true; herd.gather();
     for (const [n, a] of Object.entries(g.attributes)) single.setAttribute(n, a); single.setIndex(g.index); single.setAttribute('who', new THREE.InstancedBufferAttribute(who, 4)); single.instanceCount = 2; const mesh = new THREE.Mesh(single, own); mesh.frustumCulled = false; one.add(mesh);
     const a = await shot(one), b = await shot(all); let other = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) other++;
-    out.push({ k, page: shapes.pages.indexOf(lot.page), base: lot.base, start: lot.start, count: lot.count, other }); if (k === many - 1) window.last = [a, b];
+    out.push({ k, page: shapes.pages.indexOf(lot.page), start: lot.start, count: lot.count, other }); if (k === many - 1) window.last = [a, b];
   }
   return { out }; };
 window.pic = (i) => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(window.last[i].slice(0, W * H * 4)), W, H), 0, 0); return c.toDataURL().split(',')[1]; };
@@ -47,7 +48,7 @@ await p.goto(`http://localhost:${server.address().port}/?joint=on`); await p.wai
 console.log(await p.evaluate(() => window.card()));
 const r = await p.evaluate((n) => window.go(n), +(process.env.MANY ?? 18));
 if (r.none) console.log('no WebGPU here: nothing is drawn jointly');
-else for (const o of r.out) console.log(`shape ${o.k}, page ${o.page}, corners from ${o.base}, numbers ${o.start} to ${o.start + o.count}: ${o.other} pixels other`);
+else for (const o of r.out) console.log(`shape ${o.k}, page ${o.page}, numbers ${o.start} to ${o.start + o.count}: ${o.other} pixels other`);
 if (process.env.OUT && !r.none) { mkdirSync(process.env.OUT, { recursive: true }); for (const [i, n] of ['apart', 'joint'].entries()) writeFileSync(`${process.env.OUT}/${n}.png`, Buffer.from(await p.evaluate((k) => window.pic(k), i), 'base64')); }
 await browser.close(); server.close();
 if (!r.none && r.out.some((o) => o.other > 40)) { console.error('drawn jointly they look otherwise'); process.exit(1); }
