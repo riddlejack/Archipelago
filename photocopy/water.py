@@ -17,7 +17,7 @@ import shapely
 from . import nd as ndimage
 from scipy.special import ndtri
 
-from . import brooks, channel, falls, folk, fountains, geo, geysers, surface, things
+from . import brooks, channel, falls, folk, fountains, geo, geysers, ships, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -694,6 +694,11 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
+    if out or hasattr(ocean, "area"):
+        town = folk.where(w).town > .5
+        for q in out:
+            q["poly"] = ships.moored(w, q["poly"], town)
+        ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
     w.data["basins"] = [q["poly"] for q in out if _basin(q)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
@@ -805,6 +810,8 @@ def fill(w) -> None:
             if box is None:
                 continue
             m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
+            if r == 2 and q["kind"] in RUNS and m.sum() < 12:
+                continue  # one cell of the far land says neither how high a brook lies nor that it falls: in Zion one hung level in the air, a hundred metres over its bed
             core = ndimage.binary_erosion(m, iterations=2)
             h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
