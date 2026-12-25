@@ -1,4 +1,5 @@
 // People on foot, stepped with the traffic: along the walks, waiting at the kerb, crossing when they may, stepping round each other.
+import { rest } from './doings-cast';
 import { DT, byHour, type Traffic } from './traffic';
 import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
@@ -25,7 +26,8 @@ export interface Stander {
   /** in company: whose, how many they are and which of them this is; one after another has the word */ clan?: number; of?: number; nth?: number;
 }
 /** What the people of a place do, as whoever looks on has chosen (Street.life). `busy`: everybody who is out walks, as in a street that is counted.
- *  `move`: most have stopped, to talk, to look at a phone, against a wall, and a few go by. `still`: as in `move`, and nobody stirs. `none`: nobody is there. */
+ *  `move`: most have stopped, to talk, to look at a phone, against a wall, and a few go by. `still`, and so it begins: nobody goes anywhere; whoever would is standing with
+ *  the others, none of them in the middle of a step. `none`: nobody is there. */
 export type Life = 'busy' | 'move' | 'still' | 'none';
 /** of those who would walk by, how many do and how many have stopped; the rest are not there */
 const GOES = 0.28, STOPS = 0.44;
@@ -46,6 +48,7 @@ interface Round { /** those who go about in company, where they are at a time */
 export class Walkers {
   readonly list: Walker[] = [];
   readonly standing: Stander[] = [];
+  private readonly halts = new Cells<Band>(8);
   private readonly on: Walker[][];
   /** stretches of each walk nobody goes along: a photo was taken across them, or a house stands on them */
   private readonly shut: Cut[];
@@ -85,7 +88,7 @@ export class Walkers {
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       // out in the country a path is there to be walked along
       const open = w.c === 'path' || w.c === 'track' || w.c === 'steps' || w.c === 'bridleway' || w.c === 'shoulder' || !!w.axis, fate = life === 'busy' ? 0 : hash(i, 60);
-      if (fate >= (open ? 0.5 : GOES)) { if (fate < (open ? 0.6 : GOES + STOPS)) this.halt(i, w, s, size, (x, z, r) => kept(x, z, r) || first(x, z, r)); continue; }
+      if (life === 'still' || fate >= (open ? 0.5 : GOES)) { if (fate < (open ? 0.6 : GOES + STOPS)) this.halt(i, w, s, size, (x, z, r) => kept(x, z, r) || first(x, z, r)); continue; }
       // to their own side where it is narrow, anywhere where it is wide
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (w.c === 'living_street' ? 0.6 + hash(i, 35) * 0.4 : hash(i, 35) * 1.3 - 0.3); // where cars come through too, along its sides
       const k: Walker = { id: i, size, walk: w, dir: w.face && hash(i, 53) < 0.9 ? w.face : u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.5 + hash(i, 38) * 3.4, turns: 0, rest: 0, wade: false, round: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
@@ -107,11 +110,16 @@ export class Walkers {
     const B = this.walks.built, T = this.ground, R = w.room, j = Math.max(0, Math.min(R[0].length - 1, Math.round(s))), at = along(w, s, this.q), fx = at.dx, fz = at.dz, x0 = at.x, z0 = at.z, side = hash(i, 61) < 0.5 ? 1 : -1;
     const spot = (o: number): [number, number] => [x0 - fz * o, z0 + fx * o];
     const free = (x: number, z: number, r: number): boolean => !kept(x, z, 0.4) && (w.deck || (T.classAt(x, z) !== ASPHALT && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < 0.3));
+    // parties leave each other room, and few share a wall: a row of people along it looks like a police line
+    const alone = (x: number, z: number, r: number, gap: number): boolean => { let ok = true; this.halts.near(x, z, r + gap + 0.6, (p) => { if ((p.x - x) ** 2 + (p.z - z) ** 2 < (r + gap + p.r) ** 2) ok = false; }); return ok; };
     const add = (x: number, z: number, yaw: number, n: number, act?: Doable, of = 1): void => { this.standing.push({ x, z, yaw, seed: 40000 + i * 7 + n * 131, luck: Math.sqrt(hash(i, 40)), up: w.deck, act, clan: of > 1 ? i : undefined, of, nth: n }); };
     if (size < 3 && !w.deck && hash(i, 62) < 0.6) for (const e of [side, -side]) {
       // a wall within a step of where there is room to walk, and as far off to either hand
       const wall = (along_: number): number => { for (let o = 0.4; o < R[e > 0 ? 1 : 0][j] + 1.4; o += 0.06) { const [x, z] = spot(o * e); if (B.solid(x + fx * along_, z + fz * along_)) return o; } return NaN; }, o = wall(0), a = wall(0.35), b = wall(-0.35);
       if (!(Math.abs(a - b) < 0.5 && Math.abs((a + b) / 2 - o) < 0.12)) continue;
+      const [px, pz] = spot((o - 0.27) * e);
+      if (!alone(px, pz, size > 1 ? 0.65 : 0.35, 1.6 + 5 * hash(i, 69) ** 2)) continue;
+      this.halts.add(px, pz, { x: px, z: pz, r: size > 1 ? 0.65 : 0.35 });
       // (which way it runs: they stand square to it)
       const skew = Math.atan2((a - b) * e, 0.7), yaw = Math.atan2(fz * e, -fx * e) - skew;
       for (let n = 0; n < size; n++) {
@@ -122,21 +130,15 @@ export class Walkers {
       return;
     }
     const wide = R[side > 0 ? 1 : 0][j], [cx, cz] = spot(side * Math.max(0, wide - (size > 1 ? 0.35 : 0.05))), r = [0, 0.42, 0.5, 0.58][size - 1], turn = hash(i, 64) * 6.283;
-    if (size === 1) { if (free(cx, cz, 0.3)) add(cx, cz, hash(i, 65) < 0.5 ? turn : Math.atan2(fz * side, -fx * side) + (turn - 3.14) * 0.3, 0); return; }
+    if (!alone(cx, cz, r + 0.3, 0.45)) return;
+    this.halts.add(cx, cz, { x: cx, z: cz, r: r + 0.3 });
+    if (size === 1) { if (free(cx, cz, 0.3)) add(cx, cz, hash(i, 65) < 0.5 ? turn : Math.atan2(fz * side, -fx * side) + (turn - 3.14) * 0.3, 0, rest(i * 7, false)); return; }
     const l = Array.from({ length: size }, (_, n) => { const a = turn + (n / size) * 6.283 + (hash(i * 5 + n, 66) - 0.5) * 0.4; return [cx + Math.sin(a) * r, cz + Math.cos(a) * r, a + Math.PI + (hash(i * 5 + n, 67) - 0.5) * 0.5]; }).filter(([x, z]) => free(x, z, 0.28));
     if (l.length > 1) l.forEach(([x, z, yaw], n) => add(x, z, yaw, n, undefined, l.length));
   }
 
-  /** Nobody takes another step until they are let go; whoever is on a crossing is out of the cars' way meanwhile (street.ts leaves them out). */
-  held = false;
-  hold(yes: boolean): void {
-    if (yes === this.held) return;
-    this.held = yes;
-    for (const k of this.list) if (k.cross) k.cross.on += yes ? -1 : 1;
-    if (yes) for (const c of this.roads.crosses) c.want = 0;
-  }
   /** Those on foot, by where they are, for whoever drives. */
-  feet(none = false): void { this.traffic.feet = new Cells(12); if (!none) for (const k of this.list) if (!this.held || !(k.cross || k.wade)) this.traffic.feet.add(k.x, k.z, k); }
+  private feet(): void { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
 
   /** As somebody arrives, whoever is right before them has just gone; others may come by. */
   makeWay(): void {

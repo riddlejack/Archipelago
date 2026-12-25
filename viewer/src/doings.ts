@@ -4,12 +4,13 @@
 import * as THREE from 'three/webgpu';
 import { crowdOf, type FolkDoc, type Doing, type SpotDoc, type Weather } from './folk';
 import { Things } from './doings-gear';
-import { Cast, Hands, live, type Party, type Role } from './doings-cast';
+import { Cast, Hands, live, rest, type Party, type Role } from './doings-cast';
 import { games } from './doings-games';
 import { settle, type Ctx } from './doings-lay';
 import { travel } from './doings-lines';
 import type { Site } from './doings-site';
 import type { Trimmings } from './trimmings';
+import type { Life } from './walkers';
 import type { People, PersonAt } from './people';
 import type { Doable } from './person-gait';
 import { hash } from './roads';
@@ -22,13 +23,17 @@ const SLACK = 12, FAST = 10;
 /** What share of those who do this go on with it in the rain; of all else a tenth. Who goes away does so where nobody sees it (`rain`). */
 const STAY: Partial<Record<Doing, number>> = { steps: 0.12, guard: 1, stall: 0.8, market: 0.6, queue: 0.75, wait: 0.6, cafe: 0, look: 0.35, talk: 0.25, stroll: 0.35, promenade: 0.25, photo: 0.3, football: 0.4, jog: 0.5, hike: 0.5, climb: 0.3, cycle: 0.4, ride: 0.6, fish: 0.6, surf: 1, pray: 0.6, camp: 0.3, farm: 0.6, herd: 1, ski: 1, skate: 0.5, dig: 0.5, bench: 0.04, sit: 0.04, play: 0.05, picnic: 0, sunbathe: 0, swim: 0.15, wade: 0.05, perform: 0.1 };
 
-export interface Kept { party: Party; /** the spot they are of, and they are there once more than so many of its people are */ of: Crew; nth: number; here: boolean; /** out at this hour if it is dry; away when it rains, and whether they are now */ due: boolean; /** how much rain it takes to send them in: they go if this is no less than their spot's `stay` */ nerve: number; gone: boolean; /** there only while it rains */ dry?: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number; /** how high the ground is where they stay */ y: number; /** seconds before which they cannot have come into reach */ until: number }
+export interface Kept { party: Party; /** the spot they are of, and they are there once more than so many of its people are */ of: Crew; nth: number; here: boolean; /** out at this hour if it is dry; away when it rains, and whether they are now */ due: boolean; /** how much rain it takes to send them in: they go if this is no less than their spot's `stay` */ nerve: number; gone: boolean; /** there only while it rains */ dry?: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number; /** how high the ground is where they stay */ y: number; /** seconds before which they cannot have come into reach */ until: number; /** how they stand while nobody goes about */ still?: Still }
+/** A party at a stand: the moment, where each is, and what those were at who would be on their way (nobody of them: nothing). */
+interface Still { time: number; at: number[]; was: (Partial<PersonAt> | null)[]; any: boolean }
 
 /** A spot with those who have been made up for it so far. */
 interface Crew { spot: SpotDoc; key: number; table: number[]; /** how many there are to call on, and how many of them are here in the busiest hour of a day like this */ made: number; want: number; stay: number }
 
 /** those who are on their way through a place, not busy at a spot in it */
 const ABOUT = /^(stroll|promenade|jog|hike)$/;
+/** what nobody does at a stand, and what goes on in the water or on a rock face, where nobody stands about instead */
+const FAST_ONES = /^(jog|cycle|ride|skate|ski|surf|football|basketball|tennis)$/, AFLOAT = /^(swim|wade|paddle|row|climb)$/;
 export class Doings {
   readonly group: THREE.Group;
   /** how many there can be, in the busiest hour of each doing, and how many there are now */
@@ -104,9 +109,38 @@ export class Doings {
     return Math.abs(ahead) > Math.abs(left) ? (ahead > 0 ? 'slopeUp' : 'slopeDown') : left > 0 ? 'slopeL' : 'slopeR';
   }
 
-  /** Whether all go about who would, or only some of them (Street.life). */
-  busy = false;
-  private stays(k: Kept): boolean { return this.busy || !k.party.find || !ABOUT.test(k.of.spot.do) || hash(k.of.key + Math.round(k.nth * 97), 61) < 0.35; }
+  /** What people do (Street.life): all go about who would, or some of them, or nobody. */
+  life: Life = 'still';
+  private stays(k: Kept): boolean {
+    const { do: what } = k.of.spot;
+    if (this.life === 'still' || this.life === 'none') return !FAST_ONES.test(what);
+    return this.life === 'busy' || !k.party.find || !ABOUT.test(what) || hash(k.of.key + Math.round(k.nth * 97), 61) < 0.35;
+  }
+  /** Whoever would be on their way stands there instead, with whoever they are with; all others are as they were at that moment. Worked out once for it. */
+  private rest(k: Kept, time: number): boolean {
+    const { people } = k.party;
+    let s = k.still;
+    if (s?.time === time) { people.forEach((o, i) => { o.x = s!.at[i * 4]; o.y = s!.at[i * 4 + 1]; o.z = s!.at[i * 4 + 2]; o.yaw = s!.at[i * 4 + 3]; }); return s.any; }
+    this.wake(k);
+    k.party.move(time - 0.4);
+    const x = people.map((o) => [o.x, o.z]);
+    k.party.move(time);
+    const goes = people.map((o, i) => !AFLOAT.test(k.of.spot.do) && ((o.speed || 0) > 0.1 || Math.hypot(o.x - x[i][0], o.z - x[i][1]) > 0.08)), l = people.filter((_, i) => goes[i]), cx = l.reduce((q, o) => q + o.x, 0) / (l.length || 1), cz = l.reduce((q, o) => q + o.z, 0) / (l.length || 1);
+    s = k.still = { time, at: [], was: people.map((o, i) => (goes[i] ? { act: o.act, turn: o.turn, next: o.next, nextTurn: o.nextTurn, over: o.over, speed: o.speed, phase: o.phase } : null)), any: l.length > 0 };
+    l.forEach((o, i) => {
+      const own = (hash(o.seed, 504) - 0.5) * (l.length > 1 ? 0.8 : 2.4), says = l.length > 1 && i === o.seed % l.length;
+      if (l.length > 1) o.yaw = Math.atan2(cx - o.x, cz - o.z) + own; else o.yaw += own;
+      Object.assign(o, { act: k.of.spot.do === 'guard' ? 'behind' : rest(o.seed, l.length > 1, o.child), turn: undefined, next: says ? 'talk' : undefined, nextTurn: hash(o.seed, 505), over: says ? 0.9 : 0, speed: 0, phase: 0 });
+    });
+    for (const o of people) s.at.push(o.x, o.y, o.z, o.yaw);
+    return s.any;
+  }
+  private wake(k: Kept): void {
+    const s = k.still;
+    if (!s) return;
+    k.party.people.forEach((o, i) => { if (s.was[i]) Object.assign(o, s.was[i]); });
+    k.still = undefined;
+  }
   /** Move the clock: who is out follows the hour. */
   hour(h: number): void {
     this.now = h;
@@ -204,14 +238,16 @@ export class Doings {
   /** Put these where they are, add them to `out`, and draw what they have with them, and what stays there when nobody is. */
   show(camera: THREE.PerspectiveCamera, time: number, drawn: (k: Kept) => boolean, out: PersonAt[]): void {
     const { near, things, hands } = this;
+    const still = this.life === 'still' || this.life === 'none';
     things.begin(camera);
     hands.time = time;
     for (const k of near) {
       const p = k.party;
       p.stays?.(time, hands);
       if (!k.here || !drawn(k)) continue;
-      p.move(time);
-      p.show?.(time, hands);
+      // (what those have in hand who would be on their way swings with their steps)
+      if (still) { if (!this.rest(k, time)) p.show?.(time, hands); }
+      else { this.wake(k); p.move(time); p.show?.(time, hands); }
       for (const q of p.people) out.push(q);
     }
     things.end();

@@ -18,6 +18,7 @@ import { TOP } from './brolly';
 import { Leaflets } from './leaflets';
 import { opens } from './person-dress';
 import { thicket } from './person-look';
+import { rest } from './doings-cast';
 import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
 import { PEOPLE_FULL } from './person-body';
@@ -455,6 +456,8 @@ export class Throng {
     return n;
   }
 
+  /** nobody goes about: those on their way stand where they are, turned to whoever they are with */
+  still = false;
   /** Those on their way are where the clock has them: up one way and down again, turning round at its ends. */
   private stroll(e: THREE.Vector3, far: number, time: number, out: PersonAt[]): void {
     const { ball, frustum } = this;
@@ -475,7 +478,8 @@ export class Throng {
       if (r > 6 && !frustum.intersectsSphere(ball)) continue;
       p.yaw = Math.atan2(back ? -dx : dx, back ? -dz : dz) + round;
       if (r > far) { this.drift.push(p.x, p.y, p.z, p.yaw, w.f.row); continue; }
-      p.phase = gone;
+      p.phase = gone; p.speed = w.goes; p.act = undefined;
+      if (this.still) { p.speed = 0; p.phase = 0; p.act = rest(p.seed, w.beside !== 0); if (w.beside) p.yaw = Math.atan2(-dz * w.beside, dx * w.beside) + (hash(p.seed, 49) - 0.5) * 0.9; else p.yaw += (hash(p.seed, 49) - 0.5) * 3; }
       out.push(p);
     }
   }

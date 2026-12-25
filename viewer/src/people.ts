@@ -532,8 +532,11 @@ export class People {
   write(a: Float32Array, b: Float32Array, c: Float32Array, i: number, p: PersonAt, time: number): void { this.laid = null; this.put({ a, b, c }, i, p, time); }
 
   private readonly close: number[] = [];
-  update(camera: THREE.PerspectiveCamera, time: number): void {
-    this.clock.value = time;
+  /** They look about them, though nothing else of them stirs. */
+  look(time: number): void { this.clock.value = time; }
+  /** `time`: how far they are with what they do; `now`: with looking about, which goes on when all else is at a stand. */
+  update(camera: THREE.PerspectiveCamera, time: number, now = time): void {
+    this.clock.value = now;
     this.laid = null;
     this.changing(3);
     this.shapes.more();
