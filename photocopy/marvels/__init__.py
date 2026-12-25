@@ -152,11 +152,25 @@ def _dug(fr, h: np.ndarray, grid, m: dict) -> np.ndarray:
     return h
 
 
+def dig(w) -> None:
+    """The basins' ground, last of all: whatever evens streets and banks earlier takes such a hollow for a fault of the survey."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz") or not len(w.ground):
+        return
+    for m in AT:
+        if m.get("basin") and math.hypot(*map(float, w.frame.xz(*m["at"]))) < 1500:
+            w.ground[0], was = _dug(w.frame, w.ground[0], w.grids[0], m), w.ground[0]
+            if (fine := w.data.get("close")) is not None and w.ground[0] is not was:
+                X, Z = fine["grid"].centres()
+                far = np.hypot(X - (c := basin(w.frame, m).centroid).x, Z - c.y) > 60
+                rest = np.clip((np.abs(w.grids[0].sample(w.ground[0] - was, X, Z)) < .02) + far, 0, 1).astype(np.float32)
+                for k in ("more", "edge", "bank"):
+                    if fine.get(k) is not None:
+                        fine[k] = fine[k] * rest
+
+
 def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float = 27.0) -> np.ndarray:
     """The ground round such a statue made level, as its builders made it."""
     for m in AT:
-        if m.get("basin"):
-            h = _dug(fr, h, grid, m)
         if not m.get("alone"):
             continue
         x, z = map(float, fr.xz(*m["at"]))

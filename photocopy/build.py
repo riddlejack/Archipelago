@@ -1946,6 +1946,7 @@ def build(w: World, log=None) -> World:
     kerbline.parted(w)
     drywall.settled(w)
     embank.returned(w)
+    marvels.dig(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

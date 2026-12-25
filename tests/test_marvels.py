@@ -53,7 +53,9 @@ def test_steps_lead_down_to_the_trevi_where_the_square_is_higher_and_nobody_stan
     g = Grid(128.0, 256)
     X, Z = g.centres()
     q = marvels.basin(w.frame, m)
-    h = marvels.terrace(w.frame, (.08 * (X - q.centroid.x)).astype(np.float32), g, [])
+    w.grids, w.ground = [g], [(.08 * (X - q.centroid.x)).astype(np.float32)]
+    marvels.dig(w)
+    h, = w.ground
     inside = shapely.contains_xy(q.buffer(1), X, Z)
     assert np.ptp(h[inside]) < .01, "the water lies level"
     assert np.allclose(h[np.hypot(X - q.centroid.x, Z - q.centroid.y) > 60], .08 * (X - q.centroid.x)[np.hypot(X - q.centroid.x, Z - q.centroid.y) > 60], atol=1e-4)
