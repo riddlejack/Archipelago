@@ -431,7 +431,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         # a river held level through a town stands against walls, and nothing roots at their feet; nor do cattails stand in a tide
         walled = w.data.get("held") or (w.data.get("tidal") and not fresh) or _quayed(w, pools) > .6
-        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
+        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), top=flora.reed_top(here.region.realm), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
@@ -482,6 +482,8 @@ def ground(w) -> tuple[np.ndarray, int]:
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
+    if high := above_the_shrubs(w, out):
+        n = max(0, n - high)
     if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
         out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
         n += int(hung.sum())
@@ -516,6 +518,17 @@ def ground(w) -> tuple[np.ndarray, int]:
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
+
+
+def above_the_shrubs(w, low: np.ndarray, over: float = 200.0) -> int:
+    """No bush worth measuring stands on turf this far over the last trees (metres): what a laser or a map of heights has there is a boulder, a post, a hiker or a
+    mistake, and Seceda's grazed ridge had a hedge of alpenrose from it. On scree and heath they stay. Says how many went."""
+    line, k = flora.last_trees(flora.at(w.frame.lat, w.frame.lon)), w.data["classes"][0]
+    k = k[::k.shape[0] // low.shape[0], ::k.shape[0] // low.shape[0]]
+    on = (low > 0) & (low <= 250) & (k == GRASS) & (w.ground[0] > line + over)
+    n = int((on & (low >= ndimage.maximum_filter(low, 3))).sum())
+    low[on] = 0
+    return n
 
 
 def _seen_lawn(w, n: int) -> np.ndarray | None:
@@ -792,7 +805,7 @@ def pack(w, out) -> dict:
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     if beds := [m["reeds"] for m in w.data.get("gone", {}).values() if m.get("reeds") is not None and len(m["reeds"])]:  # and reeds, where it has a bed of them
         p["reeds"] = [[round(float(v), 2) for v in q] for q in np.concatenate(beds)]
-        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), leaf=_reeds(p["season"], 1.0))
+        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), top=flora.reed_top(flora.at(w.frame.lat, w.frame.lon).region.realm), leaf=_reeds(p["season"], 1.0))
         i, j = np.round(w.grids[0].rc(*np.concatenate(beds)[:, :2].T)).astype(int)
         for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)):
             at = np.clip(i + a, 0, n - 1), np.clip(j + b, 0, n - 1)

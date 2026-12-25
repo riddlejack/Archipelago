@@ -1103,6 +1103,14 @@ def halves(out: Path) -> dict:
     return dict(whole=whole)
 
 
+def reindex(out: Path) -> None:
+    """After pictures were added to a finished library: their halves, and what the index says of them. (A picture with neither a half nor a word in `whole` is a 404
+    on every phone, and Lisbon's cobbles ended the whole draft that way.)"""
+    f = Path(out) / "kits" / "index.json"
+    if f.is_file():
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(out), separators=(",", ":"), ensure_ascii=False))
+
+
 def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
@@ -1232,6 +1240,7 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        reindex(a.out)
         return 0
     if a.do == "air":  # the haze and the cloud of a fair day there
         from . import kitsky
@@ -1242,8 +1251,7 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
-        f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(a.out), separators=(",", ":"), ensure_ascii=False))
+        reindex(a.out)
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

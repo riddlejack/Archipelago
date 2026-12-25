@@ -38,7 +38,7 @@ def test_a_piece_of_a_large_file(monkeypatch, tmp_path):
             return type("R", (), {"status_code": code, "headers": {"Content-Length": "4"}, "iter_content": lambda self, size: body(size), "content": property(lambda self: next(body(1)))})()
 
     monkeypatch.setattr(net, "session", lambda: Host())
-    monkeypatch.setattr(net, "cache_path", lambda name: tmp_path / name.replace("/", "_"))
+    monkeypatch.setattr(net, "cache_path", lambda name: tmp_path / name.replace("/", "_").replace(":", "_"))
     monkeypatch.setattr(net.time, "sleep", lambda s: None)
     assert net.piece("https://a.example/f", 0, 4) == b"0002" == net.piece("https://a.example/f", 0, 4)
     assert net.piece("https://a.example/f", 0, 4, state="later") == b"0003" == net.piece("https://a.example/f", 0, 4, state="later")

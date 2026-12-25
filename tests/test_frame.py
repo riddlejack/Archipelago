@@ -199,3 +199,12 @@ def test_under_great_towers_one_looks_up_at_them():
     assert 9 < (v["yaw"] - V["yaw"]) % 360 < 11 and v["pitch"] + lens / 2 > 41 and lens > 48  # all three, with a little sky over the highest
     w.data["peaks"] = peaks[3:]
     assert frame.to_the_tops(w, V) == V
+
+
+def test_one_steps_up_to_the_parapet_over_a_deep_drop():
+    w = _world()
+    w._fences = []
+    w.data["embanked"] = [(np.array([[-20.0, -4.0], [20.0, -4.0]]), np.full(2, 0.0), np.full(2, -9.0), False, False)]
+    assert -3.4 < frame.over_the_fence(w, V)["z"] < -2.9
+    w.data["embanked"] = [(np.array([[-20.0, -4.0], [20.0, -4.0]]), np.full(2, 0.0), np.full(2, -.8), False, False)]  # a kerb has none
+    assert frame.over_the_fence(w, V) == V

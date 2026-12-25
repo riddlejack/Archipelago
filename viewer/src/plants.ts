@@ -126,6 +126,9 @@ class Bunch {
 /** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
 const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
 
+/** The feathers over a bed of common reed: purple brown when they open in August, and dull straw all winter. */
+const PLUME = [.150, .105, .080] as const;
+
 /** What spreads until it closes: whole fields of it, with bays and clearings of grass, a ragged edge and a few strays beyond. */
 const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.51) / 0.13)); return 0.006 + t * t * (3 - 2 * t) * 1.1; };
 
@@ -277,7 +280,7 @@ export class Plants {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
       if (d.edge.sedge) this.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed || d.reeds) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      if (d.edge.reed || d.reeds) this.kind('reed', 6, d.edge.leaf, d.edge.top === 'plume' ? PLUME : null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       this.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
     if (this.ground.sheltered && this.ground.wooded) this.kind('driftwood', 13, [1, 1, 1], null, { per: { [SOIL]: 0.02, [GRASS]: 0.012, 5: 0.02, 6: 0.012, [GRAVEL]: 0.03, [SCRUB]: 0.012 }, h: [0.6, 3.6], salt: [0.25, 1.9], reach: 200, slope: 24 }); // (the woods along a fjord end up at its high tide line)
@@ -568,7 +571,7 @@ export class Plants {
         if (c < 0 || g.nearWater(x, z) < 0.2 || c === MOWN && v < 60) continue;
         const pick = which(v / 100, c, x, z, r());
         const u = x + (r() - 0.5) * 0.7, w = z + (r() - 0.5) * 0.7;
-        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min(v / 100, this.kinds[pick].h[1] * 1.45) * (1 + r() * 0.2), r, 0.45 + 1.13 * Math.sqrt(near));
+        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min((v / 100) * (1 + r() * 0.2), this.kinds[pick].h[1] * 1.3), r, 0.45 + 1.13 * Math.sqrt(near));
       }
     }
     return out.map((v) => Float32Array.from(v));
