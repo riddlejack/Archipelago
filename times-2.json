@@ -1,0 +1,67 @@
+[
+ {
+  "name": "emilion-winter",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   29,
+   120.5
+  ],
+  "pictures": [
+   161.5,
+   172.1
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n",
+   "THE CARD WAS LOST {\"at\":93587,\"why\":\"Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\\n - While handling unexpected error type Internal when allowed errors are Validation.\\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\\n\",\"undone\":[\"2704 78023 renderContext_11:   1536x1024 rgba16float (1)\",\"2705 78211 clear: draw  1536x1024 rgba16float (1)\",\"2706 78290 renderContext_11:   1536x1024 rgba16float (1)\",\"2707 78296 clear: draw  1536x1024 rgba16float (1)\",\"2708 78303 renderContext_11:   1536x1024 rgba16float (1)\",\"2709 78327 clear: draw  1536x1024 rgba16float (1)\",\"2710 78338 renderContext_11:   1536x1024 rgba16float (1)\",\"2711 78462 clear: draw  1536x1024 rgba16float (1)\",\"2712 78841 mipmaps: draw  4096x1 rgba8unorm (12)\",\"2713 78891 mipmaps: draw  1024x1024 rgba8unorm (10)\",\"2746 79474 renderContext_7:  street 768x1024 rgba16float (1)\",\"2747 79498 renderContext_7:   512x160 rgba16float (1)\"],\"of\":35,\"last\":[\"78019 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_132\",\"78019 createRenderPipeline renderPipeline_MeshLambertNodeMaterial_132\",\"78840 createTexture  {\\\"width\\\":4096,\\\"height\\\":1,\\\"depthOrArrayLayers\\\":1} rgba8unorm 13\",\"78841 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} rgba8unorm 11\",\"78842 copyExternalImageToTexture ImageBitmap 1024x1024 rgba8unorm flip false from 1024x1024\",\"78891 createTexture  {\\\"width\\\":1024,\\\"height\\\":1024,\\\"depthOrArrayLayers\\\":1} bc7-rgba-unorm 11\",\"78891 createBuffer  1048576\",\"78895 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_35\",\"79095 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_39\",\"79148 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_41\",\"79383 createRenderPipeline renderPipeline_MeshStandardNodeMaterial_40\",\"79391 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_43\",\"79458 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_178\",\"79474 createRenderPipeline renderPipeline_MeshBasicNodeMaterial_182\"],\"textures\":1116,\"buffers\":150,\"most\":1765,\"longest\":[{\"n\":2714,\"at\":78892,\"sure\":11303,\"ms\":11307,\"what\":\": compute, to texture 1024x1024 bc7-rgba-unorm (22)\"},{\"n\":2429,\"at\":67114,\"sure\":1930,\"ms\":1951,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":2469,\"at\":70001,\"sure\":1789,\"ms\":1812,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"},{\"n\":3,\"at\":6963,\"sure\":1554,\"ms\":1596,\"what\":\": compute (1)\"},{\"n\":2509,\"at\":73245,\"sure\":1224,\"ms\":1241,\"what\":\"renderContext_11:  output 1920x1200 rgba16float, texture to texture 1920x1200 rgba16float, texture to texture 1920x1200 depth32float (4)\"}]}",
+   "THREE.THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Metal command buffer failed: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) (domain=MTLCommandBufferErrorDomain, code=2)\n - While handling unexpected error type Internal when allowed errors are Validation.\n    at operator() (../../third_party/dawn/src/dawn/native/metal/QueueMTL.mm:215)\n\nReason: unknown",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "skogafoss",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   14.9
+  ],
+  "pictures": [
+   84.4,
+   97.7
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "reine",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   19.2
+  ],
+  "pictures": [
+   85.9,
+   100.7
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "grand-canyon",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   16.6
+  ],
+  "pictures": [
+   84.8,
+   99.4
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
