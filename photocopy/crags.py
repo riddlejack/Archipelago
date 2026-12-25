@@ -59,8 +59,14 @@ def _mean(a: np.ndarray, m: np.ndarray, k: int) -> np.ndarray:
     return ndimage.uniform_filter(a * m, k) / np.maximum(ndimage.uniform_filter(m, k), 1e-4)
 
 
-def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, inside: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
-    """The ground with its mapped cliffs upright, and which cells were laid anew."""
+def told(w, g) -> np.ndarray | None:
+    """Cells of land that a place file has shaped: the floor of a gorge that no survey from orbit has seen. A cliff on the map beside it does not fill it."""
+    land = [(q, 1) for q in w.data.get("told_land") or [] if not q.is_empty]
+    return surface.rasterize(land, g) > 0 if land else None
+
+
+def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, inside: np.ndarray, cell: float, still: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """The ground with its mapped cliffs upright, and which cells were laid anew. What is `still` keeps its height."""
     n = max(2, int(round(native / cell)))
     f = ndimage.gaussian_filter(h, .2 * n)
     k = 2 * n + 1
@@ -69,6 +75,8 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
     # of a rock on a hillside only the side it falls away from is a wall
     d = _mean(h, inside, k) - _mean(h, ~inside, k)
     cut |= outline & (d > max(.5 * LEAST, .8 * STEEP * native)) & (drop > max(LEAST, 2 * STEEP * native))
+    if still is not None:
+        cut &= ~still
     lab, m = ndimage.label(cut, np.ones((3, 3)))  # crumbs of a line are no wall
     if not m:
         return h, np.zeros(h.shape, bool)
@@ -78,6 +86,8 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
     away = ndimage.distance_transform_edt(~cut)
     reach = np.where(inside, 2.2, 1.25) * n
     new = (away < reach) & ~cut
+    if still is not None:
+        new &= ~still
     new[[0, -1]] = new[:, [0, -1]] = False
     # a survey this coarse mixes top and foot: near a brink the top is as high as the highest it saw close by on the same rock, all of it alike
     high = ndimage.maximum_filter(np.where(inside, h, -np.inf), n | 1)
@@ -108,5 +118,7 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
     out[cut] = np.where(np.isfinite(top), top, h)[cut]
     # no wall stands on a ruler's edge: it leans back by a tenth
     soft = np.clip(2.5 - away, 0, 1)
+    if still is not None:
+        soft = np.where(still, 0, soft)
     out += (ndimage.gaussian_filter(out, 1.0) - out) * soft
     return out, new | cut
