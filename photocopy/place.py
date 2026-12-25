@@ -24,7 +24,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 
-from . import earth, net
+from . import BEGAN, earth, net
 
 REPO = "riddlejack/archipelago"
 RAW = "https://raw.githubusercontent.com"
@@ -149,7 +149,7 @@ def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None
     job = referee.look(signed(f.read_bytes(), "somebody"), path, now, now, home=before)
     if job["state"] != "draw":
         raise earth.Refused(job["why"])
-    drawn = referee.draw(job, before, into, soft, photos=photos, say=say, **(dict(size=(960, 540), samples=4) if soft else {}))  # as large as a sheet shows them; without a graphics card twice as fast
+    drawn = referee.draw(job, before, into, soft, photos=photos, say=say, **(dict(size=(960, 540), samples=4, most=4) if soft else {}))  # as large as a sheet shows them; without a graphics card every picture takes a minute
     n, sheets = len(drawn["views"]), []
     for old in into.glob("views-*.jpg"):
         old.unlink()
@@ -180,12 +180,22 @@ def patience(out: Path, wish: float, going) -> None:
         began, left = json.loads(note.read_text())
     except (OSError, ValueError, TypeError):
         began = left = 0
-    if not 0 <= now() - left <= BREATH:
+    if not 0 <= max(BEGAN, left) - left <= BREATH:  # (counted from when it was called: on a busy machine a program needs longer than a breath to get here)
         began = now()
     until = time.monotonic() + min(wish, WAIT - (now() - began))
     while going() and time.monotonic() < until:
         time.sleep(1)
     note.write_text(json.dumps([began, now()]))
+
+
+def round_(out: Path, kind: str, mark: str) -> int:
+    """The how manieth state of the file is looked at in this way. Whoever is told how often they have been round stops sooner."""
+    f = out / "rounds.json"
+    had = json.loads(f.read_text()) if f.is_file() else {}
+    if mark not in had.setdefault(kind, []):
+        had[kind].append(mark)
+        f.write_text(json.dumps(had))
+    return len(had[kind])
 
 
 def tried(a, out: Path) -> None:

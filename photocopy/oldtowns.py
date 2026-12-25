@@ -68,7 +68,7 @@ HOUSES = (
       chimney=.95, gable=.1, thick=.09, shops=.5, sides=.3, roof="#4b4e54 #55575b", roof_skin=SLATE),
     # --- the harbours of the north
     F("hanse house", "#c98048 #d9ab48 #b5442f #93a588 #e6dcc6 #8d949a #cf9a80 #e0cc94 #a83f34 #c0ad8c #d08a3a", skin=STUCCO, trim="#efe6d2 #e0d2b4", sash="#efeadd #4a3a2c", accent="#4a3a2c #2f4a3a #5b231d", fh=3.0, gh=3.7, bay=1.75, ww=.95, wh=1.75, sill=.65, panes=(2, 3), surround=FRAME, reveal=.12, band=.5, base=.3, cornice=(.2, .3),
-      pitched=1, pitch=1.25, eaves=.1, gable=.95, shops=.6, stoop=.3, sides=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
+      pitched=1, pitch=1.25, eaves=.1, gable=.95, shops=.6, stoop=.06, sides=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
     F("gamla stan house", "#c98a42 #bf6f3c #d6a44c #b0543a #dfc084 #c97f4a #d8b06a #c4614a", skin=STUCCO, trim="#d9c39a #cdb48a", sash="#efeadd #5b3b2c", accent="#3f5a4a #5b3b2c #4a3a2c", fh=3.1, gh=3.6, bay=2.0, ww=.95, wh=1.6, sill=.75, panes=(2, 3), surround=FRAME, reveal=.1, base=.25, cornice=(.15, .2), pitched=1, pitch=.85,
       eaves=.15, gable=.35, chimney=.7, shops=.6, sides=.2, roof="#7d4634 #4b4e54 #6b4a40", roof_skin=TILE),
     F("canalside north", "#d6a03e #3f6d95 #b0483a #e6dcc4 #7a9a80 #c97a4a #dfc48c #8f3a34 #b9c4c6", skin=STUCCO, trim="#efece2", sash="#f2efe7", accent="#22303f #2f4a3a #5b231d", fh=2.9, gh=3.3, bay=1.8, ww=.95, wh=1.6, sill=.7, panes=(2, 3), surround=FRAME, reveal=.07, base=.2, cornice=(.15, .2), pitched=1, pitch=1.0,
@@ -137,7 +137,7 @@ HOUSES = (
       cornice=(.45, .6), brackets=True, balcony=RUNNING, balconies=.7, porch=.8, pitched=.55, kind="mansard", pitch=.7, eaves=.05, chimney=.95, shops=.12, stain=.15, roof="#4b4e54 #55575b #3f4145", roof_skin=SLATE),
     # (Lübeck, Stralsund, Wismar, Lüneburg: gables of dark red brick up in steps, some whitewashed or plastered since)
     F("hanse brick house", "#8a4334 #7c3b2e #97503c #6f362b #a05a44 #8d4a3a #ddd5c2 #7a4032 #cfc3a8", skin=BRICK, trim="#8a4a3a #d8cfba #6f3a2e", sash="#efeadd #e6e0d0 #2f4a3a", accent="#2f4a3a #4a3a2c #1d2a3a #5b231d", fh=3.1, gh=3.8, bay=1.9, ww=.98, wh=1.7, sill=.7, panes=(2, 3), arch=1, surround=NONE, reveal=.16, band=.2, base=.25, cornice=(.12, .2),
-      pitched=1, pitch=1.3, eaves=.1, gable=.9, shops=.6, stoop=.2, sides=.2, stain=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
+      pitched=1, pitch=1.3, eaves=.1, gable=.9, shops=.6, stoop=.06, sides=.2, stain=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
     # (what Brussels built from 1840 to 1914, plot after plot of six metres: three windows across, tall below and lower above, a cornice of painted wood on brackets; plastered in cream, or brick with bands of bluestone and lime)
     F("brussels house", "#e9e4d8 #e2dccb #ddd6c6 #efece4 #d3c8b2 #c9bfae #e6ddc8", skin=STUCCO, trim="#efeae0 #e2dccb", sash="#f1eee6 #5a3b2a #2e3a35", accent="#2b2320 #1f3a30 #3a1c18", fh=3.5, gh=3.7, bay=2.0, ww=1.05, wh=2.15, sill=.45, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, base=.8,
       cornice=(.5, .55), brackets=True, balcony=JULIET, balconies=.35, pitched=.5, pitch=.6, eaves=.05, chimney=.7, shops=.5, sides=.15, stain=.2, roof="#8a4f3c #4b4e54 #6f4238 #55575b", roof_skin=TILE),
