@@ -186,7 +186,8 @@ export class Reveal {
       this.seeking = 'done';
       this.others = r.sure === 'no' ? [] : r.others.map(camera);
       // (the best of nothing helps nobody: back to where the photo says it was)
-      await this.found(r.sure === 'no' ? c : camera(r.pose), r.sure);
+      // (how sure it may call itself has not been measured yet: until then the last word is the visitor's)
+      await this.found(r.sure === 'no' ? c : camera(r.pose), r.sure === 'yes' ? 'maybe' : r.sure);
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
       this.seeking = 'done';
@@ -575,6 +576,8 @@ export class Reveal {
   private paint(): void {
     if (this.stop.signal.aborted) return;
     const { camera: c, rect: r, look } = this;
+    // (the sun shines on the paper where it stands for itself; over the photo it is a drawing of lines)
+    if (this.sheet) this.sheet.sun = this.doing === 'slide' || this.doing === 'in';
     if (this.sheet?.there) this.sheet.draw({ camera: c, rect: r, ...look, ring: this.doing === 'line' ? this.ring : null });
     this.tags[0].style.opacity = look.split < 0.12 ? '0' : '';
     this.tags[1].style.opacity = look.split > 0.88 ? '0' : '';
