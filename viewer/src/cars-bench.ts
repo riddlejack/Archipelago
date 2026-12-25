@@ -96,7 +96,30 @@ class Bench {
     return [...all, ...drive].map((x) => ({ design: c.look(x.kind, x.seed).design, kind: x.kind }));
   }
 
+  private stuff: THREE.Group | null = null;
+  private each: (() => void)[] = [];
+  /** Stand street furniture there, or what people have with them: by the name props.ts or doings-props.ts gives it, for a country and its region. */
+  async things(list: { name: string; cc?: string; rc?: string; x: number; z: number; y?: number; yaw?: number; one?: number; two?: number; far?: boolean }[]): Promise<number> {
+    const P = (await import('./props')) as unknown as Record<string, unknown>, { Glow, Stock, propMaterial } = await import('./instances'), { Things } = await import('./doings-gear'), { GEAR } = await import('./doings-props');
+    if (this.stuff) this.scene.remove(this.stuff);
+    const g = (this.stuff = new THREE.Group()), glow = new Glow(this.sky, 0, false), mat = propMaterial(glow), glass = propMaterial(glow, true), gear = new Things(), dir = new THREE.Vector3();
+    this.each = []; this.scene.add(g); g.add(gear.group);
+    let n = 0;
+    const put: Parameters<typeof gear.put>[] = [];
+    for (const a of list) {
+      if (a.name in GEAR) { gear.need(a.name as keyof typeof GEAR); put.push([a.name as keyof typeof GEAR, a.x, a.y ?? 0, a.z, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.yaw ?? 0), a.one ?? 0xffffff, a.two ?? 0xffffff]); continue; }
+      const f = P[a.name] as (...q: unknown[]) => import('./props').Prop, s = new Stock(f(a.cc ?? 'US', a.rc ?? 'US-IL'));
+      s.add(a.x, a.y ?? 0, a.z, a.yaw ?? 0, { tint: 0xfff4e2, power: 0.35 });
+      s.build(a.name.endsWith('Glass') ? glass : mat, g);
+      this.each.push(() => { this.camera.getWorldDirection(dir); s.fill(this.camera.position, dir, -1, a.far ? 0.01 : 1); });
+      n += s.prop.near.index!.count / 3;
+    }
+    this.each.push(() => { gear.begin(this.camera); for (const q of put) gear.put(...q); gear.end(); });
+    return n;
+  }
+
   private draw(): void {
+    for (const f of this.each) f();
     this.sky.update(this.camera);
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });

@@ -2,8 +2,9 @@
 // whichever are in reach. Nothing is made while it runs.
 import * as THREE from 'three/webgpu';
 import { solid } from './casters';
-import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
+import { Fn, If, attribute, cameraPosition, clamp, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, property, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import { indoors, lampLight } from './lamplight';
+import { worn } from './worn';
 import { GEAR, type Gear, type GearName } from './doings-props';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,13 +29,19 @@ function material(): THREE.MeshStandardNodeMaterial {
     v.assign(select(spin.z.greaterThan(0), vec3(v.x, q.y, q.z), v));
     return turn(v);
   })();
-  m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
+  const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1), lie = property('vec3', 'gearLie') as N, col = property('vec3', 'gearOwn') as N, rough = property('float', 'gearRough') as N;
+  m.normalNode = transformNormalToView(normalize(lie)).mul(faceDirection);
   const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5).add(step(3.5, stuff.z)), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
-  const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
-  m.colorNode = vec4(col, 1);
-  m.roughnessNode = stuff.x;
-  m.metalnessNode = stuff.y;
-  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8).add(col.mul(alight).mul(indoors).mul(6));
+  const dye = mix(one.mul(one), two.mul(two), second) as N, flat = varying(n) as N;
+  m.colorNode = Fn(() => {
+    col.assign(paint.mul(mix(dye, vec3(1), own))); rough.assign(stuff.x); lie.assign(normalize(flat));
+    // (boards, awnings and iron out in the street are worn as the street's own things are; nothing else says what it is of)
+    If(skin.greaterThan(0.5), () => { const o = normalize(nO).toVar(); lie.addAssign(turn(worn(pO, o, varying(at.x.mul(0.31).add(at.z.mul(0.17))), skin, positionWorld.sub(cameraPosition).length(), col, rough).sub(o))); });
+    return vec4(col, 1);
+  })();
+  m.roughnessNode = rough;
+  m.metalnessNode = metal;
+  m.emissiveNode = col.mul(float(1).sub(metal)).mul(lampLight(positionWorld)).mul(0.8).add(col.mul(alight).mul(indoors).mul(6));
   return m;
 }
 

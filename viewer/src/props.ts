@@ -1,6 +1,7 @@
 // The shapes of what stands on a pavement, made in code. Each stands at its own origin with +z toward the road, and comes
 // twice: as it looks from beside it, and from down the street.
 import * as THREE from 'three/webgpu';
+import { SKIN } from './worn';
 
 /** What a surface does when it is lit from within. Signal lamps are lit when the instance says so. */
 export const GLOW = { none: 0, lamp: 1, red: 2, amber: 3, green: 4, wait: 5, walk: 6, tint: 7, /** the bars of two figures counting down, seven and seven */ count: 8 };
@@ -12,14 +13,16 @@ const lin = new THREE.Color();
 /** Collects painted pieces into one geometry. */
 export class Kit {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
-  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0;
+  private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0; private of = 0;
   constructor(readonly seg = 10) {}
 
   paint(hex: number, rough = 0.6, metal = 0, glow = 0): this {
     lin.set(hex);
-    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = metal; this.glow = glow;
+    this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = Math.min(metal, 0.95); this.glow = glow; this.of = 0;
     return this;
   }
+  /** What the pieces after it are made of, until the next paint: it says how they wear (worn.ts). */
+  made(of: keyof typeof SKIN): this { this.of = SKIN[of]; return this; }
   /** What follows turns round this axle as the thing rolls along, where whoever draws it can have it so (doings-props.ts). */
   turns(_y = 0, _z = 0, _rate = 0): this { return this; }
   protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
@@ -27,7 +30,7 @@ export class Kit {
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z);
       v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
-      this.c.push(...this.col); this.m.push(this.rough, this.metal, this.glow);
+      this.c.push(...this.col); this.m.push(this.rough, this.metal + this.of, this.glow);
     }
     const flip = m.determinant() < 0;
     const ix = g.index;
@@ -103,6 +106,28 @@ export class Kit {
     const c = Math.cos(a), s = Math.sin(a);
     for (const v of [this.p, this.n]) for (let i = 0; i < v.length; i += 3) { const x = v[i], y = v[i + 1]; v[i] = x * c + y * s; v[i + 1] = y * c - x * s; }
     return this;
+  }
+  /** A round piece with both its ends, along x, y or z: a cap, a nut (`seg` 5 or 6), a bolt's head. */
+  stub(r0: number, r1: number, l: number, x: number, y: number, z: number, way: 'x' | 'y' | 'z' = 'y', seg = this.seg): this {
+    const m = way === 'x' ? new THREE.Matrix4().makeRotationZ(-Math.PI / 2) : way === 'z' ? new THREE.Matrix4().makeRotationX(Math.PI / 2) : new THREE.Matrix4();
+    return this.put(new THREE.CylinderGeometry(r1, r0, l, seg), m.setPosition(x, y, z));
+  }
+  /** A plate bent round an upright drum of radius r, standing `out` from it, from one angle to another (0 faces +z) and from y0 to y1. */
+  bent(r: number, out: number, a0: number, a1: number, y0: number, y1: number, seg = 8, x = 0, z = 0): this {
+    const g = new THREE.BufferGeometry(), p: number[] = [], n: number[] = [], ix: number[] = [], R = r + out;
+    const quad = (a: V3[], b: V3[]): void => { const o = p.length / 3; for (const v of a) p.push(...v); for (const v of b) n.push(...v); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+    const at = (q: number, a: number, y: number): V3 => [Math.sin(a) * q, y, Math.cos(a) * q], up: V3 = [0, 1, 0], down: V3 = [0, -1, 0];
+    for (let i = 0; i < seg; i++) {
+      const a = a0 + ((a1 - a0) * i) / seg, b = a0 + ((a1 - a0) * (i + 1)) / seg, na = at(1, a, 0), nb = at(1, b, 0);
+      quad([at(R, a, y0), at(R, b, y0), at(R, b, y1), at(R, a, y1)], [na, nb, nb, na]);
+      quad([at(R, a, y1), at(R, b, y1), at(r, b, y1), at(r, a, y1)], [up, up, up, up]);
+      quad([at(r, a, y0), at(r, b, y0), at(R, b, y0), at(R, a, y0)], [down, down, down, down]);
+    }
+    const l: V3 = [-Math.cos(a0), 0, Math.sin(a0)], q: V3 = [Math.cos(a1), 0, -Math.sin(a1)];
+    quad([at(r, a0, y0), at(R, a0, y0), at(R, a0, y1), at(r, a0, y1)], [l, l, l, l]);
+    quad([at(R, a1, y0), at(r, a1, y0), at(r, a1, y1), at(R, a1, y1)], [q, q, q, q]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
+    return this.put(g, new THREE.Matrix4().setPosition(x, 0, z));
   }
   /** Half a drum along x, round side up. */
   drum(r: number, l: number, y: number, seg: number): this {
@@ -406,11 +431,25 @@ export const hydrant = (cc: string, rc: string): Prop => {
   if (cc === 'US' || cc === 'CA') {
     const [body, cap] = rc === 'US-NY' ? [0x15171a, 0x8f9496] : rc === 'US-CA' ? [0xd9d8d0, 0xd9d8d0] : [[0xb3271d, 0xd8d6cf], [0xd0a014, 0xd0a014], [0xb3271d, 0xb3271d]][rc.charCodeAt(3) % 3 || 0];
     return both((k, near) => {
-      k.paint(body, 0.55, 0.1).turned(near ? [[0.17, 0], [0.17, 0.04], [0.115, 0.05], [0.105, 0.5], [0.15, 0.52], [0.15, 0.56], [0.12, 0.57]] : [[0.16, 0], [0.11, 0.06], [0.12, 0.57]], 0, 0, near ? 14 : 6);
-      k.paint(cap, 0.5, 0.2).turned([[0.13, 0.57], [0.12, 0.65], [0.07, 0.72], [0.03, 0.74], [0.028, 0.8], [0, 0.8]], 0, 0, near ? 14 : 6);
-      k.bar([[-0.19, 0.42, 0], [0.19, 0.42, 0]], 0.048, 0.048, near ? 10 : 4).bar([[0, 0.38, 0.05], [0, 0.38, 0.19]], 0.062, 0.062, near ? 10 : 4);
-      if (near) k.bar([[-0.215, 0.42, 0], [-0.19, 0.42, 0]], 0.03, 0.03, 5).bar([[0.19, 0.42, 0], [0.215, 0.42, 0]], 0.03, 0.03, 5).ball(0.06, 0.06, 0.02, 0, 0.38, 0.19).ball(0.02, 0.048, 0.048, 0.19, 0.42, 0).ball(0.02, 0.048, 0.048, -0.19, 0.42, 0);
-    }, 35, 130, 0.4, 0.5);
+      if (!near) { k.paint(body, 0.55, 0.1).turned([[0.15, 0], [0.105, 0.07], [0.105, 0.46], [0.145, 0.50], [0.13, 0.55]], 0, 0, 7).paint(cap, 0.5, 0.2).turned([[0.13, 0.55], [0.10, 0.67], [0.04, 0.73], [0.028, 0.79], [0, 0.79]], 0, 0, 7).bar([[-0.20, 0.40, 0], [0.20, 0.40, 0]], 0.058, 0.058, 5).bar([[0, 0.36, 0.05], [0, 0.36, 0.20]], 0.075, 0.075, 5); return; }
+      // cast iron, in the parts it is bolted together from: a foot with its flange, the barrel, a second flange, the bonnet with its ribs, and three mouths under caps with a nut in five sides
+      const barrel = () => k.paint(body, 0.5, 0.08).made('iron'), other = () => k.paint(cap, 0.46, 0.12).made('iron'), ring = (n: number, r: number, f: (x: number, z: number, a: number) => void): void => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; f(Math.sin(a) * r, Math.cos(a) * r, a); } };
+      barrel().turned([[0.118, 0], [0.116, 0.035], [0.160, 0.040], [0.163, 0.046], [0.163, 0.066], [0.158, 0.072], [0.124, 0.076], [0.110, 0.095], [0.104, 0.13], [0.104, 0.25], [0.108, 0.28], [0.122, 0.33], [0.124, 0.40], [0.116, 0.445], [0.120, 0.462], [0.152, 0.466], [0.155, 0.472], [0.155, 0.492], [0.150, 0.497]], 0, 0, 26);
+      ring(8, 0.142, (x, z) => k.stub(0.0125, 0.0125, 0.016, x, 0.080, z, 'y', 6)); ring(8, 0.137, (x, z) => k.stub(0.0115, 0.0115, 0.075, x, 0.482, z, 'y', 6));
+      other().turned([[0.150, 0.497], [0.153, 0.502], [0.153, 0.517], [0.147, 0.522], [0.128, 0.526], [0.126, 0.56], [0.118, 0.605], [0.098, 0.652], [0.068, 0.687], [0.046, 0.700], [0.044, 0.722], [0.050, 0.727], [0.050, 0.738], [0.030, 0.744], [0, 0.746]], 0, 0, 26);
+      ring(8, 0, (_, __, a) => k.bar(arc(5, (t) => { const b = t * 1.18, r = 0.130 * Math.cos(b) + 0.004, y = 0.545 + 0.150 * Math.sin(b); return [Math.sin(a) * r, y, Math.cos(a) * r]; }), 0.0085, 0.006, 5));
+      k.stub(0.025, 0.020, 0.05, 0, 0.768, 0, 'y', 5);
+      const mouth = (way: 'x' | 'z', s: number, r: number, y: number, at: number): void => {
+        const put = (r0: number, r1: number, l: number, d: number, seg: number): void => { if (way === 'x') k.stub(s > 0 ? r0 : r1, s > 0 ? r1 : r0, l, s * d, y, 0, 'x', seg); else k.stub(r0, r1, l, 0, y, d, 'z', seg); };
+        barrel(); put(r * 0.92, r * 0.92, 0.07, at - 0.03, 18); put(r * 1.18, r * 1.18, 0.016, at + 0.002, 18);
+        other(); put(r * 1.08, r * 1.05, 0.034, at + 0.026, 20); put(r * 1.05, r * 0.72, 0.012, at + 0.049, 20); put(0.021, 0.018, 0.030, at + 0.068, 5);
+        for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5, c = Math.cos(a) * r * 1.1, q = Math.sin(a) * r * 1.1; if (way === 'x') k.box(0.03, 0.02, 0.02, s * (at + 0.026), y + q, c); else k.box(0.02, 0.02, 0.03, c, y + q, at + 0.026); }
+      };
+      mouth('x', 1, 0.050, 0.385, 0.150); mouth('x', -1, 0.050, 0.385, 0.150); mouth('z', 1, 0.074, 0.365, 0.156);
+      k.paint(0x6d7072, 0.45, 0.8).made('iron'); // the chains the caps hang on
+      for (const s of [-1, 1]) k.bar(arc(7, (t) => [s * (0.185 - t * 0.085), 0.335 - Math.sin(t * Math.PI) * 0.095 - t * 0.02, 0.02 + t * 0.055]), 0.0045, 0.0045, 5);
+      k.bar(arc(7, (t) => [0.03 + t * 0.03, 0.285 - Math.sin(t * Math.PI) * 0.09, 0.185 - t * 0.075]), 0.0045, 0.0045, 5);
+    }, 24, 130, 0.4, 0.5);
   }
   // Japan's lie under a lid in the road; what one sees is the round red board above it on its pole
   if (cc === 'JP') return both((k, near) => {
@@ -421,7 +460,7 @@ export const hydrant = (cc: string, rc: string): Prop => {
   if (cc === 'GB' || cc === 'IE') return both((k) => { k.paint(0x9a9a92, 0.85).box(0.12, 0.75, 0.08, 0, 0.375, 0).paint(0xe0b512, 0.5).box(0.2, 0.26, 0.012, 0, 0.62, 0.046).paint(0x111111, 0.6).box(0.018, 0.13, 0.006, -0.04, 0.62, 0.054).box(0.018, 0.13, 0.006, 0.04, 0.62, 0.054).box(0.08, 0.018, 0.006, 0, 0.62, 0.054); }, 30, 80, 0.4, 0.5);
   const hue = cc === 'DE' || cc === 'AT' || cc === 'CH' ? 0x9d2b25 : 0xb0201b;
   return both((k, near) => {
-    k.paint(hue, 0.5, 0.1).turned([[0.13, 0], [0.13, 0.03], [0.085, 0.06], [0.08, 0.72], [0.1, 0.75], [0.1, 0.94], [0.05, 1.02], [0, 1.04]], 0, 0, near ? 14 : 6);
+    k.paint(hue, 0.5, 0.1).made('iron').turned([[0.13, 0], [0.13, 0.03], [0.085, 0.06], [0.08, 0.72], [0.1, 0.75], [0.1, 0.94], [0.05, 1.02], [0, 1.04]], 0, 0, near ? 14 : 6);
     k.paint(0xa9adae, 0.4, 0.7).bar([[-0.17, 0.78, 0], [0.17, 0.78, 0]], 0.042, 0.042, near ? 10 : 4);
     if (near) k.bar([[0, 0.55, 0.05], [0, 0.55, 0.16]], 0.055, 0.055).ball(0.055, 0.055, 0.015, 0, 0.55, 0.16).ball(0.015, 0.042, 0.042, 0.17, 0.78, 0).ball(0.015, 0.042, 0.042, -0.17, 0.78, 0);
   }, 35, 130, 0.5, 0.6);
@@ -429,7 +468,7 @@ export const hydrant = (cc: string, rc: string): Prop => {
 
 export const bench = (cc: string): Prop => both((k, near) => {
   const wood = cc === 'US' ? 0x4d5a3c : 0x604a35, n = near ? 4 : 1;
-  k.paint(wood, 0.8);
+  k.paint(wood, 0.8).made('boardX');
   for (let i = 0; i < n; i++) k.box(1.7, 0.035, near ? 0.09 : 0.42, 0, 0.45, near ? -0.15 + i * 0.11 : 0.02).box(1.7, near ? 0.09 : 0.36, 0.03, 0, near ? 0.56 + i * 0.105 : 0.72, -0.23 - (near ? i : 1.5) * 0.028, -0.22);
   k.paint(IRON, 0.5, 0.4);
   for (const x of near ? [-0.72, 0, 0.72] : [-0.72, 0.72]) k.box(0.05, 0.44, 0.045, x, 0.22, 0.17).box(0.05, 0.92, 0.045, x, 0.46, -0.25, -0.12).box(0.05, 0.035, 0.46, x, 0.42, -0.02);
@@ -458,14 +497,30 @@ export const bollard = (cc: string): Prop => both((k, near) => {
 
 /** Where a bus stops: a roof on four posts and a bench, open toward the road. The glass is drawn apart. */
 export const shelter = (): Prop => both((k, near) => {
-  k.paint(0x34393c, 0.45, 0.5);
-  for (const x of [-1.85, 1.85]) for (const z of near ? [-0.6, 0.55] : [-0.6]) k.box(0.07, 2.4, 0.07, x, 1.2, z);
-  k.box(4.0, 0.09, 1.65, 0, 2.44, 0, 0.03);
-  if (near) k.box(3.7, 0.05, 0.05, 0, 0.35, -0.6).box(3.7, 0.05, 0.05, 0, 2.2, -0.6).box(0.045, 1.9, 0.045, -0.6, 1.25, -0.6).box(0.045, 1.9, 0.045, 0.65, 1.25, -0.6);
-  k.paint(0x9a7a52, 0.7).box(2.0, 0.05, 0.36, -0.55, 0.48, -0.32).paint(0x34393c, 0.45, 0.5).box(0.06, 0.46, 0.3, -1.35, 0.23, -0.32).box(0.06, 0.46, 0.3, 0.25, 0.23, -0.32);
-  k.paint(0x24282a, 0.45, 0.4).box(0.14, 1.95, 1.15, 1.85, 1.22, -0.02).paint(0xb9c4c6, 0.35, 0, GLOW.lamp).box(0.15, 1.65, 0.96, 1.85, 1.25, -0.02);
+  const frame = () => k.paint(0x3a4043, 0.36, 0.6).made('paint');
+  frame(); for (const x of [-1.85, 1.85]) for (const z of near ? [-0.6, 0.55] : [-0.6]) { k.box(0.07, 2.4, 0.07, x, 1.2, z); if (near) { k.box(0.17, 0.014, 0.17, x, 0.012, z); for (const [a, b] of [[-1, -1], [1, 1]]) k.stub(0.010, 0.010, 0.016, x + a * 0.062, 0.026, z + b * 0.062, 'y', 6); } }
+  if (near) k.box(4.06, 0.012, 1.70, 0, 2.478, 0, 0.03).box(4.06, 0.105, 0.022, 0, 2.418, 0.85).box(4.06, 0.105, 0.022, 0, 2.462, -0.85).box(0.022, 0.105, 1.70, -2.02, 2.44, 0, 0.03).box(0.022, 0.105, 1.70, 2.02, 2.44, 0, 0.03).paint(0xb8bcba, 0.7).made('paint').box(4.0, 0.012, 1.66, 0, 2.400, 0, 0.03);
+  else k.box(4.0, 0.09, 1.65, 0, 2.44, 0, 0.03);
+  if (near) {
+    frame().box(3.7, 0.05, 0.05, 0, 0.35, -0.6).box(3.7, 0.05, 0.05, 0, 2.2, -0.6).box(0.045, 1.9, 0.045, -0.6, 1.25, -0.6).box(0.045, 1.9, 0.045, 0.65, 1.25, -0.6);
+    for (const x of [-1.2, 0.05, 1.3]) for (const y of [0.42, 2.12]) k.stub(0.017, 0.017, 0.022, x, y, -0.588, 'z', 10); // what holds the panes
+    // the times, in their case, and a dotted band across the panes that says there is glass
+    k.box(0.52, 0.74, 0.035, 0.03, 1.50, -0.575).paint(0xe6e5de, 0.35).made('clean').box(0.46, 0.68, 0.004, 0.03, 1.50, -0.556).paint(0x1f4f86, 0.4).made('clean').box(0.46, 0.09, 0.002, 0.03, 1.795, -0.553).paint(0x3a3b3d, 0.6).made('clean');
+    for (let i = 0; i < 13; i++) for (let j = 0; j < 4; j++) if ((i * 7 + j * 3) % 5) k.box(0.062, 0.007, 0.001, -0.135 + j * 0.108, 1.71 - i * 0.040, -0.553);
+    k.paint(0xd4d9d8, 0.5).made('clean'); for (let i = 0; i < 44; i++) k.box(0.022, 0.022, 0.001, -1.78 + i * 0.081, 1.42, -0.592);
+  }
+  // three boards to sit on
+  k.paint(0x8a6a44, 0.72).made('boardX'); if (near) for (let i = 0; i < 3; i++) k.box(2.0, 0.034, 0.108, -0.55, 0.483, -0.44 + i * 0.120); else k.box(2.0, 0.05, 0.36, -0.55, 0.48, -0.32);
+  frame().box(0.05, 0.46, 0.05, -1.35, 0.23, -0.32).box(0.05, 0.46, 0.05, 0.25, 0.23, -0.32); if (near) for (const x of [-1.35, 0.25]) k.box(0.05, 0.030, 0.34, x, 0.452, -0.32).box(0.14, 0.012, 0.14, x, 0.012, -0.32);
+  // a poster behind glass, lit from behind when it is dark: a sun over hills, whatever it is for
+  k.paint(0x202427, 0.36, 0.5).made('paint').box(0.14, 1.95, 1.15, 1.85, 1.22, -0.02);
+  for (const s of near ? [-1, 1] : [-1]) {
+    const X = 1.85 + s * 0.071, at = (hex: number, w: number, h: number, y: number, z: number, o = 0) => k.paint(hex, 0.22, 0, GLOW.lamp).box(0.004 + o * 0.002, h, w, X, y, z);
+    at(0xd9e3df, 0.96, 1.65, 1.25, -0.02);
+    if (near) { at(0xe08a3c, 0.96, 0.95, 1.60, -0.02, 1); k.paint(0xf4e3b4, 0.22, 0, GLOW.lamp).stub(0.21, 0.21, 0.010, X, 1.66, 0.10, 'x', 28); at(0x2f6f78, 0.96, 0.34, 1.08, -0.02, 3); at(0x1d4650, 0.96, 0.16, 0.99, -0.02, 4); at(0x1d2a33, 0.60, 0.050, 0.78, -0.16, 1); at(0x1d2a33, 0.42, 0.030, 0.70, -0.25, 1); at(0x1d2a33, 0.50, 0.018, 0.62, -0.21, 1); at(0x1d2a33, 0.46, 0.018, 0.585, -0.23, 1); }
+  }
   k.paint(0xe8e6dc, 0.3, 0, GLOW.lamp).box(2.6, 0.02, 0.1, 0, 2.385, -0.1);
-}, 60, 250, 1.3, 2.4);
+}, 40, 250, 1.3, 2.4);
 export const shelterGlass = (): Prop => both((k) => { k.paint(0xa9bfc2, 0.06).box(3.6, 1.8, 0.01, 0, 1.25, -0.6).box(0.01, 1.8, 1.05, -1.85, 1.25, -0.03); }, 60, 200, 1.3, 2.2);
 export const stopPole = (cc: string): Prop => both((k, near) => {
   k.paint(0x7f8487, 0.5, 0.6).bar([[0, 0, 0], [0, 1.4, 0], [0, 2.8, 0]], 0.032, 0.032, near ? 8 : 3);
@@ -475,24 +530,53 @@ export const stopPole = (cc: string): Prop => both((k, near) => {
 /** What a letter goes in. No names on any of them. */
 export const letters = (cc: string): Prop => {
   if (cc === 'US') return both((k, near) => {
-    const blue = 0x16407c;
-    k.paint(blue, 0.45, 0.1).box(0.52, 0.9, 0.5, 0, 0.6, 0);
-    k.drum(0.25, 0.52, 1.05, near ? 16 : 8);
-    for (const x of [-0.2, 0.2]) for (const z of [-0.18, 0.18]) k.box(0.07, 0.16, 0.07, x, 0.08, z);
-    if (near) k.paint(0x0f2f5e, 0.45, 0.1).box(0.42, 0.11, 0.03, 0, 1.08, 0.24, -0.35).paint(0xcfd4d6, 0.4, 0.6).box(0.18, 0.02, 0.03, 0, 1.03, 0.262).paint(0xdfe3e4, 0.5).box(0.26, 0.17, 0.006, 0, 0.78, 0.253);
-  }, 40, 150, 0.7, 0.8);
+    const blue = 0x14386e, coat = () => k.paint(blue, 0.38, 0.06).made('paint');
+    coat().box(0.52, 0.88, 0.5, 0, 0.60, 0).drum(0.25, 0.52, 1.04, near ? 22 : 8);
+    k.made('iron'); for (const x of [-0.215, 0.215]) for (const z of [-0.205, 0.205]) k.box(0.055, 0.17, 0.055, x, 0.085, z);
+    if (!near) return;
+    for (const x of [-0.264, 0.264]) k.bar([[x, 0.17, 0.252], [x, 1.04, 0.252], ...arc(12, (t): V3 => [x, 1.04 + Math.sin(t * Math.PI) * 0.252, Math.cos(t * Math.PI) * 0.252]), [x, 0.17, -0.252]], 0.0065, 0.0065, 6);
+    for (const x of [-0.215, 0.215]) for (const z of [-0.205, 0.205]) k.box(0.085, 0.012, 0.085, x, 0.012, z);
+    // the drawer one pulls down, its handle, the door the carrier opens, rivets down the sides, a white notice
+    k.box(0.43, 0.20, 0.012, 0, 1.115, 0.243, -0.34).paint(0x050607, 0.95).made('clean').box(0.44, 0.008, 0.012, 0, 1.012, 0.2505); k.paint(0xa9aeb0, 0.35, 0.7).bar([[-0.10, 1.045, 0.262], [-0.10, 1.045, 0.288], [0.10, 1.045, 0.288], [0.10, 1.045, 0.262]], 0.007, 0.007, 7);
+    k.paint(0x070b12, 0.9).made('clean').box(0.414, 0.434, 0.004, 0, 0.47, 0.2505); coat().box(0.402, 0.422, 0.012, 0, 0.47, 0.2525); k.paint(0xb9bdbe, 0.3, 0.8).stub(0.015, 0.014, 0.012, 0.16, 0.50, 0.262, 'z', 12); coat(); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) k.ball(0.0055, 0.0055, 0.0055, s * 0.261, 0.22 + i * 0.125, 0.225, 6).ball(0.0055, 0.0055, 0.0055, s * 0.261, 0.22 + i * 0.125, -0.225, 6);
+    k.paint(0xe2e4e2, 0.3).made('paint').box(0.27, 0.17, 0.004, 0, 0.835, 0.2515).paint(0x24407a, 0.5).made('clean').box(0.27, 0.030, 0.001, 0, 0.904, 0.2540).paint(0x2b2c2f, 0.6).made('clean'); for (let i = 0; i < 6; i++) k.box([0.20, 0.13, 0.18, 0.10, 0.19, 0.15][i], 0.006, 0.001, -(0.21 - [0.20, 0.13, 0.18, 0.10, 0.19, 0.15][i]) / 2, 0.872 - i * 0.021, 0.2540);
+  }, 28, 150, 0.7, 0.8);
   if (cc === 'GB' || cc === 'IE') return both((k, near) => { // a pillar
-    const hue = cc === 'GB' ? 0xb3141a : 0x1f6b3a;
-    k.paint(0x101112, 0.5).turned([[0.25, 0], [0.25, 0.14], [0.23, 0.16]], 0, 0, near ? 18 : 8).paint(hue, 0.4, 0.05).turned([[0.23, 0.16], [0.225, 1.3], [0.26, 1.34], [0.265, 1.42], [0.24, 1.46], [0.14, 1.55], [0, 1.58]], 0, 0, near ? 18 : 8);
-    k.paint(0x08090a, 0.7).box(0.2, 0.035, 0.04, 0, 1.2, 0.215);
-    if (near) k.paint(0xe4e4de, 0.5).box(0.12, 0.16, 0.01, 0, 0.98, 0.228).paint(hue, 0.4, 0.05).box(0.2, 0.55, 0.012, 0, 0.62, 0.226);
-  }, 40, 150, 0.8, 0.9);
+    const hue = cc === 'GB' ? 0xa9100f : 0x1c5f35, red = () => k.paint(hue, 0.34, 0.04).made('iron'), black = () => k.paint(0x0d0e0f, 0.45, 0.05).made('iron');
+    if (!near) { black().turned([[0.26, 0], [0.26, 0.2], [0.235, 0.24]], 0, 0, 9); red().turned([[0.23, 0.24], [0.225, 1.28], [0.275, 1.36], [0.28, 1.43], [0.25, 1.47], [0.14, 1.54], [0, 1.56]], 0, 0, 9); k.paint(0x08090a, 0.7).made('clean').bent(0.225, 0.02, -0.5, 0.5, 1.15, 1.185, 2).paint(0xe4e4de, 0.5).bent(0.225, 0.014, -0.32, 0.32, 0.9, 1.08, 2); return; }
+    const R = 0.228;
+    black().turned([[0.262, 0], [0.262, 0.165], [0.258, 0.176], [0.246, 0.184], [0.246, 0.205], [0.250, 0.212], [0.250, 0.226], [0.240, 0.236], [R, 0.240]], 0, 0, 40);
+    red().turned([[R, 0.240], [R, 1.262], [0.236, 1.266], [0.240, 1.276], [0.236, 1.286], [0.234, 1.296], [0.242, 1.318], [0.262, 1.336], [0.279, 1.344], [0.281, 1.352], [0.281, 1.428], [0.285, 1.434], [0.285, 1.446], [0.276, 1.454], [0.258, 1.470], [0.215, 1.503], [0.150, 1.532], [0.075, 1.549], [0, 1.554]], 0, 0, 40);
+    // the rim under its cap is cast in small upright beads all the way round; the door has its frame, hinges and lock
+    for (let i = 0; i < 44; i++) { const a = (i / 44) * Math.PI * 2; k.box(0.0135, 0.056, 0.012, Math.sin(a) * 0.283, 1.390, Math.cos(a) * 0.283, 0, a, 0); }
+    k.paint(0x1c0403, 0.9).made('clean').bent(R, 0.0014, -0.885, 0.885, 0.294, 1.058, 16); red();
+    k.bent(R, 0.011, -0.86, 0.86, 0.300, 1.052, 16);
+    for (const [a0, a1, y0, y1] of [[-0.86, -0.80, 0.300, 1.052], [0.80, 0.86, 0.300, 1.052], [-0.80, 0.80, 0.300, 0.314], [-0.80, 0.80, 1.038, 1.052]]) k.bent(R + 0.011, 0.005, a0, a1, y0, y1, a1 - a0 > 1 ? 16 : 1);
+    for (const y of [0.42, 0.93]) { k.bar([0, 1].map((t): V3 => [Math.sin(-0.915) * (R + 0.010), y - 0.045 + t * 0.09, Math.cos(-0.915) * (R + 0.010)]), 0.0105, 0.0105, 8); k.bent(R, 0.013, -0.90, -0.72, y - 0.028, y + 0.028, 2); }
+    k.paint(0x9b7a33, 0.35, 0.8).stub(0.017, 0.015, 0.012, Math.sin(0.70) * (R + 0.017), 0.70, Math.cos(0.70) * (R + 0.017), 'z', 12); black().box(0.004, 0.013, 0.004, Math.sin(0.70) * (R + 0.026), 0.70, Math.cos(0.70) * (R + 0.026), 0, 0.7, 0);
+    // the mouth: a raised surround, the slot, and a lip over it that keeps the rain out
+    k.paint(0x2a0504, 0.9).made('clean').bent(R, 0.0012, -0.615, 0.615, 1.086, 1.236, 12); red().bent(R, 0.013, -0.60, 0.60, 1.090, 1.232, 12); k.paint(0x030303, 0.95).made('clean').bent(R + 0.0132, 0.0012, -0.47, 0.47, 1.136, 1.178, 10);
+    red().bent(R + 0.013, 0.021, -0.52, 0.52, 1.178, 1.192, 10).bent(R + 0.013, 0.010, -0.52, -0.47, 1.128, 1.178, 1).bent(R + 0.013, 0.010, 0.47, 0.52, 1.128, 1.178, 1).bent(R + 0.013, 0.010, -0.52, 0.52, 1.120, 1.134, 10);
+    // the hours of collection, on white enamel in a frame, and a small tab beside them
+    red().bent(R + 0.011, 0.008, -0.42, 0.42, 0.742, 1.008, 9); k.paint(0xe9e8e0, 0.22).made('paint').bent(R + 0.019, 0.0015, -0.37, 0.37, 0.756, 0.994, 9); k.paint(hue, 0.3).made('clean').bent(R + 0.0205, 0.0008, -0.37, 0.37, 0.952, 0.994, 9);
+    k.paint(0x2a2a2c, 0.6).made('clean'); for (let i = 0; i < 9; i++) { const y = 0.930 - i * 0.0185, w = [0.60, 0.44, 0.52, 0.30, 0.58, 0.50, 0.34, 0.55, 0.25][i]; k.bent(R + 0.0205, 0.0006, -0.32, -0.32 + w * (i % 3 ? 0.62 : 1), y - 0.0035, y + 0.0035, 3); if (i % 3) k.bent(R + 0.0205, 0.0006, 0.16, 0.30, y - 0.0035, y + 0.0035, 1); }
+    red(); // a wreath cast into the door, for the arms that are there
+    k.bent(R + 0.011, 0.006, -0.05, 0.05, 0.560, 0.584, 1); for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, x = Math.sin(a) * 0.052, y = 0.505 + Math.cos(a) * 0.052, b = x / R; k.ball(0.0085, 0.0085, 0.006, Math.sin(b) * (R + 0.012), y, Math.cos(b) * (R + 0.012), 6); }
+  }, 26, 150, 0.8, 0.9);
   const hue = ({ JP: 0xc3201d, IT: 0xb8201d, CA: 0xb8201d, PT: 0xb8201d, PL: 0xb8201d, CZ: 0xdc8a14, RU: 0x1d4c94, CN: 0x1d6b43, KR: 0xc3201d, NL: 0xd9701a, BE: 0xb8201d, NO: 0xb8201d, DK: 0xb8201d } as Record<string, number>)[cc] ?? 0xe2ad12;
   return both((k, near) => { // a box on a post
-    k.paint(0x5a6063, 0.5, 0.4).box(0.09, 0.75, 0.09, 0, 0.375, 0).box(0.32, 0.03, 0.28, 0, 0.015, 0).paint(hue, 0.42, 0.05).box(0.44, 0.62, 0.34, 0, 1.02, 0);
-    k.drum(0.17, 0.44, 1.33, near ? 14 : 6).paint(0x101112, 0.6).box(0.32, 0.035, 0.02, 0, 1.26, 0.166);
-    if (near) k.paint(0xe8e8e2, 0.5).box(0.2, 0.14, 0.006, 0, 1.0, 0.173);
-  }, 40, 150, 0.8, 0.8);
+    const coat = () => k.paint(hue, 0.36, 0.04).made('paint'), n = near ? 20 : 6;
+    k.paint(0x5a6063, 0.5, 0.4).box(0.09, 0.75, 0.09, 0, 0.375, 0).box(0.32, 0.03, 0.28, 0, 0.015, 0);
+    coat().box(0.44, 0.60, 0.34, 0, 1.01, 0).drum(0.17, 0.44, 1.31, n);
+    if (!near) { k.paint(0x101112, 0.6).box(0.32, 0.035, 0.02, 0, 1.26, 0.166); return; }
+    for (const [x, z] of [[-0.12, 0.1], [0.12, 0.1], [-0.12, -0.1], [0.12, -0.1]]) k.paint(0x5a6063, 0.5, 0.4).stub(0.011, 0.011, 0.012, x, 0.036, z, 'y', 6);
+    // a rolled edge at each end, the lid over the slot, the door in its joint, a lock, and the times on white enamel
+    coat(); for (const x of [-0.221, 0.221]) k.bar([[x, 0.71, 0.171], [x, 1.31, 0.171], ...arc(12, (t): V3 => [x, 1.31 + Math.sin(t * Math.PI) * 0.171, Math.cos(t * Math.PI) * 0.171]), [x, 0.71, -0.171]], 0.0075, 0.0075, 6);
+    k.box(0.45, 0.014, 0.35, 0, 0.713, 0).paint(0x060606, 0.95).made('clean').box(0.35, 0.040, 0.008, 0, 1.262, 0.1705); coat().box(0.375, 0.012, 0.034, 0, 1.290, 0.182, 0.35).box(0.375, 0.010, 0.012, 0, 1.236, 0.174);
+    k.paint(0x15130e, 0.9).made('clean').box(0.384, 0.434, 0.004, 0, 0.965, 0.1695); coat().box(0.374, 0.424, 0.010, 0, 0.965, 0.1715); for (const y of [0.82, 1.11]) k.bar([[-0.190, y - 0.03, 0.176], [-0.190, y + 0.03, 0.176]], 0.007, 0.007, 7);
+    k.paint(0xa8acae, 0.3, 0.8).stub(0.013, 0.012, 0.010, 0.155, 0.965, 0.180, 'z', 12).paint(0xe9e8e0, 0.22).made('paint').box(0.200, 0.150, 0.004, -0.02, 1.075, 0.178); k.paint(0x2a2a2c, 0.6).made('clean'); for (let i = 0; i < 6; i++) k.box([0.15, 0.10, 0.13, 0.08, 0.14, 0.11][i], 0.006, 0.001, -0.02 - (0.16 - [0.15, 0.10, 0.13, 0.08, 0.14, 0.11][i]) / 2, 1.130 - i * 0.020, 0.1805);
+    coat().ring(0.032, 0.0055, -0.02, 0.88, 0.179, 18).box(0.055, 0.010, 0.007, 0.025, 0.905, 0.179, 0, 0, 0.5);
+  }, 28, 150, 0.8, 0.8);
 };
 /** Three hoops along the kerb. */
 export const racks = (): Prop => both((k, near) => {
