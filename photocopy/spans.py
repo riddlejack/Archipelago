@@ -1369,7 +1369,7 @@ def raise_bridge(j, M, look, rng):
 def raise_all(w) -> None:
     """w.data["spans"]: what carries every bridge, as arrays for the bundle."""
     from .facades import FAMILIES, region
-    from . import elevated, fences, greats, greatwall, harbour, meets, necropolis, skyline, standing, things
+    from . import elevated, farspans, fences, greats, greatwall, harbour, meets, necropolis, skyline, standing, things
     B = w.data.get("bridges") or []
     where = region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
     out = K.Kit()
@@ -1390,6 +1390,8 @@ def raise_all(w) -> None:
     fences.stand(w, out)
     if stood := things.stand(w, out):
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
+    if far := farspans.stand(w, out):
+        w.note("bridges on the horizon", "surveyed", "OpenStreetMap, Wikidata", ", ".join(far))
     necropolis.stand(w, out)
     standing.stand(w, out)
     greatwall.stand(w, out)

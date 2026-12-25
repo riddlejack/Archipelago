@@ -16,7 +16,7 @@ import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight, thrownLight } from './lamplight';
 import { fill as buried, walked } from './snow';
-import { WALKED, patches as lawns, worn, type Floor } from './floor';
+import { ABOVE, WALKED, patches as lawns, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { reuse } from './reuse';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -197,10 +197,10 @@ class RingMesh {
     return mix(mix(at(0, 0), at(1, 0), t.x), mix(at(0, 1), at(1, 1), t.x), t.y);
   }
 
-  height(x: number, z: number): number {
+  height(x: number, z: number, h: ArrayLike<number> = this.h): number {
     const { cx, cz, half, cell } = this.ring, n = this.ring.height.n;
     const u = Math.min(n - 1.001, Math.max(0, (x - cx + half) / cell - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z - cz + half) / cell - 0.5));
-    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i, h = this.h;
+    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
 
@@ -209,6 +209,8 @@ class RingMesh {
     this.heightTex.image.data = h;
     this.heightTex.needsUpdate = true;
   }
+  /** Ground height at xz as it is shown, let down or not: what `heightNode` says on the card. */
+  shown(x: number, z: number): number { return this.height(x, z, this.heightTex.image.data as unknown as Float32Array); }
 
   holds(x: number, z: number): boolean {
     const m = this.ring.cell;
@@ -389,7 +391,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (g.index === 0) { const trod = (q: N): N => max(step(abs(q.sub(3.5)), 0.6), step(abs(q.sub(7)), 0.5)); walked.assign(mix(trod(main), trod(other), k)); } // tar, paving and gravel, where there is a path at all
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (from the side the shade between the blades is behind the next one; whoever looks down sees the turf's own top, and past the thick of the tufts there is nothing else to see)
-    const over_ = smoothstep(0.08, 0.42, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).toVar();
+    const over_ = smoothstep(0.06, 0.28, dot(ray, n).negate()).mul(smoothstep(2, 9, dist).mul(0.5).add(0.5)).mul(ABOVE).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
@@ -530,7 +532,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // too far off for tufts it has their colour all the same
     if (lying) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).max(lying.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
       If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
@@ -682,7 +684,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
-    pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
+    pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), mix(float(0.8), float(0.35), smoothstep(0.12, 0.4, pR))));
     // (a hollow that is more than a pixel wide from hundreds of metres off is lit by its own other side: it is dark, never black)
     pS.assign(max(open.mul(max(hides, buried)), smoothstep(80, 400, dist).mul(0.2)).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);

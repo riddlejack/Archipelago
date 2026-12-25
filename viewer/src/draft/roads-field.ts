@@ -141,12 +141,16 @@ export function contours(g: Float32Array, half: number, n: number): number[][] {
   return out;
 }
 
+/** What `fill` writes on, kept from one area to the next: a town has fifty thousand. */
+let slate: { first: Int32Array; at: number[]; next: number[]; cuts: number[] } | null = null;
 /** Whether the spots of a sheet lie in an area: even and odd crossings, row by row. Calls back with each run of cells. */
 export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (row: number, from: number, to: number) => void): void {
-  const cell = (2 * half) / n, first = new Map<number, number>();
+  const cell = (2 * half) / n, own = slate && slate.first.length >= n ? slate : { first: new Int32Array(Math.max(n, 2048)).fill(-1), at: [], next: [], cuts: [] };
+  slate = null; // (whoever is called back may fill as well)
   let top = n, end = -1;
   // each side tells the rows it crosses where it does: `next` strings together those of one row, and `first` says where that begins
-  const at: number[] = [], next: number[] = [], cuts: number[] = [];
+  const { first, at, next, cuts } = own;
+  at.length = next.length = 0;
   for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) {
     const a = p[i + 1], b = p[k + 1], lo = a < b ? a : b, hi = a < b ? b : a;
     if (lo === hi) continue;
@@ -154,8 +158,7 @@ export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (
     for (let j = Math.max(0, Math.floor((lo + half) / cell - 0.5)), to = Math.min(n - 1, Math.ceil((hi + half) / cell - 0.5)); j <= to; j++) {
       const z = (j + 0.5) * cell - half;
       if (a > z === b > z) continue;
-      const was = first.get(j);
-      first.set(j, at.length); next.push(was ?? -1);
+      next.push(first[j]); first[j] = at.length;
       at.push(((p[k] - p[i]) * (z - a)) / (b - a) + p[i]);
       if (j < top) top = j;
       if (j > end) end = j;
@@ -163,10 +166,12 @@ export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (
   }
   for (let j = top; j <= end; j++) {
     cuts.length = 0;
-    for (let q = first.get(j) ?? -1; q >= 0; q = next[q]) cuts.push(at[q]);
+    for (let q = first[j]; q >= 0; q = next[q]) cuts.push(at[q]);
+    first[j] = -1;
     if (cuts.length === 2) { if (cuts[0] > cuts[1]) { const c = cuts[0]; cuts[0] = cuts[1]; cuts[1] = c; } } else if (cuts.length > 2) cuts.sort((a, b) => a - b);
     for (let c = 0; c + 1 < cuts.length; c += 2) { const a = Math.max(0, Math.ceil((cuts[c] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[c + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
   }
+  slate = own;
 }
 
 /** The part of a triangle where f is more than nothing, f lying straight between its corners. Corners are rows of numbers. */

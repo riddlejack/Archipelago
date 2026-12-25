@@ -7,20 +7,21 @@ import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
-import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
+import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
+import { pitches } from './pitches';
 import { fronts, type Fronts } from './fronts';
 import { eased, evened, flush, laneOf, rest, type Lane, type Trim, type Yard } from './roads-rest';
 import { onDecks, tarAsk, type TarAsk, type TarGot } from './roads-tar';
 import { borders } from './plantings';
 import { carparks, clear } from './carparks';
 import { setbacks, verges } from './verges';
-import { streetThings, type Thing } from './street-things';
+import { nearby, streetThings, type Thing } from './street-things';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
 
 const HALF = 512, N = 2048;
@@ -36,7 +37,7 @@ export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; ha
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk, told?: (t: Trim) => void): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares, told);
 type LayYards = (o: YardsAsk, told: (t: Trim) => void) => ReturnType<typeof yardsOf>;
-export type Roads = Part & { /** the files of its tar, which `doc.paving` tells of once they are there */ tar: Promise<Files>; /** where walls, fences and hedges run, along gardens and along streets on a slope: no tree stands in one */ barred: number[][][]; /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** what it adds to the files when it is told the ground's classes: the kerbs once they and the classes know of the yards, and the yards when `lay` has laid them */ rest: (classes: Uint8Array, lay: LayYards) => { kerbs: Promise<Files>; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; /** gates that only this part of the world has, x and z by turns */ signs: number[]; named: { name: string | null; p: number[] }[] };
+export type Roads = Part & { /** the files of its tar, which `doc.paving` tells of once they are there */ tar: Promise<Files>; /** where walls, fences and hedges run, along gardens and along streets on a slope: no tree stands in one */ barred: number[][][]; /** the streets one could begin in; asked for once the ground is known */ views: () => NonNullable<WorldDoc['views']>; /** sets down the few things that stand on the pavement right before the first views */ greet: (views: NonNullable<WorldDoc['views']>) => void; /** what it adds to the files when it is told the ground's classes: the kerbs once they and the classes know of the yards, and the yards when `lay` has laid them */ rest: (classes: Uint8Array, lay: LayYards) => { kerbs: Promise<Files>; yards: Promise<Files> }; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; /** gates that only this part of the world has, x and z by turns */ signs: number[]; named: { name: string | null; p: number[] }[] };
 
 /** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
 function tops(w: Hold, k: number): Fronts['screens'] {
@@ -206,14 +207,17 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
 
   // ---- the ground's classes
   // (a pavement the map has as a line of its own lies along the kerb already; in a suburb so does any path that keeps beside a street)
-  const beside = (r: Road): boolean => { const said = r.sub === 'sidewalk' || r.sub === 'crosswalk'; if (!said && (r.sub || r.cls !== 'footway' || plot.living !== 'suburb')) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) { const [x, z] = l.at((l.length * (i + 0.5)) / 9); if (said ? field.read(x, z) < 9 && low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5)) n++; } return n > (said ? 2 : 7); };
+  // (past a broad verge it is a path of its own: with nine metres for that, the walks along Moscow's boulevards were not there at all)
+  const kerbside = (r: Road): boolean => r.sub === 'sidewalk' || r.sub === 'crosswalk', loner = (r: Road): boolean => !kerbside(r) && (!!r.sub || r.cls !== 'footway' || plot.living !== 'suburb');
+  const hugs = (r: Road, x: number, z: number): boolean => (kerbside(r) ? field.read(x, z) < 5.5 && !!low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5));
+  const beside = (r: Road): boolean => { if (loner(r)) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) if (hugs(r, ...l.at((l.length * (i + 0.5)) / 9))) n++; return n > 7 || (kerbside(r) && n > 2 && l.length < 24); };
   // (one that leaves the street farther on is laid from there)
   const parted = (r: Road): Road[] => {
-    if (r.sub || r.cls !== 'footway' || plot.living !== 'suburb') return [r];
-    const l = new Line(r.p), m = Math.max(1, Math.round(l.length / 4)), close = Array.from({ length: m + 1 }, (_, i) => { const [x, z] = l.at((l.length * i) / m); return main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5); });
-    const long = close.map((v, i) => { let a = i, b = i; while (close[a - 1]) a--; while (close[b + 1]) b++; return v && b - a >= 5; }), out: Road[] = [];
+    if (loner(r)) return [r];
+    const l = new Line(r.p), m = Math.max(1, Math.round(l.length / 4)), close = Array.from({ length: m + 1 }, (_, i) => hugs(r, ...l.at((l.length * i) / m)));
+    const long = close.map((v, i) => { let a = i, b = i; while (close[a - 1]) a--; while (close[b + 1]) b++; return v && b - a >= (kerbside(r) ? 2 : 5); }), out: Road[] = [];
     if (!long.includes(true)) return [r];
-    for (let a = 0; a <= m; a++) if (!long[a]) { let b = a; while (b < m && !long[b + 1]) b++; const p: number[] = []; for (let i = Math.max(0, a - 1); i <= Math.min(m, b + 1); i++) p.push(...l.at((l.length * i) / m)); if (p.length > 4) out.push({ ...r, p }); a = b; }
+    for (let a = 0; a <= m; a++) if (!long[a]) { let b = a; while (b < m && !long[b + 1]) b++; const p: number[] = []; for (let i = Math.max(0, a - 1); i <= Math.min(m, b + 1); i++) p.push(...l.at((l.length * i) / m)); if (p.length > (kerbside(r) ? 6 : 4)) out.push({ ...r, p }); a = b; }
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
@@ -223,7 +227,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const planted = borders(plot, plot.yards ?? {}, inside, (x, z) => { const o = Math.floor(((z + HALF) * N) / (2 * HALF)) * N + Math.floor(((x + HALF) * N) / (2 * HALF)); return of[o] !== 255 || own[o] > 0; });
   const parks = carparks(plot, all, K, sheet, solid, own, of, HALF, N);
   if (parks.bays.length) doc.bays = parks.bays;
-  const rows = Float32Array.from([...lines, ...parks.paint]);
+  const rows = Float32Array.from([...lines, ...parks.paint, ...pitches(plot, inside)]);
   const yards_ = plot.living === 'city' ? setbacks(K, strip.first, field, plot, (x, z) => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; return i >= 0 && j >= 0 && i < N && j < N && !solid[o] && !own[o] && of[o] === 255 && sheet[o] > 0.6 && !parks.taken(x, z); }, passed) : null;
   yards_?.rings.forEach((r, i) => area(of, [r], yards_.of[i], HALF, N));
   for (const more of [strip, yards_]) if (more) { const first_ = planted.kinds.length; planted.kinds.push(...more.kinds); more.rows.forEach((v, i) => planted.rows.push(i % 7 ? v : v + first_)); }
@@ -326,7 +330,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   };
   const barred = [...(gardens?.lines ?? []), ...held.map((w) => { const t = middle(w); return w.p.map(([x, z], i) => [x + w.out[i][0] * t, z + w.out[i][1] * t]); })];
   if (doc.bays?.length && barred.length) doc.bays = doc.bays.filter(clear(barred));
-  return { files, doc, tar, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred, signs: gardens?.signs ?? [], named: drive };
+  return { files, doc, tar, views: looks, greet: (seen) => { doc.things!.push(...nearby(K, strip.first, plot, seen, passed, doc.things as unknown as Thing[]) as unknown as NonNullable<typeof doc.things>); }, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred, signs: gardens?.signs ?? [], named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks
@@ -394,13 +398,15 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   }
   // (the wires of a street hang on the side toward this way, all of it: `poles` in furniture.ts. Nobody should begin right under them)
   const wired = wiresOf(plot) > 0.25;
+  // (where galleries on posts run over the pavements one stands at the kerb: a post before one's nose is all one sees of the street)
+  const kerbside = plot.kit.houses.some((k) => k.family in GALLERIES || k.family === 'terrace lace') ? 0.55 : 1.4;
   for (const { r, l, s, kind } of maybe.sort((a, b) => b.kind - a.kind).slice(0, 220)) {
     const m = l.at(s);
     for (const way of [1, -1]) {
       const u = l.way(s, 3).map((v) => v * way), cars = CARRIAGE.has(r.cls), aside = r.w / 2 + 0.6, room = !r.kerbed && !inside(m[0] - u[1] * aside, m[1] + u[0] * aside) && houses.wall(m[0] - u[1] * aside, m[1] + u[0] * aside, 1.1) >= 0.9;
       // (where there is no kerb one steps out of the cars' way as far as the walls let one)
       // (nor over the wall into the river beside the street)
-      const t0 = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + 1.4 : room ? aside : r.w / 2 - 0.7) : 0, t = t0 ? Math.min(t0, houses.room(m[0], m[1], -u[1], u[0], t0 + 0.8) - 0.8) : 0, x0 = m[0] - u[1] * t * (cars ? 1 : 0), z0 = m[1] + u[0] * t * (cars ? 1 : 0), [x, z] = bed(x0, z0) ?? [x0, z0]; // (behind the planting and not in it)
+      const t0 = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + kerbside : room ? aside : r.w / 2 - 0.7) : 0, t = t0 ? Math.min(t0, houses.room(m[0], m[1], -u[1], u[0], t0 + 0.8) - 0.8) : 0, x0 = m[0] - u[1] * t * (cars ? 1 : 0), z0 = m[1] + u[0] * t * (cars ? 1 : 0), [x, z] = bed(x0, z0) ?? [x0, z0]; // (behind the planting and not in it)
       if (inside(x, z) || wet(x, z) || driven(x, z, r.kerbed) || houses.wall(x, z, 1.1) < 0.8) continue;
       // (nor on the island between two carriageways, among its poles)
       const isle = cars && [0, 11, 22].filter((f) => { for (let k = 2; k < 14; k += 1.5) { const a = x + u[0] * f - u[1] * k, b = z + u[1] * f + u[0] * k; if (inside(a, b)) return false; if (driven(a, b, true)) return true; } return false; }).length > 1;

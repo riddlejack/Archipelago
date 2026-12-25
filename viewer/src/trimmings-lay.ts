@@ -766,6 +766,16 @@ export class Layout {
       return;
     }
     const lace = IRON_LACE.has(this.cc) && w.balcony === 3;
+    // (along the shopping streets of Sydney and Melbourne nearly every shop has a flat roof over the pavement that hangs from the wall; councils had the posts taken away after the war.
+    // Lace over two floors is left on a few of them, and on half of the terraces round the corner. With it on every house a street read as New Orleans)
+    if (lace && this.house(86) > (w.low === SHOPS ? 0.16 : 0.5)) {
+      const D = 2.6, a = 0.03, b = w.L - 0.03;
+      if (w.low !== SHOPS || b - a < 2 || !this.free(a, b, D)) return;
+      const y = Math.max(w.first - 0.02, this.level(w.L / 2, D) + 2.9), c: Rgb = pick([[0.62, 0.6, 0.54], [0.05, 0.10, 0.07], [0.30, 0.05, 0.04], [0.07, 0.08, 0.10], [0.45, 0.40, 0.30]], this.house(87));
+      this.put('box', w.L / 2, y, 0, b - a, 0.1, D, [0.40, 0.39, 0.37], SKIN.plain, 160);
+      this.put('box', w.L / 2, y - 0.14, D - 0.04, b - a, 0.40, 0.05, c, SKIN.plain, 160); // the board along its edge
+      return;
+    }
     const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, chosen = lace ? CUT.filigree : w.balcony === 6 ? CUT.bars : pick(this.rails, s), kind = chosen === CUT.glass && f.skin === 16 ? CUT.bars : chosen; // (panes of glass before old brick are seen nowhere)
     const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
     // whole floors, or a stack of them up the front
@@ -967,7 +977,10 @@ export class Layout {
       if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2) && !this.lens(u, W / 2 + 4.5)) {
         // (cloth on a frame with cheeks belongs to America and the far East; elsewhere it is rolled out on arms, flatter and farther, and is open at the sides)
         const cheeks = CHEEKED.has(this.cc) !== r(13) < 0.12, drop = Math.min(cheeks ? 0.85 : 0.5, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
-        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, (cheeks ? 0.95 : 1.15) + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+        const reach = (cheeks ? 0.95 : 1.15) + r(10) * 0.45;
+        this.put(cheeks ? 'awning' : 'blind', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, reach, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+        // (from under it nobody can read the board above, so most have the name along the front edge too)
+        if (it.n && W > 2.2 && r(17) < 0.75) this.put('board', u, y0 - 0.055 - drop, 0.02 + reach, W - 0.54, 0.19, 0.008, [pack(c), pack(light(c) > 0.22 ? [0.03, 0.03, 0.035] : [0.82, 0.79, 0.7]), SIGN.painted], 0, 60, { code: 0.15, extra: shop });
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it

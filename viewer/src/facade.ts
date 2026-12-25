@@ -243,7 +243,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       // rain and years: darker under edges and near the pavement, streaks between
       // (only on some stretches, never dead straight, and broad: even stripes from eaves to pavement made a church of planks)
       const wet0 = texture(noiseTexture(), vec2(u.div(15.7).add(seed.mul(5)), p.y.div(12.3))).toVar(), streak = mix(float(0.5), texture(noiseTexture(), vec2(u.add(wet0.g.sub(0.5).mul(1.1)).div(6.1).add(seed), p.y.div(34))).b, smoothstep(0.44, 0.74, wet0.r).mul(0.9).add(0.14)).toVar();
-      col.mulAssign(mix(float(0.91), float(1.05), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5).add(step(2.5, f3.w).mul(0.5)))));
+      // (most plaster is one even color: painted every ten or twenty years, it is dirty under its sills, its gutter and at its foot and nowhere else. One house in six has not been
+      // done for a generation, nearly half of them where it rains on lime all winter. With clouds on every wall Clifden was a gray town)
+      const kept = step(abs(f0.w.sub(18)), 0.5).mul(step(h1(seed.add(91)), mix(float(0.83), float(0.58), smoothstep(0.22, 0.34, f12.x)))).toVar();
+      col.mulAssign(mix(mix(float(0.91), float(1.05), grime), float(0.99), kept.mul(0.65)).mul(mix(float(1), mix(streak.mul(0.3).add(0.82), float(0.97), kept.mul(0.8)), laid.mul(-0.38).add(0.5).add(step(2.5, f3.w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
        where(step(0.5, f14.x).mul(max(step(abs(f0.w.sub(24.5)), 0.6), max(step(f17.y, -0.01).mul(step(0.5, f17.x)), step(1.5, f12.x)))).greaterThan(0.5), () => {
@@ -296,7 +299,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const clay = step(abs(f0.w.sub(16)), 0.5), told1 = max(q.tint, vec3(0.02)).toVar(), even1 = mix(told1, vec3(dot(told1, vec3(0.2126, 0.7152, 0.0722))), clay.mul(0.45));
         // the walls of a shed are sheets out of a mill, painted there: every rib alike, a line where one sheet laps the next, and no clouds on them
         const sheet1 = step(abs(f0.w.sub(22)), 0.5).toVar(), rib1 = abs(fract(u.div(0.25)).sub(0.5)).mul(0.25), ribbed1 = smoothstep(0.05, 0.015, fwidth(u));
-        col.mulAssign(mix(vec3(1), pow(even1, vec3(great1.mul(-0.40).add(1).mul(oneMinus(sheet1.mul(0.7))).mul(oneMinus(lifts1.mul(0.6))))), mix(mix(float(0.55), float(0.72), great1), float(1), smoothstep(42, 6, dist))));
+        col.mulAssign(mix(vec3(1), pow(even1, vec3(great1.mul(-0.40).add(1).mul(oneMinus(sheet1.mul(0.7))).mul(oneMinus(lifts1.mul(0.6))).mul(oneMinus(kept.mul(0.6))))), mix(mix(float(0.55), float(0.72), great1), float(1), smoothstep(42, 6, dist))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, f12.x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).mul(oneMinus(sheet1)).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
@@ -320,7 +323,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         });
         col.mulAssign(mix(float(1), smoothstep(0.022, 0.03, rib1).mul(0.16).add(0.86).mul(line(fract(u.div(3)).sub(0.5).mul(3), 0.006, du).mul(-0.25).add(1)), sheet1.mul(ribbed1)));
         // limewash by the sea: bleached here, damp there, gone over in patches with a bucket that never quite matched, and flaked down to gray render low on the wall
-        const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, f12.x)).toVar();
+        const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, f12.x)).mul(oneMinus(kept.mul(0.8))).toVar();
         If(washed.greaterThan(0.01), () => {
           const slow1 = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(9.5))).rgb.toVar(), quick1 = texture(noiseTexture(), vec2(u.div(3.1).add(seed.mul(11)), p.y.div(2.3))).rgb.toVar();
           const again = smoothstep(0.70, 0.73, slow1.b.mul(0.7).add(quick1.r.mul(0.3))), weak = max(smoothstep(3.4, 0.2, y), max(smoothstep(1.2, 0.1, min(u, select(kind.lessThan(0.5), r0.y.sub(u), float(99)))).mul(0.62), smoothstep(1.3, 0.1, f8.y.sub(p.y)).mul(0.5))) /* it comes off where water gets in: at the foot, down a corner, under the eaves */, spared = step(h1(seed.add(dot(n.xz, vec2(3.1, 7.7)))), 0.62) /* and two walls of three are sound */, gray2 = dot(col, vec3(0.30, 0.59, 0.11));
@@ -345,7 +348,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const many6 = smoothstep(0.08, 0.30, rec(12).x).toVar(), a6 = texture(noiseTexture(), vec2(u.div(2.7).add(seed.mul(11)), p.y.div(3.1))).rgb.toVar(), b6 = texture(noiseTexture(), vec2(u.div(0.71).add(seed.mul(3)), p.y.div(1.9))).r;
           const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(smoothstep(-2.4, -0.7, y.add(a6.b))).mul(many6.mul(0.6).add(0.35)).toVar();
           col.mulAssign(mix(vec3(1), vec3(0.60, 0.585, 0.52), wet6.mul(b6.mul(0.6).add(0.62))));
-          col.mulAssign(texture(noiseTexture(), vec2(u.div(5.7).add(seed.mul(7)), p.y.div(8.3))).g.sub(0.5).mul(many6.mul(0.26).add(0.08)).add(a6.g.sub(0.5).mul(many6.mul(0.10).add(0.03))).add(1)); // (broad clouds: small ones looked dabbed on with a sponge)
+          col.mulAssign(texture(noiseTexture(), vec2(u.div(5.7).add(seed.mul(7)), p.y.div(8.3))).g.sub(0.5).mul(many6.mul(0.26).add(0.08)).add(a6.g.sub(0.5).mul(many6.mul(0.10).add(0.03))).mul(oneMinus(kept.mul(0.7))).add(1)); // (broad clouds: small ones looked dabbed on with a sponge)
         });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
@@ -581,7 +584,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const show6 = mix(float(1), float(1.25), step(abs(f0.w.sub(18)), 0.5)).toVar(), end6 = min(abs(fu.sub(x0.sub(0.07))), abs(fu.sub(x1.add(0.07)))).toVar(), low6 = v0.sub(fv).toVar();
           const tongue6 = smoothstep(0.085, 0.015, end6.add(low6.mul(0.022))).mul(smoothstep(clump.x.mul(1.5).add(0.25), 0.05, low6)).mul(step(0.0, low6)).mul(inGrid).mul(keep).mul(smoothstep(0.03, 0.01, du)).mul(step(1.2, show6));
           col.mulAssign(mix(vec3(1), vec3(0.62, 0.60, 0.56), tongue6.mul(smoothstep(0.08, 0.34, f12.x)).mul(0.75)));
-          col.mulAssign(oneMinus(f12.x.mul(show6).mul(smoothstep(mix(float(0.72), float(0.40), smoothstep(0.35, 0.65, clump.x)), float(0.92), drip).mul(wept).mul(0.62).add(smoothstep(0.35, 0.9, slow).mul(mix(float(0.24), float(0.06), smoothstep(6, 12, floors))))).clamp(0, 0.7)));
+          col.mulAssign(oneMinus(f12.x.mul(show6).mul(smoothstep(mix(float(0.72), float(0.40), smoothstep(0.35, 0.65, clump.x)), float(0.92), drip).mul(wept).mul(0.62).add(smoothstep(0.35, 0.9, slow).mul(mix(float(0.24), float(0.06), smoothstep(6, 12, floors))).mul(oneMinus(kept.mul(0.8))))).clamp(0, 0.7)));
         });
         // iron bolted to a wall bleeds rust down it: under the ends of each platform of a fire escape
         const esc = mod(floor(r2.y.div(32)), 16).sub(1).toVar();
@@ -881,7 +884,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // which kind of front it has goes by country (openings.ts `fronts`)
             const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => (b > a ? step(a, sortF).mul(step(sortF, b)).mul(oneMinus(lobby)).toVar() : float(0));
             const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
-            const pierF = walledF.mul(min(w_.mul(0.13), 0.75)).add(0.2).toVar(); // (a wall of stone has to carry the house)
+            const pierF = walledF.mul(w_.sub(2.9).mul(0.5).clamp(0.25, 1.5)).add(0.2).toVar(); // (a wall of stone has to carry the house: openings of two to three metres, and as much wall between them)
+            mid.assign(mix(mid, mid.clamp(pierF.add(0.62), max(w_.sub(pierF).sub(0.62), pierF.add(0.63))), walledF));
             const span = cover(sx, pierF, w_.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
             const dr = cover(gq, mid.sub(0.52), mid.add(0.52), du).toVar(), plate = cover(yq, riser, headY.sub(0.06), dv).mul(oneMinus(dr)).add(dr.mul(max(max(cover(yq, float(0.12), float(2.2), dv), openF), cover(yq, float(2.36), headY.sub(0.06), dv)))).toVar();
             const cellW = w_.div(max(floor(w_.div(1.7)), 1));
@@ -1060,7 +1064,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // (how far the picture of the street taken at the eye can be trusted here: not where the eye stands close to this very wall, and there the sky came in for it, like milk)
             const backS = view.sub(n.mul(dot(view, n).mul(2))).toVar(), shareS = paneShare(p, n, yg.max(0), backS).toVar();
             const f = facing.mul(0.86).add(0.14).mul(mix(oneMinus(day.mul(0.62)).mul(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), shareS))).mul(oneMinus(openF)).toVar(); // across the street stand houses, not sky, and by day they are told below
-            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, float(0.06), w_.sub(0.06), du)).mul(oneMinus(lobby));
+            const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, mix(float(0.06), pierF.sub(0.3).max(0.06), walledF), w_.sub(mix(float(0.06), pierF.sub(0.3).max(0.06), walledF)), du)).mul(oneMinus(lobby)); // (on a wall with openings no wider than the opening, a hand over at each end)
             const body = mix(skinC, mix(skinC, hue, 0.7), board).mul(mix(float(0.85), float(1), grime)).toVar();
             // under the glass: panelled wood, glazed tiles, brick or stone
             const under2 = span.mul(behind).mul(oneMinus(dr)).mul(cover(yq, float(-1), riser, dv)).mul(oneMinus(lobby)).toVar(), sortU = h1(sr.add(37)), pX = abs(fract(sx.div(0.85)).sub(0.5)).mul(0.85), frameU = cover(pX, float(-1), float(0.34), du).mul(cover(yg, float(0.09), riser.sub(0.09), dv));

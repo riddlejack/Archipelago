@@ -11,9 +11,11 @@ const MOST = 64;
 /** The spot itself and what lies round it, CSS pixels: at the first five nothing may stand before the thing, and at any of them all it has to be the thing itself that was
  *  drawn. A name lies on top of what it names, so they reach farther down than up. */
 const ROUND = [[0, 0], [0, -7], [0, 9], [-6, 2], [6, 2], [0, 16], [-5, 12], [5, 12]], BEFORE = 5;
+/** The same round a spot lower down on the thing: a tower's top is thinner than a pixel, and the sky shows all round it. */
+const BODY = [[0, 0], [-4, 0], [4, 0], [0, -6], [0, 6]];
 
 /** A spot of the window, how far off the thing is that is asked for, in metres along the look, and between which two shares of that it counts as the thing itself. */
-export interface Asked { x: number; y: number; z: number; from: number; to: number }
+export interface Asked { x: number; y: number; z: number; from: number; to: number; /** a spot lower down on it */ low: readonly [number, number] }
 /** `open`: at what share of the points round the spot nothing stands before it; `there`: at what share something is that is as far off as it; `far`: how far off the spot itself is, metres */
 export interface Seen { open: number; there: number; far: number }
 
@@ -44,8 +46,12 @@ export class InSight {
         const d = metres(depth.sample(at.xy.add(vec2(x, y).mul(this.pixel))).r, (this.lens as N).x, (this.lens as N).y, (this.lens as N).z).toVar(), past = step(span.x, d).toVar();
         if (!i) mid.assign(d);
         if (i < BEFORE) open.addAssign(past.div(BEFORE));
-        there.addAssign(past.mul(step(d, span.y)).div(ROUND.length));
+        there.addAssign(past.mul(step(d, span.y)).div(ROUND.length + BODY.length));
       });
+      for (const [x, y] of BODY) {
+        const d = metres(depth.sample(span.zw.add(vec2(x, y).mul(this.pixel))).r, (this.lens as N).x, (this.lens as N).y, (this.lens as N).z).toVar();
+        there.addAssign(step(span.x, d).mul(step(d, span.y)).div(ROUND.length + BODY.length));
+      }
       return vec4(open, there, mid.max(1e-3).log2(), 1);
     })() as never;
     m.depthTest = m.depthWrite = false;
@@ -59,7 +65,7 @@ export class InSight {
     this.waits = true;
     try {
       const n = Math.min(MOST, at.length);
-      for (let i = 0; i < n; i++) { const { x, y, z, from, to } = at[i]; this.spots[i].set(x / w, y / h, 0, 0); this.spans[i].set(z * from, z * to, 0, 0); }
+      for (let i = 0; i < n; i++) { const { x, y, z, from, to, low } = at[i]; this.spots[i].set(x / w, y / h, 0, 0); this.spans[i].set(z * from, z * to, low[0] / w, low[1] / h); }
       this.depth.value = this.scene.getTexture('depth');
       this.lens.value.set(camera.near, camera.far, renderer.reversedDepthBuffer ? 1 : 0);
       this.pixel.value.set(1 / w, 1 / h);

@@ -56,6 +56,7 @@ PLACES = """
 37.7844,-122.4079 70 2800 .04 bright|Powell and Market
 37.7880,-122.4075 90 2000 .024 shops|Union Square
 37.8087,-122.4098 110 2800 .035 sights|Pier 39
+37.80214,-122.41805>37.80197,-122.41940 17 1800 .10 sights|the crooked block of Lombard Street|San Francisco County Transportation Authority, July 2015: 7,600 to 9,600 people a day on foot, 1,875 in the busiest hour, 529 there at once
 36.1126,-115.1730 220 3800 .032 nights|the Strip
 36.1707,-115.1430 150 4200 .072 nights|Fremont Street
 34.1017,-118.3405 110 2800 .046 sights|Hollywood Boulevard
