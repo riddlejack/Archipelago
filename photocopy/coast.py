@@ -142,6 +142,25 @@ def hard(w) -> bool:
     return bool(kind) and kind.value in ("granite", "gneiss")
 
 
+BESIDE, FREE, STRIP = 90.0, 12.0, 45.0  # metres: from the bare rock that makes a shore stony, from a mapped beach, and across the strip
+
+
+def rocky(w, r: int, sand: np.ndarray) -> np.ndarray:
+    """Which of a ring's sand is the foot of bare rock. Whoever drew the rock and the cliffs of a shore on the map would have drawn its beaches too: a pale strip before them where no beach is
+    drawn is the same rock going down into the sea. (Dubrovnik stood on a brown beach.)"""
+    g, none = w.grids[r], np.zeros_like(sand)
+    drawn = [(f.geom if f.geom.area > 0 else f.geom.buffer(4), 1) for f in w.data["near"].get("land", []) if (f.props.get("class") or f.props.get("subtype")) in ("bare_rock", "rock", "cliff", "stone")]
+    if not sand.any() or not drawn:
+        return none
+    thin = ndimage.distance_transform_edt(sand) * g.cell < STRIP / 2
+    if (beach := water._strand(w, g)).any():
+        thin &= ndimage.distance_transform_edt(~beach) * g.cell > FREE
+    if r:  # farther off no rock is drawn: there the shore is what most of it is here
+        near = w.data["sand"].get(0)
+        return sand & thin if near is not None and near.any() and rocky(w, 0, near).sum() > .5 * near.sum() else none
+    return sand & thin & (ndimage.distance_transform_edt(surface.rasterize(drawn, g) == 0) * g.cell < BESIDE)
+
+
 def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
     """Which of a ring's sand is none: shore as dark as rock, weed and pebbles are, with nothing as bright as dry sand anywhere near and no beach on the map."""
     g, sat = w.grids[r], w.data["sats"][r]

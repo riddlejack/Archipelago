@@ -12,6 +12,7 @@ south side), y up from the ground.
 from __future__ import annotations
 
 import math
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -19,6 +20,7 @@ import shapely
 
 from . import kit as K
 from . import ornament as o
+from . import soot
 from .buildings import BLANK, GILT, GLASS, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM, triangles
 from .roofs import principal
 from .greats import cusped, foils, pierced, quad, wearing
@@ -27,23 +29,24 @@ WHOLE = 5.1  # a stone that is all one piece (bridges.py)
 LEAST = 28.5  # metres to the ridge: a church lower than that is no cathedral of theirs
 
 # What the map cannot say. lat, lon; `front` its west front: "tier" storeys and a gallery with two flat towers (Paris), "gable" gables over the portals
-# and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne); `rose` its radius in metres; `kings` the row of kings over the portals
+# and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne), `royal` all three doors close together between the towers; `rose` its radius in metres; `kings` the row of kings over the portals
 FAMOUS = [
     dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
-    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#8d9e93"),
-    dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#7f776a", trim="#8b8274", lead="#6b7478"),
+    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#b8b3a9", trim="#c2bdb3", lead="#8d9e93"),
+    dict(name="Cologne", at=(50.9413, 6.9583), front="spire", single=True, rose=0, kings=-1, stone="#5f594e", trim="#827b6e", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
     dict(name="York Minster", at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#cdbf9e", trim="#d6caac", lead="#7c8488", tops=60.0),
     dict(name="Saint Patrick's, New York", at=(40.7585, -73.9762), front="spire", rose=4.0, kings=-1, stone="#d3d0c6", trim="#dcd9d0", lead="#707a7c",
          told=dict(long=86.0, half=7.4, eave=30.0, ridge=42.0, steps=[(18.4, 12.5), (13.6, 19.5)], cross=(54.5, 7.4, 23.5, 23.5), tower=(9.6, 9.6), top=42.0, drum=16.5)),  # (the map has its outline and its two spires)
+    dict(name="Milan", at=(45.4641, 9.1916), front="duomo", rose=0, kings=-1, stone="#d9d0c5", trim="#e0d8ce", lead="#b9b2a6"),  # (duomo.py)
 ]
 
 
 # Any other cathedral of these countries whose parts read as one of theirs, with two towers to the west, a transept and a steep roof: what its stone is like
-KIN = {"FR": ("#cdc1a6", "#d6cbb2"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
+KIN = {"FR": ("#c9bfa9", "#d2c9b5"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
 STONES = [((47.2, -5.2, 49.8, -1.0), "#aca08a", "#b7ab95")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
 
 
@@ -439,7 +442,7 @@ class Wall:
     def soot(self, y, deep, x0, x1, z) -> None:
         """Where a ledge keeps the rain off, a hundred years of smoke stay: darkest right under it, gone a man's height below."""
         M = self.M
-        stuff, colour, size = M.wear.get(BLANK) or (None, "#000000", 0)
+        stuff, colour, size = (getattr(M, "wear", None) or {}).get(BLANK) or (None, "#000000", 0)
         if not getattr(M, "fine", False) or stuff != K.STONE or x1 - x0 < .8:
             return
         band = shapely.box(x0, y - deep, x1, y)
@@ -524,6 +527,16 @@ def blind(W: Wall, x0, x1, y0, y1, z=0.0, step=1.1, proud=.13):
         W.plate(shapely.box(x0 + s * i, y0, x0 + s * (i + k), y1).difference(shapely.union_all([cusped(x0 + s * (i + j + .5), s * .37, y0 + .25, y1 - .2) for j in range(k)])), z + proud, z, TRIM)
 
 
+def clad(W: Wall, x0, x1, y0, y1, taken, z=0.0, step=1.0, proud=.2) -> None:
+    """Blind panels on all of a wall that nothing else has: `taken` are boxes (x0, x1, y0, y1), and a new row begins wherever one of them does."""
+    cuts = sorted({y0, y1, *(y for q in taken if q[0] < x1 and q[1] > x0 for y in q[2:] if y0 < y < y1)})
+    for lo, hi in zip(cuts, cuts[1:]):
+        left = shapely.box(x0, 0, x1, 1).difference(shapely.union_all([shapely.box(q[0], -1, q[1], 2) for q in taken if q[2] < hi - .01 and q[3] > lo + .01]))
+        for g in getattr(left, "geoms", [left]):
+            if not g.is_empty:
+                blind(W, g.bounds[0], g.bounds[2], lo + .15, hi - .15, z, step, proud)
+
+
 def window(W: Wall, x, w, y0, y1, many=2, deep=.75, hood=True, gable=0.0, glass=GLASS):
     """What fills an opening cut in a wall: glass far back, tracery before it, a splayed jamb of rolls, a hood on the wall."""
     g = lancet(x, w, y0, y1)
@@ -550,12 +563,18 @@ def lights(W: Wall, holes, y0, y1, x0=0.0, x1=None, deep=.9, fine=True, glass=GL
     H = [round_(*q) for q in holes]
     wall = shapely.box(x0, y0, x1, y1)
     W.plate(wall.difference(shapely.union_all(H)) if H else wall, 0, -deep if H else 0, BLANK)
-    for g, (x, w, a, b) in zip(H, holes):
-        W.flat(g, -deep + .02, glass)
-        if fine and w > .5:
-            inner = g.buffer(-.13, join_style="mitre", quad_segs=3)
-            W.plate(g.difference(inner), -.34, -deep + .1, TRIM)
-            W.plate(g.buffer(.24, quad_segs=6).difference(g).intersection(shapely.box(x - w, b - w * .56, x + w, b + 1)), .05, 0, TRIM)
+    for q in holes:
+        _light(W, *q, deep, fine, glass)
+
+
+def _light(W: Wall, x, w, a, b, deep=.9, fine=True, glass=GLASS):
+    """What fills one of them."""
+    g = round_(x, w, a, b)
+    W.flat(g, -deep + .02, glass)
+    if fine and w > .5:
+        inner = g.buffer(-.13, join_style="mitre", quad_segs=3)
+        W.plate(g.difference(inner), -.34, -deep + .1, TRIM)
+        W.plate(g.buffer(.24, quad_segs=6).difference(g).intersection(shapely.box(x - w, b - w * .56, x + w, b + 1)), .05, 0, TRIM)
 
 
 def _old_bays(M, S, p, q, y0, y1, n, foot, top, fine=True):
@@ -633,6 +652,20 @@ def gablet(W: Wall, x, half, y, rise, z0, z1, leaves=3, bloom=True, open_=True):
     W.plate(g.difference(inner), z1, z0, TRIM)
     if open_ and half > .9:
         cut, face = foils(x, y + rise * .30, min(half * .34, rise * .2), 3, math.pi / 2, 3), z1 - .14
+        if half > 2 and (leaves > 4 or half > 2.8 and leaves > 1):  # a great one is half openings: a wheel, lights that climb with the slope under it, a clover over it
+            r, mid, holes = min(half * .31, rise * .17), y + rise * .44, []
+            holes.append(foils(x, mid, r, 6, math.pi / 2, 2))
+            step = half * .27
+            for u in (np.arange(6) - 2.5) * step:
+                hw = step * .36
+                top = y + rise * (1 - (abs(u) + hw) / half) - t * 2.6
+                top = min(top, mid - math.sqrt(max((r * 1.12) ** 2 - max(abs(u) - hw, 0) ** 2, 0)) - .1) if abs(u) - hw < r * 1.12 else top
+                if top - y - t > 2.6 * hw:
+                    holes.append(cusped(x + u, hw, y + t * .9, top))
+            holes.append(foils(x, y + rise * .70, half * .115, 3, math.pi / 2, 2))
+            cut = shapely.union_all(holes).intersection(inner.buffer(-.05))
+            eyes = [shapely.Point(x, mid).buffer(r * .24, 2)] + [shapely.Point(x + r * .60 * math.cos(q), mid + r * .60 * math.sin(q)).buffer(r * .25, 2) for q in np.arange(6) * math.pi / 3 + math.pi / 6]
+            W.plate(holes[0].buffer(.04).difference(shapely.union_all(eyes)), face - .07, face - .3, TRIM)
         W.plate(inner.difference(cut), face, z0, BLANK)
         if z1 - z0 > .5:  # thick enough for a wall behind it, or one sees the arch and the string course through it
             W.plate(cut.buffer(.05), max(face - .3, z0 + .04), z0, BLANK)
@@ -646,7 +679,7 @@ def gablet(W: Wall, x, half, y, rise, z0, z1, leaves=3, bloom=True, open_=True):
             c = W.P(x + s * half * (1 - k), 0, (z0 + z1) / 2 if z1 - z0 < 1 else z1 - .3)[::2]
             leaf(W.M, c, W.S.y + y + rise * k, h, W.d * s, half / run)
     if bloom:
-        flower(W.M, W.P(x, 0, (z0 + z1) / 2)[::2], W.S.y + y + rise - .1, max(.8, half * .5))
+        flower(W.M, W.P(x, 0, (z0 + z1) / 2)[::2], W.S.y + y + rise - .1, max(.8, half * .5, rise * .17 if half > 2 else 0))
 
 
 BUD = ((0, 0, .17), (.34, .10, .12), (.60, .32, .15), (.72, .62, .26), (.42, .86, .03))  # out, up, half its width: a stalk that leans out, a leaf that curls back over it
@@ -988,8 +1021,9 @@ def roofs(M, S: Scheme, fine: bool) -> None:
                     M.bar((c[0] - (B - A)[0] / L * .22, S.y + y1 + .62, c[1] - (B - A)[1] / L * .22), (c[0] + (B - A)[0] / L * .22, S.y + y1 + .62, c[1] + (B - A)[1] / L * .22), .09, None, K.BOX, IRON)
 
 
-def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
-    """A rose window: a ring of petals about an eye, twice as many outside it, and small leaves where they meet the rim. The wall must be open there."""
+def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True, eyes=False):
+    """A rose window: a ring of petals about an eye, twice as many outside it, and small leaves where they meet the rim. The wall must be open there.
+    `eyes`: a small rose over each petal in place of the two lights."""
     seg = 12 if fine else 6
     disc = shapely.Point(x, y).buffer(r, quad_segs=seg)
     W.flat(disc, -deep + .02, glass)
@@ -1005,13 +1039,18 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
         holes.append(shapely.union_all([ray(a, r * .20, r * .45, r * .20 * math.sin(step / 2) - r * .012, w1), shapely.Point(*at(a, .45)).buffer(w1, quad_segs=4), shapely.Point(*at(a, .20)).buffer(r * .03, quad_segs=2)]))
         if fine:  # three leaves in the corner between two heads
             holes.append(foils(*at(a + step / 2, .565), r * .052, 3, a + step / 2, 2))
-        for k in (.25, .75):  # and over it two lights side by side, each under a head of three leaves
+        if eyes:
+            holes.append(foils(*at(a, .765), r * .098, 8 if fine else 6, a, 2))
+        for k in () if eyes else (.25, .75):  # and over it two lights side by side, each under a head of three leaves
             t = a + k * step
             w = r * .80 * math.sin(step / 4) - r * .014
             head = foils(*at(t, .80), w * 1.04, 3, t, 2) if fine else shapely.Point(*at(t, .80)).buffer(w, quad_segs=3)
             holes.append(shapely.union_all([ray(t, r * .655, r * .80, r * .655 * math.sin(step / 4) - r * .014, w * .86), head]))
-    holes += [shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
+    holes += [foils(*at((i + .5) * step, .88), r * .055, 4, (i + .5) * step, 2) if eyes else shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
+    since = len(W.M.P)
     W.plate(disc.difference(shapely.union_all(holes)), -deep + .42, -deep + .04, TRIM)
+    if hasattr(W.M, "F"):  # one tone all over: told corner by corner what lies over it, a wheel of stone becomes a chessboard
+        W.M.F[since:] = [soot.CODE - 5.0] * (len(W.M.P) - since)
     for k, (r0, r1, z) in enumerate(((1.0, 1.05, -.5), (1.05, 1.10, -.25), (1.10, 1.17, .12))):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
 
@@ -1097,8 +1136,9 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
         W = Wall(M, S, p, q)
         w = W.L * (.23 if flat else .25)
         g = shapely.box(0, y0, W.L, y1)
-        lit = [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
-        top = y1 - h * .12
+        one = bool(S.style.get("single"))  # one great window to a side, under a gable as high as the storey lets it
+        lit = [(W.L / 2, W.L * .31)] if one else [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
+        top = y1 - h * (.19 if one else .12)
         for x, ww in lit:
             g = g.difference(lancet(x, ww, y0 + h * .07, top, 9))
         W.plate(g, 0, -1.3, BLANK)
@@ -1109,12 +1149,18 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
                 W.plate(A.difference(B).intersection(shapely.box(x - ww, y0 + h * .07, x + ww, y1)), -.28 * (k + 1), -.28 * (k + 2), TRIM)
             W.plate(rib(L, .3).intersection(shapely.box(x - ww, top - ww * 1.1, x + ww, y1)), .22, 0, TRIM)
             W.flat(L, -1.95, SHEET)
+            if one:
+                W.plate(tracery(x, ww, y0 + h * .07, top, 2, .3), -.75, -1.15, TRIM)
+                gablet(W, x, ww * .66, top - ww * .62, min(ww * 1.75, y1 - top + ww * .5), .2, .75, 5 if fine else 0)
             with wearing(M, TIMBER=(K.SLATE, "#5d5f60", .5)):
                 for yy in np.arange(y0 + h * .09, top - ww * .5, 1.15 if fine else 3.0):
                     quad(M, [W.P(x - ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy, -.95), W.P(x - ww / 2, yy, -.95)], (W.n[0], .8, W.n[1]), TIMBER)
-            if fine:
+            if fine and not one:
                 o.lathe(M, W.P(x, 0, -.8)[::2], [(.16, S.y + y0 + h * .07), (.16, S.y + top - ww * .9)], 8, TRIM)
-        for x in ((0.0, 1.9), (W.L - 1.9, W.L), (W.L / 2 - .5, W.L / 2 + .5)):  # the corner piers, and one between the lights
+        if fine and not flat and W.L > 13:
+            for x0, x1 in ((2.1, W.L / 2 - .7), (W.L / 2 + .7, W.L - 2.1)):
+                clad(W, x0, x1, y0 + h * .04, y1 - 1.3, [(x - ww / 2 - .4, x + ww / 2 + .4, y0 + h * .05, top + .5) for x, ww in lit], 0, .95)
+        for x in ((0.0, 1.9), (W.L - 1.9, W.L), *(() if one else ((W.L / 2 - .5, W.L / 2 + .5),))):  # the corner piers, and one between the lights
             W.box(x[0], x[1], y0, y1 - .8, 0, .9 if x[1] - x[0] > 1.5 else .55, BLANK, top=.6)
             if fine:
                 for yy in np.arange(y0 + 2.2, y1 - 2, 2.3):
@@ -1135,10 +1181,18 @@ def tower(M, S, t: Tower, y0, fine):
     spire = t.tip > t.top + 8
     lead = (K.METAL, S.style.get("lead", "#7c8387"), 0)
     a, b = t.a / 2, t.b / 2
-    if S.old and t.top > y0:
+    royal = bool(S.style.get("royal")) and spire
+    lace = royal and t.top - y0 > 18  # the taller of Chartres's two got its upper half four centuries later: an octagon like lace on the old square tower, and a thin spire
+    if lace:
+        h = .62 * (t.tip - y0)
+        t = replace(t, top=y0 + .46 * h, drum=.54 * h)
+    elif royal and t.top < y0 + 6:  # the plain one: an open storey as broad as its foot, an eight-sided one, and a bare spire on that
+        up = .33 * (t.tip - y0) / 2
+        t = replace(t, top=y0 + up, drum=up)
+    if (S.old or royal) and t.top > y0:
         _old_belfry(M, S, t, y0, t.top, fine)
     elif t.top - y0 > 9:
-        k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else 1))))
+        k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else .8 if S.style.get("royal") else 1))))
         for i in range(k):
             _belfry(M, S, t, y0 + (t.top - y0) * i / k, y0 + (t.top - y0) * (i + 1) / k, fine, flat)
     elif t.top > y0:
@@ -1152,40 +1206,64 @@ def tower(M, S, t: Tower, y0, fine):
             _slope(M, S, [(C[2], t.top + .2), (C[3], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
             _slope(M, S, [(C[3], t.top + .2), (C[0], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
     if not flat and not S.old:
+        tall_ = float(np.clip(.6 * (t.drum or 0), 8, 13))
         for p in C:
-            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (tall_ if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            if spire and not royal and fine and min(t.a, t.b) > 11:  # a cluster of five, not one needle with the sky about it
+                for du, dv in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+                    pinnacle(M, S, t.u + (p[0] - t.u) * .92 + 1.25 * du, t.v + (p[1] - t.v) * .92 + 1.25 * dv, .95, t.top, max(8, (t.tip - t.top) * .28) * .62, shaft=.55, leaves=0)
+            if lace:  # and arches as thin as ribs lean from there on the octagon
+                _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .50, t.v + (p[1] - t.v) * .50, t.top + tall_ * .30, t.top + tall_ * .30 + .3 * math.hypot(a, b), .4, .3)
     if spire:
-        r = min(a, b) * .94
-        drum = t.drum or min((t.tip - t.top) * .22, 16)
-        ring = [(t.u + r * math.cos(k), t.v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
-        for p, q in zip(ring, ring[1:] + ring[:1]):
-            W = Wall(M, S, p, q)
-            g = shapely.box(0, t.top, W.L, t.top + drum)
-            L = lancet(W.L / 2, W.L * .56, t.top + 1, t.top + drum - 1.2)
-            W.plate(g.difference(L), 0, -.8, BLANK)
+        r = min(a, b) * (.80 if lace else .94)
+        openwork(M, S, t.u, t.v, r, t.top, t.drum or min((t.tip - t.top) * .22, 16), t.tip, fine, leaves=lace or not royal, tracing=lace, broad=.54 if lace else .56,
+                 holes=S.style.get("name") == "Cologne", scales=S.style.get("scales", "#6d6a63") if royal and not lace else None, tiers=2 if lace else 1)
+
+
+def openwork(M, S, u, v, r, top, drum, tip, fine, leaves=True, tracing=False, broad=.56, holes=False, scales=None, tiers=1) -> None:
+    """Eight sides of tall open arches, a gable over each, and on them a spire of stone with holes cut in it like leaves. `tiers` 2: a second, narrower ring of arches on the first."""
+    if tiers > 1:
+        low = drum * .56
+        openwork(M, S, u, v, r, top, low, None, fine, leaves, tracing, broad)
+        for k in np.arange(8) * math.pi / 4 + math.pi / 8 if fine else ():
+            pinnacle(M, S, u + r * .95 * math.cos(k), v + r * .95 * math.sin(k), 1.0, top + low - .6, drum * .3, leaves=3)
+        return openwork(M, S, u, v, r * .78, top + low, drum - low, tip, fine, leaves, tracing, max(broad, .68), holes, scales)
+    ring = [(u + r * math.cos(k), v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
+    for p, q in zip(ring, ring[1:] + ring[:1]):
+        W = Wall(M, S, p, q)
+        g = shapely.box(0, top, W.L, top + drum)
+        L = lancet(W.L / 2, W.L * broad, top + 1, top + drum - 1.2)
+        W.plate(g.difference(L), 0, -.8, BLANK)
+        if fine and (W.L > 6 or tracing):  # tracery with nothing but air behind it
+            W.plate(tracery(W.L / 2, W.L * broad, top + 1, top + drum - 1.2, 2), -.3, -.7, TRIM)
+            Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
+        else:
             W.flat(L, -1.2, SHEET)
-            gablet(W, W.L / 2, W.L * .5, t.top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
-        up = t.top + drum
-        apex = (*S.w(t.u, t.v), 0)
-        for p, q in zip(ring, ring[1:] + ring[:1]):  # eight sides of stone, holes like leaves cut in them, and leaves up every edge
-            A, B = np.array(S.w(*p)), np.array(S.w(*q))
-            T = np.array([apex[0], S.y + t.tip, apex[1]])
-            a3, b3 = np.array([A[0], S.y + up, A[1]]), np.array([B[0], S.y + up, B[1]])
-            m = (a3 + b3) / 2
-            X, Yv = (b3 - a3) / np.linalg.norm(b3 - a3), (T - m) / np.linalg.norm(T - m)
-            Z = np.cross(Yv, X)
-            Z = Z if Z @ (m - np.array([apex[0], m[1], apex[1]])) > 0 else -Z
-            wide, long = float(np.linalg.norm(b3 - a3)), float(np.linalg.norm(T - m))
-            P = lambda x, y, z: tuple((m + X * x + Yv * y + Z * z).tolist())
-            g = shapely.Polygon([(-wide / 2, 0), (wide / 2, 0), (0, long)])
-            if S.style.get("name") == "Cologne" and fine:
-                g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
+        gablet(W, W.L / 2, W.L * .5, top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
+    up = top + drum
+    if tip is None:
+        return
+    apex = (*S.w(u, v), 0)
+    for p, q in zip(ring, ring[1:] + ring[:1]):  # eight sides of stone, holes like leaves cut in them, and leaves up every edge
+        A, B = np.array(S.w(*p)), np.array(S.w(*q))
+        T = np.array([apex[0], S.y + tip, apex[1]])
+        a3, b3 = np.array([A[0], S.y + up, A[1]]), np.array([B[0], S.y + up, B[1]])
+        m = (a3 + b3) / 2
+        X, Yv = (b3 - a3) / np.linalg.norm(b3 - a3), (T - m) / np.linalg.norm(T - m)
+        Z = np.cross(Yv, X)
+        Z = Z if Z @ (m - np.array([apex[0], m[1], apex[1]])) > 0 else -Z
+        wide, long = float(np.linalg.norm(b3 - a3)), float(np.linalg.norm(T - m))
+        P = lambda x, y, z: tuple((m + X * x + Yv * y + Z * z).tolist())
+        g = shapely.Polygon([(-wide / 2, 0), (wide / 2, 0), (0, long)])
+        if holes and fine:
+            g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
+        with wearing(M, BLANK=(K.STONE, scales, 0)) if scales else nullcontext():  # the plain one is laid in scales that have gone dark
             pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
-            for f in np.linspace(.04, .93, 16 if fine else 0):
-                c = a3 + (T - a3) * f
-                w = np.array([c[0] - apex[0], c[2] - apex[1]])
-                leaf(M, (c[0], c[2]), c[1], max(.4, r * .2 * (1 - f * .6)), w / max(np.hypot(*w), 1e-6))
-        flower(M, S.w(t.u, t.v), S.y + t.tip - 1.5, 4.0)
+        for f in np.linspace(.04, .93, 16 if fine and leaves else 0):
+            c = a3 + (T - a3) * f
+            w = np.array([c[0] - apex[0], c[2] - apex[1]])
+            leaf(M, (c[0], c[2]), c[1], max(.4, r * .2 * (1 - f * .6)), w / max(np.hypot(*w), 1e-6))
+    flower(M, S.w(u, v), S.y + tip - 1.5, 4.0)
 
 
 def front(M, S: Scheme, fine: bool) -> None:
@@ -1213,34 +1291,46 @@ def front(M, S: Scheme, fine: bool) -> None:
     xs = (tw / 2, W2 / 2, W2 - tw / 2)
     pw = (min(tw * .66, 9), min(mid * .74, 11.5), min(tw * .66, 9))
     ph = (t1 * .80, t1 * .90, t1 * .80)
+    doors, lights = xs, []
+    if royal := bool(st.get("royal")):  # three doors and three tall lights over them, side by side in the middle; the feet of the towers are plain
+        g = mid / 3
+        doors, pw, ph = (W2 / 2 - g, W2 / 2, W2 / 2 + g), (g * .84, g * .96, g * .84), (t1 * .48, t1 * .56, t1 * .48)
+        sill = t1 * .645  # all three begin close over the doors, and the middle one is the great one
+        lights = [(x, g * (.72 if i == 1 else .46), sill, sill + (t2 + 1.0 - sill) / (1.0 if i == 1 else 1.2)) for i, x in enumerate(doors)]
     r = min(st.get("rose") or 0, mid * .42)
     cy = t2 + (t3 - t2) * .52
     # the wall, open for doors, rose and lights
-    holes = [lancet(x, w, -.7, h, 9) for x, w, h in zip(xs, pw, ph)]
-    side = []
+    holes = [lancet(x, w, -.7, h, 9) for x, w, h in zip(doors, pw, ph)]
+    side = [(x, tw * .20, t1 * .48, t1 * .80) for x in (xs[0], xs[2])] if royal else []
     for x in (xs[0], xs[2]):
         y0, y1 = t2 + (t3 - t2) * .12, t2 + (t3 - t2) * .86
         w = tw * .30
+        if royal:  # older than the nave: two storeys of small lights in thick walls, where a later front has one of great windows
+            side += [(x + s * tw * .19, tw * .17, t2 + (t3 - t2) * lo, t2 + (t3 - t2) * hi) for lo, hi in ((.10, .44), (.56, .92)) for s in (-1, 1)]
+            continue
         side += [(x + s * w * .60, w, y0, y1) for s in (-1, 1)]
     if r:
         holes.append(shapely.Point(W2 / 2, cy).buffer(r * 1.17, quad_segs=12))
     else:
         big = (W2 / 2, mid * .62, t2 + 1.5, t3 - 2)
         holes.append(lancet(*big))
-    holes += [lancet(*q) for q in side]
+    holes += [(round_ if royal else lancet)(*q) for q in side] + [(round_ if royal else lancet)(*q) for q in lights]
     wall = shapely.box(0, S.low, W2, t3)
     for x0, x1 in ((0, tw), (tw, W2 - tw), (W2 - tw, W2)):
         W.plate(wall.intersection(shapely.box(x0, -1, x1, t3)).difference(shapely.union_all(holes)), 0, -.9, BLANK)
-    for i, (x, w, h) in enumerate(zip(xs, pw, ph)):
-        portal(W, x, w, h, 3.2 if fine else 1.5, (t1 - h) + w * (.95 if kind != "tier" else 0) if kind != "tier" else 0, fine, i * 3)
+    for i, (x, w, h) in enumerate(zip(doors, pw, ph)):
+        portal(W, x, w, h, 1.8 if royal else 3.2 if fine else 1.5, (t1 - h) + w * .95 if kind != "tier" and not royal else 0, fine, i * 3)
     if r:
-        rose(W, W2 / 2, cy, r, fine=fine)
-        if kind != "tier":
+        rose(W, W2 / 2, cy, r, fine=fine, eyes=royal)
+        if kind != "tier" and not royal:
             W.plate(rib(lancet(W2 / 2, r * 2.62, cy - r * 1.1, cy + r * 1.62, 9), .4).intersection(shapely.box(0, cy - r, W2, t3 - .6)), .3, 0, TRIM)
     else:
         window(W, *big, many=6, deep=.9)
     for q in side:
-        window(W, *q, many=2, deep=.9)
+        great = kind == "spire" and fine and q[1] > 3.2  # as at Cologne: four lights, and a gable of its own that climbs over the ledge
+        _light(W, *q, .9, fine) if royal else window(W, *q, many=4 if great else 2, deep=1.1 if great else .9, gable=min(1.25 * q[1], t3 + 2.4 - q[3] + .42 * q[1]) if great else 0)
+    for q in lights:
+        _light(W, *q, .9, fine) if royal else window(W, *q, many=1, deep=.9)
     if kind == "tier":
         for x in (xs[0], xs[2]):  # a blind arch takes the two lights together, with a round eye between their heads
             y1 = t2 + (t3 - t2) * .97
@@ -1259,11 +1349,17 @@ def front(M, S: Scheme, fine: bool) -> None:
         rail(S_, up + .5, 1.4, z=.6, step=1.0 if fine else 3)
         y0 = up + .5
     else:
-        W.ledge(t1, .6, .7)
-        blind(W, .3, W2 - .3, t1 + .1, t2 - .7, 0, 1.0 if fine else 2.4, .22)
-        W.ledge(t2, .6, .8)
+        for x0, x1 in ((0, tw), (W2 - tw, W2)) if royal else ((0, W2),):
+            W.ledge(t1, .6, .7, x0, x1)
+            blind(W, x0 + .3, x1 - .3, t1 + .1, t2 - .7, 0, 1.0 if fine else 2.4, .22)
+        W.ledge(t2 + 1.4 if royal else t2, .6, .8)
         W.ledge(t3, .8, 1.0)
         y0 = t3
+        if fine and tw > 13:  # a front as great as Cologne's leaves no wall plain
+            taken = [(x - w / 2 - .4, x + w / 2 + .4, a - .5, b + .5) for x, w, a, b in side]
+            for x0, x1 in ((2.2, tw - 1.3), (W2 - tw + 1.3, W2 - 2.2)):
+                clad(W, x0, x1, t2 + .5, t3 - .9, taken, 0, .95)
+                clad(W, x0, x1, t1 * .14, t1 - .8, [(x - w * .62, x + w * .62, -1, h + .5) for x, w, h in zip(xs, pw, ph)] + [(x - w * .62 * max(0, 1 - k / 4), x + w * .62 * max(0, 1 - k / 4), h + (t1 - h) * k / 4, h + (t1 - h) * (k + 1) / 4) for x, w, h in zip(xs, pw, ph) for k in range(4)], 0, .95)
         if st.get("kings", 0) > 0:
             arcade(W, t3 + .1, t3 + 5.6, 1.75, z=.7, back=1.2, figures=4.3 if fine else 0)
             for x in np.arange(.9, W2, 1.75) if fine else ():
@@ -1271,11 +1367,13 @@ def front(M, S: Scheme, fine: bool) -> None:
             W.ledge(t3 + 5.7, .5, 1.0)
             y0 = t3 + 5.7
         else:
-            rail(W, t3, 1.4, z=.6, step=1.0 if fine else 3)
+            rail(W, t3, 1.4, z=.6, step=1.25 if fine else 3)
         # between the towers the nave's gable looks out
         G = Wall(M, S, (S.deep * .55, -mid / 2), (S.deep * .55, mid / 2))
         G.plate(shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L, S.eave), (G.L / 2, S.ridge + 1), (0, S.eave)]) if S.eave > t3 - 1 else shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L / 2, S.ridge + 1)]), 0, -.6, BLANK)
         flower(M, G.P(G.L / 2, 0, -.3)[::2], S.y + S.ridge + .9, 2.4)
+        if st.get("single"):  # and before it stands a steep gable of tracery, flush with the front
+            gablet(W, W2 / 2, mid * .46, t3 + .2, mid * 1.45, -.5, .1, 9 if fine else 0)
     # four piers climb the front from the ground to the towers
     for x in (1.0, tw, W2 - tw, W2 - 1.0):
         w = 1.0 if x in (1.0, W2 - 1.0) else 1.15
@@ -1284,7 +1382,7 @@ def front(M, S: Scheme, fine: bool) -> None:
             W.box(x - w - .08, x + w + .08, y1_ - .4, y1_ - .1, 0, z + .1, TRIM)
             if kind != "tier" and fine:
                 blind(W, x - w * .86, x + w * .86, max(y0_, t1 * .02) + (t1 * .74 if y0_ < 0 else .5), y1_ - 1.6 if y1_ > t2 else y1_ - .6, z, w * .86)
-        if fine:
+        if fine and not royal:
             c = W.P(x, 0, 2.5)[::2]
             o.lathe(M, c, [(.3, S.y + t1 * .38), (.5, S.y + t1 * .42), (.45, S.y + t1 * .44)], 6, TRIM)
             saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, "n")
@@ -1387,9 +1485,9 @@ def arms(M, S: Scheme, fine: bool) -> None:
             p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
             _bayed(M, S, p, q, S.low, high - 1, 1, 0, 0, 0, crown=False, strips=False, fine=fine)
             if l > S.steps[0][0] + .8:
-                a = (u + e * w, s * S.steps[0][0])
+                a, b = (u + e * w, s * S.steps[0][0]), (u + e * w, s * l)
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
-                _bayed(M, S, p, q, S.low, high, 1, 3.0, 3, high - 2, 2, fine=fine, crown=False)
+                _bayed(M, S, p, q, S.low, high, max(1, round((l - S.steps[0][0]) / 6.2)), 3.0, 3, high - 2, 2, fine=fine, crown=False)
 
 
 def fleche(M, S: Scheme, fine: bool) -> None:
@@ -1464,12 +1562,14 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
     M.fine = fine
-    body(M, S, fine)
-    roofs(M, S, fine)
-    front(M, S, fine)
-    arms(M, S, fine)
-    lantern(M, S, fine)
-    fleche(M, S, fine)
+    if st.get("front") == "duomo":
+        from . import duomo  # (it needs all of this file)
+        duomo.raise_(M, S, fine)
+    else:
+        for part in (body, roofs, front, arms, lantern, fleche):
+            part(M, S, fine)
+    if fine:
+        soot.lay(M)
     return M
 
 
@@ -1494,6 +1594,8 @@ def local(w, x: float, z: float) -> str | None:
 def stone(w, x: float, z: float) -> str:
     """What a church here is built of, as a rule."""
     lat, lon = map(float, w.frame.latlon(x, z))
+    if style := famous(lat, lon):
+        return style["stone"]
     return next((q[1] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN.get((w.place or {}).get("cc"), ("#c4b8a0",))[0])
 
 
@@ -1509,6 +1611,9 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
         return None
     if at is None:
         at = float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
+    if style and style["front"] == "duomo":
+        from . import duomo
+        return duomo.scheme(parts, at, style) if parts else None
     if style:
         return read(p, poly, parts, at, style) if parts else None
     stone, trim = next((q[1:] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN[cc])

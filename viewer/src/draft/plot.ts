@@ -47,7 +47,7 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
 /** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
-export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number }
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** how far along the wall from its middle the front door is, and how much farther back than the garage */ door?: number; back?: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true; /** where people walk as much as cars go, and slabs run on into it */ paved?: boolean; /** a porch over its front door (1), or all along that wall (2): how deep it is, PORCHED in yards.ts */ porch?: 1 | 2; /** the walls that look on the street, out of which the way is to the right */ front?: { x: number; z: number; dx: number; dz: number; L: number }[] }
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
@@ -130,6 +130,20 @@ export function release(): Promise<string> {
 
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
+
+/** The five files of the map a draft reads. */
+const THEMES = ['buildings', 'transportation', 'base', 'places', 'divisions'];
+/** What a survey asks first of all, one question after another over the whole line: which release there is, and how each file begins. It is the same for every
+ *  place; with a spot, where its tiles lie in the files as well. A few hundred kilobytes. */
+export async function ready(frame?: Frame): Promise<void> {
+  const from = `${OVERTURE}${await release()}/`;
+  await Promise.all(THEMES.map(async (theme) => {
+    const file = pm(`${from}${theme}.pmtiles`), [, max] = await file.zooms();
+    if (!frame) return;
+    const [u, v] = merc(frame.lat, frame.lon);
+    await file.weigh([14, 13, 12].filter((z) => z <= max).map((z) => [z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z)]));
+  }));
+}
 
 /** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. `later`: what
  *  else is asked for comes first. */
@@ -262,7 +276,9 @@ export function told<T>(props: Props, name: string): T | null {
 
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** Where they went from the suburbs as well: no wooden pole stands in Munich's. */
+const SUNK = /^(DE|NL|DK|CH|AT|LU|SE|MC|SG|HK|MO)$/;
 /** And where at least the old towns that people travel to see are rid of them. */
 const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
 /** The share of streets with wires over them. */
-export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);
+export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.living === 'suburb' && SUNK.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);

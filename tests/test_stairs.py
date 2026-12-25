@@ -81,3 +81,15 @@ def test_no_stair_ends_in_a_cliff():
     assert len(stairs.things(w)) == 1  # there is a way round the rock
     w.ground[0] = w.ground[0] + np.where(x > 6.8, 9, 0).astype(np.float32) + np.where((x > 0) & (np.abs(z - 4) > 1.6), 9, 0).astype(np.float32)
     assert not stairs.things(w)
+
+
+def test_no_steps_up_a_lump_beside_a_cliff():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    face = (z > 2) & (x > 3)
+    for beyond, stand in ((0., False), (3., True)):  # falls back behind its top, or goes on level
+        h = np.where(x > 3, np.where(x < 5, 3., beyond), np.clip(x * 1., 0, 3)) + 20. * face
+        steps = SimpleNamespace(geom=shapely.LineString([(0, 0), (3.6, 0)]), props={"class": "steps"}, name=None)
+        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"near": {"segment": [steps]}, "cliff": {0: face}})
+        w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
+        assert bool(stairs.things(w)) == stand

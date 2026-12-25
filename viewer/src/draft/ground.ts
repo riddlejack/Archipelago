@@ -27,9 +27,11 @@ const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|
 export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
 const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
-/** short grass that somebody cuts */
+/** where a suburb is its houses on their lawns, and its shops are halls behind parking lots on the main road, like anywhere else's */
+export const LAWNED = /^(US|CA|AU|NZ)$/;
 /** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
 export const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
+/** short grass that somebody cuts */
 const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
 const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
 const LUM = [0.3, 0.6, 0.1];
@@ -37,10 +39,12 @@ const LUM = [0.3, 0.6, 0.1];
 const EARTH: Rgb = [0.30, 0.215, 0.15];
 /** Where the ground is red, deeply weathered and full of iron (ferralsols, nitisols and red luvisols on the soil map of the world): south, north, west, east. As it lies
  *  bare beside a road in Thika. */
-const RED: Rgb = [0.30, 0.115, 0.05], IRON = [[-1.7, 1.3, 34, 38], [-4.6, 2.6, 28.8, 34], [4.6, 11, -15, 15], [-13, 4.6, 12.5, 28.8], [-16.5, -9, 28.8, 36], [-22.5, -13, 45.5, 50], [8.3, 18.6, 73.2, 76.5], [12, 18.6, 76.5, 79.6], [11.2, 15, 106.2, 108.8],
+const RED: Rgb = [0.30, 0.148, 0.08] /* (dusty and trodden, as in a town) */, IRON = [[-1.7, 1.3, 34, 38], [-4.6, 2.6, 28.8, 34], [4.6, 11, -15, 15], [-13, 4.6, 12.5, 28.8], [-16.5, -9, 28.8, 36], [-22.5, -13, 45.5, 50], [8.3, 18.6, 73.2, 76.5], [12, 18.6, 76.5, 79.6], [11.2, 15, 106.2, 108.8],
   [-26, -20, -54, -46.8], [-20, -12.5, -53, -44], [-28, -24, -57.4, -53.5], [2, 7.5, 95.2, 99.5]];
 const iron = (lat: number, lon: number): boolean => IRON.some(([a, b, c, d]) => lat > a && lat < b && lon > c && lon < d);
 /** what shows the beds under it on a slope */
+/** what grows close together, in towns between things that do not */
+const LEAFY = new Set([GRASS, FOREST, SCRUB, PITCH]);
 const OPEN_LAND = new Set([SOIL, GRASS, FOREST, ROCK, GRAVEL, SCRUB]);
 
 /** The month's usual temperature inland at a latitude, less 6.5 degrees a kilometre (surface.py). */
@@ -168,7 +172,11 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
       if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
     }
-    if (r === 0 && yard && !dry && !earthen) for (let o = 0; o < k.length; o++) if (k[o] === SCRUB && !told[o] && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown) k[o] = GRASS;
+    if (r === 0 && yard && !dry && !earthen) {
+      // (an old suburb is all crowns from above, and the coarse cover calls it a forest; under them lie lawns, and the trees stand as many as the satellite sees leaves, none of them on a sidewalk)
+      const road = plot.living === 'suburb' && laid ? distance((o) => laid.of[(o >> 10) * 4096 + (o & 1023) * 2] !== 255, 1024, 1, 16) : null;
+      for (let o = 0; o < k.length; o++) if ((k[o] === SCRUB || k[o] === FOREST) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
+    }
     if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
 
     // ---- steep ground sheds its soil; snow lies where it was seen in a month cold enough
@@ -194,7 +202,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     }
     const w = wet[r];
     if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
-    if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
+    if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (!k[o] || k[o] === GRASS) told[o] = 1; /* (a bed dug in a pavement stays one) */ if (k[o] === GRASS) low[q] = 254; else if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
     if (r === 0 && laid && !earthen && !/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
       // before a shop it is paved however far its windows stand back: a green strip along them is seen in no High Street
       const shops = shopfronts(plot), wall = distance((o) => roof[o] > 0, 1024, 1, 9), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 9);
@@ -315,6 +323,7 @@ function stony(c: number[], rock: ArrayLike<number>, least = 0): void {
 /** sRGB bytes with a fourth of nothing, ready for a canvas. */
 function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, [ex, ez]: readonly [number, number], pile: Beds | null, h: Float32Array): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(n * n * 4), mean = ALBEDO.map((a, c): Rgb => kit[c] ?? a), light = new Float32Array(16).fill(0.1);
+  let built = 0;
   if (s) {
     // what each kind of ground was seen as: the middle of the picture's points that are wholly of it
     const c = (2 * s.half) / s.n, lots: number[][][] = ALBEDO.map(() => [[], [], [], []]), inn = Math.min(half, s.half) - c, step = Math.max(1, Math.round((inn * 2) / c / 300));
@@ -327,11 +336,26 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       for (let a = 0; a < 3; a++) L[a].push(s.rgb[q + a]);
       L[3].push(s.rgb[q] * LUM[0] + s.rgb[q + 1] * LUM[1] + s.rgb[q + 2] * LUM[2]);
     }
+    let laid = 0;
+    for (let i = 0; i < k.length; i += 97) if (BUILT.has(k[i])) laid++;
+    built = laid / (k.length / 97);
+    // what streets, roofs and yards are together, as it saw them
+    const hard = [...BUILT].map((v) => lots[v]).filter((L) => L[3].length > 11), many = hard.reduce((n, L) => n + L[3].length, 0), street = many ? [0, 1, 2].map((a) => hard.reduce((q, L) => q + L[a].reduce((p, w) => p + w, 0), 0) / many) : null;
     for (let v = 0; v < 16; v++) {
       const L = lots[v];
       if (L[3].length < 12) { light[v] = 0; continue; }
       // (what is built on is seen by its own colour near by; from a mile off a cell of it is street, kerb, car and shade together, as the satellite sees it)
+      // (ten meters across, a dot over a lawn in town holds the drive, the roof and the car beside it too: there only the purest say what color grass is, or every garden comes out gray)
+      if (LEAFY.has(v) && built > 0.08) {
+        const pure = L[1].map((g, i) => [(g - L[2][i]) / (g + L[2][i] + 1e-4), i]).sort((p, q) => q[0] - p[0]).slice(0, Math.max(8, Math.round(L[1].length * Math.max(0.2, 1 - built * 2.5))));
+        for (let a = 0; a < 4; a++) L[a] = pure.map(([, i]) => L[a][i]);
+      }
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? (cell < 4 ? 0.35 : 0.75) : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
+      // (and even those hold some of what is built round them: take that share out again, and give back the light it took)
+      if (LEAFY.has(v) && built > 0.08 && street) {
+        const share = Math.min(0.28, built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
+        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.33 : 0.5));
+      }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
       light[v] = mid[3];
@@ -353,6 +377,8 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
         let R = mix(0), G = mix(1), B = mix(2);
         if (v === SOIL && kit.trodden) { face[0] = R; face[1] = G; face[2] = B; stony(face, kit.trodden, 0.7); [R, G, B] = face; }
         if (v === ROCK) { face[0] = R; face[1] = G; face[2] = B; stony(face, m); [R, G, B] = face; }
+        // (and of what is seen of each lawn there, how light it is, but its color only as far as that is a lawn's)
+        if (built > 0.08 && LEAFY.has(v)) { const own = Math.min(1, Math.max(0, (G - B) / (G + B + 1e-4) / Math.max(0.02, (m[1] - m[2]) / (m[1] + m[2])))) ** 2, q2 = L / (m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1); R += (m[0] * q2 - R) * (1 - own); G += (m[1] * q2 - G) * (1 - own); B += (m[2] * q2 - B) * (1 - own); }
         if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.24)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
         else {
           const rel = L / light[v], lift = rel < 0.62 ? (0.62 - (0.62 - rel) * 0.3) / rel : rel > 1.7 ? (1.7 + (rel - 1.7) * 0.3) / rel : 1, ml = m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1, own = BUILT.has(v) ? 0.5 : fine ? 0.62 : 0.78, f = (lift / light[v]) * ml;

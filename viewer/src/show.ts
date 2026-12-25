@@ -5,7 +5,7 @@ import type { App } from './app';
 import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
-import { standing } from './photo';
+import { standing, upright } from './photo';
 import { Errands } from './errands';
 import { Stories } from './stories';
 import { Clip, clipType } from './clip';
@@ -47,6 +47,12 @@ export class Show {
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.depth = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
+    // a wall beside one, and a lamp close by or in the middle of the view ahead
+    this.rig.tight = (x, z) => {
+      const a = this.rig.yaw * (Math.PI / 180), fx = Math.sin(a), fz = -Math.cos(a);
+      const walls = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !this.rig.room(x + Math.sin(k * 0.785) * 4, z + Math.cos(k * 0.785) * 4)).length;
+      return walls * 2 + ([0, 2, 4, 6, 8, 10].some((d) => !app.street.clear(x + fx * d, z + fz * d, d ? 0.4 + d * 0.12 : 1.5)) ? 8 : 0);
+    };
     let warned = -1e9;
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };
     this.rig.still = calm;
@@ -327,7 +333,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }, 'walk', seconds);
+    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }), 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;

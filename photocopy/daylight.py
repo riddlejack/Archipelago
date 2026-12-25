@@ -13,7 +13,7 @@ import numpy as np
 from . import geo
 
 WIDE, RAYS = 30, 31  # degrees to either side, and looks between them
-LOW, HIGH = 22, 42  # degrees: lower and the shadows fill the streets, higher and nothing has a shape
+LOW, HIGH = 22, 40  # degrees: lower and the shadows fill the streets, higher and nothing has a shape
 
 
 def _filled(w, v: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -53,10 +53,20 @@ def hours(w, v: dict) -> list[tuple[float, datetime]]:
         alt, az = geo.sun(w.frame.lat, w.frame.lon, t)
         if t != w.when and alt < min(LOW, .7 * most):
             continue
-        off = abs((az - v["yaw"] + 180) % 360 - 180)  # 0: straight into the sun
-        good = _lit(w, p, n, much, alt, az) - .2 * float(np.clip((60 - off) / 40, 0, 1)) - .05 * float(np.clip((off - 150) / 30, 0, 1)) - .008 * max(alt - HIGH, 0)
+        off = abs((az - v["yaw"] + 180) % 360 - 180)  # 0: straight into the sun; 180: it stands behind one, and everything is flat
+        good = _lit(w, p, n, much, alt, az) - .2 * float(np.clip((60 - off) / 40, 0, 1)) - .10 * float(np.clip((off - 125) / 45, 0, 1)) - .010 * max(alt - HIGH, 0)
         out.append((good, t))
     return sorted(out, key=lambda q: -q[0])
+
+
+def dusk(w, cloud) -> datetime | None:
+    """Half an hour after that day's sunset, when a city's windows are lit and the sky still has its colours; None under a closed sky."""
+    noon = max((w.when + timedelta(minutes=20 * k) for k in range(-36, 37)), key=lambda t: geo.sun(w.frame.lat, w.frame.lon, t)[0])
+    for k in range(6, 145):
+        t = noon + timedelta(minutes=5 * k)
+        if geo.sun(w.frame.lat, w.frame.lon, t)[0] < -6:
+            return t if cloud(t) < .7 else None
+    return None
 
 
 def better(w, v: dict, cloud) -> datetime | None:

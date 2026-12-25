@@ -1,4 +1,5 @@
 """Walls that hold a street up over a river: found in a survey that smeared them, and the ground on either side made level."""
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -19,7 +20,7 @@ def quay(slope: float, native: float = .5):
     wet = abs(x) < 30 - slope / 2
     houses = [Feature(shapely.box(s * a, b, s * (a + 12), b + 14) if s > 0 else shapely.box(-a - 12, b, -a, b + 14), {"id": f"{s}{a}{b}", "class": "apartments"})
               for s in (-1, 1) for a in (42, 62, 82) for b in range(-200, 200, 16)]
-    w = SimpleNamespace(place={"cc": "FR"}, frame=SimpleNamespace(lat=48.8, lon=2.3), origin_elevation=30.0, grids=[g], ground=[ground.copy()], notes=[],
+    w = SimpleNamespace(place={"cc": "FR"}, frame=SimpleNamespace(lat=48.8, lon=2.3), when=datetime(2026, 6, 1, 12, tzinfo=timezone.utc), origin_elevation=30.0, grids=[g], ground=[ground.copy()], notes=[],
                         data={"near": {"segment": [], "building": houses, "infrastructure": [], "water": []}, "scans": [None], "native": [np.full((g.n, g.n), native)], "survey": ground,
                               "wet": {0: wet}, "water_wet": [wet], "water_level": [np.full((g.n, g.n), -5., np.float32)]})
     w.note = lambda *a: w.notes.append(a)
@@ -39,6 +40,17 @@ def test_a_smeared_quay_becomes_a_wall_with_level_ground_behind_it(slope):
     for s in (-1, 1):
         assert w.height(np.full(40, s * 33.), z) == pytest.approx(np.zeros(40), abs=.2)
         assert w.height(np.full(40, s * 26.), z).max() < -4.5
+
+
+@pytest.mark.parametrize("sort,least,most", [("canal", 700, 900), ("river", 0, 1)])
+def test_a_canal_in_a_town_has_walls_however_low_its_streets_lie(sort, least, most):
+    """Amsterdam's stand a metre over the water: every other stretch of the Keizersgracht was a grassy bank."""
+    w = quay(2.0)
+    low = np.interp(abs(w.grids[0].centres()[0]), [28, 31], [-.95, 0]).astype(np.float32)  # (the laser has the water's own face)
+    w.ground, w.data["survey"], w.data["water_level"] = [low.copy()], low, [np.full_like(low, -.95)]
+    w.data["near"]["water"] = [Feature(shapely.box(-29, -256, 29, 256), {"id": "gracht", "subtype": sort})]
+    embank.lay(w)
+    assert least <= sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) <= most
 
 
 def test_a_house_built_out_over_the_water_has_the_wall_round_it():
@@ -546,7 +558,7 @@ def harbour(shore, native: float = 30.0):
     ground = np.interp(off, [-30, 30], [-6, -1]).astype(np.float32)
     houses = [Feature(shapely.box(a, b, a + 14, b + 14), {"id": f"{a}{b}", "class": "warehouse"}) for a in range(-230, 230, 20) for b in (-90, -60)]
     pier = Feature(shapely.LineString([(40, -20), (40, 60)]), {"class": "pier"})
-    w = SimpleNamespace(place={"cc": "ZA"}, frame=SimpleNamespace(lat=-33.9, lon=18.4), origin_elevation=5.0, grids=[g], ground=[ground.copy()], notes=[],
+    w = SimpleNamespace(place={"cc": "ZA"}, frame=SimpleNamespace(lat=-33.9, lon=18.4), when=datetime(2026, 6, 1, 12, tzinfo=timezone.utc), origin_elevation=5.0, grids=[g], ground=[ground.copy()], notes=[],
                         data={"near": {"segment": [], "building": houses, "infrastructure": [pier], "water": []}, "scans": [None], "native": [np.full((g.n, g.n), native)],
                               "survey": ground.copy(), "shore": sea, "water_sea": [wet], "wet": {0: wet}, "water_wet": [wet], "water_level": [np.full((g.n, g.n), -5., np.float32)]})
     w.note = lambda *a: w.notes.append(a)
@@ -586,3 +598,86 @@ def test_a_village_on_a_lake_has_a_wall_where_a_street_runs_along_the_water_and_
     assert at[(x_ > 60) & (x_ < 180)].any() and not at[x_ < 20].any()
     near["segment"][0].props["class"] = "path"
     assert not quays.harbour(w, w.grids[0], sea=False).any()
+
+
+def test_no_bank_of_rock_between_a_house_and_its_pavement_in_a_hill_town(monkeypatch):
+    from photocopy import folk
+    g = Grid(64, 128)
+    x, z = g.centres()
+    ground = np.interp(x, [6, 10], [0, 3.4]).astype(np.float32)  # a street, a bank three metres high, and the houses on it
+    houses = [Feature(shapely.box(10, b, 22, b + 8), {"id": f"h{b}", "class": "house"}) for b in range(-40, 40, 9)]
+    street = Feature(shapely.LineString([(0, -60), (0, 60)]), {"class": "residential", "subtype": "road", "width": 7})
+    def of(town):
+        monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=town))
+        w = SimpleNamespace(grids=[g], ground=[ground.copy()], note=lambda *a: None, data={"near": {"segment": [street], "building": houses}, "survey": ground.copy()})
+        embank.fronts(w)
+        return w
+    w = of(.9)
+    front = (x > 5) & (x < 9.5) & (abs(z) < 30)
+    assert w.ground[0][front].max() < .4 and w.data["survey"][front].max() < .4
+    assert w.ground[0][(x > 13) & (abs(z) < 30)].min() > 3 and (w.ground[0][abs(z) > 52] == ground[abs(z) > 52]).all()
+    assert (of(.4).ground[0] == ground).all()  # a village on a crag keeps its rock
+
+
+def test_the_pavement_runs_on_over_a_ramp_to_a_garage_and_a_sunken_street_stays(monkeypatch):
+    from photocopy import folk
+    g = Grid(64, 128)
+    x, z = g.centres()
+    ground = np.full(x.shape, 8., np.float32)
+    ramp, sunken = (abs(x + 30) < 3) & (abs(z) < 12), (abs(x - 30) < 3.5) & (abs(z) < 50)
+    ground[ramp], ground[sunken] = 5, 6
+    ways = [Feature(shapely.LineString([(a, -60), (a, 60)]), {"class": c, "subtype": "road", "width": 7}) for a, c in ((-22, "residential"), (30, "residential"), (22, "footway"))]
+    def of(town):
+        monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=town))
+        w = SimpleNamespace(grids=[g], ground=[ground.copy()], note=lambda *a: None, data={"near": {"segment": ways, "building": [None]}, "survey": ground.copy()})
+        embank.pits(w)
+        return w
+    w = of(.9)
+    assert np.allclose(w.ground[0][ramp], 8) and np.allclose(w.data["survey"][ramp], 8)
+    assert np.allclose(w.ground[0][sunken], 6)
+    assert (of(.4).ground[0] == ground).all()
+
+
+def test_the_flagstones_behind_a_wall_reach_the_ground_though_it_stands_a_finger_higher():
+    w = SimpleNamespace(height=lambda x, z: np.where(np.asarray(z) > -1.6, 3.0, 5.03) + 0 * np.asarray(x))
+    line, top = np.array([[0., 0.], [10., 0.], [20., 0.]]), np.full(3, 5.)
+    for q in (line, line[::-1]):
+        broad, rear = embank._rear(w, q, top, .9)
+        if rear is not None and rear.max() > 5.02:
+            assert broad == embank.HIGH and np.allclose(rear, 5.05)
+            break
+    else:
+        raise AssertionError("the walk ends short of the ground")
+    assert embank._rear(w, line, top - 3, .9) == (.9, None) and embank._rear(w, line, top, 2.8) == (2.8, None)
+
+
+def test_a_wall_that_bends_a_little_is_lit_as_one():
+    ln = np.array([[0., 0], [10, 0], [20, 1.5], [20, 12]])
+    n = embank._facing(ln, before=np.array([-10., -1.0]))
+    assert np.isnan(n[2, 0])  # a corner has two sides
+    assert np.allclose(np.hypot(n[:2, 0], n[:2, 2]), 1) and abs(n[0, 0]) > .03 and abs(n[1, 0]) > .05
+    assert (n[:2, 2] > .9).all()
+
+
+def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
+    n = 60
+    good = np.zeros(n, bool)
+    good[5:15] = True  # ten points of a piece of twenty eight: no wall is built there
+    k = dict(at=[0, n], good=good)
+    assert embank._pieces(k, np.zeros(n, bool)) == []
+    good[3:28] = True
+    assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]
+
+
+@pytest.mark.parametrize("among_houses", [True, False])
+def test_a_path_over_a_wild_shores_flats_is_not_walled_and_paved(among_houses, monkeypatch):
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    x, z = g.centres()
+    town = np.ones((g.n, g.n), bool) if among_houses else (x < -100) & (z < -100)
+    monkeypatch.setattr(embank, "_town", lambda w, g: (town, np.zeros((g.n, g.n), bool)))
+    embank.lay(w)
+    made = (w.data.get("made_ground") or {}).get(0)
+    way = (abs(x - 26) < 1) & (abs(z) < 50)
+    assert (made is not None and made[way].mean() > .9) == among_houses

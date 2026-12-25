@@ -57,6 +57,8 @@ export class Rig {
   /** How much water stands over feet at height `y`, and whether somebody has room to stand there; whoever knows says so here. */
   depth: (x: number, z: number, y: number) => number = () => 0;
   room: (x: number, z: number) => boolean = () => true;
+  /** How many metres farther one would go rather than stand here, with a post or a wall in one's face. */
+  tight: (x: number, z: number) => number = () => 0;
   /** One only looks about from where a view stands, high up or over water: nothing moves the eye or changes its lens until one sets off. */
   private looking = false;
 
@@ -104,8 +106,8 @@ export class Rig {
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
     this.off = p.slide ?? [0, 0];
     this.alight();
-    this.looking = false;
     this.setMode(mode);
+    this.looking = mode === 'walk';
     if (mode === 'air') this.findFocus();
     this.apply();
   }
@@ -123,7 +125,8 @@ export class Rig {
   private alight(): void {
     const { x, y, z } = this.pos, by = y - EYE;
     const ledge = this.lifted() > 0.3 && Array.from({ length: 32 }, (_, k) => [k * 22.5 * D, k < 16 ? 2.85 : 3.5]).some(([a, d]) => Math.abs(by - this.floor(x + Math.sin(a) * d, z + Math.cos(a) * d, by)) < 1.6);
-    this.perch = ledge ? this.pos.clone() : null;
+    // (in a river there is none: whoever stood on one there would be shut in by the water round it)
+    this.perch = ledge && this.depth(x, z, this.floor(x, z, by)) <= WADE ? this.pos.clone() : null;
   }
 
   private look(): void {
@@ -165,8 +168,9 @@ export class Rig {
   private ashore(x: number, z: number, by: number): THREE.Vector3 | null {
     let best: THREE.Vector3 | null = null, least = Infinity;
     for (let r = 0; r <= 240 && r < least; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
-      const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by), cost = r + 1.5 * Math.abs(y - by);
-      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05) continue;
+      const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by);
+      let cost = r + 1.5 * Math.abs(y - by);
+      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.tight(u, v)) >= least) continue;
       const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
       if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5) continue;
       least = cost;
@@ -316,6 +320,7 @@ export class Rig {
         if (f.mode === 'air') this.findFocus();
         this.alight();
         this.setMode(f.mode === 'walk' && this.lifted() > 0.3 && !this.perch ? 'stand' : f.mode); // a view from higher up than one's own eyes is held until something is touched
+        this.looking = this.mode === 'walk';
         f.done();
       }
       return;
@@ -342,9 +347,11 @@ export class Rig {
     // roll and a photo's lens ease away once one looks about
     const settle = Math.exp(-dt * 2.2);
     this.roll *= settle;
-    this.off = [this.off[0] * settle, this.off[1] * settle];
+    const risen = () => Math.atan(-2 * this.off[1] * Math.tan((this.fov * D) / 2)) / D, was = risen();
+    if (!this.looking) this.off = [this.off[0] * settle, this.off[1] * settle];
     const want = this.mode === 'air' ? 45 : 60;
     if (!this.looking) this.fov = want + (this.fov - want) * settle;
+    this.pitch = clamp(this.pitch + was - risen(), -85, 85); // (as a risen lens comes down the head goes up, and one goes on looking at the same tower)
 
     if (this.mode === 'walk') {
       this.pitch = clamp(this.pitch + dp, -85, 85);
@@ -359,7 +366,9 @@ export class Rig {
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
       const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, dry = this.depth(this.pos.x, this.pos.z, here) <= WADE;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); const g = this.foot(this.pos.x + x * k, this.pos.z + z * k, by); return here - g > 1.6 || (dry && this.depth(this.pos.x + x * k, this.pos.z + z * k, g) > WADE); });
+      // a survey has the wall of a quay as a slope that one could walk down, also aslant, through the rail and under the paving: steep and close to water it is an edge
+      const quay = (u: number, w: number, g: number): boolean => this.depth(u, w, -1e5) > 0 && Math.hypot(...[[0.5, 0], [0, 0.5]].map(([i, j]) => Math.max(0, g - this.foot(u + i, w + j, by), g - this.foot(u - i, w - j, by)) * 2)) > 0.85;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z), u = this.pos.x + x * k, w = this.pos.z + z * k, g = this.foot(u, w, by); return here - g > 1.6 || (here - g > d * 0.15 && quay(u, w, g)) || (dry && this.depth(u, w, g) > WADE); });
       // nobody walks off a cliff, a quay or a bridge, or in over their waist, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
@@ -367,7 +376,8 @@ export class Rig {
         const along = [30, -30, 60, -60].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !brink(x, z));
         if (along) v.set(along[0], 0, along[1]); else { v.set(0, 0, 0); this.onEdge(); }
       }
-      if (here - this.foot(this.pos.x + v.x * dt, this.pos.z + v.z * dt, by) > 1.6) v.set(0, 0, 0);
+      const u = this.pos.x + v.x * dt, w = this.pos.z + v.z * dt, next = this.foot(u, w, by);
+      if (here - next > 1.6 || (dry && this.depth(u, w, next) > WADE)) v.set(0, 0, 0);
       this.pos.x += v.x * dt;
       this.pos.z += v.z * dt;
       const g = this.foot(this.pos.x, this.pos.z, by) + EYE;

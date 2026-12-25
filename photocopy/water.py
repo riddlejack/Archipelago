@@ -763,12 +763,12 @@ def fill(w) -> None:
             lab[bars] = 0
             bared += float(bars.sum()) * g.cell**2 * (r == 0)
         runs = np.zeros_like(wet)
-        for i, q in enumerate(out):
-            m = lab == i + 1
-            if not m.any():
+        for i, (q, box) in enumerate(zip(out, ndimage.find_objects(lab, max_label=len(out)))):
+            if box is None:
                 continue
+            m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
+            h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
@@ -787,10 +787,10 @@ def fill(w) -> None:
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
-                runs |= m
+                runs[box] |= m
             else:
-                wet |= m
-                lev[m] = q["level"] - curve[m]
+                wet[box] |= m
+                lev[box][m] = q["level"] - curve[box][m]
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
@@ -801,6 +801,9 @@ def fill(w) -> None:
         if still.shape != wet.shape:
             still = np.zeros_like(wet)
         if (still := still & runs).any():
+            rest, k = ndimage.label(runs & ~still)  # a corner of it that the middle ring's cells passed over is the same water, not a brook of its own
+            beside = np.unique(rest[ndimage.binary_dilation(still, iterations=2)])
+            still |= np.isin(rest, [i for i in beside if i and (rest == i).sum() < .02 * still.sum()])
             wet |= still
             lev[still] = (stands - curve)[still]
             fx[still] = fz[still] = 0
@@ -875,6 +878,9 @@ def fill(w) -> None:
         if not (wet | sea).any():
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea
             continue
+        if r == 0:  # no puddle of a river stays behind among the rocks, cut off from it and metres higher
+            few = _puddles(wet | sea, g.cell) & runs
+            wet, runs = wet & ~few, runs & ~few
         both = wet | sea
         # cells are square and shores are not: a line drawn evenly through them, and what lies on the wrong side of it changes sides
         out_, line = _line(both, 2 if g.cell < 1 else 1.2) if not (r == 0 and sea.any()) else (None, None)
@@ -958,6 +964,10 @@ def fill(w) -> None:
         if line is not None:  # and the ground crosses the water where the line does; a quay near by stays sheer
             low = L + np.maximum(-out_ * g.cell, .02) * np.clip(s, .06, 1.5) * (1 if r else 1.6)
             G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.where((s < .8) | (r > 0), np.minimum(G, low), G)), G)
+        for f in over if r == 0 else []:  # and whatever else has moved the shore since, the pool under a fall lies level and climbs no rock at its rim
+            if f["ring"] == 0 and f["high"] > 5:
+                flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
+                lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -969,6 +979,7 @@ def fill(w) -> None:
         w.data["wet"][3] = seas[3]
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     geysers.level(w)
+    falls.sill(w)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         if any(f["ring"] == 0 for f in over):
@@ -1730,6 +1741,21 @@ def _along(n: np.ndarray, u: np.ndarray, cell: float, far: float = 60.0) -> np.n
     return n
 
 
+def _puddles(wet: np.ndarray, cell: float) -> np.ndarray:
+    """Patches of water under 40 square metres that lie wholly within the ring."""
+    lone, _ = ndimage.label(wet, np.ones((3, 3)))
+    few = np.flatnonzero(np.bincount(lone.ravel()) * cell**2 < 40)
+    return np.isin(lone, np.setdiff1d(few, np.concatenate([[0], lone[0], lone[-1], lone[:, 0], lone[:, -1]])))
+
+
+def _ledges(u: np.ndarray, cell: float) -> np.ndarray:
+    """White water over ledges, 0 to 1: broken lines across the way it runs, sharp upstream and trailing off below; a quarter to a third of it all."""
+    n = ndimage.gaussian_filter(np.random.default_rng(11).normal(size=u.shape[:2]), 5 / cell)
+    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 60.0)
+    n = n / max(n[np.abs(u).sum(-1) > 0].std(), 1e-6)
+    return _along(np.clip((n - .55) / .6, 0, 1), u, cell, 30.0) ** .7
+
+
 def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
     """How white the water is behind the stones that stand in it, 0 to 1: a V that opens downstream from each and dies away."""
     out = np.zeros(u.shape[:2])
@@ -1754,6 +1780,24 @@ def _neighbours(q: dict, bodies: list, g) -> np.ndarray:
     """Where water lies that stands a hand higher or lower than this one. It has a sheet of its own: this one, laid over it as well, would flood the banks between."""
     others = [o["poly"].difference(q["poly"]) for o in bodies if o is not q and o.get("level") is not None and .05 < abs(o["level"] - q["level"]) < .35 and o["poly"].distance(q["poly"]) < 30]
     return surface.rasterize([(p, 1) for p in others], g, all_touched=True) > 0
+
+
+def _rises(w, ex: float, ez: float) -> float:
+    """How steeply what stands past the water rises from it as seen from a spot, radians: a quarter of the ways across it look at something higher. The mirror (mirror.ts) has to reach so far up for ripples."""
+    wet, g, far = w.data["wet"].get(0), w.grids[0], w.grids[1]
+    if wet is None:
+        return 0.0
+    t, r = np.linspace(0, 2 * np.pi, 96, endpoint=False)[:, None], np.geomspace(6, 1500, 90)
+    x, z = ex + np.sin(t) * r, ez - np.cos(t) * r
+    near, there = g.contains(x, z, 2), far.contains(x, z, 2 * far.cell)
+    water = near & (g.sample(wet.astype(np.float32), x, z) > .5)
+    past = np.cumsum(water, 1) > 0
+    if past.any(1).mean() < .05:
+        return 0.0
+    top = np.where(near, g.sample(w.top[0], x, z), np.where(there, far.sample(w.top[1], x, z), -1e3))
+    foot = float(np.median(g.sample(_spread(w.data["water_level"][0], wet), x, z)[water]))
+    rise = np.where(past & ~water, np.arctan2(top - foot, r), 0).max(1)[past.any(1)]
+    return round(float(min(np.percentile(rise, 75), .55)), 2)
 
 
 def pack(w, out) -> dict | None:
@@ -1830,9 +1874,9 @@ def pack(w, out) -> dict | None:
                 continue
             if colour is None:
                 wide = ndimage.distance_transform_edt(m) * g.cell
-                # (between towers much of a river lies in their shadow, so its own colour is a brighter one than most of its pixels)
+                # (between towers most of a river lies in their shadow, and its own colour is that of the pixels in the sun)
                 broad = float(wide.max())
-                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 55 if muddy else 35)
+                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 85 if muddy else 35)
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
@@ -1945,6 +1989,7 @@ def pack(w, out) -> dict | None:
                 off = ndimage.distance_transform_edt(whole) * g.cell
                 if off.max() > 10:
                     u += np.clip((off - 8) / 12, 0, 1)[..., None] * (np.stack([ndimage.gaussian_filter(q, 10 / g.cell) for q in e], -1) - u)
+                u *= np.clip(2 - ndimage.distance_transform_edt(~m) * g.cell / 12, 0, 1)[..., None]  # and not on into what stands still beside it
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
                 # The first quarter says how far the bed is felt. A river leaves lying what stones it cannot roll, and those are about
                 # twelve times as large against its depth as it is steep (Shields): one that falls two metres in a kilometre slides by
@@ -1954,6 +1999,11 @@ def pack(w, out) -> dict | None:
                 felt = np.clip((fall * np.clip(1 + .6 * uneven / uneven.std(), .3, 2.2) - .002) / .014, 0, 1)
                 felt = ndimage.gaussian_filter(_spread(felt, m), k)
                 M[..., 3] = np.where(m, np.maximum(felt * 63, np.where(fall > .045, 64 + np.clip((fall - .045) / .05, 0, .8) * 191, 0)), 0)
+                # And a great river that comes down so breaks over every ledge of its bed, in white lines that lie across it.
+                power = np.clip((ndimage.gaussian_filter(np.where(m, fall * np.minimum(depth, 4), 0), 80 / g.cell) / np.maximum(ndimage.gaussian_filter(m.astype(float), 80 / g.cell), .05) - .010) / .02, 0, 1) * (off > 0) * np.clip((off.max() - 15) / 25, 0, 1)
+                power = np.maximum(power, falls.above(w, r) * (off > 0))
+                if power.any():
+                    M[..., 3] = np.maximum(M[..., 3], np.where(m & (power > .05), 64 + _ledges(u, g.cell) * power * 170, 0))
                 if g.cell < 4 and stones:
                     M[..., 3] = np.maximum(M[..., 3], np.where(m, (t := _wakes(stones, u, g.cell)) * 191 + 64 * (t > .02), 0))
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
@@ -1972,6 +2022,8 @@ def pack(w, out) -> dict | None:
             own, other = seas[r] is not None and seas[r].any(), wets[r] is not None and wets[r].any()
             maps[-1]["sea"] = out.bin(f"w_sea{r}", (_spread(seas[r], both) * 255).astype(np.uint8)) if own and other else int(own or not other)
     doc["maps"], doc["reach"] = maps, FAR
+    if w.data.get("held") and (v := (w.data.get("views") or [None])[0]) and "x" in v and (high := _rises(w, v["x"], v["z"])) > .1:
+        doc["over"] = high
     over = w.data.get("falls") or []
     if over:
         n, V, T = 0, [], []
@@ -1980,6 +2032,7 @@ def pack(w, out) -> dict | None:
             V.append(falls.stand_clear(f["verts"], f["way"], np.vstack(rock)) if rock and sum(map(len, rock)) else f["verts"])
             T.append(f["tris"] + n)
             n += len(f["verts"])
-        doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
+        V = falls.whole(over, V)
+        doc["falls"] = dict(full=round(float(w.data.get("fullness", 1)), 2), verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
                             each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc

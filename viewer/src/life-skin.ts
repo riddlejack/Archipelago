@@ -27,7 +27,7 @@ export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, fla
 /** One draw: every species of a plan at one fineness, `most` of them at once. */
 export class Herd {
   readonly mesh: THREE.Mesh;
-  /** the dark on the ground below each of them; beasts alone have one */
+  /** the dark on the ground below each of them; of the birds those that stand on it */
   readonly shade?: THREE.Mesh;
   readonly at: THREE.InstancedBufferAttribute[];
   readonly triangles: number;
@@ -63,17 +63,16 @@ export class Herd {
     this.geo.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel, sky));
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = plan === 'beast'; // a bird's shadow is too small and quick to be missed, and costs four more draws
+    this.mesh.castShadow = plan === 'beast'; // of the birds only the near ones have one (life.ts): further off it is too small and quick to be missed, and costs four more draws
     this.mesh.receiveShadow = true;
     this.mesh.visible = false;
-    if (plan !== 'beast') return;
     const g = (this.flat = new THREE.InstancedBufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
     ['lifeA', 'lifeB', 'lifeC', 'lifeD'].forEach((k, i) => g.setAttribute(k, this.at[i]));
     g.instanceCount = 0;
-    this.shade = new THREE.Mesh(g, underneath(t, clock, under));
-    this.shade.name = 'beasts contact';
+    this.shade = new THREE.Mesh(g, plan === 'beast' ? underneath(t, clock, under) : beneath(under));
+    this.shade.name = plan === 'beast' ? 'beasts contact' : 'birds contact';
     this.shade.renderOrder = 2;
     this.shade.frustumCulled = this.shade.visible = false;
   }
@@ -153,7 +152,9 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     // it halts with its feet near under it, one side or the other a little ahead
     const own = mix(floor(seed.mul(2)).mul(0.5).add(0.02).add(fract(seed.mul(13)).mul(0.14)), duty.mul(0.5), hop).toVar(), air = clamp(fract(gait.add(own)).sub(duty).div(oneMinus(duty)), 0, 1).toVar(), leap = sin(air.mul(Math.PI)).mul(go).mul(hop).toVar();
     const rear = f4.w.mul(max(oneMinus(down).mul(oneMinus(go)), go.mul(0.42))).mul(hop).toVar(), lean = atan(rise.mul(0.85)).toVar(), pitch = lean.add(rear).add(sin(gait.mul(12.566)).mul(0.012).mul(go).mul(oneMinus(hop))).toVar();
-    const pivot = mix(vec2(0, 0.55), f1.xy, hop).toVar(), bob = sin(gait.mul(12.566).add(1)).mul(0.008).mul(go).mul(oneMinus(hop)).add(leap.mul(0.24)).sub(go.mul(0.008).mul(oneMinus(hop))).toVar();
+    // (a rabbit between its hops sits down on its feet, its belly in the grass; a kangaroo, whose tail rests on the ground, stands)
+    const crouch = hop.mul(oneMinus(go)).mul(step(-1.5, f6.w)).mul(0.15).toVar();
+    const pivot = mix(vec2(0, 0.55), f1.xy, hop).toVar(), bob = sin(gait.mul(12.566).add(1)).mul(0.008).mul(go).mul(oneMinus(hop)).add(leap.mul(0.24)).sub(go.mul(0.008).mul(oneMinus(hop))).sub(crouch).toVar();
     const trunk = (q: N) => spin(q.sub(pivot), pitch).add(pivot).add(vec2(0, bob));
 
     const p = vec3(rest.xyz).toVar(), n = vec3(nr.xyz).toVar();
@@ -184,7 +185,8 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       n.xy.assign(spin(nr.xy, nh));
       aroundRoot(aside);
     }).ElseIf(part.lessThan(TAIL + 0.5), () => {
-      const lift = pitch.mul(mix(float(1), float(0.3), hop)), q = bend(f6.z, f6.w.add(lift), f7.x.add(lift), loc.x).toVar();
+      // (one that hangs down behind a leaper lies on the ground while it stands, and streams after it as it leaps)
+      const rests = step(f6.w, -1.5).mul(hop).toVar(), streams = rests.mul(go), lift = pitch.mul(mix(float(1), mix(float(0.3), float(0.12), rests), hop)), q = bend(f6.z, f6.w.add(lift).sub(streams.mul(0.9)), f7.x.add(lift).sub(streams.mul(0.1)), loc.x).toVar();
       p.xy.assign(trunk(f6.xy).add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)));
       n.xy.assign(spin(nr.xy, q.z));
       const beat = sin(clock.mul(3.1).add(seed.mul(30)).sub(loc.x.mul(1.4))).mul(smoothstep(-0.2, 0.6, sin(clock.mul(0.43).add(seed.mul(12))))).mul(f7.w);
@@ -217,7 +219,8 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     v.nor.assign(vec3(n.x.mul(cy).sub(n.z.mul(sy)), n.y, n.x.mul(sy).add(n.z.mul(cy))));
     const col = load(2, vi).toVar();
     // a coat of its own colour, as light and dark from part to part as its kind's is; eyes and horns keep theirs
-    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).min(1.5), wears = mix(col.rgb, W.xyz.mul(light), step(-1.5, col.a).mul(step(0.0005, plain)));
+    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).toVar(), pale = smoothstep(1.3, 2.0, light).mul(hop), // a red kangaroo's legs, belly and tail are as pale as a gray one's
+      wears = mix(col.rgb, mix(W.xyz.mul(light.min(1.5)), col.rgb, pale), step(-1.5, col.a).mul(step(0.0005, plain)));
     v.col.assign(vec4(wears.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)), seed));
     v.pos.assign(vec4(rest.xyz, part));
     v.mark.assign(vec4(col.a, load(4, int(8)).yzw));
@@ -241,7 +244,23 @@ function underneath(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshB
     const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
     return p.add(see.div(far).mul(far.mul(0.006).add(0.03).min(0.3))); // a little toward the eye, out of the grass
   })();
-  m.colorNode = Fn(() => { const r = length(spot.xy); return vec4(vec3(0), smoothstep(1, mix(float(0.1), float(0.55), spot.z), r).mul(mix(float(0.34), float(0.62), spot.z))); })();
+  m.colorNode = Fn(() => { const r = length(spot.xy); return vec4(vec3(0), oneMinus(smoothstep(mix(float(0.1), float(0.55), spot.z), 1, r)).mul(mix(float(0.34), float(0.62), spot.z))); })();
+  return m;
+}
+
+/** The dark under a bird that stands on the ground: without it a vulture on a lawn looks pasted there. One on a roof or a rail, in the air or afloat has none. */
+function beneath(under: Under): THREE.MeshBasicNodeMaterial {
+  const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })), spot = varyingProperty('vec2', 'vLifeSpot') as N;
+  m.userData.lies = true;
+  m.positionNode = Fn(() => {
+    const A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, E = attribute('lifeD', 'vec4') as N, g = (attribute('position', 'vec3') as N).xz, up = normalize(under(A.xz).up).toVar();
+    const on = step(0.5, E.z).mul(step(E.z, 1.5)).mul(C.y), q = g.mul(vec2(0.55, 0.40)).mul(C.w).mul(on).toVar(), c = cos(B.z), n = sin(B.z);
+    spot.assign(g);
+    const o = vec2(q.x.mul(c).sub(q.y.mul(n)), q.x.mul(n).add(q.y.mul(c))).toVar(), p = vec3(A.x.add(o.x), A.y.sub(o.dot(up.xz).div(max(up.y, 0.3))).add(0.012), A.z.add(o.y)).toVar();
+    const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
+    return p.add(see.div(far).mul(far.mul(0.006).add(0.02).min(0.3)));
+  })();
+  m.colorNode = Fn(() => vec4(vec3(0), oneMinus(smoothstep(0.15, 1, length(spot))).mul(0.66)))();
   return m;
 }
 
@@ -249,7 +268,7 @@ function underneath(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshB
  * A bird. lifeA: the middle of its path x, y, z, its row. lifeB: the path's reach, how far it is drawn out, which way, turns a second (radians).
  * lifeC: where along it, how far beside and above the flock's middle, size. lifeD: how the path tilts, x and z; 0 flying 1 standing 2 afloat 3 swimming; seed.
  * A swimmer's height above the middle is the seconds from one breath to the next instead.
- * Standing, lifeB is: how much it pecks, 0, the way it faces, 0. `pixel` is how wide a pixel is a metre off.
+ * Standing, lifeB is: how much it pecks, 0, the way it faces, 0, and lifeC's second is 1 on the ground, 0 on a perch. `pixel` is how wide a pixel is a metre off.
  */
 function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.MeshStandardNodeMaterial {
   const v = varyings();

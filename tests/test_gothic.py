@@ -51,7 +51,7 @@ def test_it_is_raised(front, spires):
         assert np.isfinite(P).all() and np.isfinite(N).all() and np.abs(np.linalg.norm(N, axis=1) - 1).max() < .02
         assert 128 < P[:, 1].max() < 138 if spires else 97 < P[:, 1].max() < 103
         assert P[:, 1].min() > 3.5 and not (set(M.K) - set(M.wear)), "every kind of surface has its stuff"
-    assert len(far.T) < .45 * len(fine.T) < .45 * 360_000
+    assert len(far.T) < .45 * len(fine.T) < .45 * 390_000  # (20,000 of them where walls are cut along their ledges, for soot.py)
     assert gothic.core(S).area > 2500 and gothic.core(S).within(g.buffer(12))  # (the round of the choir reaches past the square plan above)
 
 
@@ -136,3 +136,17 @@ def test_an_abbey_of_unknown_age_is_plain():
     assert S.old and S.lantern and S.helm > S.lantern[2] + 1.9 * S.lantern[1], "a tower over the crossing under a steep roof"
     P = np.array(gothic.raise_(S, False).P)
     assert np.isfinite(P).all() and P[:, 1].max() < S.helm + 6, "and no spire that nobody saw"
+
+
+def test_milan_stands_whole_and_its_front_is_on_the_square():
+    from photocopy import duomo
+    style = gothic.famous(45.4641, 9.1916)
+    g = shapely.union_all([shapely.box(0, -30.5, 153, 30.5), shapely.box(78, -40.6, 120, 40.6)])
+    S = duomo.scheme([({}, shapely.affinity.translate(g, -99, -10)), ({}, shapely.box(-99, -19.6, -12, -.4))], 0.0, style)
+    assert S.e[0] > .99 and abs(S.c[0] + 99) < 1 and abs(S.c[1] + 10) < 1
+    M = gothic.raise_(S, False)
+    P = np.array(M.P)
+    assert 106 < P[:, 1].max() < 110 and P[:, 0].min() > -104 and P[:, 0].max() < 62  # the Madonna's height; nothing far out over the square
+    rough = len(M.T)
+    assert rough < 170000
+    assert gothic.core(S).bounds[2] < 54

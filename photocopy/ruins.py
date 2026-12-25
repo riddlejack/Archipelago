@@ -11,13 +11,14 @@ import re
 import numpy as np
 import shapely
 
-from . import eastern, greatwall, necropolis
+from . import chandi, greatwall, necropolis, teocalli
 
 FALLEN = {"ruins", "archaeological_site", "ruin"}
 SITES = {"historic_site", "archaeological_site", "ruin", "ruins", "monument"}  # what those who list places call one
 STREETS = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street"}
 LEFT = 1.7, 3.3  # metres: how much of a wall is left
 DOOR = 1.1  # metres
+TIMBER = {"JP", "KR", "KP", "CN", "TW", "HK", "MO", "VN"}  # where houses are of wood no walls are left of one: what has an outline there has a roof
 
 
 def _tags(f) -> dict:
@@ -39,6 +40,8 @@ def _lived_in(f) -> bool:
 def fallen(near: dict, cc: str = "") -> list:
     """The buildings that are ruins: those that the map calls so, and in the midst of an old site away from any street those that it knows nothing else of."""
     houses = [f for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    if cc in TIMBER:  # (the turrets and corridors of Himeji castle and the animal houses of the zoo below it stood as walls without roofs, and nobody lives in the Forbidden City either)
+        return [f for f in houses if _said(f)]
     site = [f.geom for k in ("land_use", "land", "infrastructure") for f in near.get(k, []) if _said(f) and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     known = [f.geom for f in near.get("place", []) if f.props.get("basic_category") in SITES and f.geom.geom_type == "Point"]
     streets = [f.geom for f in near.get("segment", []) if f.props.get("class") in STREETS]
@@ -51,13 +54,12 @@ def fallen(near: dict, cc: str = "") -> list:
         n = len(homes.query(at, predicate="dwithin", distance=200))
         return n >= 8 and n > .2 * len(every.query(at, predicate="dwithin", distance=200))
 
-    stands = {id(houses[i]) for i in eastern.halls(cc, eastern.outlines(near, houses))}  # nobody lives in the Forbidden City, and it has its roofs
     out = []
     for f in houses:
         if _said(f):
             out.append(f)
             continue
-        if id(f) in stands or _lived_in(f) or f.props.get("height"):
+        if _lived_in(f) or f.props.get("height"):
             continue
         at = f.geom.centroid
         if ground is not None and ground.contains(at):
@@ -91,7 +93,7 @@ def fell(w) -> int:
     near = w.data["near"]
     cc = (getattr(w, "place", None) or {}).get("cc") or ""
     greatwall.take(w)
-    gone = necropolis.take(w, cc, fallen(near, cc))  # (the tombs of Egypt are no houses, with a roof or without)
+    gone = chandi.take(w, cc, teocalli.take(w, cc, necropolis.take(w, cc, fallen(near, cc))))  # (the tombs of Egypt are no houses, with a roof or without, nor are Mexico's pyramids and Java's temples)
     if not gone:
         return 0
     ids = {id(f) for f in gone}
@@ -119,7 +121,7 @@ def fell(w) -> int:
             held += 1
     near.setdefault("infrastructure", []).extend(out)
     if len(gone) >= 10:  # nobody has set street lamps along the lanes of a dead city
-        w.data["dark"] = [(float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q])]
+        w.data["dark"] = [*(w.data.get("dark") or []), *((float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q]))]
     area = math.ceil(sum(f.geom.area for f in gone))
     w.note("ruins", "mapped", "Overture buildings", f"{len(gone)} houses of an old site, {area:,} m² in all, stand as walls without roofs, and {held} walls hold up its terraces. Their lines are the map's; how high they still stand is guessed")
     return len(gone)

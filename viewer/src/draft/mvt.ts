@@ -5,18 +5,25 @@ export type Props = Record<string, string | number | boolean>;
 export interface Raw { kind: 1 | 2 | 3; props: Props; parts: number[][] }
 export interface Layer { extent: number; features: Raw[] }
 
-const text = new TextDecoder();
+const text = new TextDecoder(), LETTER = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i));
 
 /** What is said of each thing and never used here: most of a tile's text. */
 const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels',
-  'addresses', 'taxonomy', 'brand', 'subclass_rules', 'speed_limits', 'destinations', 'routes', 'prohibited_transitions']);
+  'addresses', 'taxonomy', 'brand', 'subclass_rules', 'destinations', 'routes', 'prohibited_transitions']);
 
 export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer> {
   const b = new Uint8Array(buf), dv = new DataView(buf);
   let p = 0;
   const v = () => { let r = 0, m = 1, c; do { c = b[p++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
   const skip = (w: number) => { if (w === 0) v(); else if (w === 2) { const n = v(); p += n; } else p += w === 1 ? 8 : 4; };
-  const str = (n: number) => text.decode(b.subarray(p, (p += n)));
+  // (nearly all of it is a word or an id in plain letters, and a decoder takes a microsecond only to be asked)
+  const str = (n: number): string => {
+    const from = p, to = (p += n);
+    if (n > 48) return text.decode(b.subarray(from, to));
+    let s = '';
+    for (let i = from; i < to; i++) { const c = b[i]; if (c > 127) return text.decode(b.subarray(from, to)); s += LETTER[c]; }
+    return s;
+  };
   const out: Record<string, Layer> = {};
 
   const value = (end: number): string | number | boolean => {

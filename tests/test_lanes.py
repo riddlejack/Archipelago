@@ -108,6 +108,20 @@ def test_a_street_keeps_its_pavements_over_a_bridge(half, way):
     assert [q[3] for q in big] == ["cars"]  # nobody walks there
 
 
+@pytest.mark.parametrize("walked", [False, True])
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_bridge_has_the_lanes_of_the_road_that_comes_to_it(turned, walked):
+    b = Deck(7, [(0, 11.0, "secondary", 0, 200)])
+    x = [[-5.5, -5, "half", 0], [-5, -1.5, "cars", -1], [-1.5, 1.5, "turn", 0], [1.5, 5, "cars", 1], [5, 5.5, "edge", 0]]
+    line = [(-80, 0), (0, 0)][::-1 if turned else 1]
+    w = world("CA", near={"segment": [SimpleNamespace(props={"subtype": "road", "class": "secondary", "section": x, "walked": walked}, geom=shapely.LineString(line), name=None)]})
+    got = lanes.strips_of(b, w)
+    drives = [q for q in got if q[3] in ("cars", "turn")]
+    assert in_order(got) and [q[:2] for q in drives] == [(-5, -1.5), (-1.5, 1.5), (1.5, 5)]
+    assert [q[4] for q in drives if q[3] == "cars"] == [(0, 1), (1, 0)]  # whichever way the road is drawn
+    assert got[0][3] == got[-1][3] == ("foot" if walked else "edge")  # a shoulder where there was one, a pavement where there was one
+
+
 def test_a_street_drawn_against_its_bridge_has_the_section_turned_round():
     b = Deck(7, [(0, 7.0, "residential", 0, 200)])
     b.strips = [(-6, -4, 0, "foot", (1, 1)), (-4, 5, 0, "cars", (2, 1)), (5, 6, 0, "foot", (1, 1))]
@@ -218,8 +232,16 @@ def test_a_private_road_is_told_to_the_viewer():
     from photocopy import bundle
     line = np.column_stack([np.linspace(0, 40, 5), np.zeros(5), np.zeros(5)])
     of = lambda rules: SimpleNamespace(name=None, props={"class": "residential", "subtype": "road", "access_restrictions": rules}, geom=shapely.LineString(line[:, [0, 2]]))
-    w = SimpleNamespace(data=dict(near={}))
+    w = SimpleNamespace(data=dict(near={}), place=dict(cc="US"))
     own = [dict(access_type="allowed", when=dict(recognized=["as_private"]), between=None)]
     assert bundle._street(w, of(own), "residential", None, line)["v"] == 1
     assert "v" not in bundle._street(w, of(None), "residential", None, line)
     assert "v" not in bundle._street(w, of([dict(access_type="designated", when=dict(recognized=None, mode=["hgv"]))]), "residential", None, line)
+
+
+def test_a_speed_limit_by_the_map():
+    from types import SimpleNamespace as N
+    from photocopy import surface
+    said = lambda *r: surface.limit(N(props=dict(speed_limits=list(r))))
+    assert said(dict(max_speed=dict(value=20, unit="mph"))) == 32 and said(dict(max_speed=dict(value=50, unit="km/h"))) == 50
+    assert said(dict(max_speed=dict(value=30, unit="mph"), between=[0, .4])) == said(dict(max_speed=dict(value=80, unit="km/h"), when=dict(vehicle=[1]))) == said() == 0

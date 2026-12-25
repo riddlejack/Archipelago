@@ -47,7 +47,7 @@ PLACES = """
 40.7255,-73.9967>40.7195,-74.0019 32 3000 .02 shops|Broadway in SoHo
 41.8980,-87.6242>41.8895,-87.6245 40 2600 .02 shops|the Magnificent Mile
 41.8827,-87.6233 55 1500 .12 sights|the Bean
-41.88269,-87.62334 18 1500 .22 sights|the foot of the Bean
+41.88269,-87.62334 18 1500 .38 sights|the foot of the Bean
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
 41.8880,-87.6262>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
@@ -120,6 +120,10 @@ PLACES = """
 27.17502,78.04219 47 1000 .055 sights|the platform of the Taj Mahal
 13.41245,103.86236>13.41245,103.86527 10 1500 .12 sights|the causeway of Angkor Wat
 30.3223,35.4517 21 1000 .13 sights|the Treasury at Petra
+-7.60796,110.20446>-7.60796,110.20540 10 1100 .06 sights|the way up to Borobudur
+-7.60727,110.20340>-7.60727,110.20440 11 900 .05 sights|the north side of Borobudur
+-7.60872,110.20382>-7.60960,110.20382 10 1000 .05 sights|the south side of Borobudur
+-7.75200,110.49140 22 1000 .05 sights|the court of Prambanan
 29.97500,31.13905 45 1100 .035 sights|the square before the Sphinx
 29.97487,31.13760>29.97492,31.13835 12 1200 .10 sights|the way along the Sphinx
 29.98045,31.13421 60 1100 .035 sights|the entrance of the Great Pyramid
@@ -303,10 +307,10 @@ def sights(w, reach: float = 150) -> list[tuple]:
     return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
 
 
-def round_the(w, x: float, z: float) -> str | None:
+def round_the(w, x: float, z: float, least: float = .05) -> str | None:
     """The clock of the crowd that stands about at this spot, or None where nobody does so in numbers."""
     for at, r, _, stand, clock, *_ in KNOWN if hasattr(w, "frame") else ():
-        if stand >= .05 and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
+        if stand >= least and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
             return clock
     return None
 
@@ -362,4 +366,11 @@ def find(w, p, a) -> list[dict]:
                 clock if clock in CLOCKS else "shops", str(t.get("name") or "the crowd there"), t.get("why") or "whoever looked it up", "surveyed")
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"  touch left out: footfall needs a number of people an hour and at ({type(e).__name__}: {e}): {t}", file=sys.stderr)
-    return out[:8]
+    out = out[:8]
+    if out and w.data.get("touches"):
+        from . import things
+        for q in things.mirrors(w):  # nobody close under polished steel, or a giant lies in its curve
+            for c in out:
+                if _far((q.centroid.x, q.centroid.y), c["at"][:2], c["at"][-2:]) < c["r"] + 40:
+                    c.setdefault("off", []).append([round(float(v), 1) for xz in list(q.simplify(.3).exterior.coords)[:-1] for v in xz])
+    return out

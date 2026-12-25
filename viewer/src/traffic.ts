@@ -25,10 +25,15 @@ export interface Quiet { x: number; z: number; r: number }
 /** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on;
  *  but a small street that they stand in themselves is empty as far as the eye takes it in, or a car comes at them out of the middle of the picture. */
 export interface Opening extends Quiet { dx: number; dz: number }
+interface Eye { x: number; z: number; dx: number; dz: number }
 /** That many seconds. */
-const ARRIVE = 5;
+const ARRIVE = 2;
+/** On a great avenue a car eight meters off fills a quarter of the picture: its lanes right beside whoever arrives, as far ahead as `NEAR`, stay empty for so many seconds. */
+const WARY = 160, NEAR = 16;
 /** and how many metres of a small street before them nobody drives in then */
-const LOOK = 75;
+const LOOK = 32;
+/** The street has gone on for a quarter of a minute before anybody looks (street.ts): only so many seconds before that is it cleared, or it is seen drained. */
+const CLEAR = 3;
 
 export interface Car {
   id: number; kind: string; colour: number; len: number; wid: number; seed: number; keen: number;
@@ -97,12 +102,21 @@ export class Traffic {
     this.holds = roads.nodes.map(() => []);
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
     this.opening = opening;
+    this.anchor = opening ? { x: opening.x + opening.dx * 30, z: opening.z + opening.dz * 30 } : null;
+    const small = look.bodies_open.motorcycle + look.bodies_open.scooter || 0;
+    this.thronged = small > 0.3 || (look.busy ?? 1) >= 1.5;
     this.hush(quiet);
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
     // out in the country it is the land's cars that count, not the street's trade: few where they are old, or where most ride something smaller
-    const small = look.bodies_open.motorcycle + look.bodies_open.scooter || 0, far = Math.max(0.35, Math.min(1, (20 - (look.age ?? 12)) / 8, 1.1 - 1.5 * small));
+    if (opening) {
+      const about = lanes.filter((l) => { if (l.road.rank < 2 || l.road.deck || town(l) < 0.5) return false; const s = nearestOn(l, opening.x, opening.z); along(l, s.s, this.f); return s.d < 16 && Math.abs(this.f.dx * opening.dx + this.f.dz * opening.dz) > 0.8; }).map((l) => l.road);
+      const names = new Set(about.map((q) => q.name).filter((n) => n)), more = this.thronged ? 5 : 3;
+      for (const q of roads.roads) if (about.includes(q) || (q.name && names.has(q.name))) this.liked.set(q, 1 + (more - 1) * Math.min(1, 9 / Math.max(flow(q), 1)));
+    }
+    const far = Math.max(0.35, Math.min(1, (20 - (look.age ?? 12)) / 8, 1.1 - 1.5 * small));
+    // (and a lesser street of shops fuller than its kind; where most ride something small, any street there)
     // the avenue that somebody chose to look along, in the thick of a town, is as full as such a one is on any photo of it
-    const thick = (l: Lane): number => { if (!opening || l.road.rank < 4 || l.road.deck || l.road.line.len < 60 || town(l) < 0.5) return 1; const p = along(l, l.len / 2, this.f); return 1 + 4 * Math.max(0, 1 - Math.hypot(p.x - opening.x - opening.dx * 40, p.z - opening.z - opening.dz * 40) / 170); };
+    const thick = (l: Lane): number => { const main = l.road.rank >= 4; if (!opening || l.road.rank < (small > 0.3 ? 1 : 3) || l.road.deck || l.road.line.len < (main ? 60 : 30) || town(l) < 0.5) return 1; const p = along(l, l.len / 2, this.f); return 1 + (main ? 4 : 2.4) * Math.max(0, 1 - Math.hypot(p.x - opening.x - opening.dx * 40, p.z - opening.z - opening.dz * 40) / 170); };
     const lent = (r: Lane['road']): number => r.known / Math.max(1, r.lanes[0].concat(r.lanes[1]).filter((l) => l.use === 'cars' && l.driven && !l.pocket).length);
     const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * Math.max(lent(l.road), flow(l.road) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) * thick(l) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
@@ -116,11 +130,20 @@ export class Traffic {
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     this.hail();
     if (two) { const w = lanes.map((l) => (l.ridden && l.road.known ? (l.len / 100) * lent(l.road) : 0)); this.fill(lanes, w, Math.round(Math.min(most / 3, w.reduce((a, b) => a + b, 0) * Math.min(1, h * 1.5) * two)), pick, true, 750000); }
+    // before the eyes of whoever comes first there are as many as such a street has: a town's worth spread over all its lanes left Hanoi's with none
+    if (opening && this.thronged) {
+      const near = lanes.map((l) => { if (l.road.rank < 2 || l.road.deck || town(l) < 0.5) return 0; const p = along(l, l.len / 2, this.f), x = p.x - opening.x, z = p.z - opening.z, d = Math.hypot(x, z); return d < 150 ? (l.len / 100) * (this.liked.has(l.road) ? 4 : 1) : 0; }), long = near.reduce((a, b) => a + b, 0), full = Math.min(1, h);
+      // (four times as thick on the street looked along as on those beside it, which nobody sees)
+      // (among the first of them what a country is known by: jeepneys, danfos, matatus, rickshaws. Luck alone left many a view without one)
+      const local = ['minibus', 'rickshaw'].filter((k) => { let all = 0; for (const q in look.bodies) if (!TWO.has(q)) all += look.bodies[q]; return (look.bodies[k as keyof typeof look.bodies] ?? 0) > 0.05 * all; });
+      this.fill(lanes, near.map((v, i) => (lanes[i].use === 'cars' && lanes[i].driven ? v : 0)), Math.round(Math.min(18, long * 6 * (1 - two) * full)), pick, false, 1000000, local);
+      if (two) this.fill(lanes, near.map((v, i) => (lanes[i].ridden ? v : 0)), Math.round(Math.min(48, long * 34 * two * full)), pick, true, 1250000);
+    }
     // on two wheels they keep to small streets and to their own strips more than cars do
-    if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
+    if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : (1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) * thick(l) * (this.thronged && opening ? 1 + 4 * Math.exp(-((Math.hypot(l.x[l.n >> 1] - opening.x, l.z[l.n >> 1] - opening.z) / 190) ** 2)) : 1)) : 0)), Math.round(Math.min(most * (this.thronged ? 2.4 : 1), all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
 
-  private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0): void {
+  private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0, local: string[] = []): void {
     const sum: number[] = [], list = two ? this.riders : this.cars;
     wish.reduce((a, b, i) => (sum[i] = a + b), 0);
     if (!n || !sum.length || !sum[sum.length - 1]) return;
@@ -133,14 +156,18 @@ export class Traffic {
         const about = this.cars.filter((c) => Math.hypot(c.x - this.f.x, c.z - this.f.z) < 32), same = (): boolean => about.some((c) => alike(c.colour, k.colour) && (c.kind === k.kind || Math.hypot(c.x - this.f.x, c.z - this.f.z) < 14));
         for (let j = 0; j < 5 && !k.kind.includes('taxi') && same(); j++) k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
       }
+      if (local.length && i < 2 * local.length) k = pick(seed++, (q) => q === local[i % local.length] && this.may(q, l), !l.road.town);
       const [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
-      if (z && s > z[0] - (l.road.rank > 3 ? 4 : 60) && s < z[1] + len) continue;
-      if (this.opening && (along(l, s, this.f), Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z) < 7 + len / 2)) continue; // (none stands right before the eye)
-      if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5)) || (l.shared === 2 && this.meets(l))) continue;
+      if (z && s > z[0] - (l.road.rank > 3 ? 4 : this.thronged ? 14 : 60) && s < z[1] + len) continue;
+      if (this.opening && (along(l, s, this.f), Math.min(Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z), this.wary ? Math.hypot(this.f.x - this.wary.x, this.f.z - this.wary.z) - 1 : 99) < 7 + len / 2)) continue; // (none stands right before the eye, or beside it)
+      // (on two wheels they go two and three abreast, and past the cars: kept in one file, a street of Hanoi had room for four)
+      const bias = (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), lat = two ? this.rest({ kind: k.kind, two, bias, wid } as Car, l) : 0;
+      const side = two && !!this.anchor && (along(l, s, this.f), Math.hypot(this.f.x - this.anchor.x, this.f.z - this.anchor.z) < 110);
+      if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5) && (!side || Math.abs(c.lat - lat) < (c.wid + wid) / 2 + (c.two ? 0.25 : 0.35))) || (l.shared === 2 && this.meets(l))) continue;
       const c: Car = { id: i + salt, kind: k.kind, colour: k.colour, len, wid, seed: seed - 1, keen: 0.88 + hash(i + salt, 79) * 0.24, two, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, lat: 0, skew: 0,
-        bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, lean: 0, olean: 0, down: 0, odown: 0 };
+        bias, tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, lean: 0, olean: 0, down: 0, odown: 0 };
       c.v = this.pace(c, l, s) * 0.6;
       c.lat = this.rest(c, l);
       if (two) this.by[l.id].push(c); else { this.on[l.id].push(c); this.on[l.id].sort((a, b) => b.s - a.s); }
@@ -174,28 +201,41 @@ export class Traffic {
   hush(q: Quiet | null): void {
     this.shut.clear();
     this.quiet = q;
+    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: Math.hypot(NEAR / 2, 9) }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
+    // (and nobody waits for that spot right beside whoever arrives: a cyclist at an arm's length was all of the picture)
+    const close = (e: Eye): void => this.close({ x: e.x, z: e.z, r: 7 }, (_p, great, path) => !great && nearestOn(path, e.x, e.z).d < 5.5);
+    if (this.wary) beside(this.wary);
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
-    if (this.opening) {
+    if (this.opening && this.cleared) {
       const o = this.opening, ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
       this.close(o, (p, great) => !great && Math.abs(p.dx * o.dx + p.dz * o.dz) < 0.7);
-      // (a great avenue goes on as ever, but for the lane that somebody stands in or right beside)
-      this.close({ x: ex + o.dx * 5, z: ez + o.dz * 5, r: 7 }, (_p, great, path) => great && nearestOn(path, ex, ez).d < 5);
+      // (a great avenue goes on as ever, but for the lanes that somebody stands in or right beside)
+      beside((this.wary = { x: ex, z: ez, dx: o.dx, dz: o.dz }));
+      close(this.wary);
       this.empty(o);
     }
     if (q) this.close(q);
   }
   private quiet: Quiet | null = null;
   private opening: Opening | null;
+  /** a land where most ride something small, or the streets are full all day */
+  private readonly thronged: boolean;
+  /** The street that a view was chosen for, from end to end: more turn into it than into others of its kind. (Left to chance, the main street of a town
+   *  had a car a minute, for the hundred streets round it had the rest.) */
+  private readonly liked = new Map<Lane['road'], number>();
+  private wary: Eye | null = null;
+  private cleared = false;
   /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
   private empty(o: Opening): void {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
+    const look = this.thronged ? 15 : LOOK; // (in Hanoi or Lagos an empty street is the odd thing: there only the first steps are kept free)
     for (const l of this.roads.lanes) {
       if (l.road.rank > 3 || l.road.deck) continue;
       let a = Infinity, b = -Infinity;
       for (let s = 0; ; s = Math.min(l.len, s + 1)) {
         along(l, s, this.f);
         const x = this.f.x - ex, z = this.f.z - ez, far = x * o.dx + z * o.dz, off = Math.abs(x * o.dz - z * o.dx);
-        if (far > 0 && far < LOOK && off < 3.5 + 0.1 * far && Math.abs(this.f.dx * o.dx + this.f.dz * o.dz) > 0.8) { a = Math.min(a, s); b = s; }
+        if (far > 0 && far < look && off < 3.5 + 0.1 * far && Math.abs(this.f.dx * o.dx + this.f.dz * o.dz) > 0.8) { a = Math.min(a, s); b = s; }
         if (s >= l.len) break;
       }
       const had = this.shut.get(l);
@@ -211,7 +251,9 @@ export class Traffic {
         if (Math.hypot(this.f.x - q.x, this.f.z - q.z) < q.r + wide) { a = Math.min(a, s); b = s; }
         if (s >= p.len) break;
       }
-      if (b >= a) this.shut.set(p, [a, b]);
+      if (b < a) return;
+      const had = this.shut.get(p); // (more than one may ask for the same lane: whoever stands there, and the view they came for)
+      this.shut.set(p, had ? [Math.min(a, had[0]), Math.max(b, had[1])] : [a, b]);
     };
     for (const l of this.roads.lanes) {
       const on = nearestOn(l, q.x, q.z);
@@ -243,7 +285,8 @@ export class Traffic {
 
   /** How fast it would go there with nobody about. */
   private pace(c: Car, l: Lane, s: number): number {
-    const v = l.v[Math.max(0, Math.min(l.n - 1, Math.round(s / l.step)))];
+    // (down a street of shops full of scooters nobody goes faster than they can look: at the speed its sign allows the same number are spread thin)
+    const v = l.v[Math.max(0, Math.min(l.n - 1, Math.round(s / l.step)))] * (this.thronged && this.liked.has(l.road) && l.road.rank < 5 ? 0.6 : 1);
     if (!PEDAL.has(c.kind)) return v * c.keen * (BIG.has(c.kind) ? 0.9 : 1);
     const r = l.road, at = l.r0 + (l.r1 - l.r0) * (s / l.len), up = ((this.roads.level(r, Math.max(0, Math.min(r.line.len, at + (l.dir ? -5 : 5)))) - this.roads.level(r, Math.max(0, Math.min(r.line.len, at - (l.dir ? -5 : 5))))) / 10);
     return Math.min(v, c.keen * (c.kind === 'ebike' ? Math.max(4.2, 6.4 - 10 * up) : Math.max(1.7, Math.min(8, (c.kind === 'bicycle' ? 4.9 : 4.3) - (up > 0 ? 28 : 16) * up))));
@@ -259,6 +302,17 @@ export class Traffic {
     return a > b ? (a + b) / 2 : Math.max(a, Math.min(b, c.bias));
   }
 
+  /** where whoever looks is; there the streets are to be full, wherever cars have to come from */
+  anchor: { x: number; z: number } | null = null;
+  /** How gladly one goes on by a turn: back toward the middle of things from afar. A town has some thousand times more on its roads than can be drawn,
+   *  and spread evenly over all of them they left an empty street before one's eyes a minute after it was opened. */
+  private home(t: Turn): number {
+    if (!this.anchor) return 1;
+    const { x, z } = this.anchor, l = t.to, e = l.n - 1, a = Math.hypot(t.node.x - x, t.node.z - z), b = Math.hypot(l.x[e] - x, l.z[e] - z);
+    if (Math.max(a, b) < 110) return 1;
+    return Math.exp(Math.max(-1.6, Math.min(1.6, (a - Math.max(b, 60)) / (this.thronged ? 40 : 110))));
+  }
+
   /** Which way next: mostly on, mostly along the bigger road, never into a lane there is no way out of. `own`: from this very lane, there being no time to change. */
   private choose(c: Car, l: Lane, own: boolean): Turn | null {
     if (l.node.gate) return null;
@@ -271,7 +325,7 @@ export class Traffic {
       if (c.two ? !t.to.ridden && t.to.use !== 'cars' : !(c.kind === 'bus' ? t.to.driven || t.to.bus : t.to.driven)) return 0;
       const fit = (this.may(c.kind, t.to) && !(c.two && !t.to.ridden) ? 1 : 0.0001) * (t.from.road.rank > 4 && !t.node.signal ? 1 / (1 + t.clash.size) : 1), // nobody weaves over a motorway for the fun of it
         strip = c.two && t.to.use === 'cycle' ? 5 : 1;
-      return k * (this.shut.size && (this.shut.has(t) || this.shut.has(t.to)) ? 1e-4 : 1) * (flow(t.to.road) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
+      return k * (this.shut.size && (this.shut.has(t) || this.shut.has(t.to)) ? 1e-4 : 1) * (flow(t.to.road) * (this.liked.get(t.to.road) ?? 1) * this.home(t) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
     };
     for (const [o, k] of from) for (const t of o.turns) sum += w(t, k);
     let r = this.roll() * sum;
@@ -436,7 +490,9 @@ export class Traffic {
   }
 
   step(time: number): void {
+    if (this.opening && !this.cleared && time > -CLEAR) { this.cleared = true; this.hush(this.quiet); }
     if (this.opening && time > ARRIVE) { this.opening = null; this.hush(this.quiet); }
+    if (this.wary && time > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {
@@ -767,7 +823,7 @@ export class Traffic {
       if (time < o.till) return true;
       const c = o.car, own = this.entries.filter((l) => this.may(c.kind, l) && (c.two ? l.ridden : l.driven || c.kind === 'bus'));
       let sum = 0;
-      const short = (l: Lane): boolean => !!this.roads.nodes[l.dir ? l.road.b : l.road.a].short, w = (l: Lane): number => (short(l) ? 0.1 : 1) * (c.two && l.use === 'cycle' ? 20 : flow(l.road));
+      const short = (l: Lane): boolean => !!this.roads.nodes[l.dir ? l.road.b : l.road.a].short, w = (l: Lane): number => (short(l) ? 0.1 : 1) * (c.two && l.use === 'cycle' ? 20 : flow(l.road) * (this.liked.get(l.road) ?? 1) * Math.exp(-Math.hypot(l.x[0] - (this.anchor?.x ?? 0), l.z[0] - (this.anchor?.z ?? 0)) / 400));
       for (const l of own) sum += w(l);
       let r = this.roll() * sum, l = own[0];
       for (const e of own) { r -= w(e); if (r <= 0) { l = e; break; } }

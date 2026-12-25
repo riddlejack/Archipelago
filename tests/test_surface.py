@@ -1,8 +1,11 @@
 """What the ground is made of, told from land cover, the picture from the air and the laser."""
 
 import numpy as np
+import pytest
+import shapely
 
 from photocopy import surface
+from photocopy.sources.overture import Feature
 
 
 def test_land_covers_lose_their_ten_metre_squares():
@@ -153,3 +156,30 @@ def test_a_bare_dome_in_a_desert_is_rock_to_its_top_and_a_dune_is_not():
     assert m[far < 550].mean() > .98 and not m[far > 760].any()
     dune = np.clip((900 - far) * .6, 0, 250).astype(np.float32)
     assert not surface.domes(dune, cell, np.full_like(cover, 60)).any()
+
+
+def test_rock_that_was_seen_in_shade_is_not_violet():
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    k = np.full((128, 128), surface.ROCK, np.uint8)
+    k[:, 100:] = surface.SNOW
+    sat = np.broadcast_to(np.array([.07, .067, .092], np.float32), (128, 128, 3)).copy()
+    c = surface.colour(g, k, sat, None, None)
+    rock, snow = c[:, :90].reshape(-1, 3), c[:, 104:].reshape(-1, 3)
+    assert (rock[:, 2] <= rock[:, 1]).all() and rock[:, :2].min() > .04
+    assert (snow[:, 2] > .98 * snow[:, 1]).all()  # (snow is, a little)
+
+
+def test_a_deck_is_as_wide_as_the_road_that_leads_to_it():
+    way = lambda p, **more: Feature(shapely.LineString(p), {"subtype": "road", "class": "secondary", **more})
+    land, deck = way([(0, 0), (100, 0)]), way([(100, 0), (150, 0)], road_flags=[{"values": ["is_bridge"], "between": None}])
+    surface.fit_decks([land, deck], "CA")
+    surface.fit_roads([land, deck], [], "CA")
+    assert surface.width_of(deck) == pytest.approx(surface.width_of(land), abs=.02)
+
+
+def test_a_shape_whose_corner_the_box_only_grazes_costs_no_world(monkeypatch):
+    def throws(*_):
+        raise shapely.errors.GEOSException("Invalid number of points in LinearRing found 3 - must be 0 or >= 4")
+    monkeypatch.setattr(shapely, "clip_by_rect", throws)
+    assert [round(q.area, 6) for q in surface.cut([shapely.box(0, 0, 4, 4), shapely.box(8, 8, 9, 9)], 2, 2, 6, 6)] == [4, 0]

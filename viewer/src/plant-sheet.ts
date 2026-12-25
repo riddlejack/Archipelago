@@ -5,12 +5,12 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
 export const SHEET_ROWS = 10;
-const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
+const WHOLE = [SOLID, BODY, BARK, SWORD, RIB, FLAX];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
@@ -20,8 +20,11 @@ const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
 const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, POMPON, PLUMELET, WINGS, PANICLE, LAVENDER, PLUME, KNOT];
 let slots = new Map<number, number>();
+/** ... and which cell lies in each of them */
+let cellAt: number[] = [];
+const lay = (cell: number, k: number): void => { slots.set(cell, k); cellAt[k] = cell; };
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
-export const anew = (): void => { slots = new Map(); };
+export const anew = (): void => { slots = new Map(); cellAt = []; };
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
 const shelf: [ImageBitmap, number, boolean][] = [];
@@ -42,10 +45,10 @@ export function onSheet(cell: number, s: number, t: number): [number, number] {
   let k = slots.get(cell);
   if (k === undefined) {
     if (CROWDS.includes(cell) || twigs.includes(cell)) {
-      if (slots.size % COLS === COLS - 1) slots.set(-slots.size, slots.size); // the two stand in one row
-      slots.set(cell + (cell >= LIBRARY ? THRONG : CROWD), slots.size + 1);
-      slots.set(cell, (k = slots.size - 1));
-    } else slots.set(cell, (k = slots.size));
+      if (slots.size % COLS === COLS - 1) lay(-slots.size, slots.size); // the two stand in one row
+      lay(cell + (cell >= LIBRARY ? THRONG : CROWD), slots.size + 1);
+      lay(cell, (k = slots.size - 1));
+    } else lay(cell, (k = slots.size));
   }
   return [((k % COLS) + 0.5 + s * 0.475) / COLS, (Math.floor(k / COLS) + 0.985 - t * 0.97) / SHEET_ROWS];
 }
@@ -53,9 +56,8 @@ export function onSheet(cell: number, s: number, t: number): [number, number] {
 /** Is there no gap in the drawing at this place? Then it is drawn whole, however far off: a small copy of the sheet has the next drawing's gaps in it. */
 export const unbroken = (u: number, v: number) => isOne(WHOLE, u, v);
 function isOne(cells: number[], u: number, v: number): boolean {
-  const k = Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS);
-  for (const c of cells) if (slots.get(c) === k) return true;
-  return false;
+  const c = cellAt[Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS)];
+  return c !== undefined && cells.includes(c);
 }
 
 /** Does a picture of many stand beside the one at this place? */
@@ -106,7 +108,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     let on = 0;
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, a = base[i + 3]; if (a > CUT) on++; for (let c = 0; c < 3; c++) sum[c] += base[i + c] * a; sum[3] += a; }
     whole.push(on / CELL ** 2);
-    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * (feathers.includes(k) ? 0.60 : 0.92) : 128)); // between leaflets it stays dark, for when they have run together
+    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * (feathers.includes(k) ? 0.76 : 0.92) : 128)); // between leaflets it stays dark, for when they have run together
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, q = Math.min(1, base[i + 3] / 200); if (q < 1) for (let c = 0; c < 3; c++) base[i + c] = base[i + c] * q + m[c] * (1 - q); }
   }
   const outline = new Map(feathers.flatMap((k) => (k === undefined ? [] : [k])).map((k) => { // how far out each feather goes on either side, row by row
@@ -125,6 +127,19 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
       d[o + 3] = a / 4 - 1;
       thick[y * w + x] = a / 4 - 1;
     }
+    // what is all needles stays needles: fewer of them on each smaller copy, every one still a dot wide, where halving would have run them together into straps
+    const wire = slots.get(SPIKES);
+    if (wire !== undefined && n <= CELL / 4 && n >= 4) {
+      const x0 = (wire % COLS) * n, y0 = Math.floor(wire / COLS) * n, many = Math.max(2, Math.round(n / 5.2)), lie = mulberry(n * 7 + 3), at = (x: number, y: number) => ((y0 + y) * w + x0 + x) * 4 + 3;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[at(x, y)] = 0;
+      for (let q = 0; q < many; q++) {
+        const u = (q + 0.2 + lie() * 0.6) / many - 0.5, foot = (0.5 + u * 0.55) * n, tall = n * (0.62 + lie() * 0.34) * (1 - u * u * 1.4), lean = (u * 0.75 + (lie() - 0.5) * 0.5) * n, lit = 0.72 + lie() * 0.62;
+        for (let y = 0; y < tall; y++) {
+          const p = foot + (lean * y) / n - 0.5, a = Math.floor(p), part = p - a, row = n - 1 - y;
+          for (const [x, much] of [[a, 1 - part], [a + 1, part]]) if (x >= 0 && x < n && much > 0.3) { const i = at(x, row); d[i] = Math.max(d[i], Math.min(255, much * 300)); for (let c = 1; c < 4; c++) d[i - c] = Math.min(255, d[i - c] * (much > 0.5 ? lit : 1)); }
+        }
+      }
+    }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
       const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (airy.has(k) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
@@ -136,10 +151,11 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
         }
         continue;
       }
+      if (k === wire && n <= CELL / 4) continue;
       const x0 = (k % COLS) * n, y0 = Math.floor(k / COLS) * n, v: number[] = [];
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) v.push(thick[(y0 + y) * w + x0 + x]);
       v.sort((a, b) => b - a);
-      const at = v[Math.min(v.length - 1, Math.round(whole[k] * v.length))], by = at > 1 ? Math.min(6, Math.max(0.6, CUT / at)) : 6;
+      const at = v[Math.min(v.length - 1, Math.round(whole[k] * v.length))], by = at > 1 ? Math.min(k === wire ? 1.5 : 6, Math.max(0.6, CUT / at)) : 6; // (needles would rather go than swell into blades)
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((y0 + y) * w + x0 + x) * 4 + 3; d[i] = Math.min(255, d[i] * by); }
     }
     out.push({ data: d, width: w, height: h });
@@ -347,7 +363,7 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       for (let k = 16; k >= 0; k--) for (const s of [-1, 1]) {
         const t = 0.045 + k * 0.057, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.08, v = 88 + r() * 44 + (s > 0 ? -14 : 14), n = Math.max(3, Math.round(L / 5.6));
         leaf(0, y, a, L, Math.max(1.8, L * 0.030), v * 0.9, -0.02, 0.4, 1.2);
-        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (5.4 * (1 - f) ** 0.6 + 1.2) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
+        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (8.8 * (1 - f) ** 0.7 + 1.6) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
       }
       break;
     }
@@ -422,11 +438,18 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.strokeStyle = grey(v, dry); g.lineWidth = 1.3; g.beginPath(); g.moveTo(x0, 0); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
       }
       break;
-    case SPIKES: // stiff round needles, straight as wire, fanning from one point: spinifex
-      for (let k = 0; k < 92; k++) {
-        const a = (r() - 0.5) * 2.0, L = 150 + r() * 92, v = 54 + r() * 80 + (k / 92) * 46;
-        const q = g.createLinearGradient(0, 0, Math.sin(a) * L, -Math.cos(a) * L); q.addColorStop(0, grey(v * 0.6)); q.addColorStop(0.7, grey(v)); q.addColorStop(1, grey(Math.min(235, v * 1.7), 0.10));
-        g.strokeStyle = q; g.lineWidth = 2; g.beginPath(); g.moveTo((r() - 0.5) * 14, 0); g.lineTo(Math.sin(a) * L, -Math.cos(a) * L); g.stroke();
+    case SPIKES: // stiff round needles, straight as wire, from a broad foot, each its own length: spinifex
+      for (let k = 0; k < 36; k++) { // (few and firm: many finer than a dot run together into blades as wide as a finger)
+        const q = k / 36, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
+        const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.62, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.4), old + 0.04));
+        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
+      }
+      break;
+    case SHEAF: // half a clump of the same from afar: needles by the hundred out of one foot, dark between, and the longest of them a fringe along its edge
+      for (let k = 0; k < 210; k++) {
+        const q = k / 210, a = (r() - 0.5) * 2.7, L = (116 + r() * 104 + (r() < 0.2 ? 26 : 0)) * (1 - Math.abs(a) * 0.20) * (1.08 - q * 0.42), x0 = (r() - 0.5) * 130, v = (54 + r() * 72) * (0.62 + 0.62 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L * 0.72)), ey = -Math.max(3, Math.cos(a) * L);
+        const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.55, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.5), old + 0.04));
+        g.strokeStyle = p; g.lineWidth = 2.0 + r() * 1.4; g.beginPath(); g.moveTo(x0, 0); g.lineTo(ex, ey); g.stroke();
       }
       break;
     case JOINT: // a cholla's joint, all but hidden in its own pale spines
@@ -528,6 +551,23 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       go(0, 0, 0, 82, 3.4, 3); go(0, 0, -0.4, 74, 2.8, 2); go(0, 0, 0.42, 74, 2.8, 2);
       break;
     }
+    case FLAX: { // a leaf of New Zealand flax: fine lines from foot to tip, a pale keel, and a thread of rust along either edge
+      g.fillStyle = grey(112); g.fillRect(-128, -252, 256, 260);
+      for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.07})`; g.fillRect(-128 + r() * 256, -252, 1 + r() * 4, 260); }
+      const q = g.createLinearGradient(-128, 0, 128, 0);
+      for (const [t, v, a] of [[0, 0, 0.20], [0.2, 0, 0], [0.45, 0, 0.16], [0.5, 255, 0.24], [0.55, 0, 0.16], [0.8, 0, 0], [1, 0, 0.20]]) q.addColorStop(t, `rgba(${v},${v},${v},${a})`);
+      g.fillStyle = q; g.fillRect(-128, -252, 256, 260);
+      for (const x of [-128, 121]) { g.fillStyle = 'rgba(110,62,34,0.85)'; g.fillRect(x, -252, 7, 260); }
+      for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(70,50,30,${0.05 + r() * 0.12})`; g.fillRect(-128 + r() * 250, -252 + r() * 250, 2 + r() * 5, 6 + r() * 40); }
+      break;
+    }
+    case FLAXFAN: // a whole fan of it from afar: a dozen long blades out of one foot, the outer ones bent over
+      for (let k = 0; k < 17; k++) {
+        const q = k / 17, side = k & 1 ? 1 : -1, a = side * (0.92 - 0.86 * q) * (0.7 + r() * 0.45), L = 176 + r() * 62, over = (1 - q) * (0.5 + r() * 0.9), x1 = Math.sin(a) * L * 0.62, y1 = -Math.cos(a) * L * 0.78, x2 = Math.max(-122, Math.min(122, x1 + side * L * (0.10 + 0.24 * over))), y2 = Math.max(-246, Math.min(-8, y1 - L * (0.22 - 0.42 * over))), w = 6 + r() * 3.5, v = (66 + r() * 56) * (0.66 + 0.5 * q);
+        const p = g.createLinearGradient(0, 0, x1, y1); p.addColorStop(0, grey(v * 0.45)); p.addColorStop(0.7, grey(v)); p.addColorStop(1, grey(v * 1.12));
+        g.fillStyle = p; g.beginPath(); g.moveTo(-w * 0.5 + side * 5, 0); g.quadraticCurveTo(x1 * 0.62 - w, y1 * 0.9, x2, y2); g.quadraticCurveTo(x1 * 0.62 + w, y1 * 0.9 + w * 0.7, w * 0.5 + side * 5, 0); g.fill();
+      }
+      break;
     case SWORD: { // agave and yucca: thick, waxy, pale along the edge, ending in a dark spine
       const w = 116, q = g.createLinearGradient(-w, 0, w, 0);
       for (const [t, v] of [[0, 176], [0.045, 182], [0.07, 104], [0.3, 116], [0.5, 92], [0.72, 122], [0.93, 112], [0.955, 182], [1, 170]]) q.addColorStop(t, grey(v));
@@ -544,8 +584,8 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       for (let k = 0; k < 50; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,240,200'},0.05)`; g.beginPath(); g.ellipse((r() - 0.5) * 220, -r() * 250, 8 + r() * 20, 6 + r() * 14, r() * 3, 0, 7); g.fill(); }
       for (let j = 0; j < 9; j++) for (let i = -4; i <= 4; i++) {
         const x = (i + (j & 1) * 0.5) * 29 + (r() - 0.5) * 4, y = -14 - j * 28 + (r() - 0.5) * 4;
-        g.fillStyle = 'rgba(40,24,10,0.9)'; g.beginPath(); g.ellipse(x, y, 3.4, 4.2, 0, 0, 7); g.fill();
-        g.strokeStyle = 'rgba(255,246,214,0.95)'; g.lineWidth = 1.5;
+        g.fillStyle = 'rgba(30,20,8,0.75)'; g.beginPath(); g.ellipse(x, y + 1.5, 6.4, 7.4, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(214,180,116,0.95)'; g.beginPath(); g.ellipse(x, y, 3.2, 3.8, 0, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(255,246,214,0.95)'; g.lineWidth = 2.2;
         for (let s = 0; s < 4; s++) { const a = 2.2 + r() * 2.2, l = 10 + r() * 13; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); g.stroke(); }
       }
       g.restore();
@@ -664,28 +704,28 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       break;
     }
     case MOPHEAD: // hydrangea: a ball of florets of four broad petals, each with a small eye, the ones at the edge seen aslant
-      g.fillStyle = grey(66); g.beginPath(); g.arc(0, -126, 98, 0, 7); g.fill();
+      g.fillStyle = grey(40); g.beginPath(); g.arc(0, -126, 98, 0, 7); g.fill();
       for (let k = 0; k < 74; k++) {
-        const t = 1 - (k + 0.5) / 74, a = k * 2.4 + r() * 0.3, q = Math.sin(Math.acos(1 - t)) * 106, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, flat = Math.max(0.35, Math.sqrt(Math.max(0, 1 - (q / 112) ** 2))), b = r() * 1.57, v = (112 + r() * 46) * (0.72 + 0.28 * flat) * (1 - Math.sin(a) * 0.10 * (q / 106));
-        over(x, y + 3, 21, 0.34);
-        g.save(); g.translate(x, y); g.rotate(a); g.scale(flat, 1); g.rotate(b);
-        for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * 1.571); g.fillStyle = grey(v * (0.90 + r() * 0.2)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-13, -8, -8.5, -17); g.quadraticCurveTo(0, -21, 8.5, -17); g.quadraticCurveTo(13, -8, 0, 0); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.13)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -16); g.stroke(); g.restore(); }
+        const t = 1 - (k + 0.5) / 74, a = k * 2.4 + r() * 0.3, q = Math.sin(Math.acos(1 - t)) * 106, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, flat = Math.max(0.35, Math.sqrt(Math.max(0, 1 - (q / 112) ** 2))), b = r() * 1.57, v = (78 + r() * 112) * (0.72 + 0.28 * flat) * (1 - Math.sin(a) * 0.10 * (q / 106));
+        over(x, y + 3, 25, 0.74);
+        g.save(); g.translate(x, y); g.rotate(a); g.scale(flat * 0.94, 0.94); g.rotate(b);
+        for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * 1.571); g.fillStyle = grey(v * (0.90 + r() * 0.2)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-13, -8, -8.5, -17); g.quadraticCurveTo(0, -21, 8.5, -17); g.quadraticCurveTo(13, -8, 0, 0); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.26)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -16); g.stroke(); g.restore(); }
         g.fillStyle = grey(v * 0.8); g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill();
         g.restore();
       }
       break;
     case FLORETS: // a cluster from such a head, close to: some eleven of its flowers, one over the other
-      g.fillStyle = grey(58); g.beginPath(); g.arc(0, -126, 78, 0, 7); g.fill();
+      g.fillStyle = grey(34); g.beginPath(); g.arc(0, -126, 78, 0, 7); g.fill();
       for (let k = 0; k < 15; k++) {
-        const a = k * 2.4 + 0.5, q = Math.sqrt((15 - k - 0.5) / 15) * 84, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, b = r() * 1.57, v = 118 + r() * 42, sq = 0.80 + r() * 0.2, l = 38 + r() * 6;
-        over(x, y + 4, 46, 0.42);
+        const a = k * 2.4 + 0.5, q = Math.sqrt((15 - k - 0.5) / 15) * 84, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, b = r() * 1.57, v = 80 + r() * 112, sq = 0.80 + r() * 0.2, l = 34 + r() * 7;
+        over(x, y + 4, 52, 0.82);
         g.save(); g.translate(x, y); g.rotate(a); g.scale(sq, 1); g.rotate(b);
         const lean = r() * 6.283, dip = 0.10 + r() * 0.24; // (each faces its own way, so one side of it is lighter)
         for (let i = 0; i < 4; i++) { // broad petals, each over the last, with a vein or two and a darker foot
           g.save(); g.rotate(i * 1.571 + (r() - 0.5) * 0.12);
-          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.09; s.addColorStop(0, grey(t * 0.58, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
+          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.09; s.addColorStop(0, grey(t * 0.46, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
           g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-l * 0.42, -l * 0.18, -l * 0.62, -l * 0.66, -l * 0.30, -l * 0.93); g.quadraticCurveTo(0, -l * 1.06, l * 0.30, -l * 0.93); g.bezierCurveTo(l * 0.62, -l * 0.66, l * 0.42, -l * 0.18, 0, 0); g.fill();
-          g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 1.4; g.stroke();
+          g.strokeStyle = 'rgba(0,0,0,0.34)'; g.lineWidth = 1.8; g.stroke();
           g.strokeStyle = 'rgba(0,0,0,0.10)'; g.lineWidth = 1.2; for (const w of [-0.24, 0, 0.24]) { g.beginPath(); g.moveTo(0, -l * 0.14); g.quadraticCurveTo(w * l * 0.8, -l * 0.5, w * l * 1.2, -l * 0.84); g.stroke(); }
           g.restore();
         }
@@ -793,22 +833,26 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       for (let k = 0; k < 46; k++) { const a = r() * 6.283, q = r() * 112; twig(Math.cos(a) * q, -128 + Math.sin(a) * q, r() * 6.283, 10 + r() * 30, 1.2 + r() * 0.9, 60 + r() * 100, 0.06); }
       for (let k = 0; k < 620; k++) { const a = r() * 6.283, q = r() ** 0.8 * 118; leaf(Math.cos(a) * q, -128 + Math.sin(a) * q, r() * 6.283, 6 + r() * 9, 1.5 + r() * 1.5, 56 + r() * 140, r() * 0.12, 0.6); }
       break;
-    case KNOT: // rabbitbrush, goldenrod: one round knot of many slim flowers, its foot where its stem ends; each opens in a little star
-      for (let k = 0; k < 14; k++) { const a = (k / 13 - 0.5) * 2.0; g.strokeStyle = grey(74 + r() * 24); g.lineWidth = 7; g.beginPath(); g.moveTo(0, -4); g.quadraticCurveTo(Math.sin(a) * 40, -50, Math.sin(a) * 74, -78 - Math.cos(a) * 34); g.stroke(); }
-      over(0, -130, 92, 0.5);
-      for (let k = 0; k < 74; k++) { // from the rim and the back to the middle in front
-        const t = 1 - (k + 0.5) / 74, a = k * 2.4, q = Math.sqrt(t) * 104, x = Math.cos(a) * q, y = -142 + Math.sin(a) * q * 0.86, v = 74 + (1 - t) * 44 + r() * 72 - Math.sin(a) * t * 34, l = 15 + r() * 8;
-        over(x, y + 5, l * 1.4, 0.5);
-        for (let i = 0; i < 5; i++) { const b = i * 1.257 + k; g.fillStyle = grey(v * (0.85 + r() * 0.3), 0.04); g.beginPath(); g.ellipse(x + Math.cos(b) * l * 0.5, y + Math.sin(b) * l * 0.5, l * 0.52, l * 0.24, b, 0, 7); g.fill(); }
-        g.fillStyle = grey(v * 0.72, 0.06); g.beginPath(); g.arc(x, y, l * 0.22, 0, 7); g.fill();
+    case KNOT: // rabbitbrush, goldenrod: one round knot of many slim flowers, its foot where its stem ends; each opens in a little star, and their threads stand out all round it
+      for (let k = 0; k < 5; k++) { const a = (k / 4 - 0.5) * 1.5 + (r() - 0.5) * 0.2, x = Math.sin(a) * 70, y = -84 - Math.cos(a) * 30; g.strokeStyle = grey(70 + r() * 24); g.lineWidth = 5; g.beginPath(); g.moveTo((r() - 0.5) * 8, -2); g.quadraticCurveTo(x * 0.3, -46, x, y); g.stroke(); }
+      over(0, -130, 92, 0.6);
+      for (let k = 0; k < 90; k++) { const a = k * 2.4, q = 78 + r() * 34; g.strokeStyle = grey(104 + r() * 90, 0.03); g.lineWidth = 1.8 + r() * 1.4; g.beginPath(); g.moveTo(Math.cos(a) * 60, -140 + Math.sin(a) * 54); g.lineTo(Math.max(-125, Math.min(125, Math.cos(a) * q)), Math.max(-250, -140 + Math.sin(a) * q * 0.92)); g.stroke(); }
+      for (let k = 0; k < 150; k++) { // from the rim and the back to the middle in front
+        const t = 1 - (k + 0.5) / 150, a = k * 2.4 + r() * 0.5, q = Math.sqrt(t) * (86 + r() * 22), x = Math.cos(a) * q, y = -140 + Math.sin(a) * q * 0.88, v = 52 + (1 - t) * 40 + r() * 112 - Math.sin(a) * t * 38, l = 8 + r() * 7;
+        over(x, y + 5, l * 1.7, 0.62);
+        for (let i = 0; i < 5; i++) { const b = i * 1.257 + k; g.fillStyle = grey(v * (0.82 + r() * 0.36), 0.04); g.beginPath(); g.ellipse(x + Math.cos(b) * l * 0.6, y + Math.sin(b) * l * 0.6, l * 0.62, l * 0.20, b, 0, 7); g.fill(); }
       }
       break;
-    case CHIPS: // chipped wood spread over a bed: splinters longer than wide with torn ends, a thumb to a finger long, lying every way over one another, thinning out to all sides
-      for (let k = 0; k < 190; k++) {
-        const w = r() * 6.283, q = Math.sqrt(1 - (k + 0.5) / 190) * 112, l = 5 + r() ** 1.6 * 15, half = Math.min(l * 0.55, 2.2 + r() * 3.6), v = 58 + r() * 76 + k * 0.12;
+    case CHIPS: // chipped wood spread over a bed: dark crumbs and fines first, then splinters with torn ends, most of them short and one in ten as long as a finger, lying every way over one another, thinning out to all sides
+      for (let k = 0; k < 900; k++) {
+        const w = r() * 6.283, q = Math.sqrt(r()) * 116, l = 0.8 + r() * 2.4;
+        g.fillStyle = grey(26 + r() * 44, 0.03); g.save(); g.translate(Math.cos(w) * q, -127 + Math.sin(w) * q); g.rotate(r() * 6.283); g.fillRect(-l, -l * 0.35, l * 2, l * 0.7); g.restore();
+      }
+      for (let k = 0; k < 300; k++) {
+        const w = r() * 6.283, q = Math.sqrt(1 - (k + 0.5) / 300) * 112, l = 1.6 + r() ** 3.2 * 20, half = Math.min(l * (0.25 + r() * 0.5), 0.8 + r() * 3.8), gray = r() < 0.15, v = (gray ? 92 : 46) + r() * (gray ? 50 : 84) + k * 0.08;
         over(Math.cos(w) * q, -127 + Math.sin(w) * q + 2, l * 1.1, 0.42);
         g.save(); g.translate(Math.cos(w) * q, -127 + Math.sin(w) * q); g.rotate(r() * 6.283);
-        g.fillStyle = grey(v, 0.02 + r() * 0.05); g.beginPath(); g.moveTo(-l, -half * r()); g.lineTo(-l * 0.7, -half); g.lineTo(l * 0.8, -half * (0.6 + r() * 0.4)); g.lineTo(l, half * (r() - 0.3)); g.lineTo(l * 0.6, half); g.lineTo(-l * 0.85, half * (0.5 + r() * 0.5)); g.fill();
+        g.fillStyle = grey(v, gray ? -0.10 : 0.02 + r() * 0.07); g.beginPath(); g.moveTo(-l, -half * r()); g.lineTo(-l * 0.7, -half); g.lineTo(l * 0.8, -half * (0.6 + r() * 0.4)); g.lineTo(l, half * (r() - 0.3)); g.lineTo(l * 0.6, half); g.lineTo(-l * 0.85, half * (0.5 + r() * 0.5)); g.fill();
         g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 0.9; for (const y of [-0.35, 0.1, 0.45]) { g.beginPath(); g.moveTo(-l * 0.85, half * y); g.lineTo(l * 0.8, half * (y + (r() - 0.5) * 0.3)); g.stroke(); }
         g.restore();
       }

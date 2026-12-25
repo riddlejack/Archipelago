@@ -69,6 +69,7 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     teocalli  a stepped temple pyramid of Mexico or Guatemala: `size` [across, deep] at its foot, `tall` to the platform, `top` [across, deep] of that, so many `tiers`, each with
             `panels` sunk in its longest face; `stairs` {"sides": ["front", ...], "wide", "rail", "out", "heads"}; `ruined` {"back": .8} for a side nobody rebuilt: teocalli.py
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
+    mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
     stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
             [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
@@ -122,7 +123,7 @@ from . import khmer
 from . import pyramid
 from . import slot
 from . import sphinx
-from . import heaven, teocalli, theatre
+from . import chandi, heaven, teocalli, theatre
 from . import kit as K
 from . import livingrock
 from . import mughal
@@ -140,7 +141,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs", "stones")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "people", "stones")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -304,6 +305,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "flag": ({"whose": flag, "tall": size(90)}, {"at": at3, "wide": size(30), "tilt": number(0, 89)}),
         "car": ({"at": at3}, {"turn": number(-360, 360), "times": times}),
         "bulbs": ({"line": path, "apart": number(.04, 20), "wide": number(.01, 1)}, {"colour": colour}),
+        "people": ({"line": path}, {"apart": number(1.4, 30)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
@@ -317,7 +319,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         **hellas.words(number, several, among, colour, size),
         **teocalli.words(number, several, among, colour, size), **theatre.words(number, several, among, colour, size), **heaven.words(number, several, among, colour, size),
         **standing.words(number, several, among, colour, size),
-        **necropolis.words(number, several, among, colour, size),
+        **necropolis.words(number, several, among, colour, size), **chandi.words(number, several, among, colour, size),
         "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
@@ -423,7 +425,7 @@ def check(parts) -> list[dict]:
 def most(parts: list[dict]) -> int:
     """The triangles a thing may come to: a whole building told in one word may have more."""
     whole = {p["is"] for p in parts}
-    return arena.MOST if "amphitheatre" in whole else heaven.MOST if "roundhall" in whole else PIECES
+    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else PIECES
 
 
 def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
@@ -857,7 +859,7 @@ def _beam(M: K.Kit, a, b, wide: float, deep: float) -> None:
         o.pane(M, [e - side - up, e + side - up, e + side + up, e - side + up], BLANK, m)
 
 
-def _part(p: dict, plain: bool = False) -> K.Kit:
+def _part(p: dict, plain: int = 0) -> K.Kit:
     stuff = STUFF[p["of"]]
     if stuff == K.STOREYS and p.get("front"):
         stuff = K.Front(**p["front"])
@@ -888,7 +890,7 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         line = o.onion_profile(r, at[1], h) if shape == "onion" else [(r * (1 - k) ** .62, at[1] + h * k) for k in np.linspace(0, 1, 12)] if shape == "pointed" else o.dome_profile(r, at[1], h, 12)
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
-        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=not plain and p.get("times", {}).get("n", 1) <= 6)
+        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=plain < 2 and p.get("times", {}).get("n", 1) <= 6, leaves=not plain)
     elif s == "amphitheatre":
         own = tuple(float(v) for v in p.get("at", (0, 0)))
         arena.build(M, p)
@@ -913,6 +915,8 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         own = theatre.build(M, p)
     elif s == "teocalli":
         own = teocalli.build(M, p)
+    elif s in ("mandala", "candi"):
+        own = chandi.build(M, p)
     elif s == "mastaba":
         own = necropolis.build(M, p)
     elif s in ("peristyle", "colonnade", "oldwall", "caryatid"):
@@ -1034,7 +1038,9 @@ def _make(parts: str, least: float = 0) -> K.Kit:
     parts = [q for p in json.loads(parts) for q in unfold(p)]
     out = _put_together(parts, least=least)
     if weight(out) > most(parts) and any(p["is"] == "column" for p in parts):  # too much with every leaf of its capitals: then as they are in a long row
-        out = _put_together(parts, plain=True, least=least)
+        out = _put_together(parts, plain=1, least=least)
+        if weight(out) > most(parts):  # and only if that is still too much, with shafts of few sides
+            out = _put_together(parts, plain=2, least=least)
     return out
 
 
@@ -1047,10 +1053,10 @@ def _large(M: K.Kit, least: float) -> K.Kit:
     return M
 
 
-def _put_together(parts: list[dict], plain: bool = False, least: float = 0) -> K.Kit:
+def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
-        if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`)
+        if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`, `people`)
             continue
         one, t = _part(p, plain), p.get("times")
         if least:
@@ -1109,6 +1115,7 @@ def lands(w) -> None:
                         line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])])
                         _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i, rough=float(p.get("rough", 0)), within=first if p.get("within") else None)
                         first = first or line
+                        w.data.setdefault("told_land", []).append(line.buffer(float(p.get("soft", 3))))  # (known by whoever looked: no rule may lay it anew)
                         if float(p.get("soft", 3)) <= 1 and not p.get("wild"):
                             w.data.setdefault("cut", []).append(line)  # no edge of nature's: the rock beside it was cut too
                         shaped.append(str(t["thing"]))
@@ -1619,6 +1626,38 @@ def grounds(w) -> list[tuple]:
     return out
 
 
+def mirrors(w) -> list:
+    """Where nobody stops round each large thing in polished steel, a sculpture's: within 4 m of it, or he lies in its curve as a giant. Under an arch
+    of it people do stand, in the middle, 3 m from where the steel comes down."""
+    out = []
+    for t in said(w):
+        if any(p.get("is") == "skin" and p.get("of") == "mirror" for p in t["parts"]):
+            try:
+                x, z = _spot(w, t)
+                M = moved(make([p for p in t["parts"] if p.get("of") == "mirror"]), float(t.get("turn", 0)), (x, 0, z))
+            except (KeyError, TypeError, ValueError):
+                continue  # `stand` says what is wrong with it
+            whole = shapely.MultiPoint(_foot(M)).convex_hull
+            if whole.area > 20:
+                out += _round_steel(np.asarray(M.P, float), whole)
+    return out
+
+
+def _round_steel(P, whole) -> list:
+    keep = whole.buffer(4, quad_segs=2)
+    low = P[P[:, 1] < P[:, 1].min() + 1][:, [0, 2]]
+    feet = shapely.union_all(shapely.buffer(shapely.points(low), .6))
+    feet = [q.convex_hull for q in getattr(feet, "geoms", [feet])]
+    if len(feet) > 1:
+        near = shapely.union_all([q.buffer(2.4) for q in feet])  # (the feet are .6 m wide of the steel already)
+        way = max(shapely.get_parts(shapely.union_all(feet).convex_hull.difference(near)), key=lambda q: q.area, default=None)
+        if way is not None:
+            a, b = (np.array(q.centroid.coords[0]) for q in sorted(feet, key=lambda q: -q.area)[:2])
+            to = np.array([a[1] - b[1], b[0] - a[0]]) / max(np.hypot(*(b - a)), 1e-6) * 20  # through under it and out on both sides
+            keep = keep.difference(shapely.union_all([shapely.transform(way, lambda p, k=k: p + to * k) for k in (-1, 1)]).convex_hull)
+    return [q for q in getattr(keep, "geoms", [keep]) if q.area > 1]
+
+
 def covered(w, shape, name: str | None = None) -> bool:
     """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's, `name` as the map calls it."""
     at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
@@ -1748,6 +1787,31 @@ def bulbs(w) -> np.ndarray | None:
     return np.concatenate(out)[:STRUNG].astype(np.float32) if out else None
 
 
+def rails(w) -> list:
+    """Where people stand on a floor that a thing brings, at the rail of a stage or a balcony (`people`): its name, how high the floor is, and the spots,
+    each with the way one looks from there, to the right of the line as it runs."""
+    out = []
+    for t in said(w):
+        try:
+            if not any(p["is"] == "people" for p in t["parts"]):
+                continue
+            (x, z), turn = _spot(w, t), float(t.get("turn", 0))
+            for p in check(t["parts"]):
+                if p["is"] != "people":
+                    continue
+                P, at = np.asarray(p["line"], float), []
+                for (a, _, b), (c, _, d) in zip(P[:-1], P[1:]):
+                    long = math.hypot(c - a, d - b)
+                    for k in range(n := max(int(long / float(p.get("apart", 2.3))), 1)):
+                        u, v = _turned(a + (c - a) * (k + .5) / n, b + (d - b) * (k + .5) / n, turn)
+                        fx, fz = _turned((b - d) / max(long, 1e-6), (c - a) / max(long, 1e-6), turn)
+                        at.append((x + float(u), z + float(v), math.atan2(float(fx), float(fz))))
+                out.append((str(t["thing"]), _base(w, x, z) + float(P[:, 1].mean()), at))
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
 def cars(w) -> list:
     """The parked cars among the things: x, z, the way each looks (as in w.data["bays"]), 1 for there it stands, and how high its wheels are."""
     out: list = []
@@ -1818,9 +1882,24 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float, float, float]]:
+def _roofed(M: K.Kit, hole: np.ndarray, x0: float, z0: float, cell: float) -> float:
+    """How much of what a thing closes in lies under something of it."""
+    from PIL import Image, ImageDraw
+    if not M.T:
+        return 0.
+    q = (np.asarray(M.P, float)[np.asarray(M.T)][..., [0, 2]] - (x0, z0)) / cell
+    a, b = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+    q = q[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > .1]
+    im = Image.new("1", hole.shape[::-1])
+    pen = ImageDraw.Draw(im)
+    for t in q:
+        pen.polygon([tuple(v) for v in t], fill=1)
+    return float(np.asarray(im)[hole].mean())
+
+
+def in_the_way(M: K.Kit, height, most: float = 130, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
-    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court and open to the sky. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
     from scipy import ndimage
     if not M.P and not M.members and not beds:
         return []
@@ -1857,7 +1936,7 @@ def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float,
     full[((q[:, 2] - z0) / cell).astype(int), ((q[:, 0] - x0) / cell).astype(int)] = True
     inside, n = ndimage.label(ndimage.binary_fill_holes(full) & ~full)
     for i in range(1, n + 1):
-        if (hole := inside == i).sum() * cell ** 2 < 60:
+        if (hole := inside == i).sum() * cell ** 2 < 60 or _roofed(M, hole, x0, z0, cell) > .7:  # (a terrace is stone all through)
             full |= hole
     deep = ndimage.distance_transform_edt(full)
     out, left = [], full.copy()

@@ -327,7 +327,7 @@ def find(w) -> None:
         for _, nm, t in others:
             b.tags = {**{k: v for k, v in t.items() if k in ("structure", "bridge:structure", "bridge", "surface", "material", "start_date", "covered", "railway", "class")}, **b.tags}
             b.name = b.name or nm
-        b.rail = any(q[2] == "rail" for q in b.lines) or not b.lines and any("railway" in t for _, _, t in others)
+        b.rail = any(q[2] == "rail" for q in b.lines) or not any(q[2] in surface.CARRIAGE for q in b.lines) and any(t.get("railway") in ("rail", "light_rail", "narrow_gauge", "tram", "subway") for t in (tags, *(t for _, _, t in others)))  # (a path beside or under the track does not make it a footbridge)
         ways = [q for q in b.lines if (q[2] in surface.CARRIAGE or q[2] == "rail") and q[4] > .3 * b.length]
         if ways:
             edge = float(np.median(half))
@@ -360,6 +360,12 @@ def find(w) -> None:
         inn = [within[i] for i in mine]
         ways = [f.geom for f in inn if f.props.get("class") in surface.CARRIAGE or f.props.get("subtype") == "rail"] or [f.geom for f in inn] or _straight(shapely.union_all([g.intersection(poly) for g, _, _ in others]))
         add(poly, _axis(poly, ways), name, tags, inn, others)
+    for b in out:  # where the map draws a deck, its road has the room there is
+        if b.road and len(own := [q for q in b.lines if q[2] in surface.CARRIAGE and q[4] > .3 * b.length]) == 1 and own[0][1] > b.road[1] - b.road[0] > 5:
+            b.lines = [(q[0], b.road[1] - b.road[0], *q[2:]) if q is own[0] else q for q in b.lines]
+            for i in tree.query(b.outline, predicate="intersects"):
+                if lines[i].props.get("fits") == round(own[0][1], 2) and lines[i].geom.intersection(b.outline).length > .5 * min(b.length, lines[i].geom.length):
+                    lines[i].props["fits"] = round(b.road[1] - b.road[0], 2)
     for b in out:  # one outline round a whole tangle of ramps: a deck is a band along one line, and what branches off it is a deck of its own
         if b.outline.area > 1.5 * (band := _band(b)).area:
             b.outline = band
@@ -623,10 +629,18 @@ def lay(w) -> None:
             if on.any():
                 lift = max(lift, float(np.max((b.more["water"] + clear + thick[i] - y[on]) / hump[on])))
         steep = .10 if b.road is None else .085
-        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2) * (b.kind != "lookout")
+        if b.road and all(b.ends) and b.kind != "boardwalk" and g.contains(*b.c[[0, -1]].T, 25).all():  # it is the road that climbs to a bridge, over a hundred metres, and hardly the deck
+            soft = min(lift, .005 * b.length)
+            more = max([soft and (lift - soft) * float(np.interp(np.clip((s0 + s1) / 2, 0, b.length), b.s, hump)) for s0, s1, _ in need[i]] + ([lift - soft] if "water" in b.more else []), default=0.0)
+            if more > .1:
+                up = _approach(w, b, more, max(0.0, b.more["water"] + .5 + thick[i] - float(y[b.more["on"]].min())) if "water" in b.more else 0.0, y[[0, -1]])
+                y, steep, b.more["up"] = y + up, .045 if up else steep, up
+                lift = max(soft, lift - up)
+        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2 if steep > .05 else max(.012 * b.length - _camber(b), 0)) * (b.kind != "lookout")
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    _raised(w, B)
     for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that
         for e in (0, 1):
             if b.more.get("seen") and (i, e) not in free and g.contains(*b.c[-e], 10).all() and .25 < abs(off := float(b.y[-e]) - landing(b, e)[0]) < 1.6:
@@ -648,7 +662,7 @@ def lay(w) -> None:
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
     meets.find(B)
-    _dig(w, B)
+    dig(w, B)
     surveyed = sum(bool(b.more.get("seen")) for b in B)
     named = [b.name for b in B if b.name]
     w.note("bridges", "mapped", "OpenStreetMap contributors, via Overture Maps", f"{len(B)}" + (f", {', '.join(dict.fromkeys(named))[:160]}" if named else "") + ": where they are, their outline and often their kind"
@@ -899,6 +913,90 @@ def _long(b, h) -> bool:
     return True
 
 
+CLIMB = 30.0  # metres of road to each metre that it is raised by: nowhere steeper than one in twenty
+
+
+def _approach(w, b, more: float, least: float, ends) -> float:
+    """Raise the roads that lead up to a bridge by `more` metres, or by as much as the houses beside them leave room for, but not by less than `least`; gives by how much.
+    `ends`: how high it comes to land as things are. The road is laid to a line of its own, down from the deck at a twentieth, and the lumps the ground has on the way are inside the bank.
+    A survey with a point every thirty metres has no embankment in it, and a deck that has to climb by itself from the foot of one is a ramp."""
+    segs = [(f, np.asarray(shapely.segmentize(f.geom, 3.0).coords)[:, :2]) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype") == "road"
+            and f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and f.geom.length > 1 and f.geom.distance(shapely.MultiPoint(b.c[[0, -1]])) < 4.5 * CLIMB]
+    if not segs:
+        return least
+    p = np.concatenate([c for _, c in segs])
+    n, own = len(p), np.repeat(np.arange(len(segs)), [len(c) for _, c in segs])
+    half = np.array([surface.width_of(f) / 2 for f, _ in segs])[own]
+    long = np.hypot(*(p[1:] - p[:-1]).T)
+    on = np.flatnonzero(own[1:] == own[:-1])
+    from scipy.spatial import cKDTree
+    meet = cKDTree(p).query_pairs(.6, output_type="ndarray")
+    meet = meet[own[meet[:, 0]] != own[meet[:, 1]]]
+    i, j = np.r_[on, meet[:, 0], np.full(n, n)], np.r_[on + 1, meet[:, 1], np.arange(n)]
+    fars = []
+    for e in (0, -1):
+        off = np.hypot(*(p - b.c[e]).T)
+        ways = np.r_[long[on], np.full(len(meet), .01), np.where(off < np.maximum(half, 4), off + .01, -1)]
+        is_ = ways > 0
+        fars.append(sparse.csgraph.dijkstra(sparse.csr_matrix((ways[is_], (i[is_], j[is_])), (n + 1, n + 1)), directed=False, indices=n)[:n])
+    side, far = np.argmin(fars, 0), np.min(fars, 0)
+    lift = np.asarray(ends, float)[side] - w.height(*p.T)
+    drop = np.where(far < 24, far ** 2 / 960, .05 * (far - 12))
+    houses = [f.geom for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 15]
+    room = shapely.distance(shapely.points(p), np.asarray(houses, object)[near]) if houses and len(near := shapely.STRtree(houses).nearest(shapely.points(p))) else np.full(n, 1e3)
+
+
+    def lies(up):
+        t = np.clip(far / max(2 * CLIMB * up, 1), 0, 1)
+        q = np.where(np.isfinite(far), lift + up - np.where(np.isfinite(far), drop, 0), -9)
+        q = np.where(q > .3, q, np.where(q > -.3, (q + .3) ** 2 / 1.2, 0))  # it runs out softly at the foot
+        return np.minimum(q, 1.6 * up * (1 - t * t * (3 - 2 * t)))  # where the land falls away faster than a road does, the bank ends all the same
+
+    up = min(more, 4.0)
+    while up > least and ((r := lies(up)) > .35 + np.maximum(room - half - 1.5, 0) / 1.5).any():
+        up -= .1
+    up = max(up, least)
+    r = lies(up)
+    keep = r > .02
+    if not keep.any():
+        return least
+    g, y = w.grids[0], w.ground[0]
+    x, z = g.centres()
+    m = surface.rasterize([(shapely.MultiPoint(p[keep]).buffer(float(half[keep].max()) + 2 + 2 * up), 1)], g) > 0
+    under = shapely.Polygon(np.vstack([b.c + b.n * b.half[:, None], (b.c - b.n * b.half[:, None])[::-1]])).buffer(0)
+    q, high = np.column_stack([x[m], z[m]]), np.zeros(int(m.sum()))
+    d, k = cKDTree(p[keep]).query(q, k=min(12, int(keep.sum())), distance_upper_bound=float(half[keep].max()) + 2 + 2 * up)
+    d, k = d.reshape(len(q), -1), k.reshape(len(q), -1)
+    ok = np.isfinite(d)
+    k = np.where(ok, k, 0)
+    high = np.where(ok, r[keep][k] - np.maximum(d - half[keep][k] - 1.6, 0) / 2, 0).max(1)  # a bank of one in two on either side
+    below = shapely.contains_xy(under, *q.T)  # the bank goes on for some steps under the deck, down to the foot of the abutment
+    if below.any():
+        s = b.s[cKDTree(b.c).query(q[below])[1]]
+        high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
+    field = w.data.setdefault("_up", np.zeros_like(y))
+    field[m] = np.maximum(field[m], high)
+    return up
+
+
+def _raised(w, B) -> None:
+    """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
+    field, g = w.data.pop("_up", None), w.grids[0]
+    if field is None:
+        return
+    for b in B:
+        out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
+        want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
+        if b.more.get("up"):  # its own bank is as high as it is already
+            want = [max(0.0, float(g.sample(w.ground[0], *q)) + v - float(b.y[-e])) if v else 0.0 for e, q, v in zip((0, 1), out, want)]
+        more = want
+        if not b.more.get("seen") and max(more) > .05:
+            u = b.s / b.length
+            b.y = b.y + more[0] * (1 - u) + more[1] * u
+        b.more.pop("up", None)
+    w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
+
+
 def _over_the_street(b, need, thick) -> None:
     """A short footbridge cannot climb over a street from the ground: it is a passage high up from house to house, or one that stairs lead
     up to, and lies level above the traffic."""
@@ -990,7 +1088,7 @@ def landings(w, more=14.0):
     return shapely.union_all(out) if out else None
 
 
-def _dig(w, B) -> None:
+def dig(w, B) -> None:
     """Take the ground down where it would come through a deck."""
     g = w.grids[0]
     for b in B:
@@ -1005,7 +1103,7 @@ def _dig(w, B) -> None:
         from scipy.spatial import cKDTree
         i = cKDTree(b.c).query(np.column_stack([x, z]))[1]
         end = np.minimum(b.s[i], b.length - b.s[i])
-        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.12 + .25 * end, .6))
+        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.05 + .12 * end, .6))
         G = w.ground[0]
         G[m] = np.minimum(G[m], cap)
 
@@ -1105,6 +1203,23 @@ def street_height(w, p):
 
 TIDES = {"GB": 5.0, "IE": 3.6, "FR": 5.0, "BE": 4.2, "NL": 2.6, "DE": 3.0, "PT": 2.8, "KR": 4.5, "IN": 3.5, "AU": 1.6, "NZ": 2.2, "CA": 3.0, "BR": 1.6, "US": 1.7, "JP": 1.3, "CN": 2.5, "NO": 1.6, "IS": 3.0}
 STILL = {"IT", "GR", "HR", "ME", "AL", "TR", "BG", "RO", "MT", "CY", "IL", "LB", "TN", "SE", "FI", "EE", "LV", "LT", "PL", "GE", "HU", "CZ", "AT", "CH"}
+
+
+def buried(w) -> list:
+    """Takes away the small footbridges that nobody could walk any more. A mapped one lands on a walk by the water, and the quay or the terrace told or
+    laid there after it is higher: the bridge lies in the ground, or climbs through the wall as one slanted edge. (A gangway down to a float is as steep, and has water under it.)
+    Those that went."""
+    B = w.data.get("bridges") or []
+
+    def lost(b) -> bool:
+        if b.road is not None or b.rail or b.name or b.length > 60 or b.more or any(q[2] == "steps" for q in b.lines):
+            return False
+        return (np.ptp(b.y) > .3 * b.length and b.tags.get("wet", 1) < .1) or np.mean(w.height(b.c[:, 0], b.c[:, 1]) > b.y + .3) > .5
+
+    gone = [b for b in B if lost(b)]
+    if gone:
+        w.data["bridges"] = [b for b in B if not any(b is q for q in gone)]
+    return gone
 
 
 def tide(w) -> float:
@@ -1239,7 +1354,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
         steel = "steel" in str(t) or "iron" in str(t)
-        return ("ribs" if steel or L > 45 and b.road is None else "arch"), more | (dict(span=17) if heritage else {})
+        began = re.match(r"\d{4}", str(t.get("start_date", "")))
+        stone = not steel and b.rail and (heritage or old and "viaduct" in s) and not (began and int(began[0]) > 1920)  # the first railways crossed their valleys on masonry: Morlaix, Chaumont, Ribblehead
+        return ("ribs" if steel or L > 45 and b.road is None and not stone else "arch"), more | (dict(span=17) if heritage or stone else {})
     if s.strip().replace("yes", "").replace("bridge", "").replace("viaduct", "").strip() == "" and old and heritage:
         return "arch", more
     if old and L < 45 and t.get("wet", 0) > .25 and b.road is not None and not b.rail and b.tags.get("level", 1) <= 1 and all(q[2] not in ("motorway", "trunk", "primary") for q in b.lines):

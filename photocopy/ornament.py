@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 # what a triangle is made of, as in buildings.py, and more that few but landmarks have
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)
@@ -337,9 +338,9 @@ def _scrolled(M, c, d, y, h, r, sides) -> None:
                 sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
 
 
-def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False):
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False, leaves=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
-    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of."""
+    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of. `leaves`: its capital is carved, not only a bell."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
     start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
@@ -356,7 +357,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
         M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
+        size = None if not leaves else "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
             # the block the leaves are cut from: nobody sees through a capital
@@ -526,6 +527,63 @@ def painted(M, a, b, y0, y1, bays=1):
     (dx, dz), l = (b[0] - a[0], b[1] - a[1]), math.hypot(b[0] - a[0], b[1] - a[1])
     n = (-dz / l, 0.0, dx / l)
     M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
+
+
+MARBLE = 652  # and over the beams the white marble of a palace's terraces: a step's face from foot to nosing, then this and two for a wall in blocks, and three for what is carved
+
+
+def marble(M, pts, n, how=2):
+    """Marble as the page paints it: 0 the face of a step, 2 a wall in blocks with the rain's gray runs down it, 3 a slab carved with dragons and clouds, whose corners come left, right, right, left from its foot."""
+    L = math.dist(pts[0], pts[1])
+    M.face(pts, n, SHEET, [(u, MARBLE + (float(up) if how == 0 else how + .2)) for u, up in ((0.0, 0), (L, 0), (L, 1), (0.0, 1))][:len(pts)])
+
+
+def dougong(M, a, b, y0, y1, reach=.9, step=1.25, fall=.42):
+    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them. `fall`: how far the eave over them comes down with each metre outward, for nothing may stand through it."""
+    l = math.dist(a, b)
+    d = np.array([b[0] - a[0], b[1] - a[1]]) / l
+    n, many = out(d), max(2, round(l / step))
+
+    def pane_(pts, m, tone):
+        M.face(pts, m, SHEET, [(tone + .01 * (k in (1, 2)), PAINTED + 5 + .01 * (k > 1)) for k in range(len(pts))])
+
+    def block(u, half, k0, k1, low, high, tone):
+        P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * k, y, a[1] + d[1] * (u + x) + n[1] * k)
+        pane_([P(-half, low, k1), P(half, low, k1), P(half, high, k1), P(-half, high, k1)], (n[0], 0.0, n[1]), tone)
+        for s in (-1, 1):
+            q = [P(s * half, low, k1), P(s * half, low, k0), P(s * half, high, k0), P(s * half, high, k1)]
+            pane_(q if s > 0 else q[::-1], (d[0] * s, 0.0, d[1] * s), tone)
+        pane_([P(-half, low, k0), P(half, low, k0), P(half, low, k1), P(-half, low, k1)], (0.0, -1.0, 0.0), tone)
+    M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (n[0], 0.0, n[1]), HOLE)  # (night between them: blue there too, they ran together into a painted board)
+    each = l / many
+    for i in range(many):
+        one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
+        for k in range(3):
+            far = reach * (k + 1) / 3
+            h = max(y1 - .14 - fall * (far + .1) - y0, .2) / (k + 1)
+            low = y0 + h * k
+            block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
+            block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
+
+
+# What sits on the ridges of China's halls, and Korea's and Vietnam's after them, from the side: x toward the middle of the ridge, one high. The dragon has the ridge in its mouth and its tail curls up and back.
+DRAGON = [(-.30, 0), (.26, 0), (.40, .07), (.30, .17), (.25, .22), (.44, .30), (.38, .40), (.29, .47), (.33, .60), (.29, .76), (.18, .90), (.03, .98), (-.13, 1.0), (-.28, .95), (-.38, .84),
+          (-.38, .71), (-.29, .63), (-.17, .65), (-.12, .74), (-.17, .82), (-.24, .80), (-.24, .85), (-.14, .89), (-.04, .83), (-.01, .71), (-.07, .58), (-.21, .52), (-.32, .42), (-.35, .25), (-.32, .10)]
+BEAST = [(-.26, 0), (.30, 0), (.30, .08), (.20, .12), (.19, .42), (.34, .56), (.33, .68), (.22, .74), (.19, .90), (.08, 1.0), (.03, .84), (-.08, .72), (-.14, .46), (-.30, .52), (-.38, .38), (-.28, .22)]
+
+
+def cut_out(M, c, d, y, h, shape, thick, kind=PITCHED):
+    """A figure cut out of a slab `thick` through, standing at c with its face to d."""
+    from . import roofs
+    n, q = out(d), shapely.Polygon(shape)
+    P = lambda x, v, k: (c[0] + d[0] * x * h + n[0] * k, y + v * h, c[1] + d[1] * x * h + n[1] * k)
+    for t in roofs.triangles(q):
+        for k in (-1, 1):
+            pane(M, [P(x, v, k * thick / 2) for x, v in t], kind, P(*t.mean(0), 0))
+    ring = shape if q.exterior.is_ccw else shape[::-1]
+    for (x0, v0), (x1, v1) in zip(ring, ring[1:] + ring[:1]):
+        inside = P((x0 + x1) / 2 - (v1 - v0) * .1, (v0 + v1) / 2 + (x1 - x0) * .1, 0)
+        pane(M, [P(x0, v0, -thick / 2), P(x1, v1, -thick / 2), P(x1, v1, thick / 2), P(x0, v0, thick / 2)], kind, inside)
 
 
 def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):
@@ -824,6 +882,9 @@ def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
     """On its ball, arms along d. An Orthodox one has a short upper arm and a slanting lower one."""
     if form == "none":  # a house of prayer that bears none
         return finial(M, c, y, h * 0.5, kind)
+    if form == "crescent":  # (until December 2026 the small domes of mosques bore crosses for want of this)
+        from . import towers
+        return towers.crescent(M, c, y, h * .8, d)
     t = max(0.045, h * 0.035)
     if ball:
         r = h * 0.17
@@ -897,8 +958,8 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
 
 
-def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12):
-    """A parapet with gaps. The wall stands `proud` of the path on a small corbel."""
+def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12, forked=False):
+    """A parapet with gaps. The wall stands `proud` of the path on a small corbel. `forked`: each tooth split like a swallow's tail, as Milan's builders made them, at home and in Moscow."""
     moulding(M, path, [(0, y - 0.35), (proud, y - 0.1), (proud, y + h * 0.45), (proud - thick, y + h * 0.45), (proud - thick, y - 0.05)], closed, kind)
     p = np.asarray(path, float)
     for i in range(len(p) if closed else len(p) - 1):
@@ -911,7 +972,20 @@ def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6,
         w = L / (2 * k + 1) if L < 40 or fine else 1.2
         for s in range(k + 1):
             u = (2 * s + 0.5) * w
-            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+            if not forked:
+                M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+                continue
+            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h * .72, kind)
+            for e in (-1, 1):  # two horns, highest at the outer edges, with a notch between them
+                x0, x1 = (u - w / 2, u) if e < 0 else (u, u + w / 2)
+                P = lambda x, k, v: (*(q := at(a, d, x, k))[:1], v, q[1])
+                lo, mid = y + h * .70, y + h * .74
+                ha, hb = (y + h, mid) if e < 0 else (mid, y + h)
+                for k, far in ((proud, 1), (proud - thick, -1)):
+                    pane(M, [P(x0, k, lo), P(x1, k, lo), P(x1, k, hb), P(x0, k, ha)], kind, P(u, k - far, lo))
+                pane(M, [P(x0, proud, ha), P(x1, proud, hb), P(x1, proud - thick, hb), P(x0, proud - thick, ha)], kind, P(u, proud - thick / 2, y - 50))
+                side = u + e * w / 2
+                pane(M, [P(side, proud, lo), P(side, proud, y + h), P(side, proud - thick, y + h), P(side, proud - thick, lo)], kind, P(u, proud - thick / 2, lo))
 
 
 def pinnacle(M, c, d, w, y, h, kind=BLANK):
@@ -1059,7 +1133,7 @@ def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0
         d = (math.sin(a), -math.cos(a))
         rr = r * (math.cos(math.pi / sides) if sides and sides == windows else math.cos(math.pi / n) if not sides else math.cos(math.pi / n))
         p = (c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr)
-        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
+        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, GLASS, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
         if columns:
             for e in (-0.5,) if r < 8 else (-0.62, -0.38):
                 b = a + e * TAU / windows

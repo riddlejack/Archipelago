@@ -135,8 +135,14 @@ def _primitive(u, v, y, box):
         k = r < max(0.3, 1.5 * _mid(r))
         if k.sum() < 8:
             break
-    if 0.04 < math.hypot(p[0], p[1]) < 1.6:
-        offer(_cost(y - A @ p) + 0.02, SHED, [tuple(p)])
+    if 0.04 < (steep := math.hypot(p[0], p[1])) < 1.6:
+        # (carpenters lay a roof along the walls: one that falls askew has to explain a good deal more)
+        askew = min(abs(p[0]), abs(p[1])) / steep > .12
+        for i in (0, 1) if askew else ():
+            q = np.polyfit((u, v)[i][k], y[k], 1)
+            if 0.04 < abs(q[0]) < 1.6:
+                offer(_cost(y - np.polyval(q, (u, v)[i])) + 0.02, SHED, [(q[0], 0, q[1]) if i == 0 else (0, q[0], q[1])])
+        offer(_cost(y - A @ p) + (0.10 if askew else 0.02), SHED, [tuple(p)])
     for axis, (w, w0, w1) in enumerate(((v, v0, v1), (u, u0, u1))):
         W = w1 - w0
         if W < 3:
@@ -227,6 +233,18 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
     pick = np.arange(len(y)) if len(y) < 420 else np.random.default_rng(1).choice(len(y), 420, replace=False)
     out: list = []
     _tree(u[pick], v[pick], y[pick].astype(float), box, corners, 5, out, [9])
+    if corners and poly.area > 90 and abs((way := wings(poly))[0] - ang) < 1e-3:  # or, wing by wing as the walls stand: greedy cuts lose their way in a house with many
+        U, V, Y = u[pick], v[pick], y[pick].astype(float)
+        dear = lambda parts: sum(_cost(Y[k] - np.min([a * U[k] + b * V[k] + c for a, b, c in planes], 0)) * k.sum() for (u0, v0, u1, v1), _, planes in parts
+                                 if (k := (U >= u0) & (U <= u1) & (V >= v0) & (V <= v1)).any())
+        hall, taken = [], np.zeros(len(Y), bool)
+        for q in way[1]:
+            k = (U >= q[0]) & (U <= q[2]) & (V >= q[1]) & (V <= q[3]) & ~taken
+            taken |= k
+            if k.sum() > 13 and min(q[2] - q[0], q[3] - q[1]) > 2:
+                hall.append((q, *_primitive(U[k], V[k], Y[k], q)[1:]))
+        if len(hall) > 1 and taken.sum() > .9 * len(Y) and sum((q[2] - q[0]) * (q[3] - q[1]) for q, *_ in hall) > .93 * poly.area and dear(hall) < dear(out) + .02 * len(Y):
+            out = hall
     out = _join(out)
     blocks = []
     for pieces, kind, planes in out:
@@ -237,7 +255,7 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
-    blocks = _whole(_hipped(blocks, x, z, y), x, z, y)
+    blocks = _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
 
 
@@ -245,6 +263,19 @@ def _one(a, b):
     """The outline of two that lie side by side, or None if they make no single one."""
     both = a.buffer(.06, join_style="mitre").union(b.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
     return both.simplify(.08) if both.geom_type == "Polygon" and not both.is_empty and not both.interiors else None
+
+
+def _again(planes, x, z, y):
+    """The slopes of a roof laid anew through all that the laser saw of it, each still as steep as it was: old timbers give by a hand from end to end,
+    but nobody's roof is in steps for that."""
+    P = np.array(planes, float)
+    for _ in range(3):
+        at = P[:, :1] * x + P[:, 1:2] * z + P[:, 2:]
+        which = at.argmin(0)
+        for i in range(len(P)):
+            if (k := which == i).sum() > 4:
+                P[i, 2] += float(np.median(y[k] - at[i, k]))
+    return [tuple(map(float, p)) for p in P]
 
 
 def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
@@ -265,15 +296,40 @@ def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
                 for q in b.planes:  # (a slope that both have is one)
                     if all(math.hypot(q[0] - p[0], q[1] - p[1]) > .12 for p in planes):
                         planes.append(q)
-                c = Block(a.poly, planes, HIP if len(planes) > 2 else GABLE if len(planes) > 1 else SHED)
+                kind = HIP if len(planes) > 2 else GABLE if len(planes) > 1 else SHED
+                same = len(planes) == max(len(a.planes), len(b.planes))  # nothing but one roof's own slopes, a hand higher here than there
+                c = Block(a.poly, _again(planes, x[m | n], z[m | n], y[m | n]) if same else planes, kind)
                 worse = [_cost(y[k] - c.top(x[k], z[k])) - _cost(y[k] - own.top(x[k], z[k])) for own, k in ((a, m), (b, n))]
-                if max(worse) < .07 and (best is None or sum(worse) < best[0]) and (whole := _one(a.poly, b.poly)) is not None:
-                    best = (sum(worse), a, b, Block(whole, planes, c.kind), m | n)
+                if max(worse) < (.16 if same else .07) and (best is None or sum(worse) < best[0]) and (whole := _one(a.poly, b.poly)) is not None:
+                    best = (sum(worse), a, b, Block(whole, c.planes, c.kind), m | n)
         if best is None:
             return blocks
         _, a, b, c, m = best
         blocks = [q for q in blocks if q is not a and q is not b] + [c]
         seen[id(c)] = m
+
+
+def _crested(blocks: list[Block], x, z, y) -> list[Block]:
+    """Two slopes that lean on each other, with a narrow strip left between them where the laser saw a worn ridge: one roof, with one ridge."""
+    blocks = list(blocks)
+    for s in sorted(blocks, key=lambda b: b.poly.area):
+        c = np.asarray(s.poly.minimum_rotated_rectangle.exterior.coords)[:3]
+        if s.kind not in (FLAT, SHED) or min(np.hypot(*np.diff(c, axis=0).T)) > 3.5:
+            continue
+        by = [b for b in blocks if b is not s and b.kind == SHED and b.poly.area > s.poly.area and b.poly.buffer(.15).intersection(s.poly.exterior).length > .7 * max(np.hypot(*np.diff(c, axis=0).T))]
+        for a, b in ((a, b) for i, a in enumerate(by) for b in by[i + 1:]):
+            p, q = a.planes[0], b.planes[0]
+            if p[0] * q[0] + p[1] * q[1] > -.8 * math.hypot(*p[:2]) * math.hypot(*q[:2]):
+                continue  # they don't face away from each other
+            m = [shapely.contains_xy(k.poly, x, z) for k in (a, s, b)]
+            if min(k.sum() for k in m) < 6 or (half := _one(a.poly, s.poly)) is None or (whole := _one(half, b.poly)) is None:
+                continue
+            every = m[0] | m[1] | m[2]
+            roof = Block(whole, _again([p, q], x[every], z[every], y[every]), GABLE)
+            if all(_cost(y[k] - roof.top(x[k], z[k])) < _cost(y[k] - own.top(x[k], z[k])) + more for own, k, more in zip((a, s, b), m, (.12, .3, .12))):
+                blocks = [k for k in blocks if k is not a and k is not b and k is not s] + [roof]
+                break
+    return blocks
 
 
 def _whole(blocks: list[Block], x, z, y) -> list[Block]:
@@ -445,7 +501,8 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
         out += [Block(p, P, k) for p in _parts(area)]
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
-    out += [_lean(p, out, eave) for p in _parts(left, .6 if few else 2)]
+    for p in _parts(left, .6 if few else 2):  # (one by one: the next may lean on the last)
+        out.append(_lean(p, out, eave, few))
     return out
 
 
@@ -490,14 +547,30 @@ def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
     return out + [Block(q, [(0, 0, eave)], FLAT) for q in _parts(left, .03)]
 
 
-def _lean(p, blocks, eave) -> Block:
-    """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom."""
-    main = next((b for b in blocks if b.kind in (GABLE, HIP)), None)
-    if main is not None:
-        y = main.top(*np.asarray(p.exterior.coords)[:, :2].T)
-        if float(np.min(y)) > eave - 1.0:
-            return Block(p, main.planes, main.kind)
-    return Block(p, [(0, 0, eave)], FLAT)
+def _lean(p, blocks, eave, flat: bool = False) -> Block:
+    """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom, or it gets one that leans on the wall it stands against.
+    A flat lid on it was a box without windows that cut through a gabled roof (Hallstatt)."""
+    big = [b for b in blocks if b.kind in (GABLE, HIP)]
+    if not big:
+        return Block(p, [(0, 0, eave)], FLAT)
+    at = np.asarray(p.exterior.coords)[:, :2].T
+    lows = [float(np.min(b.top(*at))) for b in big]
+    if lows[0] > eave - 1.0:
+        return Block(p, big[0].planes, big[0].kind)
+    if flat:  # a buttress or a stair of an abbey ends in stone
+        return Block(p, [(0, 0, eave)], FLAT)
+    next_ = [(float(p.boundary.intersection(b.poly.buffer(.6)).length), k) for k, b in enumerate(big)]
+    for _, k in sorted(next_, reverse=True):
+        if (next_[k][0] > .5 or big[k].poly.distance(p) < 2) and eave - 2.0 < lows[k] < eave + 1.5:
+            return Block(p, big[k].planes, big[k].kind)
+    k = min(range(len(big)), key=lambda k: big[k].poly.distance(p))
+    if big[k].poly.distance(p) > 2.5 or p.area > 60:
+        return Block(p, [(0, 0, eave)], FLAT)
+    all_ = np.array([a * at[0] + b * at[1] + c for a, b, c in big[k].planes])
+    a, b, _ = big[k].planes[int(all_.min(1).argmin())]  # the slope that would come down over it, laid flatter so that there is room below
+    run = (a * at[0] + b * at[1]) / max(math.hypot(a, b), 1e-6)
+    s = min(math.hypot(a, b), 2.2 / max(float(np.ptp(run)), .5)) / max(math.hypot(a, b), 1e-6)
+    return Block(p, [(s * a, s * b, eave - s * float((a * at[0] + b * at[1]).max()))], SHED)
 
 
 # ------------------------------------------------------------------------------------------------ cutting a roof into its planes

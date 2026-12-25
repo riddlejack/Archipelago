@@ -7,9 +7,9 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { dialled } from './vehicle-names';
-import { Kit, MAT, add, geometries, type Design, type Model, type Mould } from './vehicle-kit';
+import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
-import { Choice, type CarKind, type Look } from './vehicle-choice';
+import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
@@ -17,7 +17,7 @@ import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
-import type { WorldDoc } from './load';
+import type { Coming, WorldDoc } from './load';
 import type { Sky } from './sky';
 
 export { pickCar } from './vehicle-choice';
@@ -111,6 +111,9 @@ interface Fleet { info: Design; wheels: string[]; levels: Slots[] }
 /** one that may throw a shadow: its design, the level it is drawn at, and where its record lies */
 interface Thrower { f: Fleet; look: Look; l: number; from: Float32Array; o: number; at: CarAt; turn: number }
 
+/** the models read by `Cars.ahead`, until a world takes them */
+let stable: Promise<Kit> | null = null;
+
 export class Cars {
   readonly group = new THREE.Group();
   readonly choice: Choice;
@@ -164,7 +167,20 @@ export class Cars {
 
   /** `walls` says how far off the houses stand to a car's left and right, as cars-material.ts packs it. */
   static async load(sky: Sky, doc: WorldDoc, walls: Walls = { sides: () => [wall(60, 5), wall(60, 5)], hides: () => false }): Promise<Cars> {
-    return new Cars(sky, doc, await Kit.open(), walls);
+    const kit = stable ?? Kit.open();
+    stable = null;
+    return new Cars(sky, doc, await kit, walls);
+  }
+  /** Read those that are common there before there is a street for them, in pieces between two frames (breath.ts). For one world: it goes on building on what was read. */
+  static async ahead({ cc, folk, traffic }: Coming['life'], off: () => boolean): Promise<void> {
+    if (!traffic) return;
+    const kit = await (stable = Kit.open()), doc = { place: { cc }, traffic, folk } as unknown as WorldDoc, choice = new Choice(doc, kit.index), often = new Map<string, number>();
+    for (let seed = 1; seed < 400; seed++) { const { design } = choice.look(pickCar(doc, seed).kind, seed); often.set(design, (often.get(design) ?? 0) + 1); }
+    for (const [name] of [...often].sort((a, b) => b[1] - a[1]).slice(0, 24)) {
+      if (off()) return;
+      const { info } = await kit.get(name.replace('+', ''), choice.other, true);
+      for (const w of new Set(info.wheels)) await kit.get(w, false, true);
+    }
   }
 
   /** Resolves once everything these cars need is here. */
@@ -249,9 +265,8 @@ export class Cars {
         out = add(out, lay(new THREE.BoxGeometry(f.w + 0.018, f.h + 0.018, 0.012), 0.006), MAT.plastic, 0.6);
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
-    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 7 : 18;
-      const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
-      if (z > d.zf) break; // on rails
+    } else for (const [x, z, s] of d.axles[0] > d.zf ? [] : wheels(d, this.choice.other)) { // (none if it is on rails)
+      const n = level ? 7 : 18, r = d.wheelR;
       out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, n, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
       out = add(out, new THREE.RingGeometry(r * 0.64, r, n, 1).rotateY((s * Math.PI) / 2).translate(x, r, z), MAT.rubber, 0.6);
       out = add(out, new THREE.CircleGeometry(r * 0.64, n).rotateY((s * Math.PI) / 2).translate(x - s * 0.02, r, z), MAT.steel, 0.7);
@@ -278,7 +293,7 @@ export class Cars {
     const p = this.patches, q = p.n++ * F, [turn, inward] = this.steered(d, steer);
     for (let i = 0; i < 4; i++) p.data[q + i] = a[o + i];
     p.data[q + 4] = a[o + 4]; p.data[q + 5] = a[o + 5]; p.data[q + 6] = d.half; p.data[q + 7] = d.wheelX - d.wheelW / 2;
-    p.data[q + 8] = d.zf; p.data[q + 9] = d.zr; p.data[q + 10] = d.axles[0]; p.data[q + 11] = d.axles[1];
+    p.data[q + 8] = d.zf; p.data[q + 9] = d.zr; p.data[q + 10] = d.three ? 99 : d.axles[0]; p.data[q + 11] = d.rolls ? 99 : d.axles[1]; // (no pair of tyres stands there)
     // the tyre itself, less its round shoulder; none where a wheel stands in the middle or runs on a rail
     p.data[q + 12] = turn; p.data[q + 13] = d.wheelR; p.data[q + 14] = d.wheelX - d.wheelW / 2 - inward; p.data[q + 15] = d.three || d.axles[0] > d.zf ? 0 : d.wheelW / 2 - 0.02;
   }
@@ -287,18 +302,15 @@ export class Cars {
   private roll(f: Fleet, look: Look, level: number, a: Float32Array, o: number, turn: number, steer: number, map = -1): void {
     const own = this.rims.get(f.wheels[look.wheel % f.wheels.length])!, s = map < 0 ? own[level] : this.shadeOf(own, map, level), d = f.info, [way, inward] = this.steered(d, steer);
     if (d.axles[0] > d.zf) return; // on rails
-    d.axles.forEach((z, i) => {
-      const lone = d.three && !i;
-      for (const e of lone ? [1] : [1, -1]) {
-        if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
-        const q = s.n++ * F, t = s.data;
-        s.who = (Math.imul(s.who, 31) + o / F + 1) | 0;
-        for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
-        t[q + 8] = lone ? d.wheelW / 2 : (d.wheelX - (i ? 0 : inward)) * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
-        t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : -way; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
-        t[q + 6] = a[o + 11]; // it goes as fast as the car
-      }
-    });
+    for (const [x, z, e, i] of wheels(d, this.choice.other)) {
+      if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
+      const q = s.n++ * F, t = s.data;
+      s.who = (Math.imul(s.who, 31) + o / F + 1) | 0;
+      for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
+      t[q + 8] = x - (i || d.three ? 0 : inward * e); t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
+      t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : -way; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
+      t[q + 6] = a[o + 11]; // it goes as fast as the car
+    }
   }
 
   /** The list of those that throw the shape of one level into one of the sun's maps. */

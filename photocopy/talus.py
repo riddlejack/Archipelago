@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import flora, surface
+from . import flora, steepwood, surface
 
 SHEER, REST = 1.15, .55  # slopes: rock falls from what is steeper than the first, and rolls on over what is steeper than the second
 FAR = 420.0  # metres it rolls at most
@@ -79,7 +79,9 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
     drift = sum(a * ndimage.zoom(rng.standard_normal((int(2 * g.half / q) + 4,) * 2), q / (g.cell * s), order=1)[:len(thick), :len(thick)] for a, q in ((.12, 60.0), (.09, 22.0)))
     want = thick - drift - .3
     if green is not None:  # bushes and grass have a hold on what has long lain still
-        want -= .4 * np.clip(green[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)), 0, 1)
+        want -= (.4 + .8 * steepwood.much(w)) * np.clip(green[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)), 0, 1)
+    if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # and trees that stand on it hide it
+        want = np.where(ndimage.uniform_filter(held.astype(np.float32), 2 * s + 1)[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)) > .3, -1, want)
     want = ndimage.zoom(want, f, order=1, grid_mode=True, mode="nearest")
     full = np.zeros(k.shape, bool)
     m = min(len(want), len(k))

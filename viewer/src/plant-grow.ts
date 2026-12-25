@@ -10,6 +10,8 @@ import { fountain, mum } from './plant-mum';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
 import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
+import { flax } from './plant-flax';
+import { treefern } from './plant-treefern';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
 /** A knee-high clump of thin stems from one root, leaning apart: young willow; or, with no leaf, dwarf birch in winter. */
@@ -79,8 +81,8 @@ function chipped(seed: number): Plant {
   }
   g.fixed(28);
   g.clings = true;
-  for (let i = 0; i < 46; i++) {
-    const a = r() * 6.283, b = r() * 6.283, q = Math.sqrt(r()) * 0.42, l = 0.010 + r() ** 1.5 * 0.030, half = Math.min(l * 0.6, 0.004 + r() * 0.008), at = new V(Math.cos(b) * q, 0.028 + r() * 0.010, Math.sin(b) * q), ax = new V(Math.cos(a) * l, (r() - 0.4) * l * 0.5, Math.sin(a) * l), w = new V(-Math.sin(a), (r() - 0.5) * 0.7, Math.cos(a)).multiplyScalar(half), n = new V().crossVectors(w, ax).normalize(), c = hue();
+  for (let i = 0; i < 60; i++) {
+    const a = r() * 6.283, b = r() * 6.283, q = Math.sqrt(r()) * 0.42, l = 0.004 + r() ** 3 * 0.044, half = Math.min(l * (0.25 + r() * 0.45), 0.002 + r() * 0.009), at = new V(Math.cos(b) * q, 0.028 + r() * 0.010, Math.sin(b) * q), ax = new V(Math.cos(a) * l, (r() - 0.4) * l * 0.5, Math.sin(a) * l), w = new V(-Math.sin(a), (r() - 0.5) * 0.7, Math.cos(a)).multiplyScalar(half), n = new V().crossVectors(w, ax).normalize(), c = hue();
     if (n.y < 0) n.negate();
     g.group(0.5 + r() * 0.5, at);
     const k = [[-1, -1], [1, -0.8], [1, 0.7], [-1, 1]].map(([s, t]) => g.vert(at.x + ax.x * s + w.x * t, at.y + ax.y * s + w.y * t, at.z + ax.z * s + w.z * t, n, ...onSheet(SOLID, 0, 0.5), scale(c, 0.9 + r() * 0.2), -0.95));
@@ -181,6 +183,24 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
     g.tube([foot, top], 0.0035, 0.0028, 3, scale(leaf, 1.1), 0.8);
     const lo = foot.clone().lerp(top, 0.83), hi = foot.clone().lerp(top, 0.94);
     g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.058, .034, .019], -0.9);
+  }
+  return g;
+}
+
+/** Jointed wire rush, as it closes round a sheltered salt shore: hundreds of stems without a leaf, thin as wire and nearly upright, green-gray where they are young,
+ *  orange and rust where the sun has had them, dark rings at their joints, and small brown spikes along the last hand's breadth. */
+function rush(seed: number, leaf: C3): Plant {
+  const r = mulberry(seed), g = new Plant(), young: C3 = [.135, .150, .085], ash: C3 = [.27, .235, .18], dark: C3 = [.055, .034, .022];
+  for (let i = 0; i < 170; i++) {
+    const a = i * GOLDEN, s = Math.sqrt((i + 0.5) / 170) * 0.34, foot = new V(Math.cos(a) * s, -0.02, Math.sin(a) * s), b = a + (r() - 0.5) * 2.2, out = 0.03 + r() * 0.13 + s * 0.35, h = (0.58 + r() * 0.44) * (1 - 0.5 * s), w = r() * 6.283, old = r();
+    const c = scale(mixed(old < 0.22 ? young : old > 0.88 ? ash : leaf, old < 0.22 ? leaf : young, r() * 0.35), 0.75 + r() * 0.5), q = (t: number) => new V(foot.x + Math.cos(b) * out * t * t, h * t, foot.z + Math.sin(b) * out * t * t);
+    g.group(((i * 0.618034) % 1), foot);
+    g.strap([0, 0.3, 0.55, 0.8, 1].map(q), (t) => 0.0024 * (1 - 0.55 * t), new V(Math.cos(w), 0, Math.sin(w)), (t) => scale(c, 0.45 + 0.65 * t), (t) => 0.22 + 0.78 * t);
+    if (i % 3) continue;
+    for (let k = 0; k < 3; k++) { // its spikes, a few millimetres each
+      const p = q(0.84 + k * 0.055 + r() * 0.03), d = new V(Math.cos(w + k * 2.1), 0.9, Math.sin(w + k * 2.1)).normalize();
+      g.strap([p, p.clone().addScaledVector(d, 0.013), p.clone().addScaledVector(d, 0.026)], (t) => 0.0042 * Math.sin(0.5 + 2.2 * t), new V(-Math.sin(w), 0, Math.cos(w)), () => scale(dark, 0.9 + r() * 1.2), () => 0.9);
+    }
   }
   return g;
 }
@@ -364,15 +384,18 @@ function bloom(b0: Bloom, seed: number): Plant {
 export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box, face));
-  if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.60, .53, .50][i]));
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => hydrangea(seed + i * 7, leaf, i < 3 ? extra : null, at(t), [.70, .62, .66, .64][i])); // (and one bush in four has no heads yet)
   if (form === 'mum') return [0, 1, 2].map((i) => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
   if (form === 'fountain') return [0, 1].map((i) => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
+  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.0], [0.6, 1.35], [0.45, 2.0]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R, i === 3));
   if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
-  if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
+  // agaves and aloes are broad, yuccas and their like narrow. One in a few is in flower
+  if (form === 'rosette' || form === 'swords') return [0.25, 0.6, 0.8].map((t, i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), form === 'swords'));
+  if (form === 'flax') return [0.2, 0.55, 0.75, 0.9].map((t, i) => flax(seed + i * 7, leaf, extra, at(t), [0, 0, 3, 4][i], h[1] < 2));
+  if (form === 'treefern') return [0.1, 0.45, 0.85].map((t, i) => treefern(seed + i * 7, leaf, at(t)));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
   if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
   if (form === 'cholla') return [0.35, 0.8].map((t, i) => cholla(seed + i * 7, leaf, extra, at(t)));
@@ -382,6 +405,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => fanpalm(seed + i * 7, leaf, at(t)));
   if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
   if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'rush') return ways(3, (s) => rush(s, leaf), 0.4);
   if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed'), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
   if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });

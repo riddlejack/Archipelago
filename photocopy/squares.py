@@ -36,7 +36,7 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         if c not in OPEN or f.geom.geom_type not in ("Polygon", "MultiPolygon") or said in ("asphalt", "gravel", "grass", "dirt", "sand", "wood", "compacted", "fine_gravel", "unpaved", "ground"):
             continue
         q = whole(shapely.make_valid(f.geom))
-        out.append((q, kinds[said] if said in kinds else pick(q)))
+        out.append((q, kinds[said] if said in kinds else pick(q) if getattr(pick, "sees", False) else None))
     out.sort(key=lambda t: t[0].area)  # the smaller lies on the greater
     if not out:
         return []
@@ -62,7 +62,108 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         if area < MOST:
             keep.append((g, laid))
             area += g.area
-    return keep
+    return agreed(keep, pick)
+
+
+def _touching(some: list, others: list = (), by: float = .6, least: float = 3.0) -> list[tuple[int, int, float]]:
+    """Which of these outlines lie side by side, or by one of `others` (numbered on from them): (one, another, how many metres of rim they share), the longest first."""
+    held, out, broad = np.asarray([*some, *others], object), [], {}
+    for i, j in shapely.STRtree(held).query(held[:len(some)], predicate="dwithin", distance=by).T if len(some) else ():
+        if i < j:
+            if j not in broad:
+                broad[j] = held[j].buffer(by, quad_segs=2)
+            if (long := held[i].boundary.intersection(broad[j]).length) > least:
+                out.append((int(i), int(j), float(long)))
+    return sorted(out, key=lambda q: -q[2])
+
+
+def agreed(found: list, pick) -> list[tuple]:
+    """One square was laid by one town: what the map draws as four pieces side by side has one stone, or two where it says so. `found`: (polygon, what the map
+    says it is laid with, or None), `pick`: what they use here if it does not say."""
+    pairs, laid = _touching([g for g, _ in found]), [k for _, k in found]
+    group = list(range(len(found)))
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+    for i, j, _ in pairs:
+        group[root(j)] = root(i)
+    by: dict[int, list[int]] = {}
+    for i in range(len(found)):
+        by.setdefault(root(i), []).append(i)
+    for own in by.values():
+        much: dict[int, float] = {}
+        for i in own:
+            if laid[i] is not None:
+                much[laid[i]] = much.get(laid[i], 0) + found[i][0].area
+        two = sorted(much, key=lambda k: -much[k])[:2]
+        if not two:
+            two = [pick(found[max(own, key=lambda i: found[i][0].area)][0])]
+        mine = set(own)
+        for i in own:
+            laid[i] = laid[i] if laid[i] in two else None
+        while (open_ := [i for i in own if laid[i] is None]):  # from the piece beside it, and so on outward
+            q = next(((a if laid[a] is None else b, laid[b] if laid[a] is None else laid[a]) for a, b, _ in pairs if a in mine and (laid[a] is None) != (laid[b] is None)), (open_[0], two[0]))
+            laid[q[0]] = q[1]
+    return [(g, k) for (g, _), k in zip(found, laid)]
+
+
+EDGE = .2  # how broad the stones are that one pavement ends at and another begins
+
+
+def as_beside(left: list, manners: list, pick) -> list[int]:
+    """What each yard of `left` is laid with: with what lies along most of its rim, else its neighbour's, else what `pick` says of it. A third stone on a square is somebody's guess."""
+    n, laid = len(left), {}
+    pairs = _touching(left, [q[0] for q in manners])
+    by: dict[int, list[int]] = {}
+    for i, j, _ in pairs:
+        by.setdefault(i, []).append(j)
+        by.setdefault(j, []).append(i)
+    of = lambda k: manners[k - n][3] if k >= n else laid.get(k)
+    for i in sorted(range(n), key=lambda i: (not any(k >= n for k in by.get(i, ())), -left[i].area)):
+        laid[i] = next((of(k) for k in by.get(i, ()) if of(k) is not None), None)
+        laid[i] = pick(i, left[i]) if laid[i] is None else laid[i]
+    return [laid[i] for i in range(n)]
+
+
+def _long(g) -> bool:
+    """Is it a street rather than a square? Its courses run its own way."""
+    c = np.asarray(shapely.minimum_rotated_rectangle(g).exterior.coords)[:3, :2] if g.area > 1 else np.zeros((3, 2))
+    a, b = sorted(np.hypot(*np.diff(c, axis=0).T))
+    return b > 25 and b > 3 * a
+
+
+def _alike(a: tuple, b: tuple) -> bool:
+    return a[3] == b[3] and abs(math.remainder(a[1] - b[1], math.pi / 2)) < .12 and max(abs(p - q) for p, q in zip(a[4], b[4])) < .012
+
+
+def hands(found: list, manners: dict, own, old: list) -> list[tuple]:
+    """Whose courses each piece of `found` goes on with: `manners` is filled up, by its number in `found`. The greatest is laid by the longest front, and its courses run on through
+    what lies beside it in the same stone, but for streets. Gives the rows of long stones between two that differ: (line, outline), each taken out of the smaller one."""
+    pairs = _touching([g for g, _ in found], [q[0] for q in old])
+    n, by = len(found), {}
+    for i, j, _ in pairs:
+        by.setdefault(i, []).append(j)
+        by.setdefault(j, []).append(i)
+    at = lambda k: old[k - n] if k >= n else manners.get(k)
+    for i in sorted(range(n), key=lambda i: -found[i][0].area):
+        if i in manners:
+            continue
+        g, laid = found[i]
+        q = None if _long(g) else next((q for k in by.get(i, ()) if (q := at(k)) is not None and q[3] == laid and not (k < n and q[0].area < g.area)), None)
+        manners[i] = (g, *q[1:]) if q is not None else own(g, laid)
+    rows = []
+    for i, j, _ in pairs:
+        a, b = at(i), at(j)
+        if _alike(a, b):
+            continue
+        less, more = (i, j) if j >= n or found[i][0].area < found[j][0].area else (j, i)
+        less, more = found[less][0], old[more - n][0] if more >= n else found[more][0]
+        line = shapely.line_merge(less.boundary.intersection(more.buffer(.15, quad_segs=2)))
+        for q in getattr(line, "geoms", [line]):
+            if q.geom_type == "LineString" and q.length > 1.5 and not (row := (q := q.simplify(.06)).buffer(EDGE, cap_style="flat", join_style="mitre").intersection(less)).is_empty:
+                rows += [(q, p) for p in getattr(row, "geoms", [row]) if p.geom_type == "Polygon" and p.area > .1]
+    return rows
 
 
 def apart(some: list, taken: list) -> list:
@@ -150,12 +251,12 @@ def _swell(w, p: np.ndarray) -> np.ndarray:
     return np.clip(most - .008, 0, .05)
 
 
-def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), like: dict = {}) -> None:
+def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), like: dict = {}, edge=None) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
     `along`: lines down the middle of walks among gardens;
     the courses run along those, and else as each piece does itself, whatever houses stand by. `poured`: which of `found` are one sheet of concrete, whose joints lie far apart. `like`: which of them
-    go on in the manner of a square beside them, one of w.data["manners"]."""
+    go on in the manner of a square beside them, one of w.data["manners"]. `edge`: the colour of the long stones between two pavings, if they are to be laid as one town would."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
@@ -169,17 +270,25 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
         beside += [shapely.polygons(np.stack([a[:2], b[:2], b[:2] + b[2:4] * b[4], a[:2] + a[2:4] * a[4]])) for a, b, on in zip(k[:-1], k[1:], high_[:-1] & high_[1:]) if on]
     beside = np.asarray(beside, object)
     held = shapely.STRtree(beside) if len(beside) else None
-    old = w.data.get("squares")
-    P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
-    for mine, (g, laid) in enumerate(found, len(houses)):
+
+    def own(g, laid):
         way, off = heading(g, fronts)
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
-        colour = tint(laid, *g.centroid.coords[0])
-        if mine - len(houses) in like:
-            way, off, laid, colour = like[mine - len(houses)][1:]
-        elif along is None:
+        return g, way, off, laid, tint(laid, *g.centroid.coords[0])
+    rows = []
+    if edge is not None and found:
+        like = {**{i: own(*found[i]) for i, (g, _) in enumerate(found) if i in poured or any(q["geom"].contains(g.representative_point()) for q in w.data.get("grounds") or [])}, **like}
+        rows = hands(found, like, own, w.data.get("manners") or [])
+        if rows:
+            cut = shapely.STRtree([p for _, p in rows])
+            found = [(g.difference(shapely.union_all([rows[k][1] for k in at])) if len(at := cut.query(g, predicate="intersects")) else g, laid) for g, laid in found]
+    old = w.data.get("squares")
+    P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
+    for mine, (g, laid) in enumerate(found, len(houses)):
+        _, way, off, laid, colour = like[mine - len(houses)] if mine - len(houses) in like else own(g, laid)
+        if along is None and (edge is not None or mine - len(houses) not in like):
             w.data.setdefault("manners", []).append((g, way, off, laid, colour))
         line = None
         if along is not None:  # numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
@@ -190,8 +299,8 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
                 line = along[max(by, key=by.get)]
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
-            if g.is_empty:
-                continue
+        if g.is_empty:  # (walls or other paving had all of it: Porto)
+            continue
         a, b, c, d = g.bounds
         xs, zs = np.arange(math.floor(a / CELL) * CELL, c, CELL), np.arange(math.floor(b / CELL) * CELL, d, CELL)
         cells = shapely.box(np.repeat(xs, len(zs)), np.tile(zs, len(xs)), np.repeat(xs, len(zs)) + CELL, np.tile(zs, len(xs)) + CELL)
@@ -224,6 +333,8 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
         n += len(p)
     if P:
         w.data["squares"] = np.concatenate(P), np.concatenate(I)
+    if rows:
+        lay(w, houses, [(p, 0) for _, p in rows], lambda *_: edge, high, along=[q for q, _ in rows])
 
 
 def goes_on(g, manners: list, least: float = 8.0):
@@ -270,8 +381,9 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         tree = shapely.STRtree(known)
         for i, g in enumerate(out):
             if len(at := tree.query(g, "dwithin", 1.2)):
-                laid = shapely.union_all([shapely.make_valid(known[j]) for j in at])
-                out[i] = shapely.make_valid(g.union(g.buffer(1.2, join_style="mitre").intersection(laid.buffer(1.2))).difference(laid))
+                x0, z0, x1, z1 = g.bounds  # (only what lies by it: the pavements of a whole quarter are one piece with ten thousand corners)
+                laid = shapely.union_all([shapely.make_valid(q) for q in surface.cut([shapely.make_valid(known[j]) for j in at], x0 - 4, z0 - 4, x1 + 4, z1 + 4) if not q.is_empty])
+                out[i] = shapely.make_valid(g.union(g.buffer(1.2, join_style="mitre").intersection(laid.buffer(1.2, quad_segs=2))).difference(laid))
     if beds:
         soil = shapely.union_all(beds)
         out = [g.difference(soil) for g in out]

@@ -17,7 +17,7 @@ import { Riders, type Placed } from './riders';
 import { fullness, parked, parking, type Pick } from './parking';
 import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
-import { PLAIN, TWO, drawn, kindOf } from './vehicles';
+import { PLAIN, TWO, drawn, kindOf, sized } from './vehicles';
 import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
@@ -38,7 +38,7 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, company, eyes, kept, passing } from './doings-site';
+import { Site, arrival, company, eyes, filled, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { scalding } from './springs';
@@ -63,9 +63,13 @@ const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
+  sized(doc.place.cc ?? '');
   const can = (k: string): boolean => FOUR.has(k) || TWO.has(k), town = drawn(doc.traffic?.bodies ?? PLAIN.bodies, can), open = drawn(doc.traffic?.bodies_open ?? PLAIN.bodies_open, can);
   return (seed, fit, out) => { const kind = kindOf(out ? open : town, seed, fit) ?? 'sedan'; return { kind, colour: colourOf(doc, kind as CarKind, seed) }; };
 }
+
+/** The plan of a street's houses, its roads, the steps before its doors, and how near its walls are (Street.begin). */
+export interface Begun { plan: Plan; roads: Roads; steps: ReturnType<typeof stoops>; walls: Walls }
 
 export class Street {
   readonly group = new THREE.Group();
@@ -133,6 +137,8 @@ export class Street {
   private decks: Decks | null = null;
   /** the buildings from above */
   plan: Plan | null = null;
+  /** Does no lamp, bench or sign stand within `r` of a spot? */
+  clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;
@@ -141,8 +147,20 @@ export class Street {
   private readonly shownCars: CarAt[] = [];
   private readonly shownPeople: PersonAt[] = [];
 
+  /** What a street begins with, for a world whose hour and crowd are not known yet: a draft tells them last (App.start), and this would be half a second for
+   *  which everybody waits then. Only what a crowd takes from the traffic asks for them, and then it is worked out again (`load`). */
+  static async begin(doc: WorldDoc, terrain: Terrain, buildings: Buildings | null): Promise<Begun> {
+    const plan = new Plan(doc.rings[0], buildings, doc.decks);
+    await breath();
+    const roads = new Roads(doc, plan);
+    await breath();
+    const steps = stoops(doc, buildings, terrain);
+    await breath();
+    return { plan, roads, steps, walls: wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)) };
+  }
+
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null): Promise<Street> {
     const s = new Street();
     s.terrain = terrain;
     s.sky = sky;
@@ -151,7 +169,7 @@ export class Street {
     s.lift = lift;
     s.crown = crown;
     s.offset = doc.time.offset_h;
-    let walls: Walls | null = null;
+    let walls: Walls | null = begun?.walls ?? null;
     const overhead = (): void => {
       if (!doc.elevated?.tracks.length) return;
       s.group.add((s.trains = new Trains(doc, sky, (x, z) => terrain.height(x, z), walls)).group);
@@ -162,16 +180,21 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift);
+    const full = filled(doc), told = new Cells<[number, number, number]>(4);
+    for (const q of full) { const [i0, i1, j0, j1] = [q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]].map((v, k) => Math.floor((v + (k % 2 ? 0.25 : -0.25)) / 4)); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) told.add(i * 4 + 2, j * 4 + 2, q); }
+    const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
+    if (begun && (doc.folk?.crush?.some((c) => c.scramble) || doc.folk?.spots.some((q) => q.road && q.at))) begun = { ...begun, roads: new Roads(doc, begun.plan) }; // (people who stand in the road take lanes from it)
+    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
+      (x, z) => { let on = !doc.springs?.vents.length && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
     await breath();
     s.decks = roads.decks;
     s.roads = roads;
-    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), ...eyes(doc).slice(0, 1).map((e): [number, number] => [e.x, e.z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     // from a view somebody chose the street right ahead is clear for the first moment
-    const v = doc.photos.length ? undefined : doc.views?.find((q) => q.told || q.score === undefined), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
+    const v = doc.photos.length ? undefined : (doc.views?.find((q) => q.told || q.score === undefined) ?? doc.views?.[0]), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet, opening });
@@ -230,7 +253,7 @@ export class Street {
     await breath();
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
-      s.people.ground = (x, z) => s.ground(x, z, false);
+      s.stood(s.people);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
@@ -257,13 +280,13 @@ export class Street {
     s.ring = ring;
     await breath();
     if (doc.screens?.length) s.told = () => { throw_(); s.lit = -1; s.lamps(); };
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), even: () => false, classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();
-    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z) && plan.top(x, z) - terrain.height(x, z) > 6.4, (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -314,12 +337,19 @@ export class Street {
   isRoad(c: number): boolean { return c === ASPHALT; }
   isPaved(c: number): boolean { return stony(c); }
 
+  /** What people have under their shoes. */
+  private stood(p: People): void {
+    const sward = (this.doc.plants?.sward ?? []) as number[][];
+    p.ground = (x, z) => this.ground(x, z, false);
+    p.turf = (x, z) => { const g = sward[this.terrain.classAt(x, z)]; return g && g[1] > 0.3 && this.lift(x, z) < 0.01 ? Math.min(0.06, g[0] * 0.7) : 0; };
+  }
+
   /** Something to ride, with somebody of that place on it. */
   async mount(kind: Car['kind']): Promise<Mount | null> {
     if (!this.people) {
       const kit = await loadKit(), f = this.doc.folk;
       this.people = new People(this.sky, kit, f ? { air: f.air, kin: f.kin, cc: (this.doc.place.cc ?? '').toUpperCase(), year: f.year } : undefined, f?.spots);
-      this.people.ground = (x, z) => this.ground(x, z, false);
+      this.stood(this.people);
       this.group.add(this.people.group);
     }
     if (!this.mounts) this.group.add((this.mounts = new Riders(this.people, this.doc)).group);
@@ -386,12 +416,16 @@ export class Street {
     if (camera) this.glance(camera);
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
+    if (up < 60) this.traffic.anchor = { x, z };
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
-    this.walkers.fresh = (!this.rider && this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5)) || null;
+    // (and while one still looks down from the air the first view is kept clear, or whoever has walked into it by then stands before one's face on landing)
+    this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
-      if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
+      // (the long strides before anybody looks take some of them over the edge of what is kept clear)
+      if (this.k === WARM * 2 && (this.t0 < 0 || this.walkers.fresh)) this.walkers.makeWay();
       const feet = this.traffic.feet;
+      this.walkers.early = !!camera && this.k < WARM * 2 - 90;
       this.walkers.warming = !!camera && this.k < WARM * 2 - 12; // (the last steps are as short as those to come)
       this.walkers.step(t, half);
       // drivers look out for whoever rides among them too

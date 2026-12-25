@@ -122,6 +122,9 @@ def test_the_brink_is_one_smooth_line_and_time_runs_from_it():
     wet = q[:, 0, 6] > 0
     brink = q[:, 0, 2]
     assert np.abs(np.diff(brink[wet])).max() < .6
+    lip = np.array([np.interp(.5, v[5:9, 1].max() - v[5:9, 1], v[5:9, 2]) for v in q[wet]])
+    assert np.abs(np.diff(lip, 2)).max() < .2 and np.ptp(q[wet, 3, 1][1:-1]) < .2  # and all of it bends over in one line, at one height,
+    assert q[0, 3, 1] < q[4, 3, 1] - .3  # and is shallower at its banks
     assert q[wet, 0, 4].max() < .15 and (np.diff(q[..., 4], axis=1) >= 0).all()
     assert (np.diff(q[wet][:, :, 7], axis=1) > 0).all() and q[0, 1, 7] < 1 / (q.shape[1] - 1)  # finer where it bends
 
@@ -181,6 +184,28 @@ def test_a_horseshoe_is_followed_along_its_brink():
         assert np.hypot(*(p[0, [0, 2]] - q[-1, [0, 2]])) < 14 and abs(p[0, 3] - q[-1, 3]) < 4
 
 
+def test_the_steep_bank_of_a_river_is_no_great_fall():
+    """A coarse survey lets a gorge's wall hang out over the river the map draws below it."""
+    w = Place()
+    w.data["near"]["water"].append(Feature(shapely.box(-18, -120, 18, 124), id="r", subtype="river", **{"class": "river"}))
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = (1.4 * np.clip(x + 6, 0, None)).astype(np.float32)
+    falls.plunge(w)
+    assert not w.data["great"]
+
+
+def test_a_river_does_not_climb_to_its_own_fall():
+    """The map's line strays onto the bank and comes down again."""
+    w = Place()
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = (30 * np.clip((x - 10) / 8, 0, 1)).astype(np.float32)
+    down = [(shapely.LineString([(0, -120), (0, -40), (30, -20), (30, 20), (0, 40), (0, 120)]), "river")]
+    assert not falls._drops(w, down, [])
+    assert falls._drops(w, [(shapely.LineString([(30, -120), (30, 20), (0, 40), (0, 120)]), "river")], [])
+
+
 def test_rapids_among_boulders_are_no_great_fall():
     w = Place()
     w.data["near"]["water"].append(Feature(shapely.box(-14, -120, 14, 124), id="r", subtype="river", **{"class": "river"}))
@@ -214,3 +239,69 @@ def test_a_short_stream_on_a_dry_hillside_has_no_fall(monkeypatch):
     monkeypatch.setattr(falls, "_running", lambda w: 0.)
     w.data["near"]["water"].append(Feature(shapely.LineString([(0, -510), (0, -120)]), id="t", **{"class": "stream"}))  # it comes from beyond the map
     assert len(falls.find(w, [])) == 1
+
+
+def test_a_great_fall_has_no_folds():
+    rows, reach = 40, np.full(30, 6.0)
+    reach[12], reach[-1] = 24, 2  # one strip lands on a block far out, and the last hangs back over a hollow
+    V = np.zeros((30, rows, 8), np.float32)
+    V[..., 0] = np.arange(30)[:, None] * 1.4
+    V[..., 1] = -np.linspace(0, 50, rows)
+    V[..., 2] = reach[:, None] * np.linspace(0, 1, rows)
+    V[..., 4] = np.linspace(0, 5, rows)
+    V[-1, :, 4] *= .85
+    one = dict(verts=V.reshape(-1, 8), rows=rows, way=[0, 1])
+    falls._even(one)
+    foot, when = one["verts"].reshape(30, rows, 8)[:, -1, 2], one["verts"].reshape(30, rows, 8)[:, -1, 4]
+    assert np.abs(np.diff(when)).max() < 0.05
+    assert np.abs(np.diff(foot)).max() < 1 and foot.min() > 5 and foot.max() < 9
+    assert np.allclose(one["verts"].reshape(30, rows, 8)[:, 0, :3], V[:, 0, :3])  # the brink stays where it is
+
+
+def test_a_great_fall_is_joined_again_after_it_was_moved_clear_of_the_rock():
+    def piece(x0, out):
+        V = np.zeros((20, 40, 8), np.float32)
+        V[..., 0] = x0 + np.arange(20)[::-1, None] * 1.4
+        V[..., 1] = -np.linspace(0, 50, 40)
+        V[..., 2] = out * np.linspace(0, 1, 40)
+        return dict(verts=V.reshape(-1, 8), rows=40, way=[0, 1], great=400)
+
+    small = dict(piece(200, 3), great=None)
+    over = [piece(0, 4), piece(26.6, 7), small]
+    a, b, c = falls.whole(over, [f["verts"] for f in over])
+    assert np.abs(a.reshape(20, 40, 8)[0, :, :3] - b.reshape(20, 40, 8)[-1, :, :3]).max() < .01
+    assert np.array_equal(c, small["verts"])
+
+
+def test_two_pieces_of_a_great_fall_meet_at_their_seam():
+    def piece(x0, out, rows):
+        V = np.zeros((9, rows, 8), np.float32)
+        V[..., 0] = x0 + np.arange(9)[::-1, None] * 4  # the first strip lies farthest along the brink
+        V[..., 1] = -np.linspace(0, 50, rows)
+        V[..., 2] = out * np.linspace(0, 1, rows)
+        return dict(verts=V.reshape(-1, 8), rows=rows)
+
+    one, other = piece(0, 6, 40), piece(32, 2, 44)
+    falls._close(one, other)
+    A, B = one["verts"].reshape(9, 40, 8), other["verts"].reshape(9, 44, 8)
+    assert np.abs(A[0, -1, :3] - B[-1, -1, :3]).max() < 0.01 and abs(A[0, -1, 2] - 4) < 0.01
+    assert abs(A[-1, -1, 2] - 6) < 0.01 and abs(B[0, -1, 2] - 2) < 0.01  # what lies farther off stays
+
+
+def test_the_rock_comes_out_to_where_the_water_goes_over():
+    w = Place()
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    f, lies = next(falls._brinks(w))
+    brow = lambda: [float(np.max(np.where(h > 38, z[:, 0], -99))) for h in w.ground[0].T[np.abs(x[0]) < 4]]
+    w.ground[0][(np.abs(x) < 2) & (z > -3)] = 0  # a notch three metres deep, which the survey sees where the spray hides the edge
+    before = brow()
+    falls.sill(w)
+    assert min(before) < -2 and min(brow()) > -1  # it is filled up to the line
+    short, high, past = lies(x, z)
+    under = (np.abs(x) < 4) & (short > 0) & (short < 4)
+    assert (w.ground[0][under] < high[under] + .3).all()  # and stands nowhere above the water
+    # so do the cliffs, whose brows are rounded off; what lies lower down the face, or far from the fall, stays
+    p = np.array([[0, high[128, 128] - 1.5, -1.0], [0, 20, -1.0], [60, 38, -1.0]])
+    q = falls.lipped(w, p)
+    assert abs(q[0, 1] - high[128, 128]) < .2 and (q[1:] == p[1:]).all()

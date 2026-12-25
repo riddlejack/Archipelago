@@ -2,6 +2,7 @@
 // hills. What it weighs, what the legs give and what the slope and the air take decide how fast it goes. Seen from the
 // saddle or from behind; steered by keys, a finger or a gamepad, or left to find its own way along the streets.
 import * as THREE from 'three/webgpu';
+import { Horizon } from './horizon';
 import type { App } from './app';
 import type { Rig } from './controls';
 import { hash, nearestOn, along, lampsAt, type At, type Lane, type Path, type Turn } from './roads';
@@ -93,6 +94,7 @@ export class Ride {
     if (!at) return false;
     this.x = at.x; this.z = at.z; this.yaw = at.yaw;
     this.roaming = null;
+    this.lift = 0;
     const far = Math.hypot(at.x - p.x, at.z - p.z) > 25; // (how high the eye is says nothing of the ground there)
     this.y = street.footing(this.x, this.z, far || this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
     this.v = this.came = this.lean = this.steer = this.left = 0;
@@ -230,7 +232,7 @@ export class Ride {
     if (!this.on) return;
     const h = this.hands();
     if (this.led && (h.go || h.stop || Math.abs(h.turn) > 0.3)) this.led = false;
-    if (this.led) this.lead(h); else this.roaming = this.sight = null;
+    if (this.led) this.lead(h, dt); else this.roaming = this.sight = null;
     this.left = Math.min(0.12, this.left + dt);
     while (this.left >= STEP) { this.left -= STEP; this.step(h); }
     this.bumped = Math.max(0, this.bumped - dt);
@@ -306,13 +308,13 @@ export class Ride {
   }
 
   /** Does a trunk stand here? */
-  wood(x: number, z: number): boolean {
+  wood(x: number, z: number, room = 0.3): boolean {
     if (!this.trunks) {
       this.trunks = new Map();
       const d = this.app.trees?.data, r = this.app.doc.rings[0];
       if (d) for (let i = 0; i < d.length; i += 12) if (d[i + 3] > 2.2 && Math.abs(d[i] - r.cx) < r.half && Math.abs(d[i + 2] - r.cz) < r.half) { const k = Math.floor(d[i] / 4) * 65536 + Math.floor(d[i + 2] / 4), l = this.trunks.get(k), w = clamp(d[i + 3] * 0.022, 0.12, 0.7); if (l) l.push(d[i], d[i + 2], w); else this.trunks.set(k, [d[i], d[i + 2], w]); }
     }
-    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = this.trunks.get((Math.floor(x / 4) + i) * 65536 + Math.floor(z / 4) + j); if (l) for (let k = 0; k < l.length; k += 3) if ((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < (l[k + 2] + 0.3) ** 2) return true; }
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = this.trunks.get((Math.floor(x / 4) + i) * 65536 + Math.floor(z / 4) + j); if (l) for (let k = 0; k < l.length; k += 3) if ((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < (l[k + 2] + room) ** 2) return true; }
     return false;
   }
 
@@ -362,7 +364,10 @@ export class Ride {
       const out = Math.sin(this.lean) * K.eye * 0.85, ahead = K.ahead - Math.sin(tilt * D) * K.eye * 0.25; // (the frame tips with the hill, and whoever sits on it goes a little of the way along)
       r.pos.set(this.x + fx * ahead - fz * out, this.y + K.eye * Math.cos(this.lean) * Math.cos(tilt * D) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
-      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.look.pitch, -80, 75);
+      const top = this.sight?.top;
+      if (top) { const up = Math.atan2(top[1] - r.pos.y, Math.hypot(top[0] - this.x, top[2] - this.z)) / D; this.lift += (clamp(up - r.fov * 0.42 + 17, 0, 36) - this.lift) * (dt ? 1 - Math.exp(-dt * 1.2) : 0); }
+      else if (s > 1) this.lift *= Math.exp(-dt * 1.5); // (whoever has stopped there goes on looking)
+      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.lift + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
       return;
     }
@@ -409,6 +414,7 @@ export class Ride {
   /** How far one could go straight on, up to 36 m: with room for the elbows, no steeper than legs can push, and nobody in the way close by. */
   private clear(x: number, z: number, y: number, yaw: number, people = true): number {
     const { street } = this.app, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const wide = !this.wood(x, z, 1.3); // (a trunk is thin, and what grows round it is in one's face)
     let most = 36;
     if (people) for (const p of street.about) {
       const ex = p.x - x, ez = p.z - z, f = ex * fx + ez * fz;
@@ -416,7 +422,7 @@ export class Ride {
     }
     for (let d = 0.6; d <= most; d += 0.6) {
       const u = x + fx * d, v = z + fz * d;
-      if (!this.open(u, v, y) || !this.open(u - fz * 0.6, v + fx * 0.6, y) || !this.open(u + fz * 0.6, v - fx * 0.6, y)) return d - 0.6;
+      if (!this.open(u, v, y) || !this.open(u - fz * 0.6, v + fx * 0.6, y) || !this.open(u + fz * 0.6, v - fx * 0.6, y) || (wide && this.wood(u, v, 1.3))) return d - 0.6;
       const n = street.footing(u, v, y);
       if (n - y > 0.22 || y - n > 0.4) return d - 0.6;
       y = n;
@@ -432,44 +438,73 @@ export class Ride {
     }
     return best;
   }
-  /** What one looks at from there: the first wall or hillside at the height of the eyes, `d` metres off, or nothing in particular far away. */
-  private facing(x: number, z: number, y: number, yaw: number): { x: number; z: number; d: number } {
+  /** What one looks at from there: the first wall or hillside at the height of the eyes, `d` metres off, or nothing in particular far away; and the
+   *  highest that is seen of it over that. */
+  private facing(x: number, z: number, y: number, yaw: number): { x: number; z: number; d: number; top: [number, number, number] | null } {
     const { terrain, street } = this.app, fx = Math.sin(yaw), fz = Math.cos(yaw);
     let d = 12;
     while (d < 600 && terrain.height(x + fx * d, z + fz * d) < y + 1.6 + d * 0.05 && !street.plan?.solid(x + fx * d, z + fz * d)) d += 3;
-    return { x: x + fx * d, z: z + fz * d, d };
+    let top: [number, number, number] | null = null, steep = 0.05;
+    const higher = (u: number, h: number, v: number): void => { const k = (h - y) / Math.max(20, Math.hypot(u - x, v - z)); if (k > steep) { steep = k; top = [u, h, v]; } };
+    if (d < 600) {
+      for (let e = d; e < d + 160; e += 3) for (const o of [0, -0.05, 0.05]) {
+        const u = x + (fx - fz * o) * e, v = z + (fz + fx * o) * e;
+        higher(u, Math.max(terrain.height(u, v), Horizon.roofs?.roughly(u, v) ?? -Infinity), v);
+      }
+    }
+    return { x: x + fx * d, z: z + fz * d, d, top };
   }
-  private sight: { x: number; z: number; d: number } | null = null;
+  private sight: ReturnType<Ride['facing']> | null = null;
+  /** degrees the head is lifted, over the look down at the road, to have the whole of what one rides toward in the picture */
+  private lift = 0;
   /** The way one goes over open ground, looked for anew several times a second. */
-  private roaming: { yaw: number; run: number; age: number } | null = null;
+  private roaming: { yaw: number; run: number; age: number; /** seconds it has stood */ idle: number; /** keeps to its bearing till it has ridden so far */ until: number; tries: number } | null = null;
+  /** How far to turn from `aim` to come round what one stands before, if there is a way on from a few steps over there. */
+  private aside(aim: number, to: { x: number; z: number }, people: boolean): number | undefined {
+    return [0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1, 2.7, -2.7].find((o) => {
+      if (this.clear(this.x, this.z, this.y, aim + o, people) < 4) return false;
+      const u = this.x + Math.sin(aim + o) * 3.5, v = this.z + Math.cos(aim + o) * 3.5;
+      return this.clear(u, v, this.app.street.footing(u, v, this.y), Math.atan2(to.x - u, to.z - v), false) > 9;
+    });
+  }
   /** Where there is no street: toward what one was looking at, at an easy pace, round trees and people, until the ground ends. */
-  private roam(h: { go: number; stop: number; turn: number }): void {
-    const w = (this.roaming ??= { yaw: this.yaw, run: 0, age: 0 }), to = (this.sight ??= this.facing(this.x, this.z, this.y, this.yaw));
+  private roam(h: { go: number; stop: number; turn: number }, dt: number): void {
+    const w = (this.roaming ??= { yaw: this.yaw, run: 0, age: 0, idle: 0, until: 0, tries: 0 }), to = (this.sight ??= this.facing(this.x, this.z, this.y, this.yaw));
     const aim = Math.atan2(to.x - this.x, to.z - this.z), left = Math.hypot(to.x - this.x, to.z - this.z) - clamp(to.d * 0.25, 5, 40); // (stand back: a waterfall is nothing with one's nose in it)
-    if (w.age-- <= 0) {
+    if (w.age-- <= 0 && this.came >= w.until) {
       Object.assign(w, this.bearing(this.x, this.z, this.y, this.yaw, aim), { age: 10 });
       if (w.run * Math.cos(w.yaw - aim) < 4) w.run = 0; // sideways along the wall one has come to is no way on
     }
+    // shut in short of it, by a tree or by people who stay: a few metres aside, and on from there
+    if (w.idle > 1.5 + 0.5 * w.tries && left > 6) {
+      const o = this.aside(aim, to, true);
+      w.tries++;
+      w.until = 0;
+      if (o !== undefined) Object.assign(w, { yaw: aim + o, run: 7, until: this.came + 3.5, idle: 0 });
+    }
     const s = Math.max(1, Math.abs(this.v)), err = turnOf(w.yaw - this.yaw);
+    // with a foot on the ground it is turned where it stands
+    const spin = w.run > 0 && this.v < 0.6 && Math.abs(err) > 0.5;
+    if (spin) this.yaw += clamp(err, -1.6 * dt, 1.6 * dt);
     h.turn = clamp((-err * 1.8) / Math.min(s / KINDS[this.kind].circle, 4.9 / s), -1, 1);
-    const want = Math.min(4.4, Math.sqrt(2 * Math.max(0, Math.min(left, w.run - 2.5)))) * (Math.abs(err) > 0.5 ? 0.5 : 1);
+    const want = Math.min(4.4, Math.sqrt(2 * Math.max(0, Math.min(left, w.run - 2.5)))) * (spin ? 0 : Math.abs(err) > 0.5 ? 0.5 : 1);
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // there: on from the nearest street if there is one, else it is for the visitor to say
-    this.still = this.v < 0.15 ? this.still + 1 : 0;
-    if (this.still > 150) {
+    w.idle = this.v < 0.15 && !spin ? w.idle + dt : 0;
+    if (w.idle > 15 || (w.idle > 3 && (left <= 6 || (this.clear(this.x, this.z, this.y, aim, false) <= 4 && this.aside(aim, to, false) === undefined)))) { // (people go on their way sooner or later)
       const l = this.track;
-      this.still = 0; this.roaming = this.sight = null;
+      this.roaming = this.sight = null;
       if (l) this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) }; else this.led = false;
     }
   }
 
   /** Steer along the streets: on at most junctions, round a corner now and then, back where the map ends; slower in bends, and behind whoever is ahead. */
-  private lead(h: { go: number; stop: number; turn: number; fast: boolean }): void {
+  private lead(h: { go: number; stop: number; turn: number; fast: boolean }, dt: number): void {
     h.go = h.stop = h.turn = 0;
     if (!this.way) {
       const l = this.roaming ? null : this.track;
-      if (!l) return this.roam(h);
+      if (!l) return this.roam(h, dt);
       this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) };
     }
     let w = this.way;

@@ -221,8 +221,8 @@ const inRobe = (how: Laying, w: 1 | -1) => act(20, 14 + (how.charCodeAt(0) + (w 
 const mouth = (p: Pose): P3 => p.on(BONE.HEAD, [0, 1.553, 0.10]);
 
 /** The same on broad steps: the seat is STAIR above the feet, which stand a tread or two farther down. */
-export const STAIR = 0.37;
-const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.07; m(p, u); };
+export const STAIR = 0.37, /** … and their heels are so far ahead of it */ HEEL = 0.53;
+const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.15; m(p, u); };
 
 const SEATS = {
   sit: act(20, 14, (p, u) => { seated(p, u); p.lap(L, 0.56, 0.45); p.lap(R, 0.50, 0.7); }),
@@ -785,6 +785,8 @@ const PLAY = {
 
 /** How far above the ground a saddle is, and where a bicycle's bars and cranks are (doings-props.ts draws them there). */
 export const BIKE = { saddle: 0.93, saddleZ: -0.22, crankY: 0.285, crankZ: -0.06, crank: 0.17, barY: 1.02, barZ: 0.27, barX: 0.265, raceY: 0.90, raceZ: 0.41, raceX: 0.20, wheel: 0.335, axle: 0.52, /** metres a turn of the pedals takes it */ gear: 4.6 };
+/** Which pedal is in front after so many turns, 1 the left and -1 the right: whoever stops keeps that foot up, and the bicycle leans the other way. */
+export const haltsOn = (turns: number): number => (turns - Math.floor(turns) < 0.5 ? 1 : -1);
 /** Where whoever rides a scooter or a motorcycle goes, in its own metres (scooters.ts draws them): y up from the road, z ahead of its middle, `x` out
  *  from it for the left hand and foot; and whoever sits behind them. */
 interface Ride { seat: [y: number, z: number]; hand: P3; foot: P3; lean: number }
@@ -808,13 +810,13 @@ const riding = (race: boolean): Make => (p, u) => {
   }
 };
 
-/** Upright on a seat with both hands on the bars. `down`: standing, and the feet are on the road. */
+/** Upright on a seat with both hands on the bars. `down`: waiting, still in the saddle, with one foot on the road and the other on its peg. */
 const mounted = (at: Ride, down: boolean): Make => (p, u) => {
   const n = 0.004 * sin(u);
-  p.trunk([0, at.seat[0] + (down ? 0.09 : 0.115), at.seat[1] + (down ? 0.06 : 0)], [0, at.lean * 0.7], [0, at.lean + 0.06 + n], [down ? 0.22 * sin(u) : 0.05 * sin(u), 0.04]);
+  p.trunk([down ? -0.02 : 0, at.seat[0] + (down ? 0.105 : 0.115), at.seat[1]], [0, at.lean * 0.7], [0, at.lean + 0.06 + n], [down ? 0.22 * sin(u) : 0.05 * sin(u), 0.04]);
   for (const i of [L, R]) {
     const s = SIDES[i];
-    if (down) p.step(i, [0.27, ANKLE, at.seat[1] + 0.12], 0.25, 0, 0, [0.35, 0.3, 1]);
+    if (down && i === L) p.step(i, [0.30, ANKLE, at.seat[1] + 0.2], 0.25, 0, 0, [0.35, 0.3, 1]);
     else p.step(i, [at.foot[0], at.foot[1] + ANKLE, at.foot[2] - 0.05], 0.14, at.foot[2] > 0 ? -0.1 : 0.05, 0, [0.12, 0.6, 1]);
     p.grip(i, [s * at.hand[0], at.hand[1], at.hand[2]], [1, 0.1 * s, -0.35 * s], [0, -1, -0.2], [0.7, -0.6, -0.5]);
   }
@@ -922,14 +924,13 @@ const WET = {
   }),
   bicycle: by(32, BIKE.gear, riding(false), [FIST, FIST]),
   racer: by(32, BIKE.gear, riding(true), [FIST, FIST]),
-  /** waiting at the lights, off the saddle with both feet on the road */
-  bicycleHalt: act(4, 9, (p, u) => {
-    p.trunk([0, 0.93, 0.05], [0, 0.14], [0, 0.30], [0.25 * sin(u), 0.05]);
-    for (const i of [L, R]) {
-      const s = SIDES[i];
-      p.step(i, [i ? 0.17 : 0.21, ANKLE, i ? -0.04 : 0.09], 0.16);
-      p.grip(i, [s * BIKE.barX, BIKE.barY, BIKE.barZ], [1, 0.1 * s, -0.35 * s], [0, -1, -0.2], [0.7, -0.6, -0.5]);
-    }
+  /** waiting at the lights, off the saddle: one foot on the road, the other on whichever pedal came to a stand in front */
+  bicycleHalt: by(32, BIKE.gear, (p, u) => {
+    const B = BIKE, up = haltsOn(u) > 0 ? L : R, down = up === L ? R : L, s = SIDES[down], t = (u + up * 0.5) * 2 * PI, y = B.crankY + Math.cos(t) * B.crank, z = B.crankZ + Math.sin(t) * B.crank, pitch = 0.10, f = 0.105;
+    p.trunk([0.045 * s, 0.93, 0.01], [0, 0.14, 0.05 * s], [0, 0.30, -0.03 * s], [0.16 * s, 0.05]);
+    p.step(down, [0.235, ANKLE, 0.10], 0.24, 0, 0, [0.35, 0.2, 1]);
+    p.step(up, [0.115, y + 0.015 + ANKLE * Math.cos(pitch) + f * Math.sin(pitch), z - f * Math.cos(pitch) + ANKLE * Math.sin(pitch)], 0.10, pitch, 0, [0.20, 0.3, 1]);
+    for (const i of [L, R]) p.grip(i, [SIDES[i] * B.barX, B.barY, B.barZ], [1, 0.1 * SIDES[i], -0.35 * SIDES[i]], [0, -1, -0.2], [0.7, -0.6, -0.5]);
   }, [FIST, FIST]),
   scooter: act(4, 7, mounted(RIDES.scooter, false), [FIST, FIST]),
   scooterHalt: act(4, 9, mounted(RIDES.scooter, true), [FIST, FIST]),

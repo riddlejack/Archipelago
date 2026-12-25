@@ -754,3 +754,13 @@ def test_the_ridge_a_survey_makes_of_rondas_bridge_is_taken_out():
     w.ground[0] = np.full((121, 121), -4.0)
     ronda.settle(w, [small])
     assert "build" not in small.more, "another bridge of that name, over a small river"
+
+
+def test_an_old_railway_viaduct_is_masonry():
+    def kind(**tags):
+        b = high_one(55, 290)
+        b.road, b.rail, b.tags = None, True, {"bridge": "viaduct", "class": "viaduct", "bridge:structure": "arch", **tags}
+        return bridges._kind(b, "france", {})
+    assert kind(start_date="1863", heritage="2") == ("arch", {"span": 17})  # Morlaix
+    assert kind()[0] == "arch"
+    assert kind(material="steel")[0] == "ribs" and kind(start_date="1998")[0] == "ribs"

@@ -59,11 +59,24 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     from rasterio.features import rasterize as burn
     from rasterio.transform import Affine
     shapes = [(g, v) for g, v in shapes if g is not None and not g.is_empty]
+    if len(shapes) > 50:  # (each one is walked corner by corner: not those that lie outside)
+        lo = shapely.bounds(np.array([g for g, _ in shapes], object))
+        h = grid.half + 2 * grid.cell
+        inside = (lo[:, 2] > grid.cx - h) & (lo[:, 0] < grid.cx + h) & (lo[:, 3] > grid.cz - h) & (lo[:, 1] < grid.cz + h)
+        shapes = [q for q, k in zip(shapes, inside) if k]
     out = np.full((grid.n, grid.n), fill, dtype)
     if shapes:
         t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
         burn(shapes, out=out, transform=t, all_touched=all_touched)
     return out
+
+
+def cut(shapes, x0: float, z0: float, x1: float, z1: float):
+    """shapely.clip_by_rect, which is quick, but throws where an edge of the box leaves two corners of a ring (Nuremberg was not built for one): then the slow way."""
+    try:
+        return shapely.clip_by_rect(shapes, x0, z0, x1, z1)
+    except shapely.errors.GEOSException:
+        return shapely.intersection(shapely.make_valid(shapes), shapely.box(x0, z0, x1, z1))
 
 
 def warmth(lat: float, month: float, elevation):
@@ -226,6 +239,22 @@ def pieces(seg, known) -> list[tuple]:
     return out
 
 
+def _built(seg, cc: str | None) -> float:
+    """How wide a road is by the map's word, or else as this country lays them out."""
+    p, c = seg.props, seg.props["class"]
+    if cc not in WIDE_LANDS or c not in WIDE or p.get("open") or any(r.get("value") for r in p.get("width_rules") or []):
+        return width_of(seg)
+    return min(WIDE[c], 9.5) if one_way(seg) else WIDE[c]
+
+
+def fit_decks(segments, cc: str | None) -> None:
+    """A road goes over its bridge as wide as it comes to it, or its lanes and lines jump there."""
+    for s in segments:
+        if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and raised(s):
+            s.props.pop("fits", None)
+            s.props["fits"] = round(float(_built(s, cc)), 2)
+
+
 def fit_roads(segments, buildings, cc: str | None) -> None:
     """Settle how wide each road is, once for everything that asks: as mapped, else as this country builds them, and never
     wider than the houses on either side leave room for."""
@@ -235,12 +264,10 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
     rails = shapely.union_all([s.geom for s in segments if s.props.get("subtype") == "rail" and s.props.get("class") == "tram" and not raised(s)])
     for s in roads:
         p, c = s.props, s.props["class"]
-        p.pop("fits", None)
+        if not raised(s):  # (a deck was given its road before)
+            p.pop("fits", None)
         p.pop("tracks", None)
-        wide = width_of(s)
-        told = any(r.get("value") for r in p.get("width_rules") or [])
-        if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
-            wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
+        wide = width_of(s) if raised(s) else _built(s, cc)
         if tree is not None and not raised(s):
             at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
             i, d = tree.query_nearest(at, max_distance=20, return_distance=True, all_matches=False)
@@ -261,6 +288,15 @@ def one_way(seg) -> int:
         when = r.get("when") or {}
         if r.get("access_type") == "denied" and when.get("heading") and not r.get("between") and not any(when.get(k) for k in ("mode", "using", "during", "recognized", "vehicle")):
             return 1 if when["heading"] == "backward" else -1
+    return 0
+
+
+def limit(seg) -> int:
+    """The speed limit by the map, km/h; 0 where nobody has told it or it holds only for some or on a part."""
+    for r in seg.props.get("speed_limits") or []:
+        most = r.get("max_speed") or {}
+        if most.get("value") and not r.get("when") and not r.get("between"):
+            return round(most["value"] * (1.609 if most.get("unit") == "mph" else 1))
     return 0
 
 
@@ -692,6 +728,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             f = np.clip(detail[m] / max(mu, 0.05), 0.35, 2.2)
             # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
             base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
+    # no rock and no soil is bluer than it is green or red: what a satellite saw so lay in shade, and boulders on Milford Sound's shore came out violet
+    wild = np.isin(k, (SOIL, SAND, ROCK, GRAVEL, SCRUB, GRASS, FOREST, FIELD))
+    base[..., 2] = np.where(wild, np.minimum(base[..., 2], np.minimum(.98 * base[..., 1], 1.03 * base[..., 0])), base[..., 2])
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 

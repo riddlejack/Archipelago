@@ -21,8 +21,14 @@ export class Plant {
   stiff = false;
   /** it creeps, and lies along a slope */
   clings = false;
+  /** cut to one face, by shears: a piece that stays when others go hardly grows, or it stands out of the face as a shard */
+  trim = false;
+  /** what it wears are pictures of a whole piece of it, and never of many such pieces side by side: those would be patches without a leaf in them */
+  faced = false;
   /** it is far wider than tall, so its width says how large it looks */
   mat = false;
+  /** how high its flower stalk goes, in its own heights */
+  mast = 1;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
   meant = 0;
   /** and the height at which its leaves are as large as its kind has them */
@@ -54,11 +60,11 @@ export class Plant {
       const rings: number[][] = [], lid: number[] = [], out = net ? 1.10 : 0.84, up = Array(K).fill(0), was = Array.from({ length: K }, () => [0, 0]);
       this.group(net ? -1.2 : -1, hub); // where there is only enough for one of the two, the leafy one
       for (const k of [0, 1, 2]) rings.push(Array.from({ length: K }, (_, i) => {
-        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 1 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf;
+        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, jag = net ? 0.80 + r() * 0.42 : 1, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out * jag, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 0.84 + r() * 0.30 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf;
         if (k) up[i] += Math.hypot(was[i][0] - q, was[i][1] - y);
         was[i] = [q, y];
         // the drawing lies along the slope, and flat on the top, so that its tufts are as large on a mat as on a ball
-        const n = new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), c: C3 = [hue[0] * f, hue[1] * f, hue[2] * f], cell = net ? NET : BODY, seen = -[0.26, 0.66, 1][k];
+        const n = new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), c: C3 = [hue[0] * f, hue[1] * f, hue[2] * f], cell = net ? NET : BODY, seen = -[0.40, 0.76, 1][k];
         if (k === 2) lid.push(this.vert(x * q, y, z * q, n, ...onSheet(cell, Math.max(-1, Math.min(1, (x * q) / wide)), Math.max(0, Math.min(1, 0.5 + (z * q) / wide / 2))), c, seen));
         return this.vert(x * q, y, z * q, n, ...onSheet(cell, -0.86 + (j % 4) * 0.57, Math.min(1, (up[i] * 0.55) / wide)), c, seen);
       }));
@@ -212,7 +218,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + (this.free.has(v) ? 64 : 0) + Math.round(this.meant * 100) * 128], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (!this.faced && crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (this.trim || single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + (this.free.has(v) ? 64 : 0) + Math.round(this.meant * 100) * 128], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
@@ -220,7 +226,7 @@ export class Plant {
 
 /** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
 export class Herbarium {
-  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean }[] = [];
+  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean; mast: number }[] = [];
   private readonly parts: Float32Array[] = [];
   private n = 0;
 
@@ -230,7 +236,7 @@ export class Herbarium {
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);
-    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat });
+    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat, mast: p.mast });
     this.n += whole;
     return this.plants.length - 1;
   }

@@ -6,15 +6,18 @@ import numpy as np
 import shapely
 
 from photocopy import carparks, carriage
+from photocopy.raster import Grid
 
 
 def feature(geom, **props):
     return SimpleNamespace(geom=geom, name=None, props=props)
 
 
-def place(parks, aisles=(), scan=None, land=()):
+def place(parks, aisles=(), scan=None, land=(), hill=0.0):
     near = {"infrastructure": parks, "segment": list(aisles), "land_use": list(land)}
-    w = SimpleNamespace(place={"cc": "US"}, data={"near": near, "scans": [scan]}, grids=[SimpleNamespace(cx=0, cz=0, half=128, cell=1.0, n=256)], said=[])
+    w = SimpleNamespace(place={"cc": "US"}, data={"near": near, "scans": [scan]}, grids=[Grid(128, 256)], said=[])
+    w.ground = [w.grids[0].centres()[1] * hill]
+    w.height = lambda x, z: w.grids[0].sample(w.ground[0], x, z)
     w.note = lambda *a: w.said.append(a)
     plan = SimpleNamespace(roads=list(aisles), houses=[], box=shapely.box(-120, -120, 120, 120))
     return w, plan
@@ -66,3 +69,14 @@ def test_the_rim_of_a_fountain_is_no_hedge():
     w = SimpleNamespace(data={"scans": [scan], "classes": [np.ones((n, n), np.uint8)], "touches": [rim]}, grids=[g], frame=SimpleNamespace(xz=lambda la, lo: (lo, la)))
     low, _ = plants.ground(w)
     assert (low[around < 5] == 255).all() and ((low > 60) & (low < 250)).sum() > 60  # the hedge further out stays
+
+
+def test_on_a_hillside_it_is_dug_in_and_no_car_stands_across_a_bank():
+    w, plan = place([feature(shapely.box(-45, -12, 45, 12), **{"class": "parking"})], hill=.15)
+    before = w.ground[0].copy()
+    carparks.lay(w, plan, [])
+    x, z, *_ = w.data["bays"].T.astype(float)
+    assert np.abs(w.height(x, z + 1) - w.height(x, z - 1)).max() / 2 < .14
+    assert np.abs(w.ground[0] - before).max() < 1.6 and np.allclose(w.ground[0][:100], before[:100])
+    y = w.height(np.zeros(9), np.linspace(-6, 6, 9))
+    assert (y[-1] - y[0]) / 12 < .1  # it was 15 in the hundred

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -20,7 +21,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Mass, flat, gable, hip, shed
-from .ornament import BLANK, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
+from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
 
@@ -83,6 +84,8 @@ def plan(j, look, rng) -> list[Mass]:
     is_tower = [g is not None and not a and square(g) and g.bounds[3] - g.bounds[1] < 0.72 * w for g, a in zip(ends, is_apse)]
     west = 0 if P(1, 0)[0] > 0 else 1  # which end looks west
     front = 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
+    if front is None and (way := j.tags.get("faces")):  # (landmarks.faces: the square or the street it turns to)
+        front = int(way[0] * c + way[1] * s > 0)
     if front is None:  # a new-world church turns to its street, an old one to the west
         front = west
         if j.edges is not None and not look.old:
@@ -197,12 +200,12 @@ def plan(j, look, rng) -> list[Mass]:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}
     if look.dome:  # over the crossing, or the middle
         cu = (halves[0].bounds[0] + halves[0].bounds[2]) / 2 if halves else (n0 + n1) / 2 if look.dome != "west" else (n0 + n1) / 2
-        great = look.grand or look.dome not in ("dome", "low")
+        great = look.grand or look.dome not in ("dome", "low", "tiled")
         r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
         if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
-        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8}[look.dome]
-        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75}[look.dome]
+        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 1.7}[look.dome]
+        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75, "tiled": .62}[look.dome]
         base = ridge - (0.3 if look.dome != "low" else 0.15) * r
         if tower:
             hd = max(min(tower - rise * 1.3 - (base - ground), 3 * r), r)
@@ -290,6 +293,8 @@ def from_laser(j, look, rng) -> list[Mass]:
         t = -(E[1][:, 1] * d[0] - E[1][:, 0] * d[1])
         score = [float((E[2] * (j.edges[:, 0] == B.FRONT) * np.clip(q * t, 0, 1)).sum()) for q in (1, -1)]
         front = d if score[0] >= score[1] else (-d[0], -d[1])
+    if way := j.tags.get("faces"):
+        front = d if way[0] * d[0] + way[1] * d[1] > 0 else (-d[0], -d[1])
     for m in out:
         m.tags = {**m.tags, "front": front}
     big.role = "nave"
@@ -304,15 +309,81 @@ def raise_church(j, M, look, rng):
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
     elif parts:
-        A, measured = ms.from_parts(j, parts, j.height), False
+        A, measured = ms.from_parts(j, _piled(_stepped(parts, look), look), j.height), False
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
+    if look.arch == 3 and look.buttress and not measured:
+        _storeys(j, A)
     if not measured:
         _as_seen(j, A, look)
     j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
+
+
+def _storeys(j, A) -> None:
+    """Which masses are the storeys of a great tower: each carries a slimmer one, and the pile ends high over the nave."""
+    for m in A:  # a tower drawn from half way up, on four posts at its corners: they are its corners, and there is wall between them
+        if m.foot > j.ground + 12 and m.poly.area > 30 and m.role in ("tower", "body") and not any(q.peak > m.foot - 2 and q.foot < m.foot - 2 and q.poly.area > .4 * m.poly.area and q.poly.contains(m.poly.centroid) for q in A if q is not m):
+            m.foot = j.base - .4
+    nave = max((m.peak for m in A if m.poly.area > 450), default=j.ground + 15)
+    for m in A:
+        side = math.sqrt(m.poly.area)
+        if m.kind != roofs.FLAT or not 5 < side < 22 or m.tags.get("roof_shape") not in (None, "flat") or m.cap and not m.tags.get("carries"):
+            continue
+        c, top, on = m.poly.centroid, m, True
+        while on:  # up the pile
+            on = max((q for q in A if q is not top and abs(q.foot - top.eave) < 1.5 and q.peak > top.peak + 2 and .12 * top.poly.area < q.poly.area < 1.1 * top.poly.area and q.poly.centroid.distance(c) < .2 * side + .5), key=lambda q: q.poly.area, default=None)
+            top = on or top
+        if top is not m and top.peak > nave + side and top.peak - j.ground > 3 * side:
+            m.role, m.tags = "tower", {**m.tags, "stage": 1, "carries": True}
+
+
+def _piled(parts: list, look) -> list:
+    """A tower drawn as outlines within each other, all from the ground up, each slimmer and higher: storeys that stand on each other, and where the
+    outline suddenly halves, the spire (Budapest's Matthias Church wore a pointed hat on every step)."""
+    slim = [(q, g) for q, g in parts if (q.get("min_height") or 0) < 1 and q.get("height") and q.get("roof_shape") in (None, "flat", "pyramidal", "cone") and g.area < (300 if look.arch == 3 else 220) and q["height"] > 1.6 * math.sqrt(g.area)]
+    gone, made = set(), []
+    for q, g in sorted(slim, key=lambda t: -t[1].area):
+        if id(g) in gone or g.area < 9 or q.get("roof_shape") not in (None, "flat"):
+            continue
+        pile = [(q, g)]
+        for t, b in sorted(slim, key=lambda t: t[0]["height"]):
+            if b is not g and id(b) not in gone and pile[-1][0].get("roof_shape") in (None, "flat") and t["height"] > pile[-1][0]["height"] + .5 and b.area < .95 * pile[-1][1].area and b.centroid.distance(g.centroid) < .12 * math.sqrt(g.area) + .3:
+                pile.append((t, b))
+        if len(pile) < 3 or pile[-1][0]["height"] - q["height"] < .6 * math.sqrt(g.area):
+            continue
+        gone |= {id(b) for _, b in pile}
+        n = next((i for i in range(1, len(pile)) if pile[i][1].area < .5 * pile[i - 1][1].area), len(pile))
+        top, foot = pile[-1][0]["height"], 0.0
+        if look.arch == 3 and n < len(pile):  # a pointed spire is near three times as high as it is wide: what the first outline tells is the tips of the pinnacles round its foot
+            t, b = pile[n - 1]
+            low = pile[n - 2][0]["height"] if n > 1 else .5 * t["height"]
+            pile[n - 1] = {**t, "height": max(min(t["height"], top - 2.8 * math.sqrt(b.area)), low + 2)}, b
+        for i, (t, b) in enumerate(pile[:n]):
+            last = i == n - 1 and top > t["height"] + 1
+            made.append(({**t, "min_height": foot, "stage": i + 1, **({"height": top, "roof_shape": "pyramidal", "roof_height": top - t["height"]} if last else {})}, b))
+            foot = t["height"]
+    return [(q, g) for q, g in parts if id(g) not in gone] + made
+
+
+def _stepped(parts: list, look) -> list:
+    """Some draw a church's steep roof as flat boxes, each smaller and a little higher than the one below. Nothing but the boxes was built of it:
+    Budapest's Matthias Church had a tower and no roof. The broadest box gets the roof they stand for."""
+    if look.pitch < .9 or sum(g.area for _, g in parts) < 150:
+        return parts
+    q0, body = max(((q, g) for q, g in parts if (q.get("min_height") or 0) < 1 and q.get("height")), key=lambda t: t[1].area, default=(None, None))
+    if q0 is None or any(q.get("roof_shape") not in (None, "flat") for q, g in parts if g.area > .08 * body.area):
+        return parts
+    h, (_, L, W) = q0["height"], roofs.principal(body)
+    room = body.buffer(1)
+    on = [(q, g) for q, g in parts if g is not body and q.get("roof_shape") in (None, "flat") and h < (q.get("height") or 0) <= h + .7 * min(L, W) and room.contains(g.centroid)]
+    if sum(g.area > .1 * body.area for _, g in on) < 2 or body.area < .4 * L * W:
+        return parts
+    rise = min(.5 * min(L, W) * look.pitch, .9 * h)
+    gone = {id(g) for _, g in on} | {id(body)}
+    return [({**q0, "height": h + rise, "roof_shape": "gabled", "roof_height": rise}, body)] + [(q, g) for q, g in parts if id(g) not in gone]
 
 
 def _as_seen(j, A, look):
@@ -397,7 +468,9 @@ def _supply(j, A, look, rng):
         side = math.sqrt(m.poly.area)
         if m.role == "tower":
             told, h = m.tags.get("roof_shape"), m.eave - j.ground
-            if told in ("pyramidal", "cone") or m.kind == roofs.HIP and m.rise:
+            if m.tags.get("carries"):
+                m.eave, m.rise, m.cap, m.kind = m.peak, 0.0, "flat", roofs.FLAT
+            elif told in ("pyramidal", "cone") or m.kind == roofs.HIP and m.rise:
                 steep = m.rise / max(side / 2, 0.5)
                 m.cap = (look.cap if look.cap in ("needle", "broach", "spire", "steeple") and steep > 3 else "needle" if steep > 5 else "broach" if steep > 3 else "pyramid")
             elif told in ("onion", "dome"):
@@ -430,12 +503,34 @@ def dress(j, M, A, look, rng):
             c = m.poly.centroid
             if m.eave > max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=ground) - 0.5:
                 b = max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=m.foot)
-                o.cross(M, (c.x, c.y), b - 0.2, float(np.clip(m.eave - b, 1.5, 6)), (front[1], -front[0]), look.cross)
+                if sum(q.role == "pole" and abs(q.eave - m.eave) < 3 and q.poly.distance(c) < 16 for q in A) > 2:  # one at each corner: little spikes, and no four crosses of gold (St Mary's in Cracow)
+                    o.pinnacle(M, (c.x, c.y), front, .3, b - .2, float(np.clip(m.eave - b, 1.0, 3)))
+                else:
+                    o.cross(M, (c.x, c.y), b - 0.2, float(np.clip(m.eave - b, 1.5, 6)), (front[1], -front[0]), look.cross)
                 m.tags["crossed"] = True
             continue
         if m.role == "column":
             c = m.poly.centroid
+            under = max((q.peak for q in A if q is not m and q.role not in ("column", "pole") and q.poly.distance(c) < 1), default=None)
+            if under is not None and m.eave > under + 2.5:  # nothing rests on it: a needle on a buttress or a corner, never a pillar
+                foot, side = max(m.foot, under - 1.0), math.sqrt(m.poly.area)
+                o.pinnacle(M, (c.x, c.y), front, float(np.clip(min(side, (m.eave - foot) / 7), .4, 2.4)), foot, m.eave - foot)
+                continue
+            if look.arch == 3 and look.buttress or not look.order and not look.portico and any(q.role in ("nave", "body", "aisle") and q.eave > m.eave - 3 and q.poly.distance(c) < 2 for q in A):  # what stands by itself against a pointed church, or against any without an order of columns, is a pier with a spike on it (Burgos)
+                foot, side = max(m.foot, ground), float(np.clip(math.sqrt(m.poly.area), .8, 2.4))
+                stem = foot + .66 * (m.eave - foot)
+                M.box((c.x, c.y), front, (side / 2, side / 2), foot - .5, stem, BLANK)
+                o.pinnacle(M, (c.x, c.y), front, side * .9, stem, m.eave - stem)
+                continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
+            continue
+        if look.arch == 3 and look.buttress and near and 1 < m.poly.area < 17 and m.tags.get("roof_shape") in ("pyramidal", "cone") and m.peak - m.foot > 4 * math.sqrt(m.poly.area):  # a stair turret or a buttress with its spike: of stone to the tip, whatever hat the map gives it
+            from . import gothic
+            c, w, h = m.poly.centroid, math.sqrt(m.poly.area), m.peak - m.foot
+            S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+            spike = min(m.peak - m.eave, 5.5 * w)
+            M.box((c.x, c.y), _axis(m.poly), (w / 2, w / 2), m.foot, m.peak - spike - 1.4 * w + .05, BLANK)
+            gothic.pinnacle(M, S, c.x, c.y, w * .98, m.peak - spike - 1.4 * w, spike + 1.4 * w, shaft=1.4 * w / (spike + 1.4 * w), leaves=4 if w > 1.4 else 2, turn=roofs.principal(m.poly)[0])
             continue
         if m.role == "tower":
             tower(j, M, A, m, look, front, rng)
@@ -528,7 +623,7 @@ def flank(j, M, m, s, look, gabled):
         n = row_of(M, s, look, m)
     f = j.family
     if look.plinth and s.low < j.ground + 1:
-        M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, ends=False)
+        M.ledge(a, o.at(a, d, s.L), j.base - 0.4, s.low + 0.55, 0.12, kind=BLANK, ends=False)  # (of the wall's stone: on falling ground it stands two metres high, and a pale one looked like boards leaning there)
     if f.cornice[0] and not gabled:
         o.cornice(M, [a, o.at(a, d, s.L)], s.eave - 0.06, f.cornice[1], f.cornice[0], kind=TRIM)
         if look.corbels and s.L > 3 and H > 3:
@@ -539,6 +634,10 @@ def flank(j, M, m, s, look, gabled):
         w = float(np.clip(H * 0.075, 0.45, 1.3))
         for i in range(n + 1):
             u = min(max(i * s.L / n, w / 2), s.L - w / 2)
+            at, piers = o.at(a, d, u), M.__dict__.setdefault("piers", [])
+            if any(math.hypot(at[0] - x, at[1] - z) < 2.6 * w + .4 and abs(d[0] * e[0] + d[1] * e[1]) > .5 for x, z, e in piers):
+                continue  # the outline has a jog there: one pier is enough
+            piers.append((at[0], at[1], d))
             o.buttress(M, a, d, u, w, w * 1.5, j.base - 0.4, s.eave - 0.2, pin=H * 0.22 if look.pins and H > 11 else 0)
     elif look.strips and n and H > 4:
         for i in range(n + 1):
@@ -638,7 +737,7 @@ def screen(j, M, s, look, off: float):
         u = float(np.clip(i * b, w * .6, L - w * .6))
         for v in ((u - w * .62, u + w * .62) if 0 < i < n and b > 3.6 * w else (u,)):
             o.pilaster(M, a, d, v, w, foot, top, .26)
-    o.entablature(M, [a, o.at(a, d, L)], y, H * .13, .28, dentils=True)
+    o.entablature(M, [a, o.at(a, d, L)], top, H * .13, .28, dentils=True)
     o.balustrade(M, [o.at(a, d, 0, .1), o.at(a, d, L, .1)], y + .02, h=1.25, fine=j.near, every=b, budget=160)
     main = n // 2 if off < .2 else -1
     for i in range(n):
@@ -724,17 +823,118 @@ def _cote(j, M, m, look):
 
 # ------------------------------------------------------------------------------------------------ towers
 
+def stage(j, M, m, others, front, part="middle"):
+    """One storey of a great pointed tower whose map outline shows its piers, with blind panels, a rail, and a spike on every corner, which hides how the next storey steps back (Vienna's St Stephen).
+    No storey is like the next: the `part` "foot" is nearly closed, with one window high up; the "middle" has a tall window with a gable in every face; the "bells" hang behind tall openings side by side."""
+    from . import gothic
+    P = ms.corners(m.poly)
+    side, n = math.sqrt(m.poly.area), len(P)
+    y1 = m.eave
+    S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+    turn = roofs.principal(m.poly)[0]
+    for i in range(n):
+        a, b = P[i], P[(i + 1) % n]
+        W = gothic.Wall(M, S, a, b)
+        if W.L < .1:
+            continue
+        at = shapely.Point(*o.at(a, W.d, W.L / 2, 1.2))
+        lo = max([m.foot, j.ground + (1 if W.L < 3 else 4)] + [q.peak if q.kind == roofs.FLAT else q.eave for q in others if q.poly.contains(at)])  # what leans on this face hides its foot
+        if lo > y1 - 2:
+            W.plate(shapely.box(0, m.foot, W.L, y1), 0, -.9, BLANK)
+            continue
+        rows = max(1, round((y1 - lo) / (1.7 * side))) if y1 - lo > 4 and W.L > .26 * side and W.L > 2.4 else 0
+        wall, taken = shapely.box(0, m.foot, W.L, y1), []
+        if part != "middle" and rows:
+            h, bells = y1 - lo, lo
+            if part == "foot":  # (one that the map draws in a single piece, sixty metres high, is three storeys all the same: Zagreb)
+                tall = h > 3 * side
+                a, bells = (lo + .36 * h, lo + .64 * h) if tall else (lo + .52 * h, y1)
+                w = min(W.L * .46, (bells - a) * .42)
+                q = (W.L / 2 - w * .72, W.L / 2 + w * .72, a + .10 * (bells - a), a + (.70 if tall else .84) * (bells - a))
+                wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
+                gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .9)
+                taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))]  # (and below it the bare wall of the foot)
+                for y in (a, bells) if tall else (a,):
+                    W.ledge(y, .5, .45)
+            if bells < y1 - 3:
+                many = 2 if W.L < 9 else 3
+                w = min(W.L * .74 / many, (y1 - bells) * .3)
+                for k in range(many):
+                    x = W.L / 2 + (k - (many - 1) / 2) * w * 1.24
+                    q = (x - w * .56, x + w * .56, bells + (y1 - bells) * .10, y1 - 1.5 - .06 * (y1 - bells))
+                    wall = wall.difference(gothic.lancet(x, w, q[2], q[3]))
+                    gothic.window(W, x, w, q[2], q[3], 2, 1.0, glass=SHEET)
+                    taken.append(q)
+            rows = 0
+        for k in range(rows):
+            h, y0 = (y1 - lo) / rows, lo + (y1 - lo) * k / rows
+            w = min(W.L * .56, h * .42)
+            q = (W.L / 2 - w * .72, W.L / 2 + w * .72, y0 + h * .12, y0 + h * .80)
+            wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
+            gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .7, gable=w * 1.5 if w < 3 else 0)
+            taken.append(q)
+        W.plate(wall, 0, -.9, BLANK)
+        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3:  # (a buttress at the foot is a plain block)
+            gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
+    if m.foot < j.ground + 2:
+        i = max(range(n), key=lambda i: float(np.dot(o.out(P[(i + 1) % n] - P[i]), front)))
+        a, L = P[i], math.hypot(*(P[(i + 1) % n] - P[i]))
+        if L > 3:
+            w = min(L * .45, 3.6)
+            o.door(M, a, (P[(i + 1) % n] - a) / L, L / 2, w, j.ground + .25, w * 1.9, 3, steps=2, hood=True, y_ground=j.base)
+    M.level([tuple(p) for p in P], y1, LEVEL)
+    o.moulding(M, P, [(0, y1 - .5), (.3, y1 - .25), (.34, y1 - .02), (.05, y1 + .06), (.05, y1 + 1.0), (-.25, y1 + 1.0), (-.25, y1)], closed=True)
+    c = np.array([m.poly.centroid.x, m.poly.centroid.y])
+    before, after = P - np.roll(P, 1, 0), np.roll(P, -1, 0) - P
+    cross = before[:, 0] * after[:, 1] - before[:, 1] * after[:, 0]
+    way = np.sign(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - P[:, 1] * np.roll(P[:, 0], -1)))
+    out = [p for p, x, u, v in zip(P, cross, before, after) if x * way > .5 * math.hypot(*u) * math.hypot(*v)]
+    kept = []
+    for p in sorted(out, key=lambda p: -math.hypot(*(p - c))):
+        p = p + (c - p) / max(math.hypot(*(c - p)), .1) * side * .05
+        if all(math.hypot(*(p - q)) > side * .15 for q in kept):
+            kept.append(p)
+            gothic.pinnacle(M, S, p[0], p[1], side * .11, y1 - .3, side * (.85 if math.hypot(*(p - c)) > .5 * side else .6), turn=turn)
+
+
+def _lace(j, M, m, P, c, side):
+    """The top of a great minster's tower: eight tall arches with the sky behind them, and a spire of pierced stone (Freiburg's, Ulm's)."""
+    from . import gothic
+    S = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+    turn, r = roofs.principal(m.poly)[0], side / 2 * 1.04
+    S.e = np.array([math.cos(turn), math.sin(turn)])
+    S.w = lambda u, v: (c[0] + S.e[0] * u - S.e[1] * v, c[1] + S.e[1] * u + S.e[0] * v)
+    tall = max(m.eave - m.foot, 1.2 * side)
+    foot = m.eave - tall
+    gothic.openwork(M, S, 0, 0, r, foot, tall, m.peak, True, tracing=True, holes=True)
+    for i in range(4):  # what a square leaves over at its corners is a spike as high as the arches
+        t = math.pi / 4 + i * math.pi / 2
+        gothic.pinnacle(M, S, r * 1.22 * math.cos(t), r * 1.22 * math.sin(t), side * .15, foot - .5, tall * 1.12, leaves=5)
+
+
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
     P = ms.corners(m.poly)
+    if m.tags.get("stage") and m.tags.get("carries") and look.arch == 3 and near and len(P) != 8 and math.sqrt(m.poly.area) > 5:
+        c = m.poly.centroid
+        pile = sorted((q for q in A if q.tags.get("stage") and q.tags.get("carries") and q.poly.distance(c) < 1), key=lambda q: q.eave)
+        part = "bells" if len(pile) > 1 and m is pile[-1] else "foot" if m is pile[0] and m.foot < j.ground + 2 and m.eave - m.foot > 1.4 * math.sqrt(m.poly.area) else "middle"
+        return stage(j, M, m, [q for q in A if q is not m and q.foot < m.eave - 4 and q.role not in ("pole", "column") and q.poly.distance(m.poly) < 2], front, part)
     c = np.array([m.poly.centroid.x, m.poly.centroid.y])
     side = math.sqrt(m.poly.area)
     ground, y1 = j.ground, m.eave
     H = y1 - ground
     round_ = ms.rounded(m.poly) and len(P) > 7
+    if look.lace and side > 5 and m.cap and m.rise > 2 * side and m.peak - ground > 84 and near and m.foot > ground + 20:
+        return _lace(j, M, m, P, c, side)
+    if round_ and look.arch == 3:  # the masons of the pointed arch built with eight sides, whatever circle the map draws (Budapest's spire, Vienna's two old towers)
+        r, t0 = math.sqrt(m.poly.area / (2 * math.sqrt(2))), roofs.principal(m.poly)[0] + math.pi / 8
+        P, round_ = np.array([c + r * np.array([math.cos(t0 + i * math.pi / 4), math.sin(t0 + i * math.pi / 4)]) for i in range(8)]), False
+        turn = lambda q: float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - q[:, 1] * np.roll(q[:, 0], -1)))
+        P = P if turn(P) * turn(ms.corners(m.poly)) > 0 else P[::-1]
     others = [q for q in A if q is not m and q.role not in ("column", "pole", "tower") and q.poly.distance(shapely.Point(c)) < side]
-    clear = max([q.peak for q in others if q.peak < y1], default=ground)  # where it leaves the roofs behind
+    clear = max([q.peak for q in others if q.peak < y1 and not (q.role == "deck" and q.foot > m.foot + 1)], default=ground)  # where it leaves the roofs behind
     k = TRIM if look.white else BLANK
     if not m.cap and m.kind != roofs.FLAT:  # the map gave it a plain roof of its own
         S = ms.sides(j, A, m, None, M, k)
@@ -751,7 +951,9 @@ def tower(j, M, A, m, look, front, rng):
         P = q
         S = []
     # the stage where the bells hang
-    bell = float(np.clip(side * 1.15, 2.2, max(2.3, min(0.34 * H, y1 - clear)))) if y1 - clear > 2.2 else 0
+    bell = float(np.clip(side * 1.15, 2.2, max(2.3, min(0.34 * H, y1 - clear, .85 * (y1 - m.foot))))) if y1 - clear > 2.2 else 0
+    if look.arch == 3 and len(P) == 8 and not round_:
+        bell = min(bell, .8 * side)
     e = [(P[i], P[(i + 1) % len(P)]) for i in range(len(P))]
     faces = [(a, (b - a) / math.hypot(*(b - a)), math.hypot(*(b - a))) for a, b in e if math.hypot(*(b - a)) > 0.45 * side] if not round_ else []
     if near:
@@ -761,9 +963,9 @@ def tower(j, M, A, m, look, front, rng):
         if look.quoins and not round_ and not look.white:
             for a, d, L in faces:
                 quoins(M, ms.Side(tuple(a), tuple(d), L, ground, y1, y1, False, 0, 0), ground, y1 - 0.4, w=min(0.7, side * 0.16), h=max(0.42, H / 26))
-        if look.buttress and side > 4 and not round_:
+        if look.buttress and side > 4 and not round_ and m.cap != "stages":
             for a, d, L in faces:
-                w = side * 0.15
+                w = side * (0.15 if len(P) < 6 else .08)
                 for u in (w / 2, L - w / 2):
                     o.buttress(M, a, d, u, w, w * 1.2, j.base - 0.4, y1 - bell * 0.4)
     if bell:
@@ -781,13 +983,25 @@ def tower(j, M, A, m, look, front, rng):
                 t = i * o.TAU / 8
                 d = (math.sin(t), -math.cos(t))
                 o.opening(M, (c[0] + math.cos(t) * r, c[1] + math.sin(t) * r), d, 0, r * 0.42, y1 - bell * 0.85, y1 - bell * 0.25, look.arch, frame=0.12, fine=near)
+    if look.arch == 3 and len(P) == 8 and not round_:  # storey over storey of tall lights, as high as it stands clear of the roofs
+        room = y1 - bell - .4 - clear
+        many = int(np.clip(round(room / (1.15 * side)), 0, 4))
+        for i in range(many):
+            y0, dy = clear + room * i / many, room / many
+            for a, d, L in faces:
+                if near:
+                    o.lights(M, a, d, L / 2, L * .5, y0 + dy * .2, y0 + dy * .84, 2, look.arch)
+                else:
+                    o.opening(M, a, d, L / 2, L * .4, y0 + dy * .2, y0 + dy * .84, look.arch, fine=False)
+            if near:
+                o.moulding(M, P, [(0, y0 + dy - .25), (.16, y0 + dy - .12), (.2, y0 + dy), (0, y0 + dy + .1)], closed=True)
     if not near:
         cap(j, M, m, P, c, look, front, False)
         return
     if faces:
         a, d, L = max(faces, key=lambda t: float(np.dot(o.out(t[1]), front)))
         inside = any(q.poly.contains(shapely.Point(*o.at(a, d, L / 2, 0.4))) for q in others)
-        if not inside:  # the way in, and slits lighting the stair
+        if not inside and m.foot < ground + 2:  # the way in, and slits lighting the stair
             w = min(L * 0.36, 2.2)
             o.door(M, a, d, L / 2, w, ground + 0.25, min(w * 2.1, H * 0.3), look.arch, steps=2, hood=look.hood, y_ground=j.base)
         gap = y1 - bell - max(clear if inside else ground + 5, ground + 5)
@@ -797,6 +1011,8 @@ def tower(j, M, A, m, look, front, rng):
             r = side * 0.2
             y = y1 - bell - r * 1.35
             for a, d, L in faces:
+                if len(P) == 8 and abs(np.dot(o.out(d), front)) < .95 and abs(np.dot(o.out(d), (front[1], -front[0]))) < .95:
+                    continue  # (four of its eight faces have one)
                 if y - r > (clear if not np.dot(o.out(d), front) > 0.9 else ground + 4):
                     o.clock(M, o.at(a, d, L / 2, 0.02), d, y, r)
     cap(j, M, m, P, c, look, front, True)
@@ -825,6 +1041,10 @@ def cap(j, M, m, P, c, look, front, near):
     H = max(1.2, min(side * 0.42, 3.2))
     if kind == "flat":
         M.level([tuple(p) for p in P], y, LEVEL)
+        if m.tags.get("carries"):  # the next stage stands on it
+            if near and side > 3:
+                o.cornice(M, P, y + .05, .45, .28, closed=True)
+            return
         if near and look.crown:
             o.battlements(M, P, y + 0.1, h=max(1.1, side * 0.17), step=max(0.9, side / 5.5))
             if look.pins:
@@ -927,6 +1147,8 @@ def cap(j, M, m, P, c, look, front, near):
     elif kind == "pyramid":
         o.cornice(M, P, y, min(0.5, side * 0.1), lip + 0.1, closed=True)
         o.tent(M, P, y, (c[0], tip, c[1]), skin, over=lip + 0.2, y_over=y + 0.02)
+    elif kind == "cone" and n == 8:
+        o.tent(M, P, y, (c[0], tip, c[1]), skin, over=lip)
     elif kind == "cone":
         r = side / math.sqrt(math.pi)
         o.lathe(M, c, [(r * 1.12, y), (0.0, tip)], o.sides_for(r, near), skin)
@@ -944,6 +1166,26 @@ def cap(j, M, m, P, c, look, front, near):
             a = h * 0.10
             o.tent(M, P, y, (c[0], y + a * 2.6, c[1]), skin, over=lip)
             o.lathe(M, c, o.onion_profile(w * 0.80, y + a, h - a), N, skin)
+    elif kind == "stages":  # storeys with bells, each narrower than the one below, a little dome and a figure over all: what Andalusia set on the towers of its old mosques
+        M.level([tuple(p) for p in P], y, LEVEL)
+        o.cornice(M, P, y + .05, .6, .45, closed=True)
+        ax, w, y0 = (d if n == 4 else np.array(_axis(m.poly))), side / 2, y
+        for k, (wide, tall) in enumerate(((.66, .34), (.46, .26), (.30, .18))):
+            q, y2 = o.square(c, ax, w * wide), y0 + h * tall
+            o.slab(M, q, y0, y2, BLANK)
+            for i in range(4):
+                a, b = np.array(q[i]), np.array(q[(i + 1) % 4])
+                L = math.hypot(*(b - a))
+                o.lights(M, a, (b - a) / L, L / 2, L * .62, y0 + (y2 - y0) * .22, y0 + (y2 - y0) * .80, 3 if k == 0 else 1, 2, fine=near)
+            o.cornice(M, q, y2 + .03, .4 * wide, .5 * wide, closed=True)
+            if near:
+                for p in (P if k == 0 else o.square(c, ax, w * was)):
+                    o.finial(M, np.array(p) + (c - np.array(p)) * .08, y0, side * .11)
+            was, y0 = wide, y2
+        r = w * .24
+        o.lathe(M, c, o.dome_profile(r, y0, r * 1.1, 6), 12, TRIM)
+        o.lathe(M, c, [(r * .22, y0 + r), (r * .30, y0 + r * 1.4), (r * .42, tip - (tip - y0 - r) * .5), (r * .30, tip - (tip - y0 - r) * .22), (r * .16, tip - (tip - y0 - r) * .16), (0, tip)], 8, IRON)
+        return
     elif kind == "dome" and m.tags.get("pointed"):  # drawn up into a point, as a flame is
         r, h = side * .47, max(h, side * 1.75)
         tip = y + h
@@ -983,7 +1225,7 @@ def cupola(j, M, A, m, look, front):
     """A dome on its drum."""
     c = (m.poly.centroid.x, m.poly.centroid.y)
     r, near = math.sqrt(m.poly.area / math.pi), j.near
-    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
+    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "deck" and q.foot > m.foot + 1) and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
     if under == m.foot:  # its circle is cut out of the roofs it stands among, on the map: they hide its foot all the same
         under = max([q.eave + .6 * (q.peak - q.eave) for q in A if q.role in ("nave", "body") and q.poly.area > .5 * m.poly.area and q.poly.distance(m.poly) < 1 and q.eave < m.eave - 1], default=under)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
@@ -993,6 +1235,18 @@ def cupola(j, M, A, m, look, front):
     big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
     seen = y1 - max(min(under, y1), m.foot)
+    if look.dome == "tiled" and m.cap == "dome":  # Greek: eight walls of brick with a tall window in each, a wavy hem of tiles, and a low tent of eight sides
+        wall = o.ngon(c, r, 8, math.pi / 8)
+        for i in range(8):
+            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS)
+        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS)
+        rim = o.ngon(c, r * 1.16, 8, math.pi / 8)
+        for i in range(8):
+            a, b = rim[i], rim[(i + 1) % 8]
+            o.pane(M, [(a[0], y1 - .05, a[1]), (b[0], y1 - .05, b[1]), (c[0], y1 + rise, c[1])], PITCHED, (c[0], y1 - 9, c[1]))
+        if near:
+            o.cross(M, c, y1 + rise - .1, float(np.clip(r * .7, .8, 1.8)), (front[1], -front[0]), look.cross)
+        return
     if h > 0.4:
         w = 8 if r < 3.4 or not first else 12 if r < 9 else 16
         if seen > 0.3 * r and seen > 1.4:

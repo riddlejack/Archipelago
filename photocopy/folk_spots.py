@@ -243,7 +243,7 @@ class Spots:
             at = [q for q in np.round(np.array(at, float), 2).tolist() if k.get("road") or self.land.ok(q[0], q[1])]
             if not at:
                 return
-            n = n if do in ("perform", "talk", "steps") else min(n, len(at) * (3 if k.get("road") else 1))  # a ring gathers round whoever performs, and a company round each point where some talk
+            n = n if do in ("perform", "talk", "steps", "terrace") else min(n, len(at) * (3 if k.get("road") else 1))  # a ring gathers round whoever performs, and a company round each point where some talk
         elif k.get("area") and do not in ("swim", "wade", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
             return  # built over, walled off or on a cliff
         s = dict(do=do, n=round(float(min(n, 1200)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
@@ -306,7 +306,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.locals_away = p.crowd
     p.clock = clock
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, terraces, parapets, rails, served, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1305,6 +1305,94 @@ def treads(L, S, p, a, P):
         n = f["wide"] * f["n"] * p.sit * (.26 if busy else .10 * min(.05 + .5 * p.full + .6 * p.strangers, 1)) * (1.15 if p.rest else 1)
         S.put("steps", min(n, 160), f"steps, {busy}" if busy else "leisure", 3, at=[(f["x"], f["z"], f["yaw"])], road=True, name=f["name"],
               flight=[round(f[k], 3) for k in ("y", "wide", "n", "up", "run")])
+
+
+def counters(w) -> list[list]:
+    """The counters of stalls and kiosks told in parts (things.py): a front at the height of a counter, some meters long, with its thin top laid on it. For
+    each thing where whoever serves there stands, behind the middle of it or a step to a side, and which way they look: its own +z. And how high the floor is."""
+    out = []
+    for t in things.said(w):
+        try:
+            blocks, turn, at = [q for q in things.check(t["parts"]) if q["is"] == "block" and len(q.get("at", ())) == 3], float(t.get("turn", 0)), []
+            low = [q for q in blocks if .9 <= q["size"][1] <= 1.2 and .3 <= q["size"][2] <= .8 and 2 <= q["size"][0] <= 8]
+            tops = [q for q in blocks if q["size"][1] <= .1]
+            if not low:
+                continue
+            x0, z0 = things._spot(w, t)
+            for q in low:
+                a, y, b = (float(v) for v in q["at"])
+                if not any(abs(r["at"][1] - y - q["size"][1]) < .06 and math.hypot(r["at"][0] - a, r["at"][2] - b) < .3 and abs(r["size"][0] - q["size"][0]) < .6 for r in tops):
+                    continue
+                c, more = math.radians(float(q.get("turn", 0))), q.get("times") or {}
+                step, own = more.get("step", (0, 0, 0)), (.18 * q["size"][0], -q["size"][2] / 2 - .42)
+                for i in range(int(more.get("n", 1))):
+                    side = own[0] * (-1, 0, 1)[(i + len(at)) % 3]
+                    u, v = things._turned(a + i * step[0] + side * math.cos(c) - own[1] * math.sin(c), b + i * step[-1] + side * math.sin(c) + own[1] * math.cos(c), turn)
+                    fx, fz = things._turned(-math.sin(c), math.cos(c), turn)
+                    at.append((x0 + float(u), z0 + float(v), float(_yaw(fx, fz))))
+            if at:
+                out.append([things._base(w, x0, z0) + min(q["at"][1] for q in low), at])
+        except (things.No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
+def served(L, S, p, a, P):
+    """Somebody behind each counter that is told, while such places are open."""
+    for floor, at in counters(L.w):
+        S.put("keep", len(at), "market", 3, at=at, road=True, kin="local", floor=round(float(floor), 2))
+
+
+def rails(L, S, p, a, P):
+    """At the rail of a stage or a balcony that a thing brings, two by two or alone, as many as stand there in the hours of the sights."""
+    for name, floor, at in things.rails(L.w):
+        p.clock["rail, sights"] = np.array(crush.CLOCKS["sights"])
+        S.put("rail", 1.7 * len(at), "rail, sights", 3, at=at, road=True, floor=round(float(floor), 2), name=name)
+
+
+def terraces(L, S, p, a, P):
+    """People go up on the round terraces of an altar (heaven.py): on its stairs, along the balustrades and round the top."""
+    for t in things.said(L.w):
+        try:
+            x, z = things._spot(L.w, t)
+            parts = things.check(t["parts"])
+            for q in parts:
+                if q["is"] != "altar" or not q.get("stairs"):
+                    continue
+                at, turn, rings = [float(v) for v in q.get("at", (0, 0, 0))], float(t.get("turn", 0)), [(float(r), float(h)) for r, h in q["rings"]]
+                u, v = things._turned(at[0], at[2], turn)
+                inside = max([float(o.get("wide", 0)) / 2 for o in parts if o is not q] or [0])
+                room = sum(math.pi * (r ** 2 - n ** 2) for (r, _), n in zip(rings, [r for r, _ in rings[1:]] + [inside]))
+                busy = crush.round_the(L.w, x + u, z + v, .02)
+                if busy:
+                    p.clock[f"steps, {busy}"] = np.array(crush.CLOCKS[busy])
+                # a third of those who are about (judged from photos, not counted)
+                n = room * (.045 if busy else .010 * min(.05 + .5 * p.full + .6 * p.strangers, 1))
+                S.put("terrace", min(n, 140), f"steps, {busy}" if busy else "leisure", 3, at=[(x + u, z + v, 0)], road=True, name=t["thing"],
+                      rings=[round(float(things._base(L.w, x, z) + at[1]), 2), round(inside, 2), *(round(k, 2) for ring in rings for k in ring)],
+                      ways=[round(k, 4) for b, wide in q["stairs"] for k in (math.radians(float(b) - turn), float(wide))])
+        except (things.No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+
+
+def parapets(L, S, p, a, P):
+    """On the Great Wall people stop by the breastwork in ones and twos, now on one side and now on the other, to get their breath, look out and take a picture."""
+    from . import greatwall
+    for r in greatwall.runs(L.w):
+        at, s, hours = {"look": [], "photo": []}, 0., "leisure"
+        while (s := s + float(p.rng.uniform(5, 15))) < r["s"][-1]:
+            k = int(np.searchsorted(r["s"], s))
+            (x, z), side = r["P"][k], (1 if p.rng.random() < .5 else -1)
+            busy = crush.round_the(L.w, x, z)
+            if not busy or r["room"][max(k - 2, 0):k + 3].max() >= 0:  # (nobody stops in a doorway)
+                continue
+            hours = f"wall, {busy}"
+            p.clock[hours] = np.array(crush.CLOCKS[busy])
+            u = r["out"][k] * side
+            at["look" if p.rng.random() < .7 else "photo"].append((*(np.array([x, z]) + u * (greatwall.WAY - .45)), float(_yaw(*u))))
+        for do, q in at.items():
+            if q:
+                S.put(do, 1.5 * len(q), hours, 3, at=q, road=True, name="the Great Wall")
 
 
 def _queue(L, p, q) -> list:

@@ -9,7 +9,7 @@
 // only where the mirror looks, and none of the bed (terrain.ts `glass`), and grass, which stands lower than a wave is wide, is left out.
 import * as THREE from 'three/webgpu';
 import { FOR_MIRROR, MOVERS, NEARBY } from './sun-maps';
-import { Break, Fn, If, Loop, dot, float, int, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, dot, cameraPosition, float, int, length, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -28,7 +28,7 @@ const ROOM = 0.14;
 const HIGH = 700;
 
 export class Mirror {
-  private readonly target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
+  private readonly target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private readonly camera = new THREE.PerspectiveCamera();
   private readonly way = uniform(new THREE.Matrix4()).setGroup(renderGroup) as N;
   private readonly back = uniform(new THREE.Matrix4()).setGroup(renderGroup) as N;
@@ -36,15 +36,19 @@ export class Mirror {
   readonly on = uniform(0).setGroup(renderGroup) as N;
   readonly level = uniform(0).setGroup(renderGroup) as N;
   private readonly half = uniform(1).setGroup(renderGroup) as N; // half its height, as a tangent
+  private readonly slim = uniform(1).setGroup(renderGroup) as N; // its height over its width
   private readonly was = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), fov: 0, t: -1e9, frame: -1e9 };
   private readonly also: Also = { dir: new THREE.Vector3(), cos: 1, view: new THREE.Frustum() };
   private readonly tan = new THREE.Vector2(1, 1);
   private frame = 0;
   private due = false;
+  /** how far above what still water would mirror it reaches, radians: a ripple's face leans back, and between towers finds a wall there and no sky */
+  over = 0.10;
   private readonly m = new THREE.Matrix4();
   private readonly plane = new THREE.Vector4();
 
   constructor(private readonly renderer: THREE.WebGPURenderer) {
+    this.target.texture.anisotropy = 8;
     const d = (this.target.depthTexture = new THREE.DepthTexture(1, 1));
     d.type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     this.camera.updateProjectionMatrix = () => this.project();
@@ -78,8 +82,8 @@ export class Mirror {
       if (d.y > dip) continue;
       const e = Math.min(1.25, Math.max(-0.01, Math.asin(-d.y))), l = Math.hypot(d.x, d.z);
       if (l < 1e-3) continue;
-      for (const up of [e, e + 0.10]) all.push(new THREE.Vector3((d.x / l) * Math.cos(up), Math.sin(up), (d.z / l) * Math.cos(up)));
-      low = Math.min(low, e); high = Math.max(high, e + 0.10); x += d.x / l; z += d.z / l;
+      for (const up of [e, e + this.over]) all.push(new THREE.Vector3((d.x / l) * Math.cos(up), Math.sin(up), (d.z / l) * Math.cos(up)));
+      low = Math.min(low, e); high = Math.max(high, e + this.over); x += d.x / l; z += d.z / l;
     }
     const l = Math.hypot(x, z);
     if (all.length < 6 || l < 1e-3) return false;
@@ -128,6 +132,7 @@ export class Mirror {
     const r = this.renderer , c = this.camera, shown = hide.map((o) => o.visible);
     const H = Math.max(64, Math.min(MOST, Math.round(height * 0.6))), W = Math.min(MOST * 1.6, Math.round(H * Math.min(3, Math.max(0.5, c.aspect))));
     if (Math.abs(this.target.width - W) > 24 || Math.abs(this.target.height - H) > 24) this.target.setSize(W, H);
+    this.slim.value = this.tan.y / this.tan.x;
     this.way.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     this.back.value.copy(this.way.value).invert();
     const lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
@@ -164,8 +169,9 @@ export class Mirror {
   }
 
   /** What the ray from p toward d meets: its colour, and 1; or 0 where that is the sky or out of the picture. `far` is where to look first,
-   *  metres, and is left at where it was found. */
-  find(p: N, d: N, far: N): N {
+   *  metres, and is left at where it was found. The ray stands for all within `wide` of it, radians across and up and down:
+   *  a wall of windows far behind the water is then one gray, and a pile's foot at the waterline as sharp as it is. */
+  find(p: N, d: N, far: N, wide: N): N {
     const reversed = this.renderer.reversedDepthBuffer, gl = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
     return Fn(() => {
       const at = vec2(0).toVar(), raw = float(0).toVar(), sure = float(0).toVar(), out = vec4(0).toVar();
@@ -205,7 +211,8 @@ export class Mirror {
           raw.assign(texture(this.target.depthTexture!, at).r);
         });
       });
-      If(sure.greaterThan(0.5).and(none(raw).not()), () => { out.assign(vec4(texture(this.target.texture, at).level(0).rgb.min(vec3(60)), 1)); });
+      const size = far.div(far.add(length(p.sub(cameraPosition)))).div(this.half.mul(2)).toVar();
+      If(sure.greaterThan(0.5).and(none(raw).not()), () => { out.assign(vec4(texture(this.target.texture, at).grad(vec2(wide.x.mul(size).mul(this.slim), 0), vec2(0, wide.y.mul(size))).rgb.min(vec3(60)), 1)); });
       // in the picture, but nothing there: that is the sky, and no reason to look elsewhere
       out.w.assign(out.w.add(sure.mul(2)));
       return out;

@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -406,3 +407,48 @@ def test_broad_steps_are_sat_on():
     folk_spots.treads(SimpleNamespace(w=w), S, p, None, None)
     (s,) = S.best()
     assert 60 < s["n"] < 110 and s["hours"] in p.clock and len(s["flight"]) == 5, "Times Square's are full when it is"
+
+
+def test_somebody_serves_behind_a_told_counter():
+    front = {"is": "block", "of": "wood", "colour": "#8a6a4a", "size": [4, 1.02, .45], "at": [0, 0, 2], "times": {"n": 2, "step": [6, 0, 0]}}
+    top = {"is": "block", "of": "metal", "colour": "#c9ccca", "size": [4.2, .05, .62], "at": [0, 1.02, 2.05], "times": {"n": 2, "step": [6, 0, 0]}}
+    w = bare(40.758, -73.9855, datetime(2026, 6, 4, 12))
+    w.height = lambda x, z: (10.,)
+    w.data["touches"] = [{"thing": "stalls", "at": "40.758,-73.9855", "parts": [front]}]
+    assert folk_spots.counters(w) == [], "a planter as high has no thin top"
+    w.data["touches"][0]["parts"] = [front, top]
+    ((floor, at),) = folk_spots.counters(w)
+    assert floor == 10 and len(at) == 2 and all(1.2 < z < 1.6 and abs(yaw) < .01 for _, z, yaw in at), "behind it, looking out over it"
+    assert abs(at[1][0] - at[0][0] - 6) < 1.5
+
+
+def test_nobody_stops_close_under_polished_steel():
+    from photocopy import crush
+    w = bare(41.88269, -87.62334, datetime(2026, 6, 4, 12))
+    w.height, w.note, w.data["touches"] = lambda x, z: (0.,), lambda *a: None, [{"thing": "ball"}]
+    with mock.patch.object(crush, "day", lambda *a: 1.), mock.patch("photocopy.things.mirrors", lambda w: [shapely.box(-6, -9, 6, 9)]):
+        out = crush.find(w, SimpleNamespace(lat=41.88269, lon=-87.62334), None)
+    (q,) = next(c for c in out if c["name"] == "the foot of the Bean")["off"]
+    assert max(q[::2]) == 6 and max(q[1::2]) == 9
+
+
+def test_people_stand_under_an_arch_of_polished_steel_but_not_by_its_feet():
+    from photocopy import things
+    foot = np.array([[x, y, z] for x in np.arange(-3, 3.1, .5) for y in (0, .9) for z in np.arange(5, 9.1, .5)])
+    P = np.vstack([foot, foot * (1, 1, -1), [[x, 6, z] for x in (-6, 6) for z in (-10, 0, 10)]])
+    two = things._round_steel(P, shapely.MultiPoint(P[:, [0, 2]]).convex_hull)
+    out = lambda x, z: any(q.contains(shapely.Point(x, z)) for q in two)
+    assert not out(0, 0) and not out(3, 1) and not out(-9, 0)
+    assert out(0, 3) and out(4, 6) and out(8, 9) and not out(0, 15)
+    (one,) = things._round_steel(foot, shapely.box(-3, 5, 3, 9))
+    assert one.contains(shapely.Point(0, 2)) and not one.contains(shapely.Point(0, 0.5))
+
+
+def test_visitors_go_up_on_the_terraces_of_an_altar_and_nobody_walks_about_inside_them():
+    from photocopy import crush, kit, things
+    altar = {"is": "altar", "of": "marble", "colour": "#d6d1c5", "rings": [[20, 2.0], [15, 2.0]], "stairs": [[0, 6.6], [90, 4]]}
+    flat = lambda x, z: np.zeros(np.shape(x))
+    full = things.in_the_way(things.make(things.check([altar])), flat)
+    assert any(np.hypot(x, z) < 2 and r > 12 for x, z, r in full)  # stone all through
+    court = [{"is": "wall", "of": "brick", "colour": "#867d70", "from": a, "to": b, "tall": 3, "thick": .4} for a, b in zip([[-9, -9], [9, -9], [9, 9], [-9, 9]], [[9, -9], [9, 9], [-9, 9], [-9, -9]])]
+    assert not any(np.hypot(x, z) < 4 for x, z, _ in things.in_the_way(things.make(things.check(court)), flat))  # but not a court under the sky

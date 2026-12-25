@@ -318,10 +318,13 @@ SPECIES = [
     beast("sika deer", "deer", .85, "EA", "temperate boreal", lat=(22, 50), needs="open|wood", group=(3, 7), rank=.9, marks=dict(kind="spot", colour="#e6d9bf"), male=dict(horns="fork", size=1.1), **{**FAWN, "coat": "#93603a", "rump": "#efe9dc"}),
     beast("guanaco", "llama", 1.12, "LA", "steppe alpine desert", lat=(6, 56), needs="open", group=(5, 9), rank=1.5,
           coat="#b07c4c", belly="#eee6d6", rump="#c9a57c", neck="#b58554", face="#6d6058", leg="#d9bf98", muzzle="#4d443e", mane="#b58554", tail="#a87646", horn="#444444"),
-    beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean desert steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
-          coat="#8c8174", belly="#cdc3b3", rump="#867b6f", neck="#908578", face="#807568", leg="#786b5d", muzzle="#33291f", mane="#8c8174", tail="#564a3f", horn="#444444"),
+    beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
+          coat="#857868", belly="#cfc6b6", rump="#7b6e60", neck="#8d8070", throat="#c2b8a8", face="#7d7062", leg="#a89c8a", muzzle="#2a231e", mane="#857868", tail="#5f5447", horn="#444444"),
+    # the dry middle's: the males brick red (`COATS`), the others blue gray, all with pale legs and bellies; through the heat of the day they lie under a bush
+    beast("red kangaroo", "kangaroo", 1.42, "AU", "desert steppe", needs="open|bare", group=(3, 6), rank=1.7, dusk=True,
+          coat="#8f7d6f", belly="#ddd4c6", rump="#86705f", neck="#9a8a7c", throat="#d8cec0", face="#8f8275", leg="#d6cbba", muzzle="#2a231e", mane="#8f7d6f", tail="#c4b5a2", horn="#444444"),
     beast("wallaby", "kangaroo", .85, "AU", "temperate tropic mediterranean", needs="wood|open", group=(2, 5), rank=.9,
-          coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
+          coat="#75604e", belly="#b99a75", rump="#6c5746", neck="#8a6248", throat="#b89c7c", face="#4f4037", leg="#5a4738", muzzle="#221c19", mane="#75604e", tail="#40342b", horn="#444444"),
 
     # ---- kept ones
     beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#bfb49c"),
@@ -332,7 +335,7 @@ SPECIES = [
           coat="#8d7258", belly="#a68c70", rump="#8a6f56", neck="#7d644c", face="#6d5642", leg="#6a5442", muzzle="#2a2321", mane="#9a8066", tail="#3a2d24", horn="#cfc4ac"),
     beast("range cattle", "cattle", 1.38, "NA LA AU AF", "steppe mediterranean temperate desert tropic", needs="farm|open", group=(5, 9), rank=.75, wild=False, on="pasture",
           coat="#6b3420", belly="#74402a", rump="#6b3420", neck="#6b3420", face="#e2dacb", leg="#6d3a26", muzzle="#b08d80", mane="#74402a", tail="#e2dacb", horn="#cfc4ac"),
-    beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="lyre",
+    beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="zebu",
           coat="#cfc8bb", belly="#dad4c8", rump="#cfc8bb", neck="#b3aba0", face="#c9c1b4", leg="#cfc8bc", muzzle="#33302e", mane="#a8a095", tail="#33302e", horn="#4d463e"),
     beast("water buffalo", "cattle", 1.32, "IN SE EA", "tropic temperate", needs="farm", lat=(0, 31), group=(3, 6), rank=.9, wild=False, on="pasture", horns="buffalo",
           coat="#4a4644", belly="#5a5552", rump="#4a4644", neck="#4d4946", face="#454140", leg="#5c5652", muzzle="#2a2726", mane="#4a4644", tail="#3a3635", horn="#3a3633"),
@@ -385,7 +388,7 @@ SPECIES = [
     bird("large-billed crow", "crow", .56, "ground", "", group=(2, 5), rank=1.0, on="paving", **CROW),
     bird("collared crow", "crow", .52, "ground", "", group=(1, 3), rank=1.0, on="grass", **{**CROW, "neck": "#dedcd5", "breast": "#d9d8d0"}),
     bird("plush-crested jay", "magpie", .35, "ground", "", group=(3, 6), rank=1.1, on="grass", back="#2c2a42", belly="#d9cfa2", head="#17171d", breast="#1b1b24", wing="#2c2c52", tip="#242445", tail="#d3c999", bill="#19191b", leg="#1c1c1e"),
-    bird("black vulture", "vulture", .62, "ground", "", group=(3, 6), rank=1.2, on="grass", back="#1f1d1d", belly="#1d1b1b", head="#4a4646", wing="#211f1f", tip="#c9c5bd", tail="#1d1b1b", bill="#5c5652", leg="#a39c94"),
+    bird("black vulture", "vulture", .62, "ground", "", group=(3, 6), rank=1.2, on="common", back="#1f1d1d", belly="#1d1b1b", head="#4a4646", wing="#211f1f", tip="#c9c5bd", tail="#1d1b1b", bill="#5c5652", leg="#a39c94"),
     bird("fulmar", "gull", .48, "flock", "", needs="sea|crag", group=(7, 13), rank=2.0, air="loop", rest=.2, on="shore", **{**GULL, "back": "#969c9f", "wing": "#92989c", "tip": "#5a5e60", "bill": "#b5a26a", "leg": "#9aa0a8"}),
     bird("kittiwake", "gull", .40, "flock", "", needs="sea", group=(8, 14), rank=1.6, air="loop", rest=.25, on="shore", **{**GULL, "bill": "#d6b93a", "leg": "#1f1d1d", "tip": "#1b1b1d"}),
     bird("Egyptian goose", "goose", .68, "wade", "", needs="river|lake", group=(2, 5), rank=1.1, on="edge", back="#8a5f42", belly="#c9b8a0", head="#cdbda4", mask="#6a3a24", neck="#c4ae92", breast="#bda488", wing="#7d5236", tip="#1f2320", tail="#201d1c", bill="#c98a86", leg="#cf8a80"),
@@ -514,13 +517,13 @@ SPECIES = [
     bird("orca", "orca", 6.0, "swim", "", needs="sea", group=(3, 6), rank=2.0, on="sea", back="#17181b", belly="#e4e4e0", head="#17181b", mask="#e4e4e0", breast="#17181b", wing="#16171a", tail="#16171a"),
 
     beast("grey squirrel", "squirrel", .105, "", needs="wood|open", on="grass", group=(2, 4), rank=1.4, slot="small", coat="#8a8176", belly="#dcd9d1", rump="#8a8074", neck="#8d8171", face="#8f7c64", leg="#94816a", muzzle="#33291f", tail="#a09a90"),
-    beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#99512a", belly="#dcd4c6", rump="#99512a", neck="#9c542c", face="#a05a30", leg="#9f562c", muzzle="#33291f", tail="#8f4a26"),
+    beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#734530", belly="#d3cabb", rump="#70452f", neck="#7a4a32", face="#7c4d35", leg="#85492b", muzzle="#33291f", tail="#6b3a26"),
     beast("Pallas's squirrel", "squirrel", .10, "", needs="wood|open", on="grass", group=(1, 3), rank=1.3, slot="small", coat="#75664a", belly="#94502f", rump="#75664a", neck="#77674b", face="#7d6b4e", leg="#6d5e44", muzzle="#33291f", tail="#7a6b50"),
     beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(1, 3), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
-    beast("rabbit", "rabbit", .17, "", needs="open|farm", on="grass", group=(4, 8), rank=1.3, slot="small", coat="#8b775d", belly="#d3cab9", rump="#8b775d", neck="#a07c55", face="#8d785c", leg="#9a8364", muzzle="#4a3b30", tail="#6d5c48", tag="#dfddd6"),
+    beast("rabbit", "rabbit", .17, "", needs="open|farm", on="grass", group=(4, 8), rank=1.3, slot="small", coat="#6c6151", belly="#bdb5a5", rump="#6c6151", neck="#866a4a", face="#6f6453", leg="#7a6d5a", muzzle="#4a3b30", tail="#6d5c48", tag="#dfddd6"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(4, 10), group=(1, 3), rank=1.4, slot="small", coat="#7d6c56", belly="#d0c9ba", rump="#8a7a64", neck="#826f57", face="#806a4f", leg="#94836a", muzzle="#3a2f28", tail="#dcd9d1"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(11, 3), group=(1, 3), rank=1.4, slot="small", coat="#dedcd6", belly="#e0dfda", rump="#dedcd6", neck="#dcd9d2", face="#d8d4cb", leg="#dedcd6", muzzle="#5a4c42", tail="#e0dfda"),
-    beast("brown hare", "hare", .30, "", needs="open|farm", on="grass", group=(1, 3), rank=1.3, slot="small", coat="#94754c", belly="#d9cfbb", rump="#8d7a5e", neck="#a57c4e", face="#97764c", leg="#a88558", muzzle="#33291f", tail="#dcd9d1"),
+    beast("brown hare", "hare", .30, "", needs="open|farm", on="grass", group=(1, 3), rank=1.3, slot="small", dusk=True, coat="#7d6a50", belly="#cfc6b4", rump="#7b6c57", neck="#8a7152", face="#816d53", leg="#8f7859", muzzle="#33291f", tail="#dcd9d1"),
     beast("alpine marmot", "marmot", .19, "", needs="open|crag", on="rock", months=(4, 10), group=(2, 5), rank=1.6, slot="small", coat="#8f7a5c", belly="#a8885c", rump="#8f7550", neck="#8a7a64", face="#6d6052", leg="#a5865c", muzzle="#3a322c", tail="#5a4a38"),
     beast("yellow-bellied marmot", "marmot", .18, "", needs="open|crag", on="rock", months=(4, 9), group=(2, 4), rank=1.4, slot="small", coat="#86694a", belly="#b9823f", rump="#86694a", neck="#a58a5c", face="#5c4836", leg="#a87c44", muzzle="#d3cbbb", tail="#6d5238"),
     beast("groundhog", "marmot", .20, "", needs="open|farm", on="grass", months=(3, 10), group=(1, 2), rank=1.2, slot="small", coat="#75624c", belly="#8f6a48", rump="#6d5a45", neck="#7d6a54", face="#5f4f40", leg="#4a3a2e", muzzle="#94877a", tail="#3a2e26"),
@@ -598,7 +601,7 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "reindeer": "Rangifer", "moose": "Alces", "red deer": "Cervus elaphus", "roe deer": "Capreolus", "chamois": "Rupicapra", "ibex": "Capra ibex|Capra pyrenaica|Capra nubiana|Capra sibirica",
     "bighorn sheep": "Ovis canadensis|Ovis dalli", "mountain goat": "Oreamnos", "wild goat": "Capra hircus|Capra aegagrus", "Mongolian gazelle": "Procapra", "Thomson's gazelle": "Eudorcas",
     "plains zebra": "Equus quagga|Equus burchellii", "wildebeest": "Connochaetes", "impala": "Aepyceros", "springbok": "Antidorcas", "oryx": "Oryx", "giraffe": "Giraffa", "chital": "Axis axis",
-    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "wallaby": "Notamacropus|Wallabia|Petrogale",
+    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "red kangaroo": "Osphranter rufus|Macropus rufus", "wallaby": "Notamacropus|Wallabia|Petrogale",
     "northern cardinal": "Cardinalis cardinalis", "mourning dove": "Zenaida macroura", "white-winged dove": "Zenaida asiatica", "laughing gull": "Leucophaeus atricilla", "great black-backed gull": "Larus marinus", "royal tern": "Thalasseus maximus",
     "red-winged blackbird": "Agelaius", "red-shouldered hawk": "Buteo lineatus", "Cooper's hawk": "Astur cooperii|Accipiter cooperii", "roadside hawk": "Rupornis", "kestrel": "Falco tinnunculus|Falco sparverius|Falco cenchroides|Falco naumanni",
     "blue jay": "Cyanocitta cristata", "scrub jay": "Aphelocoma", "Eurasian jay": "Garrulus glandarius", "brown jay": "Cyanocorax morio|Psilorhinus morio", "yellow-crowned night heron": "Nyctanassa violacea", "green heron": "Butorides virescens",
@@ -634,7 +637,7 @@ TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull",
 STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
 
 # herds of more than one colour: the share of each beside the coat named above. In America most of them are black
-COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441"))}
+COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441")), "red kangaroo": ((.35, "#8a644e"),)}
 
 KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing

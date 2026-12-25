@@ -2,7 +2,7 @@
 // mesh of boxes and one shader. A screen goes from picture to picture and gives its own light, by day too; a printed sheet stays
 // as it is and has lamps on it after dark. Close by a screen comes apart into its rows of diodes, as they do.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, pow, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
+import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, pow, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import { Source, type ViewDoc, type WorldDoc } from './load';
 import { ROWS, SIDE, album, faces, paint, portraits, type Album } from './screens-art';
@@ -14,6 +14,9 @@ type N = any;
 /** x, y, z of its middle, where its right hand points (x, z), width, height, shape, lit 0 or printed 1, seed; and if it is half of one that runs round a
  *  corner, from where to where in the picture it goes: the right half comes straight after the left one */
 export type Board = [number, number, number, number, number, number, number, number, number, number, number?, number?];
+/** How bright a wall of diodes is run for a picture as light as this, 0 to 1: with all of them on it would draw more than its supply gives and dazzle the whole
+ *  square, so each one is turned down for a pale picture and up for a dark one. */
+const run = (light: number): number => THREE.MathUtils.clamp((0.16 / Math.max(light, 0.01)) ** 0.6, 0.42, 1);
 /** Is it the right half of the one before? */
 const goesOn = (b: Board): boolean => (b[10] ?? 0) > 0;
 const BLADE = 4, TICKER = 5, FACES = 6, TURN = 9, STAY = 90;
@@ -121,7 +124,7 @@ export class Screens {
 
   /** Put these up, dark; what it gives back lights them with their pictures. */
   private hang(boards: Board[], album: Album, all: Board[]): (data: Uint8Array) => void {
-    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
+    const power = uniformArray(new Array<number>(Math.max(album.count, 1)).fill(1), 'float'), pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4), part = new Float32Array(n * 2);
     const starts = deal(boards, album, this.first, this.before);
@@ -134,7 +137,7 @@ export class Screens {
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4)); g.setAttribute('part', new THREE.InstancedBufferAttribute(part, 2));
     g.instanceCount = n;
-    const mesh = new THREE.Mesh(g, this.dress(pic, wall));
+    const mesh = new THREE.Mesh(g, this.dress(pic, wall, power as N));
     mesh.name = 'screens';
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -149,13 +152,15 @@ export class Screens {
         for (let k = 0; k < all; k += 397, n++) for (let j = 0; j < 3; j++) c[j] += (data[(from + k) * 4 + j] / 255) ** 2.5;
         return c.map((v) => v / n);
       });
+      const gain = mean.map((c) => (wall ? 1 : run(c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15)));
+      (power as unknown as { array: number[] }).array = gain;
       const tell = (time: number): void => boards.forEach((b, i) => {
         const still = b[8] || b[7] === BLADE, go = still ? 0 : time / (wall ? STAY : TURN) + b[9] / 10000, k = Math.floor(go), f = THREE.MathUtils.smoothstep(go - k, wall ? 0.985 : 0.94, 1), many = album.many[b[7]], first = album.first[b[7]];
-        const one = mean[first + ((starts[i] + k) % many)], two = mean[first + ((starts[i] + k + 1) % many)], c = (TELLS[names[i]] ??= [0, 0, 0]), much = (b[8] ? 1 : BRIGHT) * 3;
-        for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
-        // the walls and the air round it send it back paler than it came
+        const p = first + ((starts[i] + k) % many), q = first + ((starts[i] + k + 1) % many), one = mean[p], two = mean[q], lp = b[8] ? 1 : gain[p], lq = b[8] ? 1 : gain[q], c = (TELLS[names[i]] ??= [0, 0, 0]), much = (b[8] ? 1 : BRIGHT) * 3;
+        for (let j = 0; j < 3; j++) c[j] = much * (one[j] * lp * (1 - f) + two[j] * lq * f);
+        // some of it comes by way of the walls, a little paler for it
         const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
-        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.42;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.1;
       });
       tell(this.time.value as number);
       this.tells.push(tell);
@@ -200,7 +205,7 @@ export class Screens {
   }
   private share = 1;
 
-  private dress(map: N, wall: boolean): THREE.Material {
+  private dress(map: N, wall: boolean, power: N): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
     m.userData.snow = false;
     const at = attribute('at', 'vec4') as N, size0 = attribute('size', 'vec4') as N, size = varying(size0) as N, show = varying(attribute('show', 'vec4')) as N, part = varying(attribute('part', 'vec2')) as N, p0 = positionGeometry as N, q = varying(p0) as N, n0 = attribute('normal', 'vec3') as N, nl = varying(n0) as N;
@@ -216,14 +221,14 @@ export class Screens {
       const own = uv.mul(size.xy).sub(vec2(rim.mul(oneMinus(more.x)), rim)).div(size.xy.sub(vec2(rim.mul(float(2).sub(more.x).sub(more.y)), rim.mul(2)))).clamp(0, 1);
       return { uv: vec2(mix(part.x, part.y, own.x), own.y).toVar(), face, edge, on, metres };
     };
-    const picture = (s: { uv: N; metres: N }): N => {
+    const picture = (s: { uv: N; metres: N }, lit = false): N => {
       const printed = show.z, first = floor(show.x.add(0.001)).toVar(), mine = floor(fract(show.x.add(0.001)).mul(64).add(0.01)), many = floor(show.y.add(0.5)), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), still = max(printed, blade).toVar();
       const go = this.time.div(wall ? STAY : TURN).add(show.w).toVar(), k = mix(floor(go), float(0), still).toVar(), f = mix(fract(go), float(0), still).toVar(), start = mine;
       const one = first.add(mod(start.add(k), many)).toVar(), two = first.add(mod(start.add(k).add(1), many)).toVar();
       // it comes slowly nearer while it is up, and gives way to the next from one side or by fading
       const near = f.mul(wall ? 0 : 0.07).oneMinus(), uv1 = s.uv.sub(0.5).mul(near).add(0.5).toVar(), over = smoothstep(wall ? 0.985 : 0.94, 1, f), wipe = step(s.uv.x, over.mul(1.001)), way = (wall ? over : mix(over, wipe, step(0.5, fract(show.w.mul(31))))).toVar();
       const dx = s.uv.dFdx(), dy = s.uv.dFdy();
-      const a = (texture(map, uv1) as N).depth(int(one)).grad(dx, dy).rgb, b = (texture(map, s.uv) as N).depth(int(two)).grad(dx, dy).rgb;
+      const a = (texture(map, uv1) as N).depth(int(one)).grad(dx, dy).rgb.mul(lit ? power.element(int(one)) : 1), b = (texture(map, s.uv) as N).depth(int(two)).grad(dx, dy).rgb.mul(lit ? power.element(int(two)) : 1);
       const board = mix(a, b, way.mul(oneMinus(still))).toVar();
       if (wall) return board;
       // the words that run: a row holds ROWS times its height of them, and they go by at a walk
@@ -236,7 +241,7 @@ export class Screens {
       return mix(mix(vec3(0.05, 0.052, 0.056), vec3(0.006), max(s.on, s.face)), picture(s).mul(0.82), paper);
     })();
     m.emissiveNode = Fn(() => {
-      const s = seen(), c = pow(picture(s), vec3(1.25)).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
+      const s = seen(), c = pow(picture(s, true), vec3(1.25)).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
       // rows of diodes, 16 mm from one to the next, for whoever is near enough to tell them apart
       const pitch = float(0.016), w = max(fwidth(s.metres.x), fwidth(s.metres.y)).div(pitch), cell = fract(s.metres.div(pitch)).sub(0.5), dot1 = smoothstep(0.46, 0.22, length(cell)).mul(2.6), dots = mix(dot1, float(1), smoothstep(0.18, 0.5, w));
       // photographs have lights in them that are brighter than paper: what is nearly white goes beyond it, after dark till it burns out as it does in

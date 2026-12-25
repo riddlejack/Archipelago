@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from . import carriage, markings, surface
 
@@ -125,12 +126,43 @@ def held(w, P: np.ndarray) -> np.ndarray:
     return ((np.median(v, 0) > .8) & (v.max(0) < 3.2)).astype(int)
 
 
+STEEP = .05  # nobody lays out a car park steeper than one in twenty: the trolleys would run away
+
+
+def level(w, parks: list, most: float = 1.4) -> None:
+    """Lay the ground of car parks true, and as near to level as `most` metres of digging and filling make it. A survey from space gives one the slope of the hillside round it."""
+    g, y = w.grids[0], w.ground[0]
+    near = [q for q, _ in parks if g.contains(*np.array(q.bounds).reshape(2, 2).T, 4).all()]
+    if not near or y.shape != (g.n, g.n):
+        return
+    at = surface.rasterize([(q, i + 1) for i, q in enumerate(near)], g).astype(int)
+    x, z = g.centres()
+    for i, box in enumerate(ndimage.find_objects(at)):
+        if box is None:
+            continue
+        box = tuple(slice(max(a.start - 8, 0), a.stop + 8) for a in box)
+        on = at[box] == i + 1
+        if on.sum() * g.cell ** 2 < 60:
+            continue
+        h, soft = y[box], on.astype(np.float32)
+        s = 5 / g.cell
+        true = ndimage.gaussian_filter(h * soft, s) / np.maximum(ndimage.gaussian_filter(soft, s), 1e-3)
+        A = np.column_stack([x[box][on], z[box][on], np.ones(on.sum())])
+        lean = np.linalg.lstsq(A, true[on], rcond=None)[0]
+        lies = x[box] * lean[0] + z[box] * lean[1] + lean[2]
+        flat = min(1.0, STEEP / max(math.hypot(*lean[:2]), 1e-6))
+        want = float(true[on].mean()) + (lies - float(lies[on].mean())) * flat + (true - lies) * .35
+        rim = np.clip(ndimage.distance_transform_edt(on) * g.cell / 4, 0, 1)  # it meets the street and the lawn as high as they are
+        y[box] = np.where(on, h + (true - h + np.clip(want - true, -most, most) * rim * rim * (3 - 2 * rim)) * np.minimum(rim * 2, 1), h).astype(y.dtype)
+
+
 def lay(w, plan, taken: list) -> tuple[list, list]:
     """The car parks' outlines, and each as a street of its own for the tar; w.data gets `bays` (x, z, facing, whether a car stands there) and more paint."""
     parks = find(w, plan, taken)
     w.data["bays"] = np.zeros((0, 4), np.float32)
     if not parks:
         return [], []
+    level(w, parks)
     aisles = [s for s in plan.roads if s.props.get("class") == "service"]
     lines = shapely.STRtree([s.geom for s in aisles])
     drive = shapely.STRtree([s.geom.buffer(surface.width_of(s) / 2 + .6) for s in plan.roads])
@@ -142,6 +174,10 @@ def lay(w, plan, taken: list) -> tuple[list, list]:
         ways = [s.geom for s in within if s.props.get("subclass") == "parking_aisle"] or [s.geom for s in within if s.props.get("subclass") != "driveway"]
         block = [drive.geometries[i] for i in drive.query(g, predicate="intersects")]
         P, R = bays(g, ways, shapely.union_all(block) if block else None, width)
+        if len(P):  # a car stands on four wheels: no bay lies across a bank
+            c, side = P.mean(1), P.mean(1) + np.stack([-R[:, 1], R[:, 0]], 1) * 1.2
+            fall = np.maximum(np.abs(w.height(*side.T) - w.height(*(2 * c - side).T)) / 2.4, np.abs(w.height(*(c + R * 2).T) - w.height(*(c - R * 2).T)) / 4)
+            P, R = P[fall < .14], R[fall < .14]
         if len(P) >= 3:
             full = held(w, P)
             c = P.mean(1)

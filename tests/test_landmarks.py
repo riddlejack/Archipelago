@@ -1,0 +1,129 @@
+"""Landmarks known by their shape where the map has no word for them."""
+
+import numpy as np
+import shapely
+
+from photocopy import landmarks
+
+
+
+def test_a_belfry_over_a_market_hall_is_no_office_tower():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    tower, stone = shapely.box(-7, -7, 7, 7), {"height": 83.0, "facade_material": "stone"}
+    hall = {"name": "Stadshallen", "class": None, "subtype": None, "height": 13.6}
+    assert landmarks.clocked(hall, stone, tower, "BE") and landmarks.clocked({**hall, "name": None}, stone, tower, "BE")
+    assert not landmarks.clocked({**hall, "name": None}, {"height": 83.0}, tower, "BE")
+    assert not landmarks.clocked(hall, {**stone, "facade_material": "glass"}, tower, "BE") and not landmarks.clocked({**hall, "name": "The Mall"}, stone, tower, "US")
+    kin, f = landmarks.look("civic tower", {**hall, **stone}, "low", 196, 7, "BE", 51.2)
+    P = np.asarray(build_one(Job(tower, 0., 0., 83., 0, None, None, fa.settle(f, 7), 7, True, {**hall, **stone, "what": "civic tower", "look": kin}))[0], float)
+    assert 82 < P[:, 1].max() < 86
+    wide = lambda y: np.abs(P[(P[:, 1] > y) & (P[:, 1] < y + 6)][:, [0, 2]]).max()
+    assert wide(70) < .75 * wide(10), "eight-sided and slender at the top"
+
+
+def test_walls_round_a_palace_of_tibet_are_whitewashed():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    line, p = np.array([(0.0, 0.0), (40.0, 0.0)]), {"height": 6.0, "battlements": False}
+    raised = {}
+    for white in (True, False):
+        kin, f = landmarks.look("city wall", {**p, "whitewashed": white}, "china", 40, 7, "CN", 29.7)
+        raised[white] = f, np.asarray(build_one(Job(shapely.LineString(line).buffer(.9, cap_style="flat"), 0., 0., 6., 0, None, None, fa.settle(f, 7), 7, True, {**p, "whitewashed": white, "line": line, "top": 6.0, "what": "city wall", "look": kin}))[0], float)
+    (f, P), (g, Q) = raised[True], raised[False]
+    assert f.skin == fa.STUCCO and g.skin == fa.RUBBLE
+    assert P[:, 1].max() < 6.1 and (abs(P[:, 1] - 5.25) < .01).any() and not (abs(Q[:, 1] - 5.25) < .01).any(), "no teeth, but a band under its coping"
+
+
+def test_the_hall_under_a_belfry_is_as_old_as_it():
+    bell, hall = {"height": 83.0, "facade_color": "#F5DEB3", "facade_material": "stone"}, {"name": "Stadshallen", "height": 24.0, "roof_shape": "flat"}
+    p = landmarks.beneath(hall, bell)
+    assert p["castle"] and p["roof_shape"] == "hipped" and 15 < p["height"] <= 19 and p["facade_material"] == "stone"
+    assert landmarks.beneath(hall, None) == {} == landmarks.beneath({**hall, "class": "townhall"}, bell)
+
+
+def test_istanbuls_mosques_are_of_grey_stone_under_lead():
+    for name, plaster in (("Sultanahmet Camii", False), ("Ayasofya", True)):
+        assert landmarks.told(name) == "mosque", name
+        kin, f = landmarks.look("mosque", {"name": name}, "levant", 4000, 7, "TR", 41.0)
+        assert kin.tower == "pencil" and kin.dome == "low" and (f.skin == landmarks.fa.STUCCO) == plaster
+        for c in (*f.roof, *f.accent):
+            r, _, b = (int(c[k:k + 2], 16) for k in (1, 3, 5))
+            assert b > r, "lead, and no orange tiles"
+
+
+def test_the_tower_over_an_old_towns_gate_has_a_steep_roof():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    kin, f = landmarks.look("castle tower", {"name": "Markusturm", "height": 27.0}, "germany", 54, 7, "DE", 49.4)
+    q = shapely.box(-3.7, -3.7, 3.7, 3.7)
+    P = np.asarray(build_one(Job(q, 0., 0., 27., 0, None, None, fa.settle(f, 7), 7, True, {"name": "Markusturm", "height": 27.0, "what": "castle tower", "look": kin}, where="germany"))[0], float)
+    top = P[P[:, 1] > 26]
+    assert len(top) and np.abs(top[:, [0, 2]]).max() < 1 and P[:, 1].max() < 28.5
+
+
+def test_an_american_town_church_is_of_brick_or_stone_and_a_village_church_of_white_boards():
+    from photocopy import facades as fa
+    boards = lambda area, **p: np.mean([landmarks.look("church", {"name": "First Baptist Church", **p}, "us_east", area, seed, "US", 32.1)[1].skin == fa.CLAPBOARD for seed in range(200)])
+    assert boards(800) == 0, "nobody boards a church as large as Savannah's Wesley Monumental"
+    assert boards(300, town=True) < .2 and boards(300) > .5
+    for seed in range(60):
+        f = landmarks.look("church", {"name": ""}, "us_east", 900, seed, "US", 32.1)[1]
+        r, _, b = (int(f.walls[0][k:k + 2], 16) for k in (1, 3, 5))
+        assert (r > 1.6 * b) == (f.skin == fa.BRICK), "red brick, gray and buff stone"
+
+
+def test_a_town_walls_far_towers_have_their_roofs_too():
+    from types import SimpleNamespace
+    w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))
+    some = [(dict(name="Männliturm", height=33.0), shapely.box(0, 0, 7.5, 7.5), False), (dict(name="Turm Residenz", height=33.0, num_floors=10), shapely.box(0, 0, 9, 9), False), (dict(name="Haus", height=9.0), shapely.box(0, 0, 9, 9), False)]
+    assert {i: q["what"] for i, q in landmarks._afar(w, some).items()} == {0: "castle tower"}
+
+
+def test_a_minster_drawn_in_storeys_gets_its_spire():
+    """A pointed church's tower told as outlines standing on each other: windows in each storey, and pierced stone at the top, not a hat of slates."""
+    import shapely
+    from photocopy import buildings as B, churches, landmarks as lm
+    box = lambda x, h: shapely.box(x - h, -h, x + h, h)
+    parts = [({"height": 34.0, "roof_shape": "gabled", "roof_height": 12.0}, shapely.box(0, -14, 80, 14)), ({"height": 40.0}, box(-8, 8.5)), ({"height": 64.0, "min_height": 40.0}, box(-8, 7)),
+             ({"height": 120.0, "min_height": 64.0, "roof_shape": "pyramidal", "roof_height": 42.0}, shapely.Point(-8, 0).buffer(5.5, 4))]
+    p = {"id": "x", "name": "Münster", "class": "cathedral", "parts": parts}
+    whole = shapely.union_all([g for _, g in parts])
+    look, fam = lm.look("church", p, "germany", 2600, 3, "DE", 48.0)
+    assert look.lace and look.arch == 3
+    j = B.Job(poly=whole, base=0.0, ground=0.0, height=20.0, min_height=0.0, floors=None, shape=None, family=fam, seed=3, near=True, tags=p | {"look": look, "cc": "DE"})
+    M = B.Mesh()
+    top, *_ = churches.raise_church(j, M, look, np.random.default_rng(3))
+    y = np.array(M.P)[:, 1]
+    assert abs(top - 120) < 1 and y.max() < 126
+    for lo, hi in ((10, 38), (42, 62), (66, 76), (80, 118)):
+        assert ((y > lo) & (y < hi)).sum() > 200, f"nothing between {lo} and {hi} m"
+
+
+def test_a_tower_told_twice_stands_once():
+    top = shapely.Point(0, 0).buffer(6)
+    church = {"height": 22.0, "parts": [({"height": 161.5, "min_height": 70.0}, top)]}
+    assert landmarks._tallest(church) == 161.5 and landmarks._tallest({"height": None}) == 0
+
+
+def test_a_low_shed_beside_a_part_nobody_measured():
+    from types import SimpleNamespace as NS
+
+    from photocopy import masses
+    whole = shapely.box(0, 0, 40, 20)
+    parts = [({"height": 6.0}, shapely.box(0, 0, 3, 3)), ({}, whole), ({"height": None}, shapely.box(0, 0, 30, 20))]
+    j = NS(poly=whole, height=9.0, base=0.0, ground=0.0, tags={}, near=True, seed=1, family=None, where="germany")
+    assert masses.from_parts(j, parts, 9.0)
+
+
+def test_one_landmark_that_fails_costs_no_world(monkeypatch, capsys):
+    import pytest
+
+    from photocopy import buildings as B, facades
+    monkeypatch.setattr(landmarks, "build", lambda *a: 1 / 0)
+    j = B.Job(poly=shapely.box(0, 0, 12, 9), base=0.0, ground=0.0, height=9.0, min_height=0.0, floors=None, shape=None, family=facades.FAMILIES["church"], seed=3, near=True, where="germany", tags={"id": "x", "look": landmarks.Look("church")})
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert B.build_one(j) is not None and "ZeroDivisionError" in capsys.readouterr().out
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "here")
+    with pytest.raises(ZeroDivisionError):
+        B.build_one(j)

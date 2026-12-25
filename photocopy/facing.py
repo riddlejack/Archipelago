@@ -34,6 +34,7 @@ COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
 GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "thatch": None, "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
 COLOURED = ("brick",)  # what is never painted another colour than it was fired
 DRY = ("IT", "GR", "ES", "PT", "FR", "HR", "ME", "AL", "TR", "MT", "CY", "NP", "PE", "CN")  # hill towns whose footings are of field stones, with little mortar to be seen
+FLAT_TILES = ("FR", "BE", "LU", "GB", "DE", "CZ", "PL", "CH", "AT", "SK", "SI", "HU", "NL", "DK")  # countries of small flat clay tiles
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one
 BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
@@ -70,6 +71,8 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
 
 
 WHOLE = ("travertine",)
+GREAT_FOOT = 7.0  # metres: a foot higher than this is no footing under a house (facade.ts lays it of larger stones too)
+BROAD = {"castle stone": 2.6}  # kinds whose stones are so many times as large as those the picture shows: a Japanese castle's are a metre across
 
 
 def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | None:
@@ -78,7 +81,8 @@ def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | No
         return None
     near = (np.hypot(mid[:, 0], mid[:, 2]) < 160) & (size[:, 1] < 40)
     on = near & (F[:, 32] - F[:, 34] > .6)
-    return ("dry-stone" if cc in DRY else "rubble") if on.sum() > max(2, .1 * near.sum()) else None
+    keep = (F[:, 32] - F[:, 34] > GREAT_FOOT).any()  # a castle's, of great stones
+    return ("dry-stone" if cc in DRY else "rubble") if keep or on.sum() > max(2, .1 * near.sum()) else None
 
 
 def dress(w, doc: dict, out) -> int:
@@ -98,12 +102,14 @@ def dress(w, doc: dict, out) -> int:
     much: dict[str, float] = {}
     for i, family in enumerate(faces):
         year = fa.SINCE.get(family, OLD)
-        roof = SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))
+        roof = None if F[i, 7] % 1 else SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))  # (figures in glazed tiles: landmarks.glazed)
         for side, skin, share in ((0, SKINS.get(int(F[i, 3])), seen[i]), (1, roof, roofs[i] * .5)):
             told = said.get(m["spans"][i][0], {}).get("covered" if side else "laid")
             told = told if told in kinds() and kinds()[told]["for"]["skin"] == skin else None
             tone = tuple(np.maximum(np.round(np.array(F[i, :3], float), 2), .01).tolist()) if side == 0 and skin in COLOURED else None
             fit = (told,) if told else suited(skin, family, cc, year, tone) if skin else ()
+            if side and skin == "shingle" and not told and cc in FLAT_TILES and F[i, 4] > 1.7 * F[i, 6] and F[i, 4] > 1.35 * F[i, 5]:
+                fit = ("roof-plain-tile",)  # no slate is as brown as burnt clay
             want[side].append((skin, fit))
             if fit:
                 much[fit[0]] = much.get(fit[0], 0) + share
@@ -148,7 +154,8 @@ def dress(w, doc: dict, out) -> int:
                 continue
             layer, z = at[k]
             g = at.get(GRIT.get(skin, "grit-stone") or "")
-            T[i, col:col + 6] = [layer, z["metres"], z["depth"], z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
+            broad = BROAD.get(faces[i], 1) if side == 0 else 1
+            T[i, col:col + 6] = [layer, z["metres"] * broad, z["depth"] * broad, z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
     # dressed stone is one quarry's: a landmark's columns are of what its walls are; other trim has the grain of stone or paint, near by
     grain = at.get("grit-stone")
     paired = {int(at[q["id"]][0]) for q in lent["list"] if q["id"] in WHOLE and len(q["sizes"]) > 1}  # less than no metres a tile says that the next layer is the same stone uncut

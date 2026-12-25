@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import embank, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
+from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -37,10 +37,10 @@ SWARD = {
     MOWN:   (.065, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, salt=None, **name):
     """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
     fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
+    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, salt=salt, **name)
 
 
 SETTLED = (.45, 1.0)  # on a bar the river has left, a stem here and there first, then thickets
@@ -216,6 +216,27 @@ def blown(w) -> np.ndarray | None:
     return out if (out > .1).any() else None
 
 
+def salted(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which of these points on wild ground lie in the reach of the waves, where salt keeps every woody thing off the rock: less than some three metres
+    and a half over an open sea and ten metres from it, two in a sheltered bay. Mangroves excepted; and what stands in a town's paving or lawn, somebody looks after."""
+    g, sea = w.grids[0], (w.data.get("water_sea") or [None])[0]
+    out = np.zeros(len(x), bool)
+    m = g.contains(x, z)
+    if sea is None or not sea.any() or not m.any():
+        return out
+    d = ndimage.distance_transform_edt(~sea) * g.cell
+    open_ = np.clip(ndimage.uniform_filter(sea.astype(np.float32), max(3, int(160 / g.cell))) / .45, 0, 1)
+    k = w.data["classes"][0]
+    wild = np.isin(k[::k.shape[0] // g.n, ::k.shape[0] // g.n], (ROCK, SCRUB, SAND, GRASS, SOIL, GRAVEL)) & (w.data["plants"]["low"] != 254 if "plants" in w.data and "low" in w.data["plants"] else True)
+    if (cover := (w.data.get("covers") or [None])[0]) is not None:
+        at = np.arange(g.n) * cover.shape[0] // g.n
+        wild &= cover[np.ix_(at, at)] != 95
+    reach = wild & (d < 10) & (w.ground[0] + w.origin_elevation < 2 + 1.6 * open_)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(x[m], z[m]))
+    out[m] = reach[r, c]
+    return out
+
+
 def _calm(c: tuple) -> tuple:
     """A leaf held in the hand is brighter than a bush of them, where each shades the next: strong greens are taken down, and lose some of their purity."""
     r, g, b = c
@@ -250,7 +271,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None, q.known.get("salt"),
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
@@ -267,6 +288,12 @@ def _flowers(got: list, lift: float, season: float) -> list[dict]:
         out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in per.items()}, months=q.known["m"], late=round(min(1, (season - a) % 12 / ((b - a) % 12 + 1)), 2), eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
                         leaf=q.leaf, name=q.name, latin=q.latin))
     return out
+
+
+def _over(flowers: list[dict], brush: list, season: int) -> list[dict]:
+    """Once the brush that flowers last is out, what flowers in early summer is over: it stands in seed, on its dry stalks."""
+    autumn = [q.known["bloom"][1][0] for q in brush if "bloom" in q.known and flora.within(season, q.known["bloom"][1]) and 7 <= q.known["bloom"][1][0] <= season]
+    return [f | dict(late=1., leaf=[.215, .170, .090]) if autumn and 4 <= f["months"][0] < f["months"][1] <= max(autumn) else f for f in flowers]
 
 
 def withering(lat: float, lon: float, height: float) -> dict[str, list[float]]:
@@ -390,6 +417,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
+    flowers = _over(flowers, got, season)
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
@@ -461,6 +489,9 @@ def ground(w) -> tuple[np.ndarray, int]:
     cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
+    from . import chandi
+    if kept := [(q, 1) for q in chandi.garden(w)]:  # where a garden is kept round a temple nobody leaves a bush of the wood standing either
+        out[(rasterize(kept, g) > 0) & (out != 253)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
     from . import greatwall, necropolis, standing, things
     foot += [(q.buffer(.7), 1) for q in necropolis.feet(w)] + [(q.buffer(.2), 1) for q in standing.feet(w)] + [(q, 1) for q in greatwall.strip(w, greatwall.FOOT)]
@@ -473,12 +504,14 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel", "rock")]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
-    if dug := necropolis.feet(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
+    if dug := necropolis.dug(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
         out[(rasterize([(shapely.union_all([q.buffer(60) for q in dug]), 1)], g) > 0) & (out != 253)] = 255
     if (crust := geysers.bare(w, out.shape[0])) is not None:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
     if w.data.get("springs"):
         out[geysers.steamed(w, g)] = 255
+    if over := [(falls.gap(f).buffer(.5), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # nothing roots where a river goes over its brink
+        out[rasterize(over, g) > 0] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
@@ -609,6 +642,10 @@ def bared(w) -> None:
     dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
+    # Sand that is red even from the air, with gray brush and straw mixed into every square, is redder still between them (Munsell 2.5YR 4/6 to 5/8 round Uluru).
+    rust = fade * dry * np.clip((red - 1.9) / .5, 0, 1)
+    for i, part in enumerate((.13, -.10, -.18)):
+        c[..., i] *= 1 + rust * part
 
 
 def grow(w) -> None:
@@ -666,6 +703,21 @@ def by_hand(put: list[tuple], season: int) -> dict:
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
 
+def _before_the_lens(w, low: np.ndarray, long: float = 8.0) -> None:
+    """A step aside from a bush, which anybody takes before the picture: in the first few metres of a view that was found (none that somebody told) grows grass and no shrub.
+    Portree's harbor and the Cuillin stood behind one beech."""
+    g = w.grids[0]
+    for v in w.data.get("views") or ():
+        if v.get("told"):
+            continue
+        k, (i, j) = int(np.ceil(long / g.cell)), (int(np.round(q)) for q in g.rc(v["x"], v["z"]))
+        box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
+        X, Z = (q[box] for q in g.centres())
+        a, dx, dz = np.radians(v["yaw"]), X - v["x"], Z - v["z"]
+        ahead, aside = dx * np.sin(a) - dz * np.cos(a), np.abs(dx * np.cos(a) + dz * np.sin(a))
+        low[box] = np.where((low[box] > 0) & (low[box] <= 250) & (ahead > -1.5) & (ahead < long) & (aside < 1.5 + .9 * np.maximum(ahead, 0)), 251, low[box])
+
+
 def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
     """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
     n = low.shape[0]
@@ -713,6 +765,7 @@ def pack(w, out) -> dict:
         k = int(np.ceil(r / w.grids[0].cell))
         box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
         low[box] = np.where((low[box] <= 250) & (np.hypot(*(q[box] - v for q, v in zip(middles, (x, z)))) <= r), 0, low[box])
+    _before_the_lens(w, low)
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
         clear_of_wood(low, w.grids[0], low_ones)

@@ -56,18 +56,30 @@ export function outdoors(plot: Plot, folk: Folk, rows: Float32Array, first: numb
       for (; left < L; left += 4) {
         const cx = p[i] + u * left, cz = p[i + 1] + v * left, d = Math.min(...eyes.map(([x, z]) => Math.hypot(x - cx, z - cz)));
         if (d > 170 || roll(cx, cz, 21) > 0.75 * sells) continue;
-        const side = roll(cx, cz, 22) < 0.5 ? 1 : -1;
-        for (let o = 2; o < 9; o += 0.4) { const x = cx - v * o * side, z = cz + u * o * side; if (cls(x, z) !== ASPHALT) { edge.push([x - v * 0.9 * side, z + u * 0.9 * side, Math.atan2(v * side, -u * side), d]); break; } }
+        // (along both sides of the street one looks down)
+        for (const side of d < 45 ? [1, -1] : [roll(cx, cz, 22) < 0.5 ? 1 : -1])
+          for (let o = 2; o < 9; o += 0.4) { const x = cx - v * o * side, z = cz + u * o * side; if (cls(x, z) !== ASPHALT) { edge.push([x, z, Math.atan2(v * side, -u * side), d]); break; } }
       }
       left -= L;
     }
-    const want = Math.min(80, stalls.length + 60 * sells);
-    for (const [x, z, yaw] of edge.sort((a, b) => a[3] - b[3])) {
-      if (stalls.length >= want) break;
+    // where one looks from a first view, 9 to 55 m ahead; and nobody sells right before one's feet
+    const ahead = views.map((v) => { const a = (v.yaw * Math.PI) / 180, p = Math.sin(a), q = -Math.cos(a); return (x: number, z: number): [number, number] => [(x - v.x) * p + (z - v.z) * q, (z - v.z) * p - (x - v.x) * q]; });
+    const seen = (x: number, z: number): number => ahead.findIndex((to) => { const [f, e] = to(x, z); return f > 9 && f < 55 && Math.abs(e) < 0.8 * f; }), near = (x: number, z: number): boolean => ahead.some((to) => { const [f, e] = to(x, z); return Math.hypot(f, e) < 6 || (f > 0 && f < 18 && Math.abs(e) < 3); });
+    const put = ([x0, z0, yaw]: number[], gap: number): boolean => {
       const p = Math.sin(yaw), q = Math.cos(yaw);
-      if (!ok(x, z) || !apart(x, z, 3.1 + 5 * roll(x, z, 23)) || tarred(x, z, 1.1) || !ok(x - p * 1.6, z - q * 1.6) || !ok(x - q * 1.2, z + p * 1.2) || !ok(x + q * 1.2, z - p * 1.2) || views.some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
-      stalls.push([x, z, yaw]); taken.push([x, z]);
-    }
+      for (const back of [0.9, 1.4, 2, 2.8]) {
+        const x = x0 - p * back, z = z0 - q * back;
+        if (!ok(x, z) || !apart(x, z, 3.1 + gap * roll(x0, z0, 23)) || tarred(x, z, 1.1) || !ok(x - p * 1.6, z - q * 1.6) || !ok(x - q * 1.2, z + p * 1.2) || !ok(x + q * 1.2, z - p * 1.2) || near(x, z)) continue;
+        stalls.push([x, z, yaw]); taken.push([x, z]);
+        return true;
+      }
+      return false;
+    };
+    edge.sort((a, b) => a[3] - b[3]);
+    const count = views.map((_, i) => stalls.filter(([x, z]) => seen(x, z) === i).length);
+    for (const e of edge) { const i = seen(e[0], e[1]); if (i >= 0 && count[i] < 9 * sells && put(e, 2)) count[i]++; }
+    const want = Math.min(80, stalls.length + 45 * sells);
+    for (const e of edge) if (stalls.length >= want) break; else put(e, 5);
   }
   if (stalls.length) out.push({ do: 'stall', n: +(stalls.length * 0.85).toFixed(1), hours: sells > 0.4 ? 'street' : 'market', at: stalls.flat().map((q) => +q.toFixed(2)), kin: 'local' });
   return out;

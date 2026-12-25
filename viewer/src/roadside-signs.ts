@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { along, hash, type Arm, type At, type Node, type Road } from './roads';
 import { PRIORITY, paint } from './roadside-look';
 import { SignAtlas } from './sign-atlas';
-import { Edge, Plates } from './sign-plates';
+import { Edge, Plates, type Plate } from './sign-plates';
 import { TALLEST, signPost } from './roadside-shapes';
 import type { Furniture, Spot } from './furniture';
 import type { Hand } from './sign-letters';
@@ -101,6 +101,9 @@ export class Signs {
     for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6, ...(to ? [3.4, -3.4] : [])]) {
       const q = this.f.kerb(r, s + d, side, out);
       if (!this.f.open(q.x, q.z, r) || !this.f.clear(q.x, q.z, r0)) continue;
+      // (nor where a shop's awning would hang about it)
+      const back = this.f.kerb(r, s + d, side, out + 1.3), x = back.x, z = back.z;
+      if (this.f.built.solid(x, z) && (this.f.built.boards?.(x, z) ?? -Infinity) > -Infinity) continue;
       if (!to || this.seen(q, to)) return q;
       any ??= q;
     }
@@ -169,8 +172,14 @@ export class Signs {
     // all of New York City, since November 2014
     const { doc } = this.f, { rc, county } = doc.place as { rc?: string; county?: string };
     if (town && rc === 'US-NY' && /^(New York|Kings|Queens|Bronx|Richmond) County/.test(county ?? '') && Date.parse(doc.time.utc) > Date.UTC(2014, 10, 7)) return 'speed:25';
-    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : cc === 'GB' ? 20 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
-    if (cc === 'GB' && r.rank < 6) return 'national';
+    // what stands there by the map, which knows it as it is these years
+    if (r.limit >= 20 && Date.parse(doc.time.utc) > Date.UTC(2012, 0)) {
+      const n = mph ? Math.round(r.limit / 8.045) * 5 : Math.round(r.limit / 10) * 10;
+      return (cc === 'GB' || cc === 'IM') && n >= 60 ? 'national' : `speed:${n}`;
+    }
+    // Britain knows only the round tens, 30 wherever there are lamps and 20 among houses; past the last ones a plain white ring with a bar
+    if (cc === 'GB' || cc === 'IM') return town ? `speed:${r.rank >= 3 ? 30 : 20}` : 'national';
+    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
     return `speed:${mph ? (r.rank >= 5 ? 55 : r.rank >= 3 ? 45 : 35) : ({ JP: 50, NL: 60, SE: 70, NO: 80, FR: 80, DE: 70, IS: 90, AU: 100, NZ: 100, ZA: 100, NA: 100, CA: 80, IN: 60, TH: 80, RU: 70 } as Record<string, number>)[cc] ?? (r.rank >= 4 ? 90 : 70)}`;
   }
 
@@ -231,7 +240,9 @@ export class Signs {
   /** Where people cross without lights. */
   private crossings(): void {
     const { f } = this, { side } = f;
+    const bars = f.roads.doc.zebras;
     for (const c of f.roads.crosses) {
+      if (bars) { const p = along(c.road.line, c.s, this.p); if (!bars.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 6)) continue; }
       if (c.made || c.node?.signal || c.road.rank < 2 || side.priority === 'none' && c.id % 3) continue;
       const r = c.road, arm = ([0, 1] as const).flatMap((e) => { const n = f.roads.nodes[e ? r.b : r.a], a = n.arms.find((o) => o.road === r && o.end === e); return a && n.arms.length > 2 && (e ? r.line.len - c.s : c.s) - a.cut < 8 ? [{ n, a }] : []; })[0];
       // where the traffic stops or gives way anyway there is no more to tell it, and at a corner it is told now and then
@@ -301,14 +312,23 @@ export class Signs {
   }
 
   /** On the houses either side of a corner, at the height of a first-floor sill. */
+  /** Words somebody has painted on a board, as large as it has room for. */
+  painted(say: string, at: Plate, w: number, h: number, ground: number, ink: number): void {
+    const t = this.atlas.word(say, FREE);
+    this.plates.words(t, at, w, h, Math.min(h * 0.55, (w - 0.12) / t.long), ground, ink, Edge.none, 'rect', false);
+  }
+
   private onWall(n: Node, name: string, a: Arm, ground: number, ink: number, colour: string): void {
     const { f } = this, s = this.shown(name), t = this.atlas.word(s, FREE), cap = this.f.side.cc === 'GB' ? 0.09 : 0.075, two = [1, -1];
     for (const e of two) {
       if (this.luck(n.id, a.road.id, e + 24) > 0.65) continue;
       for (const back of [1, 2, 3.2]) {
-        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14);
+        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), up = 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14, up + h / 2 + 0.15);
         if (!at) continue;
-        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), y = f.ground.height(at.x, at.z) + 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const low = f.ground.height(at.x, at.z) + up;
+        // (never on a shop's sign: over the shop then, if that is still a height to read it from)
+        const over = f.built.boards?.(at.x, at.z) ?? -Infinity, y = over > low - 0.9 && over < low + 3 ? Math.max(low, over + 0.16 + h / 2) : low;
         this.plates.words(t, { x: at.x + Math.sin(at.yaw) * 0.03, y, z: at.z + Math.cos(at.yaw) * 0.03, yaw: at.yaw, seed: this.luck(n.id, a.road.id, 28) }, w, h, cap, ground, ink, f.side.cc === 'FR' && colour === 'blue' ? Edge.green : Edge.line);
         f.count.signs++;
         break;

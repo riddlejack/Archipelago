@@ -121,6 +121,14 @@ def test_a_flower_knows_how_much_of_its_season_is_over():
     assert plants._flowers([q], .1, 1)[0]["late"] == .5
 
 
+def test_lupines_are_dry_stalks_once_the_rabbitbrush_flowers():
+    brush = [SimpleNamespace(known=dict(bloom=((.7, .5, .02), (8, 10))))]
+    lupine, yarrow = dict(months=(6, 8), late=.7, leaf=None), dict(months=(6, 9), late=.5, leaf=None)
+    now = plants._over([lupine, yarrow], brush, 8)
+    assert now[0]["late"] == 1 and now[0]["leaf"][0] > now[0]["leaf"][1] and now[1] == yarrow
+    assert plants._over([lupine], brush, 7) == [lupine]
+
+
 @pytest.mark.parametrize("season, look, lat, kind", [(6, "oak", 41, "temperate"), (11, "spruce", 41, "temperate"), (11, "oak", 10, "tropic")])
 def test_no_leaves_in_summer_under_spruce_or_in_the_tropics(season, look, lat, kind):
     assert plants.fallen(world(season, lat, look, kind), season) is None
@@ -197,6 +205,21 @@ def test_the_wind_off_the_sea_cuts_what_stands_on_a_cliff_and_not_what_stands_in
     assert plants.blown(SimpleNamespace(grids=[g], ground=[up], data={})) is None
 
 
+def test_no_bush_stands_in_the_reach_of_the_waves():
+    g = Grid(128., 256)
+    z, x = np.meshgrid(*(np.arange(256) - 127.5,) * 2, indexing="ij")
+    k = np.full((512, 512), surface.ROCK, np.uint8)
+    k[400:] = surface.PAVING
+    up = np.where(x < 0, -2, np.minimum(x * .5, 12)).astype(np.float32)  # rock that rises one in two out of an open sea
+    w = SimpleNamespace(grids=[g], ground=[up], origin_elevation=0., data=dict(water_sea=[x < 0], classes=[k], covers=[None]))
+    at = lambda *p: list(plants.salted(w, *np.float32(p).T))
+    assert at((2, 0), (5, 0), (9.5, 0), (40, 0), (2, 100)) == [True, True, False, False, False]  # a street tree on a quay is looked after
+    w.data["covers"] = [np.full((64, 64), 95)]
+    assert not any(at((2, 0), (5, 0)))  # and mangroves root there
+    w.data["water_sea"] = [None]
+    assert not any(at((2, 0)))
+
+
 def test_ground_between_the_bushes_gets_back_the_light_they_took():
     g = Grid(256., 256)
     k = np.full((512, 512), surface.SCRUB, np.uint8)
@@ -212,5 +235,14 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     spots[::12, ::12] = spots[1::12, ::12] = (.06, .08, .04)  # bushes seen one by one: the earth is laid where they stood
     plants.bared(w("desert", spots))
     assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
+    rust = np.full_like(c, 1) * np.float32([.20, .084, .041])
+    plants.bared(w("desert", red := rust.copy()))
+    assert (red[..., 0] / red[..., 1]).max() > 1.1 * .20 / .084, "red sand is redder than the picture from the air, which has gray brush in every square"
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)
+
+
+def test_a_trodden_walk_beside_a_moat_in_a_town_is_no_river_bar():
+    k = np.full((64, 64), surface.PAVING, np.uint8)
+    k[20:30], k[30:40] = surface.GRAVEL, surface.BED
+    assert floor.stones(k, 1.0, False)[0] == "walk-grit"

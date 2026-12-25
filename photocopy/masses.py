@@ -108,9 +108,44 @@ def rounded(poly) -> bool:
 
 # ------------------------------------------------------------------------------------------------ from building parts
 
+def _sliced(parts: list) -> list:
+    """Domes that somebody has drawn as a pile of thin round slices, each smaller than the one below (Ivan the Great's), made into domes again."""
+    thin = lambda q, g: q.get("height") is not None and q.get("min_height") and .2 < q["height"] - q["min_height"] < 1.3 and q.get("roof_shape") in (None, "flat") and g.area > .02 and compact(g) > .6
+    slices = sorted(((q, g) for q, g in parts if thin(q, g)), key=lambda t: (t[0]["min_height"], -t[1].area))
+    used, domes, less = set(), [], {}
+    for i, (q, g) in enumerate(slices):
+        if i in used:
+            continue
+        pile, c = [i], g.centroid
+        for k in range(i + 1, len(slices)):
+            t, b = slices[k]
+            last, below = slices[pile[-1]]
+            if k not in used and abs(t["min_height"] - last["height"]) < .15 and .1 < b.area / below.area < 1.6 and b.centroid.distance(c) < .5:
+                pile.append(k)
+        if len(pile) > 3 and slices[pile[-1]][1].area < .45 * g.area:
+            used |= set(pile)
+            top, wide = slices[pile[-1]][0]["height"], max(slices[k][1].area for k in pile)
+            # its widest slices are rings laid round the head of the drum: the bulb begins with the lowest of them
+            rings_ = [k for k, (t, b) in enumerate(slices) if k not in used and g.area < b.area and b.centroid.distance(c) < .5 and b.area < 2.5 * g.area and -4 < t["min_height"] - q["min_height"] < 0]
+            drum = next(((t, b) for t, b in parts if b.area > .5 and abs((t.get("height") or 0) - (t.get("roof_height") or 0 if t.get("roof_shape") not in (None, "flat") else 0) - q["min_height"]) < 3.1 and (t.get("height") or 0) > q["min_height"] - .15 and
+                         (t.get("min_height") or 0) < q["min_height"] - .8 and b.centroid.distance(c) < .5 and b.area < 2.5 * g.area and not thin(t, b)), None) if rings_ else None
+            if drum:
+                low = min(slices[k][0]["min_height"] for k in rings_)
+                low = low if low - (drum[0].get("min_height") or 0) > .7 else drum[0]["min_height"]
+                used |= set(rings_)
+                less[id(drum[1])] = low
+                domes.append(({**q, "min_height": low, "height": top, "roof_shape": "onion", "roof_height": top - low}, drum[1]))
+                continue
+            domes.append(({**q, "height": top, "roof_shape": "onion" if wide > 1.12 * g.area else "dome", "roof_height": top - q["min_height"]}, g))
+    gone = {id(slices[k][1]) for k in used}
+    cut = lambda q, g: {**q, "height": less[id(g)], "roof_shape": None, "roof_height": None} if id(g) in less else q
+    return [(cut(q, g), g) for q, g in parts if id(g) not in gone and not (id(g) in less and less[id(g)] - (q.get("min_height") or 0) < .4)] + domes if domes else parts
+
+
 def from_parts(j, parts: list, guess: float) -> list[Mass]:
     """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
     out, lit, ground = [], [], j.ground
+    parts = _sliced(parts)
     total = j.tags.get("height") or guess
     tallest = max([q.get("height") or 0 for q, _ in parts] + [total])
     for q, poly in parts:
@@ -120,15 +155,30 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             h = (q["num_floors"] * 3.4 if q.get("num_floors") else None)
         if h is None:
             h = total if poly.area > 0.3 * j.poly.area else min(total * 1.35, total + side * 2)
+            told = [(t["height"], b.area, b.intersection(poly).area) for t, b in parts if t is not q and t.get("height") and b.distance(poly) < 1] if side > 12 else []
+            if len(told) > 2:  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window)
+                on = [g for g, _, both in told if both > .3 * poly.area]
+                rows = sorted((g, a) for g, a, _ in told)
+                half = sum(a for _, a in rows) / 2
+                h = .8 * min(on) if on else next(g for i, (g, _) in enumerate(rows) if sum(a for _, a in rows[:i + 1]) >= half)
         if h - lo < 0.6 and poly.area < 12:
             continue  # a column's plinth; the column brings its own
         if poly.area < 0.5 and h > 8:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
-        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
+        c = poly.centroid
+        under = max((t["height"] - max(min(t.get("roof_height") or 0, 12) - 5, 0) for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and b.area > 8 * poly.area and b.distance(c) < 1 and b.intersection(poly).area > .55 * poly.area), default=None) if poly.area < 16 and lo < 1 else None
+        if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
+            out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
+            continue
+        if under is not None:  # a dormer or a turret likewise begins at the roof: as a column in the wall only its capital looked out, like a row of bowls
+            lo = max(under - 6, 0)
+        elif poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
             out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
             continue
         shape, rise = q.get("roof_shape"), q.get("roof_height")
+        if shape == "onion" and j.tags.get("cc") in ("FR", "ES"):  # a word for the pointed hat of a castle's tower there: nobody builds onions (nor in Burgos)
+            shape = "cone"
         r = math.sqrt(poly.area / math.pi)
         ang, L, W = roofs.principal(poly)
         if rise is None:
@@ -142,8 +192,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             ang = math.radians(q["roof_direction"])  # it falls that way, so the ridge runs across
         elif q.get("roof_orientation") == "across":
             ang += math.pi / 2
-        if shape in ("dome", "onion", "cone", "round") and compact(poly) > 0.7 and shape != "round":
-            m = Mass(poly, foot, eave, [(0, 0, eave)], role="drum", cap=shape, rise=rise, **k)
+        if shape in ("dome", "onion", "cone") and compact(poly) > 0.7 and under is None:
+            m = Mass(poly, foot, eave, [(0, 0, eave)], role="tower" if lo < 1 and side < 15 and h - lo > 2.2 * side else "drum", cap=shape, rise=rise, **k)  # (what stands on the ground and is slim is a tower, and no drum under a dome)
         elif shape in ("pyramidal", "cone", "dome") and compact(poly) > 0.5:
             m = hip(poly, foot, eave, 0, rise, apex=True, **k)
             m.rise = rise
@@ -168,18 +218,24 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             if lo - max(below) < 10:
                 m.role, m.foot = "lantern", ground + max(below)
                 lit.append(m)
+        if q.get("stage"):
+            m.role = "tower"
         # what part it plays: slim and higher than what is round it, a tower; round on top of others, a drum
         if m.role == "body":
             slim = (h - lo) / max(side, 0.5)
             if lo > 0.55 * h and lo > 9 and compact(poly) > 0.8 and slim > 0.9 and side < 14 and any((t.get("roof_shape") in ("dome", "onion")) and g.area > 3 * poly.area and g.contains(poly.centroid) for t, g in parts):
                 m.role = "lantern"
-            elif side < 15 and slim > 1.9 and compact(poly) > 0.62 and h > 0.42 * tallest and not any(t is not q and g.area > 1.5 * poly.area and (t.get("height") or 0) > h - 1 and g.distance(poly) < 0.5 and (t.get("min_height") or 0) < h - 5 for t, g in parts):
+            elif (side < 15 or side < 24 and slim > 4) and slim > 1.9 and compact(poly) > 0.62 and h > 0.42 * tallest and not any(t is not q and g.area > 1.5 * poly.area and (t.get("height") or 0) > h - 1 and g.distance(poly) < 0.5 and (t.get("min_height") or 0) < h - 5 for t, g in parts):
                 m.role = "tower"
             elif rounded(poly) and lo > 2 and m.kind != FLAT:
                 m.role = "drum"
             elif lo > 2.5 and h - lo - rise < 5.5 and m.kind == FLAT:
                 m.role = "deck"
         out.append(m)
+    for m in out:  # a stage of a tower that carries the next one, or the drum of an onion, is no tower that wants a cap
+        if m.role == "tower":
+            c = m.poly.centroid
+            m.tags = {**m.tags, "carries": any(q is not m and q.role != "pole" and abs(q.foot - m.eave) < 1.2 + (m.peak - m.eave) and q.peak > m.peak + 1 and q.poly.area > .2 * m.poly.area and q.poly.distance(c) < .3 * math.sqrt(m.poly.area) for q in out)}
     for m in lit:  # and the thin posts round it are its columns, not crosses
         round_ = [q for q in out if q.role == "pole" and q.poly.distance(m.poly) < 1]
         out = [q for q in out if len(round_) < 4 or not any(q is t for t in round_)]
@@ -283,6 +339,21 @@ def own(w: float, h: float, foot: float, arch: int) -> float:
 def roof(j, M, m: Mass, eaves: float, near=True, party=()):
     """Its planes, with eaves and the boards under them."""
     if m.cap:
+        return
+    if m.kind == roofs.SHED and math.hypot(*m.planes[0][:2]) > 1.2 and m.poly.area < 150:  # steeper than any tile would lie: the back of a buttress, of the wall's own stuff
+        for t in roofs.triangles(m.poly):
+            a, b, c = m.planes[0]
+            q = [(x, a * x + b * z + c, z) for x, z in t]
+            n = np.array([-a, 1.0, -b]) / math.sqrt(a * a + b * b + 1)
+            M.face(q if np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])) @ n > 0 else q[::-1], tuple(n), o.BLANK)
+        return
+    if m.kind == roofs.HIP and m.tags.get("roof_shape") == "pyramidal" and m.eave < j.ground + 1 and m.peak > j.ground + 8:  # nor is one that rises from the ground to the eaves: the Archangel's cathedral leans on it
+        ring, c = rings(m.poly)[0], m.poly.representative_point()
+        for a, b in zip(ring, np.roll(ring, -1, 0)):
+            q = [(a[0], j.base - .4, a[1]), (b[0], j.base - .4, b[1]), (c.x, m.peak, c.y)]
+            n = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
+            n = n / max(np.linalg.norm(n), 1e-6)
+            M.face(q if n[1] > 0 else [q[1], q[0], q[2]], tuple(n if n[1] > 0 else -n), o.BLANK)
         return
     loops = rings(m.poly)
     e = [[0.0 if (r, i) in party or not near else eaves for i in range(len(ring))] for r, ring in enumerate(loops)]

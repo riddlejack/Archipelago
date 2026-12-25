@@ -12,6 +12,15 @@ export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5,
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
 export const DUG = 253;
+/** how much of what lies or grows on a river's gravel is left on that of a town's square, of 255 */
+const SWEPT = 16;
+
+/** Do the waves reach this rock or bare ground? Salt keeps every woody thing off it: some three metres and a half over an open sea, two over a sheltered one. */
+export function salted(height: (x: number, z: number) => number, kind: number, sea: { level: number; swell: number } | null, x: number, z: number): boolean {
+  if (!sea || [ASPHALT, PAVING, COBBLE, DECK, BED, MOWN].includes(kind) || height(x, z) - sea.level > 2 + 1.6 * Math.min(1, sea.swell)) return false;
+  for (const d of [5, 9]) for (let a = 0; a < 8; a++) if (height(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d) < sea.level) return true;
+  return false;
+}
 
 /** Does a metre of path or wall lie by a lawn? What grass its edge still holds is mown along with the rest. */
 const trimmed = (low: Uint8Array, i: number, j: number, n: number): boolean => {
@@ -53,13 +62,18 @@ export class PlantGround {
   private edge!: Int32Array;
   /** how high the sea throws its waves up a beach, metres above the origin */
   private readonly surf: number;
+  private readonly sea: { level: number; swell: number } | null;
   private readonly seen: Uint8Array;
   /** the middle brightness of each class of open ground, as it was seen from above */
   private readonly usual = new Float32Array(16);
 
+  /** in a town gravel is what people have spread on squares and walks, also beside a moat or a canal (photocopy/floor.py) */
+  private readonly spread: boolean;
+
   constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
+    this.spread = (doc.floor as Record<string, unknown[]> | undefined)?.[GRAVEL]?.[0] === 'walk-grit';
     this.cell = (half * 2) / M;
     this.x0 = cx - half;
     this.z0 = cz - half;
@@ -67,18 +81,20 @@ export class PlantGround {
     this.classes = r.classTex.image.data as Uint8Array;
     this.water = this.freshWater(doc);
     const sea = (doc.water as { sea?: { level: number; swell: number } } | null)?.sea;
+    this.sea = sea ?? null;
     this.surf = sea ? sea.level + 2.2 + sea.swell * 0.9 : -1e9;
 
     const cv = new OffscreenCanvas(M, M), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.imageSmoothingQuality = 'high';
     g.drawImage(colour, 0, 0, M, M);
     const px = new Uint8Array(g.getImageData(0, 0, M, M).data.buffer), f = new Uint8Array(M * M * 4);
+    const town = this.town(low);
     for (let k = 0; k < M * M; k++) {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
       const x = this.x0 + (i + 0.5) * this.cell, z = this.z0 + (j + 0.5) * this.cell;
-      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : 255;
+      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : town[(j >> 3) * (M >> 3) + (i >> 3)] && this.classAt(x, z) === GRAVEL && !this.bar(x, z) ? SWEPT : 255;
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -95,6 +111,17 @@ export class PlantGround {
     this.cover = tex(px);
     this.cover.colorSpace = THREE.SRGBColorSpace;
     this.facts = tex(f);
+  }
+
+  /** Which squares of eight cells have paving or a wall in them or in a square close by: gravel there was brought by the cart, is raked, and is walked on all day. */
+  private town(low: Uint8Array | null): Uint8Array {
+    const n = M >> 3, made = new Uint8Array(n * n), out = new Uint8Array(n * n), s = this.cn / M;
+    for (let j = 1; j < M; j += 3) for (let i = 1; i < M; i += 3) {
+      const c = this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)];
+      if (c === PAVING || c === COBBLE || low?.[j * M + i] === BUILT) made[(j >> 3) * n + (i >> 3)] = 1;
+    }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (made[j * n + i]) for (let b = Math.max(0, j - 2); b <= Math.min(n - 1, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) out[b * n + a] = 1;
+    return out;
   }
 
   /** Metres from fresh water, less than nothing in it; ground that stands high over it counts as further. The one place that says where water is. */
@@ -123,6 +150,7 @@ export class PlantGround {
     const c = this.classAt(x, z);
     if ((c !== GRAVEL && c !== BED) || this.nearWater(x, z) > 90 || this.runs(x, z) <= 0.12) return false;
     if (c === BED) return true;
+    if (this.spread) return false;
     let more = 0;
     for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, k = this.classAt(u, v); if (k === 3 || k === 4) return false; if (k === GRAVEL || k === BED || this.nearWater(u, v) <= 0) more++; }
     if (more < 3) return false;
@@ -211,6 +239,20 @@ export class PlantGround {
   }
 
   /** Sand that storms still turn over, where nothing takes root. */
+  /** Is there a sea so sheltered that rushes and drift wood lie along it? */
+  get sheltered(): boolean { return !!this.sea && this.sea.swell < 0.45; }
+  /** Does any wood stand here, that could send its dead to the shore? */
+  get wooded(): boolean { return this.classes.includes(FOREST); }
+  /** Metres above the tide of a spot on the shore, if the sea is within some thirty paces of it; else far more than anything asks for. */
+  shore(x: number, z: number): number {
+    if (!this.sea) return 1e6;
+    const up = this.height(x, z) - this.sea.level;
+    if (up > 4 || up < 0) return 1e6;
+    for (const d of [6, 13, 22]) for (let a = 0; a < 8; a++) if (this.ring.height(x + Math.cos(a * 0.785 + d) * d, z + Math.sin(a * 0.785 + d) * d) < this.sea.level) return up;
+    return 1e6;
+  }
+  salted(x: number, z: number): boolean { return salted((u, v) => this.ring.height(u, v), this.classAt(x, z), this.sea, x, z); }
+
   beach(x: number, z: number): boolean { return this.classAt(x, z) === SAND && this.ring.height(x, z) < this.surf; }
 
   /** x: metres from fresh water, y: 1 where nothing is built. */

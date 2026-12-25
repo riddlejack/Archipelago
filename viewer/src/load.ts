@@ -1,5 +1,5 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
-import { lean, whole } from './lean';
+import { lean, unsealed, type Sealed } from './lean';
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
@@ -57,7 +57,7 @@ export interface PlantsDoc {
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
   /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
@@ -163,7 +163,7 @@ export interface WorldDoc {
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** shops along it: how much of its kerb is parked full in the day, 0 to 1 */ s?: number; /** cars and riders on a hundred metres of it by day, where that is known better than from its class */ k?: number; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** shops along it: how much of its kerb is parked full in the day, 0 to 1 */ s?: number; /** cars and riders on a hundred metres of it by day, where that is known better than from its class */ k?: number; /** on a campus, its wires under the ground */ u?: 1; /** its speed limit by the map, km/h */ l?: number; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;
@@ -175,6 +175,7 @@ export interface WorldDoc {
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
+  /** in a draft: where bars are painted for people to cross. Elsewhere they walk over as they like, and no globe or sign stands there */ zebras?: [number, number][];
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
@@ -201,7 +202,8 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** The files of a draft, for a frame that was opened before they were made. */
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
-export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean }
+export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 
@@ -268,10 +270,11 @@ export class Source {
     return way ? aside('unturn', { raw, way }, [raw]) : raw;
   }
 
-  async bitmap(name: string): Promise<ImageBitmap> {
-    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
-    return packed[name]?.endsWith('#half') || this.small.has(name) ? whole(im) : im; // (`#half`: draft/shelf.ts)
+  /** a picture for a worker to open */
+  async sealed(name: string): Promise<Sealed> {
+    return { file: await this.take(name), half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
   }
+  async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
     const t = new THREE.Texture(await this.bitmap(name));
@@ -304,8 +307,7 @@ export function files(doc: WorldDoc): Set<string> {
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
-    const bmp = await src.bitmap(name);
-    const N = 512, { data, layers } = await aside('cutLayers', { image: bmp, N, most: 26 }, [bmp]); // (the last row is not full)
+    const N = 512, { data, layers } = await aside('cutLayers', { image: await src.sealed(name), N, most: 26 }); // (the last row is not full)
     const t = new THREE.DataArrayTexture(data, N, N, layers);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;

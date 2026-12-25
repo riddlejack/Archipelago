@@ -71,6 +71,8 @@ def test_a_city_drives_as_the_city_whose_ward_it_is_named_after():
     london = dict(id="gb-london", kind="city", cc="GB", rc="GB-ENG", doc=dict(traffic=said("GB", "GB-ENG")))
     kits._drive(london)
     assert london["doc"]["traffic"]["busy"] == 1.9 and london["doc"]["traffic"]["bodies"]["bus"] > said("GB", "GB-ENG")["bodies"]["bus"]
+    # and a town that has its kit from there, but lies far from it, drives as the country does
+    assert london["beyond"]["busy"] == 1 and london["beyond"]["bodies"] == said("GB", "GB-ENG")["bodies"]
     village = dict(london, kind="country", doc=dict(traffic=said("GB", "GB-ENG")))
     kits._drive(village)
     assert village["doc"]["traffic"]["busy"] == 1

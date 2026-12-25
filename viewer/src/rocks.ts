@@ -45,11 +45,16 @@ interface Lot {
   strain: number;
 }
 
+/** Eight steps round a stone, most of the way to its edge: on a slope it is the lower edge that shows whether it lies or floats. */
+const ROUND_ABOUT = Array.from({ length: 16 }, (_, i) => (i & 1 ? Math.sin : Math.cos)((i >> 1) * 0.7854) * 0.42);
 const GREY = [1.08, 1, 0.86];
-/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is. */
+/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is; or that of its walls as they are drawn. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
   const wall = doc.cliffs?.stone?.mean;
   if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
+  const face = doc.cliffs?.shown; // (what has lain there for a hundred years has the weather of the wall on it, not the colour of a clean break)
+  // (a wall is seen half in its own shade. What lies in the open is rained on, bleached and dusty: but for lava, no dry stone is as dark as that)
+  if (face) { const up = molten(doc) ? 1 : Math.max(1, 0.17 / Math.max(0.02, face[0] * 0.3 + face[1] * 0.6 + face[2] * 0.1)); return face.map((c) => c * up); }
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** Whether that rock was once lava. */
@@ -341,6 +346,15 @@ export class Rocks {
     return much > 0.002 ? { much, worn, round: worn || washed, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
+  /**
+   * Whether a stone of a river's is one it never rolled far. What a cliff or a fall let go beside the water still has its corners
+   * some hundreds of metres on, and the largest of any river only shift a little in the worst floods.
+   */
+  private unrolled(x: number, z: number, size: number, any: number): boolean {
+    if (size > 0.3 && this.feet.some((f) => Math.hypot(x - f.x, z - f.z) < 350)) return any > 0.12;
+    return any < 0.7 * smooth(0.8, 2, size);
+  }
+
   /** The quarried blocks of a breakwater: side by side, broken and not rounded, all of one grey, dark and green where the tide comes. */
   private guard(t: number, x0: number, z0: number, r: () => number, out: number[]): void {
     const G = BLOCKS[t], g = this.ground, plot = TIERS[t].plot;
@@ -365,24 +379,27 @@ export class Rocks {
       const x = x0 + r() * T.plot, z = z0 + r() * T.plot, roll = r(), u = r(), spin = r() * 6.283, flat = 0.78 + r() * 0.4, which = r(), tone = r(), lean = r() * 6.283;
       const lie = this.lies(x, z, t);
       if (!lie || roll > lie.much) continue;
-      const flatness = lie.round ? 0.5 + (flat - 0.78) * 0.9 : flat; // a river rolls its stones flat, and lays them down that way
       const size = (T.from ** -STEEPEST + u * (T.to ** -STEEPEST - T.from ** -STEEPEST)) ** (-1 / STEEPEST);
+      const near = lie.round && this.unrolled(x, z, size, (tone * 7.3 + which) % 1), round = lie.round && !near, worn = lie.worn && !near;
+      const flatness = round ? 0.5 + (flat - 0.78) * 0.9 + 0.2 * smooth(0.4, 1.5, size) : flat; // a river rolls its stones flat, and lays them down that way
       if (size > lie.most) continue;
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
       if (Math.hypot(x, z) < CLEAR + size * 1.6 || (size > 0.35 && g.mark(x, z) === OPEN)) continue;
       // it lies on its lowest side, so that no edge hangs in the air
-      const y = Math.min(g.height(x, z), g.height(x + size * 0.3, z), g.height(x - size * 0.3, z), g.height(x, z + size * 0.3), g.height(x, z - size * 0.3)) + size * (0.36 - lie.deep) * flatness;
+      let low = g.height(x, z);
+      for (let k = 0; k < 8; k++) low = Math.min(low, g.height(x + ROUND_ABOUT[k * 2] * size, z + ROUND_ABOUT[k * 2 + 1] * size));
+      const y = low + size * (0.36 - lie.deep) * flatness;
       const k = this.fall.cell(x, z), from = lie.fell && k >= 0 && this.fall.off[k] >= 0 ? this.fall.middle(this.fall.off[k]) : [x, z];
       g.seenAt(from[0], from[1], this.tint);
       // seen from above a steep face is mostly its own shade, so what fell off it is never as dark as that;
       // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], K = this.kind, pale = lie.worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const dyed = DYES[worn ? pick(tone) : 0], K = this.kind, pale = worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = worn ? 0.25 : own, hue = worn ? 0.82 + which * 0.36 : k0;
       // what broke off a cliff is the cliff's own rock: its usual colour, with a little of what is seen from above, be that lichen, dust or shade
-      const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? dyed[i] ** (K || size > 0.3 ? 0.45 : 1) : 1));
+      const mixed = (v: number, i: number) => (K && !worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (worn ? dyed[i] ** (K || size > 0.3 ? 0.45 : 1) : 1));
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
-      const shape = lie.round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
+      const shape = round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
     this.guard(t, x0, z0, r, out);
@@ -461,7 +478,8 @@ export class Rocks {
       // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
       rough.assign(mix(mix(mix(float(0.9), mix(float(0.34), float(0.62), vWorn), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
-      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)).mul(open));
+      // (the pits of the stone are dark, not its whole shaded side: that one is lit by the ground before it)
+      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.7, 1)).mul(mix(float(0.35), float(1), open)));
       return vec4(col, 1);
     })();
     m.normalNode = transformNormalToView(own);

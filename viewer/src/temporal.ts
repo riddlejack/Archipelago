@@ -331,6 +331,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
   /** this frame's view space to the last frame's clip space */
   const uBack = uniform(new Matrix4());
   /** 0: no past at all; 1: a past; 2: and the last frame's distances at this size */
+  /** the size of the picture kept from the last frame: another than this one's when the governor has just changed the sharpness. It is read all the same: begun anew, every edge stood in steps for a quarter of a second */
+  const uHad = uniform(new Vector2(1, 1));
   const uPast = uniform(0);
   const uExposure = uniform(1);
   const uShare = uniform(1);
@@ -454,7 +456,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       If(uPast.greaterThan(0.5).and(clip.w.greaterThan(0)).and(was.x.greaterThan(0)).and(was.x.lessThan(1)).and(was.y.greaterThan(0)).and(was.y.lessThan(1)), () => {
         // five reads of a Catmull-Rom (Jimenez 2016): the past is read between its pixels as the camera moves, and a plain
         // bilinear read would blur it a little more every frame. At rest it reads the pixel itself.
-        const q: N = was.mul(uOut);
+        const q: N = was.mul(uHad);
         const t1: N = floor(q.sub(0.5)).add(0.5).toVar();
         const g: N = q.sub(t1).toVar();
         const g2: N = g.mul(g);
@@ -464,9 +466,9 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         const w2: N = g3.mul(-1.5).add(g2.mul(2)).add(g.mul(0.5)).toVar();
         const w3: N = g3.mul(0.5).sub(g2.mul(0.5)).toVar();
         const w12: N = w1.add(w2).toVar();
-        const a: N = t1.sub(1).div(uOut).toVar();
-        const b: N = t1.add(w2.div(w12)).div(uOut).toVar();
-        const e: N = t1.add(2).div(uOut).toVar();
+        const a: N = t1.sub(1).div(uHad).toVar();
+        const b: N = t1.add(w2.div(w12)).div(uHad).toVar();
+        const e: N = t1.add(2).div(uHad).toVar();
         const mid: N = past.sample(b).toVar();
         const own1: N = squeeze(mid.rgb).toVar();
         const least: N = own1.toVar();
@@ -662,6 +664,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     const same = lit[1 - turn].width === w && lit[1 - turn].height === h;
     const sized = kept[1 - turn].width === size.x && kept[1 - turn].height === size.y;
     lit[turn].setSize(w, h);
+    uHad.value.set(kept[1 - turn].width, kept[1 - turn].height);
     kept[turn].setSize(size.x, size.y);
     uIn.value.set(w, h);
     uOut.value.set(size.x, size.y);
@@ -675,7 +678,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     // (after the scene is drawn: its render is what brings the camera's view matrix up to date)
     viewProj.multiplyMatrices(unmoved, camera.matrixWorldInverse);
     uBack.value.multiplyMatrices(viewProjWas, camera.matrixWorld);
-    uPast.value = forget || !sized ? 0 : same ? 2 : 1;
+    uPast.value = forget ? 0 : same && sized ? 2 : 1;
     litNow.value = lit[turn].texture;
     litWas.value = lit[1 - turn].texture;
     past.value = kept[1 - turn].textures[0];

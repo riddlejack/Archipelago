@@ -53,6 +53,17 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   }
   const runOf = (o: number, x: number, z: number): number => (o >= 0 ? spots[o][3] : Math.max(Math.abs(x), Math.abs(z)) < OPEN ? open : -1);
   const yard = (o: number): boolean => of[o] === PAVING && !solid[o] && !walk[o] && !own[o];
+  // (a scrap of a square metre right at a kerb is the pavement's, which a corner folds there: no yard)
+  const scraps = new Set<number>();
+  for (const [first, many] of k.runs) for (let i = first; i < first + many; i++) {
+    const a = Math.round((k.p[i * POINT] + half) * cells), b = Math.round((k.p[i * POINT + 1] + half) * cells);
+    for (let q = Math.max(3, b - 3); q <= Math.min(n - 4, b + 3); q++) for (let p = Math.max(3, a - 3); p <= Math.min(n - 4, a + 3); p++) if (yard(q * n + p)) scraps.add(q * n + p);
+  }
+  // (and one beside a drive or a path is left over from its edge)
+  for (let o = 3 * n; o < n * (n - 3); o++) if (own[o] === 65535) for (const q of [o - 1, o + 1, o - n, o + n, o - 2, o + 2, o - 2 * n, o + 2 * n]) if (yard(q)) scraps.add(q);
+  const whole = (o: number): boolean => { for (let q = 0; q < 3; q++) for (let p = 0; p < 3; p++) if (!yard(o + q * n + p)) return false; return true; };
+  const none = [...scraps].filter((o) => { for (let q = -2; q <= 0; q++) for (let p = -2; p <= 0; p++) if (whole(o + q * n + p)) return false; return true; });
+  for (const o of none) walk[o] = 1;
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
@@ -178,8 +189,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   }
   // a pavement goes on level where it meets some of this
   for (const [, , , , o] of spots) if (o >= 0 && k.p[o + 7] < 0.5) {
-    const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], q = cell(...at(0.3));
-    if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
+    const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], by_ = [0.3, 0.6, 0.9, 1.2].some((d) => { const q = cell(...at(d)); return q >= 0 && (yard(q) || (all[q] > 0.5 && !solid[q] && !walk[q])); });
+    if (by_ && level(...at(0.1)) > 0.8) k.p[o + 7] = 2; // (the squares of the yard end in teeth: one that is a hand short left a bright edge standing there)
   }
   // (what is left of a paved square outside the edge that was cut is ground like that beside it: it lay there as a rim of torn stones)
   for (let o = 6 * n; o < n * (n - 6); o++) if (of[o] === PAVING && !solid[o] && !walk[o] && !own[o] && all[o] < 0.86) {
@@ -230,4 +241,16 @@ export function evened(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, l
   const cells: number[] = [];
   for (let c = 0; c < m * m; c++) if (mine[c]) cells.push(c);
   for (let turn = 0; turn < 60; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
+}
+
+/** Slabs that no kerb reaches, and the drives (`rings`) that climb a bank of lawn: laid over every bump of the survey they stood in lumps. They and two metres round them lie even now. */
+export function eased(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, land: Land, rings: ArrayLike<number>[]): void {
+  const { h, n: m, half, cell } = land, f = n / m, mine = new Uint8Array(m * m), cells: number[] = [], was = Float32Array.from(h), at = (x: number, z: number): number => { const a = Math.floor((x + half) / cell), b = Math.floor((z + half) / cell); return a < 2 || b < 2 || a >= m - 2 || b >= m - 2 ? -1 : b * m + a; };
+  for (const r of rings) fill([r], half, m, (j, a, b) => { for (let v = Math.max(2, j - 2); v <= Math.min(m - 3, j + 2); v++) for (let u = Math.max(2, a - 2); u <= Math.min(m - 3, b + 2); u++) mine[v * m + u] = 1; });
+  for (let c = 0; c < m * m; c++) { const q = Math.floor((Math.floor(c / m) + 0.5) * f) * n + Math.floor(((c % m) + 0.5) * f); if (solid[q]) mine[c] = 0; else if (of[q] === PAVING) mine[c] = 1; }
+  // (the street, its kerb and its pavement stay as they are)
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = -6; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) mine[c] = 0; }
+  for (let c = 2 * m; c < m * m - 2 * m; c++) if (mine[c] && c % m > 1 && c % m < m - 2) cells.push(c);
+  for (let turn = 0; turn < 24; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
+  for (const c of cells) h[c] = Math.min(was[c] + 0.45, Math.max(was[c] - 0.45, h[c])); // (what is higher than that is a step, and stays one)
 }

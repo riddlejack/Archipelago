@@ -169,6 +169,14 @@ def giants(w) -> dict:
     return out
 
 
+def _belled(p: dict, poly, parts: list) -> list:
+    """The bell towers of a church of which the map draws nothing else in height: one or two slender parts on the ground. Segovia's cathedral had been a stack of offices with a flat hall by it."""
+    if landmarks.told(p.get("name")) not in (None, "church") or landmarks.CLASSES.get(p.get("class"), "church") != "church":
+        return []
+    slim = [(q, g) for q, g in parts if g.area < 420 and q["height"] > 24 and q["height"] > 2.4 * math.sqrt(g.area) and number(q.get("min_height")) < 3]
+    return slim if 0 < len(slim) < 3 and sum(g.area for q, g in parts if not any(g is h for _, h in slim)) < .3 * poly.area and poly.area > 3 * sum(g.area for _, g in slim) else []
+
+
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
@@ -190,6 +198,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             continue
         if scheme := gothic.find(w, p, poly, sub, p.get("stands")):
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
+            west = [scheme.w(*q) for q in ((4, -scheme.wide), (4, scheme.wide), (-14, scheme.wide), (-14, -scheme.wide))]
+            w.data.setdefault("minster", []).extend([poly.buffer(4.5), shapely.Polygon(west)])  # no tree in its porches or before its doors
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
             continue
@@ -228,6 +238,17 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         glass = not platforms and any(q.get("facade_material") == "glass" for q, _ in parts) or p.get("facade_material") == "glass"
         lean = [q for q, _ in parts if q.get("roof_shape") == "skillion" and number(q.get("roof_height")) > 40]
         prayed = p.get("subtype") == "religious" or landmarks.CLASSES.get(p.get("class")) in ("church", "mosque", "temple", "synagogue")
+        if prayed and (bells := _belled(p, poly, parts)):
+            kin = {k: p.get(k) for k in ("class", "subtype", "names", "name")} | {"part": True, "stands": at}
+            for q, g in bells:
+                kept[len(out)] = dict(what="bell tower")
+                out.append(({**q, **kin}, g, near))
+            nave = max(shapely.get_parts(poly.difference(shapely.union_all([g for _, g in bells]).buffer(.3))), key=lambda g: g.area)
+            kept[len(out)] = dict(what="church", belled=True)
+            high = number(p.get("height"))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "height": high if 0 < high < .7 * whole else float(np.clip(.4 * whole, 10, 36))}, nave, near))
+            n += 1
+            continue
         pile = _pile(parts) if not platforms and not prayed else []
         glass = glass or not prayed and (bool(lean) or len(pile) > 3 and p.get("facade_material") is None)
         kin = {k: p.get(k) for k in ("class", "subtype", "names", "name")} | {"part": True, "kin": p["id"], "whole": whole, "stands": at}
@@ -272,12 +293,13 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                 elif low < 3:
                     own.append(({**q, **kin, "height": low + 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
-            own.append(({**q, **kin, "stately": not glass and landmarks.civic(p) and landmarks.stately(q, g)}, g))
+            own.append(({**q, **kin, "stately": not glass and landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "")}, g))
         rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
+        bell = next((q for q, _ in own if q.get("stately")), None)
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
             if g.geom_type == "Polygon" and g.area > max(60, .12 * poly.area) and not g.buffer(-2).is_empty:
                 flat = min(q["height"] for q, h in parts if number(q.get("min_height")) < 3)
-                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None}, g))
+                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None, **landmarks.beneath(p, bell)}, g))
         for q, g in own:
             q = {k: v for k, v in q.items() if k != "parts"}
             if paint and not q.get("facade_color"):

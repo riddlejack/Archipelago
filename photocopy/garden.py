@@ -24,14 +24,14 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .75-1.15 | .94 | 7 | #c9a3d4 #c22c56 #dd7aa6 #8f72c2 #e6e2cf #b02a6a #7d8fd4 @6-9 | twigs
-        rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .6 | 1.3 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
+        hydrangea | Hydrangea macrophylla | hydrangea | #6b7c33 | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #c4b0dc @6-9 | twigs
+        rose | Rosa × hybrida | rosebush | #52652f | .55-1.0 | .6 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
         lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .48 | 1 | #7a68b8 @6-8 | green
-        shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
-        Michaelmas daisy | Symphyotrichum novi-belgii | aster | #46682f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
+        shasta daisy | Leucanthemum × superbum | aster | #586a2f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
+        Michaelmas daisy | Symphyotrichum novi-belgii | aster | #586a2f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
         garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.6 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
-        euonymus | Euonymus fortunei | sclero | #557a36 | .4-.8 | .8 | .25 | | green
-        Japanese pittosporum | Pittosporum tobira | sclero | #44662f | .7-1.2 | 1.1 | .2 | | green
+        euonymus | Euonymus fortunei | sclero | #6a7a36 | .4-.8 | .8 | .8 | | green
+        Japanese pittosporum | Pittosporum tobira | sclero | #54662f | .7-1.2 | 1.1 | .6 | | green
     """,
     "cold": """
         rugosa rose | Rosa rugosa | briar | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
@@ -262,14 +262,17 @@ def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
     return c
 
 
-def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Places every `step` along a line, and the way it runs there."""
+BEND = 4  # where a hedge turns, each length of it is laid in so many
+
+
+def _run(line: np.ndarray, step: float, parts: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Places every `step` along a line, and the way it runs there; `parts`: or each of those steps in so many."""
     d = np.hypot(*np.diff(line, axis=0).T)
     line, d = line[np.r_[True, d > 1e-3]], d[d > 1e-3]
     if not len(d):
         return np.zeros((0, 2)), np.zeros(0)
     s, L = np.r_[0, np.cumsum(d)], d.sum()
-    n = max(1, round(L / step))
+    n, step = max(1, round(L / step)) * parts, step / parts
     t = (np.arange(n) + .5) * L / n
     p = np.column_stack([np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])])
     e = np.minimum(t + step / 2, L), np.maximum(t - step / 2, 0)  # over its own length: a hedge goes round a bend
@@ -334,15 +337,23 @@ def plant(w) -> dict | None:
                 rows.append(np.column_stack([first_ + which_, p, h * np.clip(rng.normal(1, .11, n), .75, 1.3), rng.uniform(0, 2 * np.pi, n), rng.uniform(.9, 1.1, n), rng.uniform(.88, 1.12, n)]))
                 continue
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
-            if (key := (kind[1], h, urban)) not in by:
-                by[key] = len(kinds)
-                leaf, set_ = LEAVES[kind[1]]
-                kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h), box=[long, broad, .012 if urban else .11, leaf, TWIGS.index(set_)]))
-            p, a = _run(_eased(line), long * .92)
+            for short in (False, True):
+                if (kind[1], h, urban, short) not in by:
+                    by[kind[1], h, urban, short] = len(kinds)
+                    leaf, set_ = LEAVES[kind[1]]
+                    kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h),
+                                      box=[round(long * .92 / BEND + .08, 3) if short else long, broad, .012 if urban else .11, leaf, TWIGS.index(set_)]))
+            line = _eased(line)
+            p, a = _run(line, long * .92)
+            turn = np.abs((np.diff(a) + np.pi) % (2 * np.pi) - np.pi) * broad / 2 > .03  # two straight pieces would gape by that much at the outside of a bend
+            bent = np.r_[False, turn] | np.r_[turn, False] if len(a) else np.zeros(0, bool)
+            parts, way = _run(line, long * .92, BEND)
+            on = np.repeat(bent, BEND)
+            p, a, which_ = np.concatenate([p[~bent], parts[on]]), np.concatenate([a[~bent], way[on]]), np.r_[np.full((~bent).sum(), by[kind[1], h, urban, False]), np.full(on.sum(), by[kind[1], h, urban, True])]
             ok = inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))
-            p, a = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum())  # (seen from either side, no two alike in a row)
-            metres += long * .92 * len(p)
-            rows.append(np.column_stack([np.full(len(p), by[key]), p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
+            p, a, which_ = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum()), which_[ok]  # (seen from either side, no two alike in a row)
+            metres += long * .92 * len(p) - long * .92 * (1 - 1 / BEND) * (which_ == by[kind[1], h, urban, True]).sum()
+            rows.append(np.column_stack([which_, p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
     month = (w.when.month - 1 + (6 if w.frame.lat < 0 and abs(w.frame.lat) > 12 else 0)) % 12 + 1
     choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
     if beds and choice:
@@ -351,13 +362,11 @@ def plant(w) -> dict | None:
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
         if which == "cool" and abs(w.frame.lat) > 45:  # hydrangeas fill whole beds along mild foggy coasts; farther north a bed is roses first, and more mixed
             share = share * [dict(hydrangea=.25, rosebush=2., sclero=2.5).get(q["form"], 1.) for q in choice]
-        of = np.unique([q["name"] for q in choice], return_inverse=True)[1]
-        rise = getattr(w, "ground", None) and (lambda x, z: g.sample(w.ground[0], x, z))
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
         for i, (b, sort, full) in enumerate(beds):
             if area > 9000:
                 break
-            got = _fill(b, share, apart, np.random.default_rng(1000 + i), full, rise, of)
+            got = _fill(b, share, apart, np.random.default_rng(1000 + i), full)
             if not len(got):
                 continue
             p, q = got[:, :2], got[:, 2].astype(int)
@@ -435,10 +444,8 @@ def _town(w):
     return lambda p: len(tree.query(points(*p), predicate="dwithin", distance=40)) > 0
 
 
-def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None, of=None) -> np.ndarray:
-    """Plants over a bed, x, z and which: several of a kind together, each as far from the next as it grows wide.
-    rise: how high the ground stands at x, z: on a bank they are set as close along the slope as on the level.
-    of: which species each kind is, where some are one species in several colours."""
+def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool) -> np.ndarray:
+    """Plants over a bed, x, z and which: several of a kind together, each as far from the next as it grows wide."""
     x0, z0, x1, z1 = b.bounds
     if (x1 - x0) * (z1 - z0) > 4e4:
         return np.zeros((0, 3))
@@ -448,28 +455,17 @@ def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None, o
     if not len(p):
         return np.zeros((0, 3))
     # each kind has its drifts, a stride or three across: the one whose own slow wave stands highest holds the ground
-    def slow(many: int, fs: tuple) -> np.ndarray:
-        return np.stack([sum(np.sin((p[:, 0] * math.cos(t) + p[:, 1] * math.sin(t)) * f + s) for t, f, s in zip(rng.uniform(0, 6.3, 4), fs, rng.uniform(0, 6.3, 4))) for _ in range(many)], 1)
-    of = np.arange(len(share)) if of is None else np.asarray(of)
-    sorts, much = np.unique(of), np.bincount(of, share)
-    wave = slow(len(sorts), (1.1, 1.7, 2.3, 3.1))
-    species = sorts[(wave * .55 + np.log(much[sorts])[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)]
-    which = np.zeros(len(p), int)
-    for v in sorts:  # and whoever planted it bought two or three colours for a bed, not one of each, and set like by like
-        rows = np.flatnonzero(of == v)
-        rows = rng.choice(rows, min(3, len(rows)), replace=False)
-        w = slow(len(rows), (.9, 1.4, 2., 2.8))
-        which[species == v] = rows[(w * .55 + rng.gumbel(size=w.shape) * .06).argmax(1)][species == v]
+    wave = np.stack([sum(np.sin((p[:, 0] * math.cos(t) + p[:, 1] * math.sin(t)) * f + s) for t, f, s in zip(rng.uniform(0, 6.3, 4), (1.1, 1.7, 2.3, 3.1), rng.uniform(0, 6.3, 4))) for _ in share], 1)
+    which = (wave * .55 + np.log(share)[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)
     wide = apart[which] * (1 if full else 1.5)
     cell, held, out = float(apart.max()) * 1.5, {}, []
-    y = np.zeros(len(p)) if rise is None else np.asarray(rise(p[:, 0], p[:, 1]), float)
     room = distance(points(p), b.boundary) if full else np.full(len(p), 9.)  # what grows wide stands back from the edge, or it hangs over the path
     for i in np.argsort(-wide + rng.uniform(0, .25, len(p)), kind="stable"):
         if room[i] < .42 * wide[i]:
             continue
         x, z, r = p[i, 0], p[i, 1], wide[i]
         a, c = int(x // cell), int(z // cell)
-        if all(math.hypot(x - q[0], z - q[1], y[i] - q[3]) >= .5 * (r + q[2]) * .92 for u in (-1, 0, 1) for v in (-1, 0, 1) for q in held.get((a + u, c + v), ())):
-            held.setdefault((a, c), []).append((x, z, r, y[i]))
+        if all(math.hypot(x - q[0], z - q[1]) >= .5 * (r + q[2]) * .92 for u in (-1, 0, 1) for v in (-1, 0, 1) for q in held.get((a + u, c + v), ())):
+            held.setdefault((a, c), []).append((x, z, r))
             out.append((x, z, which[i]))
     return np.array(out).reshape(-1, 3)
