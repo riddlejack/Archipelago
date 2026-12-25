@@ -1675,7 +1675,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if canal and name and over_canal(x, z, yaw):
             v += canal
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
+    laned = set()
     for v, x, z, yaw, up, _, name in waterlane.views(w, reach, lambda x, z: _open(w, x, z, by=1.2)):
+        laned.add((x, z))
         rows.append((v - (0 if w.look is None else 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))), x, z, yaw, 0.0, up, (name,)))
     hung = {(r[1], r[2]) for r in hung} | {(r[1], r[2]) for r in gorges if (r[1], r[2]) in framed}
     rows.sort(key=lambda r: -r[0])
@@ -1708,7 +1710,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) in hung and (x, z) in framed and fall:
             one = dict(one, lens=framed[x, z][0], pitch=framed[x, z][1])
         if (x, z) not in hung:
-            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z), beside=.4 if fall and (x, z) in tops else .3 if road else 0)
+            stands = (lambda X, Z, yaw=yaw: _open(w, X, Z) & np.array([over_canal(*q, yaw) for q in zip(X, Z)], bool)) if (x, z) in laned else lambda X, Z: _open(w, X, Z)  # (a few steps on, Bourton's river was behind one's back)
+            one, against = frame.better(w, one, stands, beside=.4 if fall and (x, z) in tops else .3 if road else 0)
+            if (x, z) in laned:  # and the water stays in the picture's lower part
+                one = dict(one, pitch=round(max(min(one["pitch"], one.get("lens", 48) / 2 - 11), pitch), 1))
             one, held = frame.forward(w, one), False
             if fall and (w.data.get("overlook") or {}).get("walls") and name == w.data["overlook"]["name"]:  # its walls and towers from end to end, and not the sky over them
                 one = dict(one, lens=min(one.get("lens") or 48, float(np.clip(w.data["overlook"].get("wide", 60) / 1.45, 30, 48))))

@@ -175,6 +175,25 @@ def beneath(p: dict, bell: dict | None) -> dict:
                 **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not p.get(k)})
 
 
+TOWN_HALL = re.compile(r"^(oud |het )?stadhuis\b|^(altes? |neues )?rathaus\b|^(ancien )?h[oô]tel de ville\b|\b(old )?town hall$|^(stará |staré )?radnice\b|^ratusz\b|^(stari )?(rotovž|magistrat)\b", re.I)
+
+
+def town_halls(w, raw) -> int:
+    """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
+    older than any brick house round it: a few tall floors of pale stone under a steep roof."""
+    cc, n = w.place.get("cc") or "", 0
+    holy = [g for p, g, near, *_ in raw if near and p.get("class") in ("church", "cathedral", "chapel") and g.area > 250]
+    for i, (p, g, near, *rest) in enumerate(raw):
+        if not near or cc in NEW or p.get("class") or p.get("subtype") not in (None, "civic", "entertainment", "service") or not 150 < g.area < 6000 or not TOWN_HALL.search(p.get("name") or ""):
+            continue
+        q = {**p, "class": "townhall", "subtype": "civic"}
+        if cc in ("BE", "NL") and g.area < 2600 and p.get("facade_material") in (None, "stone", "sandstone", "limestone") and any(g.distance(c) < 90 for c in holy):
+            q |= beneath({k: v for k, v in p.items() if k != "subtype"}, {}) | dict(facade_color=p.get("facade_color") or "#c3b698", facade_material=p.get("facade_material") or "stone")
+        raw[i] = (q, g, near, *rest)
+        n += 1
+    return n
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 

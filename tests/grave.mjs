@@ -8,6 +8,6 @@ const LEAST = {
   'person in the air': [0.15, 120], 'person sunk': [0.15, 120], 'person in water': [0.3, 200], 'person in a wall': [0, 80], 'person stands in the road': [1, 80],
   'car in the air': [0.4, 120], 'car sunk': [0.4, 120], 'car in water': [0.2, 200], 'car in a wall': [1, 100], 'cars in each other': [0, 100],
   'animal in the air': [0.3, 120], 'animal sunk': [0.3, 120], 'animal in water': [0.5, 120],
-  'spike in the land': [2.5, 200], 'pit in the land': [2.5, 200], 'seam in the land': [2, 700],
+  'teeth before a wall': [0.35, 120], 'spike in the land': [2.5, 200], 'pit in the land': [2.5, 200], 'seam in the land': [2, 700],
 };
 export const grave = (r) => (r.faults ?? []).filter((f) => { const l = LEAST[f.kind]; return !l || (f.size >= l[0] && (f.from ?? 0) <= l[1]); });

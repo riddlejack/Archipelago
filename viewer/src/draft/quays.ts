@@ -190,10 +190,12 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
       const a = at(i, t, top[i]), b = i + 1 < m ? at(i + 1, t, top[i + 1]) : a, f = k / 4, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = a[2] + (b[2] - a[2]) * f, o = Math.floor(z + HALF) * N + Math.floor(x + HALF);
       if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(y - 0.3, Math.min(h[o], y - 0.03 + Math.max(0, t - 2) * 0.12));
     }
+    // (it leans back as it rises, as they do: the ground comes down to the bed from one metre to the next, slantwise across the squares it is told in, and stood before an upright face in a row of teeth)
+    const sill = w.n.map(([x, z], i) => -0.35 - (Math.abs(x) + Math.abs(z)) * 1.02 / (Math.hypot(x, z) || 1) * Math.min(1, (top[i] - w.low[i] + 1.7) / 3) * (top[i] - w.low[i] + 2.6) / (top[i] - w.low[i] + 1.7));
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, foot = (w.low[i] + w.low[j]) / 2, deep = foot - 2.6, fence = rail[i] && rail[j] && !over[i] && !over[j] ? 0.92 : 0, a = top[i] + lift[i] + fence, b = top[j] + lift[j] + fence;
       look = [-w.n[i][0], 0, -w.n[i][1]];
-      quad([at(i, -0.35, deep), at(i, -0.35, a - 0.2), at(j, -0.35, b - 0.2), at(j, -0.35, deep)], foot, stuff, face, course);
+      quad([at(i, sill[i], deep), at(i, -0.35, a - 0.2), at(j, -0.35, b - 0.2), at(j, sill[j], deep)], foot, stuff, face, course);
       // a coping that stands out a hand's breadth; as broad as a step where there is no parapet
       const back = fence ? 0.12 : 0.55;
       quad([at(i, -0.43, a - 0.2), at(i, -0.43, a + 0.03), at(j, -0.43, b + 0.03), at(j, -0.43, b - 0.2)], foot, STONE, cap, 0);
@@ -237,6 +239,6 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
         }
       }
     }
-    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + lift[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
+    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + lift[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, sill[i], w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
   }
 }
