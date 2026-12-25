@@ -74,7 +74,8 @@ def test_a_mountain_over_a_tunnel_stays_and_so_does_the_town_at_its_mouth():
     x, z = g.centres()
     hill = (200 * np.clip(1 - np.abs(x) / 400, 0, 1)).astype(np.float32)
     way = Feature(shapely.LineString([(-900, 0), (900, 0)]), {"class": "motorway", "subtype": "road", "road_flags": [dict(values=["is_tunnel"], between=[.2, .8])]})
-    w = SimpleNamespace(grids=[g], ground=[hill.copy()], notes=[], data=dict(mid=dict(segment=[way]), native=[np.full((256, 256), 30.)], scans=[None, None]))
+    w = SimpleNamespace(grids=[g], ground=[hill.copy()], notes=[], data=dict(mid=dict(segment=[way]), native=[np.full((256, 256), 30.)], scans=[None, None],
+                                                                              sheet=dict(grid=g, ground=hill.copy(), native=np.full((256, 256), 30.))))
     w.height = lambda a, b: g.sample(w.ground[0], a, b)
     w.note = lambda *q: w.notes.append(q)
     shelf.cut(w)
