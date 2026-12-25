@@ -275,7 +275,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }
     // (where the wall leans back, its picture is no longer one of it: beds come up there one after another as ledges, or the slope between two walls is smooth clay)
-    const inside = G && sun && !S && bedded(d.nature) ? d.nature : undefined, leans = inside ? smoothstep(0.48, 0.7, normalize(skin.bk.xyz).y).toVar() : undefined;
+    const inside = G && sun && !S && bedded(d.nature) ? d.nature : undefined, sod = d.coat && !d.coat.painted ? Math.min(1, Math.max(0, (d.coat.much - 0.25) / 0.35)) : 0;
+    // (and where turf covers all that leans back, or the picture from above saw it green, its beds are under that: they combed the grass in rows)
+    const seenAs = inside ? paint.rgb.mul(paint.rgb).toVar() : null, leans = seenAs ? smoothstep(0.48, 0.7, normalize(skin.bk.xyz).y).mul(1 - 0.9 * sod).mul(smoothstep(0.20, 0.05, seenAs.g.sub(max(seenAs.r, seenAs.b)).div(max(seenAs.g, 0.01)))).toVar() : undefined;
     const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, built: leans, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     if (inside) {
       const as = normalize(skin.bk.xyz).toVar(), B = body(now, as, max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)).toVar(), inside, sun, leans!);
@@ -366,7 +368,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
   keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
-  if (instead) reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, length(vec3(skin.at).sub(G!.eye)).lessThan(instead), () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
+  reuse(mat, { colour: pO, facing: pN, rough: pR, open: pA, light: pL }, instead ? length(vec3(skin.at).sub(G!.eye)).lessThan(instead) : null, () => { pS.assign(1); pW.assign(G ? skin.gk.xyz : nk.xyz); pC.assign(paint.rgb.mul(paint.rgb)); });
   return mat;
 }
 

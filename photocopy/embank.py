@@ -9,6 +9,7 @@ town has one wall along its mapped bank, up to the height of the streets behind.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import replace
 
 import numpy as np
@@ -1071,7 +1072,21 @@ def dressed_as(w, ln) -> dict:
     """Beside paving of cut stone whose colour somebody has told, a wall is of that stone and as smooth: the terrace of a monument is no field wall, however few houses stand near."""
     near = [(q["geom"].distance(ln), q["colour"]) for q in w.data.get("grounds") or [] if q.get("colour") and q["laid"] in ("stone", "paving_stones", "marble", "granite", "tiles")]
     far, colour = min(near, default=(99, None), key=lambda q: q[0])
-    return {"stone": colour, "dressed": True} if far < 25 else {}
+    if far < 25:
+        return {"stone": colour, "dressed": True}
+    return before_a_church(w, ln)
+
+
+def before_a_church(w, g) -> dict:
+    """The terrace and the stairs before a great church of cut stone are of that stone, whatever the town builds with (Brussels' cathedral stood on a bank of red brick)."""
+    if "minsters" not in w.data:
+        near = w.data["near"].get("building", []) if "near" in w.data else []
+        w.data["minsters"] = [f.geom for f in near if f.geom.area > 1500 and (f.props.get("class") in ("cathedral", "basilica") or f.props.get("subtype") == "religious" and f.geom.area > 2500) and "brick" not in str(f.props.get("facade_material"))]
+    if not (great := next((q for q in w.data["minsters"] if q.distance(g) < 30), None)):
+        return {}
+    from . import gothic
+    c = great.centroid
+    return {"stone": "#" + "".join(f"{round(int(h, 16) * .93):02x}" for h in re.findall("..", gothic.stone(w, c.x, c.y)[1:])), "dressed": True}
 
 
 def _native(w) -> str | None:

@@ -785,3 +785,11 @@ def test_two_surveys_meet_along_the_edge_of_the_finer():
     x, z = g.centres()
     away = np.maximum(abs(x - q.cx), abs(z - q.cz)) > q.half + 140
     assert (out[away] == h[away]).all()
+
+
+def test_rust_in_a_pale_stone_is_ochre_and_never_pink():
+    pale, red = cliffs._stain(np.array([.65]), 0.)[0], cliffs._stain(np.array([.65]), 1.)[0]
+    shade = np.array([.9, 1, 1.25])  # the light of a blue sky
+    q = pale * shade
+    assert q[1] > .93 * q[0] and q[2] < 1.05 * q[1]
+    assert red[0] / red[1] > 1.1

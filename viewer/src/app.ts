@@ -4,6 +4,7 @@ import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
+import { jointly } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -61,7 +62,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, type Look } from './pacing';
+import { Pacer, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -233,6 +234,7 @@ export class App {
     this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     tellCopies(this.renderer);
+    jointly(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); this.sky.street?.again(); });
@@ -321,7 +323,7 @@ export class App {
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
       await breath();
-      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
+      this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'), (x, z) => this.street.plan?.top(x, z) ?? -Infinity);
       add(this.trimmings);
       this.up.done('trimmings');
       await breath();
@@ -392,7 +394,7 @@ export class App {
     this.resize();
     this.light();
     if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
-    if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens?.here, this.flags?.here]); // a script waits for what the lit boards show
+    if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens?.here, this.flags?.here, this.life?.whole()]); // a script waits for what the lit boards show, and for the animals as they are close up
     firstThings(false);
     this.up.done('ready');
     this.ready = true;
@@ -588,17 +590,28 @@ export class App {
       const dt = Math.max(0.001, (now - last) / 1000);
       last = now;
       if (this.busy || !this.open) return;
+      const from = performance.now();
+      this.anew = false;
       this.show?.update(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
-      else this.shaders.moving(() => this.draw());
+      else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
+      this.card?.ask(!this.anew);
+      this.work = performance.now() - from;
     });
   }
+  /** ms the page itself had to do in the last frame */
+  private work = 0;
+  /** something of the world was drawn in this frame, and not only shown */
+  private anew = false;
+  /** tells the pacer how long the card was at each frame */
+  private card: { ask(shown: boolean): void } | null = null;
 
   /** the world in pieces, behind the picture that is shown (pieces.ts) */
   pieces: Pieces | null = null;
   private pacer: Pacer | null = null;
+  private even: Whole | null = null;
   private get apart(): boolean { return !!this.pieces && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
@@ -614,11 +627,12 @@ export class App {
     if (this.last) {
       this.photo.shifted(this.camera);
       t.held = true;
-      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0, blind.value > 0 ? 1.7 : 0);
+      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
       try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     }
     r.shown = r.worlds > t.settle;
-    if (this.pacer?.listening) return;
+    if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
+    this.anew = true;
     let done = false;
     this.shaders.moving(() => { done = p.step(() => this.frame(true)); });
     if (done) { this.last = { clock: this.clock, dt: beat.dt }; r.worlds++; r.since = now; this.beats.world++; }
@@ -635,6 +649,9 @@ export class App {
   /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement, then the people */
   private asked_: Quality = { people: 'still', motion: true, look: 'auto' };
   private shed = 0;
+  /** what somebody set by hand: that is not taken away again */
+  private readonly chosen = new Set<string>();
+  private awake = 0;
   private strain = { since: 0, ease: 0, wait: 20 };
   /** Told whenever it changes: by whoever set it, or because the computer is busy. */
   onQuality: ((state: Quality, why: 'you' | 'busy') => void) | null = null;
@@ -642,14 +659,15 @@ export class App {
   quality(q?: Partial<Quality>): Quality {
     if (q) {
       Object.assign(this.asked_, q);
+      for (const k of Object.keys(q)) this.chosen.add(k);
       this.shed = 0;
       this.strain = { since: 0, ease: 0, wait: 20 };
       this.settleOn('you');
     }
-    const a = this.asked_, n = this.shed, people = n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
-    return { people, motion: a.motion && n < 2, look: a.look };
+    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
+    return { people, motion: this.moves, look: a.look };
   }
-  private get moves(): boolean { return this.asked_.motion && this.shed < 2; }
+  private get moves(): boolean { return this.asked_.motion && (this.shed < 2 || this.chosen.has('motion')); }
   private settleOn(why: 'you' | 'busy'): void {
     const s = this.quality(), street = this.street as unknown as { life?: string };
     if ('life' in street) street.life = s.people === 'all' ? 'move' : s.people;
@@ -661,7 +679,7 @@ export class App {
   /** Once in a while: is it too much still, or has there been room to spare for long enough to give something back? */
   private bear(dt: number): void {
     const p = this.pacer, s = this.strain;
-    if (!p || this.asked_.look !== 'auto') return;
+    if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
     if (s.since > 1.5 && this.shed < 3) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
@@ -675,12 +693,21 @@ export class App {
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
     if (this.pieces && !old && !Number(this.q.get('pieces')) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
       const g = (this.pacer ??= new Pacer(this.ratio, lo, hi));
+      this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => this.pacer?.card(ms, shown));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
-      if (g.frame(dt)) { this.ratio = g.ratio; this.resize(); }
-      this.pieces.every = g.every;
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
+      this.pieces.every = Math.max(g.every, this.pieces.busy > g.beat * 0.4 ? 2 : 1);
       this.pieces.page = Math.min(9, Math.max(4, g.beat * (g.short > 1 ? 0.55 : 0.4)));
+      g.least = Math.min(8, Math.ceil(this.pieces.busy / this.pieces.page));
       this.bear(dt);
+      return;
+    }
+    const queue = (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue;
+    if (!old && queue && this.temporal && this.q.get('govern') !== 'late') {
+      const g = (this.even ??= new Whole(this.ratio, lo, hi));
+      this.card ??= cardTime(queue, (ms) => this.even?.card(ms));
+      if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
     if (!old) {
@@ -973,6 +1000,7 @@ export class App {
     t.end();
   }
   private begun(t: Temporal, exposing: boolean): void {
+    t.own = blind.value > 0 ? 1.7 : 0;
     const { was, camera, renderer } = this;
     // what moves by itself says so, and keeps a short memory (temporal.ts)
     if (was.frames++ % 40 === 0) for (const g of [this.water.group, this.life.group, this.snow.group, ...this.street.movers]) g.traverse((o) => {

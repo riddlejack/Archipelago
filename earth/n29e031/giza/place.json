@@ -15,7 +15,7 @@
       {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [230.3, 230.3], "tall": 146.6, "now": 138.0, "course": [1.49, 0.69], "rubble": 0.45, "which": 1}
     ]},
     {"thing": "Great Sphinx of Giza", "at": "29.975262,31.137755", "turn": 270, "instead": true, "why": "73.5 m long, 20.2 m high, cut from the living rock; it looks due east", "parts": [
-      {"is": "sphinx", "of": "weathered", "colour": "#b5a283", "head": "#a99478", "clad": "#c2b395", "tall": 20.2, "worn": 1}
+      {"is": "sphinx", "of": "weathered", "colour": "#b9a284", "head": "#ad967c", "clad": "#c2b395", "tall": 20.2, "worn": 1}
     ]},
     {"thing": "Pyramid of Henutsen (G1c)", "at": "29.977874,31.136202", "turn": 0, "instead": true, "why": "46.3 m to a side, the best kept of the three", "parts": [
       {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [46.3, 46.3], "tall": 29.6, "now": 21, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 13}
