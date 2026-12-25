@@ -177,7 +177,14 @@ rig.set({ position: [30, 300, -400], yaw: 0, pitch: -10, roll: 0, vfov: 50 }, 'a
 assert.ok(rig.pos.z < -1500 && rig.pos.z > -3000, `out there one gets slower and stops: ${rig.pos.z}`);
 rig.comeDown(); run(12);
 assert.ok(rig.mode === 'walk' && rig.pos.z >= -512, `and lands where it is finished: ${rig.pos.toArray()}`);
+// in the middle of a harbor: to its shore if that is within reach, else one stays in the air
 rig.yard = null;
+for (const [wide, mode] of [[700, 'walk'], [1e6, 'air']]) {
+  rig.floor = (x) => (x < wide ? -13 : 1); rig.depth = (x, _z, y) => (x < wide ? 0 - y : 0);
+  rig.set({ position: [0, 60, 0], yaw: 0, pitch: -20, roll: 0, vfov: 50 }, 'air'); rig.comeDown(new Vector3(0, -13, -50)); run(12);
+  assert.ok(rig.mode === mode && rig.pos.y > 2, `nobody comes down on the bed of the sea: ${rig.mode} ${rig.pos.toArray()}`);
+}
+rig.floor = flat; rig.depth = calm;
 // a cliff 200 m high at z = -100: whoever pinches at it stays in the air before it, and does not come out on top
 const plain = land.height, wall = (x, z) => (z < -100 ? 200 : ground(x));
 land.height = wall; rig.floor = wall;

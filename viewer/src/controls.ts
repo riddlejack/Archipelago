@@ -111,8 +111,11 @@ export class Rig {
     el.addEventListener('pointerdown', (e) => this.press(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const k of ['pointerup', 'pointercancel'] as const) el.addEventListener(k, (e) => this.lift(e));
-    el.addEventListener('wheel', (e) => {
-      e.preventDefault();
+    // (wherever the pointer lies: whoever has just pressed "Ride" has it on that button still. Only a list that scrolls keeps it for itself)
+    const mine = (e: Event): boolean => !(e.target as Element).closest?.('.list, .sheet');
+    addEventListener('wheel', (e) => {
+      if (mine(e) || e.ctrlKey) e.preventDefault();
+      if (!mine(e)) return;
       this.touch();
       const f = this.fingers.read(e);
       if (f.how === 'zoom') return this.scroll(f.v, e.clientX, e.clientY, e.timeStamp);
@@ -121,9 +124,10 @@ export class Rig {
     }, { passive: false });
     // Safari tells of a pinch in words of its own, on glass as well, where the fingers are counted already
     let wide = 1;
-    el.addEventListener('gesturestart', (e) => { e.preventDefault(); wide = 1; });
-    el.addEventListener('gesturechange', (e) => {
+    addEventListener('gesturestart', (e) => { e.preventDefault(); wide = 1; });
+    addEventListener('gesturechange', (e) => {
       e.preventDefault();
+      if (!mine(e)) return;
       const g = e as MouseEvent & { scale: number };
       if (!this.down.size) { this.touch(); this.scroll(clamp(Math.log(wide / g.scale) * 1.2, -0.4, 0.4), g.clientX, g.clientY, g.timeStamp); }
       wide = g.scale;
@@ -251,7 +255,7 @@ export class Rig {
       const to = this.ashore(this.pos.x, this.pos.z, this.pos.y - EYE);
       if (to) return this.settle(to);
     }
-    this.setMode(!over || down ? 'walk' : 'air');
+    this.setMode(over ? 'air' : 'walk'); // (in the middle of a harbor there is nowhere to stand)
   }
 
   private settle(to: THREE.Vector3): void {
@@ -263,7 +267,11 @@ export class Rig {
     const q = this.yard;
     if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
     const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z);
-    this.settle((no && this.ashore(at.x, at.z, at.y)) || new THREE.Vector3(at.x, y, at.z));
+    const to = no ? this.ashore(at.x, at.z, at.y) : new THREE.Vector3(at.x, y, at.z);
+    if (to) return this.settle(to);
+    // nothing but water, or walls: low over it, and still flying
+    this.setMode('air');
+    this.climb = { to: new THREE.Vector3(at.x, Math.max(this.under(at.x, at.z), this.over(at.x, at.z)) + 8, at.z), pitch: null, for: 0 };
   }
 
   /** The side of a cliff, where nobody stands. */
@@ -278,9 +286,10 @@ export class Rig {
   }
 
   /** The best spot to stand on near (x, z): dry, about level, with room to walk on from, close by and not far under or over feet at `by`. */
-  private ashore(x: number, z: number, by: number): THREE.Vector3 | null {
+  private ashore(x: number, z: number, by: number): THREE.Vector3 | null { return this.shore(x, z, by, 0, 240, 3) ?? this.shore(x, z, by, 240, 1500, 20); }
+  private shore(x: number, z: number, by: number, from: number, to: number, step: number): THREE.Vector3 | null {
     let best: THREE.Vector3 | null = null, least = Infinity;
-    for (let r = 0; r <= 240 && r < least; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
+    for (let r = from; r <= to && r < least; r += step) for (let i = 0, n = Math.max(1, Math.round((r * 4.5) / step)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by);
       let cost = r + 1.5 * Math.abs(y - by);
       if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.tight(u, v)) >= least) continue;
