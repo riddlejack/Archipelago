@@ -12,6 +12,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                  "time": true,                                  also say how long a frame takes, standing and riding
                  "parts": true,                                 and without each kind of thing in turn, and finer and coarser
                  "stay": true,                                  a visitor who stays four minutes: looks about, walks, rides, flies ("loaded": true: beside other work for the card)
+                 "film": true,                                  every frame of some seconds of walking, riding and flying, to be looked at one by one
                  "card": true,                                  and how long the card is at each pass of a frame
                  "whose": true,                                 and whose work the page does in a frame, by function (Chrome)
                  "tries": [["no cars", "a.x = 1", "a.x = 0"]]}],  and with something changed by hand and changed back: `a` is window.photocopy
