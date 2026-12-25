@@ -1125,8 +1125,8 @@ def _as_inside(w, g, top: np.ndarray) -> np.ndarray:
     m = n.half - 6  # (where the two grounds meet, the finer is already drawn to the coarser)
     r, c = (np.clip(np.rint(q).astype(int), 0, n.n - 1) for q in n.rc(np.clip(x[j, i], -m, m) + n.cx, np.clip(z[j, i], -m, m) + n.cz))
     far = ndimage.distance_transform_edt(~land)
-    near = far[r, c] * n.cell < 24  # (else there is no such bank inside)
     fine = ndimage.gaussian_filter(_from(w.ground[0], land), 2)[r, c]
+    near = (far[r, c] * n.cell < 24) & (abs(fine - top[j, i]) < 2)  # (else there is no such bank inside, or it is a lower quay, as Paris has them)
     out = np.array(top)
     out[j, i] += np.where(near, (fine - out[j, i]) * t[j, i], 0).astype(out.dtype)
     return out

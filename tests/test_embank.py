@@ -130,11 +130,13 @@ def test_behind_them_the_fine_ground_is_level_out_to_the_near_squares_edge():
 def test_they_are_as_high_at_the_near_squares_edge_as_the_streets_inside_it():
     """Past Tower Bridge the walk behind the parapet lay half a metre lower beyond the edge than before it."""
     houses = range(-2000, 2000, 50)
-    was, now = river_miles_off(houses)[0], river_miles_off(houses, inside=1.2)[0]
+    was, now = river_miles_off(houses)[0], river_miles_off(houses, inside=-1.4)[0]
     tops = lambda w, far: np.concatenate([top[abs(line[:, 1] - far) < 30] for line, top, *_ in w.data["embanked"]])
     half = now.grids[0].half
-    assert tops(was, half).max() < .2 and abs(tops(now, half) - 1.2).max() < .3
+    assert tops(was, half).max() < -2.5 and abs(tops(now, half) + 1.4).max() < .3
     assert np.allclose(tops(was, half + 300), tops(now, half + 300))
+    low = river_miles_off(houses, inside=-5.5)[0]  # a quay down by the water, with the street's own wall behind it
+    assert np.allclose(tops(was, half), tops(low, half))
 
 
 def test_no_bank_of_earth_lies_before_them():
