@@ -129,13 +129,13 @@ export class Afar {
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
-      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.35, 2.2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
+      // (what falls into a wide one jams in it, and it closes to a crack there: dark from end to end it was a stripe of paint, and blotted out at once a row of black slashes)
+      const full = this.massive && wide > 3 ? smoothstep(0.38, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 34), which.mul(0.37).add(salt))).level(3).g).mul(0.75).add(0.25) : 1;
+      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.3, 1.5).mul(full) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
-      // (what falls into a wide one jams in it, and a bridge of rubble and turf lies in the light: dark from end to end it was a stripe of paint)
-      const full = this.massive && wide > 3 ? smoothstep(0.38, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 34), which.mul(0.37).add(salt))).level(3).g).mul(0.7).add(0.3) : 1;
       // (a crack that is a pixel or two wide over half a mountain is a line drawn with a pen: only a cleft one can look into is seen from miles off)
-      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(full).mul(w).mul(cuts).toVar();
+      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(this.massive ? smoothstep(4, 16, gape).mul(-0.55).add(1) : 1).mul(w).mul(cuts).toVar(); // (and one as wide as a street has the sky in it)
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
@@ -294,9 +294,10 @@ export class Afar {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot, where it is a wall: down a slope that one can walk up they are gullies, and those the survey has
           const wall = smoothstep(0.72, 0.54, n.y).toVar();
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, wall, 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, wall, 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, wall, 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
+          // (seven tenths of the light at most, and no wider than a chimney one climbs in: eleven meters of black were slashes of ink on every great wall from a kilometer off)
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 7, wall.mul(0.7), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 4.2, wall.mul(0.7), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 4.4, wall.mul(0.7), 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
           // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
           const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
