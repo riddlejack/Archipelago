@@ -7,6 +7,7 @@
 // kits and the library, as `photocopy publish` lays them out); FILE holds a list of {name, lat, lon}. Needs Playwright's Chromium, and the
 // viewer built (or PHOTOCOPY_WEB). With --allow 0 it fails when a place has more grave faults near its first views than that.
 import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { appendFileSync, createReadStream, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
@@ -22,7 +23,10 @@ for (let i = 0; i < args.length; i++) {
 }
 if (opt.places) places.push(...JSON.parse(readFileSync(opt.places, 'utf8')));
 const web = process.env.PHOTOCOPY_WEB ?? join(root, 'photocopy/web'), data = opt.data && resolve(opt.data), tmp = mkdtempSync(join(tmpdir(), 'faults-'));
-const { chromium } = createRequire(process.env.PLAYWRIGHT ?? join(root, 'site/'))('playwright');
+let pw = null;
+for (const at of [process.env.PLAYWRIGHT, import.meta.url, `${execSync('npm root -g').toString().trim()}/`].filter(Boolean)) for (const name of ['playwright', 'playwright-core']) if (!pw) try { pw = createRequire(at)(name); } catch { /* the next one */ }
+if (!pw) throw new Error('needs Playwright: npm install -g playwright-core, then playwright-core install chromium');
+const { chromium } = pw;
 const fromViewer = createRequire(join(root, 'viewer/'));
 const checks = (await fromViewer('esbuild').build({ entryPoints: [join(root, 'viewer/tools/faults/index.ts')], bundle: true, format: 'iife', target: 'es2022', write: false })).outputFiles[0].text;
 const TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.webp': 'image/webp', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml' };

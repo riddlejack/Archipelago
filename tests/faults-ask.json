@@ -1,0 +1,302 @@
+[
+{
+"name": "ghent-jack",
+"lat": 51.0539,
+"lon": 3.7235
+},
+{
+"name": "reine-jack",
+"lat": 67.9324,
+"lon": 13.0887
+},
+{
+"name": "notre-dame-jack",
+"lat": 48.853,
+"lon": 2.3499
+},
+{
+"name": "central-park-jack",
+"lat": 40.7741,
+"lon": -73.9709
+},
+{
+"name": "chicago-jack",
+"lat": 41.8885,
+"lon": -87.6233
+},
+{
+"name": "half-dome-jack",
+"lat": 37.7306,
+"lon": -119.5733
+},
+{
+"name": "castlepoint-jack",
+"lat": -40.9006,
+"lon": 176.2313
+},
+{
+"name": "beacon-hill-jack",
+"lat": 42.3588,
+"lon": -71.0707
+},
+{
+"name": "snake-river-bend",
+"lat": 43.8,
+"lon": -110.5606
+},
+{
+"name": "warsaw",
+"lat": 52.2323,
+"lon": 21.0139
+},
+{
+"name": "table-mountain",
+"lat": -33.9036,
+"lon": 18.4197
+},
+{
+"name": "chuxiong",
+"lat": 25.0361,
+"lon": 101.5537
+},
+{
+"name": "york-minster",
+"lat": 53.962,
+"lon": -1.0819
+},
+{
+"name": "barquisimeto",
+"lat": 10.0666,
+"lon": -69.3598
+},
+{
+"name": "painted-ladies",
+"lat": 37.7762,
+"lon": -122.4328
+},
+{
+"name": "greely",
+"lat": 45.2602,
+"lon": -75.5626
+},
+{
+"name": "ferry-building",
+"lat": 37.795444,
+"lon": -122.393603
+},
+{
+"name": "westonaria",
+"lat": -26.3186,
+"lon": 27.6483
+},
+{
+"name": "serengeti",
+"lat": -2.3,
+"lon": 34.8
+},
+{
+"name": "metzger",
+"lat": 45.446,
+"lon": -122.7605
+},
+{
+"name": "sf-city-hall",
+"lat": 37.779273,
+"lon": -122.419236
+},
+{
+"name": "ramenki",
+"lat": 55.7003,
+"lon": 37.5
+},
+{
+"name": "palace-fine-arts",
+"lat": 37.802918,
+"lon": -122.448403
+},
+{
+"name": "sun-city-center",
+"lat": 27.7174,
+"lon": -82.3538
+},
+{
+"name": "seceda",
+"lat": 46.6,
+"lon": 11.724
+},
+{
+"name": "montorganize",
+"lat": 19.4053,
+"lon": -71.7856
+},
+{
+"name": "piazza-navona",
+"lat": 41.8992,
+"lon": 12.4731
+},
+{
+"name": "fortaleza",
+"lat": -3.7307,
+"lon": -38.5394
+},
+{
+"name": "sf-mission",
+"lat": 37.7564,
+"lon": -122.42795
+},
+{
+"name": "dollard-des-ormeaux",
+"lat": 45.4934,
+"lon": -73.8212
+},
+{
+"name": "statue-of-liberty",
+"lat": 40.6892,
+"lon": -74.0445
+},
+{
+"name": "wauwatosa",
+"lat": 43.0502,
+"lon": -88.007
+},
+{
+"name": "soho",
+"lat": 40.7233,
+"lon": -73.9987
+},
+{
+"name": "arrentela",
+"lat": 38.6227,
+"lon": -9.1039
+},
+{
+"name": "tower-of-london",
+"lat": 51.5081,
+"lon": -0.0759
+},
+{
+"name": "krasnoyarsk",
+"lat": 56.0276,
+"lon": 92.892
+},
+{
+"name": "draft-krakow",
+"lat": 50.0617,
+"lon": 19.9373
+},
+{
+"name": "vrsovice",
+"lat": 50.0712,
+"lon": 14.4595
+},
+{
+"name": "ronda",
+"lat": 36.7407,
+"lon": -5.166
+},
+{
+"name": "san-francisco",
+"lat": -31.4218,
+"lon": -62.0862
+},
+{
+"name": "formentor",
+"lat": 39.96,
+"lon": 3.21
+},
+{
+"name": "caserta",
+"lat": 41.0676,
+"lon": 14.3274
+},
+{
+"name": "coit-tower",
+"lat": 37.802374,
+"lon": -122.405836
+},
+{
+"name": "barrachina",
+"lat": 40.8961,
+"lon": -1.1376
+},
+{
+"name": "snow-day",
+"lat": 40.758,
+"lon": -73.9855
+},
+{
+"name": "merrimac",
+"lat": -28.049,
+"lon": 153.372
+},
+{
+"name": "sagrada-familia",
+"lat": 41.4036,
+"lon": 2.1744
+},
+{
+"name": "cixi",
+"lat": 30.1557,
+"lon": 121.26
+},
+{
+"name": "dead-horse-point",
+"lat": 38.47,
+"lon": -109.74
+},
+{
+"name": "pegau-country",
+"lat": 51.1468,
+"lon": 12.1576
+},
+{
+"name": "jeepney",
+"lat": 14.598,
+"lon": 120.983
+},
+{
+"name": "lozivskyi-country",
+"lat": 48.0224,
+"lon": 37.6024
+},
+{
+"name": "dragon-gate",
+"lat": 37.790717,
+"lon": -122.405602
+},
+{
+"name": "sector-2-country",
+"lat": 44.5211,
+"lon": 26.1257
+},
+{
+"name": "tbilisi",
+"lat": 41.691,
+"lon": 44.806
+},
+{
+"name": "bad-voslau-country",
+"lat": 47.9756,
+"lon": 16.1414
+},
+{
+"name": "muling-country",
+"lat": 44.9373,
+"lon": 130.4771
+},
+{
+"name": "phumi-veal-tonsay-country",
+"lat": 11.6349,
+"lon": 104.5893
+},
+{
+"name": "san-lorenzo-country",
+"lat": 12.3981,
+"lon": -85.593
+},
+{
+"name": "trincomalee-country",
+"lat": 8.5065,
+"lon": 81.2412
+}
+]
