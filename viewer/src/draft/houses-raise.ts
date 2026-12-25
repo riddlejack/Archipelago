@@ -136,10 +136,14 @@ export function raise(M: Mesh, h: House): boolean {
     // (both corners stand out from the house)
     return [p, q].every((o) => o.L > h.walk!.deep + 3 && Math.abs(o.dx * e.dx + o.dz * e.dz) < 0.4) && p.dx * e.dz - p.dz * e.dx < 0 && e.dx * q.dz - e.dz * q.dx < 0 ? { deep: h.walk.deep, beam: g.first - (h.walk.arched ? 0.3 : 0.5) } : null;
   });
-  let valley = -1;
-  if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family) && roll(h.seed, 72) < 0.66) {
-    let least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
-    edges.forEach((e, i) => { const g = (e.ga + e.gb) / 2; if (e.L > 5 && e.gap > 4 && e.beside < h.ground && g < least) { least = g; valley = i; } });
+  // a chalet's long balconies look down the valley, to the sun, and on many a house to a third side, wherever the road runs
+  const terraces = new Set<number>();
+  if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family)) {
+    let valley = -1, least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
+    const open = edges.map((e) => e.L > 5 && e.gap > 4 && e.beside < h.ground);
+    edges.forEach((e, i) => { const g = (e.ga + e.gb) / 2; if (open[i] && g < least) { least = g; valley = i; } });
+    if (valley >= 0 && roll(h.seed, 72) < 0.8) terraces.add(valley);
+    edges.forEach((e, i) => { if (open[i] && roll(h.seed, 73 + i) < (-e.dx > 0.5 ? 0.75 : 0.25)) terraces.add(i); });
   }
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
@@ -183,8 +187,7 @@ export function raise(M: Mesh, h: House): boolean {
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
     let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
-    // (a chalet has its long balconies toward the valley, wherever the road runs)
-    if (i === valley && !street && n) dress = k.front[2] & 7;
+    if (terraces.has(i) && !street && n) dress = k.front[2] & 7;
     if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
       // (what hangs over the ground, the upper part of a great house, has neither door nor shop, or a flight of steps would climb four floors to it)
