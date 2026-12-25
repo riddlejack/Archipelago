@@ -279,3 +279,11 @@ def test_a_hall_on_open_arches_lets_one_walk_through():
     wall = shapely.union_all([g for g in front if g.area > 1e-4])
     assert not any(wall.contains(shapely.Point(x, 1.7)) for x in (-11.5, 0, 11.5)) and all(wall.contains(shapely.Point(x, 1.7)) for x in (-6, 6))
     assert wall.contains(shapely.Point(3.0, 5.3)) and (K == B.GLASS).any()
+
+
+def test_aisles_of_one_floor_are_one_tall_room():
+    from photocopy.churches import _aisles
+    nave, all_, chapel, cloister = shapely.box(0, 0, 90, 22), shapely.box(-10, -20, 130, 40), shapely.box(100, 0, 110, 9), shapely.box(0, 40, 40, 90)
+    out = _aisles([({"height": 37.0, "num_floors": 1}, nave), ({"num_floors": 1}, all_), ({"num_floors": 1}, chapel), ({"num_floors": 3}, cloister)], 12000)
+    assert [q.get("height") for q, _ in out] == [37.0, 18.5, 11.1, None]
+    assert _aisles([({"num_floors": 1}, chapel)], 300) == [({"num_floors": 1}, chapel)]

@@ -317,8 +317,17 @@ def from_laser(j, look, rng) -> list[Mass]:
 
 # ------------------------------------------------------------------------------------------------ dressing
 
+def _aisles(parts: list, area: float) -> list:
+    """A map that says of the outer parts of a great church only that they have one floor means that they are one tall room, and not that they are as high as a shop:
+    beside a nave of a known height the aisles go half as high, chapels a third (Toledo's cathedral was a nave and two towers behind a garden wall)."""
+    nave = max((q["height"] for q, g in parts if (q.get("height") or 0) > 18 and not q.get("min_height") and g.area > .08 * area and q["height"] < 2.4 * math.sqrt(g.area)), default=0)
+    if not nave or area < 1200:
+        return parts
+    return [({**q, "height": round(max(nave * (.5 if g.area > .2 * area else .3), 6.0), 1)}, g) if not q.get("height") and not q.get("min_height") and not q.get("min_floor") and (q.get("num_floors") or 9) < 2 and g.area > 25 else (q, g) for q, g in parts]
+
+
 def raise_church(j, M, look, rng):
-    parts = j.tags.get("parts")
+    parts = _aisles(j.tags.get("parts") or [], j.poly.area)
     drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
     if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
@@ -594,6 +603,16 @@ def dress(j, M, A, look, rng):
     M.__dict__["faces"] = tuple(front / max(float(np.hypot(*front)), 1e-9))
     whole = near and look.arch == 3 and look.buttress and bool(j.tags.get("parts")) and westfront.bays(j, M, A, front / max(float(np.hypot(*front)), 1e-9), look)
     chosen = (0, 0) if whole else westfront.choose(j, A, E, front) if near and not (look.portico and not j.tags.get("parts")) and not any(m.tags.get("between") for m in A) else None
+    if chosen and look.arch == 3 and (m := next((m for m in A if id(m) == chosen[0]), None)) is not None and (at := next((q for q in ms.sides(j, A, m, E) if q.i == chosen[1]), None)) is not None:
+        # what else was drawn with its end in that plane gets no thick wall of its own there: it would stand in the doors (Segovia, Salamanca)
+        veil = shapely.Polygon([o.at(at.a, at.d, u, v) for u, v in ((0, -1.3), (at.L, -1.3), (at.L, 1.3), (0, 1.3))])
+        front_high = at.eave
+        for q in A:  # a tower that rises behind that front begins over it
+            if q.role == "tower" and q.foot < ground + 2 and q.eave > front_high + 8 and shapely.intersection(q.poly, veil).area > .5 * math.sqrt(q.poly.area):
+                q.foot = front_high - .5
+    else:
+        veil = None
+    hidden = lambda s: veil is not None and s.low < ground + 2.5 and any(veil.contains(shapely.Point(*o.at(s.a, s.d, s.L * t, .1))) for t in (.25, .5, .75))
     for m in A:
         if m.role in ("pole",):
             c = m.poly.centroid
@@ -664,6 +683,10 @@ def dress(j, M, A, look, rng):
                 s = replace(s, low=free)
             if s.party or s.L < 0.9 or s.eave - s.low < 1.2:
                 continue
+            if hidden(s):
+                if front_high - ground > .7 * (s.eave - ground):
+                    continue
+                s = replace(s, low=front_high)
             n = o.out(s.d)
             ahead = n[0] * front[0] + n[1] * front[1]
             gabled = s.peak - s.eave > 0.8
