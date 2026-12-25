@@ -50,9 +50,10 @@ const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 
  * is drawn as one tree while one fills it, then as a few on the slope its neighbours stand on, some of them of the
  * neighbours' kinds, and from there on as one picture of a whole grove, as broad as the patch and a little over.
  */
-function part(t: Records, most: number, kinds: Species[]): Records {
+function part(t: Records, most: number, kinds: Species[], on: Floor[] = []): Records {
   const S = 45, crown = (i: number) => t.h[i] * (kinds[t.kind[i]].r / kinds[t.kind[i]].h);
-  const patch = (i: number) => t.held[i] ? 0 : t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
+  // (the second half: a world made before records said so. A low palm is as broad as a tall one, and no patch)
+  const patch = (i: number) => t.held[i] ? 0 : t.apart[i] || (t.r[i] > 2.2 * crown(i) && !kinds[t.kind[i]].headed ? t.r[i] * 1.77 : 0);
   let few = 5, sum = 0;
   const inGroves = (i: number, p: number) => groves(kinds[t.kind[i]], kinds) && p * 0.72 > crown(i) * stand(kinds[t.kind[i]]).wide * 0.72
     && p * 0.72 < t.h[i] * 0.8 * Math.sqrt(few); // (a picture of a grove laid out far wider than its trees are tall is a dark dash on the slope: young ones stand singly)
@@ -87,15 +88,37 @@ function part(t: Records, most: number, kinds: Species[]): Records {
       near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
     }
     const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, turn = r() * 6.28;
+    let stood = 0;
     for (let c = 0; c < k; c++) {
-      const a = turn + c * 2.39996, q = p * 0.56 * Math.sqrt((c + 0.3 + r() * 0.6) / k), dx = Math.cos(a) * q, dz = Math.sin(a) * q;
+      const q = p * 0.56 * Math.sqrt((c + 0.3 + r() * 0.6) / k);
+      // (one that would come up in a road, a house or a river looks for a place on the other sides of its patch)
+      let a = turn + c * 2.39996, on_ = open(on, x + Math.cos(a) * q, z + Math.sin(a) * q);
+      for (let e = 1; e < 6 && !on_; e++) on_ = open(on, x + Math.cos(a += 1.0472) * q, z + Math.sin(a) * q);
+      if (!on_) continue;
+      stood++;
+      const dx = Math.cos(a) * q, dz = Math.sin(a) * q;
       const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = kinds[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.78 + 0.30 * r());
       const own = h * (sp.r / sp.h), grove = g && groves(sp, kinds), rr = (grove ? each * 0.72 : Math.min(own * 1.35, Math.max(own * 0.85, each * 0.62))) * (0.86 + 0.28 * r());
       put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
     }
+    if (!stood) put(x, y, z, t.h[i], Math.min(c0 * 1.35, Math.max(c0 * 0.85, each * 0.62)), t.kind[i], t.seed[i], i); // itself, where the survey saw it
   }
-  return out;
+  return o < sum ? cut(out, o) : out;
 }
+
+/** What the ground is, square by square, the finest sheet first: where a tree that is not in the survey may stand. */
+export interface Floor { classes: Uint8Array; n: number; half: number; cx: number; cz: number }
+const SHUT = new Set([3, 4, 7, 11, 12, 13, 14, 15]); // tar, paving, gravel, beds of rivers, cobbles, pitches, roofs, planks (plant-ground.ts)
+function open(on: Floor[], x: number, z: number): boolean {
+  for (const { classes, n, half, cx, cz } of on) {
+    const u = Math.floor(((x - cx + half) / (2 * half)) * n), v = Math.floor(((z - cz + half) / (2 * half)) * n);
+    if (u >= 0 && v >= 0 && u < n && v < n) return !SHUT.has(classes[v * n + u]);
+  }
+  return true;
+}
+
+/** The first `n` of them. */
+const cut = (t: Records, n: number): Records => ({ n, grove: t.grove.slice(0, n), held: t.held.slice(0, n), apart: t.apart.slice(0, n), snow: t.snow.slice(0, n), xyz: t.xyz.slice(0, n * 3), h: t.h.slice(0, n), r: t.r.slice(0, n), kind: t.kind.slice(0, n), seed: t.seed.slice(0, n), rgb: t.rgb.slice(0, n * 3) });
 
 /** How closed the wood is over each tree, 0 to 1: the crowns standing round it that reach as high. And `lone`, how closed on its most open side: a tree at a wood's edge keeps its low boughs. */
 function crowding(t: Records): { crowd: Float32Array; lone: Float32Array } {
@@ -152,6 +175,8 @@ export interface FieldAsk {
   from: { raw: ArrayBuffer; n: number } | Records;
   /** most trees, once the far records are parted */
   most: number;
+  /** the ground near the middle, for those that a patch is parted into */
+  on?: Floor[];
   /** every kind as it is, and as it stands this month: by number, with gaps */
   kinds: Species[]; sorts: Species[];
   /** the season at every 40 m of height, from 4 km under the origin */
@@ -159,7 +184,7 @@ export interface FieldAsk {
 }
 export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facing: Float32Array; present: number[]; tiles: Float32Array; bounds: Float32Array; sunk: Float32Array; held: Uint8Array } {
   const { from, kinds, sorts, when } = ask;
-  const rec = 'raw' in from ? part(read(from.raw, from.n, kinds), ask.most, kinds) : from;
+  const rec = 'raw' in from ? part(read(from.raw, from.n, kinds), ask.most, kinds, ask.on) : from;
   const n = rec.n, rows = Math.ceil(n / PER), d = new Float32Array(PER * 3 * rows * 4), f = new Float32Array(n * 3), sunk = new Float32Array(n), held = new Uint8Array(n);
   const seen = new Uint8Array(256);
   for (let i = 0; i < n; i++) seen[rec.kind[i]] = 1;

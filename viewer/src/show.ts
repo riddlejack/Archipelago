@@ -80,6 +80,7 @@ export class Show {
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
     this.ride.onBump = () => this.sound.step('stone');
+    this.ride.onEnd = () => this.ui.say('The ride ends here. Walk or fly on, or steer it yourself', 5000);
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'the switch under More; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
     if (!doc.year) { // (one that brings no year along reads each day from the public archive)
       doc.receipt.push({ part: 'the weather of other days', how: 'surveyed', source: 'ERA5 reanalysis', detail: 'hour by hour, when somebody asks for a day; how deep snow lies and where is worked out from what fell' });

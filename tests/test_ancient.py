@@ -406,3 +406,30 @@ def test_the_ramp_of_an_altar_is_carved_and_every_flight_has_a_dragon_of_its_own
     assert np.unique(np.array(k.C)[lower]).size > 5  # its hollows hold dust
     a, b = (np.histogram2d(P[m][:, 0], P[m][:, 1] % 2, bins=12, weights=N[m][:, 0])[0] for m in (lower, upper))
     assert abs(np.corrcoef(a.ravel(), b.ravel())[0, 1]) < .6
+
+
+def test_the_terraces_of_teotihuacan_are_boulders_in_frames_of_slabs():
+    step = {"is": "teocalli", "of": "lavastone", "colour": "#968878", "stones": .34, "size": [26, 20], "tall": 4, "top": [22, 16], "tiers": 2, "batter": .25, "stairs": {"sides": ["left"], "wide": 6}}
+    k, P, _, _ = made({**step, "steps": "framed"})
+    S, F, G = np.asarray(k.S), np.asarray(k.F), np.asarray(k.G)
+    assert set(S) == {kit.RUBBLE, kit.STONE} and set(F[S == kit.RUBBLE]) <= {things.FIELDS["lavastone"], things.FIELDS["lavastone"] - 200}
+    assert G[S == kit.RUBBLE].max() < 1  # (on boulders the size that asks for a row to every step would make each as large as a house)
+    plain = made(step)[0]
+    assert kit.STONE not in plain.S and P[:, 1].max() == pytest.approx(np.asarray(plain.P)[:, 1].max(), abs=.1)
+
+
+def test_a_maya_stair_has_a_row_of_stones_to_every_step():
+    from photocopy import teocalli
+    k, _, _, _ = made({"is": "teocalli", "colour": teocalli.LIME, "stones": .34, "size": [55, 55], "tall": 24, "top": [19, 19], "tiers": 9, "panels": 14, "stairs": {"sides": ["front"], "wide": 9}})
+    G = np.asarray(k.G)
+    assert set(k.S) == {kit.LICHEN} and set(G.round(3)) == {.34, teocalli.STAIR}
+
+
+def test_the_sphinx_is_all_blocks_or_all_rock_in_every_triangle_and_his_rock_lies_in_ledges():
+    from photocopy import sphinx
+    k, P, _, T = made({"is": "sphinx", "tall": 20.2, "worn": 1})
+    G = np.asarray(k.G)
+    assert set(G.round(2)) == {sphinx.FACED, 5.06, 5.1} and np.ptp(G[T], axis=1).max() < .1
+    y, z = np.linspace(4, 12, 400), np.zeros(400) + 3
+    eaten = sphinx._beds(np.zeros(400), y, z)
+    assert np.ptp(eaten) > .3 and 3 <= (np.diff(np.sign(np.diff(np.convolve(eaten, np.ones(9) / 9, "valid")))) < 0).sum() <= 40
