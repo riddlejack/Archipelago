@@ -187,9 +187,9 @@ def facts() -> dict:
 
 
 def species(v) -> str:
-    from . import library
-    if library.stand_in(text(v, 60)) is None:
-        raise No("is no tree of the library: python -m photocopy library LAT,LON lists those that belong there")
+    from . import flora, library
+    if library.stand_in(text(v, 60)) is None and flora.by_name(v) is None:
+        raise No("is no tree of the library, and no bush or flower of the floras by its Latin or its common name: python -m photocopy library LAT,LON lists the trees that belong there")
     return v
 
 
@@ -274,7 +274,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour, "along": number(-180, 360)}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
-        "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
+        "plant": ({"plant": species, "at": spot}, {"height": metres(.05, 95), "crown": metres(.5, 40)}),
         "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),
         "clear": ({"clear": among(*touches.CLEAR), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": lambda v: v if v == "part" else yes(v)}),
@@ -407,8 +407,9 @@ def _not(_):
     raise ValueError("NaN and Infinity are not numbers here")
 
 
-def read(raw: bytes, path: str | None = None) -> dict:
-    """A place out of a file that anybody may have written. Raises Refused with everything that is wrong with it."""
+def read(raw: bytes, path: str | None = None, spare: list[str] | None = None) -> dict:
+    """A place out of a file that anybody may have written. Raises Refused with everything that is wrong with it. `spare`: a list that is told of every
+    touch that is wrong, while the place is given back without them: for what is built, never for what is let in."""
     if len(raw) > BYTES:
         raise Refused([f"the file is larger than {BYTES // 1000} kB"])
     if raw[:400].count(b"[") + raw[:400].count(b"{") > 100:
@@ -450,7 +451,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
                 try:
                     f(v[k])
                 except No as e:
-                    raise No(f"{k} {e}") from None
+                    raise No(f"{k}{', how many degrees the picture is high from its lower edge to its upper one,' if k == 'lens' else ''} {e}") from None
         if at and reach and "at" in v and apart(at, v["at"]) > reach:
             raise No("stands outside the place")
     hold("view", view, must=False), hold("world", yes, must=False)
@@ -475,14 +476,16 @@ def read(raw: bytes, path: str | None = None) -> dict:
     from .things import KEPT
     good, bad, heavy, most = [], 0, 0, HEAVY * KEPT.get()
     for i, t in enumerate(T):
-        if bad >= 12 or heavy > most:  # whoever sends such a thing gets no more of our time than this
+        if spare is None and (bad >= 12 or heavy > most):  # whoever sends such a thing gets no more of our time than this
             break
         try:
             touch(t)
             if "parts" in t:
                 from . import things
-                heavy += things.measured(t["parts"])[0] if most < math.inf else 0
+                much = things.measured(t["parts"])[0] if most < math.inf else 0
+                heavy += much
                 if heavy > most:
+                    heavy -= much if spare is not None else 0  # (a smaller one after it may still have room)
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
                 called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
                 if other := [v for part in t["parts"] if part["is"] == "letters" for v in re.findall(r"[A-Z0-9]+", part["says"]) if v not in called]:
@@ -494,16 +497,18 @@ def read(raw: bytes, path: str | None = None) -> dict:
             good.append(t)
         except (No, TypeError, ValueError, KeyError, ArithmeticError, AttributeError) as e:
             bad += 1
-            wrong.append(f"touch {i + 1}: {e if isinstance(e, No) else 'is not as it should be'}")
+            (wrong if spare is None else spare).append(f"touch {i + 1}: {e if isinstance(e, No) else 'is not as it should be'}")
     if path is not None:
         m = PATH.fullmatch(path)
         if not m or not SLUG.fullmatch(m[2]):
             wrong.append("the file belongs in earth/CELL/NAME/place.json, NAME in small letters, numbers and single dashes")
         elif at and m[1] != cell(*at):
             wrong.append(f"by its place it belongs in earth/{cell(*at)}/")
+    if spare and not good:
+        wrong += spare
     if wrong:
         raise Refused(wrong[:40])
-    return q
+    return dict(q, touches=good) if spare else q
 
 
 def among_numbers(*few):
@@ -604,12 +609,12 @@ def _round(lat: float, lon: float, reach: float) -> set[str]:
     return {cell(min(max(la, -89.9), 89.9), (lo + 180) % 360 - 180) for la in (lat - a, lat, lat + a) for lo in (lon - b, lon, lon + b)}
 
 
-def kept(raw: bytes, path: str | None = None) -> dict:
+def kept(raw: bytes, path: str | None = None, spare: list[str] | None = None) -> dict:
     """A place that was let in once. Columns are drawn finer from time to time, and it must not drop out of the world for that."""
     from .things import KEPT
     was = KEPT.set(1.4)
     try:
-        return read(raw, path)
+        return read(raw, path, spare)
     finally:
         KEPT.reset(was)
 
@@ -660,20 +665,22 @@ def _whereabouts(raw: bytes) -> tuple[float, float] | None:
 
 
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
-    """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
+    """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`, and under `lost` what is
+    wrong with those of its touches that had to be left out."""
     out = []
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
                 if (at := _whereabouts(raw := p.read_bytes())) and apart(at, (lat, lon)) > reach + FAR:
                     continue  # (to read a place through takes its time, and a large town has dozens)
-                q = kept(raw.replace(b'"by": []', b'"by": ["somebody"]', 1))  # one that is being written here and names nobody yet
+                lost: list[str] = []
+                q = kept(raw.replace(b'"by": []', b'"by": ["somebody"]', 1), spare=lost)  # one that is being written here and names nobody yet
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
             d = apart(q["at"], (lat, lon))
             if d < reach + q["within"]:
-                out.append((d, dict(q, id=f"{c}/{p.parent.name}")))
+                out.append((d, dict(q, id=f"{c}/{p.parent.name}", **({"lost": lost} if lost else {}))))
     return [q for _, q in sorted(out, key=lambda v: -v[0])]
 
 

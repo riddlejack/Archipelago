@@ -56,13 +56,13 @@ export class Slabs {
     return best;
   }
 
-  /** Whether one would have something of it in one's belly or before one's head, standing here at this height. */
-  low(x: number, z: number, y: number): boolean { return this.face(x, z, y + 0.5, y + 2.1) !== null || this.wall(x, z, y); }
+  /** Whether one would have something of it in one's belly or before one's head, standing here at this height; on `wheels` not even at one's knees, where a boat drawn up on the grass or a bench is. */
+  low(x: number, z: number, y: number, wheels = false): boolean { return this.face(x, z, y + (wheels ? 0.25 : 0.5), y + 2.1) !== null || this.wall(x, z, y, wheels ? [0.38, 0.7, 1.3] : [0.7, 1.3]); }
 
-  /** Whether a wall passes within a shoulder of this spot, at the height of one's hips or one's chest. */
-  private wall(x: number, z: number, y: number): boolean {
+  /** Whether a wall passes within a shoulder of this spot, so high over one's feet: at the height of one's hips or one's chest. */
+  private wall(x: number, z: number, y: number, at: number[]): boolean {
     const w = this.upright, l = this.walls.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL));
-    if (l) for (const h of [y + 0.7, y + 1.3]) for (const k of l) {
+    if (l) for (const h of at.map((d) => y + d)) for (const k of l) {
       // where the face crosses that height it is a line; how near does that come?
       let n = 0, ax = 0, az = 0, bx = 0, bz = 0;
       for (let e = 0; e < 3 && n < 2; e++) {

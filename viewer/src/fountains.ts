@@ -50,7 +50,7 @@ export class Fountains {
   private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material): void {
     const from: number[] = [], go: number[] = [], how: number[] = [];
     f.jets.forEach(([x, y, z, vx, vy, vz, wide, land], j) => {
-      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, n = Math.round(Math.min(260, Math.max(20, (life * vy) / (wide * 1.7))));
+      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, way = Math.max(life * vy, Math.hypot(life * vx, life * vz, y - land)), n = Math.round(Math.min(260, Math.max(20, way / (wide * 1.7))));
       for (let k = 0; k < n; k++) { from.push(x, y, z, life); go.push(vx, vy, vz, wide); how.push((k + 0.5) / n, ((j * 0.618 + k * 0.7549) % 1), j); }
     });
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);

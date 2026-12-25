@@ -2,6 +2,7 @@
 // browser; the photo is seen by nobody but a small network that was fetched to it.
 import type { Blocks, Paper } from '../../../viewer/src/draft/paper';
 import type { Grid, Guess, House, Lined, Placed, Scene } from '../../../viewer/src/lineup';
+import type { Then } from '../../../viewer/src/lineup/years';
 import { DATA } from '../places';
 import type { Camera } from './view';
 
@@ -18,6 +19,24 @@ export class Known {
   private readonly houses: House[] = [];
   private readonly ground: Scene['ground'] = [];
   private readonly floors: Grid[] = [];
+  /** tells the houses that stood when the photo was taken from the younger ones, which hide what it shows; null where nobody knows, or not yet */
+  private sift: ((houses: House[]) => Then) | null = null;
+  private asked: Promise<unknown> = Promise.resolve();
+  /** Asks for the years the houses round a spot were built in, as soon as there is a spot. Only the spot goes out, as it does for the map. */
+  async since(year: number, { lat, lon }: { lat: number; lon: number }): Promise<void> {
+    const cc = lat > 50.75 && lat < 53.6 && lon > 3.35 && lon < 7.23 ? 'NL' : lat > 41.3 && lat < 51.1 && lon > -5.2 && lon < 9.6 ? 'FR' : ''; // (over a border the register has nothing, and all houses stay)
+    const come = Promise.all([import('../../../viewer/src/lineup/years'), import('../../../viewer/src/draft/frame')]).then(([y, f]) => y.ledger(new f.Frame(lat, lon), cc, year)).then((s) => { this.sift = s; });
+    this.asked = come.catch(() => undefined);
+    await come;
+  }
+  /** The years are here, or were waited for long enough. */
+  years(ms: number): Promise<unknown> { return Promise.race([this.asked, new Promise((f) => setTimeout(f, ms))]); }
+  /** Which of these houses are younger than the photo: a 1 for each. */
+  young(b: Blocks): Uint8Array | null {
+    if (!this.sift) return null;
+    const all = apart(b), old = new Set(this.sift(all).houses);
+    return Uint8Array.from(all, (h) => +!old.has(h));
+  }
   /** houses close enough to tell a street by */
   near = 0;
   /** nothing more will come */
@@ -27,11 +46,8 @@ export class Known {
     for (const { half, cell, n, h } of p.ground?.lands ?? []) this.ground.push({ x0: cell / 2 - half, z0: cell / 2 - half, step: cell, w: n, h: n, height: h });
     this.whole = this.ground.length > 2 && (this.whole || !!p.far);
   }
-  private build({ ring, start, foot, roof }: Blocks): void {
-    for (let i = 0; i + 1 < start.length; i++) {
-      this.houses.push({ ring: ring.slice(2 * start[i], 2 * start[i + 1]), foot: foot[i], roof: roof[i] });
-      if (Math.hypot(ring[2 * start[i]], ring[2 * start[i] + 1]) < 200) this.near++;
-    }
+  private build(b: Blocks): void {
+    for (const h of apart(b)) { this.houses.push(h); if (Math.hypot(h.ring[0], h.ring[1]) < 200) this.near++; }
   }
   /** Another level one may stand on, meters: `h` over the squares of a grid round the spot, NaN where there is none. */
   floor(half: number, step: number, h: (x: number, z: number) => number): void {
@@ -43,8 +59,13 @@ export class Known {
   /** Whether there is enough to look for the camera: the houses of a street, or else the hills all round. */
   get ready(): boolean { return this.whole || this.near > 40; }
   /** (the ground a good deal coarser than it is: edges of houses and hills are looked at, not pebbles, and a slow card has to draw it hundreds of times) */
-  get scene(): Scene { const town = this.near > 40; return { houses: this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) }; }
+  get scene(): Scene {
+    const town = this.near > 40, then = this.sift?.(this.houses);
+    if (then) console.debug('houses:', then.younger, 'of', this.houses.length, 'younger than the photo:', then.credit);
+    return { houses: then?.houses ?? this.houses, floors: this.floors, ground: [...this.ground].sort((a, b) => a.step - b.step).slice(0, town ? 2 : 4).map((g, i) => thin(g, [4, 4, 2, 4][i])) };
+  }
 }
+const apart = ({ ring, start, foot, roof }: Blocks): House[] => Array.from(foot, (y, i) => ({ ring: ring.slice(2 * start[i], 2 * start[i + 1]), foot: y, roof: roof[i] }));
 
 function thin(g: Grid, by: number): Grid {
   const w = Math.floor(g.w / by), h = Math.floor(g.h / by), height = new Float32Array(w * h);
@@ -54,7 +75,8 @@ function thin(g: Grid, by: number): Grid {
 
 export const camera = ({ position: [x, y, z], yaw, pitch, roll, vfov }: Placed): Camera => ({ x, y, z, yaw, pitch, roll, vfov });
 export async function look(picture: HTMLImageElement, known: Known, guess: Guess, signal: AbortSignal, onGuess: (c: Camera) => void): Promise<Lined> {
+  await known.years(3000);
   const t0 = performance.now(), r = await (await finder()).lineUp({ picture, scene: known.scene, guess, net: NET, signal, onGuess: (p) => onGuess(camera(p)), onStep: (s, part) => { if (part === 1) console.debug('camera:', s, Math.round(performance.now() - t0)); } });
-  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), JSON.stringify(r.seconds));
+  console.debug('camera:', r.sure, r.match.toFixed(2), r.shape.toFixed(2), JSON.stringify(r.pose), 'agree', r.agree.toFixed(2), JSON.stringify(r.seconds));
   return r;
 }

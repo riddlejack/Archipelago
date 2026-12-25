@@ -32,3 +32,25 @@ def test_a_river_runs_on_into_the_lake_the_map_stops_it_short_of():
     assert brooks._on(line, lake, valley).coords[-1][1] > 130
     assert brooks._on(line, shapely.STRtree([shapely.box(-50, 230, 50, 300)]), valley) is line  # too far off to be sure
     assert brooks._on(shapely.LineString([(6, 100), (6, -100)]), shapely.STRtree([shapely.box(-50, -200, 50, -130)]), valley).coords[-1][1] == -100  # nor does it climb
+
+
+def test_a_brook_down_a_hillside_runs_though_the_far_land_has_one_cell_of_it():
+    """In Zion one hung level in the air, a hundred metres over its bed."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace as S
+
+    from photocopy import water
+    from photocopy.raster import Grid
+
+    def lie(x, z):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+        return -.1 * z - np.exp(-((x - 16 - .28 * (z - 16)) / 4) ** 2)
+    grids = [Grid(256, 256), Grid(2048, 256), Grid(16384, 1024)]
+    brook = S(geom=shapely.LineString([(16 - .28 * 156, -140), (16 + .28 * 154, 170)]), name=None, props={"id": "b", "class": "stream"})
+    w = S(grids=grids, ground=[lie(*g.centres()).astype(np.float32) for g in grids], origin_elevation=1500., height=lie, frame=S(lat=37.2, lon=-112.9), place={"cc": "US"}, climate=None, date=None,
+          when=datetime(2025, 7, 9, 20, tzinfo=timezone.utc), note=lambda *a, **k: None, data=dict(covers=[None] * 3, scans=[None] * 3, near=dict(water=[brook]), mid=dict(water=[brook]), anchor=None))
+    water.fill(w)
+    wet = w.data["water_wet"][0]
+    assert w.data["water"][0]["runs"] and wet.any()
+    level = w.data["water_level"][0][wet]
+    assert np.ptp(level) > 20 and np.abs(level - w.ground[0][wet]).max() < 3

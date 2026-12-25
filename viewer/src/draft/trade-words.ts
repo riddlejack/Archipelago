@@ -184,6 +184,14 @@ export function worded(cc: string, t: string, r: number): string | null {
   return w && w !== '-' ? w.split('|')[is === 'restaurant' ? 0 : Math.floor(r * w.split('|').length)] : null;
 }
 
+/** Names that a map's own translator has been at: "Chemist Dr. Rellecati" is a Farmacia, over a door in Rome. Only a trade before a name, where they speak something else, and in our letters. */
+const TURNED: [RegExp, string][] = [[/^(chemist|pharmacy|drugstore) (?=\S)/i, 'pharmacy'], [/^bakery (?=\S)/i, 'bakery'], [/^butcher('?s)? (?=\S)/i, 'butcher'], [/^(hairdresser|barber)('?s)? (?=\S)/i, 'hair'], [/^(grocery|grocer'?s) (?=\S)/i, 'grocery'], [/^(ironmonger|hardware store) (?=\S)/i, 'hardware'], [/^restaurant (?=da )/i, 'restaurant']];
+export function untranslated(cc: string, name: string): string {
+  if (!/^(IT|ES|FR|PT|BR|DE|AT|CH|NL|BE|PL|CZ|MX|AR|CL|CO|PE)$/.test(cc)) return name;
+  const is = TURNED.find(([w]) => w.test(name)), own = is && worded(cc, is[1], 0);
+  return own ? name.replace(is[0], `${own} `) : name;
+}
+
 /** Who is upstairs in a street of shops, by language: a dentist, evening classes, a lodge. Each has a board of its own there. */
 const UPSTAIRS: Record<string, string> = {
   in: 'Dental Clinic|Coaching Classes|Computer Classes|Lodge|Photo Studio|Advocate & Notary|Tax Consultants|Travels|Gym|Eye Clinic|Spoken English|Boarding & Lodging|Pathology Lab|Tours & Travels',
