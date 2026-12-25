@@ -382,7 +382,7 @@ def find(w) -> None:
         used |= {i for i, f in enumerate(lines) if f.geom.length > 3 and f.geom.intersection(whole).length >= .5 * f.geom.length}  # (one that goes over several)
         # an outline often ends at the anchorage: what leads up to it stands on arches of its own
         left += [replace(lines[i], geom=q, props={**lines[i].props, "rest": True}) for i in sorted(used) for q in _straight(lines[i].geom.difference(whole))
-                 if q.length > 15 or q.length > 1 and all(whole.distance(shapely.Point(q.coords[e])) < .1 for e in (0, -1))]  # (or a gap between two outlines, however short)
+                 if q.length > 15 or lines[i].props.get("class") in surface.CARRIAGE and (q.length > 3 and q.length > .9 * lines[i].geom.length or q.length > 1 and all(whole.distance(shapely.Point(q.coords[e])) < .1 for e in (0, -1)))]  # (or a piece of road of its own, or a gap between two outlines, however short)
     for group in _abreast(left):
         poly = shapely.union_all([f.geom.buffer(_wide(f) / 2, cap_style="flat", join_style="mitre") for f in group]).buffer(.4, join_style="mitre").buffer(-.4, join_style="mitre")
         poly = max(getattr(poly, "geoms", [poly]), key=lambda q: q.area)

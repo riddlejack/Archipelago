@@ -90,3 +90,11 @@ def test_a_gap_between_two_outlines_of_one_bridge_is_a_piece_of_it():
     w = valley([road([(-100, 0), (-40, 0)]), road([(-40, 0), (40, 0)], "secondary", road_flags=BRIDGE), road([(40, 0), (100, 0)])], [deck(-40, -4), deck(5, 40)])
     B = laid(w)
     assert shapely.union_all([b.outline for b in B]).buffer(.6).covers(shapely.LineString([(-39, 0), (39, 0)]))
+
+
+def test_a_short_piece_of_road_in_a_wide_outline_is_not_left_out():
+    """A round of upper streets over a plaza, all of it one outline on the map: the deck is a band along one of them, and the few metres between two others were a hole."""
+    plaza = Feature(shapely.box(-60, -6, 60, 6).union(shapely.box(10, 0, 45, 60)), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge")]})
+    ways = [road([(-60, 0), (60, 0)], road_flags=BRIDGE), road([(20, 0), (20, 40)], road_flags=BRIDGE), road([(20, 40), (27, 40)], road_flags=BRIDGE), road([(27, 40), (27, 0)], road_flags=BRIDGE)]
+    w = valley(ways, [plaza])
+    assert shapely.union_all([b.outline for b in laid(w)]).buffer(.6).covers(shapely.LineString([(21, 40), (26, 40)]))
