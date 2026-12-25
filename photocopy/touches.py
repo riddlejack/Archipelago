@@ -128,6 +128,18 @@ def stories(w) -> list[dict]:
     return out
 
 
+def apart(grounds: list[dict]) -> list[dict]:
+    """Patches that lie over one another, each with the ground that is its own. The smaller one is what somebody has seen on the larger, a path on a lawn or a
+    bed in a court, and lies on top, whatever the order of the file, which `earth.write` changes."""
+    out, taken = [], []
+    for q in sorted(grounds, key=lambda q: q["geom"].area):
+        over = [g for g in taken if g.intersects(q["geom"])]
+        left = q["geom"].difference(shapely.union_all(over)) if over else q["geom"]
+        taken.append(q["geom"])
+        out += [dict(q, geom=g) for g in getattr(left, "geoms", [left]) if g.geom_type == "Polygon" and g.area > .05]
+    return out
+
+
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
     w.data.pop("grounds", None)
@@ -160,6 +172,8 @@ def correct(w) -> None:
             x, z = _at(w, t["lamps"])
             how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}
             w.data.setdefault("lamps", []).extend((x + float(a), z + float(b), how) for a, b in t["line"])
+    if w.data.get("grounds"):
+        w.data["grounds"] = apart(w.data["grounds"])
     w.data["told"] = told
     if told:
         w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))
@@ -355,7 +369,7 @@ def green(w) -> None:
         ident = found[0]
         if ident not in held:
             held.append(ident)
-        h = float(t.get("height", 9))
+        h = max(float(t.get("height", 9)), .5)
         like = T[T[:, 11] == held.index(ident)] if T.shape[1] > 11 else T[:0]
         leaf = np.median(like[:, 6:9], 0) if len(like) else np.median(T[:, 6:9], 0) if len(T) else np.array([.06, .09, .035])
         w.data.setdefault("cleared", []).append((x, z, float(t.get("crown", h * .6)) / 2))  # the laser met its lowest twigs: they are no bushes under it

@@ -40,7 +40,7 @@ COLUMNS = {
     "land_use": ["id", "names", "subtype", "class", "surface", "source_tags", "geometry"],
     "water": ["id", "names", "subtype", "class", "is_salt", "is_intermittent", "source_tags", "geometry"],
     "place": ["id", "names", "categories", "basic_category", "operating_status", "confidence", "geometry"],
-    "segment": ["id", "names", "subtype", "class", "subclass", "road_surface", "road_flags", "width_rules", "level_rules", "access_restrictions", "sources", "geometry"],
+    "segment": ["id", "names", "subtype", "class", "subclass", "road_surface", "road_flags", "rail_flags", "width_rules", "level_rules", "access_restrictions", "sources", "geometry"],
 }
 
 
@@ -152,5 +152,7 @@ def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...
     rows = t.drop_columns(["geometry"]).to_pylist()
     for p in rows if ty == "segment" else ():
         laid.tell(p)
+        if on := p.pop("rail_flags", None):  # the map says of a railway's bridges and tunnels in a list of their own; whoever asks here looks in one
+            p["road_flags"] = [*(p.get("road_flags") or []), *on]
     box = shapely.box(-half, -half, half, half)
     return [Feature(g, p) for g, p in zip(geo, rows) if g is not None and g.intersects(box)]
