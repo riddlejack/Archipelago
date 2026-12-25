@@ -815,7 +815,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             f = replace(F, walls=("#e9e4d8", "#e4ddcd") if not south else ("#cf9a76", "#d3a481"), skin=fa.STUCCO, trim=("#ece6d8", "#dfd3b8") if not south else ("#d9b08e",), accent=("#2f7a5a", "#3a8a68"), cornice=(.15, .2), roof=("#a4623f", "#9a5a3c") if north else ("#3a7a5c", "#2f6b50"), roof_skin=fa.TILE, wh=2.0)
             return Look("mosque", dome="naves", sheet=True, tower="square", glass=.16, high=.3, cross="crescent", columns="doric"), f
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
-        return Look("mosque", dome="low" if where in ("greece", "balkans") else "dome", sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
+        over = "low" if where in ("greece", "balkans") else "dome"
+        if not any(q.get("roof_shape") in ("dome", "onion", "round") for q, _ in p.get("parts") or []):  # a neighborhood's own is a plain hall: with nothing over it where the map says that its roof is flat, else a small dome
+            over = "" if p.get("roof_shape") == "flat" else "low" if area < 260 else over
+        return Look("mosque", dome=over, sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
     if what == "temple":
         thai = cc in ("TH", "LA", "KH", "MM")
         indian = cc in ("IN", "NP", "LK", "BD", "ID", "MU", "FJ", "TT", "GY") or "mandir" in name.lower()
