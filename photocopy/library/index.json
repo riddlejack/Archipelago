@@ -2334,7 +2334,6 @@
    "for": [
     "Butea *",
     "Erythrina *",
-    "Peltophorum *",
     "Caesalpinia *",
     "Libidibia *",
     "Brachystegia *",
@@ -7947,6 +7946,7 @@
    "size": 738954,
    "cover": 0.259,
    "for": [
+    "Peltophorum *",
     "Enterolobium *",
     "Albizia *",
     "Inga *",
