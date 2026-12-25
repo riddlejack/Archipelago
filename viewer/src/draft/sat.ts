@@ -123,7 +123,7 @@ function veiled(rgb: Float32Array, n: number, half: number): boolean {
 }
 
 /** The ground's colour on a square round the spot. `most`: how many of the archive's pictures to look at. `later`: what else a draft fetches comes first. */
-export async function seen(frame: Frame, half: number, n: number, month: number, fine: number, most: number, later = false): Promise<Seen | null> {
+export async function seen(frame: Frame, half: number, n: number, month: number, fine: number, most: number, later: boolean | Promise<void> = false): Promise<Seen | null> {
   const rgb = new Float32Array(n * n * 3).fill(-1), from: string[] = [], south = frame.lat < 0;
   let left = n * n;
   const spots = half < 12000 ? [[0, 0]] : [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]], ids = new Map<string, { zone: number; id: string }>();
@@ -145,9 +145,10 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
     }
     const across = Math.ceil(l.w / l.side), cx0 = Math.max(0, Math.floor(x0)), cx1 = Math.min(l.w - 1, Math.ceil(x1) + 1), cy0 = Math.max(0, Math.floor(y0)), cy1 = Math.min(l.h - 1, Math.ceil(y1) + 1), W = cx1 - cx0 + 1, H = cy1 - cy0 + 1;
     if (W < 2 || H < 2) return null;
+    await later;
     const px = new Uint8Array(W * H * 3), jobs: Promise<void>[] = [];
     for (let b = Math.floor(cy0 / l.side); b <= Math.floor(cy1 / l.side); b++) for (let a = Math.floor(cx0 / l.side); a <= Math.floor(cx1 / l.side); a++) {
-      jobs.push(square(url, l, b * across + a, later).then((t) => {
+      jobs.push(square(url, l, b * across + a, !!later).then((t) => {
         if (!t) return;
         for (let y = Math.max(cy0, b * l.side); y <= Math.min(cy1, (b + 1) * l.side - 1); y++) {
           const i0 = Math.max(cx0, a * l.side), i1 = Math.min(cx1, (a + 1) * l.side - 1), o = ((y - b * l.side) * l.side + (i0 - a * l.side)) * 3;
@@ -163,7 +164,7 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
       if (over[c] < 0.03 * W * H) return;
       const from = `${s.base}B0${which}.tif`, m = (await head(from)).levels.find((q) => q.w === l.w && q.side === l.side), more: Promise<void>[] = [];
       if (!m) return;
-      for (let b = Math.floor(cy0 / m.side); b <= Math.floor(cy1 / m.side); b++) for (let a = Math.floor(cx0 / m.side); a <= Math.floor(cx1 / m.side); a++) more.push(band(from, m, b * across + a, later).then((t) => {
+      for (let b = Math.floor(cy0 / m.side); b <= Math.floor(cy1 / m.side); b++) for (let a = Math.floor(cx0 / m.side); a <= Math.floor(cx1 / m.side); a++) more.push(band(from, m, b * across + a, !!later).then((t) => {
         if (t) for (let y = Math.max(cy0, b * m.side); y <= Math.min(cy1, (b + 1) * m.side - 1); y++) for (let x = Math.max(cx0, a * m.side); x <= Math.min(cx1, (a + 1) * m.side - 1); x++) {
           const q = ((y - cy0) * W + x - cx0) * 3 + c;
           if (px[q] > 253) F[q] = Math.min(0.8, Math.max(FULL, t[(y - b * m.side) * m.side + x - a * m.side] / 1e4));

@@ -254,7 +254,9 @@ export class Plants {
     if (d.garden && garden) {
       const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
+      const vine = d.garden.kinds.findIndex((k) => k.form === 'vine'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
       for (let q = 0; q < p.planted.length; q += 8) {
+        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 2.2)) continue; // (one stands between the rows to look, and not in the leaves)
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
@@ -285,12 +287,12 @@ export class Plants {
     }
     if (this.ground.sheltered && this.ground.wooded) yield* this.kind('driftwood', 13, [1, 1, 1], null, { per: { [SOIL]: 0.02, [GRASS]: 0.012, 5: 0.02, 6: 0.012, [GRAVEL]: 0.03, [SCRUB]: 0.012 }, h: [0.6, 3.6], salt: [0.25, 1.9], reach: 200, slope: 24 }); // (the woods along a fjord end up at its high tide line)
     yield;
-    const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
+    const leaf: readonly [number, number, number] = d.season >= 10 && d.kind !== 'tropic' ? [0.10, 0.095, 0.025] : [0.045, 0.085, 0.022]; // (a young tree's, not some gray bush's)
     yield* this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     yield;
     if (d.garden?.kinds.some((b) => !(b as { box?: unknown }).box)) yield* this.kind('chips', 18, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.9, 1.15], reach: 26, slope: 60, clear: 0 });
     if (d.bushes.some((b) => DRY.includes(b.form))) yield* this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
-    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 * Math.max(0, (d.young ?? 1) - 0.25) / 0.75 }, h: [0.6, 2.6], reach: 120 });
     yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
     for (const [i, b] of (d.set?.kinds ?? []).entries()) yield* this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, twigs(b), true);

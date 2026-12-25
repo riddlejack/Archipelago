@@ -26,6 +26,8 @@ HOUSES = (
       cornice=(.45, .3), brackets=True, balcony=JULIET, balconies=.45, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("blue haveli", "#7ea3cf #8db0d8 #6f96c6 #9dbcdd #a9c3de #7ea3cf #d8d3c6 #c29a72", skin=STUCCO, trim="#cfdbe6 #d8c4a4", sash="#5b4030 #35608a", accent="#5b4030 #2f5f8f #35604f", fh=3.1, gh=3.3, bay=2.7, ww=.8, wh=1.35, sill=.8, panes=(2, 2), arch=1, surround=FRAME, reveal=.2, band=.3,
       cornice=(.35, .22), balcony=JULIET, balconies=.3, shops=.35, sides=.3, stain=.4, roof=_TERRACE, roof_skin=STUCCO),
+    F("khedive block", "#cfbf9f #c4b392 #d9ccb2 #b8a98e #c9b69a #d2c3aa #bdb19c", skin=STUCCO, trim="#dccfb6 #c9bb9f", sash="#6a4e36 #5b4030 #7d7568", accent="#5b4634 #4a4a40 #35403a", fh=3.7, gh=4.6, bay=2.9, ww=1.15, wh=2.3, sill=.35, panes=(2, 2), arch=1, surround=HOOD, reveal=.22, shutters=.6, band=.45, base=.6,
+      cornice=(.6, .7), brackets=True, balcony=JULIET, balconies=.6, ac=.35, stain=.45, shops=.85, sides=.2, roof=_TERRACE, roof_skin=STUCCO),
     F("golden haveli", "#cfa565 #c79b5a #d8b176 #c29657 #d3aa6e", skin=ASHLAR, trim="#d8b176 #cfa565", sash="#5b4030 #4a3322", accent="#5b4030 #35604f #35608a", fh=3.2, gh=3.4, bay=2.3, ww=.8, wh=1.5, sill=.6, panes=(2, 2), arch=2, surround=FRAME, reveal=.26, band=.7, cornice=(.45, .3), brackets=True,
       balcony=JULIET, balconies=.7, shops=.4, sides=.3, roof="#c4a878 #b89b6c", roof_skin=STUCCO),
     F("white haveli", "#efeae0 #ebe5d9 #f2eee5 #e6dfd0 #efeae0 #dcc9a8", skin=STUCCO, trim="#f2eee5 #e6dfd0", sash="#5b4030 #35608a", accent="#5b4030 #35608a #35604f", fh=3.2, gh=3.5, bay=2.4, ww=.85, wh=1.5, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.22, band=.5, cornice=(.4, .28), brackets=True,
@@ -187,12 +189,15 @@ TOWNS = (
     O("lk-galle-fort", ((6.0260, 80.2170, .8),), "town", "the fort of Galle", "fort house 1", "fort house 1", 0, 3),
     # --- North Africa and the Near East
     O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8930, -5.5665, .85)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
+    # (what the khedives had built by French and Italian architects, and Alexandria behind its Corniche: blocks of five to eight floors, sand colored under the dust)
+    O("eg-khedive", ((30.0490, 31.2420, 1.3), (31.1985, 29.9010, 1.4)), "city", "the downtown of the khedives", "khedive block 5; nile flats 3", "khedive block 7; nile flats 2.5; modern infill .4", 14.0, 9, True),
     # (what the French laid out beside them, and what has been built there since: cubes of four floors in the ochre and cream of the earth round them, no shutters)
     O("ma-meknes", ((33.8950, -5.5440, 1.9), (34.0330, -5.0030, 2.2), (32.3370, -6.3500, 1.6), (32.9390, -5.6690, 1.2), (34.2140, -4.0100, 1.2), (34.6830, -1.9090, 2.0)), "city", "the new towns of Morocco's inland", "ochre walk-up 1", "ochre walk-up 6; tropical concrete .6", 8.5, 5),
-    O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
-    O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
-    O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0)), "town"),
-    O("il-jerusalem", ((31.7780, 35.2310, 5.0), (31.7050, 35.2030, 3.0)), "town", "Jerusalem", "holy city stone 1", "holy city stone 1", 0, 6),
+    O("ma-marrakesh-old", ((31.6310, -7.9870, 1.7), (30.4710, -8.8770, .9), (31.6170, -7.9820, .8)), "town", "the medina of Marrakech", "medina rose 1", "medina rose 1", 7.0, 5),
+    O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7), (34.0270, -6.8350, .8), (34.0390, -6.8230, .6), (35.5710, -5.3680, .6)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
+    O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5), (36.7990, 10.1700, .8), (35.6790, 10.1000, .8), (35.8260, 10.6385, .4), (34.7360, 10.7610, .4)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
+    O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0), (-4.0625, 39.6795, .4)), "town"),
+    O("il-jerusalem", ((31.7780, 35.2310, 5.0), (31.7050, 35.2030, 3.0), (32.0540, 34.7520, .3), (32.9215, 35.0685, .4), (32.7030, 35.2975, .4), (32.9650, 35.4920, .4)), "town", "Jerusalem", "holy city stone 1", "holy city stone 1", 0, 6),
     O("tr-mardin", ((37.3130, 40.7350, 3.0), (37.4100, 41.3700, 3.0)), "town", "Mardin and Midyat", "mountain city stone 1", "mountain city stone 5; aegean block 1", 0, 4),
     O("tr-bodrum", ((37.0340, 27.4280, 9.0), (38.2830, 26.3740, 3.0)), "town", "Bodrum", "aegean white 1", "aegean white 1", 0, 3),
     O("ir-isfahan", ((32.6570, 51.6780, 9.0), (29.6100, 52.5400, 7.0), (33.9850, 51.4400, 4.0)), "city", "Isfahan and Shiraz", "buff brick house 5; arid earth 2", "buff brick house 5; painted concrete 1", 8.0, 6),
@@ -225,8 +230,9 @@ TOWNS = (
     O("it-bologna", ((44.4940, 11.3430, 2.0), (44.8380, 11.6200, 1.5), (44.6460, 10.9260, 1.3)), "city", "Bologna", "bolognese house 1", "bolognese house 1", 9.0, 5),
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
-    # Verona and to the pastel fronts under tiles of Plaka, Nafplio and Corfu, which are nothing like the concrete round them)
-    O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.9725, 23.7290, .4), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6)), "city"),
+    # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
+    O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
+    O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6)), "city"),
     O("it-venezia", ((45.4375, 12.3350, 3.0),), "city"),
     O("it-napoli", ((40.8495, 14.2575, 1.2),), "city"),
     O("it-genova", ((44.4090, 8.9300, .8),), "city"),
@@ -250,6 +256,18 @@ TOWNS = (
     O("cu-havana", ((23.1380, -82.3520, .9), (21.8020, -79.9840, .6)), "city"),
     O("gt-antigua", ((14.5570, -90.7340, 1.0), (11.9300, -85.9540, .8), (12.4350, -86.8790, .8)), "town"),
     O("mx-yucatan", ((20.9670, -89.6240, .8), (20.6890, -88.2020, .6), (19.8450, -90.5370, .5)), "town"),
+    # (the medinas and bazaars from Tunis to Lahore: the kit of the city has their houses, and without a row they were laid out like its new quarters)
+    O("sy-damascus", ((33.5110, 36.3070, .9), (36.1990, 37.1580, .9), (34.4360, 35.8450, .5)), "town"),
+    O("ye-sanaa", ((15.3550, 44.2140, .9),), "town"),
+    O("sa-jeddah", ((21.4840, 39.1870, .5),), "city"),
+    O("az-baku", ((40.3665, 49.8340, .35),), "city"),
+    O("ge-tbilisi", ((41.6905, 44.8075, .6),), "city"),
+    O("ir-yazd", ((31.9000, 54.3680, .9),), "town"),
+    O("ml-djenne", ((13.9050, -4.5550, .7), (16.7735, -3.0070, .8)), "town"),
+    O("in-ahmedabad", ((23.0260, 72.5890, 1.2),), "city"),
+    O("pk-lahore", ((31.5830, 74.3170, 1.1),), "city"),
+    O("mx-oaxaca", ((17.0610, -96.7250, .9), (16.7370, -92.6380, .9)), "town"),
+    O("es-galicia", ((42.8800, -8.5445, .5),), "town"),
     O("ma-chefchaouen", ((35.1690, -5.2620, .7),), "town"),
     O("my-penang", ((5.4170, 100.3380, .9), (2.1960, 102.2480, .5)), "city"),
     O("uz-samarkand", ((39.7750, 64.4150, .9), (41.3780, 60.3590, .5)), "city"),
@@ -296,7 +314,7 @@ TOWNS = (
     O("gb-mill-towns", ((53.4084, -2.1536, 1.5), (53.5409, -2.1114, 1.2), (53.6136, -2.1610, 1.2), (53.5785, -2.4299, 1.3), (53.5933, -2.2966, 1.0), (53.7486, -2.4877, 1.3), (53.7590, -2.6990, 1.6), (53.7893, -2.2405, 1.1), (53.5448, -2.6318, 1.2), (53.2587, -2.1255, .9), (53.8130, -1.5640, 1.5), (53.8110, -1.5150, 1.0), (53.7960, -1.5850, .9), (53.4530, -2.2250, 1.6), (53.4000, -2.9350, 1.8), (53.4330, -2.9620, 1.3), (53.3690, -1.4850, 1.2), (52.9670, -1.1650, 1.1), (54.5700, -1.2400, 1.2)), "town", "the mill towns of north-west England", "mill town brick 5; red london brick 1", "mill town brick 7; postwar brick 1", 5.6, 4),
     # (what the gold rush left round the middles of Sydney and Melbourne: rows of rendered terraces with iron lace on their balconies, shops with a roof over the footpath along the high streets)
     O("au-terraces", ((-33.8975, 151.1790, 1.3), (-33.8840, 151.2270, 1.0), (-33.8850, 151.2120, .9), (-33.8930, 151.2020, .8), (-33.8790, 151.1850, .8), (-33.8580, 151.1800, .9), (-37.7960, 144.9670, .9), (-37.7990, 144.9800, 1.0), (-37.8190, 144.9990, 1.1), (-37.8000, 144.9480, .8), (-37.8380, 144.9600, .9)), "city",
-      "the terraces of inner Sydney and Melbourne", "terrace lace 7; federation brick 1.5; australian weatherboard .5", "terrace lace 6; federation brick 1.5; postwar brick 1; modern infill .7", 5.4, 5),
+      "the terraces of inner Sydney and Melbourne", "terrace lace 6; federation brick 2; australian weatherboard .5", "terrace lace 5; federation brick 2.5; postwar brick .7; modern infill .7", 5.4, 5),
     # (the brownstone belt of Brooklyn and Harlem: four floors of brown sandstone over a high stoop, tree beside tree; tenements and flats on the avenues)
     O("us-brownstones", ((40.6710, -73.9790, 1.3), (40.6845, -73.9950, 1.0), (40.6960, -73.9950, .6), (40.6880, -73.9690, 1.0), (40.6830, -73.9420, 1.4), (40.6760, -73.9560, .9), (40.8085, -73.9475, 1.0)), "city",
       "the brownstone blocks of Brooklyn and Harlem", "brownstone 7; rowhouse brick 2.5; tenement .5", "brownstone 5; rowhouse brick 2; tenement 2; prewar apartments 1.5; modern infill .2", 5.9, 6, True),

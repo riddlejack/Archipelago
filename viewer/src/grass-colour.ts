@@ -31,6 +31,6 @@ export function clothed(seen: N, kind: N, grey: N, down: N): N {
   // (on ground much redder than any straw there is no taking the one for the other: what stood there was seen from above already, and only what a flatter look adds is laid over it)
   const above = bare.pow(kind.x.mul(2.2).add(1)).toVar(), full = mix(all, all.sub(oneMinus(above)).div(max(above, 0.02)).clamp(0, 1), smoothstep(1.45, 1.8, seen.r.div(max(seen.g, 1e-3))));
   // (and the flatter, the more it is the sunlit tips of the blades that one sees, and not the shade between them)
-  const tips = mix(smoothstep(0.12, 0.5, kind.x).mul(0.8).add(1.25), float(1), smoothstep(0, 0.7, down));
+  const tips = mix(smoothstep(0.12, 0.5, kind.x).mul(0.5).add(1.55), float(1), smoothstep(0, 0.7, down));
   return mix(seen, sward.mul(tips), full.mul(smoothstep(0.02, 0.12, kind.x)).mul(smoothstep(0.30, 0.21, lum)));
 }

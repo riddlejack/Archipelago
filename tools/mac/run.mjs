@@ -618,6 +618,7 @@ async function visit(place, engine) {
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
   let profile = null;
   page.on('console', (m) => { if (cdp && /draft made/.test(m.text()) && !steps.length) void cdp.send('Profiler.start').catch(() => {}); });
+  const missed = []; page.on('response', (r) => { if (r.status() >= 400) missed.push(`${r.status()} ${r.url().split('?')[0].slice(-120)}`); });
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
   // "way": "film" takes a picture every half second on the way there, "pace" says when the page's frames came late meanwhile, and what was on the glass
   if (place.way === 'pace') await page.evaluate(() => { const l = (window.__late = []); let was = 0; const on = (t) => { if (was && t - was > 40 && l.length < 600) l.push([Math.round(t), Math.round(t - was), document.querySelector('.rise[data-still]') ? 'paper still' : document.querySelector('.rise[data-on]') ? 'paper' : document.body.hasAttribute('data-crossing') ? 'lamp' : document.body.dataset.at]); was = t; requestAnimationFrame(on); }; requestAnimationFrame(on); }).catch(() => {});
@@ -644,11 +645,14 @@ async function visit(place, engine) {
     // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
     // (with all that comes in on the way down: people, cars, signs and lamps. Taken at once, ten of 42 towns stood empty)
     if (place.looks?.length) { await within(120, frame.evaluate(() => window.photocopy.all?.())).catch((e) => trouble.push(`all: ${String(e).slice(0, 200)}`)); await new Promise((ok) => setTimeout(ok, 3000)); }
+    // (which street that is, and what the draft was made of: two machines have opened one town on two streets)
+    const spots = place.looks?.length ? await within(20, frame.evaluate(() => { const d = window.photocopy.doc; return { at: d.place, kit: d.kit ?? d.place?.kit, views: (d.views ?? []).map((v) => [v.name, v.x, v.z, v.yaw, v.score]) }; })).catch(() => null) : undefined;
     for (const [i, n] of (place.looks ?? []).entries()) {
       const url = await within(300, frame.evaluate(async ([n, size]) => {
         const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
         if (!v) return null;
         a.resize(w, h);
+        a.clock = 1; // (as whoever arrives sees it: half a minute on, some rider's face was all of the picture)
         a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
         return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
       }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
@@ -675,7 +679,7 @@ async function visit(place, engine) {
     }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     const late = place.way === 'pace' ? await within(20, page.evaluate(() => window.__late)).catch(() => null) : undefined;
-    if (place.brief) return { opened, there, late, stops, pipes, work, steps, trouble };
+    if (place.brief) return { spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
@@ -724,7 +728,7 @@ async function stay(world, engine) {
   const t0 = performance.now(), sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), nap = (ms) => sleep(ms / 1000), W = LAPTOP.viewport.width, H = LAPTOP.viewport.height;
   const other = world.loaded ? await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: false }) : null;
   if (other) { const q = await other.newPage({ viewport: { width: 300, height: 300 } }); await q.goto('about:blank'); await q.evaluate(burden); }
-  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [];
+  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [], names = [];
   try {
     await page.addInitScript(pace);
     await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
@@ -738,6 +742,8 @@ async function stay(world, engine) {
     const shot = async (what) => { // (taking one holds the page up: that is no fault of its own)
       await within(60, page.evaluate(() => { window.__pace.off = 1; }));
       const b = await within(60, page.screenshot({ type: 'jpeg', quality: 82 })).catch(() => null);
+      const seen = await is(() => { const { show, inSight: s } = window.photocopy, m = show.marks; return { asked: !!m.drawn, lost: s?.why || undefined, names: m.names.filter((n) => n.clear).map((n) => [n.e.textContent, n.kind, n.e.hasAttribute('data-on') ? 1 : 0, Math.round(n.at.distanceTo(window.photocopy.camera.position)), n.said ? [+n.said.open.toFixed(1), +n.said.there.toFixed(2), Math.round(n.said.far)] : null]) }; });
+      names.push([what, seen]);
       if (b) { const n = `${world.name}-stay-${String(shots.length + 1).padStart(2, '0')}-${what}.jpg`; await writeFile(join(out, n), b); shots.push(n); }
       await nap(300); await within(60, page.evaluate(() => { window.__pace.off = 0; }));
     };
@@ -765,7 +771,7 @@ async function stay(world, engine) {
       parts_[what] = { fps: +((1000 * q.length) / sum).toFixed(1), p95: Math.round(q[Math.floor(q.length * 0.95)]), worst: Math.round(q.at(-1)), stops: q.filter((x) => x > 250).length, worlds: rows.length ? rows.map((r) => r[11]).sort((x, y) => x - y)[rows.length >> 1] : undefined, sharp: rows.length ? rows.map((r) => r[10]).sort((x, y) => x - y)[rows.length >> 1] : undefined, metres: Math.round(way_), modes: [...new Set(rows.map((r) => r[2]))].join(' ') };
     }
     const under = got.rows.filter((r) => r[8] < -0.4).slice(0, 8), wet = got.rows.filter((r) => r[2] === 'walk' && r[9] > 1.2 && r[8] < 1).slice(0, 8);
-    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, card: c, trouble, fell: c?.lost ? await fell(since) : undefined };
+    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, names, card: c, trouble, fell: c?.lost || trouble.some((l) => l.startsWith('THE CARD WAS LOST')) /* (a page that came back by itself has a card again) */ ? await fell(since) : undefined };
   } catch (e) {
     return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble, fell: await fell(since) };
   } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }

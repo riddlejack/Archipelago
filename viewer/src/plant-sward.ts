@@ -12,7 +12,6 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
-import { worn } from './floor';
 import { OWN, REST } from './grass-colour';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
@@ -54,12 +53,6 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
   A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05).add(up.mul(0.10)), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
-}
-
-/** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
-export function patches(n1: N, n2: N): N {
-  const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
-  return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
 }
 
 /** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
@@ -181,7 +174,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
     if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.34, 0.245, 0.16), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), molten ? vec3(0.37, 0.36, 0.35) : vec3(0.34, 0.245, 0.16), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.92), float(0.34), wet);
@@ -208,8 +201,8 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee. A flood sorts what it
     // carries: here the great ones lie together, there it is all shingle, and the sand buries the small ones and leaves the great ones' heads out
     if (packed) {
-      const sand = smoothstep(S.molten ? 0.74 : 0.80, S.molten ? 0.86 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
-      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(0.12), float(1), coarse), great));
+      const sand = smoothstep(S.molten ? 0.62 : 0.80, S.molten ? 0.78 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
+      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(S.molten ? 0.05 : 0.12), float(S.molten ? 0.45 : 1), coarse), great));
       dens.assign(mix(dens, lies.mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     }
     const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();

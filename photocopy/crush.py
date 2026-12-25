@@ -56,6 +56,7 @@ PLACES = """
 37.7844,-122.4079 70 2800 .04 bright|Powell and Market
 37.7880,-122.4075 90 2000 .024 shops|Union Square
 37.8087,-122.4098 110 2800 .035 sights|Pier 39
+37.80214,-122.41805>37.80197,-122.41940 17 1800 .10 sights|the crooked block of Lombard Street|San Francisco County Transportation Authority, July 2015: 7,600 to 9,600 people a day on foot, 1,875 in the busiest hour, 529 there at once
 36.1126,-115.1730 220 3800 .032 nights|the Strip
 36.1707,-115.1430 150 4200 .072 nights|Fremont Street
 34.1017,-118.3405 110 2800 .046 sights|Hollywood Boulevard
@@ -156,6 +157,8 @@ PLACES = """
 51.5119,-0.1230 70 3000 .096 bright|Covent Garden
 51.5080,-0.1281 85 2500 .04 sights|Trafalgar Square
 51.5010,-0.1240>51.5008,-0.1190 30 3400 .06 sights|Westminster Bridge
+51.50450,-0.11900>51.50215,-0.11950 15 2200 .06 sights|the Queen's Walk by the London Eye
+51.50334,-0.11932 26 900 .12 sights|the foot of the London Eye
 51.5395,-0.1427>51.5418,-0.1455 30 3400 .06 shops|Camden High Street
 51.5055,-0.0910 60 3400 .062 sights|Borough Market
 48.8725,2.3005>48.8690,2.3095 55 4500 .02 bright|the Champs-Elysees

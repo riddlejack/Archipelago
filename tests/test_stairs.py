@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import stairs
@@ -116,3 +117,72 @@ def test_the_stair_before_a_cathedral_is_as_broad_as_its_doors_and_of_its_stone(
     w.data.pop("minsters")
     house.props["facade_material"] = "brick"
     assert not embank.before_a_church(w, shape)
+
+
+def test_a_pavement_makes_room_for_the_steps_that_climb_along_it():
+    from photocopy.sources.overture import Feature
+    g = Grid(64, 128)
+    x, z = g.centres()
+    flight = Feature(shapely.LineString([(-12, .8), (12, .8)]), {"class": "steps"})
+    across = Feature(shapely.LineString([(24, .5), (24, 9)]), {"class": "steps"})
+    n = 31
+    k = np.column_stack([np.linspace(-30, 30, n), np.zeros(n), np.zeros(n), np.ones(n), np.full(n, 5.), np.full(n, .12), np.linspace(0, 60, n), np.zeros(n)]).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[(.2 * (x + 30)).astype(np.float32)], data={"near": {"segment": [flight, across]}})
+    w.height = lambda a, b: g.sample(w.ground[0], np.asarray(a, float), np.asarray(b, float))
+    points, yards, steps = stairs.beside(w, k, [[0, n, 3]], [shapely.box(-40, 5.2, 40, 15)])
+    lies = w.data["near"]["segment"][0]
+    wide = lies.props["width_rules"][0]["value"]
+    assert lies.geom.bounds[1] - wide / 2 >= stairs.CURB - .02  # the steps are clear of the kerb: they reached over it by 20 cm
+    assert flight.geom.bounds[1] == .8 and w.data["near"]["segment"][1] is across  # (one that leads away from the street is none of its pavement)
+    strip = lambda p: shapely.Polygon(np.concatenate([p[:, :2], (p[:, :2] + p[:, 2:4] * p[:, 4:5])[::-1]]))
+    now = strip(points)
+    assert now.intersection(steps).area < .02 * steps.area < strip(k).intersection(steps).area
+    left = shapely.union_all([q for q, _ in yards])
+    assert {s for _, s in yards} == {3} and left.intersection(steps).area < .01 and strip(k).difference(shapely.union_all([now, steps, left])).area < 2  # nothing is left bare
+    w.data["sidewalks"], w.data["kerbs"] = [now], points
+    built = [t for q, t in stairs.things(w) if q.centroid.x < 20]
+    assert sum(np.hypot(*(t["run"][0][-1] - t["run"][0][0])) for t in built) > 22
+    assert stairs.beside(w, k[:0], [], [])[2] is None
+
+
+def test_a_bank_between_steps_and_a_house_in_town_is_planted():
+    g = Grid(32, 64)
+    steps = SimpleNamespace(geom=shapely.LineString([(0, -20), (0, 20)]), props={"class": "steps"})
+    house = SimpleNamespace(geom=shapely.box(3, -15, 13, 15), props={})
+    w = SimpleNamespace(grids=[g], data={"near": {"segment": [steps], "building": [house]}}, place={"cc": "US"})
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.9))
+        on = stairs.banks(w, g)
+        x, z = g.centres()
+        assert on[(np.abs(x - 2.5) < .6) & (np.abs(z) < 14)].all() and not on[(x < -8) | (np.abs(z) > 27)].any()
+        m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.2))
+        assert stairs.banks(w, g) is None  # in open country it may well be rock
+
+
+def test_the_ground_between_a_streets_steps_and_a_house_lies_as_high_as_the_steps(monkeypatch):
+    g = Grid(32, 64)
+    x, z = g.centres()
+    h = np.where(x > 4, 5., np.clip((x - 1.5) / 2.5, 0, 1) * 5).astype(np.float32)  # the yard behind the house, smeared out over its front wall at x = 4
+    steps = SimpleNamespace(geom=shapely.LineString([(0, -20), (0, 20)]), props={"class": "steps", "pavement": True, "width_rules": [{"value": 1.6}]})
+    house = SimpleNamespace(geom=shapely.box(4, -15, 14, 15), props={})
+    w = SimpleNamespace(grids=[g], ground=[h], data={"near": {"segment": [steps], "building": [house]}}, place={"cc": "US"})
+    w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
+    monkeypatch.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.9))
+    assert stairs.fronts(w) > 60
+    a = np.linspace(-12, 12, 20)
+    assert max(w.height(np.full(20, t), a).max() for t in (1.5, 2.5, 3.5, 4)) < 1.4
+    assert w.height([9.], [0.])[0] == 5  # the house stands on what it stood on
+
+
+def test_a_planted_bank_becomes_a_bed_clear_of_the_house():
+    from photocopy import garden
+    g = Grid(32, 128)
+    x, z = g.centres()
+    house = SimpleNamespace(geom=shapely.box(3, -15, 13, 15), props={})
+    w = SimpleNamespace(grids=[g], data={"near": {"building": [house]}})
+    b, = stairs.whole(w, (x > 1) & (x < 5) & (np.abs(z) < 10), g)
+    assert 1 < b.bounds[0] < 1.2 and abs(b.bounds[2] - 2.9) < .1 and b.area > 30
+    assert stairs.whole(w, x > 99, g) == []
+    w.data["banked"] = [b]
+    (bed, _, full), = garden._beds(w)
+    assert full and bed.equals(b)

@@ -187,11 +187,11 @@ tree("sacred fig", "Ficus religiosa", "tropical", 20, 8.6, .70, "#55773f", "#8f8
 tree("mango", "Mangifera indica", "tropical", 16, 7.4, .48, "#446434", "#75683f", ("#857e73", "#37312a"), ("Mangifera *", "Litchi *", "Dimocarpus *", "Syzygium *", "Pometia *", "Madhuca *", "Mesua *", "Vateria *", "Anacardium *", "Vitellaria *", "Durio *", "Dipteryx *", "Virola *", "Caryocar *", "Moquilea *", "Dracontomelon *", "Monoon *"),
      base=.14, leader=.25, uneven=.35, climb=.12, crown=DOME, sprays=2700, spray=1.0, shape="~mango", wide=.82, long=.25, open=.85, hang=.9, stalk=.13,
      twigs=T(6, .42, .22, clear=.4, bare=.6, end=6, rosette=.9), gloss=.6, through=.3, ribs=20, fill=.75, tufts=60, gather=.5, scan="camphor", flute=.08, curl=.3)
-tree("royal poinciana", "Delonix regia", "umbrella", 10, 8.2, .36, "#587c3c", "#8a8270", ("#9c9284", "#6a6153"), ("Butea *", "Erythrina *", "Peltophorum *", "Caesalpinia *", "Libidibia *", "Brachystegia *", "Julbernardia *", "Isoberlinia *", "Spathodea *"),
+tree("royal poinciana", "Delonix regia", "umbrella", 10, 8.2, .36, "#587c3c", "#8a8270", ("#9c9284", "#6a6153"), ("Butea *", "Erythrina *", "Caesalpinia *", "Libidibia *", "Brachystegia *", "Julbernardia *", "Isoberlinia *", "Spathodea *"),
      base=.45, leader=.05, uneven=.4, climb=.14, wild=.2, layer=.5, crown=[(0, .55), (.2, .9), (.45, 1), (.7, .9), (.88, .58), (1, .12)], sprays=2100, spray=1.15, long=.42, open=.9,
      hang=.38, shape="~oval", compound=dict(pairs=15, size=.27, twice=18, pinna=.065), twigs=T(4, .42, .55), skin=1,
      flower=dict(colour="#d8351c", petals=5, size=.17, many=8, share=.42, grow=.75, months=[4.5, 8], wide=.95), fork=.62, limbs=5, scan="acacia", fill=.3)
-tree("rain tree", "Samanea saman", "tropical", 20, 13.5, .75, "#527a3a", "#6c5d4a", ("#8a837a", "#453f39"), ("Enterolobium *", "Albizia *", "Inga *", "Pongamia *", "Tamarindus *", "Parkia *", "Falcataria *", "Pterodon *", "Milletia *", "Koompassia *"),
+tree("rain tree", "Samanea saman", "tropical", 20, 13.5, .75, "#527a3a", "#6c5d4a", ("#8a837a", "#453f39"), ("Peltophorum *", "Enterolobium *", "Albizia *", "Inga *", "Pongamia *", "Tamarindus *", "Parkia *", "Falcataria *", "Pterodon *", "Milletia *", "Koompassia *"),
      base=.44, leader=.06, uneven=.28, climb=.24, wild=.18, crown=[(0, .35), (.2, .78), (.45, 1), (.7, .97), (.88, .75), (1, .28)], sprays=2500, spray=1.6, shape="~oval", wide=.85,
      long=.29, open=.95, hang=.45, compound=dict(pairs=6, size=.2), twigs=T(7, .42, .42), fork=.75, limbs=6, layer=.3, hollow=.42, fill=.48, scan="rough",
      sprig=dict(many=8, leaf=.52, open=1.0, hang=.35, sag=.1, twig=.011))

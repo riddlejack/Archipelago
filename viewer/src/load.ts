@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
 import { ask, Missing } from './ask';
 
@@ -49,6 +50,8 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** the share of the woods' seedlings that have broad leaves (photocopy/floor.py) */
+  young?: number;
   /** how far woods stand on walls here, 0 to 1 (photocopy/steepwood.py) */
   clings?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
@@ -91,6 +94,7 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
+  /** a great city's houses that have no front of their own */ far_houses?: FarHousesDoc;
   /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
@@ -190,6 +194,8 @@ export interface WorldDoc {
   elevated?: import('./trains').ElevatedDoc;
   /** the tracks of ordinary railways on the ground (railway.ts) */
   railways?: import('./railway').RailwayDoc;
+  /** the middle lines of the stone round basins, x and z in turn (basins.py): nobody stands in it */
+  rims?: number[][];
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */

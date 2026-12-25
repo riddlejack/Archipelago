@@ -1,7 +1,7 @@
 // The living ground near the eye: scanned squares of soil, fallen leaves, moss and turf (photocopy/floor.py says which lie where),
 // laid in patches, never twice the same way side by side, with depth between the leaves once a pixel is finer than they are.
 import * as THREE from 'three/webgpu';
-import { Break, If, Loop, abs, clamp, dot, float, floor, fract, int, log2, max, min, mix, oneMinus, select, sin, smoothstep, step, texture, uniformArray, vec2 } from './nodes';
+import { Break, If, Loop, abs, clamp, dot, float, floor, fract, int, log2, max, min, mix, oneMinus, select, sin, smoothstep, step, texture, uniformArray, vec2, vec3 } from './nodes';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { OWN, REST, clothed } from './grass-colour';
@@ -19,7 +19,15 @@ export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
 /** Where a lawn is walked on: from the noise `n1` over 7.3 m and `n2` over 1.1 m (WALKED says where they are read). The turf thins there and the earth shows. */
 export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
+/** `?turf=off`: a lawn seen from above as it was before, to see what the change does or costs */
+export const ABOVE = typeof location === 'undefined' || new URLSearchParams(location.search).get('turf') !== 'off' ? 1 : 0;
 export const WALKED = { wide: 7.3, on: 0.4, fine: 1.1 };
+
+/** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
+export function patches(n1: N, n2: N): N {
+  const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
+  return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
+}
 
 export class Floor {
   /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass and how grey that is, as many of what grass that is (`clothed`), then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
@@ -43,7 +51,9 @@ export class Floor {
     this.grass = rows.map(() => new THREE.Vector4());
     this.under = rows.map(() => new THREE.Vector4());
     this.grown(sward);
-    this.known = uniformArray([...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
+    const all = [...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])];
+    while (all.length % 32) all.push(new THREE.Vector4()); // (so that a town with one kind of ground more has the same shader, made ahead: lets.ts `counted`)
+    this.known = uniformArray(all, 'vec4');
   }
 
   /** Which grass stands on each kind of ground (plants.py's swards), now or in another month. */
@@ -54,6 +64,12 @@ export class Floor {
 
   /** The colour of this kind of ground with its grass on it, from too far off for tufts (grass-colour.ts). */
   clothed(cls: N, seen: N, down: N): N { return clothed(seen, this.known.element(int(cls).add(KINDS * 2)), this.known.element(int(cls).add(KINDS)).y, down); }
+
+  /** 1 where the grass on it closes: whoever looks down on that sees grass and nothing else. */
+  closes(cls: N): N { return smoothstep(0.75, 0.95, this.known.element(int(cls).add(KINDS * 2)).y); }
+
+  /** 1 where the tufts of a closed sward are too low to be made out any more and stand no longer (plant-tuft.ts): a pixel covers `size` metres there. */
+  gone(cls: N, size: N): N { return smoothstep(4, 1.4, this.known.element(int(cls).add(KINDS * 2)).x.mul(1.2).div(max(size, 1e-4))).mul(this.closes(cls)); }
 
   /** 1 where this kind of ground is laid with these squares. */
   lies(cls: N): N { return step(0, this.known.element(int(cls)).x); }

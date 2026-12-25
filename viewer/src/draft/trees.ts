@@ -56,8 +56,8 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
   };
   const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
   const built = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H && on.low[Math.floor(z + H) * 1024 + Math.floor(x + H)] === 255;
-  // no crown through a wall
-  const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 6; i++) if (built(x + Math.cos(i * 1.047) * r, z + Math.sin(i * 1.047) * r)) return false; return !built(x, z); };
+  // no crown through a wall (asked all round and half-way: a shed two metres wide slipped through between six spots)
+  const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 12; i++) if (built(x + Math.cos(i * 0.5236) * r, z + Math.sin(i * 0.5236) * r) || (i & 1 && built(x + Math.cos(i * 0.5236) * r * 0.5, z + Math.sin(i * 0.5236) * r * 0.5))) return false; return !built(x, z); };
   const pent = (x: number, z: number): boolean => { const q = cls(x, z); return q === PAVING || q === 12 || q === 3; };
   const taken = new Set<number>(), cell = (x: number, z: number) => Math.floor((x + 6000) / 4) * 4000 + Math.floor((z + 6000) / 4);
 
@@ -68,12 +68,19 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     return null;
   };
 
+  // (nor does one grow out of the foot of a wall: maps are a step off here and there, the trees' or the houses')
+  const free = (x: number, z: number): [number, number] | null => {
+    if (clear(x, z, 1.5)) return [x, z];
+    for (let r = 0.5; r <= 3.5; r += 0.5) for (let i = 0; i < 16; i++) { const a = x + Math.cos(i * 0.3927) * r, b = z + Math.sin(i * 0.3927) * r; if (clear(a, b, 1.5) && !tar(a, b)) return [a, b]; }
+    return null;
+  };
+
   // ---- the map's own
   const leaf = (s: { props: Record<string, unknown> }): Kind[] => { const t = String(s.props.source_tags ?? ''), need = /needleleaved/.test(t), l = [...street, ...garden, ...wood]; const f = need ? l.filter((k) => k.r < 0.26) : planted; return f.length ? f : street; };
   for (const s of plot.map.land ?? []) {
     const c = String(s.props.class);
     if (s.kind === 1 && c === 'tree') {
-      const at_ = beside(s.p[0][0], s.p[0][1]);
+      const by = beside(s.p[0][0], s.p[0][1]), at_ = by && free(...by);
       if (!at_) continue;
       const [x, z] = at_;
       if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || built(x, z)) continue;
@@ -84,7 +91,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     } else if (s.kind === 2 && c === 'tree_row') {
       from(Math.floor(dice(s.id) * 1e9), 2);
       const k = pick(leaf(s), 0, 0, 200);
-      for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const by = beside(p[i] + ((p[i + 2] - p[i]) * t) / d, p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d); if (!by) continue; const [x, z] = by; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
+      for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const by = beside(p[i] + ((p[i + 2] - p[i]) * t) / d, p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d); const off = by && free(...by); if (!off) continue; const [x, z] = off; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
   // (a street is left alone if somebody has mapped its trees)
@@ -168,7 +175,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     }
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, r * 0.6))) continue; // (nobody lets a tall tree grow up against a shop)
+    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, Math.max(1.5, r * 0.6)))) continue; // (nobody lets a tall tree grow up against a shop)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
@@ -192,7 +199,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     const t = T[i], foot = 0.4 + Math.min(0.5, t.h * 0.025), [d, u, v] = t.d < 420 * 420 ? aside(t.x, t.z) : [9, 0, 0];
     if (d >= foot) continue;
     const x = t.x + u * (foot + 0.15 - d), z = t.z + v * (foot + 0.15 - d);
-    if (aside(x, z)[0] >= foot && !tar(x, z) && !built(x, z)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
+    if (aside(x, z)[0] >= foot && !tar(x, z) && clear(x, z, 1.2)) { t.x = x; t.z = z; } else { T[i] = T[T.length - 1]; T.pop(); }
   }
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);

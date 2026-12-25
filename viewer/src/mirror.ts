@@ -8,8 +8,9 @@
 // It used to cost as much as the frame itself, in every third frame on the move. So the ground has patches of its own for it, coarser,
 // only where the mirror looks, and none of the bed (terrain.ts `glass`), and grass, which stands lower than a wave is wide, is left out.
 import * as THREE from 'three/webgpu';
+import { alike } from './alike';
 import { FOR_MIRROR, MOVERS, NEARBY } from './sun-maps';
-import { Break, Fn, If, Loop, dot, cameraPosition, float, int, length, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, atan, dot, cameraPosition, float, int, length, renderGroup, select, texture, uniform, uniformArray, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -46,8 +47,11 @@ export class Mirror {
   over = 0.10;
   private readonly m = new THREE.Matrix4();
   private readonly plane = new THREE.Vector4();
+  private readonly tops: N;
 
-  constructor(private readonly renderer: THREE.WebGPURenderer) {
+  /** `tops`: how high the land stands over the water, round the compass (water-waves.ts) */
+  constructor(private readonly renderer: THREE.WebGPURenderer, tops: THREE.Vector4[]) {
+    this.tops = (uniformArray as N)(tops, 'vec4').setGroup(renderGroup);
     this.target.texture.anisotropy = 8;
     const d = (this.target.depthTexture = new THREE.DepthTexture(1, 1));
     d.type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
@@ -143,7 +147,7 @@ export class Mirror {
     scene.background = clear;
     if (with_) r.contextNode = with_ as typeof context;
     r.setRenderTarget(this.target);
-    r.render(scene, c);
+    alike(r, this.target, () => r.render(scene, c));
     r.setRenderTarget(old);
     r.contextNode = context;
     scene.background = bg;
@@ -213,14 +217,18 @@ export class Mirror {
           raw.assign(texture(this.target.depthTexture!, at).r);
         });
       });
-      // A wave's steep side looks up higher than the picture goes. Where a wall stands at its upper edge that wall goes on: before a cliff the pool shone
-      // with a sky nobody could see from it, and the white of a fall was lost in that.
-      If(sure.lessThan(0.5), () => {
-        const q = this.way.mul(vec4(p.add(d.mul(400)), 1)).toVar(), s = q.xy.div(q.w).toVar();
-        If(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.greaterThan(0.998)).and(s.y.lessThan(2.5)), () => {
-          at.assign(vec2(s.x.mul(0.5).add(0.5), 0.004));
+      // A wave's steep side looks up higher than the picture goes. Where a wall stands at its upper edge that wall goes on, a hill's as high as the survey
+      // has it: before a cliff the pool shone with a sky nobody could see from it, and the white of a fall was lost in that.
+      If(sure.lessThan(0.5).and(d.y.greaterThan(0)), () => {
+        const flat = length(d.xz).max(0.02).toVar(), q = this.way.mul(vec4(p.add(d.mul(400)), 1)).toVar(), s = q.xy.div(q.w).toVar(), e = this.way.mul(vec4(p.add(vec3(d.x, 0, d.z).div(flat).mul(400)), 1)).toVar(), x = e.x.div(e.w).toVar();
+        If(e.w.greaterThan(0).and(x.abs().lessThan(1.6)).and(q.w.lessThan(0).or(s.y.greaterThan(0.998))), () => {
+          at.assign(vec2(x.clamp(-0.995, 0.995).mul(0.5).add(0.5), 0.004));
           raw.assign(texture(this.target.depthTexture!, at).r);
-          If(none(raw).not().and(along().greaterThan(0)), () => { far.assign(along()); sure.assign(1); });
+          If(none(raw).not(), () => {
+            const off = length(there().xz.sub(p.xz)).toVar(), way = atan(d.z, d.x).div(Math.PI * 2).add(1).fract().mul(64).toVar(), part = int(way.floor().min(63)), v = this.tops.element(part.div(4)), k = part.mod(4);
+            const top = select(k.equal(0), v.x, select(k.equal(1), v.y, select(k.equal(2), v.z, v.w)));
+            If(off.mul(d.y).lessThan(top.mul(flat)).or(q.w.greaterThan(0).and(s.y.lessThan(2.5)).and(x.abs().lessThan(0.998))), () => { far.assign(off.div(flat)); sure.assign(1); });
+          });
         });
       });
       const size = far.div(far.add(length(p.sub(cameraPosition)))).div(this.half.mul(2)).toVar();

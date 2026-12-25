@@ -218,6 +218,84 @@ def beast(M, c, f, y: float, H: float, who: str, low: float | None = None) -> No
     o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
 
 
+def _bar(M, P, wide, thick, side=None, closed=False, kind=TRIM):
+    """A square bar bent through the points of P. `wide` is across `side`, `thick` the other way; both may change along it."""
+    P = np.asarray(P, float)
+    n = len(P)
+    T = (np.roll(P, -1, 0) - np.roll(P, 1, 0)) if closed else np.gradient(P, axis=0)
+    T /= np.linalg.norm(T, axis=1)[:, None]
+    S = np.cross(T, np.array([0, 1.0, 0]) if side is None else np.asarray(side, float))
+    S = np.where(np.linalg.norm(S, axis=1)[:, None] < .05, np.array([1.0, 0, 0]), S)
+    S /= np.linalg.norm(S, axis=1)[:, None]
+    N = np.cross(S, T)
+    w, t = np.broadcast_to(wide, n)[:, None] / 2, np.broadcast_to(thick, n)[:, None] / 2
+    C = np.stack([P + N * w + S * t, P + N * w - S * t, P - N * w - S * t, P - N * w + S * t], 1)
+    for i in range(n if closed else n - 1):
+        k = (i + 1) % n
+        for a in range(4):
+            b = (a + 1) % 4
+            o.pane(M, [tuple(C[i, a]), tuple(C[i, b]), tuple(C[k, b]), tuple(C[k, a])], kind, tuple((P[i] + P[k]) / 2))
+    if not closed:
+        o.pane(M, [tuple(q) for q in C[0]], kind, tuple(P[1]))
+        o.pane(M, [tuple(q) for q in C[-1]], kind, tuple(P[-2]))
+
+
+def sculpture(j, M, look, rng):
+    """What our own time puts before an office tower: painted beams, leaning plates of rusted steel, a band in a loop, cubes on their corners, a
+    pierced stone of bronze. None is anybody's own work. (All of them had been gentlemen in coats, on pedestals.)"""
+    c, _ = middle(j)
+    g, form = j.ground, j.seed % 5
+    H = float(np.clip(j.tags.get("height") or (3.2, 4.2, 5.2, 4.4, 2.8)[form] * rng.uniform(.85, 1.3), 1.4, 16))
+    a = float(rng.uniform(0, o.TAU))
+    turn = lambda q: (c[0] + q[0] * math.cos(a) - q[2] * math.sin(a), g + q[1], c[1] + q[0] * math.sin(a) + q[2] * math.cos(a))
+    if form == 0:  # a flat band that rises in a loop and comes down beside itself
+        t = np.linspace(0, o.TAU, 41 if j.near else 17)[:-1]
+        P = [turn((.42 * H * math.sin(u) * (1 + .25 * math.cos(u)), H * (.5 - .47 * math.cos(u)), .2 * H * math.sin(2 * u))) for u in t]
+        _bar(M, P, H * .15, H * .035, side=(-math.sin(a), 0, math.cos(a)), closed=True)
+    elif form == 1:  # plates of steel left to rust, leaning on each other
+        n = 3 + j.seed // 5 % 2
+        for i in range(n):
+            b = i * o.TAU / n + rng.uniform(-.2, .2)
+            foot, top = np.array([math.cos(b), 0, math.sin(b)]) * H * .42, np.array([math.cos(b + .9), 0, math.sin(b + .9)]) * H * .13
+            h = H * float(rng.uniform(.82, 1.0))
+            along = (-math.sin(b + a), 0, math.cos(b + a))
+            _bar(M, [turn((*foot[:1], -.2, foot[2])), turn((top[0], h, top[2]))], H * .06, H * .5, side=along)
+    elif form == 2:  # painted beams, three legs and one that points at the sky
+        for b, r, y0, y1 in ((0.3, .55, 0, .86), (2.3, .5, 0, .78), (4.4, .6, 0, .9), (3.4, .3, .42, 1.02)):
+            d = np.array([math.cos(b), 0, math.sin(b)])
+            p0, p1 = d * r * H, -d * (.42 if y0 else .16) * H
+            _bar(M, [turn((p0[0], y0 * H - (.2 if not y0 else 0), p0[2])), turn((p1[0], y1 * H, p1[2]))], H * .06, H * .06)
+    elif form == 3:  # cubes on their corners, one over the other
+        y, e = 0.0, H * .3
+        while y < H * .8 and e > .2:
+            yaw, tilt = rng.uniform(0, 1.5), .5
+            d = np.array([math.cos(yaw) * math.sin(tilt), math.cos(tilt), math.sin(yaw) * math.sin(tilt)])
+            p0 = np.array([rng.uniform(-.08, .08) * H, y + .02 * H, rng.uniform(-.08, .08) * H])
+            _bar(M, [turn(p0 - d * e * .06), turn(p0 + d * e)], e, e)
+            y, e = y + e * .86, e * .84
+    else:  # a rounded mass with a hole through it, thick at the foot
+        t = np.linspace(0, o.TAU, 33 if j.near else 13)[:-1]
+        fat = H * (.2 + .09 * np.cos(t) + .03 * np.sin(2 * t))
+        P = [turn(((.30 + .05 * math.sin(u)) * H * math.sin(u), H * (.5 - .36 * math.cos(u)) + .02 * H, .07 * H * math.cos(u))) for u in t]
+        P = np.array(P)
+        k = 12 if j.near else 6
+        T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+        T /= np.linalg.norm(T, axis=1)[:, None]
+        Z = np.array([-math.sin(a), 0, math.cos(a)])
+        N = np.cross(T, Z)
+        N /= np.linalg.norm(N, axis=1)[:, None]
+        B_ = np.cross(N, T)
+        R = np.array([[P[i] + fat[i] * (math.cos(v) * N[i] * .8 + math.sin(v) * B_[i] * 1.1) for v in np.linspace(0, o.TAU, k + 1)[:-1]] for i in range(len(t))])
+        for i in range(len(t)):
+            for v in range(k):
+                q = (i + 1) % len(t), (v + 1) % k
+                o.pane(M, [tuple(R[i, v]), tuple(R[i, q[1]]), tuple(R[q[0], q[1]]), tuple(R[q[0], v])], TRIM, tuple((P[i] + P[q[0]]) / 2))
+    r = H * .34
+    if form in (3, 4):
+        M.box(c, (math.cos(a), math.sin(a)), (r, r), g - .4, g + .12, BLANK)
+    return g + H, False, False
+
+
 def statue(j, M, look, rng):
     """A figure, on its own pedestal when it stands on the ground."""
     c, _ = middle(j)
@@ -898,6 +976,8 @@ def mosque(j, M, look, rng):
     from . import churches, mosques
     if look.tower == "pencil" and mosques.fits(j):
         return mosques.raise_mosque(j, M, look, rng)
+    if look.dome == "naves" and j.laser is None and not parts:
+        return mosques.naves(j, M, look)
     front = street(j)
     if parts and j.laser is None:
         T = ms.from_parts(j, parts, j.height)

@@ -12,8 +12,9 @@ import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould 
 import type { Walls } from './vehicle-walls';
 import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
-import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
+import { carMaterial, glassMaterial, paneMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
+import { FOLLOWED } from './motion';
 import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { breath } from './breath';
@@ -127,6 +128,8 @@ class Slots {
   }
 }
 
+/** milliseconds after which a finer car is no longer waited for (a card may refuse a shader), and how far under the road it stands until then */
+const PATIENCE = 12000, UNDER = 5000;
 interface Fleet { info: Design; wheels: string[]; levels: Slots[] }
 /** one that may throw a shadow: its design, the level it is drawn at, and where its record lies */
 interface Thrower { f: Fleet; look: Look; l: number; from: Float32Array; o: number; at: CarAt; turn: number }
@@ -149,6 +152,8 @@ export class Cars {
   private readonly paint: [THREE.Material, THREE.Material];
   private readonly rubber: THREE.Material;
   private readonly glass: THREE.Material;
+  /** what tells how far a pane has gone */
+  private readonly panes: THREE.Material | null;
   private parked: { at: CarAt; look: Look }[] = [];
   private facts = new Float32Array(0);
   private moving: CarAt[] = [];
@@ -179,6 +184,7 @@ export class Cars {
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);
     this.glass = glassMaterial(this.k);
+    this.panes = FOLLOWED ? paneMaterial(this.k) : null;
     this.patches = new Slots(new THREE.Mesh(patchGeometry(), patchMaterial(this.shade)), ['carA', 'carB', 'carC', 'carD']);
     this.beams = new Slots(...beamMeshes(this.k));
     this.halos = new Slots(new THREE.Mesh(haloGeometry(), haloMaterial(this.k)), NAMES);
@@ -290,15 +296,17 @@ export class Cars {
     return levels;
   }
 
-  /** what draws the finer shapes, and whether the card has yet to do so for the first time */
+  /** what draws the finer bodies, and their wheels; whether the card has yet to do either for the first time, and since when */
   private readonly close: THREE.Object3D[] = [];
+  private readonly shod: THREE.Object3D[] = [];
   private waiting = false;
+  private since = 0;
   /** Those that are drawn jointly in this material: for the eye, or for one of the sun's maps. */
   private herd(material: THREE.Material, map = -1): Herd {
     const key = `${material.uuid} ${map}`;
     let h = this.herds.get(key);
-    if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.glass : null, (m, glass) => {
-      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else { m.receiveShadow = true; if (waited.on && material === this.paint[1]) { waited.for.add(m); this.close.push(m); } }
+    if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.panes ? [this.glass, this.panes] : [this.glass] : [], (m, glass) => {
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = m.material === this.panes ? 4.5 : 4; else { m.receiveShadow = true; const of = material === this.paint[1] ? this.close : material === this.rubber ? this.shod : null; if (waited.on && of) { waited.for.add(m); of.push(m); } }
       this.group.add(m);
     })));
     return h;
@@ -462,7 +470,10 @@ export class Cars {
     let mid = Math.min(reach, this.middle);
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
-    const waiting = this.close.length > 0 && this.close.every((m) => waited.for.has(m));
+    // (each has a mesh only once a car has asked for it, and all of a kind have one shader)
+    const lacks = [this.close, this.shod].some((l) => l.length > 0 && l.every((m) => waited.for.has(m)));
+    if (!lacks) this.since = 0; else this.since ||= performance.now();
+    const waiting = lacks && performance.now() - this.since < PATIENCE;
     if (waiting !== this.waiting) { this.waiting = waiting; this.stale = true; }
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
     if (!all && !this.moving.length && !this.had) return void this.cast();
@@ -487,9 +498,13 @@ export class Cars {
       s.data.set(from.subarray(o, o + F), s.n++ * F);
       if (l === 1 || l === 2) {
         this.roll(f, look, l, from, o, turn, at.steer ?? 0);
-        // (until the card has the shader of the finer ones the far one stands there: in a place just opened on a slow machine there was a shadow in the road, and no car)
+        // Until the card has the shaders of the finer body and of its wheels, both, the far one stands there, wheels and all: in a place just opened on a slow machine
+        // there was a shadow in the road and no car, and then for a while cars without wheels. The finer body is asked for deep under the road, for it to become ready.
         const a = f.levels[0];
-        if (this.waiting) { if ((a.n + 1) * F > a.data.length) this.more.add(a); else a.data.set(from.subarray(o, o + F), a.n++ * F); }
+        if (this.waiting) {
+          s.data[(s.n - 1) * F + 1] -= UNDER;
+          if ((a.n + 1) * F > a.data.length) this.more.add(a); else a.data.set(from.subarray(o, o + F), a.n++ * F);
+        }
       }
       if (l < 3) list.push({ f, look, l, from, o, at, turn });
       if (shaded(at.x, at.z)) this.patch(f.info, from, o, at.steer ?? 0);

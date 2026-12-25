@@ -51,6 +51,18 @@ export function lets(code: string): string {
   return head.replace(DECLARED, (line, n: string) => (made.has(n) ? '' : line)).replace(/\n{3,}/g, '\n\n') + lines.join('\n');
 }
 
+/** Two kinds of name hold a number that is another one each time or in each place, though all else is the same: a list of numbers goes by the number of its node, and
+ *  what a vertex shader works out by how much was worked out for its pixels before. So the ground's shaders, the longest there are, never were the ones the browser
+ *  had kept, nor those made ahead (ahead.ts). Here both are counted in the order they come. */
+export function counted(code: string): string {
+  for (const name of ['NodeBuffer_', 'VERTEX_nodeVar']) {
+    if (!code.includes(name)) continue;
+    const seen = new Map<string, number>();
+    code = code.replace(new RegExp(`${name}(\\d+)`, 'g'), (_, n: string) => { if (!seen.has(n)) seen.set(n, seen.size); return name + seen.get(n); });
+  }
+  return code;
+}
+
 interface Builder { vertexShader: string | null; fragmentShader: string | null; computeShader: string | null; buildCode(): void }
 
 /** Every shader three.js writes for this renderer goes through `lets`. `?lets=off`: as three.js wrote it. */
@@ -62,7 +74,7 @@ export function sparing(renderer: THREE.WebGPURenderer): void {
     const n = make.apply(b, a), build = n.buildCode;
     n.buildCode = () => {
       build.call(n);
-      for (const k of ['vertexShader', 'fragmentShader', 'computeShader'] as const) if (n[k]) n[k] = lets(n[k]);
+      for (const k of ['vertexShader', 'fragmentShader', 'computeShader'] as const) if (n[k]) n[k] = lets(counted(n[k]));
     };
     return n;
   };

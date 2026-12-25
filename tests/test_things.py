@@ -173,12 +173,17 @@ def test_a_square_of_the_maps_does_not_come_through_a_floor_that_a_thing_lays(mo
     at = lambda i, j: i * 41 + j
     tri = np.array([[at(i, j), at(i + 1, j), at(i, j + 1)] for i in range(40) for j in range(40)] + [[at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)] for i in range(40) for j in range(40)], np.uint32).ravel()
     w = SimpleNamespace(grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], data={"squares": (P, tri), "floored": (abs(x) < 8) & (abs(z) < 8)})
-    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z)) - .05
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z)) - 5.0
     things._unpaved(w)
     Q, new = w.data["squares"]
     assert new.dtype == np.uint32 and new.ndim == 1 and 0 < len(new) < len(tri)
-    near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 7
+    near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 6
     assert not near[new].any()  # no slab left inside the floor
+    T = Q[new.reshape(-1, 3), :2]
+    u, v = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    assert 1600 - np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2 < 15**2  # and none missing beside it
+    assert Q[new, 2].min() >= .02 - 1e-6  # still over the ground, or that comes through:
+    assert Q[new, 2].min() < .03  # and those at its edge go down under it, not five metres into the ground because the town lies that low
     assert Q[(abs(Q[:, 0]) > 11) | (abs(Q[:, 1]) > 11), 2] == pytest.approx(.1)  # and beside it they lie as they did
 
 
@@ -269,3 +274,13 @@ def test_a_finer_sheet_does_not_bring_back_land_that_was_told_away():
     relief.settle(w)
     a = w.data["lands"][name]["ground"]
     assert a[200, 200] == -11 and np.ptp(a[60:120, 60:120]) > 6
+
+
+def test_a_leaning_tower_leans_and_what_is_told_after_it_does_not():
+    pole = {"is": "block", "of": "stone", "colour": "#888888", "size": [1, 40, 1]}
+    by = lambda *way: things.measured(things.check([pole, {"is": "lean", "by": 4, **dict(way)}]))[1]
+    b = by()
+    assert abs(b[5] - (40 * math.sin(math.radians(4)) + .5)) < .1 and b[4] < 40.1 and abs(b[0] + .5) < .02  # to the front, which looks south
+    assert by(("way", 90))[0] < -2.5  # clockwise from there: to the west
+    b = things.measured([{"is": "lean", "by": 4}, pole])[1]
+    assert abs(b[5] - .5) < .01

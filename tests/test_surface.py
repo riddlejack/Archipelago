@@ -110,6 +110,20 @@ def test_the_sea_leaves_no_turquoise_on_dry_rocks():
     assert surface.undyed(sat, ~wet & False, 4.0) is sat
 
 
+def test_a_bank_by_the_sea_that_was_taken_for_water_is_turf_and_not_dark_earth():
+    """Kilkee's lay as gray as tar between the cliff and the road."""
+    k = np.full((100, 100), surface.GRASS, np.uint8)
+    wet, taken = np.zeros((2, 100, 100), bool)
+    wet[:, :40], taken[:, 40:50] = True, True
+    k[wet], k[taken] = surface.BED, surface.SOIL
+    k[:, 90:] = surface.SOIL
+    got = surface.unseen(k, taken, 1.0)
+    assert (got[taken] == surface.GRASS).all() and (got[:, 90:] == surface.SOIL).all() and (got[wet] == surface.BED).all()
+    sat = np.where(taken[..., None], .04, np.float32((.10, .13, .05))) * np.ones((100, 100, 3), np.float32)
+    lit = surface.undyed(sat, wet, 1.0, taken=taken)
+    assert np.allclose(lit[50, 45], (.10, .13, .05), atol=.02) and np.allclose(surface.undyed(sat, wet, 1.0)[50, 45], .04, atol=.02)
+
+
 def test_a_beach_goes_on_to_the_foot_of_its_cliff():
     k = np.full((60, 60), surface.GRASS, np.uint8)
     sand, face = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
@@ -195,3 +209,14 @@ def test_a_lawn_seen_in_june_is_white_under_snow():
     c = surface.colour(surface.Grid(n / 2, n), k, None, None, seen)
     assert (np.ptp(c[:, :36], axis=-1) < .09).all() and c[:, :36].min() > .6
     assert c[25, 50].mean() < .93 * c[45, 60].mean()
+
+
+def test_a_road_that_parts_round_an_island_has_half_its_lanes_on_either_side():
+    way = lambda *line, **more: Feature(shapely.LineString(line), {"subtype": "road", "class": "trunk", **more})
+    one = {"access_restrictions": [{"access_type": "denied", "when": {"heading": "backward"}}]}
+    before = way((0, 0), (80, 0))
+    left, right = way((80, 0), (95, -6), (110, 0), **one), way((110, 0), (95, 6), (80, 0), **one)
+    alone = way((200, 0), (260, 0), **one)
+    surface.fit_roads([before, left, right, alone], [], "GB")
+    whole = before.props["fits"]
+    assert left.props["fits"] == right.props["fits"] <= .6 * whole + .01 and alone.props["fits"] == surface.width_of(alone) > left.props["fits"]

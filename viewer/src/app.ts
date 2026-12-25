@@ -4,6 +4,7 @@ import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
+import { asKin, together } from './kin';
 import { jointly } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
@@ -33,6 +34,7 @@ import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { OuterStreets } from './outskirt-street';
+import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
@@ -82,6 +84,10 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
+/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (App.tardy); `auto`, from the start; a number, over so many frames always. */
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
+/** pictures a second under which a card is too slow for the whole world in each */
+const TARDY = 40;
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -109,6 +115,8 @@ export class App {
   rocks!: Rocks;
   paving!: Paving;
   private outer: OuterStreets | null = null;
+  far: FarHouses | null = null;
+  private lamped = false;
   street!: Street;
   trimmings!: Trimmings;
   screens!: Screens;
@@ -240,6 +248,7 @@ export class App {
     plainMips(this.renderer);
     tellCopies(this.renderer);
     jointly(this.renderer);
+    asKin(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); this.sky.street?.again(); });
@@ -315,9 +324,11 @@ export class App {
       add(this.rocks);
       this.up.done('rocks');
       await breath();
-      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
+      this.life = await Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky, (x, z) => lift(x, z) || crown(x, z));
       this.up.done('life');
       await breath();
+      this.far = await FarHouses.load(this.src, doc.far_houses);
+      add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
       const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
@@ -326,6 +337,8 @@ export class App {
       // the quarter of a minute it has been going on for before anybody looks; and what went by on the clock meanwhile
       for (let i = 0; i < 2; i++) await inSpells(street.steps(this.camera, this.clock));
       this.street = street;
+      if (this.outer) await this.terrain.rings[1].streets?.there;
+      this.lampAfar();
       add(street, this.life);
       if (this.wears) this.dress(this.wears, true);
       this.up.done('streets');
@@ -354,6 +367,7 @@ export class App {
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
     if (above) await later; else await (this.furnished = this.furnish());
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
+    together(this.buildings.group, this.buildings.casters, this.bridges.group);
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
     await breath();
     this.sky.shade.over(this.terrain);
@@ -398,7 +412,7 @@ export class App {
       if (REUSE) this.temporal.aside = (this.reuse = new Reuse(this.renderer, p, this.camera, this.temporal.context.value)).aside;
       this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
     }
-    if (this.temporal && this.q.has('pieces') && this.q.get('pieces') !== 'off') { this.pieces = new Pieces(this.renderer, this.scene, p, this.temporal, this.finish, this.camera, this.rain); this.pieces.dropped = () => this.reuse?.forget(); this.pieces.every = Number(this.q.get('pieces')) || 1; }
+    if (this.temporal && PIECES !== 'off') { this.apace = PIECES !== 'when'; this.pieces = new Pieces(this.renderer, this.scene, p, this.temporal, this.finish, this.camera, this.rain); this.pieces.dropped = () => this.reuse?.forget(); this.pieces.every = Number(PIECES) || 1; }
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
@@ -624,7 +638,21 @@ export class App {
   pieces: Pieces | null = null;
   private pacer: Pacer | null = null;
   private even: Whole | null = null;
-  private get apart(): boolean { return !!this.pieces && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
+  /** Is it used? `?pieces=when`: only once the card has shown itself too slow to draw the whole world in every frame, and from then on. Where it is not, all stays as it is without. */
+  private apace = false;
+  /** seconds in a row that this has been so, and the frames of the one under way: how many, how long, and what the page did in them, ms */
+  private readonly lag = { for: 0, n: 0, s: 0, work: 0 };
+  /** The world has as few pixels as it may, or nearly, and still comes less than forty times a second (TARDY), and it isn't the page that takes so long. */
+  private tardy(dt: number): void {
+    const l = this.lag, sharp = this.asked_.look === 'sharp';
+    if (dt > 0.5) return;
+    l.n++; l.s += dt; l.work += this.work;
+    if (l.s < 1) return;
+    const slow = l.n / l.s < (sharp ? TARDY / 2 : TARDY) && this.ratio <= 0.66 && l.work < l.s * 600;
+    l.for = slow ? l.for + 1 : 0; l.n = l.s = l.work = 0;
+    if (l.for >= 2) { this.apace = true; this.rest.worlds = 0; }
+  }
+  private get apart(): boolean { return !!this.pieces && this.apace && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
     const p = this.pieces!, t = this.temporal!, now = performance.now() / 1000 - this.lost;
@@ -637,7 +665,7 @@ export class App {
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
-    if (off.turn > 0.9 || off.metres > 0.6 * Math.max(3, (c.position.y - this.terrain.height(c.position.x, c.position.z)) * 0.5)) this.last = null;
+    if (off.turn > 0.9 || off.metres > 0.6 * this.clear(c.position)) this.last = null;
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);
@@ -657,6 +685,16 @@ export class App {
   /** One goes so far while a world is drawn, for how near things are, that a picture shown from elsewhere comes apart: a rider among parked cars, a flight to another street
    *  (GitHub's Mac beside other work, 2026-12-25). Then every frame of the screen has the world whole, however few there are of them. */
   private fast = false;
+  /** Metres that are free about somebody there, or thereabouts: half as many as lie below, and in the air among houses no more than to the next wall. */
+  private clear(e: THREE.Vector3): number {
+    const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs;
+    if (up < 3) return 3;
+    if (roofs && roofs.most > e.y) for (const d of [4, 8, 14, 24]) {
+      if (d >= up) break;
+      for (let k = 0; k < 8; k++) if (roofs.at(e.x + Math.sin(k * 0.7854) * d, e.z + Math.cos(k * 0.7854) * d) > e.y) return Math.max(3, d);
+    }
+    return up;
+  }
   private follow(dt: number): void {
     const { going: g, camera: c } = this, k = 1 - Math.exp(-dt / 0.05), d = c.quaternion.clone().multiply(g.look.clone().invert()), rider = this.street.rider;
     if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
@@ -671,7 +709,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.06 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? 0.06 : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
@@ -746,9 +784,9 @@ export class App {
     b.since += dt;
     if (b.since > 1) { this.pace = { screen: Math.round(b.screen / b.since), world: Math.round(b.world / b.since) }; b.screen = b.world = b.since = 0; }
     if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
-    if (this.pieces && !old && !Number(this.q.get('pieces')) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
+    if (this.pieces && this.apace && !old && !Number(PIECES) && !this.drawn && !this.q.has('hold') && !this.q.has('still')) {
       const g = (this.pacer ??= new Pacer(this.ratio, lo, hi));
-      this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => this.pacer?.card(ms, shown));
+      this.card ??= cardTime((this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look === 'auto' ? 'balanced' : this.asked_.look;
       if (this.rest.shown && !this.moves) return; // (nothing was drawn, and that says nothing)
       if (this.fast && g.listening) return; // (what is drawn meanwhile says nothing of the screen)
@@ -763,8 +801,9 @@ export class App {
     const queue = (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue;
     if (!old && queue && this.temporal && this.q.get('govern') !== 'late') {
       const g = (this.even ??= new Whole(this.ratio, lo, hi));
-      this.card ??= cardTime(queue, (ms) => this.even?.card(ms));
+      this.card ??= cardTime(queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look;
+      if (this.pieces && this.open) this.tardy(dt);
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }
@@ -790,6 +829,8 @@ export class App {
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure, sunlit: 0.45 + 0.55 * this.sky.darkness.value }); // (what is bright after dark is not lit by the sun, and is hidden from its light like all else)
   }
 
+  /** How many rows of pixels the world is drawn in, no more than the window has: what is thinner than one of them is held to its width (instances.ts). */
+  private get rows(): number { return innerHeight * Math.min(1, this.ratio); }
   resize(w = innerWidth, h = innerHeight): void {
     this.pieces?.drop();
     const want = this.q.has('hold') || this.q.has('still') ? 1 : this.ratio;
@@ -974,7 +1015,16 @@ export class App {
   /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */
   async lay(d: PhotoDoc, more?: () => void): Promise<void> {
     await this.cliffs.ready(new THREE.Vector3(...d.pose.position), true);
-    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z)); } finally { this.cliffs.hew?.let(); }
+    // (before anything is shown every shader in it is new: asked for all at once, they held up the page beside the Snake River for 5.6 s on a new MacBook)
+    const draw = this.open ? undefined : (frame: () => void) => this.shaders.whole(() => this.shaders.again(frame));
+    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z), draw); } finally { this.cliffs.hew?.let(); }
+  }
+
+  /** Once it is dark, the lamps of the streets past the near ring: from the air a town by night is its streets. */
+  private lampAfar(): void {
+    if (this.lamped || !this.outer?.ready || !((this.sky.darkness.value as number) > 0.01)) return;
+    this.lamped = true;
+    this.street.afar(this.outer.lamps());
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
@@ -994,11 +1044,18 @@ export class App {
   /** metres round the eye where people have no head and chest: in the saddle, for one's own */
   set saddle(m: number) { blind.value = m; }
 
+  /** With one's shoulder at a house wall it stands nearer than anything else may: left out, one would look right through it into an empty house. */
+  private walled({ x, y, z }: THREE.Vector3): boolean {
+    const plan = this.street?.plan, slabs = this.street?.slabs;
+    for (let i = 0; i < 8; i++) { const u = x + Math.sin(i * 0.785) * 0.7, v = z + Math.cos(i * 0.785) * 0.7; if ((plan?.solid(u, v) && plan.top(u, v) > y - 0.7) || slabs?.low(u, v, y - 1.65)) return true; }
+    return false;
+  }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const least = (this.cliffs.near?.squares || blind.value > 0 || this.walled(c.position)) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -1173,7 +1230,7 @@ export class App {
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
     this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks?.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
-    this.street.update(this.camera, this.clock); // (who stands before the mirror was drawn as the mirror sees them)
+    this.street.update(this.camera, this.clock, this.rows); // (who stands before the mirror was drawn as the mirror sees them)
     this.water.group.visible = true;
     this.camera.userData.also = also;
     this.terrain.update(this.camera);
@@ -1186,7 +1243,7 @@ export class App {
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
-    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
+    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
@@ -1256,8 +1313,10 @@ export class App {
     this.life.update(this.camera);
     yield;
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
+    this.far?.update(this.camera.position, this.metres(this.camera), Horizon.now);
     yield* this.street.steps(this.camera, this.clock);
-    this.street.update(this.camera, this.clock);
+    this.street.update(this.camera, this.clock, this.rows);
+    this.lampAfar();
     if (this.outer && this.paving.paint) this.outer.paint(this.camera.position, this.paving.paint, this.paving.group);
     yield;
     this.trimmings?.update(this.camera, this.clock);

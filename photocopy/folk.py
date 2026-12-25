@@ -361,6 +361,8 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     out["street"] = np.maximum(out["street"] / max(out["street"].max(), 1e-6), (.003 + .017 * town ** 2 + .02 * awake_city) * warm)
     low = _bump(dusk - .7, .75) if 0 < dusk < 24 else 0
     out["view"] = .5 * out["sights"] / max(out["sights"].max(), 1e-6) + low + .16 * (_bump(dawn + .4, .5) if 0 < dawn else 0)
+    # by day for the thing itself, which somebody is always looking at, and once more for the light
+    out["famous"] = np.maximum(np.maximum(out["sights"] / max(out["sights"].max(), 1e-6), out["view"] / max(out["view"].max(), 1e-6)), .75 * lit * _span(8.5, 21, 1) * warm / max(warm.max(), 1e-6))
     trade = {"east-asia": (6.2, .75), "south-east-asia": (6.3, .85), "south-asia": (10.5, .95), "middle-east": (10.8, .85), "gulf": (9.5, 1.2), "africa": (10.5, .25), "inner-asia": (11, .1), "latin-america": (10.6, .15), "caribbean": (9.5, .15)}.get(p.part, (10.8, 0))
     out["market"] = (_bump(trade[0], 1.8 if trade[0] < 8 else 2.3) + .42 * _span(max(trade[0] - 1, 7), stop, 1) * rest + trade[1] * _bump(dine + .2, 1.6) + (.9 * _bump(dusk - 1.6, 1.2) if p.fast else 0)) * warm * lamp
     out["ski"] = _span(9.2, 16, .8) * (.75 + .25 * _bump(11.3, 1.3)) * np.maximum(lit, .1)
