@@ -1055,4 +1055,4 @@ def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
     one = lambda tar: min(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
     assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
     street = shapely.box(-9, -9, 30, -2.4)
-    assert .9 <= one(street) < 1.6 and room(street) == np.inf  # it lies behind the one, and before the other
+    assert 1.7 <= one(street) < 2.4 and room(street) == np.inf  # it lies behind the one, and before the other

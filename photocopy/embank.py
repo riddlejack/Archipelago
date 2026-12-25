@@ -1565,9 +1565,9 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
-        if (room := _room(w, q)) < broad:  # (a street's own sidewalk has stones of its own)
+        if (room := _room(w, q)) < broad:
             broad, rear = room, None
-        deck = None if small or len(far) > 1 or room < BACK[0] else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
+        deck = None if small or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])), room)
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
@@ -1630,8 +1630,11 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
+HIGH = 1.8  # metres behind a wall's line where the ground has its full height for certain: nearer it is dug down to the wall's foot
+
+
 def _room(w, q: np.ndarray) -> float:
-    """How far back from a wall its flagstones may lie at most: a street that runs along the top keeps its gutter, its kerb and its sidewalk. They lay out over
+    """How far back from a wall its flagstones may lie at most: a street that runs along the top keeps its gutter and its kerb. They lay out over
     the yellow lines, beside Tower Bridge."""
     if (tar := w.data.get("tar")) is None or tar.is_empty:
         return math.inf
@@ -1642,11 +1645,10 @@ def _room(w, q: np.ndarray) -> float:
     tar = tar.intersection(shapely.box(*ln.buffer(5).bounds))
     for back in np.arange(1.0, BACK[0] + 1.2, .3):
         if shapely.contains_xy(tar, p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back).mean() > .1:
-            return max(float(back) - 1.2, .9)
+            return max(float(back) - .5, HIGH)  # (nearer the ground is dug down, and there would be a ditch)
     return math.inf
 
 
-HIGH = 1.8  # metres behind a wall's line where the ground has its full height for certain: nearer it is dug down to the wall's foot
 
 
 def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.ndarray | None]:
@@ -1666,9 +1668,9 @@ def _rear(w, q: np.ndarray, y1: np.ndarray, broad: float) -> tuple[float, np.nda
 BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
 
-def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
+def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, room: float = math.inf):
     """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one.
-    `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them."""
+    `room`: how broad it may be. `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them."""
     from . import ornament as o
     ln = np.asarray(q, float)
     whole = [*([] if before is None else [before]), *ln, *([] if after is None else [after])]
@@ -1678,15 +1680,16 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)
     rows, level = [], None
-    for t in BACK:
+    far = min(room, BACK[0])
+    for t in (far, far - .02, *(t for t in BACK[2:] if t < far - .1)):
         x, z = (c - n * t).T
         g = w.height(x, z)
         if level is None and np.quantile(g - top, .9) > 1.1:
             return None
         g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
         level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
-        down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
-        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))
+        down = np.clip((t - .7) / (far - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
+        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < far else g - .12, z]))
     return np.stack(rows), s
 
 
@@ -1910,11 +1913,12 @@ def raise_wall(j, M, look, rng):
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     if j.tags.get("deck") is not None:
         P, along = j.tags["deck"]
+        back = BACK[len(BACK) - len(P):]
         for r in range(len(P) - 1):
             for i in range(len(along) - 1):
                 q = [P[r][i], P[r][i + 1], P[r + 1][i + 1], P[r + 1][i]]
                 v = run[0]
-                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], BACK[r + 1]), (v + along[i + 1], BACK[r + 1]), (v + along[i + 1], BACK[r]), (v + along[i], BACK[r])])
+                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], back[r + 1]), (v + along[i + 1], back[r + 1]), (v + along[i + 1], back[r]), (v + along[i], back[r])])
         return float(np.max(y1)) + rail, False, True
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad
