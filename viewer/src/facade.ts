@@ -884,9 +884,14 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // which kind of front it has goes by country (openings.ts `fronts`)
             const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => step(uniform(a), sortF).mul(step(sortF, uniform(b > a ? b : -9))).mul(oneMinus(lobby)).toVar(); // (told, not written: a town's habits would each make another shader of the longest there is)
             const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
-            const pierF = walledF.mul(w_.sub(2.9).mul(0.5).clamp(0.25, 1.5)).add(0.2).toVar(); // (a wall of stone has to carry the house: openings of two to three metres, and as much wall between them)
-            mid.assign(mix(mid, mid.clamp(pierF.add(0.62), max(w_.sub(pierF).sub(0.62), pierF.add(0.63))), walledF));
-            const span = cover(sx, pierF, w_.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
+            // (where most fronts are the wall itself, a broad one always is: nobody spans seven metres of an old house with one shutter. Trastevere)
+            const broad = uniform(walledBy > 0.5 ? 1 : 0).mul(step(5.2, w_)).mul(oneMinus(lobby)).toVar();
+            walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
+            // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
+            const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), pw.mul(0.16).clamp(0.2, 0.55), w_.sub(2.9).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
+            const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
+            mid.assign(mix(mid, cellM.add(mid.sub(cellM).clamp(pierF.add(0.62), max(pw.sub(pierF).sub(0.62), pierF.add(0.63)))), walledF));
+            const sxP = sx.sub(floor(sx.div(pw)).clamp(0, cells.sub(1)).mul(pw)).toVar(), span = cover(sxP, pierF, pw.sub(pierF), du).mul(cover(yg, float(0), headY, dv)).toVar(), behind = cover(gq, float(0.2), w_.sub(0.2), du).mul(cover(yq, float(-1), headY, dv));
             const dr = cover(gq, mid.sub(0.52), mid.add(0.52), du).toVar(), plate = cover(yq, riser, headY.sub(0.06), dv).mul(oneMinus(dr)).add(dr.mul(max(max(cover(yq, float(0.12), float(2.2), dv), openF), cover(yq, float(2.36), headY.sub(0.06), dv)))).toVar();
             const cellW = w_.div(max(floor(w_.div(1.7)), 1));
             const mull = max(line(abs(fract(gq.div(cellW)).sub(0.5)).sub(0.5).mul(cellW), 0.03, du).mul(oneMinus(step(abs(gq.sub(mid)), 0.53).mul(step(yq, 2.3)))), max(line(abs(gq.sub(mid)).sub(0.54), 0.045, du), line(yq.sub(2.3), 0.035, dv))).mul(oneMinus(openF)).toVar();

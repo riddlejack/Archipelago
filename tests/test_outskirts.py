@@ -35,6 +35,15 @@ def test_only_a_town_has_them_and_only_its_streets(tmp_path):
     assert [w for _, w, _ in outskirts.lines(town(.3, road, *others))] == [8]
 
 
+def test_paths_between_the_houses_go_along_and_sidewalks_do_not(tmp_path):
+    road = seg([(0, 0), (600, 400)])
+    w = town(.3, road, seg([(0, 0), (0, 500)], "footway"), seg([(9, 0), (9, 500)], "footway", subclass="sidewalk"), seg([(0, 0), (90, 0)], "steps"))
+    assert [(wide, how) for _, wide, how in outskirts.paths(w)] == [(2.2, outskirts.WALK)]
+    doc = outskirts.told(w, Writer(tmp_path))
+    assert list(squeeze.unpack((tmp_path / doc["uses"]).read_bytes())) == [0, outskirts.WALK]
+    assert len(outskirts.lines(w)) == 1  # (no tree steps back from a path, and no swell is flattened for one)
+
+
 def test_a_street_keeps_its_width_where_the_near_ring_ends():
     here, there, on = seg([(0, 0), (500, 0)], id="a", fits=6.5), seg([(0, 0), (900, 0)], id="a"), seg([(900, 0), (1000, 0)], id="b", wide=14)
     w = town(.3, there, on)
@@ -57,9 +66,9 @@ def test_trees_step_out_of_the_street_to_its_kerb():
 @pytest.mark.skipif(not (VIEWER / "node_modules/esbuild").exists() or not shutil.which("node"), reason="needs the viewer's packages")
 def test_the_sheet_says_how_far_the_edge_is(tmp_path):
     lines = [[(-900, -700), (300, 100), (900, 90)], [(-200, 800), (-180, -900)]]
-    w = town(.3, seg(lines[0], wide=9), seg(lines[1], wide=5))
+    w = town(.3, seg(lines[0], wide=9), seg(lines[1], wide=5), seg([(500, 700), (900, 700)], "footway"))
     doc = outskirts.told(w, Writer(tmp_path))
-    for k in ("runs", "corners"):
+    for k in ("runs", "corners", "uses"):
         (tmp_path / f"{k}.raw").write_bytes(squeeze.unpack((tmp_path / doc[k]).read_bytes()))
     n, half = 1024, 1024
     (tmp_path / "go.mjs").write_text("""
@@ -67,7 +76,7 @@ import fs from 'fs'; import { createRequire } from 'module';
 const [, , viewer, dir, step, n, half] = process.argv, { transformSync } = createRequire(viewer + '/')('esbuild');
 fs.writeFileSync(dir + '/sums.mjs', transformSync(fs.readFileSync(viewer + '/src/outskirt-sums.ts', 'utf8'), { loader: 'ts' }).code);
 const { streetSheet } = await import(dir + '/sums.mjs'), read = (f) => new Uint8Array(fs.readFileSync(dir + '/' + f)).buffer;
-fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.raw')), corners: new Int16Array(read('corners.raw')), step: +step, n: +n, half: +half }));
+fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.raw')), corners: new Int16Array(read('corners.raw')), uses: new Uint8Array(read('uses.raw')), step: +step, n: +n, half: +half }));
 """)
     subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path, json.dumps(doc["step"]), str(n), str(half)], check=True)
     got = np.frombuffer((tmp_path / "sheet").read_bytes(), np.uint8).reshape(n, n)
@@ -75,6 +84,11 @@ fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.
     X, Z = np.meshgrid(x, x)
     at = shapely.points(X.ravel(), Z.ravel())
     true = np.minimum(*(shapely.distance(at, shapely.LineString(q)) - wide / 2 for q, wide in zip(lines, (9, 5)))).reshape(n, n)
+    walked = (np.abs(X - 700) < 150) & (np.abs(Z - 700) < 20)
+    off = np.abs(Z - 700)[walked]
+    laid = (got[walked] - 104.) / 8  # a path is slabs from edge to edge: never tar, and as wide as it is
+    assert laid.min() > 0 and np.array_equal(laid[off < 5] < 2.8, off[off < 5] < 1.1)
+    got = np.where((X > 480) & (Z > 660), 255, got)
     known = got < 255
     assert known[true < 6].all() and not known[true > 15].any()
     near = true < 6

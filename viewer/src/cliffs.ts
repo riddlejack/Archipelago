@@ -142,6 +142,27 @@ export class Cliffs {
       s.g.setDrawRange(step < 0 ? 0 : s.from[step], step < 0 ? s.from[0] : s.from[step + 1] - s.from[step]);
     }
   }
+  /** from what height to what height the rock stands, by square metres, of the tiles somebody has walked near */
+  private readonly stands = new Map<number, [number, number]>();
+  private readonly known = new Set<THREE.Mesh>();
+  /** Whether rock is drawn here before one's chest or eyes, with one's feet at `y`: a face stands out from the map of heights by metres. */
+  rock(x: number, z: number, y: number): boolean {
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox;
+      if (this.known.has(m) || !b || x < b.min.x - 6 || z < b.min.z - 6 || x > b.max.x + 6 || z > b.max.z + 6) continue;
+      this.known.add(m);
+      const P = (m.geometry.getAttribute('position') as THREE.BufferAttribute).array, F = fine(m.geometry);
+      for (let i = 0; i < F.length; i += 3) {
+        const p = F[i] * 3, q = F[i + 1] * 3, r = F[i + 2] * 3, n = Math.ceil(Math.max(Math.hypot(P[q] - P[p], P[q + 1] - P[p + 1], P[q + 2] - P[p + 2]), Math.hypot(P[r] - P[p], P[r + 1] - P[p + 1], P[r + 2] - P[p + 2])) / 0.7) || 1;
+        for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+          const s = u / n, t = v / n, o = 1 - s - t, k = Math.floor(P[p] * o + P[q] * s + P[r] * t) * 65536 + Math.floor(P[p + 2] * o + P[q + 2] * s + P[r + 2] * t), h = P[p + 1] * o + P[q + 1] * s + P[r + 1] * t, l = this.stands.get(k);
+          if (!l) this.stands.set(k, [h, h]); else { if (h < l[0]) l[0] = h; if (h > l[1]) l[1] = h; }
+        }
+      }
+    }
+    const l = this.stands.get(Math.floor(x) * 65536 + Math.floor(z));
+    return !!l && l[0] < y + 2.2 && l[1] > y + 0.9;
+  }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
   /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
