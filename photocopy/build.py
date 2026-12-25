@@ -749,6 +749,7 @@ def _classes(w: World):
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = water.turfed(w, k)
+            k = embank.behind(w, k)
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:

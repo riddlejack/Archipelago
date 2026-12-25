@@ -18,6 +18,7 @@ import shapely.ops
 from . import nd as ndimage
 
 from . import bridges, quays, surface
+from .raster import Grid
 
 LEAST = 1.2  # metres a step must drop to be a wall
 OUT = 6.0  # metres: how far out in the water, by the map, the survey may still have the wall of the bank
@@ -548,6 +549,29 @@ def dressed(w, k: np.ndarray) -> np.ndarray:
         bank &= ~rock
     n = k.shape[0] // g.n
     return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
+
+
+def behind(w, k: np.ndarray, reach: float = 3.6, on: float = 4.4) -> np.ndarray:
+    """Right behind a wall the ground is dug down to its foot, which looks as steep as a crag to whoever paints it: a strip of bare rock lay between the sea wall's flagstones and the
+    square they belong to (Liberty Island). It is laid with what lies a few steps on."""
+    lines, g = [q for q in standing(w) if len(q) > 1], w.grids[0]
+    if not lines or not (k == surface.ROCK).any():
+        return k
+    f = w.data.get("fine") or Grid(g.half, k.shape[0], g.cx, g.cz)
+    v, band = _signed(lines, f, on + 2)
+    strip = band & (v > -.4) & (v < reach) & (k == surface.ROCK)
+    if (wet := (w.data.get("wet") or {}).get(0)) is not None:
+        strip &= ~np.kron(wet, np.ones((k.shape[0] // g.n,) * 2, bool))
+    if not strip.any():
+        return k
+    up, r, c = np.gradient(ndimage.gaussian_filter(np.where(band, v, 0.), 1.0)), *np.nonzero(strip)
+    d = np.column_stack([u[r, c] for u in up])
+    d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+    far = ((on - v[r, c]) / f.cell)[:, None] * d
+    i, j = (np.clip(np.rint(p + q).astype(int), 0, k.shape[0] - 1) for p, q in ((r, far[:, 0]), (c, far[:, 1])))
+    k, there = k.copy(), k[i, j]
+    k[r, c] = np.where(np.isin(there, (surface.PAVING, surface.COBBLE, surface.ASPHALT, surface.GRASS, surface.GRAVEL)), there, k[r, c])
+    return k
 
 
 def pits(w) -> None:
