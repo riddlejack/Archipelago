@@ -123,7 +123,7 @@ function living(buildings: Shape[], cc: string): Living {
 const DITCH = /estero|\bcanal|\bkali\b|nal(l)?ah?\b|nullah|drain|khal\b/i;
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
-function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: Plot, { walls, sight }: ReturnType<typeof framing>, busy: CrushDoc[], signs: readonly number[]): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
+function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: Plot, { walls, sight, flank, closes }: ReturnType<typeof framing>, busy: CrushDoc[], signs: readonly number[]): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
   const lanes = (plot.map.segment ?? []).filter((q) => q.kind === 2 && /^(trunk|primary|secondary|tertiary|residential|unclassified)/.test(String(q.props.class))).flatMap((q) => q.p);
   const stand = (v: (typeof views)[0]) => {
@@ -238,7 +238,9 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     const s = sight(v);
     // (a shop or two on the main road are not what an American suburb is; a whole street of them may be)
     return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life > 1.2 && s.street > 0.5 && !cars(v) ? 0 /* (a street of shops that belongs to people on foot) */ : life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
-      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - 28 * Math.max(0, s.most - 0.13) /* (one long front is a wall, however many shops are in it) */ - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
+      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - 28 * Math.max(0, s.most - 0.13) /* (one long front is a wall, however many shops are in it) */ - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35)
+      // (houses along one side only are the edge of a car park or an apron: seven of eight views that lost to an older one did so by that. And a street with a church or a tower at its end beats the same street without)
+      - (homes || plot.living === 'country' ? 0 : 3.2 * Math.max(0, 0.62 - flank(v))) + 1.5 * closes(v) * Math.max(0, Math.min(1, (s.built - 0.1) / 0.12)) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -6 /* (ahead of nothing but bare walls: how near it comes hangs on the day of the satellite's picture) */ : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
@@ -538,6 +540,7 @@ function low(rows: Float32Array, kinds: { form?: string }[], views: { x: number;
     for (let i = 0; i < rows.length; i += 7) {
       const x = rows[i + 1] - v.x, z = rows[i + 2] - v.z, d = Math.hypot(x, z);
       if (d < 11 && x * ux + z * uz > 0.3 * d && kinds[rows[i]]?.form !== 'hedge') rows[i + 3] = Math.min(rows[i + 3], 0.14 + 0.05 * d);
+      if (d < 8 && x * ux + z * uz > 0.5 * d && kinds[rows[i]]?.form !== 'hedge') rows[i + 3] = Math.min(rows[i + 3], 0.05);
       if (d < 4.4 && /^(briar|twigs)$/.test(kinds[rows[i]]?.form ?? '')) rows[i + 3] = 0.05; // (of a loose bush one sees a lone shoot reach into the picture)
     }
   }
