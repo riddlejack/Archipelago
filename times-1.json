@@ -1,0 +1,524 @@
+[
+ {
+  "name": "lisbon",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Lisbon",
+    "neighborhood": "Bairro Alto",
+    "country": "Portugal",
+    "cc": "PT",
+    "rc": "PT-11"
+   },
+   "views": [
+    [
+     "Along Rua da Misericórdia",
+     10.29,
+     -89.14,
+     350.6,
+     3.74
+    ],
+    [
+     "Along Rua Garrett",
+     159.17,
+     -1.25,
+     70.8,
+     4.091
+    ],
+    [
+     "Along Rua das Gáveas",
+     -36.24,
+     -155.23,
+     355.3,
+     3.748
+    ],
+    [
+     "Along Largo do Chiado",
+     38.02,
+     25.12,
+     96.6,
+     3.956
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49173/site/data/sources.json",
+   "404 http://127.0.0.1:49173/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49173/site/worlds/index.json",
+   "404 http://127.0.0.1:49173/site/earth/index.json",
+   "404 http://127.0.0.1:49173/site/earth/makers.json",
+   "404 http://127.0.0.1:49173/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49173/site/data/places/top.json",
+   "404 http://127.0.0.1:49173/site/data/tall/index.json",
+   "404 http://127.0.0.1:49173/site/shaders.gzb"
+  ],
+  "opened": 64.8,
+  "there": 93.4,
+  "stops": [
+   {
+    "at": 598,
+    "ms": 251,
+    "card": []
+   },
+   {
+    "at": 2301,
+    "ms": 662,
+    "card": []
+   },
+   {
+    "at": 4121,
+    "ms": 1107,
+    "card": []
+   },
+   {
+    "at": 5253,
+    "ms": 565,
+    "card": []
+   },
+   {
+    "at": 6059,
+    "ms": 672,
+    "card": []
+   },
+   {
+    "at": 6939,
+    "ms": 656,
+    "card": []
+   },
+   {
+    "at": 7595,
+    "ms": 474,
+    "card": []
+   },
+   {
+    "at": 8329,
+    "ms": 318,
+    "card": []
+   },
+   {
+    "at": 9220,
+    "ms": 592,
+    "card": []
+   },
+   {
+    "at": 10064,
+    "ms": 254,
+    "card": []
+   },
+   {
+    "at": 36067,
+    "ms": 2779,
+    "card": []
+   },
+   {
+    "at": 39348,
+    "ms": 292,
+    "card": []
+   },
+   {
+    "at": 40821,
+    "ms": 1331,
+    "card": [
+     "writeTexture 23 566",
+     "createBuffer 145 13",
+     "createBindGroup 181 13",
+     "createShaderModule 7 12"
+    ]
+   },
+   {
+    "at": 47155,
+    "ms": 6804,
+    "card": [
+     "writeTexture 82 4340",
+     "getMappedRange 784 33",
+     "createBuffer 787 31",
+     "submit 307 22",
+     "createShaderModule 46 17"
+    ]
+   },
+   {
+    "at": 53959,
+    "ms": 1322,
+    "card": [
+     "writeTexture 18 463",
+     "createBindGroup 479 12"
+    ]
+   },
+   {
+    "at": 55281,
+    "ms": 4406,
+    "card": [
+     "writeTexture 74 2821",
+     "submit 332 47",
+     "createBindGroup 873 27"
+    ]
+   },
+   {
+    "at": 59687,
+    "ms": 990,
+    "card": [
+     "writeTexture 12 303",
+     "copyExternalImageToTexture 1 66",
+     "submit 185 14"
+    ]
+   },
+   {
+    "at": 61350,
+    "ms": 438,
+    "card": [
+     "copyExternalImageToTexture 2 51",
+     "writeTexture 5 33",
+     "submit 35 10"
+    ]
+   },
+   {
+    "at": 80686,
+    "ms": 263,
+    "card": []
+   },
+   {
+    "at": 81869,
+    "ms": 271,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":5087,\"close\":6254,\"called\":9240,\"sat\":9296,\"heights\":9580,\"map\":11594,\"places\":12799,\"rise\":12803,\"water\":16815,\"roads\":27726,\"near\":29038,\"ground\":29038,\"trees\":30110,\"houses\":32226,\"afield\":32835,\"pictures\":34781,\"yards\":34840,\"views\":37024,\"all\":37173}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "marrakech",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Marrakesh",
+    "neighborhood": "Medina",
+    "country": "Morocco",
+    "cc": "MA",
+    "rc": "MA-07"
+   },
+   "views": [
+    [
+     "Along Placette Arrahba",
+     14.66,
+     111.97,
+     105.3,
+     3.73
+    ],
+    [
+     "Along Souk la Kchabbia",
+     -120.65,
+     -140.34,
+     122.9,
+     2.794
+    ],
+    [
+     "Along Souq Qatarine",
+     -29.56,
+     -46.83,
+     233.9,
+     3.018
+    ],
+    [
+     "Along Derb Nkhel",
+     90.03,
+     91.2,
+     78.2,
+     3.152
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49173/site/data/sources.json",
+   "404 http://127.0.0.1:49173/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49173/site/worlds/index.json",
+   "404 http://127.0.0.1:49173/site/earth/index.json",
+   "404 http://127.0.0.1:49173/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49173/site/earth/makers.json",
+   "404 http://127.0.0.1:49173/site/data/places/top.json",
+   "404 http://127.0.0.1:49173/site/shaders.gzb",
+   "404 http://127.0.0.1:49173/site/data/tall/index.json",
+   "404 https://s3.dualstack.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/6-30-26.pmtiles"
+  ],
+  "opened": 44.5,
+  "there": 62,
+  "stops": [
+   {
+    "at": 994,
+    "ms": 596,
+    "card": []
+   },
+   {
+    "at": 2493,
+    "ms": 539,
+    "card": []
+   },
+   {
+    "at": 3965,
+    "ms": 516,
+    "card": []
+   },
+   {
+    "at": 6180,
+    "ms": 264,
+    "card": []
+   },
+   {
+    "at": 6997,
+    "ms": 267,
+    "card": []
+   },
+   {
+    "at": 25124,
+    "ms": 1980,
+    "card": []
+   },
+   {
+    "at": 28945,
+    "ms": 1053,
+    "card": [
+     "writeTexture 26 457"
+    ]
+   },
+   {
+    "at": 31804,
+    "ms": 5147,
+    "card": [
+     "writeTexture 83 1414",
+     "submit 307 24",
+     "createBindGroupLayout 16 23",
+     "createBuffer 651 20",
+     "createShaderModule 50 13"
+    ]
+   },
+   {
+    "at": 36951,
+    "ms": 1231,
+    "card": [
+     "writeTexture 7 141"
+    ]
+   },
+   {
+    "at": 38182,
+    "ms": 4670,
+    "card": [
+     "writeTexture 81 1231",
+     "submit 284 84",
+     "createPipelineLayout 6 15"
+    ]
+   },
+   {
+    "at": 42853,
+    "ms": 488,
+    "card": [
+     "writeTexture 13 202"
+    ]
+   },
+   {
+    "at": 43341,
+    "ms": 304,
+    "card": [
+     "copyExternalImageToTexture 1 28"
+    ]
+   },
+   {
+    "at": 43645,
+    "ms": 375,
+    "card": [
+     "writeTexture 4 119",
+     "copyExternalImageToTexture 3 48"
+    ]
+   },
+   {
+    "at": 53532,
+    "ms": 257,
+    "card": [
+     "finish 15 12"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"called\":4123,\"map\":4868,\"kit\":5237,\"close\":5684,\"heights\":6096,\"places\":6242,\"rise\":6244,\"water\":8639,\"sat\":11653,\"roads\":16557,\"near\":17596,\"ground\":17613,\"trees\":19106,\"houses\":22199,\"afield\":22435,\"pictures\":23917,\"yards\":23955,\"views\":26003,\"all\":26090}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "tunis",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Tunis",
+    "neighborhood": "Medina of Tunis",
+    "country": "Tunisia",
+    "cc": "TN",
+    "rc": "TN-11"
+   },
+   "views": [
+    [
+     "Along سوق الترك",
+     -44.31,
+     127.45,
+     230.2,
+     3.348
+    ],
+    [
+     "Along سوق النساء",
+     21.17,
+     200.53,
+     147.5,
+     3.319
+    ],
+    [
+     "Along سوق البلاغجية",
+     20.75,
+     64.27,
+     10.2,
+     3.222
+    ],
+    [
+     "Along نهج القصبة",
+     125.68,
+     -94.57,
+     69.5,
+     3.079
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49173/site/data/sources.json",
+   "404 http://127.0.0.1:49173/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49173/site/worlds/index.json",
+   "404 http://127.0.0.1:49173/site/earth/index.json",
+   "404 http://127.0.0.1:49173/site/earth/makers.json",
+   "404 http://127.0.0.1:49173/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49173/site/data/places/top.json",
+   "404 http://127.0.0.1:49173/site/shaders.gzb",
+   "404 http://127.0.0.1:49173/site/data/tall/index.json"
+  ],
+  "opened": 32.6,
+  "there": 53.7,
+  "stops": [
+   {
+    "at": 849,
+    "ms": 387,
+    "card": []
+   },
+   {
+    "at": 2751,
+    "ms": 312,
+    "card": []
+   },
+   {
+    "at": 3063,
+    "ms": 255,
+    "card": []
+   },
+   {
+    "at": 4050,
+    "ms": 325,
+    "card": []
+   },
+   {
+    "at": 5671,
+    "ms": 251,
+    "card": []
+   },
+   {
+    "at": 20481,
+    "ms": 1629,
+    "card": []
+   },
+   {
+    "at": 22681,
+    "ms": 275,
+    "card": []
+   },
+   {
+    "at": 23315,
+    "ms": 476,
+    "card": [
+     "writeTexture 20 31"
+    ]
+   },
+   {
+    "at": 23800,
+    "ms": 291,
+    "card": []
+   },
+   {
+    "at": 25614,
+    "ms": 3112,
+    "card": [
+     "writeTexture 91 686",
+     "createBindGroup 1073 30",
+     "createShaderModule 50 26",
+     "createBuffer 729 17",
+     "submit 311 12"
+    ]
+   },
+   {
+    "at": 28726,
+    "ms": 6785,
+    "card": [
+     "writeTexture 65 5588",
+     "createBindGroup 705 12"
+    ]
+   },
+   {
+    "at": 35511,
+    "ms": 1778,
+    "card": [
+     "writeTexture 26 199",
+     "copyExternalImageToTexture 1 23",
+     "submit 216 20"
+    ]
+   },
+   {
+    "at": 37378,
+    "ms": 769,
+    "card": [
+     "copyExternalImageToTexture 2 138",
+     "writeTexture 6 44",
+     "submit 122 27"
+    ]
+   },
+   {
+    "at": 48100,
+    "ms": 357,
+    "card": []
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":3168,\"called\":3337,\"kit\":3362,\"map\":4553,\"close\":5112,\"heights\":5584,\"places\":5930,\"rise\":6212,\"water\":7783,\"roads\":14838,\"near\":16170,\"ground\":16178,\"trees\":17142,\"houses\":17565,\"afield\":17798,\"pictures\":19607,\"yards\":19630,\"views\":21079,\"all\":21208}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
