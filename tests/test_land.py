@@ -699,3 +699,16 @@ def test_one_sandstone_at_two_heights_is_one_wall_in_the_pile():
     assert (np.diff(np.concatenate([[0], tall > 50])) > 0).sum() == 1
     on = lambda a, b, y: column.stands(dict(c, grid=g), np.array([a]), np.array([y]), np.array([b]))[0]
     assert on(1500, -1000 + 240, 100) > 80 and on(-2600, -1800 + 680, 320) > 80
+
+
+def test_two_surveys_meet_along_the_edge_of_the_finer():
+    g, q = Grid(4096, 256), Grid(1024, 256, 512, 0)
+    wall = lambda gr, off: np.where(gr.centres()[1] < off, 600.0, 0.0).astype(np.float32)
+    h, inner = wall(g, 40), wall(q, 0)
+    out = relief.joined(h, g, inner, q)
+    z = np.arange(-300, 300, 32.0) + 16
+    x = np.full(len(z), q.cx + q.half - q.cell / 2)
+    assert np.abs(g.sample(out, x, z) - q.sample(inner, x, z)).max() < .5 * np.abs(g.sample(h, x, z) - q.sample(inner, x, z)).max()
+    x, z = g.centres()
+    away = np.maximum(abs(x - q.cx), abs(z - q.cz)) > q.half + 140
+    assert (out[away] == h[away]).all()

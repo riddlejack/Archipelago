@@ -1748,6 +1748,9 @@ def build(w: World, log=None) -> World:
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
+        w.data["ahead"]["ground"] = relief.joined(w.data["ahead"]["ground"], w.data["ahead"]["grid"], w.ground[1], w.grids[1])
+        w.ground[2] = relief.joined(w.ground[2], w.grids[2], w.data["ahead"]["ground"], w.data["ahead"]["grid"])
+    w.ground[2] = relief.joined(w.ground[2], w.grids[2], w.ground[1], w.grids[1])
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     stairs.doorstep(w)

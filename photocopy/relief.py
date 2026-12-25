@@ -105,6 +105,24 @@ def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None, name
     return snap(best[1], best[2])
 
 
+def joined(h: np.ndarray, g: Grid, inner: np.ndarray, q: Grid) -> np.ndarray:
+    """The ground `h` of one square made to meet that of a finer one that lies in it, `inner`, all along its edge. Two surveys, or one that was mended twice, differ by a few metres of height
+    or place, which no one sees on a meadow; but where the edge crosses El Capitan the sky stood between the two."""
+    x, z = g.centres()
+    far = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) - q.half
+    reach = max(100.0, 4 * g.cell)
+    at = (far > -3 * g.cell) & (far < reach)
+    if not at.any():
+        return h
+    edge = q.half - q.cell / 2
+    a, b = np.clip(x[at], q.cx - edge, q.cx + edge), np.clip(z[at], q.cz - edge, q.cz + edge)
+    off = q.sample(inner, a, b) - g.sample(h, a, b)
+    t = np.clip(1 - far[at] / reach, 0, 1)
+    h = h.copy()
+    h[at] += (off * t * t * (3 - 2 * t)).astype(h.dtype)
+    return h
+
+
 def seat(g: Grid, dem, sat, e0: float) -> dict:
     x, z = g.centres()
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
