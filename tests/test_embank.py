@@ -1152,3 +1152,18 @@ def test_a_wall_that_only_goes_there_and_back_is_none():
     from types import SimpleNamespace as NS
     none = NS(data={"embanked": [(spur, np.full(3, 2.0), np.zeros(3), True, None)], "near": {}, "village": False}, place={}, frame=NS(lat=41.9, lon=-87.6), origin_elevation=180.0)
     assert not list(embank.things(none))
+
+
+def test_the_walk_behind_a_high_wall_does_not_go_down_into_the_pits_dug_beside_it():
+    """Beside a wall 13 m high the ground was dug away two metres and more in places, and the flagstones went up and down by metres from slab to slab (Hallstatt)."""
+    class Pits:
+        @staticmethod
+        def height(x, z):
+            x, z = np.asarray(x, float), np.asarray(z, float)
+            return np.where(np.abs(z) < 1.6 + .8 * (np.sin(x * 1.7) > .3), -12.0, .05 * x)
+    q = np.array([[0.0, 0], [15, 0]])
+    for broad in (2.0, 2.8):
+        P, s = embank._deck(Pits, q, .05 * q[:, 0], broad=broad)
+        assert np.abs(P[1:, :, 1] - .05 * P[1:, :, 0]).max() < .3
+    empty = SimpleNamespace(height=lambda x, z: np.full(np.shape(x), -12.0))
+    assert embank._deck(empty, q, np.zeros(2))[0][1:, :, 1].min() > -2.5  # and where nothing is behind the wall it is no slide
