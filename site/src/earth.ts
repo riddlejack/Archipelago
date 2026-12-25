@@ -225,6 +225,8 @@ export class Earth extends Atlas {
     this.mark = on ? null : { lat: this.lat, lon: this.lon, since: 0 };
     this.dirty = true;
   }
+  /** While the plan is let go: its middle glides there. */
+  glide(p: { lat: number; lon: number }): void { if (this.pinned) void this.fly(p.lat, p.lon, this.R, 1.6); }
   /** Back out to the whole Earth. */
   async up(): Promise<void> {
     this.mark = null;
