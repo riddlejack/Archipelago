@@ -1337,7 +1337,8 @@ def _in_the_stream(w, T: np.ndarray) -> np.ndarray:
         return out
     m = np.flatnonzero(g.contains(T[:, 0], T[:, 1]))
     r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
-    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)  # (right behind a quay's wall it is dry, though dug away: such a tree stands on the quay, see embank.sunk)
+    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)  # (right behind a quay's wall it is dry, though dug away: such a tree stands on the quay, see embank.sunk; before the wall it stands in the water)
+    out[m] |= ~wet[r, c] & embank.afoot(w, T[m, 0].astype(float), T[m, 1].astype(float))
     if (cover := (w.data.get("covers") or [None])[0]) is not None and cover.shape == wet.shape:
         out[m] &= cover[r, c] != 95
     return out
@@ -1438,6 +1439,8 @@ def _sheds(rise: np.ndarray, known: np.ndarray, cell: float) -> np.ndarray:
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
+    from . import skyline
+    great = skyline.shell(w)
     for r, g in enumerate(w.grids[:2]):
         s = w.data["scans"][r]
         if s is not None:
@@ -1461,6 +1464,8 @@ def _tops(w: World):
             if s is None and r == 0 and (high := _parted(w)):  # a cathedral that is raised whole from its parts leaves only its floor among the houses
                 on = surface.rasterize(high, g, np.float32)
                 w.top[r] = np.where(on > 0, np.maximum(w.top[r], on + w.ground[r]), w.top[r]).astype(np.float32)
+        if great is not None:  # (a flight may have missed it: over the Mall none is let)
+            w.top[r] = np.fmax(w.top[r], solid.roofs(*great, g)).astype(np.float32)
         from . import things
         if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
             w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
@@ -1943,6 +1948,7 @@ def build(w: World, log=None) -> World:
     kerbline.parted(w)
     drywall.settled(w)
     embank.returned(w)
+    marvels.dig(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

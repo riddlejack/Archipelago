@@ -31,7 +31,7 @@ def of(m: dict, faces: list, cc: str) -> dict[int, tuple]:
     hid = (W[:, 5] >= 1) & ((code % 4 == BACK) | (code % 4 == SIDE) & (W[:, 6] < 1))
     out = {}
     for b in np.unique(W[hid, 0].astype(int)):
-        if b < n and F[b, 35] and F[b, 15] == fa.PUNCHED and (c := clay(faces[b], cc, float(F[b, 39]))):
+        if b < n and F[b, 35] % 2 and F[b, 15] == fa.PUNCHED and (c := clay(faces[b], cc, float(F[b, 39]))):
             out[int(b)] = c
     return out
 

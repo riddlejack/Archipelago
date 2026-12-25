@@ -386,7 +386,9 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how]; let row = table ? find(all, table, lat, lon) : land;
   // (a city's own cabs, livery and share of motorbikes end with the city: Nashik has its kit from Mumbai, and not a black taxi)
   const quiet = carless(lat, lon), known = (k: Kit): Kit => (k.beyond && Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180)) > (how === 'suburb' && /^(US|CA)$/.test(k.cc) ? 0.12 /* (no yellow cab before the lawns of Levittown) */ : 0.45) ? { ...k, doc: { ...k.doc, traffic: { ...k.doc.traffic!, ...k.beyond } } } : k);
-  const afield = (k: Kit): Kit => { const o = known(k); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };
+  // (nor does a cab cruise past lawns in America: one is called for, and two in a row before Levittown's houses were New York)
+  const called = (k: Kit): Kit => { const t = k.doc.traffic; if (how !== 'suburb' || !t?.bodies?.taxi || !/^(US|CA)$/.test(k.cc)) return k; const less = (b: typeof t.bodies) => Object.fromEntries(Object.entries(b).filter(([q]) => q !== 'taxi')) as typeof t.bodies; return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open) } } }; };
+  const afield = (k: Kit): Kit => { const o = called(known(k)); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };
   if (row.id === land.id) { const kit = afield(await wild); send(data, kit); return { kit, row, how }; }
   let [town, nature] = await Promise.all([open(data, row).then(afield), wild]);
   // (an old town may be built as those of the country next door are, but its people, roads and signs are its own: Riga's houses are Gdansk's)

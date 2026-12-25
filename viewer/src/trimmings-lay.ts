@@ -399,17 +399,23 @@ export class Layout {
     }
   }
 
+  /** Where a pipe comes down from this wall's gutter, if one does: nobody hangs a shop's board over it. */
+  private drain(): number | null {
+    const { w } = this, us = this.cc === 'US' || this.cc === 'CA';
+    if (w.L < 3.4 || w.f.type === 1 || w.floors < 1 || w.first <= w.ground || this.house(23) > (w.face === FRONT ? (us ? 0.05 : 0.65) : 0.6)) return null;
+    return this.house(24) < 0.5 ? w.L - 0.13 : 0.13;
+  }
+
   private pipes(taken: (floor: number, bay: number) => number): void {
     const { w } = this, f = w.f, us = this.cc === 'US' || this.cc === 'CA';
-    if (w.L < 3.4 || f.type === 1 || w.floors < 1 || w.first <= w.ground) return;
-    if (this.house(23) > (w.face === FRONT ? (us ? 0.05 : 0.65) : 0.6)) return;
-    const right = this.house(24) < 0.5, last = Math.min(23, w.bays - 1), col = right ? last : 0;
+    const at = this.drain(); if (at === null) return;
+    const right = at > w.L / 2, last = Math.min(23, w.bays - 1), col = right ? last : 0;
     if (w.bays && ((w.mask >> col) & 1 || taken(0, col))) return;
-    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = this.level(u, 0.3) + 0.12 /* (past the shops too: one that stopped over them led the rain nowhere) */, zinc = LACE.has(this.cc) || this.house(25) < 0.4, dark = f.wall[0] * 0.3 + f.wall[1] * 0.6 + f.wall[2] * 0.1 < 0.09, c: Rgb = dark || (us && w.face === FRONT) ? mix([0.055, 0.036, 0.026], [0.16, 0.075, 0.04], this.house(26)) : zinc ? STEEL : mix(f.wall, f.trim, this.house(26)); // brown or copper on dark timber
+    const u = at, top = w.first + w.floors * w.storey - 0.15, foot = this.level(u, 0.3) + 0.12 /* (past the shops too: one that stopped over them led the rain nowhere) */, zinc = LACE.has(this.cc) || this.house(25) < 0.4, dark = f.wall[0] * 0.3 + f.wall[1] * 0.6 + f.wall[2] * 0.1 < 0.09, c: Rgb = dark || (us && w.face === FRONT) ? mix([0.055, 0.036, 0.026], [0.16, 0.075, 0.04], this.house(26)) : zinc ? STEEL : mix(f.wall, f.trim, this.house(26) * 0.4); // brown or copper on dark timber
     if (top - foot < 2) return;
-    this.put('pole', u, foot, 0.10, 0.05, top - foot, 0.05, c, zinc ? SKIN.iron : SKIN.plain, 120);
+    this.put('pole', u, foot, 0.09, 0.042, top - foot, 0.042, c, zinc ? SKIN.iron : SKIN.plain, 120);
     this.put('ledge', u, top - 0.02, 0.0, 0.22, 0.24, 0.2, c, zinc ? SKIN.iron : SKIN.plain, 90);
-    for (let y = foot + 1; y < top - 0.6; y += 2.1) this.put('ledge', u, y, 0, 0.14, 0.04, 0.16, dim(c, 0.8), SKIN.iron, 45);
+    for (let y = foot + 1; y < top - 0.6; y += 2.1) this.put('ledge', u, y, 0, 0.115, 0.03, 0.14, dim(c, 0.8), SKIN.iron, 45);
   }
 
   /** What hangs on a plain wall within reach: the meter and its pipe, a grating, a cable from house to house, and where walls are free to all, bills. */
@@ -977,7 +983,7 @@ export class Layout {
       while (it.n && i + along < many && list[shop + along]?.n === it.n) along++;
       if (it.n && !again) {
         // (in an old center a board is no higher than 60 cm and ends soon after its name: right over the eye a longer one is a black plank with no word on it)
-        const old = !!this.doc.old, high = old ? Math.min(tall, 0.58) : tall, size = Math.min(high * 0.94, 0.72), mid = u + ((along - 1) * W) / 2, whole = wide + (along - 1) * W, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
+        const old = !!this.doc.old, high = old ? Math.min(tall, 0.58) : tall, size = Math.min(high * 0.94, 0.72), pipe = this.drain(), from = u - wide / 2, to = from + wide + (along - 1) * W, a = pipe !== null && pipe < w.L / 2 ? Math.max(from, pipe + 0.14) : from, b = pipe !== null && pipe > w.L / 2 ? Math.min(to, pipe - 0.14) : to, mid = (a + b) / 2, whole = b - a, long = old ? Math.min(whole, Math.max(1.3, spread(shown(it.n)) * size * 1.4)) : whole;
         // (and none is over the head of whoever arrives: its word would stand outside the picture)
         if (old && this.lens(mid, 1.6 + long / 2)) continue;
         this.put('board', mid, y0 + (tall - high) / 2, 0, Math.max(1, long), high, depth, [pack(back), pack(ink), how], 0, 150, { code: size, extra: shop });

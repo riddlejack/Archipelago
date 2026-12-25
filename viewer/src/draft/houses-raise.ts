@@ -340,7 +340,8 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   };
   const lay = (M: Mesh): number => {
     let high = top;
-    const thick = Math.max(k.thick, 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    // (what hangs out far is borne by rafters: a sheet of paper stood in the sky over Wengen's street)
+    const thick = Math.max(k.thick, eaves > 0.6 ? 0.22 : 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
     for (let i = 0; i < n; i++) {
       if (peak.has(i)) continue;
       const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
@@ -376,6 +377,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
         M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
         if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+        // and its end, where nothing hangs over beside it, is closed by a board
+        if (h.far < 1 && !H && !(over(p) > 0)) M.upright(e.x, e.z, A[0], A[1], top - 0.1, top + 0.01, ya + 0.01, edge, 0, 80, ya - thick);
+        if (h.far < 1 && !G && !(over(q) > 0)) M.upright(B[0], B[1], ex, ez, yb - thick, yb + 0.01, top + 0.01, edge, 0, 80, top - 0.1);
         if (h.guttered && Math.abs(ya - yb) < 0.08 && e.L > 1.2) {
           const foot = Math.min(ya, yb) - 0.115;
           M.ledge(A, B, foot, foot + 0.115, 0.12);
