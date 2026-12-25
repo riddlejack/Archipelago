@@ -729,6 +729,11 @@ out.assign(vec3(e.at, 1));
           caps.assign(max(caps, mix(float(0.42), breaks, thin1).mul(smoothstep(24, 6, r)).mul(smoothstep(0.5, 3, r)).mul(f.hard)));
           if (f.great) webs.assign(max(webs, exp(r.div(-2.3 * f.high)).mul(1.05).min(0.95).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
+        // (by the bank it is broken by the rocks there, and lies in torn ends over a metre or three: no white wall stands on the shoreline)
+        if (!yon && this.feet.length) If(pound.greaterThan(0.02), () => {
+          const torn = texture(noiseTexture(), P.xz.div(7.7).add(this.clock.mul(0.013))).r.mul(0.6).add(texture(noiseTexture(), P.xz.div(2.3).sub(this.clock.mul(0.02))).g.mul(0.4)), bank = smoothstep(0.25, 0.75, shore.div(3.2).add(torn.sub(0.5).mul(1.3))).toVar();
+          pound.mulAssign(bank.mul(0.75).add(0.25)); foamy.mulAssign(bank.mul(0.8).add(0.2)); caps.mulAssign(bank);
+        });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
         const S = 11, h0 = fract(this.clock.div(S).add(texture(noiseTexture(), P.xz.div(390).add(0.4)).r.mul(1.5))).toVar(), h1 = fract(h0.add(0.5)).toVar(), mixed = abs(h0.mul(2).sub(1)).toVar();
