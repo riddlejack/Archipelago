@@ -888,7 +888,11 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (painted && /^(church|civic)$/.test(k.use) && f[3] !== BOARDS && f[3] !== CLAPS && painted[0] > 2 * painted[1] && painted[0] > 2 * painted[2]) { f[3] = BRICK; const v = 0.85 + 0.3 * roll(l.seed, 59); painted[0] = 0.225 * v; painted[1] = 0.1 * v; painted[2] = 0.068 * v; }
     // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
     // (no English carpenter hung shutters. Stratford)
-    if (kit.cc === 'GB' && TIMBERS.test(k.family)) f[19] = 0;
+    if (kit.cc === 'GB' && TIMBERS.test(k.family)) {
+      f[19] = 0;
+      // (and between England's black timbers the panels are limewashed: white mostly, else cream, here and there buff or Suffolk pink)
+      if (l.s.props.facade_color == null) { const v = roll(l.seed, 26), wash = v < 0.6 ? [0.79, 0.77, 0.69] : v < 0.87 ? [0.76, 0.68, 0.5] : v < 0.94 ? [0.62, 0.47, 0.27] : [0.68, 0.42, 0.33]; for (const q of [0, 1, 2]) f[q] = wash[q]; }
+    }
     // (where every sill has its geraniums the walls are washed and painted before the rain has written on them. Colmar)
     if (MOTLEY.test(k.family)) f[48] *= roll(l.seed, 41) < 0.8 ? 0.3 : 0.75;
     if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.12 + 0.68 * roll(l.seed, 41) ** 2.8);
@@ -909,7 +913,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       const age = 0.9 + 0.16 * roll(l.seed, 75);
       for (const q of [0, 1, 2]) f[q] = pick[q] * age;
       motleyed.add(l.x, l.z, [l.x, l.z, Math.sqrt(l.area), pick[0], pick[1], pick[2]]);
-    } else if (!painted && mixed && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
+    } else if (!painted && mixed && !(kit.cc === 'GB' && TIMBERS.test(k.family)) && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
       let twin = 0;
       coats.near(l.x, l.z, 26, (q) => { if (Math.hypot(q[0] - l.x, q[1] - l.z) < (Math.sqrt(l.area) + q[2]) / 2 + 8 && [0, 1, 2].every((v) => Math.abs(q[3 + v] / Math.max(0.02, f[v]) - 1) < 0.13)) twin = 1; });
       if (twin) { const v = f[1] > 0.3 && roll(l.seed, 27) < 0.7 ? 0.74 : 1.24, w = roll(l.seed, 28) < 0.5 ? 0.9 : 1.07; f[0] = Math.min(0.85, f[0] * v); f[1] = Math.min(0.85, f[1] * v); f[2] = Math.min(0.85, f[2] * v * w); }
