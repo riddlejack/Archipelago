@@ -10,6 +10,7 @@ goes there to see, `:.5` where it is less common | what else is known:
   aut=#a03010    its colour in autumn      bare  it stands leafless in winter      dry=#a09060  its colour at summer's end
   e=900-2400     metres above the sea      t=-300..100  metres from the treeline      lat=.. lon=..  no farther than that
   wet=.5-8       metres from fresh water   fed  on river bars, as they settle      sea  only by salt water      tide  in mangroves
+  salt=.1-1.8    on a sheltered salt shore, metres above the tide
   slope=60       the steepest it holds to  nat  brought by people, and at home now
 
 Colours are what a crown looks like from a few steps off, as sRGB: darker and greyer than a leaf in the hand.
@@ -268,7 +269,7 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 # ---- Britain and Ireland, western and central Europe
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
-bracken | Pteridium aquilinum | bracken | #7a9032 | .8-1.5 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
+bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#e6c42a@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#e6c42a@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
@@ -842,6 +843,7 @@ red tussock | Chionochloa rubra | tussock | #a0803f | .7-1.4 | 1 | G.22 S.12 | n
 golden speargrass | Aciphylla aurea | swords | #9b9440 | .4-1 | 1 | G.03 S.03 R.03 V.01 | nztussock! nzalp! | e=300-1700 slope=60
 matagouri | Discaria toumatou | gorse | #5d5d44 | .7-2.6 | .9 | S.09 G.014 V.03 T.02 | nztussock! | e=50-1100
 harakeke flax | Phormium tenax | flax | #596841 | 1.1-2.6 | .8 | S.06 G.018 F.01 A.01 | nznorth! nzsouth! nztussock:.4 | bloom=#8a3a28@5-7 e=0-1000
+oioi, jointed wire rush | Apodasmia similis | rush | #8b6a3f | .6-1.25 | 1 | G2.2 S2.2 T2 A1.2 V.5 R.05 | nznorth! nzsouth! | salt=.05-1.7 e=0-150
 toetoe | Austroderia richardii | tussock | #86905e | 1.1-2.6 | .8 | S.05 G.015 V.015 | nzsouth! nztussock:.4 | wet=.5-80 e=0-900
 toetoe | Austroderia fulvida | tussock | #86905e | 1.1-2.6 | .8 | S.05 G.015 V.015 | nznorth:.7 | wet=.5-80 e=0-900
 mingimingi | Coprosma propinqua | shrub | #565b38 | .7-2.4 | 1 | S.10 G.008 F.03 | nzsouth! nztussock! nznorth:.5 | 
@@ -852,8 +854,8 @@ crown fern | Lomaria discolor | fern | #4f742c | .5-1.1 | 1 | F.35 | nzsouth! nz
 silver fern, young | Cyathea dealbata | treefern | #4c6e34 | 1-3 | 1 | F.03 S.01 | nznorth! | e=0-700
 nikau, young | Rhopalostylis sapida | fern | #55803a | 1.2-3 | .8 | F.03 | nznorth:.6 | e=0-300
 snow totara | Podocarpus nivalis | krummholz | #55683a | .3-1 | 1.2 | S.14 R.08 G.01 | nzalp! | slope=64
-Mount Cook lily | Ranunculus lyallii | disc | #dedede/#4f7a38 | .3-.9 | 1 | G.05 S.06 R.03 V.02 | nzalp! | m=5-7 size=.065 eye=#d0c23a lat=-47..-42.5
-large mountain daisy | Celmisia semicordata | disc | #dedede/#8c9a88 | .2-.55 | 1 | G.14 S.12 R.05 | nzalp! | m=6-8 size=.08 eye=#cfa41e
+Mount Cook lily | Ranunculus lyallii | disc | #dedede/#4f7a38 | .3-.9 | 1 | G.05 S.06 R.03 V.02 | nzalp! | m=5-7 size=.065 eye=#d0c23a lat=-47..-42.5 e=600-1700
+large mountain daisy | Celmisia semicordata | disc | #dedede/#8c9a88 | .2-.55 | 1 | G.14 S.12 R.05 | nzalp! | m=6-8 size=.08 eye=#cfa41e e=500-1900
 New Zealand gentian | Gentianella bellidifolia | tulip | #dedede | .05-.2 | 1 | G.2 R.05 | nzalp! nznorth:.1 | m=7-9 size=.024
 Russell lupin | Lupinus polyphyllus hybrids | lupine | #9166bc | .6-1.2 | 1 | G.12 V.3 T.1 S.06 | nztussock! nzsouth:.3 | m=5-7 size=.016 nat
 viper's bugloss | Echium vulgare | spike | #5b6cc4 | .4-.9 | 1 | V.10 G.05 T.08 S.05 | nztussock balkans:.7 transcauc pontic! europe:.4 anatolia medmont:.5 alps:.2 | m=5-8 size=.018

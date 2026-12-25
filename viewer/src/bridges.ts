@@ -16,6 +16,7 @@ import type { Source, WorldDoc } from './load';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
+import { soiled } from './soiled';
 import { LINE, STRIPS, writing } from './writing';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
@@ -449,6 +450,14 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.assign(mix(col, col.mul(vec3(0.62, 0.60, 0.56)), smoothstep(0.55, 0.95, blot.mul(0.45).add(run.mul(0.55))).mul(oneMinus(rock.mul(0.6))).mul(0.42)));  // (from afar few and faint: crossed with the courses they would make a plaid)
       col.mulAssign(oneMinus(smoothstep(0.15, 0.75, n.y.negate()).mul(oneMinus(brick)).mul(0.42))); // rain never washes what hangs over: soot stays there
       rough.assign(mix(float(0.82), float(0.93), rock));
+      // A great church (soot.py tells in `foot` how many metres below a ledge each place lies): black under every string course and sill where no rain comes, in tongues that
+      // run down and give out, no two as long; washed pale where nothing hangs over it; gray with lichen on what faces the sky; and here and there a patch of new stone
+      const aged = step(foot, -1.0199e4).mul(step(-1.03e4, foot)).mul(flag(stuff, STONE)).toVar();
+      If(aged.greaterThan(0.5), () => {
+        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1);
+        col.mulAssign(dirt.tint);
+        rough.assign(max(rough, dirt.crust.mul(0.95)));
+      });
       // Travertine in a dry town, two thousand years old (arena.py `under` tells in `foot` how many metres below a ledge each place lies). Its stain follows the water: a black
       // crust under every ledge where none comes, reaching down in tongues, pale again where it runs over; what stands out is washed. The stone itself lies in level beds, with rows of pits
       const roman = step(foot, -1.5e4).mul(flag(stuff, LICHEN)).mul(oneMinus(max(heap, stood))).toVar();
