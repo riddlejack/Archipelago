@@ -6,10 +6,10 @@ import { Pacer, Tardy, Whole } from '../viewer/src/pacing.ts';
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
  *  ms of the page and `last` of the card. `others`: what another program takes of the card, 0 to 1, in turns of `turn` ms. From `at` seconds on, others. */
-function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced' }) {
+function live(name, { hz = 60, page = 6, fixed, each, own = 1.5, last = 1.5, seconds = 60, hitch = 0.01, others = 0, turn = 8, change = [], start = 1, lo = 0.4, hi = 2, noise = 0.15, seed = 7, look = 'balanced', most = Infinity }) {
   let r = seed;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Pacer(start, lo, hi), slot = 1000 / hz, log = [];
-  g.look = look;
+  g.look = look; g.most = most;
   let t = 0, owed = 0, frames = 0, late = 0, soft = 0, worlds = 0, steps = 0, left = 0, calm = null;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each, others }), k = g.every, near = () => 1 - noise + rand() * noise * 2;
@@ -38,6 +38,8 @@ is('a strong card draws every pixel in every frame or two', e.ratio > 1.9 && e.w
 // Jack's MacBook, Times Square: 1720 by 993 is 1.46 of this window
 e = live('MacBook, 120 Hz', { hz: 120, page: 6, fixed: 8, each: 16 });
 is('at 120 hertz the camera has them all, and the picture more than the 0.8 it had', e.fps > 112 && e.ratio >= 1.2 && e.world > 15, e);
+e = live('MacBook, 120 Hz, the whole world in every frame', { hz: 120, page: 9, fixed: 3, each: 6, most: 1 });
+is('where every frame has the whole world a quick screen gives way before the picture does', e.fps > 55 && e.ratio >= 1.15, e);
 e = live('MacBook, 120 Hz, sharp', { hz: 120, page: 6, fixed: 8, each: 16, look: 'sharp' });
 is('sharp is sharper', e.ratio > 1.25 && e.fps > 110, e);
 e = live('MacBook, 60 Hz', { page: 6, fixed: 8, each: 16 });

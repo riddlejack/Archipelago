@@ -331,6 +331,8 @@ function trodden(kit: Kit, how: Living, built: number): NonNullable<Kit['doc']['
     const beach = <T extends { per: Record<string, number> }>(l: T[]): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '5')) }));
     p = { ...p, bushes: beach(p.bushes), flowers: beach(p.flowers) };
   }
+  // and the grass between a village's houses is cut for hay or grazed: heather, bilberry and juniper stand on the heath above, not in it
+  if (how !== 'country' || built > 0.02) p = { ...p, bushes: p.bushes.map((s) => (/^(heather|dwarf|krummholz|gorse)$/.test(s.form) && s.per['1'] ? { ...s, per: { ...s.per, 1: s.per['1'] * 0.05 } } : s)) };
   // nor does what is wild outside: no cactus stands between a street and its shops
   const tame = <T extends { per: Record<string, number> }>(l: T[], lawn: number): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '0' && c !== '7').map(([c, v]) => [c, c === '1' ? v * lawn : v])) }));
   return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * (EARTHEN.test(kit.cc) ? 0.06 : 0.2), ...r.slice(2)] : r)) } : p;
