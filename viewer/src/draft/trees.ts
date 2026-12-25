@@ -106,6 +106,7 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
       for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const by = beside(p[i] + ((p[i + 2] - p[i]) * t) / d, p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d); const off = by && free(...by); if (!off) continue; const [x, z] = off; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
+  const mapped = new Set(T);
   // (a street is left alone if somebody has mapped its trees)
   const known = new Map<number, number>(), patch = (x: number, z: number): number => Math.floor((x + 6000) / 12) * 1000 + Math.floor((z + 6000) / 12);
   for (const t of T) known.set(patch(t.x, t.z), 1 + (known.get(patch(t.x, t.z)) ?? 0));
@@ -199,7 +200,12 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     const w = Math.max(1, (kit.sections[String(s.props.class)]?.w ?? 3.4) / 2 - 0.2);
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
-  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // (nor in the middle of an old town's lane where people walk: what leaves are seen there from above hang over a wall. One the map tells of stays)
+  if (plot.old) for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(pedestrian|living_street|residential|service|unclassified)$/.test(String(s.props.class))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+    for (let t = 0; t < d; t += 0.9) for (let e = -4; e <= 4; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 2; }
+  }
+  for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i], by = Math.max(Math.abs(x), Math.abs(z)) < 512 ? lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] : 0; if (by === 2 && !mapped.has(T[i]) || by && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
   // (nor does one stand in the curb: its trunk is most of a meter behind it, or as far as there is room. In Levittown one grew out of the stone)
   if (plot.living !== 'country') for (const t of T) if (t.d < 260 * 260) {
     let u = 0, v = 0;
