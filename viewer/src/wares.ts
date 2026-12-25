@@ -202,7 +202,7 @@ export class Wares {
 
   /** `free`: a spot on the pavement with nothing on it. `take`: something stands there now. */
   constructor(doc: WorldDoc, b: Buildings, ground: (x: number, z: number) => number, free: (x: number, z: number, r: number) => boolean, take: (x: number, z: number, r: number) => void) {
-    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc);
+    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc), eyes = (doc.views ?? []).slice(0, 8).map((v) => [v.x, v.z]);
     for (let r = 0; r < first; r++) {
       const o = r * 16, code = Math.round(R[o + 7]), L = R[o + 1];
       if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3 || Math.round(R[o + 8]) === -2) continue; // (-2: that front stands on piers over the pavement, its shops are farther back: draft/houses-raise.ts)
@@ -233,6 +233,7 @@ export class Wares {
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
           const [x, z] = at(off), y = Math.min(...[[0.1, -0.5], [0.1, 0.5], [0.4, 0], [0.75, -0.5], [0.75, 0.5]].map(([q, v]) => ground(...at(off + q, v)))) - 0.01; // (it stands on the lowest of its corners, never over it)
+          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' ? 8 : 4))) return; // (a blackboard before the lens is all one sees)
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);

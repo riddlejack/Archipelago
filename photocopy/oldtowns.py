@@ -239,7 +239,7 @@ TOWNS = (
     # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
     # (rendered houses of three and four floors round a market square, under steep tiles or a parapet: spared in the war, unlike Warsaw)
     O("pl-krakow", ((50.0617, 19.9373, 1.15), (51.2480, 22.5690, .6), (50.7170, 23.2530, .6), (50.0373, 22.0047, .5), (49.6217, 20.6970, .5), (50.6790, 21.7490, .5)), "city", "the market towns of Lesser Poland", "town of the middle 1", "town of the middle 6; gruenderzeit 1.5", 8.5, 5),
-    O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
+    O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "polish tenement 6; town of the middle 1; stalinka .5", "polish tenement 8; gruenderzeit 1.5; modern infill .5", 6.0, 12, True),
     O("tr-pera", ((41.0320, 28.9765, 1.2),), "city", "the Grande Rue de Pera", "pera house 5; painted concrete 1", "pera house 9; painted concrete 1; modern infill .5", 7.0, 12, True),
     O("us-vieux-carre", ((29.9588, -90.0650, .85),), "city", "the Vieux Carre", "creole townhouse 1", "creole townhouse 9; rowhouse brick 1", 7.0, 6, True),
     # (the towns of coffee and sugar in the uplands behind Sao Paulo: rendered boxes with a shop under them, a marquee over the pavement and towers of flats between, and nothing left of the colony)
