@@ -170,7 +170,7 @@ class RingMesh {
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
     // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone, or a finer sheet with colours of its own: that would be more than sixteen textures. Beside any other finer sheet it must stay, or the soil there is a blur)
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar);
+    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar, index < 2 ? floor_ : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -319,7 +319,7 @@ function crags(map: THREE.Texture, p: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -538,9 +538,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // too far off for tufts it has their colour all the same
-    if (lying) {
-      const off = smoothstep(95, 215, dist).max(over_.mul(lying.closes(main))).max(lying.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
-      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
+    // (and where nothing lies on the ground for want of textures too, or the near square stands in the land like a lawn with ruled edges)
+    if (sward) {
+      const off = smoothstep(95, 215, dist).max(over_.mul(sward.closes(main))).max(sward.gone(main, min(length(dx), length(dy))).mul(ABOVE)).mul(smoothstep(0.35, 0.62, n.y)).toVar();
+      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(sward.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {
