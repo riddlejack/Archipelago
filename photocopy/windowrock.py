@@ -431,6 +431,16 @@ def tiles(w, rock, tint, look: dict) -> list:
     return out
 
 
+def line(w) -> np.ndarray:
+    """Points along the arch nearest to the middle, from foot to foot."""
+    near = min(w.data.get("arches") or [], key=lambda q: float(np.hypot(*q["middle"])), default=None)
+    if near is None or np.hypot(*near["middle"]) > 220:
+        return np.zeros((0, 2))
+    lo, hi, _ = _profile(near)
+    s = np.clip(np.linspace(lo, hi, max(3, min(12, int((hi - lo) / 5) + 1))), 0, len(near["top"]) - 1)
+    return np.column_stack(_world(near, s, near["side"][np.rint(s).astype(int)].mean(1)))
+
+
 def views(w, reach: float, free) -> list[tuple]:
     """Where one stands before such a rock with the sky in its opening, as views._found takes them, each with its lens. `free(x, z)` says where one can stand."""
     out = []

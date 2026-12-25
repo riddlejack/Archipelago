@@ -658,7 +658,9 @@ def plunge(w) -> None:
     for lip, foot, high, _, ring, level in _drops(w, lines, points):
         mid, long = (lip + foot) / 2, float(np.hypot(*(foot - lip)))
         near = min(((math.hypot(px - mid[0], pz - mid[1]), px, pz, name) for px, pz, name in points), default=None)
-        if ring or high < 8 or not .45 < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
+        # (one with a name is a fall however far a survey of two metres has laid it down: Kirkjufellsfoss, ten metres over twenty two)
+        coarse = near[3] and w.data.get("native") is not None and np.median(w.data["native"][0]) > 1.4
+        if ring or high < (5 if coarse else 8) or not (.28 if coarse else .45) < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
             continue
         h = w.ground[0]
         px, pz = near[1:3]

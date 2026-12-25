@@ -589,6 +589,12 @@ def things(w, raw) -> list[Thing]:
     for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
         if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and not towers.known(q.props)):
             q.props["marble"] = True
+    for q in out:  # figures round the rim of a fountain are smaller than one on a square, and where they stand there is no bowl over bowl (Zagreb's angels were giants under a waterfall)
+        if q.what == "fountain" and q.poly.area > 6 and (by := [t for t in out if t.what == "statue" and q.poly.buffer(.5).contains(t.poly.centroid)]):
+            q.props["peopled"] = len(by)
+            for t in by if len(by) > 1 else ():
+                t.props.setdefault("height", None)
+                t.props["height"] = t.props["height"] or 2.3
     _spouts(w, out)
     _one_line(w, out)
     out += _ring(w, raw, walls)

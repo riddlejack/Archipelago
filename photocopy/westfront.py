@@ -30,6 +30,8 @@ def choose(j, A, E, front) -> tuple | None:
     mid, wide, far = (v.min() + v.max()) / 2, max(v.max() - v.min(), 1), u.max()
     if nave := next((m.tags["nave"] for m in A if m.tags.get("nave")), None):  # (a cloister beside it is no part of the front)
         mid, wide = float(np.array(nave) @ across), min(wide, 60)
+    elif j.tags.get("parts") and wide > 60 and (high := max((m for m in A if m.role != "tower" and m.foot < j.ground + 2.5 and m.poly.area > .08 * j.poly.area and m.peak - j.ground > 18), key=lambda m: m.peak, default=None)) is not None:
+        mid, wide = float(np.array([high.poly.centroid.x, high.poly.centroid.y]) @ across), 60  # (nor one that belongs to the same outline: Toledo's)
     best = (0.0, None)
     for m in A:
         q = np.array([m.poly.centroid.x, m.poly.centroid.y])
@@ -67,6 +69,10 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
     """One gable end of the church `m`; `door`: the one that people go in by. `upto`: only so high, the foot of a tower."""
     L, T = s.L, float(np.clip(s.L * .07, .7, 1.2))
     g = max(s.low, j.ground) if door else s.low
+    if door and upto is None:  # a pier or a thin block drawn before it by less than the wall is thick would fill its doors from behind (Segovia, Salamanca)
+        before = [q.poly for q in A if q is not m and q.role not in ("pole", "tower") and q.foot < g + 2 and q.eave > g + 4]
+        proud = max((d for d in np.arange(.1, 2.6, .25) if any(q.contains(shapely.Point(*o.at(s.a, s.d, L * t, d))) for q in before for t in (.35, .42, .5, .58, .65))), default=0.0)
+        T += proud + .2 if proud else 0
     a = np.asarray(o.at(s.a, s.d, 0, T))
     W = gothic.Wall(M, SimpleNamespace(w=lambda u, v: (u, v), y=g, e=np.array([1.0, 0.0])), a, a + np.asarray(s.d) * L)
     roof = s.peak if upto is None else g + upto
@@ -79,7 +85,7 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
 
     def free(x, w, y0) -> bool:
         """Nothing stands before that stretch of the wall."""
-        return not any(max(q.peak, q.eave) > g + y0 + .4 and any(q.poly.contains(shapely.Point(*W.P(x + k * w, 0, .5)[::2])) for k in (-.5, 0, .5)) for q in others)
+        return not any(max(q.peak, q.eave) > g + y0 + .4 and q.foot < g + y0 + 9 and any(q.poly.contains(shapely.Point(*W.P(x + k * w, 0, .5)[::2])) for k in (-.5, 0, .5)) for q in others)
 
     holes, y = [], H * .10
     if door and free(c, 1.6, 0):

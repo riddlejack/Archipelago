@@ -1,6 +1,6 @@
 // Opens worlds saved as one file in the browsers of a Windows computer, by Windows' own graphics (D3D12), and says what they get and what goes wrong.
 //   node tools/windows/open.mjs card                      which switches give this browser a card, if it has none of its own; prints them
-//   node tools/windows/open.mjs open OUT valley.html ...  opens each with WebGPU and with WebGL, as the page itself would choose, and keeps a picture
+//   node tools/windows/open.mjs open OUT valley.html ...  opens each with WebGL and keeps a picture; with WEBGPU=1 by WebGPU too, which Windows without a card doesn't get done in seven minutes
 // GitHub's Windows machines have no graphics card. Windows then draws by itself (WARP), through the same translation of every shader that a real card needs:
 // what is refused there is refused on a visitor's laptop. Its times say nothing.
 import { createRequire } from 'node:module';
@@ -36,7 +36,7 @@ if (process.argv[2] === 'card') {
   const out = resolve(process.argv[3]), flags = (process.env.CARD ?? '').split(' ').filter(Boolean);
   let bad = 0;
   mkdirSync(out, { recursive: true });
-  for (const file of process.argv.slice(4)) for (const how of ['', '&webgl']) {
+  for (const file of process.argv.slice(4)) for (const how of process.env.WEBGPU ? ['', '&webgl'] : ['&webgl']) {
     const name = `${basename(file, '.html')}-${channel}${how ? '-webgl' : ''}`, b = await pw.chromium.launch({ channel, headless: !process.env.SEEN, args: ['--disable-gpu-watchdog', '--hide-scrollbars', '--mute-audio', ...flags] }), trouble = [], t = Date.now();
     try {
       const p = await b.newPage({ viewport: { width: 960, height: 540 } });
