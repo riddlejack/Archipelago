@@ -193,11 +193,11 @@ const HORSE: Beast = {
   ear: { len: .10, wide: .024, out: 16, up: 62 }, fore: fore(1.16, 1.12), hind: hind(1.16, 1.12), stance: [.085, .095], foreAt: .79, hindAt: .15, tail: { len: .60, r: .036, tip: .066, a: -116, droop: 26 }, hoof: 1.35, stride: .72,
 };
 const CATTLE: Beast = {
-  len: 1.28, neck: { f: .80, y: .725, len: .50, a: [12, 26], deep: [.262, .128], wide: [.172, .078], ruff: .055 }, head: { len: .41, jaw: .124, nose: .086, wide: .104, a: -48, crown: .84, square: 1 },
-  top: [[0, .82], [.03, .955], [.08, .985], [.20, 1.0], [.32, .975], [.45, .962], [.62, .965], [.76, 1.0], [.84, .985], [.92, .90], [1, .74]],
-  low: [[0, .72], [.05, .62], [.12, .56], [.20, .485], [.30, .435], [.5, .400], [.68, .395], [.80, .405], [.88, .44], [.95, .52], [1, .62]],
+  len: 1.24, neck: { f: .82, y: .725, len: .48, a: [14, 24], deep: [.235, .122], wide: [.150, .078], ruff: .075 }, head: { len: .385, jaw: .118, nose: .076, wide: .092, a: -42, crown: .84, square: 1 },
+  top: [[0, .84], [.03, .965], [.08, .985], [.20, .995], [.32, .972], [.45, .960], [.62, .962], [.76, .985], [.84, .955], [.92, .87], [1, .72]],
+  low: [[0, .72], [.05, .62], [.12, .56], [.20, .500], [.30, .445], [.42, .395], [.56, .380], [.70, .395], [.80, .400], [.88, .42], [.95, .50], [1, .62]],
   wide: [[0, .08], [.04, .165], [.12, .205], [.20, .215], [.28, .195], [.5, .235], [.64, .215], [.76, .190], [.84, .165], [.92, .105], [1, .04]], box: .84,
-  ear: { len: .19, wide: .050, out: 84, up: -8 }, fore: fore(1.42, 1.1, .78), hind: hind(1.42, 1.15), stance: [.10, .115], foreAt: .80, hindAt: .13, tail: { len: .60, r: .018, tip: .034, a: -98, droop: 4 }, hoof: 1.3, stride: .64,
+  ear: { len: .130, wide: .046, out: 82, up: -4 }, fore: fore(1.42, 1.06, .78), hind: hind(1.42, 1.10), stance: [.10, .115], foreAt: .80, hindAt: .13, tail: { len: .60, r: .018, tip: .034, a: -98, droop: 4 }, hoof: 1.3, stride: .64,
 };
 const GAZELLE: Beast = {
   ...DEER, len: 1.02, ...slim(.86), neck: { f: .85, y: .81, len: .48, a: [46, 70], deep: [.125, .058], wide: [.070, .040] }, head: { len: .30, jaw: .066, nose: .030, wide: .048, a: -30 },
@@ -340,7 +340,7 @@ const HORNS: Record<string, Horn> = {
   hook: { beam: [[0, 0, 0], [.02, .30, .05], [.02, .58, .09], [-.08, .74, .11], [-.22, .66, .12]], r: [.036, .010], tines: [], from: .20 },
   ibex: { beam: [[0, 0, 0], [-.12, .55, .10], [-.55, 1.05, .22], [-1.15, 1.25, .34], [-1.65, 1.05, .42], [-1.90, .72, .44]], r: [.095, .018], tines: [], from: .16, ribs: 1 },
   ram: { beam: [[0, 0, 0], [-.35, .28, .24], [-.72, .05, .42], [-.70, -.42, .52], [-.28, -.62, .60], [.10, -.42, .72], [.16, -.12, .80]], r: [.125, .022], tines: [], from: .12, ribs: 1 },
-  cow: { beam: [[0, 0, .05], [-.02, .02, .27], [.04, .08, .43], [.14, .19, .48], [.22, .30, .43]], r: [.058, .012], tines: [], from: .03 },
+  cow: { beam: [[0, 0, .05], [-.02, .02, .24], [.02, .06, .36], [.09, .15, .41], [.15, .25, .38]], r: [.056, .012], tines: [], from: .03 },
   // a zebu's: thick, smooth, out from the side of the poll and up, hardly longer than its face
   zebu: { beam: [[0, 0, .05], [-.05, .12, .24], [-.10, .34, .40], [-.12, .58, .46], [-.06, .80, .40]], r: [.074, .014], tines: [], from: .05 },
   // short and thick, out of the hair at the side of the head and straight up, the tips a little in
@@ -382,10 +382,19 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
   const first = T[0], last = T[T.length - 1];
   const trunk = f.loft([{ ...first, x: first.x - .012, w: .001, up: .001, dn: .001 }, { ...first, w: first.w * .8, up: first.up * .8, dn: first.dn * .8 }, ...T.slice(1, -1), { ...last, w: last.w * .8, up: last.up * .8, dn: last.dn * .8 }, { ...last, x: last.x + .012, w: .001, up: .001, dn: .001 }], net.torso[1], TORSO, B.box ?? .94);
   // what lies under the skin of a hoofed beast: the shoulder blade, the hip, the thigh's root, and the hollows behind the ribs and before the hip
+  const cow = form === 'cattle' || form === 'zebu';
   if (net.eye && B.hoof && form !== 'sheep') f.mould(trunk, (p) => {
     const q = p.x / B.len + .5, v = (p.y - low(q)) / Math.max(.05, top(q) - low(q)), spot = (a: number, b: number, w: number, h: number) => Math.exp(-(((q - a) / w) ** 2) - ((v - b) / h) ** 2);
     p.z *= 1 + .16 * spot(.82, .62, .075, .36) + .15 * spot(.13, .66, .075, .30) - .15 * spot(.30, .62, .085, .24) - .10 * spot(.68, .74, .05, .26) + .05 * spot(.50, .36, .14, .28) - .06 * spot(.90, .80, .04, .2);
     p.y += .008 * spot(.17, 1, .05, .3) - .007 * spot(.27, 1, .06, .3);
+    if (!cow) return;
+    // a cow is hung on her bones: a ridge of spine, the hooks of the hips out to the side and the hollow before them, a barrel widest below, a loose brisket, and the bag
+    const s = Math.sign(p.z), side = Math.abs(p.z), out = ease(.03, .11, side);
+    p.y -= .020 * ease(.02, .16, side) * ease(.72, .95, v) * ease(.12, .24, q) * ease(.98, .80, q);
+    p.y += .026 * out * spot(.185, .97, .035, .16); p.z += s * out * (.020 * spot(.185, .88, .04, .16) - .030 * spot(.285, .76, .055, .17) + .016 * spot(.46, .34, .16, .24) - .016 * spot(.71, .52, .03, .5));
+    p.y -= .030 * spot(.90, .05, .07, .25);
+    const bag = Math.exp(-(((q - .235) / .062) ** 2)) * ease(.42, .02, v);
+    p.y -= .115 * bag * ease(.17, .05, side); p.z *= 1 - .25 * bag;
   });
 
   // wool lies in tufts and never quite even
@@ -553,6 +562,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       if (form === 'pronghorn') k = tone(k, belly, ease(.55, .42, v) * ease(.22, .32, q) * ease(.82, .7, q));
       // a bison's cape: tan curls over hump and shoulders, near black below them
       if (form === 'bison') k = tone(k, tone(neck, mane, ease(.42, .72, v + (q - .74) * -.35)), ease(.50, .64, q + (v - .5) * .10));
+      if (form === 'cattle') k = tone(k, [.52, .33, .26], .7 * ease(.075, .03, Math.abs(q - .235)) * ease(.0, -.10, v)); // bare skin
       occ = mix(.42, 1, ease(-.9, .35, p.n.y)) * mix(.75, 1, ease(0, .3, v));
       mark = marks === 'stripe' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
     } else if (p.part === NECK) {
@@ -572,7 +582,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
         k = tone(k, muz, .34 * ease(.30, .80, p.t) + .16 * Math.exp(-(((p.t - .36) / .10) ** 2)) * ease(.9, .3, Math.abs(p.v)));
       }
       if (B.head.square) { // cattle: a pale ring above a bare wet nose, and dusk round the eyes
-        k = tone(k, belly, .55 * ease(.74, .82, p.t) * ease(.92, .87, p.t));
+        k = tone(k, c.lip ?? belly, (c.lip ? .9 : .55) * ease(.72, .80, p.t) * ease(.93, .88, p.t));
         k = tone(k, muz, ease(.88, .92, p.t));
         k = tone(k, dark, .22 * Math.exp(-(((p.t - .33) / .10) ** 2)) * ease(.2, .8, Math.abs(p.v)));
       }
@@ -583,7 +593,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       occ = mix(.6, 1, ease(-1, 0, p.v));
       mark = p.t * 5 + 60;
     } else if (p.part === EYE) { k = dark; mark = -2; } else if (p.part === EAR) {
-      k = p.v > .3 ? tone(face, belly, .45) : tone(face, p.t > .9 ? dark : coat, .55);
+      k = p.v > .3 ? tone(c.ear ?? face, c.lip ?? belly, c.lip || c.ear ? .5 : .45) : c.ear ?? tone(face, p.t > .9 ? dark : coat, .55);
       occ = p.v > .3 ? mix(.35, .8, p.t) : 1;
     } else if (p.part === HORN) { k = tone(horn, [Math.min(1, horn[0] * 2.4), Math.min(1, horn[1] * 2.4), Math.min(1, horn[2] * 2.3)], p.t ** 2 * (B.head.crown && form !== 'moose' ? .2 : .55)); mark = -3; } else if (p.part === TAIL) {
       k = tone(tail, coat, ease(.3, 0, p.t) * (form === 'horse' ? .3 : 1));
