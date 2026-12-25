@@ -17,7 +17,8 @@ canvas#view:active { cursor: grabbing; }
 .marks path { fill: none; stroke: #ffffffb0; stroke-width: 1; }
 .print { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; cursor: pointer; border: 5px solid #fbfaf6; background: #fbfaf6; box-shadow: 0 8px 26px #0007; }
 .print:hover { filter: brightness(1.08); }
-.name { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 550; padding: 2px 0; opacity: 0; transition: opacity .35s; text-shadow: 0 0 3px #000c, 0 1px 10px #000a; }
+.name { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 550; padding: 2px 0; opacity: 0; text-shadow: 0 0 3px #000c, 0 1px 10px #000a; }
+.name[data-on] { opacity: 1; transition: opacity .35s; }
 .name::after { content: ""; position: absolute; left: 50%; top: 100%; height: 11px; border-left: 1px solid #ffffffb8; }
 .name.of-spot { font-weight: 450; font-size: 11.5px; }
 
