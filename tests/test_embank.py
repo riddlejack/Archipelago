@@ -784,3 +784,16 @@ def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved
     embank.lay(w)
     got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
     assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
+
+
+def test_two_streets_side_by_side_at_two_heights_have_a_wall_between_them_and_a_street_that_goes_down_has_none_across_it():
+    """The Quai Jacques Chirac runs three metres under the street beside it. By the map's round breadths the two overlap, and the tar hung down the bank between them like a cloth."""
+    w = quay(2.0)
+    w.data["wet"], w.data["water_wet"], w.data["water_level"] = {}, [None], [None]
+    street = lambda *c: Feature(shapely.LineString(c), {"id": str(c), "class": "primary", "subtype": "road", "road_surface": [{"value": "asphalt"}], "width_rules": [{"value": 14.0}]})
+    w.data["near"]["segment"] = [street((24.5, -220), (24.5, 220)), street((35.5, -220), (35.5, 220)), street((-60, 0), (0, 0))]
+    assert embank._driven(w, w.grids[0])[300, 285:288].all()  # the wall lies in what the map takes for a carriageway
+    embank.lay(w)
+    got = shapely.union_all([shapely.LineString(q[0]) for q in w.data["embanked"]])
+    assert got.intersection(shapely.box(27, -180, 33, 180)).length > 320
+    assert got.intersection(shapely.box(-33, -4, -27, 4)).length < 1

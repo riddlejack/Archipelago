@@ -714,3 +714,14 @@ def test_a_lane_of_stones_ends_at_the_wall_of_its_quay():
     assert laid
     for q in laid:
         assert np.concatenate([q[:, 1], q[:, 1] + q[:, 3] * q[:, 4]]).max() < 33.1
+
+
+def test_the_kerbs_draw_together_where_a_street_goes_on_narrower():
+    """Kirkwood Avenue is 14 metres broad to a point and 9.3 from there: both its kerbs jumped sideways by two metres and a half."""
+    wide = lambda points, m: road(points, "tertiary", width_rules=[{"value": m, "between": None}])
+    two = [wide([(-60, 0), (0, 0)], 14.0), wide([(0, 0), (60, 0)], 9.0)]
+    got = shapely.union_all([*(s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in two), paving.tapers(two)])
+    half = [got.intersection(shapely.LineString([(x, 0), (x, 20)])).length for x in range(-10, 30)]
+    assert half[0] == pytest.approx(7, abs=.05) and half[-1] == pytest.approx(4.5, abs=.05)
+    assert min(np.diff(half)) > -.3  # and never more than a hand's length in a metre
+    assert paving.tapers([*two, wide([(0, 0), (0, 60)], 9.0)]) is None and paving.tapers([two[0], wide([(0, 0), (0, 60)], 9.0)]) is None  # not at a crossing, nor round a corner
