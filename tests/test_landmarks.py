@@ -173,3 +173,12 @@ def test_no_colored_dome_without_a_record():
             assert all(warm(c) for c in f.accent) or cc == "ES", (cc, f.accent)
             assert "#4f7f8f" not in f.accent and "#c79a4a" not in f.accent
     assert landmarks.look("church", {"name": "San Blas"}, "latin", 900, 1, "MX", 19.04, -98.2)[1].accent == ("#c79a4a", "#4f7f8f")  # Puebla's tiles
+
+
+def test_a_spire_drawn_from_the_ground_stands_on_its_tower():
+    """New Orleans: the mapper drew the middle spire from the ground up inside its own tower, and two walls a hand apart cut one clock in half."""
+    from photocopy import masses
+    tower, spire = shapely.box(0, 0, 7, 7), shapely.box(.6, .6, 6.4, 6.4)
+    parts = [({"height": 31.0, "roof_shape": "pyramidal", "roof_height": 1.0}, tower), ({"height": 31.0, "roof_shape": "pyramidal", "roof_height": 48.0}, spire)]
+    q = [masses._standing(t, p, parts) for t, p in parts]
+    assert q[0] is parts[0][0] and q[1]["min_height"] == 30.0
