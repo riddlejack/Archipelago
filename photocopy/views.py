@@ -985,7 +985,7 @@ def _built(w, near: list) -> dict[int, tuple[float, list]]:
         q = P[(P[:, 0] > x0) & (P[:, 0] < x1) & (P[:, 2] > z0) & (P[:, 2] < z1)]
         q = q[shapely.contains_xy(f.geom.buffer(1), q[:, 0], q[:, 2])]
         if kit := next((k for k in kits if f.geom.buffer(3).contains(shapely.Point(k.w(.5 * k.long, 0)))), None):  # (a great cathedral stands apart from the houses, which hold only the low slab under it)
-            tips = [(*kit.w(t.u, t.v), t.tip if t.tip > t.top else t.top + 5) for t in kit.raised]  # (a flat tower ends in pinnacles)
+            tips = [(*kit.w(t.u, t.v), t.tip if t.tip > t.top else t.top + 9) for t in kit.raised]  # (a flat tower ends in pinnacles of nine metres: Nantes had lost their tips)
             tips += [(*kit.w(kit.lantern[0], 0), kit.lantern[3])] if kit.lantern else []
             tips += [(*kit.w(kit.fleche[0], 0), kit.fleche[1])] if kit.fleche else []
             most = max([t[2] for t in tips], default=kit.ridge)

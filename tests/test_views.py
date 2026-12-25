@@ -543,4 +543,4 @@ def test_a_cathedral_that_stands_apart_from_the_houses_is_as_high_as_its_towers(
     w = SimpleNamespace(data={"buildings": {"position": slab}, "sheer": [dict(is_="kit", scheme=kit, near=True)]}, height=lambda x, z, *a: np.array([6.0]))
     f = Feature(shapely.box(0, -20, 90, 20), {"subtype": "religious", "class": "cathedral", "height": 21.0})
     (high, tips), = views._built(w, [f]).values()
-    assert high == 69 and sorted(tips) == [(6.0, -12.0), (6.0, 12.0)]
+    assert high == 73 and sorted(tips) == [(6.0, -12.0), (6.0, 12.0)]
