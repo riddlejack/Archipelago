@@ -53,3 +53,10 @@ def test_a_raja_builds_a_raja_s_palace():
     k = lambda name, cc="IN", lat=25.3, lon=83., **p: rajput.known({"name": name, **p}, 800, cc, lat, lon)
     assert k("Man Singh Palace") and k("Amber Fort") and k("Hawa Mahal Annexe") and k("Lalgarh Palace")
     assert not k("Palace Hotel") and not k("Buckingham Palace", "GB") and not k("Marble Palace", lat=22.58, lon=88.36) and not k("Town Hall")
+
+
+def test_a_palace_told_by_points_on_a_nameless_outline():
+    f = lambda n: SimpleNamespace(geom=shapely.Point(0, 0), name=n, props={})
+    w = lambda cc, *n: SimpleNamespace(place={"cc": cc}, data={"near": {"place": [f(q) for q in n]}})
+    assert rajput.halls(w("IN", "Bada Mahal", "Cafe Mahal")).geometries.size == 1
+    assert rajput.halls(w("IN", "Taj Mahal Restaurant", "OYO Palace Rooms")) is None and rajput.halls(w("GB", "Bada Mahal")) is None

@@ -98,6 +98,8 @@ export function lot(bay: number, floor: number, row: number): number {
 }
 /** `lot(SHUT + shop, 0, row)`: over one less the share of shut shops, this one stands behind its roller. facade.ts and wares.ts both ask. */
 export const SHUT = 300;
+/** `lot(ROUND, 0, row)` under ROUND_SHARE: in an old center this wall's door, framed in stone, ends in a round arch. */
+export const ROUND = 71, ROUND_SHARE = 0.45;
 export function lotNode(bay: N, floor: N, row: N): N {
   const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
   let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
