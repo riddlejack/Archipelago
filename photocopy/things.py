@@ -1129,6 +1129,22 @@ def lands(w) -> None:
         w.note("land shaped by hand", "inferred", "whoever looked", "where the survey is too coarse: " + ", ".join(dict.fromkeys(shaped)))
 
 
+def drowned(w) -> list:
+    """Outlines of `ground` told to lie a metre or more under the sea: water under a pier that the map draws as land. The coast is made round them."""
+    from .earth import No
+    out = []
+    for t in said(w):
+        try:
+            deep = [p for p in t["parts"] if p["is"] == "ground" and float(p["foot"]) < -1 and not p.get("only")]
+            if deep:
+                x, z = _spot(w, t)
+                y = float(w.height(x, z)[0]) + w.origin_elevation  # (over the sea)
+                out += [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])]).buffer(0) for p in deep if y + float(p["foot"]) < -1]
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
 LAID = .10  # metres: how far the ground stays under a floor it is raised to. The map's own path along it is laid up to 8 cm thick on that ground, and showed through as gray stains
 
 

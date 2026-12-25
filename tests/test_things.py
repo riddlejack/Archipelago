@@ -191,3 +191,14 @@ def test_a_thing_far_off_shapes_the_coarser_ground():
     near, far = w.ground
     r, c = (int(v) for v in grids[1].rc(300, 400))
     assert (near == 8).all() and far[r, c] == -3 and far[r, c - 20] == 8
+
+
+def test_ground_told_under_the_sea_is_water_there():
+    """The map draws Canada Place's pier as land; a bank of grass and mud lay round its foot."""
+    part = lambda foot: {"is": "ground", "line": [[-60, -30], [60, -30], [60, 30], [-60, 30]], "foot": foot}
+    w = SimpleNamespace(data={"touches": [{"thing": "A pier", "at": "0,0", "parts": [part(-11), part(-8), part(.5)]}]}, origin_elevation=0.0,
+                        frame=SimpleNamespace(xz=lambda a, b: (300.0, 400.0)), height=lambda x, z: np.array([8.0]))
+    q, = things.drowned(w)  # 3 m under it, not level with it, nor over it
+    assert q.bounds == (240, 370, 360, 430)
+    w.data["touches"] = []
+    assert things.drowned(w) == []
