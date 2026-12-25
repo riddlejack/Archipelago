@@ -264,6 +264,16 @@ def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_br
     assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
 
 
+def test_a_row_of_boats_that_the_survey_made_a_mound_of_is_no_island():
+    drawn, cover = np.zeros((200, 200), bool), np.full((200, 200), 50, np.uint8)
+    drawn[60:140] = True
+    cover[60:140] = 80
+    cover[90:110, 20:60] = 10  # an island with trees that the map forgot
+    boats = water._boats(drawn, cover, 1.0)
+    assert boats[100, 120] and boats[70, 40] and not boats[100, 40] and not boats[55].any() and not boats[61].any()
+    assert not water._boats(drawn, None, 1.0).any()
+
+
 def test_a_stone_in_a_river_trails_a_wake_and_winds_up_no_rings():
     m = np.ones((120, 120), bool)
     m[58:62, 38:42] = False
