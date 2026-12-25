@@ -144,3 +144,20 @@ def test_limestone_is_not_as_dark_as_the_brush_on_it():
     assert cliffs._unsoiled(w(karst=.6, limestone=.38), .34, 0) == pytest.approx(.34)  # what was seen pale stays as it was seen
     assert cliffs._unsoiled(w(granite=.9), .15, 0) == .15 and cliffs._unsoiled(w(karst=1.), .15, 1.) == pytest.approx(.15)
 
+
+
+@pytest.mark.parametrize("rock, bare", [("gneiss", True), ("chalk", False)])
+def test_turf_ends_some_steps_before_the_waves_of_a_hard_coast(rock, bare):
+    """Reine's islets were green down to the water, like pancakes."""
+    from photocopy import surface
+    g = Grid(512., 128)
+    x, z = g.centres()
+    sea = (x > 0) & (np.hypot(x - 200, z) > 40)
+    house = S(geom=shapely.box(-30, 95, -4, 105), props={})
+    w = S(grids=[None, g], data={"sea": {1: sea}, "mid": {"building": [house]}}, fact=lambda k: S(value=rock))
+    k = coast.washed(w, 1, np.where(sea, surface.BED, surface.GRASS).astype(np.uint8))
+    at = lambda px, pz: k[int((pz + 512) / 8), int((px + 512) / 8)]
+    assert (at(-4, -200) == surface.ROCK) == bare and at(-20, -200) == surface.GRASS
+    assert at(-4, 100) == surface.GRASS  # somebody's garden
+    islet = np.hypot(x - 200, z) < 40
+    assert ((k[islet] == surface.ROCK).mean() > .5) == bare and at(200, 0) == surface.GRASS and (k[sea] == surface.BED).all()

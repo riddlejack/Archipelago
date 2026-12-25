@@ -864,6 +864,19 @@ def joined(w, most: float = 9.0) -> None:
     w.data["embanked"] = [*runs, *more]
 
 
+def _bridged(D: np.ndarray, shore: np.ndarray, town: np.ndarray, g, most: float = 900.0) -> np.ndarray:
+    """The shore of the town itself, and between two such stretches the piece where a broad square or an esplanade comes down to the river: the Seine had grassy slopes for half a mile
+    before the Place de la Concorde, where hardly a house stands near."""
+    fill = []
+    for c in _lines(D, shore, g):
+        ln = shapely.LineString(c)
+        s = np.arange(0, ln.length, g.cell)
+        on = town[tuple(np.clip(((q - o + g.half) / g.cell).astype(int), 0, g.n - 1) for q, o in zip(shapely.get_coordinates(ln.interpolate(s)).T[::-1], (g.cz, g.cx)))]
+        at = np.flatnonzero(on)
+        fill += [(shapely.ops.substring(ln, s[a], s[b]).buffer(1.5 * g.cell), 1) for a, b in zip(at, at[1:]) if g.cell < s[b] - s[a] < most]
+    return shore & (town | (surface.rasterize(fill, g) > 0 if fill else False))
+
+
 def afar(w) -> None:
     """The quays of the rest of the town, past the near square, in the ground of eight metre cells: one wall along the water as high as the streets behind
     it, set out over the water by as much as such a ground slopes there, and paved back to where it is level."""
@@ -884,7 +897,8 @@ def afar(w) -> None:
     x, z = g.centres()
     n0 = w.grids[0]
     out = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) > n0.half - 14  # the near square has its own
-    step = (np.abs(D) < .34) & (d > .02) & town & out & (ndimage.uniform_filter(soft.astype(np.float32), 5) < .4)
+    shore = (np.abs(D) < .34) & (d > .02) & (ndimage.uniform_filter(soft.astype(np.float32), 5) < .4)
+    step = _bridged(D, shore, town, g) & out if (shore & town).any() else shore & town
     if float(np.median(w.data["native"][0])) > 2 and step.any():
         step &= _fronted(w, g, roofs, 1)
     lines = _lines(D, step, g) if step.any() else []
@@ -897,12 +911,13 @@ def afar(w) -> None:
     i, j = ndimage.distance_transform_edt(~((back > 14) & (back < 44)), return_distances=False, return_indices=True)
     top = np.clip(ndimage.gaussian_filter(G[i, j], 3), L + 1.6, L + 7)
     by = ~wet & (surface.rasterize([(shapely.LineString(c).buffer(13), 1) for c in lines], g) > 0)
-    w.ground[1] = np.where(by, top, G).astype(np.float32)
+    front = wet & (surface.rasterize([(shapely.LineString(c).buffer(1.6 * g.cell), 1) for c in lines], g) > 0)  # (a bed that shelved up to the shore lay before the wall as a bank of earth)
+    w.ground[1] = np.where(by, top, np.where(front, np.minimum(G, L - 1.4), G)).astype(np.float32)
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 1: by | (w.data.get("made_ground") or {}).get(1, False)}
     total, reach = 0.0, .42 * g.cell
     for c in lines:
         ln = shapely.LineString(c)
-        ln = ln.offset_curve(-reach).simplify(.6)  # the high ground is on its left
+        ln = ln.offset_curve(reach).simplify(.6)  # (the high ground is on its left seen from above, which is shapely's right: z runs south)
         for ln in getattr(ln, "geoms", [ln]):
             many = max(1, math.ceil(ln.length / 60))
             for k in range(many) if ln.length > 12 else ():
