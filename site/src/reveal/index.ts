@@ -158,7 +158,7 @@ export class Reveal {
   paper(p: Paper): void {
     if (this.stop.signal.aborted) return;
     try { this.sheet ??= this.unfold(); } catch (e) { console.warn('no paper', e); return; }
-    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.camera.y = this.ground(this.camera.x, this.camera.z) + EYE; this.first = { ...this.camera }; }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.parts.add(p);
     void this.search();
@@ -166,13 +166,22 @@ export class Reveal {
     if (p.houses) {
       this.houses = p.houses;
       // (what a phone says of its spot is some meters off, and often lies in a house)
-      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + EYE }; this.first = { ...this.camera }; }
+      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + this.eye }; this.first = { ...this.camera }; }
     }
     // (the houses come a moment after the ground, and are what one looks for)
     if (this.sheet.there && this.doing === 'wait' && !this.app) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 3000); }
     this.draw();
   }
   private houses: Blocks | null = null;
+  /** how high over the ground the camera was, meters */
+  private eye = EYE;
+  /** `sea`: how high the spot lies. Where the photo says it was taken well above that, it was taken from a roof, a window or the air. */
+  private up(sea: number): void {
+    const { shot } = this.ask, over = shot.placed && typeof shot.high === 'number' ? shot.high - sea : 0;
+    if (over < 18 || over > 600) return;
+    this.eye = over;
+    this.trust = { ...this.trust, height: 12 };
+  }
   private readonly parts = new Known();
   /** it is looking for the camera by itself: not yet, just now, or done with it */
   private missed = false;
@@ -190,7 +199,7 @@ export class Reveal {
     if (this.doing === 'line') this.does('line');
     const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: EYE }, stop, (g) => { best = g; void this.glide(g); });
+      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
       this.seeking = 'done';
       this.missed = r.sure === 'no';
       this.others = r.sure === 'no' ? [] : r.others.map(camera);
@@ -231,6 +240,7 @@ export class Reveal {
     document.body.dataset.reveal = d === 'spot' || (d === 'wait' && !this.sheet) ? 'plan' : this.app ? 'copy' : 'paper';
     const word = (text: string, f: () => void) => el('button', { type: 'button', class: 'word', onclick: f }, text), touch = matchMedia('(pointer: coarse)').matches;
     this.more.replaceChildren();
+    this.range.disabled = d !== 'slide';
     this.go.hidden = d === 'wait' || d === 'in';
     this.go.disabled = false;
     if (d === 'spot') {
@@ -291,12 +301,12 @@ export class Reveal {
     }
     return 0;
   }
-  /** The nearest spot under the open sky. */
+  /** The nearest spot that is in no house, or over its roof. */
   private outside(x: number, z: number): [number, number] {
     const b = this.houses;
     if (!b) return [x, z];
-    const near: number[] = [], inside = (i: number, px: number, pz: number): boolean => { let is = false; for (let e = b.start[i + 1], k = b.start[i], j = e - 1; k < e; j = k++) { const ax = b.ring[2 * k], az = b.ring[2 * k + 1], bx = b.ring[2 * j], bz = b.ring[2 * j + 1]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) is = !is; } return is; };
-    for (let i = 0; i + 1 < b.start.length; i++) { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = b.start[i]; k < b.start[i + 1]; k++) { const a = b.ring[2 * k], c = b.ring[2 * k + 1]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, c); z1 = Math.max(z1, c); } if (x0 < x + 80 && x1 > x - 80 && z0 < z + 80 && z1 > z - 80) near.push(i); }
+    const y = this.ground(x, z) + this.eye, near: number[] = [], inside = (i: number, px: number, pz: number): boolean => { let is = false; for (let e = b.start[i + 1], k = b.start[i], j = e - 1; k < e; j = k++) { const ax = b.ring[2 * k], az = b.ring[2 * k + 1], bx = b.ring[2 * j], bz = b.ring[2 * j + 1]; if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) is = !is; } return is; };
+    for (let i = 0; i + 1 < b.start.length; i++) { if (b.roof[i] < y) continue; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let k = b.start[i]; k < b.start[i + 1]; k++) { const a = b.ring[2 * k], c = b.ring[2 * k + 1]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, c); z1 = Math.max(z1, c); } if (x0 < x + 80 && x1 > x - 80 && z0 < z + 80 && z1 > z - 80) near.push(i); }
     const open = (px: number, pz: number): boolean => !near.some((i) => inside(i, px, pz));
     if (open(x, z)) return [x, z];
     for (let r = 1; r < 78; r++) for (let k = 0; k < 24; k++) { const s = Math.sin((k * Math.PI) / 12), c = Math.cos((k * Math.PI) / 12); if (open(x + r * s, z + r * c)) return open(x + (r + 2) * s, z + (r + 2) * c) ? [x + (r + 2) * s, z + (r + 2) * c] : [x + r * s, z + r * c]; }
@@ -579,7 +589,9 @@ export class Reveal {
     }
     Object.assign(this.range.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     this.tags[0].style.transform = `translate(${r.x}px, ${r.y + r.h}px) translateY(-100%)`;
-    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${r.y + r.h}px) translate(-100%, -100%)`;
+    // (and above the makers of the map, where those stand over the photo's corner)
+    const maps = document.querySelector('.maps')?.getBoundingClientRect(), low = maps?.width && maps.left < r.x + r.w && maps.top < r.y + r.h ? maps.top : r.y + r.h;
+    this.tags[1].style.transform = `translate(${r.x + r.w}px, ${low}px) translate(-100%, -100%)`;
     this.sheet?.size(w, h);
     this.draw();
   }
