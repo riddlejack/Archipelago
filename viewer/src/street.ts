@@ -182,6 +182,8 @@ export class Street {
   plan: Plan | null = null;
   /** Does no lamp, bench or sign stand within `r` of a spot? */
   clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
+  /** the lights of the streets past these */
+  afar(lamps: Float32Array): void { this.furniture?.afar(lamps); }
   /** Does a table, a bench or a party of people have its place here? */
   set(x: number, z: number, r: number): boolean { return !(this.site?.empty(x, z, r) ?? true); }
   /** steps done, and the time the first of them stood for */
