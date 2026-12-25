@@ -1,11 +1,14 @@
 // People on foot, stepped with the traffic: along the walks, waiting at the kerb, crossing when they may, stepping round each other.
 import { rest } from './doings-cast';
 import { DT, byHour, type Traffic } from './traffic';
-import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
+import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Road, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
 import type { FolkDoc } from './folk';
 import type { Doable } from './person-gait';
 import type { Clear } from './doings-site';
+
+/** Metres from tar to tar: a strip no wider than this between two streets is no pavement. */
+const ISLAND = 9;
 
 export interface Walker {
   id: number; /** how many go together */ size: number; walk: Walk; dir: 1 | -1; s: number; lat: number; keep: number; pace: number; v: number; came: number;
@@ -61,8 +64,8 @@ export class Walkers {
   /** how many each walk would have at the busiest hour, to 100 m: where most go is where most turn to */
   private readonly much: Float32Array; private readonly full: number;
 
-  /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, first: Clear = () => false, most = 4200, private readonly pass: Clear = first, life: Life = 'busy') {
+  /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. `grown`: flower beds and hedges. */
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, first: Clear = () => false, most = 4200, private readonly pass: Clear = first, life: Life = 'busy', private readonly grown: Clear = () => false) {
     const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
     this.full = full || 1;
@@ -143,7 +146,7 @@ export class Walkers {
   /** Room to stand, off the road and on ground no steeper than the pavements of San Francisco, or on the stairs. */
   private level(w: Walk, x: number, z: number, r: number): boolean {
     const B = this.walks.built, T = this.ground;
-    return w.deck || (T.classAt(x, z) !== ASPHALT && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45));
+    return w.deck || (T.classAt(x, z) !== ASPHALT && !this.grown(x, z, r) && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45));
   }
   /** Parties leave each other room, and few share a wall: a row of people along it looks like a police line. */
   private alone(x: number, z: number, r: number, gap: number): boolean {
@@ -231,12 +234,27 @@ export class Walkers {
     for (let s = 0; ; s = Math.min(w.len, s + 1)) {
       along(w, s, this.p);
       // what is left between two of them is too short to walk in
-      if (kept(this.p.x, this.p.z, w.half + 0.4) || w.walled.has(Math.round(s))) { const e = l[l.length - 1]; if (e && e[1] >= s - 16) e[1] = s; else l.push([s < 9 ? 0 : s, s]); }
+      if (kept(this.p.x, this.p.z, w.half + 0.4) || w.walled.has(Math.round(s)) || (Math.round(s) % 4 === 2 && this.amid(w))) { const e = l[l.length - 1]; if (e && e[1] >= s - 16) e[1] = s; else l.push([s < 9 ? 0 : s, s]); }
       if (s >= w.len) break;
     }
     const e = l[l.length - 1];
     if (e && w.len - e[1] < 9) e[1] = w.len;
     return l;
+  }
+  /** Whether a pavement at `p` is the strip between the two halves of a broad street. Nobody comes there but to cross. */
+  private amid(w: Walk): boolean {
+    if (w.c !== 'pavement' || w.deck) return false;
+    const { x, z, dx, dz } = this.p, tar: Road[] = [];
+    let wide = 0;
+    for (const e of [1, -1]) {
+      let o = 0;
+      while (o < ISLAND && this.ground.classAt(x - dz * e * o, z + dx * e * o) !== ASPHALT) o += 0.5;
+      if ((wide += o) >= ISLAND) return false;
+      const r = this.roads.beside(x - dz * e * (o + 1.5), z + dx * e * (o + 1.5), 14)?.road;
+      if (!r || r.rank < 2) return false; // (a yard or a drive behind it)
+      tar.push(r);
+    }
+    return tar[0] !== tar[1];
   }
   /** The side they keep to; a crowd has all the width there is. */
   private own(k: Walker): number {

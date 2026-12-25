@@ -26,14 +26,16 @@ def _coarse(w) -> bool:
 
 def _lines(w):
     """Mapped flights near by, in the open."""
-    g = w.grids[0]
+    from . import marvels
+    g, own = w.grids[0], [q.buffer(7) for q in marvels.grounds(w)]  # (which bring their own)
     for f in w.data["near"].get("segment", []):
         if f.props.get("class") != "steps" or f.geom.geom_type != "LineString" or not 0.9 < f.geom.length < 140:
             continue
         if any(v in ("is_tunnel", "is_covered", "is_indoor", "is_under_construction") for r in f.props.get("road_flags") or [] for v in r.get("values") or []):
             continue
         if all(bool(g.contains(x, z, 6)) for x, z in np.asarray(f.geom.coords)[[0, -1], :2]):
-            yield f
+            if not any(q.contains(f.geom.centroid) for q in own):
+                yield f
 
 
 def _wide(f) -> tuple[float, bool]:
