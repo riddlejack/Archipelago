@@ -7,6 +7,11 @@
   "terms": "CC0-1.0",
   "view": {"at": [32.07807, 34.774712], "bearing": 243, "tilt": -11, "up": 23.5, "lens": 46, "when": "2026-10-09T11:00"},
   "sources": [
+    {"url": "https://commons.wikimedia.org/wiki/File:By_ovedc_-_NEW_dizengoff_-_06.jpg", "for": "the white houses round the square, from the hotel"},
+    {"url": "https://commons.wikimedia.org/wiki/File:By_ovedc_-_NEW_dizengoff_-_05.jpg", "for": "the square's floor, lawns and trees since 2018"},
+    {"url": "https://commons.wikimedia.org/wiki/File:Cinema_Hotel_Balcony_view_of_Dizengoff_Square_P1150325.JPG", "for": "the old cinema and the skyline towards the sea"},
+    {"url": "https://commons.wikimedia.org/wiki/File:Dizengoff_Square_Tel_Aviv_Lowshot.jpg", "for": "the houses and roofs from the air"},
+    {"url": "https://commons.wikimedia.org/wiki/File:Zina_Dizengoff_Square_in_Tel_Aviv.JPG", "for": "the fountain in its colours"},
     {"url": "https://www.flickr.com/photos/126497846%40N03/40807499053/", "for": "the hotels of the skyline from the hill"},
     {"url": "https://www.flickr.com/photos/126497846%40N03/32830049607/", "for": "the towers behind the beach and the green slope"},
     {"url": "https://www.openstreetmap.org/search?query=Old%20Jaffa", "for": "outlines and heights"}
