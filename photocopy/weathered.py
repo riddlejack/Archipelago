@@ -35,7 +35,7 @@ def lean(h: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray, np.ndarray
 
 
 def level(c: np.ndarray, h: np.ndarray, cell: float, px: float, rock: np.ndarray) -> np.ndarray:
-    """Colours `c` of the ground `h`, out of a picture whose points are `px` metres wide, with those on steep `rock` (0 to 1) averaged along the slope."""
+    """Colours `c` of the ground `h`, out of a picture whose points are `px` metres wide, with those on steep `rock` (0 to 1) averaged along the wall."""
     much, ax, az = lean(h, cell)
     wide = np.clip((np.sqrt(1 + much**2) - 1.25) * 1.6 * px / cell, 0, 14).astype(np.float32)
     on = _step(.35, 1.0, wide) * rock
@@ -50,7 +50,13 @@ def level(c: np.ndarray, h: np.ndarray, cell: float, px: float, rock: np.ndarray
     for k in np.linspace(-2, 2, 13):
         out += cv2.remap(held, x + ax * np.float32(k), z + az * np.float32(k), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) * np.float32(np.exp(-k * k / 2))
     on = on[..., None].astype(np.float32)
-    return c * (1 - on) + out[..., :3] / np.maximum(out[..., 3:], 1e-6) * on
+    return c * (1 - on) + out[..., :-1] / np.maximum(out[..., -1:], 1e-6) * on
+
+
+def evenly(c: np.ndarray, h: np.ndarray, cell: float, much: float = 1) -> np.ndarray:
+    """Any other map of the ground `h` that is drawn out down its walls (how much sky a point sees, which way it leans), told no finer across them than down them: `level`, for `much` of its width."""
+    q = c.astype(np.float32).reshape(*h.shape, -1)
+    return level(q, h, cell, much * cell, _step(.8, 1.4, lean(h, cell)[0]).astype(np.float32)).reshape(c.shape)
 
 
 def runs(h: np.ndarray, cell: float, steep: np.ndarray, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:

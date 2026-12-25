@@ -16,6 +16,8 @@ import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared }
 import { adds } from './casters';
 import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
+import { breath } from './breath';
+import { turn } from './side-by-side';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
 import type { Coming, WorldDoc } from './load';
@@ -184,6 +186,7 @@ export class Cars {
     this.beams.mesh!.renderOrder = 2;
     if (this.beams.over) { this.beams.over.renderOrder = 2; this.group.add(this.beams.over); }
     this.halos.mesh!.renderOrder = 3;
+    for (const m of [this.patches.mesh, this.beams.mesh, this.beams.over, this.halos.mesh]) if (m) turn(m, 'last');
     this.group.add(this.patches.mesh!, this.beams.mesh!, this.halos.mesh!);
   }
 
@@ -234,15 +237,20 @@ export class Cars {
       // a name that ends in a plus is that design with a taxi's sign on its roof
       const own = await this.kit.get(name.replace('+', ''), this.choice.other), m = { ...own, name };
       const had = [...new Set(m.info.wheels)].filter((w) => !this.rims.has(w));
-      for (const w of await Promise.all(had.map((v) => this.kit.get(v)))) if (!this.rims.has(w.name)) this.rims.set(w.name, this.build(w, true));
-      this.fleets.set(name, { info: m.info, wheels: m.info.wheels, levels: this.build(m, false) });
-      this.stale = true;
+      const rims = await Promise.all(had.map((v) => this.kit.get(v)));
+      // (one design after another: a street's all come at about the same time, and each has a frame to itself or two)
+      await (this.line = this.line.then(async () => {
+        for (const w of rims) if (!this.rims.has(w.name)) this.rims.set(w.name, await this.build(w, true));
+        this.fleets.set(name, { info: m.info, wheels: m.info.wheels, levels: await this.build(m, false) });
+        this.stale = true;
+      }).catch((e: unknown) => { console.warn(`no ${name}:`, e); }));
     })().catch((e: unknown) => console.warn(`no ${name}:`, e))));
     return p;
   }
 
-  private build(m: Model, wheel: boolean): Slots[] {
-    const levels = m.levels.map((mo, level) => {
+  private line: Promise<void> = Promise.resolve();
+  private async build(m: Model, wheel: boolean): Promise<Slots[]> {
+    const one = (mo: Mould, level: number): Slots => {
       const close = level === 1 || level === 2;
       if (wheel && !close) return null as unknown as Slots;
       const full = wheel ? mo : this.fitted(m, mo, level);
@@ -261,7 +269,8 @@ export class Cars {
       const s = new Slots(mesh, NAMES, over);
       s.room(32);
       return s;
-    });
+    }, levels: Slots[] = [];
+    for (const [level, mo] of m.levels.entries()) { levels.push(one(mo, level)); await breath(); }
     return levels;
   }
 
