@@ -3,8 +3,8 @@
 A survey from orbit has a point every thirty metres and lays a slope of forty degrees where Meteora has a wall. The map often knows better: the
 brink of a cliff is drawn there as a line and a bare rock by its outline, traced from pictures a hundred times as sharp. What the survey does know
 is how high the ground lies a little way off, on either side. So beside such a line the ground is laid anew from what lies further off, each side
-from its own, as if the line were a cut in the sheet, and what is left between the two is the wall. No height is made up, and where the survey
-sees no drop, a line on the map changes nothing."""
+from its own, as if the line were a cut in the sheet, and what is left between the two is the wall. Where the survey sees no drop, a line on the map
+changes nothing, and no height is made up but that of towers too slender for it (`towers`)."""
 
 from __future__ import annotations
 
@@ -65,6 +65,33 @@ def told(w, g) -> np.ndarray | None:
     return surface.rasterize(land, g) > 0 if land else None
 
 
+def towers(h: np.ndarray, native: float, brink: np.ndarray, inside: np.ndarray, cell: float) -> np.ndarray:
+    """Metres to add to rocks with a cliff drawn round them that are hardly wider than such a survey can see. It drowns them in the ground about: over Meteora's hundred metres of sheer rock it has
+    twenty. How much is missing nobody has measured. A rock that is all cliff is about as high as it is broad, and it gets at most as much again as the survey does see."""
+    lift = np.zeros(h.shape, np.float32)
+    lab, m = ndimage.label(inside & ~ndimage.binary_dilation(brink) | ndimage.binary_erosion(inside, iterations=2))
+    near = ndimage.binary_dilation(brink, iterations=2)
+    far = int(np.ceil(1.6 * native / cell))
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        big = tuple(slice(max(q.start - far - 2, 0), q.stop + far + 2) for q in box)
+        me = lab[big] == i
+        broad = np.sqrt(me.sum()) * cell
+        if not .5 * native < broad < 5 * native:
+            continue
+        rim = ndimage.binary_dilation(me, iterations=2) & ~me
+        if near[big][rim].mean() < .5:
+            continue
+        me = ndimage.binary_dilation(me, iterations=2) & (inside | brink)[big]
+        off = ndimage.distance_transform_edt(~me) * cell
+        about = (off > .6 * native) & (off < 1.6 * native) & ~inside[big]
+        if not about.any():
+            continue
+        seen = float(np.median(h[big][me]) - np.quantile(h[big][about], .25))
+        if seen > .5 * native:
+            lift[big][me] = np.maximum(lift[big][me], np.clip(.9 * broad - seen, 0, seen))
+    return lift
+
+
 def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, inside: np.ndarray, cell: float, still: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The ground with its mapped cliffs upright, and which cells were laid anew. What is `still` keeps its height."""
     n = max(2, int(round(native / cell)))
@@ -83,6 +110,7 @@ def stand(h: np.ndarray, native: float, brink: np.ndarray, outline: np.ndarray, 
     cut = (np.bincount(lab.ravel(), minlength=m + 1) * cell > .7 * native)[lab] & cut
     if not cut.any():
         return h, np.zeros(h.shape, bool)
+    h = h + towers(h, native, brink, inside, cell) * (1 if still is None else ~still)
     away = ndimage.distance_transform_edt(~cut)
     reach = np.where(inside, 2.2, 1.25) * n
     new = (away < reach) & ~cut

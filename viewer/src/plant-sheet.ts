@@ -741,8 +741,8 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let k = 1; k < 9; k++) { // side veins, sunk, the leaf swelling between them
           const t = 0.05 + k * 0.095, w = half(Math.min(0.97, t + 0.17)) * 0.92, y = -4 - t * 246, ey = y - 44;
           g.save(); g.globalCompositeOperation = 'source-atop';
-          g.strokeStyle = 'rgba(0,0,0,0.20)'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * w * 0.6, y - 10, s * w, ey); g.stroke();
-          g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 10; g.beginPath(); g.moveTo(0, y - 13); g.quadraticCurveTo(s * w * 0.6, y - 23, s * w, ey - 12); g.stroke();
+          g.strokeStyle = 'rgba(0,0,0,0.13)'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * w * 0.6, y - 10, s * w, ey); g.stroke();
+          g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 11; g.beginPath(); g.moveTo(0, y - 13); g.quadraticCurveTo(s * w * 0.6, y - 23, s * w, ey - 12); g.stroke();
           g.strokeStyle = 'rgba(255,255,220,0.30)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * w * 0.6, y - 10, s * w, ey); g.stroke();
           g.restore();
         }

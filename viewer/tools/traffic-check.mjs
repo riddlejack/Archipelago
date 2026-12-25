@@ -97,6 +97,8 @@ for (const s of slots) {
   let lo = 1e9, hi = -1e9, from = 1e9, to = -1e9;
   for (const [x, z] of q) { const p = M.nearestOn(s.road.line, x, z); M.along(s.road.line, p.s, at); const v = -(x - at.x) * at.dz + (z - at.z) * at.dx; lo = Math.min(lo, v); hi = Math.max(hi, v); from = Math.min(from, p.s); to = Math.max(to, p.s); }
   const own = s.road.strips.find((o) => M.STAND.has(o[2]) && (s.side ? o[0] >= 0 : o[1] <= 0)), up = s.how === 'half' ? 1.4 : 0;
+  if (s.how === 'square' && M.nearestOn(s.road.line, s.x, s.z).d > s.road.drawn / 2 + 0.5) continue; // a yard's bays, which only borrow the road
+  if (!own) { note('parked wrong', `where no strip is for it ${s.how} ${s.x.toFixed(0)}`, 9, [s.x, s.z, s.kind]); continue; }
   const over = Math.max(own[0] - (s.side ? 0 : up) - lo, hi - own[1] - (s.side ? up : 0));
   if (over > 0.3) note('parked wrong', `out of its bay ${s.how} ${s.x.toFixed(0)}`, over, [s.x, s.z, s.kind]);
   for (const c of roads.crosses) if (c.road === s.road && !c.jay && c.s > from - 1 && c.s < to + 1) note('parked wrong', `crossing ${s.x.toFixed(0)}`, 3, [s.x, s.z]);

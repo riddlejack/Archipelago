@@ -66,3 +66,18 @@ def test_a_blade_between_ground_that_was_seen_is_rock_by_its_lowest_returns():
     assert m[blade].all() and not m[pines].any()
     s.low = None
     assert fins.stand(s, cover, 2.0) is None
+
+
+def test_a_survey_that_says_one_metre_and_knows_ten_is_found_out():
+    from photocopy.sources import dem
+    rng, n, cell = np.random.default_rng(3), 500, 2.0
+    rough = sum(ndimage.gaussian_filter(rng.normal(0, 1, (n, n)), s) * s**2.1 for s in (1, 2, 4, 8, 16)).astype(np.float32)
+    r, c = np.mgrid[:n, :n]
+    h = 1500 + 3 * rough + 120 * (np.hypot(r - 250, c - 250) < 60)
+    old = ndimage.zoom(ndimage.gaussian_filter(h, 3)[2::5, 2::5], 5, order=3, grid_mode=True, mode="nearest")
+    said = np.ones((n, n), np.float32)
+    assert (dem.resampled(h.astype(np.float32), said, cell) == 1).all()
+    assert (dem.resampled(old, said, cell)[150:350, 150:350] == 10).mean() > .95
+    assert (dem.resampled(old, np.full((n, n), 30, np.float32), cell) == 30).all()
+    dunes = 40 * np.sin(c * cell / 90) + 5 * np.sin(r * cell / 60)  # as smooth, and nowhere steep
+    assert (dem.resampled(dunes.astype(np.float32), said, cell) == 1).all()

@@ -31,21 +31,26 @@ class Seen:
     P: np.ndarray
     share: np.ndarray  # of each point
     dull: float = 0.0  # how much of its breadth one plain house takes that is not what one came for
+    lake: float = 0.0  # open water
 
     @property
     def cost(self) -> float:
         """How much there is against it, 0 for a good picture."""
-        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0)
+        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0) + 1.5 * max(self.lake - .32, 0)
 
 
 def _hulls(w) -> list[dict]:
-    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger."""
+    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger. And the houseboats."""
     out = []
     for b in w.data.get("boats") or []:
         if b["ashore"]:
             (x, y, z), way = b["at"], np.array(b["way"]) * b["long"] / 2
             for v in (way, np.array([-way[1], way[0]]) * .36):
                 out.append(dict(line=np.array([[x, z] - v, [x, z] + v]), foot=(y, y), top=(y + 1.15, y + 1.15)))
+    for s in w.data.get("sheer") or []:  # and those that people live in (from a quay in Amsterdam one looked through a cabin's windows)
+        if s["is_"] in ("barge", "pontoon"):
+            q = np.asarray(s["g"].convex_hull.exterior.coords)[:, :2]
+            out.append(dict(line=q, foot=[s["at"]] * len(q), top=[s["at"] + 3.2] * len(q)))
     return out
 
 
@@ -70,6 +75,10 @@ class Look:
                 k = K[r].shape[0] / w.grids[r].n
                 self.bare[on] = np.isin(K[r][np.clip((row * k).astype(int), 0, K[r].shape[0] - 1), np.clip((col * k).astype(int), 0, K[r].shape[1] - 1)], FLOORS)
 
+        self.wet = np.zeros(len(x), bool)
+        for r in (1, 0):
+            if (wet := (w.data.get("wet") or {}).get(r)) is not None and (on := w.grids[r].contains(x, z, w.grids[r].cell)).any():
+                self.wet[on] = w.grids[r].sample(wet.astype(np.float32), x[on], z[on]) > .5
         self._walls(w)
         T = w.data.get("trees")  # (in the wood itself the heights know a crown only as one cell over its trunk)
         self.wood = np.zeros((0, 4))
@@ -104,6 +113,7 @@ class Look:
         self.P = np.vstack([self.P, np.column_stack([f.eye[0] + way[k, 0] * d, f.eye[1] + top[k], f.eye[2] + way[k, 1] * d])])
         self.lo, self.hi = np.concatenate([self.lo, np.degrees(np.arctan2(foot[k], d))]), np.concatenate([self.hi, self.over[k]])
         self.stands, self.bare = np.concatenate([self.stands, np.ones(len(k), bool)]), np.concatenate([self.bare, np.zeros(len(k), bool)])
+        self.wet = np.concatenate([self.wet, np.zeros(len(k), bool)])
 
     def sees(self, P: np.ndarray, slack: float) -> np.ndarray:
         """Is each point clear of the heights and of the walls close by?"""
@@ -127,7 +137,7 @@ class Look:
             near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))
         floor = float(s[~self.stands & self.bare & (self.d < 60)].sum()) + foot
         far = float(s[(self.d >= 60) | (self.d >= 26) & self.stands].sum())
-        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s, self._dull(yaw, inside, pitch, lens))
+        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s, self._dull(yaw, inside, pitch, lens), float(s[self.wet & ~self.stands].sum()))
 
     def _dull(self, yaw: float, inside: np.ndarray, pitch: float, lens: float) -> float:
         """The broadest house at 26 to 120 m that fills a third of the height and more and stands to one side: before Cologne's cathedral a gray office block took a third of the picture."""
