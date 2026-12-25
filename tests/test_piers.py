@@ -109,3 +109,17 @@ def test_a_bridge_carries_the_towers_the_map_has_on_it():
     w = SimpleNamespace(grids=[g], data={"wet": {0: np.ones((g.n, g.n), bool)}})
     assert buildings._stands_on(w, shapely.box(0, 4, 6, 10), [b]) == 9
     assert buildings._stands_on(w, shapely.box(0, 14, 6, 20), [b]) is None
+
+
+def test_a_brook_on_a_wall_that_no_flight_covered_makes_no_pool():
+    """The corner of a scan lay beyond the last flight, and the holes there were taken for water: a brook two metres wide became a pool on the wall of the Grand Canyon, and the ground was raised to it."""
+    n = 300
+    r, c = np.mgrid[:n, :n]
+    wall = -(np.maximum(c - 100, 0) * 1.2).astype(np.float32)
+    lab = np.where((abs(r - 60) < 2) & (c > 140), 1, 0)
+    beyond = (r < 160) & (c > 120)
+    got, G = water._dark(SimpleNamespace(measured=~beyond), lab, wall, 1.0)
+    assert (got == lab).all() and (G == wall).all()
+    # on level land a hole like that is the lake which the brook runs into
+    got, _ = water._dark(SimpleNamespace(measured=~beyond), lab, wall * .01, 1.0)
+    assert (got > 0).sum() > 10 * (lab > 0).sum()

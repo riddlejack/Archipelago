@@ -99,9 +99,14 @@ function look(p: { lat: number; lon: number; name?: string; kind?: string } | nu
   const at = shore(p).then((s) => ({ lat: at5(s.lat), lon: at5(s.lon) }));
   void at.then((s) => ready(s));
   // most who rest on a place go there. It is fetched on a guess for a few of them only: other people's open maps pay for it
-  if (guesses < 4) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses < 4) { guesses++; void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
+  if (guesses.left) resting = window.setTimeout(() => void at.then((s) => { if (!now && guesses.left) { guesses.take(); void ready(s, true, strong ? told({ ...s, name: p.kind === 'point' ? '' : plain(p.name ?? '') }) : undefined); } }), 350);
 }
-let resting = 0, guesses = 0;
+let resting = 0, had = 4, since = 0;
+/** Four guesses, and another every twelve seconds: whoever looks round the Earth for ten minutes finds the next place as well prepared as the first. */
+const guesses = {
+  get left(): number { const t = performance.now(), n = Math.floor((t - since) / 12000); if (n > 0) { had = Math.min(4, had + n); since += n * 12000; } return had; },
+  take(): void { if (this.left === 4) since = performance.now(); had--; },
+};
 /** Whether the globe goes on turning evenly beside a copy that is being made. */
 const strong = (navigator.hardwareConcurrency || 2) > 7;
 /** What a rough copy of a spot is asked for with; the same while it is only looked at as in the end. */
@@ -218,7 +223,7 @@ earth.onAim = (s, sure) => {
   if (w) { early(); if (w.picture) new Image().src = w.picture; return; }
   const what = (): Told => told({ ...p, name: plain(s.light?.name ?? '') });
   void ready(p, sure, sure ? what() : undefined);
-  if (!sure && guesses < 4) resting = window.setTimeout(() => { if (!now && guesses < 4) { guesses++; void ready(p, true, strong ? what() : undefined); } }, 250);
+  if (!sure && guesses.left) resting = window.setTimeout(() => { if (!now && guesses.left) { guesses.take(); void ready(p, true, strong ? what() : undefined); } }, 250);
 };
 
 /** What is finished, and then everything people have begun to make better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */

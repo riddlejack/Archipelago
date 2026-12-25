@@ -16,7 +16,7 @@ const { levelAsk, levelOf, Line, Files, hold, shelves, Field } = await import(di
 const way = (p, half) => ({ line: new Line(p), half, cls: half > 4 ? 'secondary' : 'residential', kerbed: true, town: true, out: [0, 0], knots: [] });
 const lay = async (ways, y, houses) => {
   const land = (cell) => { const h = new Float32Array(n * n), half = n * cell / 2; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = y((i + 0.5) * cell - half, (j + 0.5) * cell - half); return { h, n, cell, half }; };
-  const { h } = await levelOf(levelAsk(ways, [], [land(1), land(4)], houses, [], 1));
+  const { h } = await levelOf(levelAsk(ways, [], [land(1), land(4)], houses, [], 1, true));
   return (x, z) => h[Math.floor(z + 64) * n + Math.floor(x + 64)];
 }, xs = Array.from({ length: 81 }, (_, i) => i - 40), most = (f) => Math.max(...xs.map(f));
 const out = {}, slope = (x, z) => z * 0.17;
@@ -33,7 +33,7 @@ out.even = step(await lay(pair, (x, z) => z * 0.18, [])); out.bank = step(await 
 // a street slantwise across a steep slope, on a wall: how far the ground, told in squares, comes out before that wall's face above where it ends
 const slant = [way([-45, -28, 45, 28], 4)], steep = (x, z) => (x * 0.53 - z * 0.85) * 0.8, raw = { h: new Float32Array(n * n), n, cell: 1, half: 64 };
 for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) raw.h[j * n + i] = steep(i - 63.5, j - 63.5);
-const on = { ...raw, h: Float32Array.from((await levelOf(levelAsk(slant, [], [raw, { ...raw, cell: 4, half: 256 }], [], [], 1))).h) }, quads = [];
+const on = { ...raw, h: Float32Array.from((await levelOf(levelAsk(slant, [], [raw, { ...raw, cell: 4, half: 256 }], [], [], 1, true))).h) }, quads = [];
 const walls = shelves({ lands: [on], map: {} }, slant, new Field(slant, []), { edges: new Files(16), ray: () => Infinity }, raw.h, true, []).filter((w) => !w.up);
 hold(walls, 'FR', (q) => quads.push(q));
 const height = (x, z) => { const u = x + 63.5, v = z + 63.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, H = on.h, o = j * n + i; return (H[o] * (1 - f) + H[o + 1] * f) * (1 - g) + (H[o + n] * (1 - f) + H[o + n + 1] * f) * g; };

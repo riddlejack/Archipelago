@@ -15,7 +15,7 @@ export interface Hold { p: [number, number][]; out: [number, number][]; road: nu
 const BELOW = [1.55, 1.17], LEVEL = 0.9;
 /** One that holds the hill back, from its face to its back, and how far the ground is level under it: slantwise across the squares the ground is told in
  *  it begins to rise a metre and a half before the first that lies high, and came up through the pavement at the wall's foot. */
-const ABOVE = [0.3, 0.75], FOOT = 1.45, /** a terrace's, which goes with the pavement */ TERRACE = [0.1, 0.55];
+const ABOVE = [0.3, 0.75], FOOT = 1.45, /** a terrace's, which goes with the pavement */ TERRACE = [0.1, 0.55], /** and how far it lies low behind that one's face: under its row of slabs, for the same reason (gray spikes stood along the foot of a wall in Chefchaouen) */ UNDER = 1.55;
 /** How far out from the street's edge the middle of one stands. */
 export const middle = (w: Hold): number => { const [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE; return (a + b) / 2; };
 const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
@@ -283,7 +283,7 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
       const u = x - ax - dx * f, v = z - az - dz * f, d = Math.hypot(u, v), t = u * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + v * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f) < 0 ? -d : d;
       if (t < -SET || t > 9.5 || d >= (near.get(o)?.[0] ?? 1e9)) continue;
       const road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
-      near.set(o, [d, t < 1.1 ? road : Math.max(far, Math.min(was[o], far + (t - 1) * 0.4))]);
+      near.set(o, [d, t < UNDER ? road : Math.max(far, Math.min(was[o], far + (t - 1) * 0.4))]);
     }
     const s: Side = [ax + w.out[i][0] * 0.1, az + w.out[i][1] * 0.1, bx + w.out[i + 1][0] * 0.1, bz + w.out[i + 1][1] * 0.1];
     houses.edges.put(s, Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]));

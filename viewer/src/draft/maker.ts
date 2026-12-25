@@ -37,7 +37,7 @@ function hire(data: string): void {
   hands.push(h);
 }
 /** What goes to whoever did another job before: the ground far off to who has fetched it, and fetching it to who knows where it lies, the houses to who knows where they stand, the shops to who has read the lists, the blocks of the farther town to who has its outlines. */
-const AFTER: Partial<Record<Job, Job>> = { beyond: 'toward', afar: 'beyond', raise: 'stand', shops: 'trade', afield: 'outer' }, did = new Map<Job, Hired>();
+const AFTER: Partial<Record<Job, Job>> = { beyond: 'toward', afar: 'beyond', leveled: 'stand', raise: 'stand', shops: 'trade', afield: 'outer' }, did = new Map<Job, Hired>();
 /** One job to whoever has the least to do; done here if nobody can be had, or it failed there. */
 const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number, part?: Sooner<J>) => void): Promise<Got<J>> => {
   const last = did.get(AFTER[job] ?? job), by = AFTER[job] && last && hands.includes(last) ? last : hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);

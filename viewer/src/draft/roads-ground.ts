@@ -127,7 +127,7 @@ export function crossings(laid: Laid[]): void {
 }
 
 /** On a slope a house stands on a shelf that was dug for it: level a step or two round its walls, with a bank behind it and another below. (Laid on the survey as it is,
- *  the huts over Wengen stood in the meadow up to their eaves.) `free`: how much of a cell may be moved, from 0 to 1: nothing under a street, nor where a town is houses wall to wall. */
+ *  the huts over Wengen stood in the meadow up to their eaves.) `free`: how much of a cell may be moved, from 0 to 1: nothing under a street, nor where a town is houses wall to wall. (In Chefchaouen it heaped earth two meters high in the lanes.) */
 function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) => number, near: Float32Array): void {
   const { n, cell, half, h } = land, REACH = 4.5, best = new Float32Array(n * n).fill(REACH), goal = new Float32Array(n * n);
   for (const rings of houses) {
@@ -165,8 +165,22 @@ function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) =>
   for (let o = 0; o < n * n; o++) if (best[o] < REACH) { const more = goal[o] - h[o], t = Math.min(1, (REACH - best[o]) / 1.2) * free(o); h[o] += Math.min(3, Math.max(-3, more)) * t; }
 }
 
+/** The ground without whatever stands out of it and is narrower than 2r + 1 squares: the lowest within r of each, and of those the highest. A slope stays as it is. */
+function opened(h: Float32Array, n: number, r: number): Float32Array {
+  let from: Float32Array = h, to: Float32Array = new Float32Array(n * n);
+  for (const [lowest, step, line] of [[true, 1, n], [true, n, 1], [false, 1, n], [false, n, 1]] as const) {
+    for (let j = 0; j < n; j++) for (let i = 0, o = j * line; i < n; i++, o += step) {
+      let v = from[o];
+      for (let d = -Math.min(r, i), e = Math.min(r, n - 1 - i); d <= e; d++) { const u = from[o + d * step]; if (lowest ? u < v : u > v) v = u; }
+      to[o] = v;
+    }
+    const spare = from === h ? new Float32Array(n * n) : from; from = to; to = spare;
+  }
+  return from;
+}
+
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>): Uint8Array<ArrayBuffer> {
+function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>, walk: Map<Way, number>, loose: boolean): Uint8Array<ArrayBuffer> {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), less = new Float32Array(n * n), few = new Float32Array(n * n), told = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
@@ -251,12 +265,15 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
   const thick = roof.slice(), even = h.slice() as Float32Array;
   blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
+  // (and a heap no broader than a few steps is no hill: a wall, the edge of a terrace, half a house the survey forgot to take away. In Grindelwald one stood before a shop's window)
+  const flat = opened(h, n, Math.round(2.5 / cell));
+  for (let o = 0; o < n * n; o++) if (thick[o] > 0.05 && h[o] > flat[o] + 0.35) h[o] += (flat[o] + 0.35 - h[o]) * Math.min(1, (thick[o] - 0.05) / 0.08) * (1 - near[o] * near[o]);
   for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
     const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
     h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
   }
   // (half a cell beyond a street's corner is still under its tar: a third of a shelf two metres high was a bump in it, so all of that is let alone)
-  shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : Math.max(0, 1 - 2 * near[o])), near);
+  if (loose) shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : Math.max(0, 1 - 2 * near[o])), near);
   // A square is laid from the streets on one side to the walls on the other as evenly as they lie: a skin stretched between them. What the survey saw
   // inside it was trees, awnings and a statue. (One on a hillside is a slope then, and no heap.)
   const inner: number[] = [];
@@ -279,14 +296,14 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
 }
 
 /** All that hangs on, fit to be sent to another worker (helper.ts), for the kerbs are drawn meanwhile. `ways`: first the `low` carriageways, then who goes on foot; `lands`: the near square and the one round it. */
-export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array; walk: number })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][] }
+export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array; walk: number })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][]; /** a village of houses that stand each by itself, and no old town, whose lanes run right along the walls */ loose: boolean }
 /** ... and what comes back: the near square's heights, and the cells in which a square was laid. */
 export interface Level extends Sway { h: Float32Array<ArrayBuffer>; laid: Uint8Array<ArrayBuffer> }
-export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], wide: number): LevelAsk =>
-  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town, walk: kerbed ? (WALK[cls] ?? 2.6) * wide + 0.8 : 0 })), low: low.length, lands: lands.slice(0, 2), houses, squares });
-export async function levelOf({ ways, low, lands, houses, squares }: LevelAsk): Promise<Level> {
+export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], wide: number, loose: boolean): LevelAsk =>
+  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town, walk: kerbed ? (WALK[cls] ?? 2.6) * wide + 0.8 : 0 })), low: low.length, lands: lands.slice(0, 2), houses, squares, loose });
+export async function levelOf({ ways, low, lands, houses, squares, loose }: LevelAsk): Promise<Level> {
   // (done by the maker itself, it is not to alter the ground before that is asked for)
-  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s), new Map(all.map((q, i) => [q, ways[i].walk])));
+  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s), new Map(all.map((q, i) => [q, ways[i].walk])), loose);
   return { ...s, h: near.h, laid };
 }
 
