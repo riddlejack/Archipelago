@@ -38,6 +38,8 @@ export interface House {
   stack?: [number, number, number];
   /** near by, where every house on its lawn has a gutter along its eaves and a pipe down each corner of its front */
   guttered?: boolean;
+  /** no roof there rises more than this over its eaves, however deep the house */
+  most?: number;
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -273,7 +275,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   let deep = 0;
   for (let i = 2; i < N.length; i += 3) deep = Math.max(deep, N[i]);
   const pitch = shape === 'mansard' ? 2.6 : Math.min((k.pitch > 0.05 ? k.pitch : 0.42) * (0.92 + 0.16 * roll(h.seed, 31)), (h.rise || 7) / Math.max(deep, 0.5));
-  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (pitch > 0.9 ? 7.5 : 4.4) / Math.max(deep, 0.5));
+  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (h.most ?? (pitch > 0.9 ? 7.5 : 4.4)) / Math.max(deep, 0.5));
   // (what is broad has no roof as high as itself: a hall of shops lies under a low one, and shows the street an eave and not one gable over them all)
   const hall = !/^(church|temple|mosque|civic|shed)$/.test(h.use);
   const next: number[] = [], prev: number[] = [];

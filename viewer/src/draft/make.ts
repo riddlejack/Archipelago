@@ -7,6 +7,7 @@ import type { Coming, WorldDoc } from '../load';
 import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
+import { drivesLeft } from '../left';
 import { Frame } from './frame';
 import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
@@ -357,6 +358,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   join(H.lands);
   // (a small country may have its houses from the one beside it; what is written there is in its own tongue)
   const { cc: within } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
+  if (within && within !== kit.cc && kit.doc.traffic) kit.doc.traffic = { ...kit.doc.traffic, left: drivesLeft(within) }; // (Laos keeps to the right, whatever Thailand across the river does)
   if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
   const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
   if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)

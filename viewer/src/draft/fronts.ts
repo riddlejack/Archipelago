@@ -2,6 +2,7 @@
 // in the Cape, nothing but lawn in America, where instead a board fence closes the gap from house to house. The map draws a few of them, and those
 // stand where it has them (photocopy/garden.py and fences.py); of the others it only says whose garden it is and where the pavement ends, and the
 // custom of the country says the rest.
+import { LAWNED } from './ground';
 import { keeping } from './trade-words';
 import { dice, turn, type Plot, type Shape } from './plot';
 import { builtOf, facing, type Quad } from './quays';
@@ -139,7 +140,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       // the posts it hangs on, two steps apart
       for (let i = 0; i < n; i += i + 3 < n ? 3 : Math.max(1, n - 1 - i)) { const k = Math.min(n - 1, i), q = p[k ? k - 1 : 1], l = Math.hypot(p[k][0] - q[0], p[k][1] - q[1]) || 1, ux = (p[k][0] - q[0]) / l, uz = (p[k][1] - q[1]) / l, e = [-1, 1].map((t) => [p[k][0] + ux * 0.05 * t, p[k][1] + uz * 0.05 * t]); wall(e, up + 0.09, 0.1, WOOD, col, 0, false); }
     }
-    else if (style === 'hedge') hedge(p, up < 1.3 ? 0.85 + 0.75 * dice(id, 'tall') : up, Math.floor(dice(id) * 1e6));
+    else if (style === 'hedge' && (!LAWNED.test(cc) || Math.hypot(b[0] - a[0], b[1] - a[1]) > 5)) hedge(p, up < 1.3 ? (LAWNED.test(cc) ? 0.6 + 0.4 * dice(id, 'tall') : 0.85 + 0.75 * dice(id, 'tall')) : up, Math.floor(dice(id) * 1e6)); // (on lawns a short piece of one is a green box)
   };
   const steps = (a: number[], b: number[], step = 1.2): number[][] => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
 

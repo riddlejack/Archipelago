@@ -858,6 +858,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
         if m.foot > g + 1:
             with of_wall(M, look.grand or M.plain):
                 ms.soffit(M, m)
+        if g + 2.4 < m.foot < g + 9 and (m.role == "body" and m.eave - m.foot > 2.5 or m.role == "deck" and colonnade) and (not colonnade or j.where in HALLS):
+            undercroft(j, M, A, m, S)
         H = m.eave - max(m.foot, g)
         if colonnade and (m.role == "deck" or m.foot > g + 2.5 and H < 6):
             for C in chains(S):
@@ -1114,6 +1116,55 @@ def pier(M, c, y0, y1, r, sides=10):
     M.box(c, (1, 0), (r * 1.35, r * 1.35), y0 - 0.3, y0 + r * 0.45, TRIM)
     o.lathe(M, c, [(r * 1.28, y0 + r * 0.45), (r, y0 + r * 0.9), (r * 0.84, y1 - r * 0.75), (r * 1.2, y1 - r * 0.35)], sides, TRIM, crease=0.5)
     M.box(c, (1, 0), (r * 1.25, r * 1.25), y1 - r * 0.38, y1, TRIM, under=True)
+
+
+HALLS = {"east_europe", "germany", "low", "france", "alps", "italy"}  # where a market hall's columns carry arches, and no beam (Bernini's in Rome have their own outline, and none of this)
+
+
+def undercroft(j, M, A, m, S) -> None:
+    """The openings under a storey that the map hangs in the air over a way through: arches on piers, all along, and no square hole (Cracow's Cloth Hall)."""
+    from types import SimpleNamespace
+    from . import gothic
+    under = shapely.union_all([x.poly for x in A if x is not m and x.foot < j.ground + 1 and x.role not in ("column", "pole") and x.eave > m.foot - 1] or [shapely.Polygon()])
+    W0 = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+    y0, y1 = j.base - .4, m.foot + .05
+    posts = np.array([x.poly.centroid.coords[0] for x in A if x.role == "column"]).reshape(-1, 2)
+    for s in S:
+        rel = posts - np.array(s.a)
+        off = rel @ np.array(o.out(s.d))
+        us = np.sort((rel @ np.array(s.d))[(np.abs(off) < 1.6) & (rel @ np.array(s.d) > -.6) & (rel @ np.array(s.d) < s.L + .6)])
+        us = us[np.r_[True, np.diff(us) > 1.2]] if len(us) else us
+        if len(us) > 1:  # columns the map knows: from one to the next
+            back = float(np.median(off[np.abs(off) < 1.6]))
+            for u0, u1 in zip(us, us[1:]):
+                b = u1 - u0
+                if b > 9:
+                    continue
+                W = gothic.Wall(M, W0, o.at(s.a, s.d, u0, back + .3), o.at(s.a, s.d, u1, back + .3))
+                spring = y1 - .4 - (b - .6) / 2
+                W.plate(shapely.box(0, spring, b, y1).difference(gothic.round_(b / 2, b - .6, spring - 1, y1 - .4)), 0, -.6, BLANK)
+            continue
+        n = max(2, int(s.L / .4))
+        free = [not under.intersects(shapely.Point(*o.at(s.a, s.d, (i + .5) * s.L / n, -.6))) for i in range(n)]
+        i = 0
+        while i < n:
+            k = i
+            while k < n and free[k]:
+                k += 1
+            L = (k - i) * s.L / n
+            if L > 2.2:
+                W = gothic.Wall(M, W0, o.at(s.a, s.d, i * s.L / n), o.at(s.a, s.d, k * s.L / n))
+                bays = max(1, round(W.L / min(max(3.0, .8 * (y1 - y0)), 4.6)))
+                b = W.L / bays
+                pier_ = min(.24 * b, .9)
+                holes = [gothic.round_((q + .5) * b, b - pier_, y0 - .1, y1 - .45) for q in range(bays)]
+                W.plate(shapely.box(0, y0, W.L, y1).difference(shapely.union_all(holes)), 0, -.7, BLANK)
+                if j.near:
+                    for q in range(bays + 1):
+                        c = o.at(W.a, W.d, min(max(q * b, pier_ / 2), W.L - pier_ / 2), .02)
+                        spring = y1 - .45 - (b - pier_) / 2
+                        M.box(c, tuple(W.d), (pier_ / 2 + .07, .12), spring - .22, spring, TRIM, under=True)
+            i = max(k, i + 1)
 
 
 def stoa(j, M, A, look):
