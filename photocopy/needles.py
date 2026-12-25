@@ -9,10 +9,10 @@ from __future__ import annotations
 import numpy as np
 
 NEEDLED = ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedrus", "tsuga", "cupressus", "sequoia", "thuja", "calocedrus", "cryptomeria", "araucaria", "taxus")
-NEAREST, FARTHEST = 25.0, 1800.0  # metres from the lens
+NEAREST, FARTHEST, SPECKS = 25.0, 1800.0, 3500.0  # metres from the lens; and as far as the colour of a tree is told by the few pixels it is
 APART = .45  # how much darker, as a logarithm, the dark kind has to be before there are two kinds to tell
 # how much redder leaves that have turned are than needles, and how red at least (needles lie at -.2 to -.03, beeches in October at .05 to .4); redder than GREEN is no needle
-GOLD, GREEN, WARM = .13, -.02, .03
+GOLD, GREEN, WARM = .13, 0.0, .03
 FEWEST = .06  # of the trees in sight, the least that is a kind and not a few in the shade
 DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away beside its top, of the tree's height, to be a dome or a spire (firs that stand close together are in between, and stay as they were); and of how many trees it has to be seen
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
@@ -24,6 +24,11 @@ LOW = 2.0  # metres: under that a photo tells no needles from leaves
 def of(held: list) -> np.ndarray:
     """True for each species of a world's library that has needles."""
     return np.array([any(q in str(name) for q in NEEDLED) for name in held], bool)
+
+
+def shed(held: list) -> np.ndarray:
+    """True for each species with needles that turn and fall: a larch in October is as gold as any beech."""
+    return np.array(["larix" in str(name) for name in held], bool)
 
 
 def _parted(v: np.ndarray, m: np.ndarray, apart: float = APART) -> float | None:
@@ -53,7 +58,7 @@ def warmth(image: np.ndarray) -> np.ndarray:
     return np.log(f[..., 0] / f[..., 1])
 
 
-def seen(u: dict, trees: np.ndarray, image: np.ndarray, v: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def seen(u: dict, trees: np.ndarray, image: np.ndarray, v: np.ndarray | None = None, far: float = FARTHEST) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Which of `trees` (x, y, z, height, crown radius, …) the photo shows, how bright each is there (as a logarithm; or what `v` has there), and on how many pixels."""
     import cv2
 
@@ -63,7 +68,7 @@ def seen(u: dict, trees: np.ndarray, image: np.ndarray, v: np.ndarray | None = N
     v = np.log((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) + 4) if v is None else v
     px, d = c.project(trees[:, :3] + np.array([[0, 1, 0]]) * .6 * trees[:, 3:4])
     away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
-    on = np.flatnonzero((d > 1) & (away > NEAREST) & (away < FARTHEST) & (trees[:, 3] > 3) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] >= 0) & (px[:, 1] < H))
+    on = np.flatnonzero((d > 1) & (away > NEAREST) & (away < far) & (trees[:, 3] > 3) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] >= 0) & (px[:, 1] < H))
     who = np.full((H, W), -1, np.int32)
     size = c.f * np.column_stack([trees[:, 4] * .75, trees[:, 3] * .3]) / np.maximum(d, 1)[:, None]
     for i in on[np.argsort(-d[on])]:  # the nearer over the farther
@@ -76,7 +81,8 @@ def seen(u: dict, trees: np.ndarray, image: np.ndarray, v: np.ndarray | None = N
         m &= fits(u["wet"]) < .3
     n = np.bincount(who[m], minlength=len(trees))
     tone = np.bincount(who[m], v[m], minlength=len(trees)) / np.maximum(n, 1)
-    return n > np.maximum(6, .25 * np.pi * size.prod(1)), tone, n
+    area = np.pi * size.prod(1)
+    return n > np.maximum(np.clip(.6 * area, 2, 6), .25 * area), tone, n
 
 
 def outlines(u: dict, trees: np.ndarray, there: np.ndarray, image: np.ndarray) -> np.ndarray:
@@ -113,11 +119,11 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     none = np.zeros(len(trees), bool)
     if trees.shape[1] < 12 or not len(held) or len(trees) < 50:
         return trees, none
-    known, dark = trees[:, 11] >= 0, of(held)
-    has = known & dark[np.clip(trees[:, 11], 0, len(held) - 1).astype(int)]
+    known, dark, kind = trees[:, 11] >= 0, of(held), np.clip(trees[:, 11], 0, len(held) - 1).astype(int)
+    has = known & dark[kind]
     if min(has.sum(), (known & ~has).sum()) < 20:  # only one of the two grows here
         return trees, none
-    there, tone, n = seen(u, trees, image)
+    there, tone, n = seen(u, trees, image, far=SPECKS)
     there &= known & (trees[:, 3] > LOW)  # (scrub is dark with its own shade, whatever its leaves)
     if there.sum() < 60:
         return trees, none
@@ -127,12 +133,15 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     spots = trees[there][:, [0, 2]]
     turned = None
     if image.ndim == 3 and not light:  # in October the one kind is gold and the other green, and the sun lies on both alike
-        red = seen(u, trees, image, warmth(image))[1]
+        red = seen(u, trees, image, warmth(image), SPECKS)[1]
         turned = _parted(red[there], n[there] ** .5, GOLD)
         turned = None if turned is None else max(turned, GREEN)
         if turned is not None and ((gold := red[there] > turned).mean() < FEWEST or np.average(red[there], weights=gold * n[there] ** .5) < WARM):
             turned = None
     if turned is not None:
+        if (gold := shed(held)).any() and (known & dark[kind] & ~gold[kind]).sum() >= 20:
+            has &= ~gold[kind]  # (what the photo has green is no larch)
+            want = has.copy()
         want[there] = red[there] < turned
     elif cut is not None:
         want[there] = tone[there] < cut

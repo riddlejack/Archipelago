@@ -50,6 +50,7 @@ def test_nobody_stands_in_the_lake_but_on_its_shore():
 
 
 def _asked(monkeypatch, h, feats):
+    monkeypatch.setattr(overlook.spine, "asked", lambda fr, top: False)  # (tests/test_spine.py)
     monkeypatch.setattr(overlook.dem, "terrarium", lambda fr, g: G.sample(h, *(v.ravel() for v in g.centres())).reshape(g.n, g.n).astype(np.float32))
     monkeypatch.setattr(overlook.imagery, "worldcover", lambda fr, g: None)
     monkeypatch.setattr(overlook.overture, "index", lambda: {})
@@ -152,3 +153,27 @@ def test_the_edge_of_a_wall_is_no_mountains_top():
     assert not overlook._edge(g, 700 * np.exp(-np.hypot(x, z) / 900).astype(np.float32))  # the top itself
     crater = np.where(np.hypot(x, z) < 400, 2300, 2700 - np.hypot(x, z) / 5).astype(np.float32)
     assert not overlook._edge(g, crater)
+
+
+def test_a_mountain_with_a_fall_at_its_foot_is_seen_from_below_the_fall():
+    from photocopy import fallpeak
+    g = Grid(3500, 200)
+    x, z = np.broadcast_arrays(*g.centres())
+    h = 460 * np.clip(1 - np.hypot(x, z) / 600, 0, 1)
+    got = fallpeak.spot(g, h, (0.0, 0.0), 460.0, 0.0, [(100.0, 1500.0, "Foss"), (0.0, 3000.0, "Too far"), (-900.0, 0.0, None)])
+    assert got and got[2][2] == "Foss" and 1560 < np.hypot(got[0], got[1]) < 1590
+    # nor where a hill stands between them
+    assert fallpeak.spot(g, h + 300 * np.exp(-((x - 60) ** 2 + (z - 1000) ** 2) / 200**2), (0.0, 0.0), 460.0, 0.0, [(100.0, 1500.0, "Foss")]) is None
+
+
+def test_a_car_park_named_for_a_lookout_means_the_lookout(monkeypatch):
+    f = lambda name, kind, x, z: SimpleNamespace(name=name, geom=shapely.Point(x, z), props={"class": kind})
+    feats = [f("Zion Canyon Overlook Parking", "parking", 4, 3), f("Canyon Overlook", "viewpoint", -485, -4), f("Pullout", "viewpoint", 600, 0), f(None, "viewpoint", 90, 0)]
+    monkeypatch.setattr(overlook.overture, "index", lambda: {})
+    monkeypatch.setattr(overlook.overture, "query", lambda ty, fr, half, idx, classes=None: [q for q in feats if classes is None or q.props["class"] in classes])
+    name, lat, lon = overlook.lot(37.2133, -112.9405)
+    assert name == "Canyon Overlook" and abs(Frame(37.2133, -112.9405).xz(lat, lon)[0] + 485) < 2
+    feats[1] = f("Observation Point", "viewpoint", -485, -4)  # another one's
+    assert overlook.lot(37.2133, -112.9405) is None
+    feats[0] = f("Zion Lodge", "hotel", 4, 3)
+    assert overlook.lot(37.2133, -112.9405) is None

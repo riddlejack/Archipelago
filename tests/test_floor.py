@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
 from photocopy import floor, library, plants, surface, trees, tufts
 from photocopy.raster import Grid
@@ -103,14 +104,16 @@ def test_the_wind_strews_a_few_leaves_out_over_the_open():
     assert .003 < a[r, c] < .1 < a[r, 2]
 
 
-def test_a_lawn_lies_on_plain_earth_and_a_meadow_on_twigs():
-    k = np.full((256, 256), surface.GRASS, np.uint8)
+def test_a_lawn_and_a_treeless_mountain_lie_on_plain_earth_and_a_meadow_by_a_wood_on_twigs():
     got = []
-    for cut in (0, 254):
+    for cut, wood in ((0, 20), (254, 20), (0, 0)):
+        k = np.full((256, 256), surface.GRASS, np.uint8)
+        k[:, :wood] = surface.FOREST
         d = dict(plants=dict(kind="temperate", season=6, straw=.1, low=np.full((128, 128), cut, np.uint8)), classes=[k], colours=[np.full((256, 256, 3), .1, np.float32)])
         w = SimpleNamespace(grids=[Grid(64, 256)], frame=SimpleNamespace(lat=40.77, lon=-73.97), origin_elevation=20, data=d)
-        got.append(floor.lay(w)[surface.GRASS][0])
-    assert got == ["turf", "thin-turf"]
+        got.append(floor.lay(w)[surface.GRASS])
+    assert [q[0] for q in got] == ["turf", "thin-turf", "thin-turf"]
+    assert got[1][1] == "turf" and "turf" not in got[2]
 
 
 def test_a_flower_knows_how_much_of_its_season_is_over():
@@ -156,6 +159,28 @@ def test_a_plaza_that_the_map_calls_a_park_is_paved(seen, paved):
     assert k[8, 8] == surface.GRASS and low[2, 2] == 254
     w.credits = {}
     assert plants.unlawn(w, low) == 0
+
+
+def test_a_lawn_somebody_has_told_of_is_no_plaza_however_pale():
+    c, k, low = np.zeros((128, 128, 3), np.float32) + (.32, .30, .28), np.full((256, 256), surface.GRASS, np.uint8), np.full((64, 64), 254, np.uint8)
+    w = SimpleNamespace(data=dict(colours=[c], classes=[k], grounds=[dict(geom=shapely.box(-20, -20, 0, 20), laid="grass")]), grids=[Grid(32, 64)], credits={"air": ""})
+    assert plants.unlawn(w, low) > 0
+    assert k[128, 80] == surface.GRASS and k[128, 180] == surface.PAVING
+
+
+def test_a_lawn_somebody_has_told_of_is_green_where_the_satellite_saw_a_quay():
+    k, cut = np.full((128, 128), surface.GRASS, np.uint8), np.ones((64, 64), bool)
+    w = SimpleNamespace(data=dict(colours=[np.zeros((64, 64, 3), np.float32) + (.30, .29, .27)], classes=[k], grounds=[dict(geom=shapely.box(-20, -20, 0, 20), laid="grass")]), grids=[Grid(32, 64)])
+    plants.tended(w, cut)
+    c = w.data["colours"][0]
+    assert c[32, 20, 1] > 1.4 * c[32, 20, 0] and c[32, 20, 1] > 2 * c[32, 20, 2] and abs(c[32, 50, 1] - c[32, 50, 0]) < .05
+
+
+def test_the_credit_of_the_haze_is_not_that_of_a_picture_from_an_aeroplane():
+    """Else every place takes a satellite's ten metres for such a picture, and the credit of the real one is lost."""
+    from pathlib import Path
+    from photocopy import build
+    assert 'w.credits["air"]' not in Path(build.__file__).read_text()
 
 
 def test_dry_ground_is_left_alone():

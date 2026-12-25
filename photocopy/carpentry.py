@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import roofs
 
@@ -29,19 +29,34 @@ def bar(M, a, b, wide, n, kind):
 
 # --------------------------------------------------------------------------------------------------------- posts and decks
 
-def shoreline(w):
-    """Two functions of x and z: metres to the nearest water, and how high that water stands."""
-    wet, levels = (w.data.get("wet") or {}).get(0), w.data.get("water_level") or []
-    if wet is None or not len(levels) or levels[0] is None or not np.any(wet):
+def shoreline(w, ring=0):
+    """A function of x and z: metres to the nearest water, and how high that water stands."""
+    wet, levels = (w.data.get("wet") or {}).get(ring), w.data.get("water_level") or []
+    if wet is None or len(levels) <= ring or levels[ring] is None or not np.any(wet):
         return None
-    g = w.grids[0]
+    g = w.grids[ring]
     far, (i, j) = ndimage.distance_transform_edt(~np.asarray(wet, bool), return_indices=True)
-    level = np.asarray(levels[0])[i, j]
+    level = np.asarray(levels[ring])[i, j]
 
     def at(x, z):
         r, c = (np.clip(np.round(v).astype(int), 0, g.n - 1) for v in g.rc(x, z))
         return far[r, c] * g.cell, level[r, c]
     return at
+
+
+def dry(w, poly, floor, shores: dict) -> float:
+    """The floor of a house at the water's edge: nobody builds one that a high tide comes into, whatever a coarse survey makes of the shore (Reine). `shores` is kept between calls."""
+    ring = next((r for r, g in enumerate(w.grids[:3]) if all(g.contains(x, z, 2) for x, z in (poly.bounds[:2], poly.bounds[2:]))), None)
+    if ring is None:
+        return floor
+    if ring not in shores:
+        shores[ring] = shoreline(w, ring)
+    if shores[ring] is None:
+        return floor
+    r = np.asarray(poly.exterior.coords)[:, :2]
+    far, level = shores[ring](r[:, 0], r[:, 1])
+    k = int(far.argmin())
+    return max(floor, float(level[k]) + .8) if far[k] < max(3, 1.5 * w.grids[ring].cell) and floor > level[k] - 4 else floor
 
 
 def _along(p, q, step):

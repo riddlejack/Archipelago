@@ -32,3 +32,22 @@ def test_packed_by_square_degree_tallest_first(tmp_path):
     assert tall.ROW.itemsize == 9 and list(rows["high"]) == [3810, 660] and rows["use"][0] == 2
     assert abs(-74 + (rows["x"][0] + .5) / 65536 - -73.9857) < 2e-5 and abs(40 + (rows["y"][0] + .5) / 65536 - 40.7484) < 2e-5
     assert 60 < rows["wide"][0] < 72 and 85 < rows["deep"][0] < 93
+
+
+def test_a_far_tower_does_not_end_cut_off_flat():
+    """Hong Kong's from across the harbor were a row of punched cards. A low one, or one whose shape the map tells, gets nothing added."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    import shapely
+
+    from photocopy import buildings as B, rooftops, roofs
+
+    def top(seed, **k):
+        M = B.Mesh()
+        j = SimpleNamespace(**{**dict(height=150.0, laser=None, shape=None, tags={}, seed=seed), **k})
+        rooftops.summit(j, M, [roofs.Block(shapely.box(0, 0, 34, 28), [(0.0, 0.0, j.height)])])
+        return max((p[1] for p in M.P), default=j.height) - j.height
+    tops = np.array([top(s) for s in range(60)])
+    assert (tops > 3).mean() > .7 and tops.max() < 45 and len(np.unique(tops.round())) > 6
+    assert top(3, height=60.0) == 0 == top(3, shape="pyramidal")

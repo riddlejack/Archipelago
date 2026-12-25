@@ -450,6 +450,8 @@ const COOKS = set('MA TN DZ EG SN GH NG CI BJ TG ML BF CM KE TZ UG ET IN PK BD L
 function booth(c: Ctx, cast: Cast, x: number, z: number, yaw: number, seed: number, most: number): Party | null {
   const at = (u: number, v: number): [number, number] => { const [a, b] = turnBy(yaw, u, v); return [x + a, z + b]; };
   for (const u of [-1.1, 0, 1.1]) for (const v of [-0.9, 0.3]) { const [a, b] = at(u, v); if (!c.site.free(a, b, 0.25, 0.25)) return null; }
+  // (a pole stood between those six points, up through the counter and the roof, in Cairo)
+  for (const u of [-1.1, -0.55, 0, 0.55, 1.1]) for (const v of [-1, -0.45, 0.1, 0.65]) { const [a, b] = at(u, v); if (!c.site.room(a, b, 0.2)) return null; }
   for (const u of [-0.8, 0.8]) { const [a, b] = at(u, -0.2); c.site.take(a, b, 1.0); }
   const y = c.site.height(x, z), cooks = COOKS.has(c.cc) && hash(seed, 669) < (cast.spot.hours === 'halqa' ? 0.75 : 0.28), goods: GearName = cooks ? 'kitchen' : pick(GOODS, hash(seed, 670)), dye = pick(BRIGHT, hash(seed, 671)), two = hash(seed, 672) < 0.7 ? 0xf3eee2 : pick(BRIGHT, hash(seed, 673));
   const [sx, sz] = at((hash(seed, 674) - 0.5) * 1.0, -0.62), s = place(cast.one(seed, { child: false }), c.site, sx, sz, yaw + (hash(seed, 675) - 0.5) * 0.3), l = [s], n = Math.min(most - 1, Math.floor(hash(seed, 676) * 3.4)), side = hash(seed, 677) < 0.5 ? -1 : 1;

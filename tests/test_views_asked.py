@@ -146,3 +146,29 @@ def test_a_house_right_before_the_eye_bars_the_look_and_one_far_off_does_not():
     assert views._barred(fan(12, 16), 20, 40) == 1
     assert views._barred(fan(90, 16), 20, 40) == 0
     assert views._barred(fan(12, 1), 350, 40) == 0  # (a garden wall below the eye)
+
+
+def test_a_cathedral_is_as_high_as_it_stands_and_not_as_its_spire(square):
+    """Strasbourg: with one spire of 142 metres the sky beside it had counted as cathedral, and the first look was at a hotel with the spire's tip over it."""
+    X, Z = square.grids[0].centres()
+    body, spire = (np.abs(X) < 60) & (np.abs(Z + 40) < 20), (np.abs(X + 52) < 8) & (np.abs(Z + 40) < 8)
+    church = feature("cathedral", shapely.box(-60, -60, 60, -20), "Notre-Dame", height=140.0, subtype="religious")
+    square.data["near"] = {"building": [church], "building_part": [feature(None, shapely.box(-60, -48, -44, -32), "", height=140.0)]}
+    names = []
+    for hotel in (0, 45):  # a house between
+        square.top = [np.where(spire, 140, np.where(body, 30, np.where((np.abs(Z - 160) < 6) & (np.abs(X) < 150), hotel, 0))).astype(np.float32)]
+        names.append([r[1:3] == (0.0, 190.0) for r in views._sights(square, [(0.0, 190.0, views._score(square, 0.0, 190.0)[2])], 380)])
+    assert not any(names[1])  # nobody stands behind the hotel
+
+
+def test_a_look_toward_a_mountain_turns_to_the_highest_of_them():
+    from types import SimpleNamespace
+
+    from photocopy import views
+    f = SimpleNamespace(eye=(0.0, 0.0, 0.0), sees=lambda P, by: np.ones(len(P), bool))
+    peak = lambda name, bearing, d, y: dict(name=name, x=d * np.sin(np.radians(bearing)), z=-d * np.cos(np.radians(bearing)), y=y)
+    w = SimpleNamespace(data=dict(peaks=[peak("Moraine Dome", 80, 6000, 200), peak("Half Dome", 63, 3900, 490), peak("Behind", 200, 3000, 900)]))
+    name, yaw = views._highest(w, f, 81.0, "Towards Moraine Dome")
+    assert name == "Towards Half Dome" and abs(yaw - 70) < .1
+    assert views._highest(w, f, 60.0, "Towards Half Dome") == ("Towards Half Dome", 60.0)
+    assert views._highest(w, f, 81.0, "Looking east") == ("Looking east", 81.0)  # nothing was named there, and nothing is turned

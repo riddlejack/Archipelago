@@ -5,7 +5,7 @@ of the blocks do. So the hill is cut along joints, and so many of its blocks are
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from .blocks import chaos
@@ -46,9 +46,9 @@ def stand(h: np.ndarray, x: np.ndarray, z: np.ndarray, land: tuple, cell: float,
     own = i * 7919 + j * 104729
     a, b = i + .5 + .8 * (chaos(own, 1) - .5), j + .5 + .8 * (chaos(own, 2) - .5)
     on = much > 0
-    # joints are drawn a little crooked, and blocks have corners: nearer to squares than to circles
+    # joints are drawn a little crooked, and blocks have corners: squares, not circles
     bend = .05 * np.sin(v[on] * 5.1) + .03 * np.sin(v[on] * 13.7 + 1), .05 * np.sin(u[on] * 4.7) + .03 * np.sin(u[on] * 12.1 + 2)
-    far, near = cKDTree(np.column_stack([a, b])).query(np.column_stack([u[on] + bend[0], v[on] + bend[1]]), k=2, p=4)
+    far, near = cKDTree(np.column_stack([a, b])).query(np.column_stack([u[on] + bend[0], v[on] + bend[1]]), k=2, p=np.inf)
     edge = np.full(h.shape, 99., np.float32)
     edge[on] = (far[:, 1] - far[:, 0]) / 2 * BLOCK
     mine, other = np.zeros((2, *h.shape), np.int64)
@@ -66,10 +66,42 @@ def stand(h: np.ndarray, x: np.ndarray, z: np.ndarray, land: tuple, cell: float,
     joined = up[mine] & up[other] & ((chaos(pair, 5) < .35) | (whole[mine] & whole[other]))
     gap = np.where(joined, 0, np.where(up[other], 2.5, 1.5 + 3 * chaos(own, 6)[mine]))
     rise = np.clip((edge - gap) / 5, 0, 1)  # (its walls lean by a few degrees)
-    head = a_top - 9 * np.clip(1 - (edge - gap - 3) / 11, 0, 1) ** 2  # and its top is rounded off, with earth and pines on it
+    head = a_top - 5 * np.clip(1 - (edge - gap - 3) / 8, 0, 1) ** 2  # and its top is rounded off, with earth and pines on it
     tall = np.where(up[mine], floor + (np.maximum(head, floor) - floor) * rise ** .7, floor)
     # where the land is one plateau or one valley floor it stays what it was
     tall = np.where(up[mine] & (share[mine] > .9), np.maximum(tall, np.where(rise > .5, h, tall)), tall)
     if keep is not None and keep.any():
         much = much * np.clip((ndimage.distance_transform_edt(~keep) * cell - 8) / 30, 0, 1)
     return (h + (tall - h) * much).astype(np.float32)
+
+
+CROWNED = 1600.0  # metres from the middle, as far as every tree on a head is set by itself
+PER_HA = 330.0  # of them
+
+
+def crowned(w, trees: list[np.ndarray], rng) -> np.ndarray | None:
+    """Trees for the heads of the pillars beyond the nearest square, where one tree stands for a whole grove and a head thirty metres wide was left bald. A head is level, keeps what rain falls on it,
+    and wears a wood whatever stands on its walls. `trees`: rows of x, z, height, crown, kind and room; the new ones are of the kinds and sizes that grow on the heads near by."""
+    if not w.data.get("pillars") or not trees:
+        return None
+    s, near = w.data["sheet"], w.grids[0]
+    g, h = s["grid"], s["ground"]
+    k = int(60 / g.cell) | 1
+    high = ndimage.maximum_filter(h, k)
+    steep = np.hypot(*np.gradient(h, g.cell))
+    head = (h > high - 7) & (high - ndimage.minimum_filter(h, k) > 60) & (steep < 1.1)
+    x, z = (np.broadcast_to(q, h.shape) for q in g.centres())
+    T = np.vstack(trees)
+    own = near.contains(T[:, 0], T[:, 1]) & (T[:, 2] > 3)
+    of = T[own & (g.sample(head.astype(np.float32), T[:, 0], T[:, 1], 0) > .5)]
+    of = of if len(of) > 30 else T[own]
+    head = head & (np.hypot(x, z) < CROWNED) & ~near.contains(x, z)
+    j, i = np.nonzero(head)
+    if not len(of) or not len(j):
+        return None
+    take = rng.random(len(j)) < PER_HA * g.cell**2 / 1e4
+    j, i = j[take], i[take]
+    out = of[rng.integers(0, len(of), len(j))].copy()
+    out[:, 0], out[:, 1] = x[j, i] + (rng.random(len(j)) - .5) * g.cell, z[j, i] + (rng.random(len(j)) - .5) * g.cell
+    out[:, 2:4] *= rng.uniform(.8, 1.15, (len(j), 1))
+    return out

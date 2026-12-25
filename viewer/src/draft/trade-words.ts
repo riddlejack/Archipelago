@@ -10,9 +10,17 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
   'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
 export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
+/** who writes this into a shop's own name has found it shut for good */
+export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b|^(piazz(a|etta|ale)|largo|pra(ç|c)a|pla(ç|z)a|place) (d[aeio]|del|dell[aeo]|do|dos|das|des|du|de (la|los|las)) ?[\p{L}' ]{3,24}$/iu; // (or that are the name of the square they stand on)
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
 export function windowed(s: Shape): boolean {
-  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
+  let is = shops.get(s);
+  if (is === undefined) shops.set(s, (is = kept(s)));
+  return is;
+}
+const shops = new WeakMap<Shape, boolean>();
+function kept(s: Shape): boolean {
+  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
 /** The streets everybody comes through, as spots every 8 m, by squares of 24 m. */
@@ -55,9 +63,11 @@ export function keeping(plot: Plot): (s: Shape) => number {
 
 /** Whether a spot lies before shops, by squares of four metres out to half a kilometre: nobody grows a lawn up to a shop window, nor before the door between two of them. */
 export function shopfronts(plot: Plot): (x: number, z: number) => boolean {
-  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && windowed(s) && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540).map((s) => s.p[0]);
+  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540 && windowed(s)).map((s) => s.p[0]);
   for (const [x, z] of all) {
-    const r = all.filter((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 1600).length > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
+    let round = 0;
+    for (let i = 0; i < all.length && round < 4; i++) if ((all[i][0] - x) ** 2 + (all[i][1] - z) ** 2 < 1600) round++;
+    const r = round > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
     for (let j = Math.max(0, b - k); j <= Math.min(255, b + k); j++) for (let i = Math.max(0, a - k); i <= Math.min(255, a + k); i++) if ((i * 4 - 510 - x) ** 2 + (j * 4 - 510 - z) ** 2 < r * r) near[j * 256 + i] = 1;
   }
   return (x, z) => near[Math.floor((z + 512) / 4) * 256 + Math.floor((x + 512) / 4)] === 1;
@@ -72,8 +82,10 @@ const WORDS: Record<string, string> = {
   en: 'Restaurant|Takeaway|Fish & Chips|Kebab House|Indian Restaurant|Pizza;Café|Coffee Shop|Tea Room|Sandwich Bar;Bakery|Patisserie;Bar|Wine Bar;Grocery|Mini Market|Convenience Store|Food & Wine|Greengrocer;Butcher|Family Butcher;Clothing|Fashions|Menswear|Charity Shop|Vintage;Shoes|Shoe Repairs;Tailor|Alterations|Fabrics;Hair Salon|Barber|Hair & Beauty|Nails;Pharmacy|Chemist;Optician|Opticians;Laundry|Dry Cleaners|Launderette;Hardware|DIY & Homeware|Paint & Tools;Books & Stationery|Bookshop|News;Phone Repairs|Mobile Phones;Florist|Flowers;Gifts|Cards & Gifts|Antiques',
   us: 'Restaurant|Pizza|Diner|Thai Kitchen|Taqueria|Noodle House|Burgers & Shakes|Barbecue;Coffee Shop|Corner Coffee|Espresso|Coffee & Tea;Bakery|Donuts|Bagels|Bread & Pastry;Bar & Grill|Tavern|Taproom;Market|Deli|Liquors|Corner Market|Wine & Spirits;Meat Market;Boutique|Clothing|Vintage|Consignment|Thrift Shop|Outfitters;Shoes|Shoe Repair;Tailor|Alterations;Barber Shop|Hair & Nails|Nail Salon|Hair Studio;Pharmacy|Drugs;Eye Care|Optical;Laundromat|Dry Cleaners|Cleaners;Hardware|Paint & Hardware;Books|Used Books|Books & Records;Wireless|Phone Repair;Flowers|Florist;Gifts|Antiques|Frame Shop|Toys',
   in: 'Restaurant|Family Restaurant|Pure Veg;Tea Stall|Juice Centre;Sweets & Bakery|Sweet Mart;-;Kirana & General Store|Provision Store|Super Market;-;Garments|Readymade Garments|Sarees;Footwear;Tailors|Cloth Centre|Textiles;Hair Saloon|Beauty Parlour;Medical Store|Medical & General;Opticians;Dry Cleaners;Hardware & Paints|Electricals;Stationery & Xerox|Book Depot;Mobile Shop|Mobile Repairing;Flowers;Gift Centre|Jewellers',
-  af: 'Restaurant|Fast Food|Café;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
-  gh: 'Fast Food|Chop Bar;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
+  af: 'Restaurant|Fast Food|Café;Coffee House|Snacks;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
+  za: 'Restaurant|Takeaways|Grill|Pizza;Coffee Shop|Café|Coffee Roastery;Bakery|Pies & Bread;Bar|Bottle Store|Liquor Store;Superette|Supermarket|Corner Shop|Fruit & Veg;Butchery;Boutique|Clothing|Fashions;Shoes|Shoe Repairs;Tailor|Alterations|Fabrics;Hair Salon|Barber|Hair & Beauty|Nails;Pharmacy;Optometrist;Laundromat|Dry Cleaners;Hardware|Paint & Hardware;Stationers|Print & Copy|Books;Cell Phones|Cell Repairs;Florist|Flowers;Gifts|Crafts|Antiques',
+  au: 'Restaurant|Takeaway|Thai Restaurant|Noodle Bar|Fish & Chips|Pizza;Café|Espresso Bar|Coffee;Bakery|Hot Bread;Bottle Shop|Wine Bar|Cellars;Milk Bar|Convenience Store|Fruit & Veg|Delicatessen|Grocer;Butcher|Quality Meats;Clothing|Boutique|Op Shop|Vintage;Shoes|Shoe Repairs;Tailor|Alterations|Fabrics;Hairdresser|Barber|Nails|Beauty;Chemist|Pharmacy;Optometrist;Laundrette|Dry Cleaners;Hardware|Paint & Hardware;Newsagent|Books|Second Hand Books;Phone Repairs|Mobile Phones;Florist|Flowers;Gifts|Antiques|Homewares',
+  gh: 'Fast Food|Chop Bar;Coffee House|Snacks;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
   es: 'Restaurante|Comidas|Pollos;Cafetería|Heladería;Panadería|Pastelería;Bar;Alimentación|Supermercado|Frutería;Carnicería;Moda|Ropa;Zapatería|Calzados;Mercería|Tejidos;Peluquería|Barbería;Farmacia;Óptica;Tintorería|Lavandería;Ferretería;Papelería|Librería;Móviles;Floristería;Regalos|Bazar',
   mx: 'Taquería|Cocina Económica|Tortas|Restaurante;Cafetería|Jugos y Licuados;Panadería|Pastelería;Cantina;Abarrotes|Miscelánea|Minisúper;Carnicería|Pollería;Ropa|Boutique;Zapatería;Mercería|Telas;Estética|Barbería|Peluquería;Farmacia;Óptica;Lavandería|Tintorería;Ferretería|Tlapalería;Papelería;Celulares|Reparación de Celulares;Florería;Regalos|Novedades',
   pt: 'Restaurante|Churrasqueira;Café|Snack-Bar;Padaria|Pastelaria;Bar|Cervejaria;Mercearia|Minimercado|Frutaria;Talho;Pronto a Vestir|Modas;Sapataria;Retrosaria|Tecidos;Cabeleireiro|Barbearia;Farmácia;Óptica;Lavandaria;Ferragens|Drogaria;Papelaria|Livraria;Telemóveis;Florista;Bazar',
@@ -132,7 +144,7 @@ const WORDS: Record<string, string> = {
 
 /** the languages over the shops of a country, the commonest first; the second one on every third board */
 const SPOKEN: Record<string, string> = {
-  US: 'us', CA: 'us', GB: 'en', IE: 'en', AU: 'en', NZ: 'en', ZA: 'en', NA: 'en', BW: 'en', JM: 'en', TT: 'en', MT: 'en', SG: 'en zh', FJ: 'en', LK: 'in', IN: 'in hi', NP: 'in hi', BT: 'in', MV: 'en', PK: 'ur in', BD: 'bn in',
+  US: 'us', CA: 'us', GB: 'en', IE: 'en', AU: 'au', NZ: 'au', ZA: 'za', NA: 'za', BW: 'za', JM: 'en', TT: 'en', MT: 'en', SG: 'en zh', FJ: 'en', LK: 'in', IN: 'in hi', NP: 'in hi', BT: 'in', MV: 'en', PK: 'ur in', BD: 'bn in',
   NG: 'af', GH: 'gh af', SL: 'af', LR: 'af', GM: 'af', ZM: 'af', ZW: 'af', MW: 'af', UG: 'af', RW: 'af', SS: 'af', KE: 'af sw', TZ: 'sw af', ET: 'am af',
   ES: 'es', AR: 'es', CL: 'es', UY: 'es', PY: 'es', PE: 'mx', BO: 'mx', EC: 'mx', CO: 'mx', VE: 'mx', MX: 'mx', GT: 'mx', HN: 'mx', SV: 'mx', NI: 'mx', CR: 'mx', PA: 'mx', CU: 'mx', DO: 'mx', PR: 'mx',
   PT: 'pt', BR: 'br', AO: 'pt', MZ: 'pt', CV: 'pt', FR: 'fr', LU: 'fr', MC: 'fr', BE: 'nl fr', NL: 'nl', DE: 'de', AT: 'de', LI: 'de', CH: 'de', IT: 'it', SM: 'it',
@@ -183,7 +195,7 @@ const OUT: Record<string, number> = { JP: 1.1, KR: 1.6, CN: 0.7, TW: 1.5, HK: 1.
 
 /** Boards for those upstairs in a front of `units` shops under `floors` floors, beside the `known` ones the map has. */
 export function tenants(cc: string, units: number, floors: number, known: number, r: (k: number) => number): string[] {
-  const tongues = (SPOKEN[cc] ?? '').split(' ').filter((q) => UPSTAIRS[q]), full = OUT[cc] ?? 0;
+  const tongues = (SPOKEN[cc] ?? '').replace(/^(au|za)$/, 'en').split(' ').filter((q) => UPSTAIRS[q]), full = OUT[cc] ?? 0;
   if (!tongues.length || !full || floors < 1) return [];
   const many = Math.min(8, Math.floor(units * Math.min(floors, 3) * 0.55 * full * (0.3 + 1.2 * r(0)) + r(1))) - known, out: string[] = [];
   for (let i = 0; i < many; i++) {

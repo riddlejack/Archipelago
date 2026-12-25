@@ -139,6 +139,12 @@ def test_nothing_stands_in_a_fall_or_in_its_blast():
     b = falls.scoured(w, 0, k)
     at = lambda dx: b[tuple(int((v + w.grids[0].half) * 2) for v in (f["foot"][2], f["foot"][0] + dx))]
     assert at(0) == surface.BED and at(60) == surface.GRASS and (k == surface.GRASS).all()
+    f["great"], h = 200.0, w.ground[0].copy()
+    w.ground[0] = np.full_like(h, f["foot"][1] + 1)
+    b = falls.scoured(w, 0, k)
+    assert at(1.2 * f["high"]) == surface.BED  # no lawn on an island where it rains all year
+    del f["great"]
+    w.ground[0] = h
     w.data["falls"] = []
     assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
 
@@ -292,7 +298,7 @@ def test_the_rock_comes_out_to_where_the_water_goes_over():
     w = Place()
     x, z = np.broadcast_arrays(*w.grids[0].centres())
     w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
-    f, lies = next(falls._brinks(w))
+    f, lies = next(falls.brinks(w))
     brow = lambda: [float(np.max(np.where(h > 38, z[:, 0], -99))) for h in w.ground[0].T[np.abs(x[0]) < 4]]
     w.ground[0][(np.abs(x) < 2) & (z > -3)] = 0  # a notch three metres deep, which the survey sees where the spray hides the edge
     before = brow()
@@ -305,3 +311,35 @@ def test_the_rock_comes_out_to_where_the_water_goes_over():
     p = np.array([[0, high[128, 128] - 1.5, -1.0], [0, 20, -1.0], [60, 38, -1.0]])
     q = falls.lipped(w, p)
     assert abs(q[0, 1] - high[128, 128]) < .2 and (q[1:] == p[1:]).all()
+
+
+def test_a_narrow_stream_far_off_lies_level_across_or_not_at_all():
+    def stream(up):
+        V = np.zeros((4, 20, 8), np.float32)
+        V[..., 0] = np.arange(4)[:, None] * 1.2
+        V[..., 2] = np.linspace(0, 60, 20)
+        V[..., 1] = np.linspace(50, 0, 20) + up * np.sin(np.linspace(0, 12, 20)) + np.arange(4)[:, None] * 4  # the hill falls away to one side
+        return {"verts": V.reshape(-1, 8), "rows": 20, "high": 50.0}
+
+    f = stream(0)
+    assert falls._gully(f)
+    y = f["verts"].reshape(4, 20, 8)[..., 1]
+    assert np.ptp(y, 0).max() < 1e-3 and (np.diff(y, axis=1) <= 0).all() and 1.1 < f["run"] < 1.3
+    assert not falls._gully(stream(12))  # its line on the map climbs over the ribs beside the gully
+
+
+def test_the_river_goes_on_to_the_line_it_falls_over_by():
+    from photocopy import water
+    w = Place()
+    g = w.grids[0]
+    x, z = np.broadcast_arrays(*g.centres())
+    w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    f, lies = next(falls.brinks(w))
+    short, high, past = lies(x, z)
+    top = float(high[np.argmin(np.hypot(x, short - 9).ravel()) // g.n, np.argmin(np.hypot(x, short - 9).ravel()) % g.n])
+    wet = (np.abs(x) < 6) & (short > 8) & (short < 90)  # the map's river ends eight metres before its fall
+    lev, none = np.where(wet, top + .4, 0).astype(np.float32), np.zeros_like(wet)
+    more, lev, runs, _, _, G = water._to_brink(g, lies, wet, lev, wet, lev * 0, lev * 0 + 1, w.ground[0], none)
+    new = more & ~wet
+    assert new[(short > 1) & (short < 7) & (np.abs(x) < 3)].all() and not more[short < 0].any() and not new[np.abs(x) > 12].any()
+    assert (runs == more).all() and np.abs(lev[new] - top).max() < 1 and (G[new] < lev[new] - .2).all()

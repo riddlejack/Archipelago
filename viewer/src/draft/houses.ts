@@ -2,7 +2,7 @@
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { LAWNED } from './ground';
-import { boardOf, keeping, tenants, trade } from './trade-words';
+import { boardOf, keeping, tenants, GONE, trade } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
 import { WALLED } from './fronts';
@@ -33,6 +33,8 @@ function colour(v: unknown): number[] | null {
 const SHAPES: Record<string, RoofShape> = { flat: 'flat', gabled: 'gabled', gambrel: 'gabled', saltbox: 'gabled', round: 'gabled', hipped: 'hipped', half_hipped: 'hipped', 'hipped-and-gabled': 'hipped', mansard: 'mansard', pyramidal: 'pyramidal', cone: 'pyramidal', dome: 'dome', spherical: 'dome', onion: 'onion', skillion: 'skillion', lean_to: 'skillion', sawtooth: 'flat' };
 /** Lands with a monsoon or rain all year, where paint has to last longer than it does. */
 const DAMP = /^(IN|BD|LK|NP|MM|TH|VN|KH|LA|PH|ID|MY|PG|NG|GH|CI|BJ|TG|LR|SL|GN|CM|CD|CG|GA|GQ|UG|RW|BI|KE|TZ|MZ|MG|EC|CO|VE|PA|CR|NI|HN|GT|SV|BZ|CU|DO|HT|JM|BR|SR|GY)$/, DRY = /^IN-(RJ|GJ)$/;
+/** where the desert's dust lies on every wall, and none stays yellow for long */
+const DUSTY = /^(EG|LY|SD|IQ|SY|JO|SA|YE|DZ|TN|PK|AF|IR)$/;
 const CHURCH = /^(church|cathedral|chapel|monastery|basilica|religious)$/, TEMPLE = /^(shrine|temple|synagogue|wayside_shrine)$/, EAST = /^(JP|KR|KP|CN|TW|HK|MO|VN|TH|LA|KH|MM|BT|MN|SG)$/, SHED = /^(warehouse|industrial|garage|garages|shed|hangar|barn|farm_auxiliary|carport|stable|sty|cowshed|greenhouse|hut|factory|storage_tank|silo|manufacture|boathouse|outbuilding|agricultural)$/;
 const CIVIC = /^(government|townhall|courthouse|library|museum|palace|civic|public|castle|train_station|stadium|grandstand|parliament)$/, HOME = /^(house|detached|semidetached_house|residential|bungalow|cabin|farm|terrace|villa|static_caravan|houseboat)$/, FLATS = /^(apartments|dormitory|hotel|hospital|school|college|university|kindergarten)$/, SHOPPY = /^(retail|commercial|supermarket|kiosk|service|shop)$/;
 /** Where a house of prayer with no more said of it is a mosque; and where its minaret is a square tower with a smaller one on top. */
@@ -245,21 +247,58 @@ const offLine = (s: Line, x: number, z: number): number => { const dx = s.bx - s
 const rim = (o: number[], x: number, z: number): number => { let d = Infinity; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) d = Math.min(d, offLine({ ax: o[j], az: o[j + 1], bx: o[i], bz: o[i + 1], half: 0 }, x, z)); return d; };
 const inside = (o: number[], x: number, z: number): boolean => { let is = false; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (o[i + 1] > z !== o[j + 1] > z && x < ((o[j] - o[i]) * (z - o[i + 1])) / (o[j + 1] - o[i + 1]) + o[i]) is = !is; return is; };
 
+/** Houses round a yard that the map draws as one ring (Cusco has whole blocks of them): one beside the other along its street and its back, and wings between. */
+function wings(l: Lot): Lot[] | null {
+  if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 260 || l.area > 7000 || l.told > 15 || l.floors > 4 || !/^(house|flats|shop|)$/.test(l.use) || l.s.props['@name']) return null;
+  const o = l.rings[0], yard = l.rings.slice(1).reduce((a, b) => (Math.abs(turn(b)) > Math.abs(turn(a)) ? b : a));
+  if (Math.abs(turn(yard)) / 2 < 30) return null;
+  let L = 0, ux = 1, uz = 0;
+  for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, d = Math.hypot(o[j] - o[i], o[j + 1] - o[i + 1]); if (d > L) { L = d; ux = (o[j] - o[i]) / d; uz = (o[j + 1] - o[i + 1]) / d; } }
+  const span = (p: number[]): [number, number, number, number] => { const q: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity]; for (let i = 0; i < p.length; i += 2) { const a = p[i] * ux + p[i + 1] * uz, b = p[i + 1] * ux - p[i] * uz; q[0] = Math.min(q[0], a); q[1] = Math.max(q[1], a); q[2] = Math.min(q[2], b); q[3] = Math.max(q[3], b); } return q; };
+  const [a0, a1, b0, b1] = span(o), h = span(yard), ha0 = Math.max(h[0], a0 + 4.5), ha1 = Math.min(h[1], a1 - 4.5), hb0 = Math.max(h[2], b0 + 4.5), hb1 = Math.min(h[3], b1 - 4.5);
+  if (a1 - a0 < 20 || ha1 - ha0 < 3 || hb1 - hb0 < 3) return null;
+  const got: Lot[] = [], put = (p0: number, p1: number, q0: number, q1: number, along: boolean): void => {
+    const W = along ? p1 - p0 : q1 - q0, m = Math.max(1, Math.round(W / (9 + 4 * dice(l.group, 'wing', got.length))));
+    for (let k = 0; k < m; k++) {
+      const at = (i: number): number => (i <= 0 ? -1 : i >= m ? W + 1 : (W * (i + 0.4 * (dice(l.group, 'wing', got.length - k, i) - 0.5))) / m), edge = (v: number, lo: number, hi: number, open0: boolean, open1: boolean): number => (v < 0 ? (open0 ? lo - 1 : lo) : v > hi - lo ? (open1 ? hi + 1 : hi) : lo + v);
+      const [c0, c1] = along ? [edge(at(k), p0, p1, true, true), edge(at(k + 1), p0, p1, true, true)] : [p0, p1], [d0, d1] = along ? [q0, q1] : [edge(at(k), q0, q1, false, false), edge(at(k + 1), q0, q1, false, false)];
+      const one = slab(o, ux, uz, c0, c1), two = one.length < 6 ? one : slab(one, -uz, ux, d0, d1), r = two.length < 6 ? two : plain(two, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+      if (area < 14) continue;
+      let x = 0, z = 0, around = 0;
+      for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
+      const n = got.length;
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', n) * 4294967296) | 0, told: l.told * (0.9 + 0.22 * dice(l.group, 'high', n)), rise: 0, group: `${l.group}/w${n}` });
+    }
+  };
+  put(a0, a1, b0 - 1, hb0, true); put(a0, a1, hb1, b1 + 1, true); put(a0 - 1, ha0, hb0, hb1, false); put(ha1, a1 + 1, hb0, hb1, false);
+  return got.length > 2 ? got : null;
+}
+
 /** A street of shops was built house by house, and where the map draws a length of it as one outline there still stand several side by side, each with
  *  its own front, windows and roof. */
 function plots(all: Lot[], plot: Plot): Lot[] {
   const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
   const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc); // (there hardly a shop is on the map)
   if (!doors.length && !plot.old && !lively) return all;
+  const ways = new Cells<Line>(32);
+  for (const q of plot.map.segment ?? []) if (q.kind === 2 && /^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$/.test(String(q.props.class))) for (const p of q.p) for (let i = 2; i < p.length; i += 2) if (Math.hypot(p[i], p[i + 1]) < 500) for (let t = 0, m = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 24); t < m; t++) ways.add(p[i - 2] + ((p[i] - p[i - 2]) * (t + 0.5)) / m, p[i - 1] + ((p[i + 1] - p[i - 1]) * (t + 0.5)) / m, { ax: p[i - 2], az: p[i - 1], bx: p[i], bz: p[i + 1], half: 0 });
+  /** Does a street run along the long side of it? (Hanoi's houses are as long, and stand with their narrow end to it.) */
+  const along = (x: number, z: number, ux: number, uz: number, deep: number): boolean => {
+    let is = false;
+    ways.near(x, z, deep / 2 + 26, (w) => { const L = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1; if (Math.abs(((w.bx - w.ax) * ux + (w.bz - w.az) * uz) / L) > 0.9 && offLine(w, x, z) < deep / 2 + 14) is = true; });
+    return is;
+  };
   for (const l of all) {
-    const o = l.rings[0];
-    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
+    const o = l.rings[0], round_ = (plot.old || lively) && l.rings.length > 1 ? wings(l) : null;
+    if (round_) { out.push(...round_); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < (plot.living === 'city' || plot.old ? 100 : 200) || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (let i = 0; i < o.length; i += 2) { const a = o[i] * ux + o[i + 1] * uz, b = o[i + 1] * ux - o[i] * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     const long = a1 - a0, deep = b1 - b0, block = (lively || plot.old) && deep > 26;
-    if (long < 21 || (deep > 42 && !block) || long < 0.8 * deep || l.area < (block ? 0.6 : 0.78) * long * deep) { out.push(l); continue; }
+    const front = (plot.living === 'city' || plot.old) && long > 17 && deep > 5.5 && l.area > 0.55 * long * deep && along((a0 + a1) / 2 * ux - (b0 + b1) / 2 * uz, (a0 + a1) / 2 * uz + (b0 + b1) / 2 * ux, ux, uz, deep);
+    if ((deep > 42 && !block) || long < 0.8 * deep || (!front && (long < 21 || l.area < 200 || l.area < (block ? 0.6 : 0.78) * long * deep))) { out.push(l); continue; }
     if (!plot.old && !lively) {
       let n = 0;
       for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }
@@ -383,6 +422,10 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
+  // (how high a house in the middle of such a town usually is: where nobody has measured one, it is not taken for a box of one floor among tall ones. One stood on Istanbul's grandest street)
+  const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
+  let usual = 0;
+  for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
@@ -401,6 +444,7 @@ function chooser(plot: Plot) {
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
+      if (!h && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
@@ -451,6 +495,8 @@ function terraced(plot: Plot): number {
 }
 /** Walls that are painted or rendered, and so may have any colour. */
 const PAINTED = new Set([17, 18, 23]), BRICK = 16, RENDER = 18;
+/** Towns of one color: Marrakech is rose by law, Fes the ochre of its lime. */
+const ONE_HUE = /^(rose walk-up|medina (rose|ochre))$/;
 /** What walls were seen to be painted hereabouts. Where a town keeps to one colour, as Santorini does to white, it is left at that. */
 function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | null } {
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
@@ -530,7 +576,10 @@ function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | 
 
 export async function houses(plot: Plot): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
   const said = lots(plot);
-  main(said, plot, roads(plot));
+  // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
+  if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
+  const near = roads(plot);
+  main(said, plot, near);
   const all = terraces(plots(said, plot), plot), kit = plot.kit;
   // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
   if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
@@ -598,6 +647,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     if (!k) chosen.set(l.group, (k = choose(all[lead], round[lead], flatness(all[lead], round[lead]), plans[lead].party)));
     return k;
   };
+  /** Does it stand at a street that has more than people on foot from its own yard? */
+  const fronting = (l: Lot): boolean => { const o = l.rings[0]; let is = false; for (let q = 0; q < o.length && !is; q += 2) near.near(o[q], o[q + 1], 24, (w) => { is ||= w.half >= 2.5 && offLine(w, o[q], o[q + 1]) < w.half + 4; }); return is; };
   /** The water a spot lies under, if it does. */
   const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
@@ -634,12 +685,14 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       // whole floors, between what such a house has and what its neighbours have
       const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * (mixed ? 5.5 : 3.2);
       eave = holy ? Math.min(6.5, 2.6 + Math.sqrt(l.area) * 0.12) : k.use === 'church' ? Math.min(kh, 5 + Math.sqrt(l.area) * 0.42) : k.use === 'civic' || k.use === 'shed' ? Math.min(kh, 3 + Math.sqrt(l.area) * 0.35) : gh + Math.max(0, Math.round((aim + jog * (c.sure ? 0.6 : 0.2) - gh - 0.35) / k.storey)) * k.storey + 0.35;
-      if (l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
+      // (nor is what stands on the street itself: in the middle of a big town a shed there made a gap like a drawn tooth)
+      if (!(c.where < 1 && l.area > 40 && plot.living === 'city' && fronting(l)) && l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
     if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
-    if (l.open) eave = Math.min(l.told || 4.2, 14) - 0.35;
+    // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
+    if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {
@@ -660,8 +713,10 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
     }
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
-    if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
+    if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
+    // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts, and far where the law or the mud gives the whole town one color)
+    if (painted && f[3] !== BRICK && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
     // (a great church the map calls red is of brick: nobody paints one crimson)
@@ -673,7 +728,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     if (PAINTED.has(f[3]) && f[1] > f[0] && f[1] > f[2]) { f[0] = Math.max(f[0], 0.72 * f[1]); f[2] = Math.max(f[2], 0.55 * f[1]); } // (nor is any wall as green as a lawn, whoever chose its paint)
     // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler; but arcades of shops in Kampala or Lagos outdo each other)
-    if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - (BUSTLE.test(kit.cc) && c.where < 2 ? 0.2 : 0.6) * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
+    if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - (BUSTLE.test(kit.cc) && !DUSTY.test(kit.cc) && c.where < 2 ? 0.2 : 0.7) * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
     // (and no two next to each other are of one paint: the later one was done in a lighter or a darker coat)
     if (!painted && mixed && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
       let twin = 0;
@@ -696,7 +751,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     owner.push(l);
   });
   // ---- which way each wall looks
-  const near = roads(plot), squares = (plot.map.land_use ?? []).filter((s) => s.kind === 3 && /^(pedestrian|plaza|marketplace)$/.test(String(s.props.class ?? '')) && Math.abs(turn(s.p[0])) > 800).map((s) => ({ p: s.p, box: bounds(s.p[0]) })).filter((s) => s.box[0] < NEAR && s.box[1] < NEAR && s.box[2] > -NEAR && s.box[3] > -NEAR);
+  const squares = (plot.map.land_use ?? []).filter((s) => s.kind === 3 && /^(pedestrian|plaza|marketplace)$/.test(String(s.props.class ?? '')) && Math.abs(turn(s.p[0])) > 800).map((s) => ({ p: s.p, box: bounds(s.p[0]) })).filter((s) => s.box[0] < NEAR && s.box[1] < NEAR && s.box[2] > -NEAR && s.box[3] > -NEAR);
   made.forEach((h, i) => {
     for (const e of h.edges) if (e.beside > 0) e.beside = tops[e.beside] ?? -1e9;
     if (h.far < 2) faces(h, owner[i].who, fine, near, squares);
@@ -793,7 +848,8 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);
     });
   });
-  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).map((p) => ({ ...p, kind: trade(p.t) }))
+  const ways = new Set((plot.map.segment ?? []).map((s) => String(s.props['@name'] ?? '').toLowerCase())); // (somebody put the street itself on the map as a place)
+  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).filter((p) => !GONE.test(p.name) && !(p.name && ways.has(p.name.toLowerCase()))).map((p) => ({ ...p, kind: trade(p.t) }))
     .filter((p) => (p.kind >= 0 || UPSTAIRS.test(p.t)) && p.name && p.name.length < 60 && p.conf > 0.55 && (p.s.props.operating_status ?? 'open') === 'open').sort((a, b) => b.conf - a.conf);
   for (const p of places) {
     const [x, z] = p.s.p[0], low = p.name.toLowerCase();

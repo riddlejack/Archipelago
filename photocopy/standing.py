@@ -12,7 +12,7 @@ import math
 import numpy as np
 import shapely
 import shapely.affinity
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import kit as K
 from .buildings import BLANK

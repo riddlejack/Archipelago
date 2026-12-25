@@ -6,9 +6,9 @@ ground faces and how much sky it sees, so that light falls on gullies and ledges
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
-from . import column, dress, geo, knolls, rills, surface
+from . import column, dress, geo, knolls, rills, surface, weathered
 from .raster import Grid
 
 
@@ -266,7 +266,7 @@ def settle(w) -> None:
     w.data["lands"] = {}
     for name, (r, key) in OVER.items():
         a, was = w.data.get(key), (w.data.get("lay") or {}).get(r)
-        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell:
+        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell and not (name == "near" and w.data.get("pillars")):  # (what stands on pillars and between them is lost on the ring)
             continue
         g, ring = a["grid"], w.grids[r]
         x, z = g.centres()
@@ -333,9 +333,9 @@ def _near(w, a: dict) -> np.ndarray | None:
     air has them."""
     air = w.data.get("aerial_sheet")
     hills = w.data.get("unsorted") if air is None and np.median(a["native"]) < 6 else None
-    if not w.data.get("column") and air is None and hills is None:
-        return None
     g, o = a["grid"], w.grids[1]
+    if not w.data.get("column") and air is None and hills is None and "sheet" not in weathered.sheets(w):  # (nothing of its own to show, not even a wall that water marks)
+        return None
     x, z = g.centres()
     was = np.stack([o.sample((w.data["colours"][1] if hills is None else hills)[..., b], x, z) for b in range(3)], -1).astype(np.float32)
     kinds = w.data["classes"][1]
@@ -345,7 +345,9 @@ def _near(w, a: dict) -> np.ndarray | None:
     if hills is not None:
         was = knolls.sheet(w, a, was, kinds)
     c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
-    return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell), .5)  # (the picture has the brush that really stands there)
+    c = c if air is None else surface.sharper(c, air, g.cell, a["ground"])
+    c = weathered.paint(w, "sheet", c, kinds, weathered.DAY if air is None else 2 * g.half / air.shape[0])
+    return rills.paint(a, c, 1 if air is None else .5)  # (the picture has the brush that really stands there)
 
 
 def _far(w, a: dict) -> np.ndarray | None:
@@ -363,7 +365,7 @@ def _far(w, a: dict) -> np.ndarray | None:
     c = np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
     if knolls.scraped(w):
         c = knolls.heath(c, np.isin(kinds, knolls.SOFT), a["ground"], g.cell, 80)
-    return rills.paint(a, column.paint(w, g, a["ground"], c, kinds, a["sat"]))
+    return rills.paint(a, weathered.paint(w, "ahead", column.paint(w, g, a["ground"], c, kinds, a["sat"]), kinds))
 
 
 def paint(w, out, name: str) -> str | None:

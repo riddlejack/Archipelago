@@ -34,6 +34,8 @@ const WARY = 160, NEAR = 16;
 const LOOK = 32;
 /** The street has gone on for a quarter of a minute before anybody looks (street.ts): only so many seconds before that is it cleared, or it is seen drained. */
 const CLEAR = 3;
+/** those one cannot see over */
+const TALL = new Set(['van', 'pickup', 'pickup_big', 'box_truck', 'truck', 'bus', 'minibus', 'keivan']);
 
 export interface Car {
   id: number; kind: string; colour: number; len: number; wid: number; seed: number; keen: number;
@@ -157,16 +159,23 @@ export class Traffic {
   private behind(o: Opening): void {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
     for (const c of [...this.riders, ...this.cars]) {
-      if (c.s < -1e5 || c.turn || c.tail || !this.thronged && !c.two) continue;
+      if (c.s < -1e5 || c.turn || c.tail) continue;
       const x = c.x - ex, z = c.z - ez, on = x * o.dx + z * o.dz, off = Math.abs(x * o.dz - z * o.dx);
+      // (nor does a van drive by at the curb: for a moment it would be a third of the picture)
+      const wall = TALL.has(c.kind) && on > -75 && on < 90 && off < 6 + 0.06 * Math.abs(on) && nearestOn(c.lane, ex, ez).d < 5.5;
+      if (wall) { this.away(c); continue; }
+      if (!this.thronged && !c.two) continue;
       if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
       const l = c.lane, eye = nearestOn(l, ex, ez);
       if (on > -30 && eye.d > 5.5) continue;
-      this.out(c);
-      while (c.held.length) this.clear(c);
-      c.s = -1e6; c.plan = []; c.prev = [];
-      this.outside.push({ car: c, till: 12 + 40 * this.roll() });
+      this.away(c);
     }
+  }
+  private away(c: Car): void {
+    this.out(c);
+    while (c.held.length) this.clear(c);
+    c.s = -1e6; c.plan = []; c.prev = [];
+    this.outside.push({ car: c, till: 12 + 40 * this.roll() });
   }
 
   private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0, local: string[] = []): void {
@@ -175,7 +184,7 @@ export class Traffic {
     if (n < 1 || !sum.length || !sum[sum.length - 1]) return;
     for (let i = 0, tries = 0, seed = 1000 + salt; i < n && tries < n * 8; tries++) {
       const at = hash(tries + salt, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= at)], s = 4 + hash(tries + salt, 78) * Math.max(0.1, l.len - 9);
-      let k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      let k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l) && !(salt === 1500000 && TALL.has(q)), !l.road.town);
       // (a queue of three gray saloons is seen nowhere: of the cars about it none has both its shape and its paint, and few have the paint)
       if (!two) {
         along(l, s, this.f);

@@ -7,8 +7,9 @@ the height, the steepness, the side the slope faces, and with how white the sate
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from .surface import ALBEDO, GRASS, GRAVEL, ROCK, SCRUB, SNOW, SOIL, patchy
 
@@ -68,6 +69,21 @@ def _lay_of(w, r: int) -> np.ndarray:
     return np.stack([np.ones_like(y), up, up * up, np.minimum(steep, 3), np.minimum(steep, 3) ** 2, south, west, np.clip(hollow, -1.5, 1.5)], -1).astype(np.float32)
 
 
+def _melted(w, image: np.ndarray, seen: dict, on: np.ndarray) -> bool:
+    """Whether the ground that a satellite had under snow is no lighter in a photo than the bare rock beside it: by then it had gone."""
+    v = np.sqrt(image[..., :3].astype(np.float32) / 255 @ LUMA)
+    white, bare = [], []
+    for r, (i, q, _, _) in seen.items():
+        k, x, y = w.data["classes"][r].ravel()[i], q[:, 0].astype(int), q[:, 1].astype(int)
+        there = on[y, x]
+        white.append(v[y, x][there & (k == SNOW)])
+        bare.append(v[y, x][there & np.isin(k, (ROCK, GRAVEL))])
+    white, bare = np.concatenate(white), np.concatenate(bare)
+    if min(len(white), len(bare)) < LEAST / 4 or np.subtract(*np.percentile(bare, [90, 10])) < .12 * np.median(bare):  # (all of one shade is haze, or snow from top to foot)
+        return False
+    return np.median(white) < 1.12 * np.median(bare) and np.percentile(white, 90) < 1.12 * np.percentile(bare, 90)
+
+
 def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: np.ndarray | None = None) -> dict | None:
     """The share of each cell that is snow, by ring, from one photo; None where it has nothing to say. `free` is how
     near what each pixel shows is, one over metres (unfold.py): a tree in front of a mountain is no rock on it."""
@@ -114,9 +130,10 @@ def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: n
     wide = int(np.ceil(max((w.grids[r].cell * h / 2 / np.tan(np.radians(c.vfov) / 2) / np.median(d) for r, (i, q, d, _) in seen.items() if len(i)), default=1)))
     on = ndimage.binary_closing(np.pad(on, 2 * wide), np.ones((2 * wide + 1,) * 2))[2 * wide:-2 * wide, 2 * wide:-2 * wide]
     on = cv2.erode(on.astype(np.uint8), np.ones((2 * round(wd / 700) + 1,) * 2), borderValue=1).astype(bool) & free  # (the sky shines over the edge)
+    gone = lambda: dict(share={r: np.where(q[3], 0, 255).astype(np.uint8) for r, q in seen.items()}, cells=int(sum(len(q[0]) for q in seen.values())), fit=1.0, mean=0.0) if _melted(w, image, seen, on) else None
     white = whiteness(image, on)
     if white is None:
-        return None
+        return gone()
     for r, (i, q, d, zone) in seen.items():
         if len(i) < LEAST:
             continue
@@ -141,7 +158,7 @@ def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: n
         say[r] = np.where(zone, np.rint(share * 254), 255).astype(np.uint8)
         rows.append(len(i)), vals.append((fit, float(v.mean())))
     if vals and max(f for f, _ in vals) < .4:  # snow keeps to the heights and out of the walls: light that does not is something else
-        return None
+        return gone()
     return dict(share=say, cells=int(sum(rows)), fit=max(f for f, _ in vals), mean=float(np.average([m for _, m in vals], weights=rows))) if say else None
 
 
@@ -185,3 +202,35 @@ def settle(w, ident: str, hours: float, camera=None, image: np.ndarray | None = 
         return bool(had), None
     w.data["snowed"] = dict(photo=ident, hours=hours, was=lay(w, say))
     return True, say
+
+
+def lying(image: np.ndarray, likely: np.ndarray, people: np.ndarray | None = None) -> tuple[np.ndarray, float, float]:
+    """Snow on the ground at the photographer's feet and round about: where in the picture it lies, how much of the open ground it covers, and how much of the picture that ground is.
+    A weather record speaks for ten kilometres, and by the sea it has two centimetres on a day when the lighthouse stands deep in it."""
+    from . import parts
+    h, w = image.shape[:2]
+    k = cv2.resize(likely.argmax(-1).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST)
+    lab = cv2.cvtColor(image, cv2.COLOR_RGB2LAB).astype(np.float32)
+    light, a, b = lab[..., 0] / 2.55, lab[..., 1] - 128, lab[..., 2] - 128
+    open_ = ~np.isin(k, (parts.SKY, parts.WATER, parts.HOUSE, parts.TREE, parts.BUSH, parts.PERSON, parts.CAR))
+    if people is not None:
+        open_ &= cv2.resize(np.asarray(people, np.float32), (w, h)) < .3
+    top = float(np.percentile(light, 98))  # white in the sun; in the shade it is blue and half as bright, and never brown
+    white = (light > .66 * top) & (light > 48) & (b < 9) & (np.abs(a) < 13) | (light > .5 * top) & (light > 40) & (b < -3) & (np.abs(a) < 10)
+    white = cv2.medianBlur((white & (open_ | (k != parts.SKY) & (k != parts.WATER))).astype(np.uint8), 5) > 0
+    n = float(open_.sum())
+    return white, float((white & open_).sum()) / max(n, 1), n / open_.size
+
+
+def told(w, image: np.ndarray, likely: np.ndarray, people: np.ndarray | None = None) -> tuple[float | None, np.ndarray | None]:
+    """How deep the snow has to lie for the world to look as its photo does (None: as the weather record has it), and where the photo shows it."""
+    air = w.data.get("weather") or {}
+    deep, warm = air.get("snow_depth"), air.get("temperature_2m")
+    if deep is None or warm is None:
+        return None, None
+    white, share, much = lying(image, likely, people)
+    if much < .1:
+        return None, None
+    if share > .6 and warm < 5:
+        return (None if deep >= .05 else .15), white
+    return (0.0 if share < .02 and much > .25 and deep >= .05 else None), None

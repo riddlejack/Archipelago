@@ -764,3 +764,155 @@ def test_an_old_railway_viaduct_is_masonry():
     assert kind(start_date="1863", heritage="2") == ("arch", {"span": 17})  # Morlaix
     assert kind()[0] == "arch"
     assert kind(material="steel")[0] == "ribs" and kind(start_date="1998")[0] == "ribs"
+
+
+def iron_place(arch, ends, lower=None):
+    """A river valley with the bridge's own ridge left in it by the survey, and the bridge as the map draws it, running from north to south."""
+    from photocopy.raster import Grid
+    y = np.arange(-420, 421, 1.0)
+    X, Z = np.meshgrid(y, y)
+    valley = -60 * np.clip((230 - np.abs(Z)) / 140, 0, 1)
+    if lower:  # quays, which the lower road comes to
+        valley = np.where((np.abs(Z) > 87) & (np.abs(Z) < 120), lower, valley)
+    ground = np.where((np.abs(X) < 6) & (Z > 60), np.maximum(valley, 0.0), valley)
+    w = SimpleNamespace(grids=[Grid(420.5, 841)], ground=[ground], frame=SimpleNamespace(xz=lambda lat, lon: (0.0, 0.0)))
+    w.height = lambda px, pz: w.ground[0][np.clip(np.round(np.asarray(pz) + 420).astype(int), 0, 840), np.clip(np.round(np.asarray(px) + 420).astype(int), 0, 840)]
+    z = np.linspace(-ends[1], -ends[0], 200)
+    b = Bridge(s=z - z[0], c=np.column_stack([np.zeros(200), z]), n=np.tile([-1.0, 0], (200, 1)), half=np.full(200, 5.3), y=np.zeros(200), low=np.full(200, -60.0), road=(-4.8, 4.8), name="x", tags={"level": 2}, kind="ribs",
+               lines=[(-4.0, 6, "pedestrian", 0, 390.0), (4.0, 6, "pedestrian", 0, 390.0), (0.0, 6, "secondary", 0, 178.0)], more={"build": "ironarch", "arch": arch}, outline=shapely.box(-5, z[0], 5, z[-1]))
+    return w, b
+
+
+def test_porto_s_iron_arch_carries_one_deck_and_hangs_another():
+    from photocopy import ironarch
+    w, b = iron_place("luis", (-181, 230), lower=-49.0)
+    B = [b]
+    ironarch.settle(w, B)
+    top, low = B
+    assert top.length > 400 and top.rail and top.road is None and low.road and abs(low.length - 186.6) < 2
+    assert abs(np.median(top.y)) < 1 and abs(np.median(low.y) + 49) < 1
+    assert w.height(0, 100) < -40, "the ridge is gone"
+    M = kit.Kit(kit.skins(spans.family(top, "iberia", FAMILIES["church"])))
+    greats.MAKE["ironarch"](M, top, "iberia", np.random.default_rng(1))
+    P = np.array([(*m[:3], *m[4:7]) for m in M.members])
+    x, y, z = P[:, [0, 3]], P[:, [1, 4]], P[:, [2, 5]]
+    arch = (np.abs(x).max(1) > 2) & (np.abs(z).max(1) <= 86.5)
+    near = lambda a, h: bool((arch & (np.abs(np.abs(z) - a).min(1) < .6) & (np.abs(y - h).min(1) < .6)).any())
+    assert near(0, -8.4) and near(86, -50.5) and near(86, -34.5) and near(54, -25)  # the chords, where the photographs have them
+    # nothing of it hangs into the lower road, up to the height of a bus, but where the pylons' way through is
+    m = (np.abs(x) < 2.6).any(1) & (np.abs(z) < 84).all(1)
+    assert not (m & (y > -48.6).any(1) & (y < -44.5).any(1) & (np.abs(x) < 2.6).all(1)).any()
+    # Porto is north: its granite piers stand there, the iron tower on Gaia's side
+    assert (z.max(1) > 129).any() and any(q[2] < -181 and q[1] < -8 for q in M.P)
+
+
+@pytest.mark.parametrize("arch,ends", [("mariapia", (-196, 158)), ("garabit", (-290, 230))])
+def test_eiffel_s_arches_stand_on_hinges(arch, ends):
+    from photocopy import ironarch
+    w, b = iron_place(arch, ends)
+    b.lines, b.rail, b.road = [(0.0, 3, "rail", 0, 400.0)], True, None
+    B = [b]
+    ironarch.settle(w, B)
+    assert len(B) == 1 and b.more["build"] == "ironarch"
+    # the cone a survey fills in under the crown goes too, and before the water is laid
+    w, q = iron_place(arch, ends)
+    q.name = {"mariapia": "Ponte Maria Pia", "garabit": "Viaduc de Garabit"}[arch]
+    x, z = w.grids[0].centres()
+    w.ground[0] = np.maximum(w.ground[0], -5 - 1.0 * np.hypot(x, z))
+    ironarch.dig(w, [q])
+    assert max(w.height(0, 0), w.height(0, 25), w.height(20, 0)) < -58 and w.height(0, 160) > -45
+    S = ironarch.SHAPES[arch]
+    I = ironarch._Iron(S)
+    assert I.lie("top", S["foot"]) == pytest.approx(I.lie("under", S["foot"])) and I.lie("top", 0) - I.lie("under", 0) == pytest.approx(10)
+    M = kit.Kit(kit.skins(spans.family(b, "iberia", FAMILIES["church"])))
+    greats.MAKE["ironarch"](M, b, "iberia", np.random.default_rng(1))
+    assert len(M.members) > 2000 and np.isfinite(np.asarray(M.P)).all()
+
+
+def test_the_great_iron_arches_are_known_by_every_spelling():
+    for name, arch in (("ponte luiz i", "luis"), ("ponte luís i", "luis"), ("ponte dom luís i", "luis"), ("ponte de d. luís", "luis"), ("ponte d. maria pia", "mariapia"), ("ponte maria pia", "mariapia"), ("viaduc de garabit", "garabit")):
+        b = high_one(60, 380)
+        b.name, b.tags = name, {"bridge": "viaduct", "class": "viaduct", "bridge:structure": "arch"}
+        kind, more = bridges._kind(b, "iberia", {})
+        assert (kind, more["arch"]) == ("ribs", arch), name
+
+
+def test_a_metal_deck_or_a_wide_gap_between_piers_is_no_stone_arch():
+    def kind(more=None, **tags):
+        b = high_one(20, 180)
+        b.name, b.tags = "Pont du Test", {"bridge": "yes", "class": "bridge", "bridge:structure": "arch", **tags}
+        b.more = more or {}
+        return bridges._kind(b, "france", {})[0]
+    assert kind() == "arch" and kind(surface="metal") == "ribs" and kind({"piers": [10.0, 170.0]}) == "ribs"
+
+
+def test_a_great_house_ends_beside_a_famous_deck():
+    from photocopy.buildings import _beside_decks
+    deck = SimpleNamespace(outline=shapely.box(-5, -100, 5, 100), more={"build": "ironarch"})
+    hotel, shed, far = shapely.box(4, 0, 64, 50), shapely.box(3, 0, 9, 6), shapely.box(20, 0, 60, 40)
+    assert _beside_decks(hotel, [deck]).bounds == pytest.approx((5.8, 0, 64, 50))
+    assert _beside_decks(shed, [deck]) is shed and _beside_decks(far, [deck]) is far  # (a small one is held low under it instead)
+
+
+def bastei_place():
+    from photocopy.raster import Grid
+    x = np.arange(-120, 121, 1.0)
+    X, Z = np.meshgrid(x, x)
+    ground = np.where(np.abs(X) > 47, 20.0, -20.0)
+    w = SimpleNamespace(grids=[Grid(120.5, 241)], ground=[ground], frame=SimpleNamespace(xz=lambda lat, lon: (0.0, 0.0)), note=lambda *a: None)
+    w.height = lambda px, pz: w.ground[0][np.clip(np.round(np.asarray(pz) + 120).astype(int), 0, 240), np.clip(np.round(np.asarray(px) + 120).astype(int), 0, 240)]
+    s = np.linspace(0, 95.3, 48)
+    b = Bridge(s=s, c=np.column_stack([47.65 - s, np.zeros(48)]), n=np.tile([0, -1.0], (48, 1)), half=np.full(48, 1.3), y=np.full(48, 20.0), low=np.zeros(48), road=None, name="Basteibrücke", tags={"surface": "wood"}, kind="arch",
+               more={"build": "bastei", "stone": "#b0a288"}, outline=shapely.box(-47, -1, 47, 1))
+    return w, b
+
+
+def test_the_bastei_s_seven_arches_stand_on_rocks():
+    from photocopy import bastei
+    w, b = bastei_place()
+    bastei.settle(w, [b])
+    assert b.c[0, 0] < b.c[-1, 0] and len(b.more["arches"]) == 7 and "build" not in b.more
+    assert float(b.wide(41.5)) > 2.4 and float(b.wide(35)) < 1.7, "let out into its bastions"
+    at = lambda s, v: float(w.height(-47.65 + s, v))
+    deck = lambda s: float(b.deck(s))
+    assert at(51.5, 9) > deck(51.5) + 15 and -8 < at(55.2, 0) - deck(55) < -5 and at(34, 0) < -19
+    assert all(at(s, v) < deck(s) for s in np.arange(10, 94, 1) for v in (-2, 0, 2)), "one walks over the rocks"
+    M = kit.Kit(kit.skins(spans.family(b, "germany", FAMILIES["church"])))
+    spans.arch(M, b, "germany", np.random.default_rng(1))
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    ok = np.linalg.norm(n, axis=1) > 1e-6
+    assert ((n * np.asarray(M.N)[T[:, 0]]).sum(1)[ok] > 0).mean() > .995, "every stone faces outward"
+    # a great arch is open under its crown, and a wall stands beside it
+    side = np.abs(P[T][:, :, 2]).min(1) > 1.4
+    low = lambda s: P[T][side & (P[T][:, :, 0].min(1) <= s - 47.65) & (P[T][:, :, 0].max(1) >= s - 47.65)][:, :, 1].min()
+    assert low(34.4) > deck(34.4) - 2.2 and low(27.7) < deck(27.7) - 8
+
+
+def test_rock_does_not_swell_across_a_bridge():
+    from photocopy import cliffs
+    w, b = bastei_place()
+    b.outline = shapely.box(-47, -2, 47, 2)
+    x = np.arange(-120, 121, 1.0)
+    X, Z = np.meshgrid(x, x)
+    w.ground = [np.where((np.abs(X) < 10) & (Z > 4) & (Z < 14), 40.0, -20.0)]  # a tower beside the middle
+    w.data = {"bridges": [b]}
+    near = cliffs._past_rock(w, w.ground[0])
+    assert near[125, 120] and not near[120 - 40, 120] and not near[125, 160], "by the tower, and nowhere else"
+    b.y = b.y + 60
+    assert cliffs._past_rock(w, w.ground[0]) is None, "a deck far above the rocks is in nobody's way"
+
+
+def test_a_footway_the_map_calls_asphalt_is_tar():
+    w, b = bastei_place()
+    b.tags = {"surface": "asphalt"}
+    laid = []
+    M = SimpleNamespace(face=lambda *a, **k: laid.append(a[2]))
+    real, spans.lie = spans.lie, lambda *a, **k: laid.append(a[6])
+    try:
+        spans.floor(M, b, "germany")
+        b.tags = {}
+        spans.floor(M, b, "germany")
+    finally:
+        spans.lie = real
+    assert laid == [spans.ROAD, spans.FLAGS]

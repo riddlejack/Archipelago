@@ -78,6 +78,10 @@ const GRIP = new THREE.Vector3(); handPoint(true, 0.09, 0.004, -0.030, GRIP); //
 const MITRE = Object.keys(HATS).indexOf('mitre');
 const HIGH = Object.entries(HATS).flatMap(([name, h], i) => (h.crown && (h.edge[1] >= 1.68 || name === 'mitre') ? [i] : []));
 const HEART = vec3(0, 1.628, -0.012);
+/** A crowd is one draw because everybody has every part there is: two hats, a skirt, a cloak, a veil. Of what somebody has not got on all points are nought and its triangles fold up
+ *  to nothing, but each point was still dressed, bent and turned like the others: 37 to 41 in 100 of all points in Times Square. Now the first read of a point says so, and it is done.
+ *  `?unworn=worked`: as before. */
+const UNWORN = new URLSearchParams(globalThis.location?.search ?? '').get('unworn') !== 'worked';
 export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit; /** where the sun is, for what throws their shadows */ sun?: N }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
@@ -134,15 +138,17 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 
   const stands = (cast: boolean): N => Fn((builder: { context: { pixelShare?: object } }) => {
     const at = attribute('at', 'vec4') as N, A = pa(), B = pb().toVar(), C = pc().toVar(), row = int(C.x.add(0.5)), which = int(at.z.add(0.5));
-    const l0 = look(T, 0, row), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), lH = look(T, 7, row).toVar(), l16 = look(T, 16, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
-    const eyes = glance(T.clock, floor(C.y.div(4096)).mod(1024)).toVar(), hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32));
+    const l0 = look(T, 0, row).toVar(), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
+    const hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32)), place = A.xyz.toVar();
     const model = select(which.lessThan(Set.SHOE), select(which.lessThan(Set.HAIR), select(which.equal(Set.TOP), l0.x, l0.y), select(which.equal(Set.HAIR), l0.z, l0.w)),
       select(which.lessThan(Set.HAND_L), select(which.equal(Set.SHOE), l1.x, l1.y), select(which.lessThan(Set.BOTTOM), select(which.equal(Set.HAND_L), left, right), select(which.equal(Set.BOTTOM), l9.x, l9.y))));
     const first = int(at.x.add(0.5)).add(int(model.add(0.5)).mul(int(at.y.add(0.5)))).toVar(), tx = first.mod(TEX_W), ty = first.div(TEX_W);
     const shape = (k: number) => textureLoad(T.shapes, ivec2(tx.add(k), ty), int(0));
-    const s0 = shape(0).toVar(), s1 = shape(1).toVar(), s2 = shape(2).toVar(), s3 = shape(3).toVar();
+    const s0 = shape(0).toVar(), head = isV(Part.HEAD).or(isV(Part.EYE)).toVar();
+    const dress = (): void => {
+    const lH = look(T, 7, row).toVar(), l16 = look(T, 16, row).toVar(), eyes = glance(T.clock, floor(C.y.div(4096)).mod(1024)).toVar(), s1 = shape(1).toVar(), s2 = shape(2).toVar(), s3 = shape(3).toVar();
     // heads are kept another way; what is on them, on hands and on feet no weight changes, and hands only hang further out
-    const head = isV(Part.HEAD).or(isV(Part.EYE)).toVar(), same = isV(Part.HAIR).or(isV(Part.HAND)).or(isV(Part.SHOE)).toVar(), extra = vec4(s2.xyz, 0).toVar();
+    const same = isV(Part.HAIR).or(isV(Part.HAND)).or(isV(Part.SHOE)).toVar(), extra = vec4(s2.xyz, 0).toVar();
     const p = s0.xyz.add(select(same, vec3(s0.x.sign().mul(isV(Part.HAND).select(ARM_SPREAD, 0)), 0, 0), s2.xyz).mul(l1.z)).toVar(), n = s1.xyz.toVar(), code = int(s1.w.add(0.5).mod(32768)).toVar();
     // what lies on a head has the number of the point under it, and goes where that point goes
     const on = isV(Part.HAT).or(isV(Part.VEIL)).select(floor(s3.x), 0).toVar();
@@ -269,7 +275,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vA.assign(turn(up));
     vW.assign(C.x);
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
-    const place = turn(out).mul(B.w).add(A.xyz).toVar();
+    place.assign(turn(out).mul(B.w).add(A.xyz));
     // For the sun's maps: a leg is thinner than a pixel of the second one, and its shadow would be lost between the feet and the shadow of the body. So what throws
     // it is broader by about half a pixel (`stout` in people.ts), but only across the light, and as much further from it, so that nobody's own skin is in its shade.
     if (cast && T.sun) { const m = normalize(vN.xyz), s = T.sun; place.addAssign(m.sub(s.mul(dot(m, s))).sub(s.mul(0.7)).mul(pt().z)); }
@@ -289,6 +295,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(free.and(isV(Part.DRAPE)), float(0.008), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0))))));
     // and the neck of a robe lies over that collar
     if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(free.and(isV(Part.DRAPE)), smoothstep(1.42, 1.46, s0.y).mul(0.022), float(0))));
+    };
+    if (UNWORN) If(head.or(abs(s0).dot(vec4(1)).greaterThan(0)), dress); else dress();
     return place;
   })();
   mat.positionNode = stands(false);

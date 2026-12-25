@@ -8,7 +8,7 @@ import json
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from .panels import one_rock

@@ -19,6 +19,7 @@ import numpy as np
 
 from .. import net
 from ..geo import Frame
+from . import laid
 
 BUCKET = "overturemaps-us-west-2"
 CREDIT = ("Overture Maps Foundation, © OpenStreetMap contributors and others (ODbL, CDLA)", "https://docs.overturemaps.org/attribution/")
@@ -39,7 +40,7 @@ COLUMNS = {
     "land_use": ["id", "names", "subtype", "class", "surface", "source_tags", "geometry"],
     "water": ["id", "names", "subtype", "class", "is_salt", "is_intermittent", "source_tags", "geometry"],
     "place": ["id", "names", "categories", "basic_category", "operating_status", "confidence", "geometry"],
-    "segment": ["id", "names", "subtype", "class", "subclass", "road_surface", "road_flags", "width_rules", "level_rules", "access_restrictions", "geometry"],
+    "segment": ["id", "names", "subtype", "class", "subclass", "road_surface", "road_flags", "width_rules", "level_rules", "access_restrictions", "sources", "geometry"],
 }
 
 
@@ -149,5 +150,7 @@ def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...
 
     geo = shapely.transform(geo, to_world)
     rows = t.drop_columns(["geometry"]).to_pylist()
+    for p in rows if ty == "segment" else ():
+        laid.tell(p)
     box = shapely.box(-half, -half, half, half)
     return [Feature(g, p) for g, p in zip(geo, rows) if g is not None and g.intersects(box)]

@@ -33,6 +33,7 @@ async function asked(world) {
     await browser.close();
     return { pipes: [], trouble };
   }
+  await page.evaluate(() => window.photocopy.all?.());
   const pipes = await page.evaluate(async () => {
     const a = window.photocopy, c = a.camera, H = 3600e3, t0 = Date.parse(a.doc.time.utc), noon = t0 - (t0 % (24 * H)) + (12 - a.doc.anchor.lon / 15) * H;
     const frame = () => new Promise((r) => requestAnimationFrame(r)), draw = async (n = 1) => { for (let i = 0; i < n; i++) { await frame(); a.draw(); } };
@@ -50,6 +51,8 @@ async function asked(world) {
       if (when !== null) a.time(when);
       for (const [x, z] of when === null ? spots : spots.slice(0, 2)) for (let q = 0; q < 4; q++) await look(x, 1.7, z, (q * Math.PI) / 2, 0);
       if (car) for (const off of [6, 30, 90]) await look(car[0] + off, 1.7, car[1] - 2, -Math.PI / 2, 0.5);
+      // and right beside a few of its animals, some of which are drawn from close by as bodies of their own
+      for (const b of a.life?.roll.filter((q) => q.how === 'on foot').slice(0, 6) ?? []) { const [x, , z] = a.life.visit(b.name, a.clock).at; await look(x + 1.6, 1.2, z, -Math.PI / 2, 2); }
       await look(0, 60, 0, 0, 3);
       await look(0, 900, 0, 2, 9);
     }
@@ -121,8 +124,9 @@ async function make(page, pipes) {
 const soft = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'];
 const vulkan = ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
 let real, page, found = null;
-for (const args of [[...soft, ...vulkan], soft, [...soft, ...vulkan.slice(0, 2), '--use-angle=swiftshader', '--enable-unsafe-swiftshader']]) {
-  real = await pw.chromium.launch({ executablePath, args });
+// (CARD='--switch --switch' and CHANNEL=chrome or msedge: the card of the computer it runs on, as tools/windows does)
+for (const args of process.env.CARD !== undefined ? [process.env.CARD.split(' ').filter(Boolean)] : [[...soft, ...vulkan], soft, [...soft, ...vulkan.slice(0, 2), '--use-angle=swiftshader', '--enable-unsafe-swiftshader']]) {
+  real = await pw.chromium.launch({ executablePath, channel: process.env.CHANNEL, args });
   page = await real.newPage();
   page.setDefaultTimeout(600000);
   await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<title>shaders</title>' }));

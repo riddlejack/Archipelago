@@ -107,7 +107,7 @@ export function lotNode(bay: N, floor: N, row: N): N {
 
 /** Is there a window in this bay of this floor (-1 the ground floor)? A shed has them here and there; a side or a back lacks a few. */
 export function kept(w: Wall, bay: number, floor: number): boolean {
-  return (w.f.type !== 2 || lot(bay, 90, w.row) <= 0.55) && (w.face > 2.5 || lot(bay, floor, w.row) >= 0.06);
+  return (w.f.type !== 2 || lot(bay, 90, w.row) <= 0.55) && (w.face > 2.5 || w.bays > 4 || lot(bay, floor, w.row) >= 0.06) /* (in a long regular wall a gap here and there looks like a fault) */;
 }
 
 /** Has this window been bricked up? */

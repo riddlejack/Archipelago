@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 BEND = math.radians(36)  # a wall that turns by more than this from its middle goes on in the next picture

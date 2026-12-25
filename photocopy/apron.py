@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import embank, surface
 

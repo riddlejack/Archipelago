@@ -1,6 +1,8 @@
 """Which animals live where: nothing in the wrong half of the world, the wrong month or the wrong hour."""
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +24,7 @@ PLACES = {
     "Antarctic Peninsula": (-64.8, -62.9, "alpine", 1, 30, dict(sea=.6), {"penguin"}, {"reindeer", "sheep", "pigeon"}),
     "Sahara": (25.0, 5.0, "desert", 3, 45, dict(bare=1.0, open=.12), {"camel", "oryx"}, {"cow", "mallard"}),
     "South Island": (-44.6, 170.0, "temperate", 1, 50, dict(open=.9, lake=.1, farm=.2), {"sheep", "red deer", "cow"}, {"grey kangaroo", "elk"}),
+    "Montserrat": (41.6, 1.8, "mediterranean", 5, 45, dict(crag=.5, wood=.5, open=.4, town=.1), {"ibex"}, {"wild goat", "chamois", "red kangaroo"}),
     "Tibet": (31.0, 91.0, "alpine", 7, 50, dict(open=1.0), {"yak"}, {"camel", "bison"}),
 }
 
@@ -188,3 +191,33 @@ def test_records_say_which_stock_is_kept():
     herd = lambda *met: {s["name"] for k in range(12) for s in life.choose(63.5, -19.5, "heath", 7, 40, near, seed=k, records=dict(mammals=[Kind(n, "", "", c) for n, c in met])) if s["on"] == "pasture"}
     assert herd(("Ovis aries", 16)) == {"sheep"}
     assert herd(("Bos taurus", 16)) == {"cow"}
+
+
+VIEWER = Path(__file__).resolve().parent.parent / "viewer"
+CLOSE = """
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import zlib from 'node:zlib';
+const [viewer, dir] = process.argv.slice(2);
+const none = { name: 'none', setup(b) { b.onResolve({ filter: /^\\.\\/(load|ask)$/ }, (a) => ({ path: a.path, namespace: 'none' })); b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'export const packed = {}; export const ask = async (n, f) => f(new Response(globalThis.READ(n)));' })); } };
+await createRequire(viewer + '/package.json')('esbuild').build({ stdin: { contents: "export { NEARBY, POINT, dressClose, loadSkin } from './life-near'; export { PLAIN, growBeast } from './life-shape';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/n.mjs', plugins: [none] });
+globalThis.self = globalThis; globalThis.READ = (n) => fs.readFileSync(viewer + '/public/' + n);
+const { NEARBY, POINT, PLAIN, dressClose, loadSkin, growBeast } = await import(dir + '/n.mjs'), out = {};
+for (const form of NEARBY) {
+  const facts = growBeast(form, {}, undefined, PLAIN).facts, { points: p, idx } = dressClose(await loadSkin(form), form, facts, {}), n = p.length / POINT, at = (k) => Array.from({ length: n }, (_, i) => p[i * POINT + k]);
+  const y = at(1), part = at(8), share = at(10), least = (a) => a.reduce((u, v) => Math.min(u, v)), most = (a) => a.reduce((u, v) => Math.max(u, v));
+  out[form] = { finite: p.every(Number.isFinite), inside: most([...idx]) < n, triangles: idx.length / 3, low: least(y), high: most(y), share: [least(share), most(share)], parts: [...new Set(part)].sort(), feet: y.every((v, i) => v > 0.12 || (part[i] === 5 || (part[i] === 6 && share[i] > 0.99))), turned: most(at(4).map((v, i) => Math.abs(Math.hypot(v, p[i * POINT + 5], p[i * POINT + 6]) - 1))) };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not (VIEWER / "node_modules").exists(), reason="needs npm ci in viewer/")
+def test_the_modelled_ones_fit_the_way_their_kind_moves(tmp_path):
+    (tmp_path / "run.mjs").write_text(CLOSE)
+    r = subprocess.run(["node", tmp_path / "run.mjs", VIEWER, tmp_path], capture_output=True, text=True, timeout=60)
+    assert not r.returncode, r.stderr
+    for form, b in json.loads(r.stdout.splitlines()[-1]).items():
+        assert b["finite"] and b["inside"] and b["turned"] < .02, form
+        assert abs(b["low"]) < .02 and 1.0 < b["high"] < 1.5, "it stands on the ground, as tall as its kind"
+        assert b["share"] == [0, 1] and {0, 2, 3, 6} <= set(b["parts"]), "a trunk, a head with ears and legs"
+        assert b["feet"], "what is near the ground goes all the way with its foot"
+        assert b["triangles"] < 60000, form

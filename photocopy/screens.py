@@ -173,12 +173,15 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                             break
                         s = int(rng.choice(4, p=(.17, .40, .27, .16) if W < 16 else (.35, .5, .15, 0)))
                         H = W / SHAPES[s]
+                        if head and top - foot > 3 * W:  # five or six great ones, each as wide as the tower
+                            H = float(np.clip((top - foot) / 5.6 * rng.uniform(.8, 1.15), .5 * W, 1.9 * W))
+                            s = _fit(W, H)
                         if H > top - y:
                             H = top - y
                             if W / H > 5:
                                 break
                             s = _fit(W, H)
-                        at = a + d * u + n * .75
+                        at = a + d * (u) + n * .75
                         made.append([far * (not head), *map(float, (at[0], y + H / 2, at[1], d[0], d[1], W, H)), s, LIT if rng.random() < .72 else PAPER, int(rng.integers(0, 9999))])
                         y += H + rng.uniform(.35, 1.3)
                         if not head and rng.random() < .16 and not (share > .9 and far < 150 and y < j.ground + 25):  # (round such a square hardly a wall is bare that low)

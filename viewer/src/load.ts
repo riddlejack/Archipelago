@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
-import { ask } from './ask';
+import { ask, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -63,7 +63,8 @@ export interface PlantsDoc {
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
-  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** `top`: a cattail's brown head, or a plume */
+  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb; top?: 'head' | 'plume' } | null;
   /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
    *  `now` is the month it was made for. A month tells only what differs then; a bush: its form, leaf, flowers and which of `brushes` it wears */
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
@@ -80,6 +81,8 @@ export interface PlantsDoc {
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean; /** its lens in degrees from top to bottom, if not 48 */ lens?: number; /** metres before it where nobody stands about, if the place says so */ clear?: number }
+/** x, z of its foot, its middle `y` over the ground, the way it faces, its size in metres, its post's colour and breadth, and its face as a picture */
+export interface PostedDoc { x: number; z: number; y: number; yaw: number; w: number; h: number; out: 'rect' | 'disc' | 'up' | 'down'; post: string; broad: number; face: string }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -88,6 +91,8 @@ export interface WorldDoc {
   /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
+  /** road signs that a photo shows (photocopy/posted.py) */
+  posted?: PostedDoc[];
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number; /** by its name in the tz database, for other days than the world's own */ zone?: string };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
@@ -142,6 +147,8 @@ export interface WorldDoc {
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
+  /** how light the ground before the walls is (photocopy/thrown.py) */
+  thrown?: { map: string; half: number; cx: number; cz: number; full: number } | null;
   /** where snow lies in patches, if it does */
   snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
@@ -176,6 +183,8 @@ export interface WorldDoc {
   boats?: import('./boats').BoatsDoc;
   /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
   elevated?: import('./trains').ElevatedDoc;
+  /** the tracks of ordinary railways on the ground (railway.ts) */
+  railways?: import('./railway').RailwayDoc;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
@@ -215,6 +224,8 @@ export const hand = (files: Record<string, string>): void => { Object.assign(pac
 export class Source {
   done = 0;
   total = 0;
+  /** bytes that are here */
+  bytes = 0;
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
@@ -244,15 +255,28 @@ export class Source {
 
   private readonly early = new Map<string, Promise<Blob>>();
 
-  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. */
-  ahead(names: Iterable<string>): void {
+  /** those that may come after the others */
+  private readonly late = new Set<string>();
+
+  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. `late`: behind all that was asked for without it. */
+  ahead(names: Iterable<string>, late = false): void {
     for (const n of names) if (!this.early.has(n) && !packed[n]) {
+      if (late) this.late.add(n);
       const p = this.track(this.get(n));
       p.catch(() => undefined); // whoever wants it hears of it
       this.early.set(n, p);
     }
   }
-  private get(name: string): Promise<Blob> { return ask(this.url(name), (r) => r.blob()); }
+  private async get(name: string): Promise<Blob> {
+    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
+      // a picture that is there only at its whole size comes at that, and costs nobody the place
+      const at = packed[name];
+      if (!(e instanceof Missing) || !(at?.endsWith('#half') || this.small.has(name))) throw e;
+      if (at) packed[name] = at.replace('/half/', '/lib/').replace('#half', ''); else this.small.delete(name);
+      return ask(this.url(name), whole);
+    }
+  }
   private take(name: string): Promise<Blob> {
     const p = this.early.get(name);
     this.early.delete(name);
@@ -300,12 +324,16 @@ export class Source {
   }
 }
 
-/** Every file of its own that a world is drawn from. Its photos come when they are looked at. */
-export function files(doc: WorldDoc): Set<string> {
+/** What a world seen from above can do without: a third of a town's megabytes. (The shape of cliffs is cut by the pictures of their rock.) */
+const NEARBY = ['paving', 'facing', 'plants', 'marks', 'bulbs', 'scars', 'garden'];
+
+/** Every file of its own that a world is drawn from, or `first` those of its first picture from above (App.furnish). Its photos come when they are looked at. */
+export function files(doc: WorldDoc, first = false): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k) && !(first && (NEARBY.includes(k) || (k === 'materials' && !doc.cliffs)))) look(v);
+  if (first) for (const { tile } of doc.trees?.library ?? []) if (tile) out.delete(tile.file);
   return out;
 }
 

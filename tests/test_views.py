@@ -58,6 +58,12 @@ def test_a_waterfall_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 3 and 8 < np.hypot(foot[0] - best["x"], foot[2] - best["z"]) < 60
 
 
+def test_an_arch_of_rock_is_what_one_comes_for(world, monkeypatch):
+    monkeypatch.setattr(views.windowrock, "views", lambda w, reach, free: [(8.0, 30.0, 10.0, 123.0, 4.0, None, "Test Arch", 31.0)])
+    best = views.find(world, many=1)[0]
+    assert (best["name"], best["x"], best["z"], best["yaw"], best["pitch"], best["lens"]) == ("Test Arch", 30, 10, 123, 4, 31)
+
+
 def test_a_great_fall_nobody_gets_to_the_foot_of_is_looked_at_from_the_rim():
     from types import SimpleNamespace
     # the foot lies in a gorge under water: only the rim, 300 m off and as high as the lip, is left to stand on; one more spot lies behind the fall
@@ -108,9 +114,13 @@ def test_nobody_comes_for_a_footbridge(world):
         for kind in ("covered", "arch"):
             world.data["bridges"] = [deck(kind)]
             got[kind] = views._bridges(world, stood, 380)[0][0]
+        world.data["bridges"][0].name = "Basteibrücke"
+        got["famous"] = views._bridges(world, stood, 380)[0][0]
+        near = float(np.hypot(*c.T).min())
     finally:
         del world.data["bridges"]
     assert got["arch"] - got["covered"] > .9
+    assert got["famous"] > got["arch"] + (.4 if near < 180 else -1e-9), "what the world comes to see is what one sees"
 
 
 def test_a_great_tower_is_what_one_comes_for(world):
@@ -131,6 +141,21 @@ def test_a_great_tower_is_what_one_comes_for(world):
     assert best["name"] == "Test Tower" and best["pitch"] > 5
     to = np.degrees(np.arctan2(x - best["x"], best["z"] - z))
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 6 and 50 < np.hypot(x - best["x"], z - best["z"]) < 500
+
+
+def test_a_lighthouse_is_looked_at_from_the_shore_across(world):
+    from photocopy.sources.overture import Feature
+    v = views.find(world, many=1)[0]
+    a = np.radians(v["yaw"])
+    x, z = v["x"] + 150 * np.sin(a), v["z"] - 150 * np.cos(a)
+    was = world.data["near"].get("building", [])
+    light = Feature(shapely.box(x - 2, z - 2, x + 2, z + 2), {"names": {"primary": "Test Point Lighthouse"}, "height": 12.5, "subtype": "entertainment"})
+    world.data["near"]["building"] = [*was, light]
+    try:
+        best = views.find(world, many=1)[0]
+    finally:
+        world.data["near"]["building"] = was
+    assert best["name"] == "Test Point Lighthouse" and 60 < np.hypot(x - best["x"], z - best["z"]) < 340
 
 
 def test_the_tallest_there_are_are_looked_at_from_farther_off(world):
@@ -499,3 +524,13 @@ def test_a_railing_at_ones_elbow_is_turned_away_from():
     assert 350 < seen((1.4, 0, 1.4, -2)) < 360  # to the right of whoever looks north: a few degrees to the left
     assert seen((-2, -1.2, 2, -1.2)) == 0  # right across
     assert seen((30, 0, 30, -3)) == 0
+
+
+def test_a_river_that_goes_round_a_rock_is_told_from_one_that_goes_by():
+    az = np.arange(0, 360, views.STEP)
+    off = np.abs((az - 285 + 180) % 360 - 180)
+    by = np.where(off < 48, 90 - off, 0)  # nearest in the middle
+    round_ = np.where(off < 36, 15 + 60 * np.exp(-((off - 26) / 6) ** 2), 0)  # an arm on each hand, and the far side of the bend between them
+    assert views._round_a_rock(az, by) is None
+    middle, wide = views._round_a_rock(az, round_)
+    assert abs(middle - 285) < 4 and 66 <= wide <= 78

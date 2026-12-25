@@ -3,10 +3,11 @@
 import type { App } from '../../viewer/src/app';
 import type { Pose } from '../../viewer/src/load';
 import { el } from './dom';
+import { warm } from './reveal/auto';
 import { where } from './world';
 
 /** `placed`: whether the picture says where it was taken; most of those out of a phone don't, because Android takes that out on the way to a page and iPhones ask first. */
-export interface Shot { placed: boolean; lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string }
+export interface Shot { placed: boolean; lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string; /** a picture of a print: what the camera wrote into it is about the camera and not about the print */ old?: boolean }
 
 type Tags = Map<number, number[] | string>;
 /** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
@@ -61,6 +62,7 @@ const parts = (s: unknown): number[] | null => { const m = typeof s === 'string'
 /** What a photo says of itself; null where it is no picture at all. */
 export async function shot(file: File): Promise<Shot | null> {
   if (!/^image\//.test(file.type) && !/\.(jpe?g|heic|heif|png|webp|avif|tiff?)$/i.test(file.name)) return null;
+  warm();
   const none: Tags = new Map(), most = 12e6, [main = none, sub = none, gps = none] = tags(new DataView(await file.slice(0, most).arrayBuffer()));
   const lat = angle(gps, 2, 1, 'S'), lon = angle(gps, 4, 3, 'W');
   const placed = lat !== null && lon !== null && !(lat === 0 && lon === 0) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;

@@ -11,7 +11,7 @@ import { POINT, type Kerbs } from './roads-kerbs';
 import { Files as Filed, type Way } from './roads-net';
 
 type Style = 'brick' | 'stone' | 'plaster' | 'boards' | 'hedge' | 'both' | 'block' | 'slats' | 'open';
-interface Custom { /** of a hundred gardens, what each has along the street */ front: [Style, number][]; /** how high, metres */ high: number; /** what closes the gap between two houses */ side: 'boards' | 'plaster' | 'hedge' | 'block' | null }
+interface Custom { /** of a hundred gardens, what each has along the street */ front: [Style, number][]; /** how high, metres */ high: number; /** what closes the gap between two houses */ side: 'boards' | 'plaster' | 'hedge' | 'block' | 'brick' | null }
 const HAS: Record<string, Custom> = {
   GB: { front: [['brick', 30], ['both', 15], ['hedge', 23], ['boards', 6], ['open', 26]], high: 0.75, side: 'boards' }, IE: { front: [['plaster', 38], ['both', 12], ['hedge', 20], ['open', 30]], high: 0.8, side: 'boards' },
   AU: { front: [['brick', 20], ['boards', 18], ['hedge', 14], ['open', 48]], high: 0.8, side: 'boards' }, NZ: { front: [['boards', 28], ['hedge', 22], ['plaster', 8], ['open', 42]], high: 1.1, side: 'boards' },
@@ -41,11 +41,13 @@ const ROUND: [RegExp, Custom][] = [
   [/^(IT|ES|PT|GR|CY|MT|IL|TR|HR|ME|AL)$/, { front: [['plaster', 26], ['slats', 22], ['hedge', 18], ['stone', 10], ['both', 6], ['open', 18]], high: 1.4, side: 'hedge' }],
   [/^(PL|CZ|SK|HU|RO|BG|RS|SI|BA|MK|LT|LV|EE)$/, { front: [['slats', 40], ['hedge', 24], ['boards', 8], ['open', 28]], high: 1.35, side: 'hedge' }],
 ];
+/** In Bali a family lives in many small houses inside one wall, of orange brick and grey tuff, and one goes in between the halves of a split tower. */
+const BALI: Custom = { front: [['brick', 62], ['stone', 14], ['plaster', 10], ['hedge', 4], ['open', 10]], high: 1.9, side: 'brick' };
 const BEDS = /^(US|CA|AU|NZ|GB|IE|DE|NL|BE|DK|SE|NO|FI|CH|AT|FR|SG)$/, NO_BED = /retail|commercial|supermarket|shop|industrial|warehouse|garage|parking|roof|station|hangar|church|cathedral|stadium|shed|barn|kiosk|carport/;
 const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
 const STONE = 1, CONCRETE = 2, METAL = 5, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e4; // (under -1.5e4 it says other things to bridges.ts, and stone and plaster alike came out as boards)
 const tone = (hex: string, f = 1): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.min(255, Math.round(Math.sqrt((v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * f) * 255)); });
-const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], GATES = ['#2f3a36', '#3a3f45', '#5b3b2c', '#6d7274', '#1f3a4a', '#4a2620'], BLOCKS = ['#a5a39c', '#b3afa5', '#97958f', '#bdb7a8', '#8d8a84'], SLATS = ['#a9abab', '#6b6259', '#4a4744', '#c4c2ba'], COPE = tone('#a9a398');
+const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], BALI: ['#b5613c', '#a85838', '#bd6e48'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], GATES = ['#2f3a36', '#3a3f45', '#5b3b2c', '#6d7274', '#1f3a4a', '#4a2620'], BLOCKS = ['#a5a39c', '#b3afa5', '#97958f', '#bdb7a8', '#8d8a84'], SLATS = ['#a9abab', '#6b6259', '#4a4744', '#c4c2ba'], COPE = tone('#a9a398');
 const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'], IE: ['#7d6248', '#8d7a62'], US: ['#9a7f60', '#8b8073', '#a88c68', '#7f766b'], CA: ['#9a7f60', '#8b8073'], AU: ['#8a8378', '#5f6660', '#c9c0ac', '#4f5558'] }, WHITE = '#e9e6dc';
 
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
@@ -62,7 +64,8 @@ export const WALLED = (cc: string): boolean => !!LANES[cc] || ROUND.some(([c]) =
 
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
-  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' || plot.old ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const cc = plot.kit.cc ?? '', bali = cc === 'ID' && plot.frame.lat > -8.9 && plot.frame.lat < -8.05 && plot.frame.lon > 114.42 && plot.frame.lon < 115.73;
+  const lanes = plot.living === 'country' || plot.old ? undefined : bali ? BALI : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
   // ---- how each is built, along points a step apart
@@ -82,10 +85,50 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const e = lid ? o : t; quad([p[i][0] - p[k][0], 0, p[i][1] - p[k][1]], [at(i, -e, -0.3), at(i, -e, up), at(i, e, up), at(i, e, -0.3)], DRY, stuff, col, size); }
   };
+  /** A gate of sheet iron: leaves in frames of angle iron, stiffened by ribs or bars, spikes along the top of many. */
+  const gate_ = (p: number[][], up: number, col: number[], make: number): void => {
+    wall(p, up, 0.03, METAL, col, 0, false);
+    const g = heights(p), a = p[0], b = p[p.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 0.7) return;
+    const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, leaves = Math.max(1, Math.round(L / 1.45)), broad = L / leaves, frame = col.map((v) => v * 0.72), y = (s: number): number => { const t = (Math.min(L, Math.max(0, s)) / L) * (p.length - 1), i = Math.min(p.length - 2, Math.floor(t)); return g[i] + (g[i + 1] - g[i]) * (t - i); };
+    const bar = (s0: number, s1: number, y0: number, y1: number, out = 0.045): void => {
+      const at = (s: number, h: number, t: number): number[] => [a[0] + ux * s - uz * t, y(s) + h, a[1] + uz * s + ux * t];
+      for (const e of [1, -1]) {
+        const o = out * e;
+        quad([-uz * e, 0, ux * e], [at(s0, y0, o), at(s0, y1, o), at(s1, y1, o), at(s1, y0, o)], DRY, METAL, frame, 0);
+        quad([0, 1, 0], [at(s0, y1, 0), at(s0, y1, o), at(s1, y1, o), at(s1, y1, 0)], DRY, METAL, frame, 0);
+        quad([-ux, 0, -uz], [at(s0, y0, 0), at(s0, y1, 0), at(s0, y1, o), at(s0, y0, o)], DRY, METAL, frame, 0); quad([ux, 0, uz], [at(s1, y0, 0), at(s1, y1, 0), at(s1, y1, o), at(s1, y0, o)], DRY, METAL, frame, 0);
+      }
+    };
+    for (let k = 0; k < leaves; k++) {
+      const s0 = k * broad + 0.015, s1 = (k + 1) * broad - 0.015, w = s1 - s0;
+      bar(s0, s0 + 0.06, 0.06, up); bar(s1 - 0.06, s1, 0.06, up);
+      for (const h of [0.06, make < 0.5 ? 0.98 : 0.5, ...(make < 0.5 ? [] : [up - 0.62]), up - 0.05]) bar(s0 + 0.06, s1 - 0.06, h, h + 0.05);
+      const ribs = Math.max(2, Math.round(w / (make < 0.5 ? 0.2 : 0.42)));
+      for (let i = 1; i < ribs; i++) bar(s0 + (w * i) / ribs - 0.012, s0 + (w * i) / ribs + 0.012, 0.11, up - 0.05, 0.03);
+      if (make > 0.25) for (let i = 0, n = Math.round(w / 0.13); i < n; i++) { const s = s0 + ((i + 0.5) * w) / n; bar(s - 0.009, s + 0.009, up, up + 0.13, 0.009); }
+    }
+  };
   const pier = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
     const y = plot.ground(x, z), c = (a: number, b: number, r: number, h: number): number[] => [x + dx * a * r - dz * b * r, y + h, z + dz * a * r + dx * b * r];
     for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const [p, q] = a ? [[a, -1], [a, 1]] : [[-1, b], [1, b]], look = [dx * a - dz * b, 0, dz * a + dx * b]; quad(look, [c(p[0], p[1], 0.17, -0.3), c(p[0], p[1], 0.17, up), c(q[0], q[1], 0.17, up), c(q[0], q[1], 0.17, -0.3)], DRY, BRICK, col, 4); quad(look, [c(p[0], p[1], 0.21, up), c(p[0], p[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up)], DRY, CONCRETE, COPE, 0); }
     quad([0, 1, 0], [c(-1, -1, 0.21, up + 0.07), c(1, -1, 0.21, up + 0.07), c(1, 1, 0.21, up + 0.07), c(-1, 1, 0.21, up + 0.07)], DRY, CONCRETE, COPE, 0);
+  };
+  /** Half of a Balinese split gate: tiers of brick between courses of tuff, each a step farther back, but sheer on the side one goes in by. (dx, dz): the way its wall runs off. */
+  const candi = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    const y = plot.ground(x, z), tuff = tone('#77736a');
+    let y0 = -0.3, out = 0.95, deep = 0.42;
+    const tier = (y1: number, by: number, stuff: number, c: number[]): void => {
+      const u0 = -0.02, u1 = out + by, d = deep + by, at = (u: number, w: number, h: number): number[] => [x + dx * u - dz * w, y + h, z + dz * u + dx * w];
+      const size = stuff === BRICK ? 4 : 10;
+      for (const w of [1, -1]) quad([-dz * w, 0, dx * w], [at(u0, d * w, y0), at(u0, d * w, y1), at(u1, d * w, y1), at(u1, d * w, y0)], DRY, stuff, c, size);
+      for (const [u, w] of [[u0, -1], [u1, 1]]) quad([dx * w, 0, dz * w], [at(u, -d, y0), at(u, -d, y1), at(u, d, y1), at(u, d, y0)], DRY, stuff, c, size);
+      quad([0, 1, 0], [at(u0, -d, y1), at(u0, d, y1), at(u1, d, y1), at(u1, -d, y1)], DRY, stuff, c, size);
+      y0 = y1;
+    };
+    tier(0.42, 0.09, STONE, tuff);
+    tier(up - 0.1, 0, BRICK, col);
+    for (let k = 0; k < 4; k++) { tier(y0 + 0.13, 0.1, STONE, tuff); out *= 0.7; deep *= 0.78; tier(y0 + 0.34 - 0.04 * k, 0, k === 3 ? STONE : BRICK, k === 3 ? tuff : col); }
   };
   /** Pieces set end to end (`plant` in photocopy/garden.py). */
   const hedge = (p: number[][], up: number, seed: number): void => {
@@ -124,8 +167,9 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
     else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);
     else if (style === 'brick' || style === 'both') {
-      const col = tone(pick(BRICKS[cc] ?? BRICKS.GB)), low = style === 'both' ? Math.min(up, 0.55) : up;
+      const col = tone(pick(BRICKS[bali ? 'BALI' : cc] ?? BRICKS.GB)), low = style === 'both' ? Math.min(up, 0.55) : up;
       wall(p, low, 0.22, BRICK, col, 4, true);
+      if (bali && low > 1.3) { for (const [q, r] of piers ? [[a, p[1]], [b, p[n - 2]]] : []) { const l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; candi(q[0], q[1], (r[0] - q[0]) / l, (r[1] - q[1]) / l, low, col); } return; }
       if (piers && low < 1.3) for (const [q, r] of [[a, p[1]], [b, p[n - 2]]]) { const l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; pier(q[0], q[1], (r[0] - q[0]) / l, (r[1] - q[1]) / l, low + 0.18, col); }
     } else if (style === 'block' || style === 'slats') {
       // so many courses of blocks 20 cm high; and over them slats, on low ones always and on high ones here and there
@@ -288,7 +332,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
               let j = i;
               while (j < line.length && !line[j]) j++;
               const p = some.slice(Math.max(0, i - 1), j + 1).map((s) => [s.x, s.z]);
-              if (p.length > 1 && p.every((q) => free(q[0], q[1]))) wall(p, up - 0.08, 0.05, METAL, tone(GATES[Math.floor(dice(id, 'gates') * GATES.length)]), 0, false);
+              if (p.length > 1 && p.every((q) => free(q[0], q[1]))) { gate_(p, up - 0.08, tone(GATES[Math.floor(dice(id, 'gates') * GATES.length)]), dice(id, 'make')); screens.push([p, up]); }
               i = j;
             }
             let run: number[][] = [];

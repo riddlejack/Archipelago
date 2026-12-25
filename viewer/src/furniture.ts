@@ -92,7 +92,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** how high the street lies, whatever passes over it */ bare?(x: number, z: number): number; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -184,6 +184,9 @@ export class Furniture {
     this.paths.near(x, z, 4, (p) => { if (Math.hypot(p.x - x, p.z - z) < p.half + 0.15) on = true; });
     return on;
   }
+  /** How high a road on the ground lies here: a rail beside it stays under the bridge that crosses it. */
+  low(x: number, z: number): number { return this.ground.bare && this.ground.under?.(x, z) ? this.ground.bare(x, z) : this.ground.height(x, z); }
+
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;
     if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
@@ -197,6 +200,12 @@ export class Furniture {
     if (kerbed && road || r && r.d < (kerbed ? r.road.drawn / 2 + 0.2 : r.road.w / 2)) return false;
     return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
   }
+  /** Tar that belongs to no street: the yard before a row of shops. */
+  private yard(x: number, z: number): boolean {
+    if (this.ground.classAt(x, z) !== ASPHALT || this.built.solid(x, z) || this.before(x, z)) return false;
+    const r = this.roads.beside(x, z, 9);
+    return !r || r.d > Math.max(r.road.w, r.road.drawn) / 2 + 1.5;
+  }
   /** On a kerbed pavement; carriageways laid in brick or stone stand a finger's breadth up too. */
   private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.045; }
   /** Is there a pavement within three metres? */
@@ -204,10 +213,14 @@ export class Furniture {
     if (this.ground.lift) for (const r of [1.2, 2.8]) for (let a = 0; a < 8; a++) if (this.up(x + Math.sin((a * Math.PI) / 4) * r, z + Math.cos((a * Math.PI) / 4) * r)) return true;
     return false;
   }
+  /** only what stands low is being set down */
+  private squat = false;
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
+      // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
+      if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
       if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
@@ -286,10 +299,12 @@ export class Furniture {
       this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
     };
+    this.squat = true;
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
-    rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && this.open(x, z, r), (r) => this.span(r, 3));
+    rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
+    this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
 

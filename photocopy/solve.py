@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.optimize import least_squares
 
 from . import sight
@@ -37,6 +37,7 @@ class Fit:
     moved_m: float = 0.0
     survey_m: float | None = None  # how far apart the ground was measured where the camera stands
     settled: bool = False  # something near by was pinned
+    agreed: float = 0.0  # where the given spot was the thing in the picture: the share of the best readings that have it taken from the same side
     notes: list[str] = field(default_factory=list)
     debug: dict = field(default_factory=dict)
 
@@ -58,6 +59,8 @@ class Fit:
             return "none"
         if self.method in ("given", "corners"):
             return "medium"
+        if self.method == "about":
+            return "medium" if self.agreed >= 0.6 else "low"
         if self.method == "coast":
             return "high" if self.median_px < 8 and self.margin > 0.2 else "medium"
         if self.cover_px is not None and _covered(self.cover_px, self.lead_px):
@@ -381,10 +384,12 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
     return min(first, key=lambda q: q[0])
 
 
-def far_and_near(world, seen: Seen, near: np.ndarray, f: list[float], at: tuple[float, float], accuracy: float, eyes: list[float], count: int = 6, bearing: float | None = None) -> list[dict]:
+def far_and_near(world, seen: Seen, near: np.ndarray, f: list[float], at: tuple[float, float], accuracy: float, eyes: list[float], count: int = 6, bearing: float | None = None,
+                 spots: list[tuple] | None = None, toward: np.ndarray | None = None) -> list[dict]:
     """Every direction, tilt and spot, by one question: is what looks near in the photo near from there, and what looks far, far?
     A picture forty pixels wide is enough to ask it, so it can be asked a million times. It does not need a skyline: along a
-    street, or on a beach, it is what tells one way from another."""
+    street, or on a beach, it is what tells one way from another. With `toward`, only those of the `spots` and directions that have that point well inside
+    the picture, and the best few of all of them however near each other's bearings are."""
     H, W = seen.rgb.shape[:2]
     k = (40, max(8, round(40 * H / W))) if W > H else (max(8, round(40 * W / H)), 40)
     ok = cv2.resize(seen.hole.astype(np.float32), k, interpolation=cv2.INTER_AREA).ravel() < 0.3
@@ -417,23 +422,103 @@ def far_and_near(world, seen: Seen, near: np.ndarray, f: list[float], at: tuple[
             g = T[i, j[None]]
             g = g - g.mean(1, keepdims=True)
             r = (g @ a) / len(a) / np.maximum(g.std(1), 1e-3)
+            if toward is not None:
+                r = np.where(np.abs((ways - math.degrees(math.atan2(toward[0] - x, z - toward[1])) + 180) % 360 - 180) < 0.8 * math.degrees(math.atan(W / 2 / ff)), r, -1)
             for b in np.argsort(-r)[:3]:
                 out.append(dict(yaw=float(ways[b]), pitch=float(p), roll=0.0, f=ff, score=float(r[b]), x=x, z=z, eye=eye))
         return out
 
     from concurrent.futures import ThreadPoolExecutor
-    spots = [(at[0] + i * step, at[1] + j * step, e) for i in range(-n, n + 1) for j in range(-n, n + 1) if math.hypot(i, j) <= n for e in eyes]
+    spots = [(x, z, e) for x, z in spots for e in eyes] if spots is not None else [(at[0] + i * step, at[1] + j * step, e) for i in range(-n, n + 1) for j in range(-n, n + 1) if math.hypot(i, j) <= n for e in eyes]
     with ThreadPoolExecutor(4) as ex:
         got = [b for q in ex.map(one, spots) for b in q]
     doubt = lambda b: 0 if bearing is None or abs((b["yaw"] - bearing + 180) % 360 - 180) < 40 else 0.1  # a compass can be wrong, but seldom is
     got.sort(key=lambda b: doubt(b) - b["score"])
     best = []
     for b in got:
-        if all(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) > 7 for q in best):
+        if all(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) > 7 or toward is not None and (math.hypot(b["x"] - q["x"], b["z"] - q["z"]) > 20 or b["f"] != q["f"]) for q in best):
             best.append(b)
             if len(best) == count:
                 break
     return best
+
+
+def about(world, image: np.ndarray, *, near: np.ndarray, likely, at: tuple[float, float], vfov: float, fov_known: bool, eye: float = 1.6, reach: float = 420.0,
+          sky: np.ndarray | None = None, ignore: np.ndarray | None = None, log=lambda *_: None) -> Fit | None:
+    """The camera, where the spot given is not the photographer's but that of the thing in the picture: people write down where the lighthouse is, and so do
+    maps and sites that lost the photo's own record. Every open spot round about that has the thing in sight is asked, looking toward it."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import match
+    h, w = image.shape[:2]
+    W, H = round(w * WORK / max(h, w)), round(h * WORK / max(h, w))
+    seen = look(image, sky, ignore)
+    t = np.arange(-12, 13, 2.0)
+    x, z = (v.ravel() for v in np.meshgrid(t, t))
+    y = world.height(x + at[0], z + at[1], "top")
+    i = int(y.argmax())
+    top = np.array([x[i] + at[0], y[i], z[i] + at[1]])
+    spots = _facing(world, top, reach, eye)
+    if len(spots) < 5:
+        return None
+    f0 = H / 2 / math.tan(math.radians(vfov) / 2)
+    fs = [f0] if fov_known else [f0 * k for k in (0.65, 0.85, 1.1, 1.45, 1.9)]
+    some = far_and_near(world, seen, near, fs, at, reach, [eye], 40, spots=spots, toward=top[[0, 2]])
+    said = match.table(image, 64, likely, ignore) if likely is not None else None
+    U, loose = hulls(seen, near), dict(yaw=6.0, pitch=4.0, roll=1.5, f=0.03 if fov_known else 0.2, x=12.0, y=1.0, z=12.0)
+
+    def weigh(c: Camera) -> dict:
+        L = _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 6, 0.06)
+        got = dict(camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0], kinds=match.agree(world, c, said) if said else 0.0)
+        return dict(got, worth=got["agree"] + 0.5 * got["horizon"] + 0.8 * got["depth"] + 0.4 * got["kinds"] - got["cover"] / 40)
+
+    def eased(some: list[Camera], sigma: dict, rounds: int, many: int) -> list[dict]:
+        """Each slid until the outlines lie on each other as well as they will from there; the few that then lie best are looked at with care."""
+        with ThreadPoolExecutor(4) as ex:
+            slid = list(ex.map(lambda c: (c := _drape(world, U, c, sigma, rounds), cover(world, U, c, False)[0]), some))
+        return [weigh(c) for c, _ in sorted(slid, key=lambda q: q[1])[:many]]
+
+    alike = lambda c, q, far, turn: math.hypot(c.x - q.x, c.z - q.z) < far and abs((c.yaw - q.yaw + 180) % 360 - 180) < turn
+    tried = eased([Camera(W, H, b["x"], world.footing(b["x"], b["z"]) + b["eye"], b["z"], b["yaw"], b["pitch"], b["roll"], b["f"], W / 2, H / 2) for b in some], loose, 6, 12)
+    tried.sort(key=lambda b: -b["worth"])
+    agreed = float(np.mean([alike(b["camera"], tried[0]["camera"], 70, 22) for b in tried[:8]]))  # chance matches lie all round the place, true ones side by side
+    for step in (6.0, 2.5):  # and closer and closer round the likeliest
+        starts = []
+        for b in tried:
+            if len(starts) < 3 and not any(alike(b["camera"], c, 6, 4) for c in starts):
+                starts.append(b["camera"])
+        some = [replace(c, x=c.x + i * step, z=c.z + j * step, y=world.footing(c.x + i * step, c.z + j * step) + eye) for c in starts for i in (-1, 0, 1) for j in (-1, 0, 1) if i or j]
+        tried = sorted(tried + eased(some, dict(loose, yaw=2.0, pitch=2.0, x=step / 2, z=step / 2, y=0.5), 4, 6), key=lambda b: -b["worth"])
+    b = tried[0]
+    c = b["camera"]
+    # (depth and kinds alone fit many a field with a few trees in it: some of the lines of the picture itself have to lie on the world's)
+    fit = Fit(c, "about", explained=b["agree"], horizon=b["horizon"], cover_px=2 * b["cover"], agreed=agreed if b["depth"] > 0.75 and (said is None or b["kinds"] > 0.5) and b["agree"] + b["horizon"] > 0.15 else 0.0, moved_m=math.hypot(c.x - at[0], c.z - at[1]), survey_m=spacing(world, c.x, c.z))
+    L = lambda c: _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 4, 0.05)
+    fit.camera, info = refine(seen, c, L, dict(yaw=0.6, pitch=0.6, roll=0.6, f=0.02), c.position, 8, sky_only=False, rounds=3)
+    r = np.abs(info["residual"])
+    fit.points, fit.median_px = len(r), float(np.median(r)) if len(r) else None
+    fit.debug.update(seen=seen, lines=L, tried=tried)
+    log(f"taken from {fit.moved_m:.0f} m off, looking {c.yaw % 360:.0f}°: {agreed:.0%} of the best readings agree on that")
+    return fit
+
+
+def _facing(world, top: np.ndarray, reach: float, eye: float, most: int = 260) -> list[tuple[float, float]]:
+    """Open, dry and fairly level spots round a thing from which its top is in sight, nearer ones closer together."""
+    r = np.geomspace(25, reach, 22)
+    P = np.array([(top[0] + q * math.sin(a), top[2] + q * math.cos(a)) for q in r for a in np.arange(0, 2 * math.pi, 2 * math.pi / 40)])
+    x, z = P.T
+    y, over = world.height(x, z), world.height(x, z, "top")
+    ok = over - y < 1.0
+    for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+        ok &= np.abs(world.height(x + dx, z + dz) - y) < 2.5
+    wet = (world.data.get("wet") or {}).get(0)
+    if wet is not None:
+        ok &= world.grids[0].sample(wet.astype(np.float32), x, z) < 0.5
+    s = np.linspace(0.02, 0.96, 60)[:, None]
+    line = world.height((x + (top[0] - x) * s).ravel(), (z + (top[2] - z) * s).ravel(), "top").reshape(60, -1)
+    ok &= (line < y + eye + (top[1] - y - eye) * s + 0.5).all(0)
+    P = P[ok]
+    return [tuple(map(float, q)) for q in P[np.random.default_rng(5).permutation(len(P))[:most]]]
 
 
 def depths(world, seen: Seen, c: Camera, near: np.ndarray | None, k: int = 36) -> float:
@@ -573,6 +658,53 @@ def horizon(seen: Seen, cam: Camera, world, bare: bool = False) -> float:
 
     luck = np.mean(sorted(hit(dx, dy) for dx, dy in ((0, 14), (0, -14), (0, 26), (0, -26), (60, 0), (-60, 0), (120, 0), (-120, 0), (200, 0), (-200, 0)))[-4:])
     return float(np.clip((hit(0, 0) - luck) / max(1 - luck, 0.25), 0, 1))
+
+
+def _from_above(world, seen: Seen, base: Camera, shapes: list[Seen], fs: list[float], at: tuple[float, float], accuracy: float, fov_known: bool, bearing: float | None, sigma: float) -> dict | None:
+    """The best reading from the top of a tower or a house that stands where the photo was taken, or from a gallery part of the way up it. A cathedral's
+    towers are where a town is photographed from, and no phone writes down how high it was."""
+    reach = 1.6 * max(accuracy, 12.0)
+    t = np.arange(-reach, reach + 1, 1.5)
+    X, Z = (v.ravel() for v in np.meshgrid(t, t))
+    k = np.hypot(X, Z) < reach
+    X, Z = X[k] + at[0], Z[k] + at[1]
+    foot = world.height(X, Z)
+    tall = world.height(X, Z, "top") - foot
+    if tall.max() < 15:
+        return None
+    i = int((tall - 0.3 * np.hypot(X - at[0], Z - at[1])).argmax())
+    x, z, tall, foot = float(X[i]), float(Z[i]), float(tall[i]), float(foot[i])
+    W, H = base.width, base.height
+    best = None
+    for part in (1.0, 0.8, 0.62, 0.48):  # a spire goes on over its gallery
+        y = foot + part * tall + 1.6
+        F = sight.fan(world, np.array([x, y, z]), 0, 359.9, 0.1, start=90)
+        some = bearings(seen, F.az, F.skyline, fs, W / 2, H / 2, None if bearing is None else (bearing, sigma))[:4]
+        some += sorted((b for S in shapes for b in outlines(S, F.az, F.skyline, fs, W / 2, H / 2)), key=lambda b: -b["score"])[:4]
+        for b in some:
+            a = math.radians(b["yaw"])
+            s = np.arange(0.0, 26.0)
+            over = world.height(x + np.sin(a) * s, z - np.cos(a) * s, "top") > y - 0.8
+            out = float(s[over].max() + 1) if over.any() else 0.0  # at its parapet on that side
+            c = replace(base, x=x + math.sin(a) * out, y=y, z=z - math.cos(a) * out, yaw=b["yaw"], pitch=b["pitch"], roll=b["roll"], f=b["f"])
+            L = _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 6, 0.06)
+            for within in (14, 7):
+                c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, within, sky_only=False, rounds=2)
+            got = dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=0.0, cover=0.0, kinds=0.0)
+            if best is None or got["agree"] + 0.5 * got["horizon"] > best["agree"] + 0.5 * best["horizon"]:
+                best = got
+    return best
+
+
+def _hid(world, seen: Seen, cam: Camera) -> float:
+    """What share of a far ridge that the photo plainly shows is behind something near from here. Houses round a tower hide the mountains from its foot."""
+    uv, ok, far, F = _along(seen, cam, world)
+    shown = ok & (_slide(seen, uv, np.tile([0.0, 1.0], (len(uv), 1)), 4)[1] > 0.9)
+    if shown.sum() < 60:
+        return 0.0
+    az = F.az[shown]
+    G = sight.fan(world, cam.position, az[0], az[-1], max((az[-1] - az[0]) / 240, 0.05), far=90)
+    return float((np.interp(az, G.az, G.skyline) > far[shown] + 0.15).mean())
 
 
 def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
@@ -756,6 +888,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             return fit
 
     # --- which way
+    up_there = False
     if guess is None and len(P) < 2:
         # once with everything standing, once looking past what is near: a gate or a parked car is not the horizon
         fans = [sight.fan(world, base.position, 0, 359.9, 0.1, start=near) for near in (1.5, 90)]
@@ -790,6 +923,13 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
             tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0, kinds=match.agree(world, c, said) if said else 0.0))
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] - 0.4 * b["kinds"] + b["cover"] / 40)
+        low = not P and eye < 3 and (not tried or tried[0]["horizon"] < 0.5)
+        shut = not P and eye < 3 and not low and _hid(world, seen, tried[0]["camera"]) > 0.5  # (the ridge fits, and nobody down here could have seen it)
+        if (low or shut) and (high := _from_above(world, seen, base, shapes, fs, at, accuracy, fov_known, bearing, bearing_sigma)):
+            if high["horizon"] > (tried[0]["horizon"] - 0.1 if shut else max(tried[0]["horizon"] + 0.2 if tried else 0, 0.6)) and not (shut and _hid(world, seen, high["camera"]) > 0.2):  # the ridge that the houses hide from down here is in the photo
+                eye, up_there = high["camera"].y - world.footing(high["camera"].x, high["camera"].z), True
+                log(f"  taken from up a tower or a roof, {eye:.0f} m over the street")
+                tried.insert(0, high)
         if near is not None and not P and (not tried or tried[0]["horizon"] < 0.5) and corners.street(world, at):
             # among houses the skyline is only the nearest roofs: go by where one house ends and the next begins
             find = lambda up: corners.locate(world, seen.rgb, [f0 * k for k in ((0.97, 1.0, 1.03) if fov_known else (0.77, 0.92, 1.1, 1.32, 1.58, 1.9))], cx, cy, at, accuracy, up,
@@ -863,27 +1003,34 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     angle = dict(yaw=2.0, pitch=2.0, roll=1.5)
     foc = dict(f=0.03 if fov_known else 0.25)
     # where the ground is a blur, a pin near by has the say on how high the eye was
-    move = dict(x=accuracy, y=4.0 if fit.settled and (fit.survey_m or 0) > 5 else 0.7, z=accuracy)
+    move = dict(x=accuracy, y=5.0 if up_there else 4.0 if fit.settled and (fit.survey_m or 0) > 5 else 0.7, z=accuracy)
+    home = None
     if drawn is seen:
         cam, info = refine(seen, base, lines, angle | foc, eye0, 22, P, rounds=2)
-        if accuracy > 2:
+        if accuracy > 2 and not up_there:
             if horizon(seen, cam, world) > 0.4:
                 cam = _clear(world, seen, cam, accuracy, log)
-            near_by = _shuffle(world, seen, cam, lines, accuracy, eye, log)
-            if near_by is not cam and horizon(seen, near_by, world) < horizon(seen, cam, world) - 0.15:  # behind a tree or a wall that the photo does not show, whatever else lines up from there
-                log("  but the ridge the photo shows is hidden from there; back to the spot")
-                near_by = cam
-            cam = near_by
-        eye0 = np.array([cam.x, cam.y, cam.z])
+            home, cam = cam, _shuffle(world, seen, cam, lines, accuracy, eye, log)
         passes = [(reach, 3, {k: v * (0.5 if reach < 16 else 1) for k, v in (angle | foc | move).items()}) for reach in (16, 8, 4.5)]
     else:
         cam, passes = base, [(reach, 2, angle | foc | dict(x=1.5, y=0.7, z=1.5)) for reach in (30, 16, 8)]
-    for reach, rounds, sigma in passes:
-        cam, info = refine(drawn, cam, lines, sigma, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
-        r = np.abs(info["residual"])
-        if len(r):
-            log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
-    if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
+
+    def settle(cam: Camera, eye0: np.ndarray) -> tuple:
+        for reach, rounds, sigma in passes:
+            cam, info = refine(drawn, cam, lines, sigma, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
+            r = np.abs(info["residual"])
+            if len(r):
+                log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
+        return cam, info
+
+    where = np.array([cam.x, cam.y, cam.z]) if drawn is seen else eye0
+    got = settle(cam, where)
+    if home is not None and cam is not home and horizon(seen, got[0], world) < horizon(seen, home, world) - 0.15:  # behind a tree or a wall that the photo does not show, whatever else lines up from there
+        log("  but the ridge the photo shows is hidden from there; back to the spot")
+        where = np.array([home.x, home.y, home.z])
+        got = settle(home, where)
+    (cam, info), eye0 = got, where
+    if likely is not None and drawn is seen and not fit.settled and not up_there and horizon(seen, cam, world) > 0.4:
         from . import match
         moved = match.ashore(world, cam, match.wet(image, likely), at, accuracy, log, old)
         if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):

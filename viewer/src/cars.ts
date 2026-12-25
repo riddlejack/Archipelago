@@ -3,7 +3,7 @@
 // what paint mirrors in vehicle-street.ts, number plates in vehicle-plates.ts, and which car stands where in vehicle-choice.ts.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, oneMinus, positionView, positionWorld, screenUV, sin, smoothstep, sqrt, step, uniform, varying,
+  Fn, If, abs, attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, oneMinus, positionView, positionWorld, screenUV, sin, smoothstep, sqrt, step, uniform, varying,
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { dialled } from './vehicle-names';
@@ -151,16 +151,17 @@ export class Cars {
   private constructor(sky: Sky, doc: WorldDoc, private readonly kit: Kit, private readonly walls: Walls) {
     const cc = (doc.place.cc ?? '').toUpperCase(), tar = doc.roads?.tar ?? [0.10, 0.098, 0.095];
     this.choice = new Choice(doc, kit.index);
-    this.plate = { ...plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear()), dial: dialled(doc.place.rc, doc.place.locality) };
+    this.plate = { ...plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear(), doc.place.locality), dial: dialled(doc.place.rc, doc.place.locality) };
     this.k = shared(sky, this.plate, 0.35 + 1.3 * (doc.traffic?.dirt ?? 0.3), tar, cc, doc.place.rc === 'US-NY' ? 4 : 0);
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);
     this.glass = glassMaterial(this.k);
     this.patches = new Slots(new THREE.Mesh(patchGeometry(), patchMaterial(this.shade)), ['carA', 'carB', 'carC', 'carD']);
-    this.beams = new Slots(new THREE.Mesh(boxGeometry(), beamMaterial(this.k)), NAMES);
+    this.beams = new Slots(...beamMeshes(this.k));
     this.halos = new Slots(new THREE.Mesh(haloGeometry(), haloMaterial(this.k)), NAMES);
     this.patches.mesh.renderOrder = 1;
     this.beams.mesh.renderOrder = 2;
+    if (this.beams.over) { this.beams.over.renderOrder = 2; this.group.add(this.beams.over); }
     this.halos.mesh.renderOrder = 3;
     this.group.add(this.patches.mesh, this.beams.mesh, this.halos.mesh);
   }
@@ -551,41 +552,62 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
 
 const additive = (): THREE.MeshBasicNodeMaterial => adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
 
+/** `?beams=tall`: as they were, three metres high and with every spot of the picture behind them worked out. */
+const LOW = new URLSearchParams(globalThis.location?.search ?? '').get('beams') !== 'tall';
+
+/**
+ * The boxes of the low beams, twice over the same list: from outside a box its near sides are drawn, where nothing stands before them, so what a
+ * house or another car hides is never worked out; from inside, its far sides, and only where something stands before those.
+ */
+function beamMeshes(k: Shared): [THREE.Mesh, string[], THREE.Mesh | null] {
+  const seen = viewportDepthTexture(screenUV, null, new THREE.DepthTexture(1, 1, THREE.FloatType));
+  return [new THREE.Mesh(boxGeometry(), beamMaterial(k, seen, true)), NAMES, LOW ? new THREE.Mesh(boxGeometry(), beamMaterial(k, seen, false)) : null];
+}
+
 /**
  * What the low beams reach: a box ahead of the car, brightening whatever the frame already holds inside it. Multiplying
  * what is there keeps black tyres black and lane paint white without knowing the colour of anything.
  */
-function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
+function beamMaterial(k: Shared, seen: N, within: boolean): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
   });
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3');
-  m.side = THREE.BackSide;
-  m.depthTest = false;
-  m.positionNode = toWorld(vec3(P.x.mul(18).sub(9), P.y.mul(6).sub(3), mix(B.z.sub(6), B.y.add(32), P.z)), A.w, B.x).add(A.xyz);
+  m.side = within ? THREE.BackSide : THREE.FrontSide;
+  m.depthTest = LOW;
+  m.depthFunc = within ? THREE.GreaterDepth : THREE.LessEqualDepth;
+  // no light goes above the lamp's own height and a little, the red ones' above 1.6 m, nor further than 30 m
+  const top = LOW ? max(C.y.add(0.4), 1.62) : float(3), ends = LOW ? B.y.add(30.1) : B.y.add(32), z0 = B.z.sub(6);
+  const corner = toWorld(vec3(P.x.mul(18).sub(9), mix(float(-3), top, P.y), mix(z0, ends, P.z)), A.w, B.x).add(A.xyz);
+  const eye = toCar(cameraPosition.sub(A.xyz), A.w, B.x), room = 1, inIt = step(abs(eye.x), 9 + room).mul(step(-3 - room, eye.y)).mul(step(eye.y, top.add(room))).mul(step(z0.sub(room), eye.z)).mul(step(eye.z, ends.add(room)));
+  m.positionNode = LOW ? mix(A.xyz, corner, within ? inIt : oneMinus(inIt)) : corner;
   const at = varying(vec4(A.xyz, A.w)) as N, f = varying(vec4(B.y, B.z, C.x, B.w)) as N, more = varying(vec2(B.x, C.y)) as N;
-  const seen = viewportDepthTexture(screenUV, null, new THREE.DepthTexture(1, 1, THREE.FloatType));
   m.colorNode = Fn(() => {
     // the surface behind this pixel, in the car's own frame
-    const far = metres(seen.r, cameraNear, cameraFar, step(-0.5, cameraProjectionMatrix.element(2).z));
+    const far = metres(seen.r, cameraNear, cameraFar, step(-0.5, cameraProjectionMatrix.element(2).z)).toVar();
     const w = cameraPosition.add(positionWorld.sub(cameraPosition).mul(far.div(positionView.z.negate()))).toVar();
-    const nW = normalize(cross(dFdx(w), dFdy(w))), n = toCar(nW.mul(dot(nW, cameraPosition.sub(w)).sign()), at.w, more.x), p = toCar(w.sub(at.xyz), at.w, more.x).toVar();
-    const z = p.z.sub(f.x).toVar(), lobe = (s: number) => {
-      const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.34).add(0.4));
-      // dipped: nothing goes above the lamp, and what meets the road square on is lit most
-      const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
-      return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
+    const nW = normalize(cross(dFdx(w), dFdy(w))).toVar(), p = toCar(w.sub(at.xyz), at.w, more.x).toVar(), light = vec3(0).toVar();
+    const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000)).toVar();
+    const shine = () => {
+      const n = toCar(nW.mul(dot(nW, cameraPosition.sub(w)).sign()), at.w, more.x);
+      const z = p.z.sub(f.x).toVar(), lobe = (s: number) => {
+        const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.34).add(0.4));
+        // dipped: nothing goes above the lamp, and what meets the road square on is lit most
+        const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
+        return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
+      };
+      const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(30, 12, z)); // not on its own nose
+      // so many times what lies there already: where boards and shop windows light the street, a dipped beam adds next to nothing
+      const lit = dot(lampLight(w, p.y.max(0)), vec3(0.3, 0.6, 0.1)).div(k.unit).toVar(), much = min(float(0.85).div(lit.add(0.15)), 4);
+      // the red ones behind throw most of theirs level and little down: the road is reddest a step or so behind the bumper, and hardly at that
+      const b = f.y.sub(p.z).max(0).toVar(), red = (s: number) => {
+        const to = p.sub(vec3(f.z.mul(s), 0.85, f.y)).toVar(), L = max(dot(to, to), 0.12).toVar(), r = sqrt(L).toVar();
+        return (b.div(r) as N).pow(3).mul(max(dot(n, to.div(r)).negate(), 0)).div(L);
+      }, tail = red(-1).add(red(1)).mul(drop(6, 3.5, b)).mul(drop(1.6, 0.9, p.y));
+      light.assign(vec3(1, 0.90, 0.74).mul(head).add(vec3(1, 0.05, 0.035).mul(tail).mul(f.w.mul(0.9).add(0.2))).mul(much).mul(inside).mul(k.sky.lamplit));
     };
-    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(30, 12, z)); // not on its own nose
-    // so many times what lies there already: where boards and shop windows light the street, a dipped beam adds next to nothing
-    const lit = dot(lampLight(w, p.y.max(0)), vec3(0.3, 0.6, 0.1)).div(k.unit).toVar(), much = min(float(0.85).div(lit.add(0.15)), 4);
-    // the red ones behind throw most of theirs level and little down: the road is reddest a step or so behind the bumper, and hardly at that
-    const b = f.y.sub(p.z).max(0).toVar(), red = (s: number) => {
-      const to = p.sub(vec3(f.z.mul(s), 0.85, f.y)).toVar(), L = max(dot(to, to), 0.12).toVar(), r = sqrt(L).toVar();
-      return (b.div(r) as N).pow(3).mul(max(dot(n, to.div(r)).negate(), 0)).div(L);
-    }, tail = red(-1).add(red(1)).mul(drop(6, 3.5, b)).mul(drop(1.6, 0.9, p.y));
-    const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).add(vec3(1, 0.05, 0.035).mul(tail).mul(f.w.mul(0.9).add(0.2))).mul(much).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
+    if (LOW) If(inside.mul(step(p.y, max(more.y.add(0.4), 1.62))).mul(step(p.z, f.x.add(30.1))).mul(step(f.y.sub(6), p.z)).greaterThan(0), shine); else shine();
+    return vec4(light, 0); // it hides nothing: markMoving takes the picture's alpha down by this one
   })();
   return m;
 }

@@ -7,7 +7,7 @@ The shape is told; what is on it, closer than the points that were told, is made
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 STUFF, KINDS = "cliff", ("skin", "slot")
 FINE, WORN, SIDE = .42, .27, 48  # metres between two points, in the walls of a cleft as well, and squares to the side of a tile

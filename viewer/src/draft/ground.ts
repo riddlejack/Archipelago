@@ -23,8 +23,10 @@ const LAID: Record<string, number> = { sett: COBBLE, cobblestone: COBBLE, unhewn
 /** where much of a town's ground is bare earth */
 /** where towns are floored with earth */
 /** and where most of the town's ground is */
-const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|M[GLMRWZ]|N[AEGIP]|P[GK]|RW|S[DLNOSTZ]|T[DGLZ]|UG|YE|Z[MW])$/;
+export const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|M[GLMRWZ]|N[AEGIP]|P[GK]|RW|S[DLNOSTZ]|T[DGLZ]|UG|YE|Z[MW])$/;
 export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
+/** where the ground before a bazaar's shops is a yard of worn tar between the walk and a paved step along the doors, old town or not */
+export const YARDS = /^(IN|PK|BD|NP|LK)$/;
 const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 /** where a suburb is its houses on their lawns, and its shops are halls behind parking lots on the main road, like anywhere else's */
@@ -213,6 +215,15 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const far = earthen ? 42 : /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 16 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
       if (paved) for (let o = 0; o < k.length; o++) if (!told[o] && laid.of[o] === 255 && (k[o] === PAVING || k[o] === SOIL || k[o] === GRASS || k[o] === SCRUB)) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (paved[q]) { k[o] = PAVING; low[q] = 0; } else if (k[o] === PAVING) k[o] = SOIL; }
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || (paved ? paved[q] > 0 : thick[q] > 0.3))))) { k[o] = PAVING; low[q] = 0; } }
+      // (in an old town of India or Morocco the shops go right to the street: what lies between is trodden hard, never a patch of waste ground)
+      if (earthen && plot.old) for (let o = 0; o < k.length; o++) if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (wall[q] + way[q] < 13) { k[o] = PAVING; low[q] = 0; } }
+      if (YARDS.test(plot.kit.cc)) {
+        const yard = new Uint8Array(1024 * 1024);
+        for (let q = 0; q < yard.length; q++) { const o = (q >> 10) * 4096 + (q & 1023) * 2, d = wall[q], e = way[q]; if (k[o] === PAVING && !told[o] && laid.of[o] === 255 && d > 2.3 && e < 12 && d + e > 5 && d + e < 14) yard[q] = 1; }
+        // (a yard is one a cart could turn in: no scraps of tar among the backs of the houses)
+        const deep = distance((q) => !yard[q], 1024, 1, 4), broad = distance((q) => deep[q] > 2.2, 1024, 1, 5);
+        for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (broad[q] < 3.5 && wall[q] > 2.3 && k[o] === PAVING && !told[o] && laid.of[o] === 255) k[o] = ASPHALT; } // (right up to the walk: a scrap of paving left along it is laid as a ragged fringe)
+      }
       // Where streets are wide nobody paves the whole way from the kerb to the wall: past the walk lies a planted bed, and before the shops a second walk, with a way across to each door.
       if (/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
         const over = ways(plot), trade = (plot.map.place ?? []).flatMap((p) => (p.p[0] ? [p.p[0]] : [])), many = new Int8Array(64 * 64).fill(-1);
@@ -250,7 +261,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     }
     if (r === 1 && plot.quayed) for (let o = 0; o < k.length; o++) if (plot.quayed[o] && k[o] !== ASPHALT && k[o] !== COBBLE && k[o] !== FOREST) k[o] = PAVING;
     const firm = r === 0 ? plot.shore?.firm : null;
-    if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
+    if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND || k[o] === ROCK /* (steep only by the step of the quay itself) */) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
     if (r === 1) roads(plot, k, n, l.half);
     // (and so is what grass a metre beside a walk or a drive still has)
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }

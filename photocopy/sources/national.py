@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import requests
-from scipy import ndimage
+from .. import nd as ndimage
 
 from .. import net
 from ..geo import Frame

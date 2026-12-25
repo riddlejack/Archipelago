@@ -37,6 +37,16 @@ def test_everything_else_stays_as_surveyed(feats, native):
     assert summits.missing(feats, [(G, ROUND, np.full(X.shape, native, np.float32))]) == []
 
 
+def test_a_tower_of_rock_that_the_survey_lost_whole_is_put_back_and_a_hill_by_that_name_is_not():
+    crest = (2300 + 240 * np.exp(-((X / 260) ** 2)) * (np.abs(Z) < 1200) - .3 * np.abs(X)).astype(np.float32)
+    q, = summits.missing([peak(0, 0, 3100, "Torre Central")], [(G, crest, COARSE)])
+    new = summits.put_back(crest, COARSE, G, [q])
+    assert abs(new.max() - 3100) < 12
+    assert summits.missing([peak(0, 0, 3100, "Monte Alto")], [(G, crest, COARSE)]) == []
+    hill = (60 + 200 * np.exp(-((X / 300) ** 2 + (Z / 300) ** 2))).astype(np.float32)
+    assert summits.missing([peak(0, 0, 853, "Tower Hill")], [(G, hill, COARSE)]) == []  # 260 m, told in feet
+
+
 def test_ground_flown_over_is_not_touched():
     q, = summits.missing([peak(0, 0, 2690)], [(G, ROUND, COARSE)])
     fine = np.where(X < 0, 1.0, 30.0).astype(np.float32)
@@ -47,9 +57,9 @@ def test_ground_flown_over_is_not_touched():
 def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
     h = (1500 + 1.2 * X).astype(np.float32)  # falls to the west
     d = (summits.fluted(h, COARSE, G) - h)[60:-60, 60:-60]
-    assert 3 < d.std() < 12 and abs(d.mean()) < 1.5
+    assert 3 < d.std() < 20 and abs(d.mean()) < 1.5
     across, down = np.abs(np.diff(d, axis=0)).mean(), np.abs(np.diff(d, axis=1)).mean()
-    assert across > 2.5 * down  # long down the slope, thin across it
+    assert across > 2.2 * down  # long down the slope, thin across it, with shelves here and there
 
 
 def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plain():
@@ -103,3 +113,34 @@ def test_a_wall_askew_to_the_surveys_rows_has_no_row_of_knobs():
     face = (np.abs(out) < 40) & (np.abs(x) < 800) & (np.abs(z) < 800)
     even = cliffs.plumb(knobs, g.cell, 24, 12.0)
     assert (even - wall)[face].std() < .45 * (knobs - wall)[face].std()
+
+
+def test_a_tower_of_rock_has_plane_sides_and_is_pale():
+    from types import SimpleNamespace
+    from photocopy import cliffs, surface
+    from photocopy.raster import Grid
+    q = summits.Horn(0, 0, 3100, 500, 300, 7, "Torre Central", 3.6, True)
+    falls = summits._block(X, Z, q)
+    lean = np.hypot(*np.gradient(falls, G.cell))
+    assert (lean > 4).sum() * G.cell**2 > 60 * 60 and falls[np.hypot(X, Z) < 25].max() < 90  # walls, and a roof
+    g = Grid(512, 256)
+    x, z = g.centres()
+    ground = (600 - summits._block(x, z, q)).astype(np.float32)
+    colour = np.full((256, 256, 3), .08, np.float32)
+    kinds = np.full((256, 256), surface.GRASS, np.uint8)
+    w = SimpleNamespace(grids=[g], ground=[ground], origin_elevation=2500., data={"towers_of_rock": [(0., 0., 300., 3100.)], "colours": [colour], "classes": [kinds]})
+    cliffs._towers(w)
+    assert colour[128, 128].min() > .19 and kinds[128, 128] == surface.ROCK
+    assert np.allclose(colour[3, 3], .08) and kinds[3, 3] == surface.GRASS
+
+
+def test_a_pillar_everybody_knows_stands_where_the_map_has_it():
+    g = Grid(256, 512)
+    x, z = g.centres()
+    slope = (400 + .3 * x).astype(np.float32)
+    coarse = np.full(x.shape, 30.0, np.float32)
+    q, = summits.missing([peak(40, -20, 137, "The Old Man of Storr")], [(Grid(256, 512), slope, coarse)])
+    new = summits.put_back(slope, coarse, g, [q])
+    assert 44 < (new - slope).max() < 52 and np.hypot(*(np.argwhere(new - slope > 40).mean(0) - [512 / 2 - 20, 512 / 2 + 40])) < 6
+    assert ((new - slope) > 5).sum() < 40 * 40 and np.allclose(new[:60], slope[:60])
+    assert summits.missing([peak(40, -20, 137, "Old Man of Storr")], [(g, slope, coarse / 30)]) == []  # a laser saw it

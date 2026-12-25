@@ -18,6 +18,7 @@ from .ornament import GLASS, IRON, TRIM
 
 OLD = {"IT", "VA", "FR", "ES", "PT", "MT", "HR", "SI", "AT", "CZ", "PL", "HU", "DE", "CH", "BE", "GR", "RO", "MX", "PE", "BO", "CO", "GT", "CU", "AR", "SM"}
 ROMAN = re.compile(r"mader?no|bernini|gemelle", re.I)
+SPIRE = re.compile(r"sch.ner brunnen", re.I)
 G = 9.81
 MOST = 48  # jets to a fountain
 
@@ -63,7 +64,10 @@ def plan(j, cc: str = "", name: str = "") -> Plan:
         style = "small"
     elif ROMAN.search(name) or cc == "VA" and j.tags.get("height") and 4 < r < 6:
         style = "roman"
-    elif r > 3.2 and rng.random() < (0.25 if old else 0.65):
+    elif cc in ("DE", "AT", "CH", "LI", "CZ", "SI") and r < 6.5 and (re.search(r"brunnen|ka.na", name, re.I) or rng.random() < .55):
+        style = "pillar"  # the market fountains there: water runs from pipes in a stone post, and a knight or a saint stands on it (Bern, Rothenburg)
+        rim, wide = float(np.clip(r * .3, .75, 1.05)), float(np.clip(r * .07, .16, .3))
+    elif j.tags.get("peopled") or r > 3.2 and rng.random() < (0.25 if old else 0.65):
         style = "plaza"
         rim, wide = 0.45, 0.5
     else:
@@ -81,6 +85,10 @@ def plan(j, cc: str = "", name: str = "") -> Plan:
             a, out = k * 2.4, 0.0 if k == 0 else 0.35 + 0.12 * (k % 3)
             p.jets.append([x + 0.05 * out * math.cos(a), top, z + 0.05 * out * math.sin(a), out * math.cos(a), _up((3.6 - 0.22 * k) * s), out * math.sin(a), 0.055, p.bowls[1][1]])
         p.veils = [(1.35 * s, g + 5.45 * s, p.bowls[0][1] - 0.1), (3.05 * s, p.bowls[0][1] - 0.02, p.pool)]
+    elif style == "pillar":
+        n, y = (8 if r > 2.6 else 4), p.rim + .55
+        q = .95 if SPIRE.search(name) else .18
+        p.jets += [_arch((a, y, b), (e, p.pool, f), .02, .022) for (a, b), (e, f) in zip(ring(n, q + .32), ring(n, q + .32 + min(.75, r * .3)))]
     elif style == "plaza":
         high = float(np.clip(r * 0.8, 2, 9))
         for q, (a, b) in enumerate([(x, z), *ring(6, r * 0.09)]):
@@ -125,6 +133,38 @@ def basins(w):
     return shapely.unary_union(found)
 
 
+def _pillar(j, M, p) -> float:
+    """What stands in the middle of a market fountain: a post with its pipes, a column and a figure on it; or, in Nuremberg, a church's spire with nothing under it."""
+    from types import SimpleNamespace
+    from . import gothic
+    c, g, y, name = p.c, j.ground, p.rim + .55, (j.tags.get("name") or "").lower()
+    if SPIRE.search(name):
+        S, high = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0])), float(np.clip(j.tags.get("height") or 18, 9, 20))
+        o.lathe(M, c, [(1.25, g), (1.25, y + .25), (1.05, y + .4), (0, y + .4)], 8, TRIM, start=math.pi / 8, crease=.5)
+        for tall, out, w, y0 in ((.44, 1.02, .30, y + .3), (.62, .62, .26, y + .3)):  # two rings of slender piers, one within the other
+            for k in range(8):
+                a = k * math.pi / 4 + (math.pi / 8 if out > 1 else 0)
+                gothic.pinnacle(M, S, c[0] + out * math.cos(a), c[1] + out * math.sin(a), w, y0, (high - 1.4) * tall, shaft=.62, leaves=3, turn=a)
+        for level, (out, n) in enumerate(((.86, 8), (.5, 8))):
+            for k in range(n):
+                a = k * 2 * math.pi / n + (0 if level == 0 else math.pi / 8)
+                gothic.saint(M, (c[0] + out * math.cos(a), c[1] + out * math.sin(a)), y + .4 + level * high * .24, 1.5, (math.cos(a), math.sin(a)), seed=k + 3 * level)
+            o.lathe(M, c, [(.55, y), (.55, y + .4 + high * .24 * (level + 1)), (out + .1, y + .5 + high * .24 * (level + 1)), (0, y + .62 + high * .24 * (level + 1))], 8, TRIM, crease=.5)
+        gothic.pinnacle(M, S, *c, .85, y + .3 + high * .4, high * .6 - 1.2, shaft=.22, leaves=8)
+        return g + high
+    high = float(np.clip(1.1 * p.r, 1.9, 3.6))
+    o.lathe(M, c, [(.42, g), (.42, y - .25), (.5, y - .2), (.5, y + .22), (.38, y + .32), (.38, y + .55), (0, y + .55)], 8, TRIM, start=math.pi / 8, crease=.5)
+    for q in p.jets if j.near else ():  # its pipes
+        way = np.array([q[0] - c[0], q[2] - c[1]])
+        far = float(np.hypot(*way))
+        M.box(tuple(np.array(c) + way * (.5 + .2 / far)), way / far, ((far - .4) / 2 + .01, .022), y - .025, y + .02, IRON)
+    o.column(M, c, y + .5, y + .5 + high, .21, "corinthian", fine=j.near)
+    top = y + .5 + high
+    o.lathe(M, c, [(.34, top - .02), (.34, top + .16), (0, top + .16)], 8, TRIM, crease=.5)
+    gothic.saint(M, c, top + .16, 1.6, (math.cos(j.seed), math.sin(j.seed)), seed=j.seed % 6, size="n")
+    return top + 1.8
+
+
 def raise_fountain(j, M, look, rng):
     """The stone, and still water under the moving, for programs that only take the shapes."""
     p = _of(j)
@@ -143,7 +183,10 @@ def raise_fountain(j, M, look, rng):
         edge = [(r, j.base - 0.3), (r, rim - 0.04), (r - 0.04, rim), (r - w, rim), (r - w, g + h * 0.4)]
     else:
         edge = [(r, j.base - 0.3), (r, g + h * 0.10), (r - w * 0.35, g + h * 0.16), (r - w * 0.45, g + h * 0.62), (r - w * 0.1, g + h * 0.78), (r + w * 0.25, g + h * 0.86), (r + w * 0.25, rim - 0.03), (r + w * 0.15, rim), (r - w, rim), (r - w, g + h * 0.4)]
-    if p.style == "roman":  # eight-sided, on a step
+    if p.style == "pillar":  # eight slabs of stone, held by the ground
+        o.lathe(M, c, [(r * 1.0 + .35, j.base - .3), (r + .35, g + .14), (r * .9, g + .14)], 8, TRIM, start=math.pi / 8, crease=.5)
+        o.lathe(M, c, [(r, j.base - .3), (r, g + .3), (r - .05, g + .36), (r - .05, rim - .16), (r + .04, rim - .08), (r + .04, rim), (r - w, rim), (r - w, g + h * .4)], 8, TRIM, start=math.pi / 8, crease=.5)
+    elif p.style == "roman":  # eight-sided, on a step
         o.lathe(M, c, [(r * 1.16, j.base - 0.3), (r * 1.16, g + 0.17), (r * 0.9, g + 0.17)], 40, TRIM, crease=0.5)
         o.lathe(M, c, edge, 8, TRIM, start=math.pi / 8, crease=0.5)
     else:
@@ -164,6 +207,8 @@ def raise_fountain(j, M, look, rng):
         o.lathe(M, c, [(s * 0.95, t), (R * 0.62, Y - R * 0.24), (R * 0.90, Y - R * 0.13), (R * 0.985, Y - R * 0.05), (R, Y - 0.02), (R * 0.985, Y + 0.05), (R * 0.93, Y + 0.05), (R * 0.88, Y - R * 0.04)], m, TRIM, crease=0.9)
         o.lathe(M, c, [(R * 0.92, Y - 0.02), (0, Y - 0.02)], m, GLASS)
         y, top = Y - 0.05, Y
+    if p.style == "pillar":
+        return _pillar(j, M, p), False, False
     if p.style == "tiers":
         h = float(np.clip(r * 0.95, 1.4, 7.5)) * 0.18
         o.finial(M, c, top, h)

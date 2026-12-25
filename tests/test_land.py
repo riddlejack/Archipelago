@@ -63,6 +63,31 @@ def test_a_coarse_survey_gets_its_cliff_back():
     assert any(r["part"].startswith("cliff") for r in w.receipt)
 
 
+def test_the_finest_square_meets_the_sheet_round_it():
+    """A coarse survey's wall that crosses the near square's edge was mended there from half of what lies round it, and stood tens of metres off the sheet outside."""
+    w = world()
+    coast.shape(w)
+    cliffs.sharpen(w)
+    g, q = w.grids[0], w.data["sheet"]
+    x, z = g.centres()
+    off = np.abs(w.ground[0] - q["grid"].sample(q["ground"], x, z))
+    rim = np.maximum(np.abs(x), np.abs(z)) > g.half * .985
+    assert off[rim].max() < 1.5
+
+
+def test_ground_told_level_keeps_its_height_beside_a_cliff():
+    w = world()
+    shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
+    coast.shape(w)
+    for grid, h in ((w.grids[0], w.ground[0]), (w.data["sheet"]["grid"], w.data["sheet"]["ground"])):
+        h[surface.rasterize([(shelf, 1)], grid) > 0] = -20
+    w.data["told_level"] = [shelf]
+    cliffs.sharpen(w)
+    x, z = w.grids[0].centres()
+    on = (x > -48) & (x < -27) & (z > 32) & (z < 58)
+    assert np.abs(w.ground[0][on] + 20).max() < 1  # (it was lifted by 17 m)
+
+
 def test_dry_sand_in_front_of_the_mapped_coast():
     w = world()
     w.ground = [np.where(g.centres()[0] < -40, -3 - w.origin_elevation, a).astype(np.float32) for g, a in zip(w.grids, w.ground)]
@@ -235,6 +260,30 @@ def test_the_pile_of_beds_is_read_off_the_land():
     cliff, slope = column.colours(c, h, g.cell, sat.astype(np.float32), 60, 2.2)
     ratio = lambda q, m: float(np.median((q[:, 0] / q[:, 2])[m]))
     assert ratio(cliff, known & (at < .08)) > 2.4 and ratio(slope, known & (at > .4)) < 1.6
+
+
+def test_a_red_wall_without_beds_is_no_gray_basement():
+    """Horseshoe Bend: three hundred metres of dune sand have no beds that a height would tell, and came out gray below a line."""
+    g = Grid(1024, 256)
+    x, z = g.centres()
+    h = (np.clip(np.hypot(x, z) - 200, 0, 350) * 1.).astype(np.float32)
+    n = int(h.max() / column.BIN) + 2
+    s = (np.arange(n) + .5) * column.BIN
+    old = (s < 180).astype(np.float32)
+    light = column._light(h, g.cell, 60, 2.2)[0][..., None]
+    for low, gray in (([.31, .19, .13], 0), ([.24, .19, .15], 1)):
+        c = dict(hard=np.zeros(n, np.float32), low=0., on=(h > 2) & (h < 345), y=h, old=old.copy(), told=1.)
+        sat = np.where((h < 180)[..., None], np.array(low), np.array([.36, .19, .11])) * light
+        out = column.colours(c, h, g.cell, sat.astype(np.float32), 60, 2.2)
+        foot, top = (out[0][(s > a) & (s < b)].mean(0) for a, b in ((40, 140), (220, 320)))
+        assert c["gay"] > .3 and c["grey"].max() == gray
+        assert (foot[0] / foot[1] > 1.6) == (gray == 0) and top[0] / top[1] > 1.8
+    # in a desert the slopes are as red as the sand on them, and where it rains they are what was seen
+    seen = np.tile(np.array([.31, .19, .13], np.float32), (2, 5, 1))
+    red = column._ruddy(seen)
+    assert np.allclose(column._of_iron(red, seen, 0.), red, atol=1e-5)
+    dry = column._of_iron(np.stack([red[0] * [1.8, 1, .8], red[1]]).astype(np.float32), seen, 1.)
+    assert (dry[1][:, 0] / dry[1][:, 1] > 2.1).all() and (dry[0][:, 0] / dry[0][:, 1] < 3.05).all()
 
 
 def test_a_road_changes_its_surface_where_the_map_says():
@@ -629,6 +678,30 @@ def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
     c = w.data["colours"][0][..., 0]
     foot = (fx > -19.8) & (fx < -19.7) & (fz < -40)
     assert c[foot].mean() < .15 and (c[(fx > -14) & (fx < -3) & (fz < -40) & (k == surface.ROCK)] > .29).all()
+
+
+def test_grass_in_a_cliffs_shade_is_not_emerald():
+    g = Grid(128, 256)
+    k = np.full((256, 256), surface.GRASS, np.uint8)
+    seen = np.full((256, 256, 3), (.25, .5, .25), np.float32)
+    seen[100:140, 100:140] = .08, .5, .3
+    c = surface.colour(g, k, None, None, seen)
+    assert (c[..., 0] >= .519 * c[..., 1]).all()
+
+
+def test_steps_in_a_wild_american_hillside_are_no_terraces():
+    g, N = Grid(512, 256), SimpleNamespace
+    vines = N(geom=shapely.box(-40, -40, 40, 40), props={"class": "vineyard"})
+    world = lambda cc, *f: N(place={"cc": cc}, data={"near": {"land_use": list(f)}})
+    assert cliffs._tilled(world("IT"), g) is None
+    assert not cliffs._tilled(world("US"), g).any()
+    assert 0 < cliffs._tilled(world("US", vines), g).mean() < .5
+
+
+def test_nobody_has_made_fields_at_the_height_of_seceda():
+    assert surface.tillage(46.6) < 2100 < 2480
+    assert surface.tillage(-13.2) > 3800  # and the Inca have, over the Sacred Valley
+    assert surface.tillage(44.1) > 1500
 
 
 def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():

@@ -209,7 +209,7 @@ FAMILIES = {f.name: f for f in (
       proud=.6, slab=.36, pier=.24, every=(1, 1, 2), stain=.8, tank=.1, roof="#8d8a84 #77746e"),
     F("deco tower", "#a68a6b #97795c #7f5e49 #b39d80 #8d7c6b #a99c88", skin=BRICK, trim="#b8ab95 #a59880", sash="#3a3f3c #51463c #23282b", infill="#5c483b #6a5a4a #7d705e", fh=3.35, gh=5.0, bay=2.15, ww=1.2, wh=1.85, sill=.75, panes=(1, 2), surround=NONE, reveal=.16, base=.7,
       cornice=(.14, .9), rhythm=(EVEN, PAIRS), proud=.24, pier=.36, every=(2, 2, 3, 1), steps=.85, ac=.12, tank=.8, stain=.3, roof="#6a6864 #55534f"),
-    F("prewar tower", "#a58467 #8f6750 #b09a7c #7d5443 #a0907a #b8a68c", skin=BRICK, trim="#c2b69f #b0a48c", sash="#3a3f3c #51463c #cfcabc", fh=3.05, gh=4.6, bay=2.6, ww=1.3, wh=1.65, sill=.8, panes=(2, 2), surround=LINTEL, band=0, base=.9, cornice=(.5, .9), brackets=True,
+    F("prewar tower", "#a58467 #8f6750 #b09a7c #7d5443 #a0907a #b8a68c", skin=BRICK, trim="#c2b69f #b0a48c", sash="#3a3f3c #51463c #cfcabc", fh=3.05, gh=4.6, bay=2.6, ww=1.5, wh=1.85, sill=.7, panes=(2, 2), surround=LINTEL, band=0, base=.9, cornice=(.5, .9), brackets=True,
       rhythm=(PAIRS, TURNS, EVEN), steps=.6, ac=.22, tank=.85, stain=.25, roof="#6a6864 #8d8a84 #55534f"),
     F("glass flats", "#a3a29b #b5b1a6 #8f9290 #c2beb3 #777b7b", skin=CONCRETE, trim="#b5b2aa #a3a097 #8f8f8b", sash="#23272a #3e4244 #8d9194", infill="#5b6467 #77807f #8f8a80", fh=3.0, gh=5.0, bay=2.9, ww=2.75, wh=2.45, sill=.08, panes=(3, 1), surround=NONE, reveal=.05, cornice=(0, 0),
       rhythm=(RIBBON,), proud=.28, slab=.27, loggia=(2, 3, 4), loggias=.8, rail=(OUTSIDE, PANE), stain=.1, roof="#a8a59e #8d8a84"),
@@ -328,6 +328,7 @@ def region(place: dict, lat: float, lon: float, elevation: float) -> str:
 
 
 HOLY = {"church", "cathedral", "chapel", "basilica", "monastery", "wayside_shrine", "religious", "kingdom_hall"}
+LATELY = {"concrete", "cement_block", "glass", "metal"}  # walls of the last hundred years
 CIVIC = {"castle", "government", "civic", "monument", "library", "museum", "palace", "townhall", "courthouse", "theatre", "opera", "university", "train_station", "public", "parliament"}
 SHED = {"warehouse", "hangar", "garage", "garages", "shed", "barn", "greenhouse", "roof", "carport", "industrial", "manufacture", "hut", "storage_tank", "stable", "farm_auxiliary", "cowshed", "sty", "supermarket"}
 FLATS = {"apartments", "dormitory", "residential", "hotel"}
@@ -384,6 +385,10 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
                 break
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
+    if f.name == "half timbered" and (area > 420 or height > 17) and p.get("facade_material") != "timber_framing" and not (p.get("class") in SHED or p.get("roof_shape") in SLOPED):
+        # carpenters built a town house, not a block: five floors of beams under a flat roof stood in Strasbourg
+        rest = [q for q in home.high if q[0] != f.name] if home else []
+        f = FAMILIES[pick(rest or MIX[where + "+"], float(rng.random()))]
     return f
 
 
@@ -443,11 +448,13 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
             return FAMILIES[pick(home.work, r)]
     if where == "alps" and area < 1200 and height < 16 and c not in ("castle", "palace") and (c in CIVIC or s == "civic"):
         return FAMILIES["alpine"]  # a village's museum and council sit in a house like the others
+    if m in LATELY and area > 250 and height > 6 and c not in ("castle", "palace", "monument", "museum", "theatre", "opera") and (c in CIVIC or s == "civic"):
+        return FAMILIES["office grid" if m != "glass" else "curtain wall"]
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
         return FAMILIES["civic"]
     if where == "alps" and area < 500 and (c in SHED or s in ("agricultural", "outbuilding")):  # hay barns and boathouses, never painted
         return replace(FAMILIES["shed"], walls=FAMILIES["alpine timber"].walls, trim=("#5a5148", "#54392a"), roof=FAMILIES["alpine"].roof, skin=DECK, pitched=.95, pitch=.6)
-    if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
+    if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11 and c != "hotel" and not (p.get("old") and where in OLD_WORLD):  # (nobody put a metal shed in an old center: under Krakow's castle one had stood for a hotel)
         return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "north") and area < 500 else FAMILIES["shed"]
     if not home and lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]

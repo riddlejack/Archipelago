@@ -7,7 +7,7 @@ import { arcade, pier, type Span } from './houses-spans';
 import type { Garage, KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
-const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9;
+const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
@@ -513,8 +513,12 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
   let wide = 0, deep = 0;
   for (let i = 0; i < out.length; i += 2) { wide = Math.max(wide, Math.abs((out[i] - h.x) * h.way[0] + (out[i + 1] - h.z) * h.way[1])); deep = Math.max(deep, Math.abs((out[i + 1] - h.z) * h.way[0] - (out[i] - h.x) * h.way[1])); }
   const [dx, dz] = h.way, sx = (2 * wide) / Math.max(k.wide, 1), sz = (2 * deep) / Math.max(k.deep, 1), was = k.roof === 'flat';
-  for (const q of k.items) {
+  // (a fan sits on the cabinet it belongs to: where that found no room on this roof, neither does the fan, or it hangs in the sky)
+  const stood: (typeof k.items)[number][] = [];
+  for (const q of [...k.items].sort((a, b) => a[2] - b[2])) {
     if (was !== (shape === 'flat')) break;
+    if (shape === 'flat' && q[2] > 0.7 && !stood.some((p) => Math.hypot(p[1] - q[1], p[3] - q[3]) < Math.max(p[6], p[8]) / 2 + 0.1 && Math.abs(p[2] + p[7] - q[2]) < 0.25)) continue;
+    if (q[0] === PARASOL && upstand < 0.7) continue; // (nobody has lunch on a roof without a parapet)
     const u = q[1] * sx, v = q[3] * sz, x = h.x + u * dx - v * dz, z = h.z + u * dz + v * dx, size = Math.max(q[6], q[8]) / 2;
     if (!sound(x, z, Math.min(size, 2) + (upstand > 0.25 ? 0.35 : 0.2))) continue;
     if (q[0] === PANEL && shape !== 'flat') { // (sheets on a slope lie on the slope this roof has, and none reaches over its edge)
@@ -531,6 +535,7 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
       M.items.push(q[0], x, y + (n ? 0.12 : 0.05), z, (Math.atan2(fx, fz) + 4 * Math.PI) % (2 * Math.PI), Math.atan(s), n ? n * 1.05 : q[6], q[7], q[8], q[9], q[10], n);
       continue;
     }
+    stood.push(q);
     M.items.push(q[0], x, shape === 'flat' ? top + Math.max(0, q[2]) : (roof?.at(x, z) ?? top) - 0.05, z, (q[4] - Math.atan2(dz, dx) + 4 * Math.PI) % (2 * Math.PI), ...q.slice(5, 12));
   }
 }

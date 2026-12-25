@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 from shapely import affinity
 
 from . import kit as K

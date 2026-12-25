@@ -58,3 +58,59 @@ def test_a_mountain_all_of_one_shade_says_nothing():
     first = w.data["classes"][2].copy()
     dull = np.where(image == 150, 150, 90 + np.random.default_rng(1).integers(0, 12, image.shape)).astype(np.uint8)
     assert snowline.settle(w, "one", 0, cam, dull) == (False, None) and (w.data["classes"][2] == first).all()
+
+
+def test_a_photo_full_of_snow_says_so_and_one_of_grass_too():
+    from types import SimpleNamespace
+
+    from photocopy import parts
+    h, w = 120, 160
+    rng = np.random.default_rng(2)
+    kinds = np.full((h, w), parts.EARTH)
+    kinds[:40] = parts.SKY
+    kinds[40:60, 60:100] = parts.HOUSE
+    likely = np.eye(14, dtype=np.float32)[kinds]
+
+    def photo(ground):
+        im = np.empty((h, w, 3), np.float32)
+        im[:] = ground
+        im[80:, :50] *= (.62, .7, .86)  # in the shade, where it is blue
+        im[:40], im[40:60, 60:100] = (110, 160, 225), (240, 240, 238)
+        return (im + rng.normal(0, 4, im.shape)).clip(0, 255).astype(np.uint8)
+    world = lambda deep, warm: SimpleNamespace(data={"weather": {"snow_depth": deep, "temperature_2m": warm}})
+    snow, grass = photo((236, 238, 242)), photo((96, 110, 62))
+    deep, where = snowline.told(world(.02, -3), snow, likely)
+    assert deep > .05 and where[90].mean() > .9 and not where[:40].any()
+    assert snowline.told(world(.3, -3), snow, likely)[0] is None  # the record has it too
+    assert snowline.told(world(0, 24), snow, likely) == (None, None)  # white sand in summer
+    assert snowline.told(world(.2, 1), grass, likely)[0] == 0
+    assert snowline.told(world(0, 12), grass, likely) == (None, None)
+
+
+def test_a_photo_without_a_date_is_of_the_winter_if_its_ground_is_white(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from photocopy import __main__ as cli, parts
+    rng = np.random.default_rng(4)
+    im = np.full((120, 160, 3), (236, 238, 242), np.float32)
+    im[:40] = (110, 160, 225)
+    im = (im + rng.normal(0, 4, im.shape)).clip(0, 255).astype(np.uint8)
+    Image.fromarray(im).save(tmp_path / "a.png")
+    kinds = np.full((120, 160), parts.EARTH)
+    kinds[:40] = parts.SKY
+    monkeypatch.setattr(cli, "_likely", lambda arr, close=False: np.eye(14, dtype=np.float32)[kinds])
+    assert cli._winter(tmp_path / "a.png", 43).month == 1 and cli._winter(tmp_path / "a.png", -44).month == 7
+    assert cli._winter(tmp_path / "a.png", 20) is None  # a white beach
+
+
+def test_a_photo_of_a_mountain_whose_snow_has_gone_says_so():
+    w, cam, image, X, Z, y = _range()
+    changed, say = snowline.settle(w, "august", 1.0, cam, np.where(image == 150, 150, 45 + np.random.default_rng(1).integers(0, 40, image.shape)).astype(np.uint8))
+    assert changed and say["mean"] == 0 and not (w.data["classes"][2] == SNOW).any()
+
+
+def test_pale_warm_rock_is_told_from_snow_by_its_hue():
+    w, *_, y = _range()
+    assert "warm" not in patchy(w)  # grey rock: its hue tells nothing
+    w.data["colours"][2][w.data["classes"][2] == ROCK] = (.15, .13, .11)
+    assert 1.3 < patchy(w)["warm"] < 1.4

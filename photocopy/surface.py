@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import geo
 from .raster import Grid, closed
@@ -40,7 +40,7 @@ ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "te
 WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "unclassified": 8}
 WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
-SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
+SURFACE = {"paved": ASPHALT, **dict.fromkeys(("paving_stones", "sett", "cobblestone", "unhewn_cobblestone"), PAVING), "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
 
 
 # what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing
@@ -94,10 +94,13 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
     return warmth(lat, month, elevation) < 7
 
 
+WARM = 1.15  # times as red as blue, from which a rock's hue is another than snow's
+
+
 def patchy(w) -> dict | None:
     """What the viewer needs to lay the snow of a mountain in patches where the satellite blends it with the rock between: from what height it lies,
     and the colour of that rock. A cell counts as all snow from the brightness at which it would have been called so (build.py)."""
-    low, bare = [], []
+    low, bare, hues = [], [], []
     for r in range(1, min(len(w.grids), 3)):  # (further out the land lies lower for the Earth's own curve)
         k, c = w.data["classes"][r], w.data["colours"][r]
         snow = k == SNOW
@@ -108,12 +111,18 @@ def patchy(w) -> dict | None:
         if near.sum() > 200:
             lum = c[near] @ np.array([.3, .6, .1], np.float32)
             bare.append(np.median(c[near][lum <= np.percentile(lum, 12)], 0))  # what lies bare at that height, and not what is half white
+        high = c[np.isin(k, (ROCK, GRAVEL)) & (w.ground[r] > low[-1] - 250)]
+        lum = high @ np.array([.3, .6, .1], np.float32)
+        if (lit := high[(lum > .06) & (lum < .2)]).shape[0] > 500:  # (shade is blue, and so is snow)
+            hues.append((float(np.median(lit[:, 0] / np.maximum(lit[:, 2], 1e-3))), len(lit)))
     if not low:
         return None
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
     grey = float(rock @ np.array([.3, .6, .1]))
     rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .07, .17)  # (never as dark as a shadow, nor as green as what grows about it)
-    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.25)
+    warm = float(np.average([a for a, _ in hues], weights=[b for _, b in hues])) if hues else 1.
+    # where the rock is warm, a pale face is told from one with snow in it by its hue: limestone in the Alps of Provence was white with snow in August
+    return dict(**({"warm": round(warm, 3)} if warm > WARM else {}), low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.25)
 
 
 def width_of(seg) -> float:
@@ -508,19 +517,29 @@ def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
 
 
-def _shades(picture: np.ndarray, cell: float) -> np.ndarray:
+def _shades(picture: np.ndarray, cell: float, walls: np.ndarray | None = None) -> np.ndarray:
     """How much lighter or darker each point of a picture from the air is than what lies nine metres about it, colour by colour. A mountain's shadow
-    has an edge that is no part of the ground: what lies in it is held against its like, and what lies in the sun against the sun's."""
+    has an edge that is no part of the ground: what lies in it is held against its like, and what lies in the sun against the sun's. So with `walls`:
+    held against the dark red rock beside it, the ground at the head and foot of every wall came out as a pale hem."""
     a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
     s, soft = 9 / cell, lambda q, r: cv2.GaussianBlur(q, (0, 0), r)
     lum = np.log(soft(a @ np.array([.3, .6, .1], np.float32), max(3 / cell, 1)))
     q = np.clip((lum + 6) * 42.5, 0, 255).astype(np.uint8)
     at, _ = cv2.threshold(q, 0, 255, cv2.THRESH_OTSU)
     dark = q <= at
-    if not .01 < dark.mean() < .99 or np.exp(lum[~dark].mean() - lum[dark].mean()) < 2.8:  # nothing here is in such shade
-        return np.clip(a / soft(a, s), 0.35, 2.4)
+    shady = .01 < dark.mean() < .99 and np.exp(lum[~dark].mean() - lum[dark].mean()) >= 2.8
+    if not shady:
+        if walls is None or not walls.any():
+            return np.clip(a / soft(a, s), 0.35, 2.4)
+        out = np.ones_like(a)
+        for m in (walls, ~walls):
+            f = m.astype(np.float32)
+            much = np.maximum(soft(f, s), 1e-3)
+            for b in range(3):
+                out[..., b][m] = (a[..., b] / np.maximum(soft(a[..., b] * f, s) / much, 1e-3))[m]
+        return np.clip(1 + (out - 1) * _within(walls, cell)[..., None], 0.35, 2.4)
     out = np.ones_like(a)
-    for m in (dark, ~dark):
+    for m in (dark, ~dark) if walls is None else (dark & walls, dark & ~walls, ~dark & walls, ~dark & ~walls):
         f = m.astype(np.float32)
         near = np.stack([soft(a[..., b] * f, s) for b in range(3)], -1) / np.maximum(soft(f, s), 1e-3)[..., None]
         out[m] = (a / np.maximum(near, 1e-3))[m]
@@ -529,13 +548,27 @@ def _shades(picture: np.ndarray, cell: float) -> np.ndarray:
     out = grey * np.clip(out / np.maximum(grey, 1e-3), .5, 2) ** np.where(dark, .1, .6)[..., None]
     # (the edge itself is half in it)
     edge = np.clip(cv2.distanceTransform((~dark).astype(np.uint8), cv2.DIST_L2, 3) + cv2.distanceTransform(dark.astype(np.uint8), cv2.DIST_L2, 3) - 2, 0, 3) / 3
+    if walls is not None and walls.any():
+        edge = np.minimum(edge, _within(walls, cell))
     return np.clip(1 + (out - 1) * edge[..., None], 0.35, 1.8)
 
 
-def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
-    """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
+def _within(walls: np.ndarray, cell: float) -> np.ndarray:
+    """How surely each point is of the wall or of the ground beside it, 0 to 1: a survey and a picture of the same brink lie some metres apart."""
+    q = walls.astype(np.uint8)
+    return np.clip((cv2.distanceTransform(1 - q, cv2.DIST_L2, 3) + cv2.distanceTransform(q, cv2.DIST_L2, 3)) * cell / 4 - .25, 0, 1)
+
+
+def sharper(c: np.ndarray, picture: np.ndarray, cell: float, h: np.ndarray | None = None) -> np.ndarray:
+    """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades. `h` is the
+    ground there, which tells its walls."""
     n = picture.shape[0]
-    fine = _shades(picture, cell * c.shape[0] / n)
+    walls = None
+    if h is not None:
+        gy, gx = np.gradient(h, cell * c.shape[0] / h.shape[0])
+        steep = (np.hypot(gx, gy) > 1.2).astype(np.float32)
+        walls = cv2.resize(steep, (n, n), interpolation=cv2.INTER_LINEAR) > .5 if steep.any() else None
+    fine = _shades(picture, cell * c.shape[0] / n, walls)
     return np.clip(cv2.resize(c.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR) * fine, 0.004, 0.95)
 
 
@@ -659,6 +692,10 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
         holds = np.maximum(holds, 43 + 11 * greenness(sat, grid.cell))
     steep = natural & (slope > np.tan(np.radians(holds + 4 * wob)))
     k[steep] = ROCK if bank is None else np.where(bank, SOIL, ROCK)[steep]
+    if sat is not None and wc is not None and bank is None:  # what the map of the land calls grassland or brush, and is seen to be bare
+        bare = stony(sat, grid.cell) & (base == 0) & (np.isin(k, (GRASS, SCRUB)) | (k == SOIL) & (slope > .16)) & np.isin(wc, (20, 30, 60, 100))
+        near = ndimage.uniform_filter((k == ROCK).astype(np.float32), max(3, int(80 / grid.cell) | 1)) > .02
+        k[bare & (near | (slope > .09))] = ROCK
     if grid.cell <= 8:
         k = _roads(grid, k, wc, over)
     return k
@@ -731,6 +768,12 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
     # no rock and no soil is bluer than it is green or red: what a satellite saw so lay in shade, and boulders on Milford Sound's shore came out violet
     wild = np.isin(k, (SOIL, SAND, ROCK, GRAVEL, SCRUB, GRASS, FOREST, FIELD))
     base[..., 2] = np.where(wild, np.minimum(base[..., 2], np.minimum(.98 * base[..., 1], 1.03 * base[..., 0])), base[..., 2])
+    # and no leaf sends back less than half as much red as green: seen so it lay in a cliff's shade, and the bank of Vernal Fall's pool came out emerald
+    leaf = np.isin(k, (SCRUB, GRASS, FOREST, FIELD))
+    base[..., 0] = np.where(leaf, np.maximum(base[..., 0], .52 * base[..., 1]), base[..., 0])
+    # nor is bare stone ever green: seen so it lay under a lake that has since gone down, as at the foot of Torres del Paine
+    stone = np.isin(k, (SAND, ROCK, GRAVEL))
+    base[..., 0] = np.where(stone, np.maximum(base[..., 0], .82 * base[..., 1]), base[..., 0])
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 
@@ -815,6 +858,12 @@ def combed(h: np.ndarray, cell: float, reach: float = 5.0, times: int = 3) -> np
     return wide + q
 
 
+def tillage(lat: float) -> float:
+    """Metres above the sea to which people have made fields: beyond four thousand in the Andes and Tibet, to two thousand over Zermatt and hardly up a hill in Norway. Higher up a slope in steps is
+    rock in its beds (Seceda had two dry stone walls hung in its cliff)."""
+    return float(np.interp(abs(lat), [30, 40, 47, 62], [4400, 2700, 2000, 700]))
+
+
 def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
     three or more one above another. A rough slope has steep places too, but not a flat one below each."""
@@ -893,6 +942,14 @@ def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     s = max(6 / cell, .5)
     r, g = (ndimage.gaussian_filter(sat[..., i], s) for i in (0, 1))
     return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
+
+
+def stony(sat: np.ndarray, cell: float) -> np.ndarray:
+    """Where the satellite saw bare stone. Whatever grows takes the blue out of the light, green or withered: a meadow gone to straw sends back half as much blue as red, granite, limestone and
+    gneiss three quarters and more. A map of the land cover has no kind for bare rock with a pine here and there: the top of Half Dome was grassland to it, and was drawn green."""
+    s = max(5 / cell, .5)
+    r, g, b = (ndimage.gaussian_filter(sat[..., i], s) for i in range(3))
+    return (b > .72 * r) & (g < 1.04 * np.maximum(r, b)) & (.3 * r + .6 * g + .1 * b > .085) & (r < .5)
 
 
 def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarray:

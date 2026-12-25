@@ -15,7 +15,7 @@ type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'> & { name?: string };
 export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number; /** how much of the middle half of the picture ends at a shop 15 to 60 metres off */ street: number; /** how much of all of it at a wall without one, within 15 metres */ blank: number; /** the share of the picture that the largest house in it takes */ most: number }
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
-export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number } {
+export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand, lookout?: boolean) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number; /** how well houses stand along the poorer side of what lies ahead, 0 to 1 */ flank: (v: Stand) => number; /** a church or a tower over the end of the street, 0 to 2 */ closes: (v: Stand) => number } {
   const among = keeping(plot), faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
   for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   // (a house keeps its shops on the street; the end wall that it turns to a corner is as blank as any)
@@ -135,7 +135,62 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     return (nx * sx + nz * sz) / n > 0.08 && !hidden(x + (nx / n) * 0.4, z + (nz / n) * 0.4, 2.5, f);
   };
 
+  /** How far it is from a spot to the first wall higher than a man that way, or `most`. */
+  const wallAt = (x: number, z: number, dx: number, dz: number, most: number): number => {
+    let to = most;
+    for (const f of faces.near(x + (dx * most) / 2, z + (dz * most) / 2, most / 2 + 1)) {
+      const ex = f[2] - f[0], ez = f[3] - f[1], det = dx * ez - dz * ex;
+      if (f[4] < 2.6 || Math.abs(det) < 1e-9) continue;
+      const u = ((f[0] - x) * ez - (f[1] - z) * ex) / det, w = ((f[0] - x) * dz - (f[1] - z) * dx) / det;
+      if (u > 0.05 && u < to && w >= 0 && w <= 1) to = u;
+    }
+    return to;
+  };
+  // (a church's tower is a part of it with a height of its own: Kraków's is told 80 m, the church nothing)
+  const parts = (plot.map.building_part ?? []).flatMap((b) => { const h = Number(b.props.height ?? 0), p = b.p[0]; return b.kind === 3 && p && h > 18 ? [[p[0], p[1], h]] : []; });
+  const marks = (plot.map.building ?? []).flatMap((b) => {
+    const p = b.p[0], what = `${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`, h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2;
+    if (b.kind !== 3 || !p || !(/church|cathedral|mosque|temple/.test(what) || (h > 24 && /tower|gate|monument/.test(what)))) return [];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+    const wide = Math.min(x1 - x0, z1 - z0);
+    if (wide < 7) return [];
+    let x = (x0 + x1) / 2, z = (z0 + z1) / 2, high = Math.max(h, Math.min(38, 12 + wide));
+    for (const q of parts) if (q[2] > high && q[0] > x0 - 1 && q[0] < x1 + 1 && q[1] > z0 - 1 && q[1] < z1 + 1) { x = q[0]; z = q[1]; high = q[2]; }
+    return [{ x, z, wide, high }];
+  }), told = new Map<string, number>();
+
   return {
+    flank: (v) => {
+      const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), k = `f${v.x} ${v.z} ${v.yaw}`, had = told.get(k);
+      if (had !== undefined) return had;
+      const side = [0, 0], far = /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 44 : 30; // (streets out there are laid out for wagons to turn round in)
+      for (const f of [5, 11, 17, 24, 32, 41]) for (const e of [0, 1]) { const s = e ? 1 : -1, d = wallAt(v.x + ux * f, v.z + uz * f, -uz * s, ux * s, far); side[e] += Math.max(0, Math.min(1, (far - d) / 12)) / 6; }
+      const out = Math.min(...side);
+      told.set(k, out);
+      return out;
+    },
+    closes: (v) => {
+      const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), k = `c${v.x} ${v.z} ${v.yaw}`, had = told.get(k);
+      if (had !== undefined) return had;
+      const eye = plot.ground(v.x, v.z) + 1.6;
+      let best = 0;
+      for (const m of marks) {
+        const dx = m.x - v.x, dz = m.z - v.z, d = Math.hypot(dx, dz), aside = Math.abs(dx * uz - dz * ux) / d;
+        if (d < 45 || d > 380 || dx * ux + dz * uz < 0 || aside > 0.28) continue;
+        const near = d - m.wide * 0.6 - 3, ex = dx / d, ez = dz / d;
+        let over = 0; // (as steep as the roofs between hide it)
+        for (const f of faces.near(v.x + (dx * near) / d / 2, v.z + (dz * near) / d / 2, near / 2 + 1)) {
+          const fx = f[2] - f[0], fz = f[3] - f[1], det = ex * fz - ez * fx;
+          if (Math.abs(det) < 1e-9) continue;
+          const u = ((f[0] - v.x) * fz - (f[1] - v.z) * fx) / det, w = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det;
+          if (u > 0.5 && u < near && w >= 0 && w <= 1) over = Math.max(over, (plot.ground(v.x + ex * u, v.z + ez * u) + f[4] + 1.5 - eye) / u);
+        }
+        best = Math.max(best, Math.min(2, Math.max(0, (plot.ground(m.x, m.z) + m.high - eye) / d - over) / 0.09) * (1 - 1.5 * aside));
+      }
+      told.set(k, best);
+      return best;
+    },
     // how well another hour would light it: the share of its walls, each column of the picture at half its house's height, and of its ground that the sun falls on,
     // and less for a sun one looks into, which leaves the sky white and every front before it gray
     light: (v, other) => {
@@ -158,11 +213,12 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       shine(sun);
       return (all ? on / all : 0.5) + (0.4 * ground) / n - 0.55 * into * into;
     },
-    walls: (v) => {
-      let bad = 0, sheds = 0;
+    walls: (v, lookout = false) => {
+      let bad = 0, sheds = 0, arms = 0;
       // (even a shop window is too much when it stands at one's shoulder, and no one house should be a third of the picture)
-      for (const [share, may, , close, touch] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)) + Math.max(0, touch - 0.05) + 1.5 * Math.max(0, share - 0.33); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
-      return bad + Math.max(0, sheds - 0.14); // (nor one shed beside another)
+      for (const [share, may, , close, touch] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)) + Math.max(0, touch - 0.05) + 1.5 * Math.max(0, share - 0.33); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); arms += close; }
+      // (nor one shed beside another; and who climbs up for the view doesn't have it from a gap between two houses)
+      return bad + Math.max(0, sheds - 0.14) + (lookout ? 1.6 * Math.max(0, arms - 0.03) : 0);
     },
     sight: (v) => {
       const had = sights.get(name(v));

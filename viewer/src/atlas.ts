@@ -40,7 +40,7 @@ export class Atlas {
   shift: [number, number] = [0, 0];
   protected dirty = true;
   protected flight: { t: number; s: number; a: number[]; b: number[]; dip: number; done: () => void } | null = null;
-  private spin = 0;
+  protected spin = 0;
   private at = -1;
   private readonly trip: Spot[];
   private readonly caption = document.createElement('div');
@@ -168,9 +168,11 @@ export class Atlas {
       this.dirty = true;
     });
     for (const k of ['pointerup', 'pointercancel'] as const) c.addEventListener(k, (e) => down.delete(e.pointerId));
-    c.addEventListener('wheel', (e) => { e.preventDefault(); this.stop(); this.zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * 0.0032), e.clientX, e.clientY); }, { passive: false });
+    c.addEventListener('wheel', (e) => { e.preventDefault(); this.stop(); this.wheel(e); }, { passive: false });
     c.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button')) this.zoom(2.5, e.clientX, e.clientY); });
   }
+
+  protected wheel(e: WheelEvent): void { this.zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240) * 0.0032), e.clientX, e.clientY); }
 
   protected stop(): void {
     this.flight?.done();
@@ -236,7 +238,8 @@ export class Atlas {
     const half = Math.hypot(w / 2 + Math.abs(this.shift[0]), h / 2 + Math.abs(this.shift[1])), reach = R > half ? Math.asin(half / R) : Math.PI / 2;
     // the sun as it stands this minute; close in it is always day
     const s = sun(this.lat, this.lon, Date.now()), up = Math.cos(s.alt * D), far = 1 - clamp((R / half - 1.6) / 3, 0, 1), face = this.globe.ready;
-    this.globe.draw(this.lat * D, this.lon * D, R * r, [Math.sin(s.az * D) * up, Math.cos(s.az * D) * up, Math.sin(s.alt * D)], far, [this.shift[0] * r, this.shift[1] * r]);
+    const q = this.globe.cv.width / w; // (its picture may have fewer pixels than the drawing over it)
+    if (!this.covered) this.globe.draw(this.lat * D, this.lon * D, R * q, [Math.sin(s.az * D) * up, Math.cos(s.az * D) * up, Math.sin(s.alt * D)], far, [this.shift[0] * q, this.shift[1] * q]);
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, w, h);
     if (!face) { g.fillStyle = this.paint[0]; g.fillRect(0, 0, w, h); }
@@ -269,6 +272,8 @@ export class Atlas {
     this.pins();
   }
 
+  /** whether what is drawn over the Earth's face hides all of it */
+  protected get covered(): boolean { return false; }
   /** For more to be drawn on the ground, inside the Earth's rim: `far` is 1 for the whole Earth and 0 close in. */
   protected over(_far: number): void { /* nothing of its own */ }
 

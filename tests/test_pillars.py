@@ -1,5 +1,6 @@
 """Forests of stone pillars out of a survey that knows only their mean height."""
 import numpy as np
+from scipy import ndimage
 
 from photocopy import pillars
 from photocopy.raster import Grid
@@ -40,3 +41,39 @@ def test_two_grids_agree_and_nothing_built_is_undermined():
     keep = np.hypot(x, z) < 12
     was = g.sample(h, x, z).astype(np.float32)
     assert np.abs(pillars.stand(was, x, z, land, a.cell, keep) - was)[keep].max() < .5
+
+
+def test_behind_a_coarse_skin_the_ground_goes_further_back():
+    """A skin of eight metres' steps cuts a pillar's corners off, and the ground stood out there as smooth green slips."""
+    from photocopy import cliffs
+    g = Grid(128, 128)
+    x, z = g.centres()
+    h = np.where((np.abs(x % 128 - 64) < 15) & (np.abs(z) < 15), 100., 0.).astype(np.float32)
+    steep = ndimage.maximum_filter(h, 3) != ndimage.minimum_filter(h, 3)
+    jobs = [(cliffs.WIDE, -128., -64., 128.), (cliffs.WIDE, 0., -64., 128.)]
+    low = cliffs._behind(g, h, steep, jobs, [8., 2.5])
+    fine, rim = x > 0, (np.abs(np.abs(x + 64) - 11) < 1.1) & (np.abs(z) < 8)
+    assert (low[fine] == h[fine]).all()
+    assert rim.any() and (low[rim] < 5).all()
+    assert (low[(np.abs(x + 64) < 5) & (np.abs(z) < 5)] == 100).all()
+
+
+def test_heads_far_off_wear_a_wood():
+    from types import SimpleNamespace
+
+    from photocopy.raster import Grid
+    g = Grid(1000, 1000, 0, 0)
+    x, z = (np.broadcast_to(q, (1000, 1000)) for q in g.centres())
+    heads = [(700., 0.), (-650., 300.), (0., -800.), (0., 0.)]
+    h = np.zeros((1000, 1000), np.float32)
+    for a, b in heads:
+        h[np.hypot(x - a, z - b) < 16] = 120
+    w = SimpleNamespace(grids=[Grid(200, 200, 0, 0)], data={"pillars": True, "sheet": {"grid": g, "ground": h}})
+    rng = np.random.default_rng(1)
+    trees = [np.column_stack([rng.uniform(-10, 10, (80, 2)), np.full(80, 9.), np.full(80, 4.), np.full(80, 3.), np.zeros(80)])]
+    new = pillars.crowned(w, trees, rng)
+    for a, b in heads[:3]:
+        assert (np.hypot(new[:, 0] - a, new[:, 1] - b) < 18).sum() > 10
+    assert (np.min([np.hypot(new[:, 0] - a, new[:, 1] - b) for a, b in heads[:3]], 0) < 18).all() and (new[:, 4] == 3).all()
+    w.data["pillars"] = False
+    assert pillars.crowned(w, trees, rng) is None

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import types
 from types import SimpleNamespace
 
 import numpy as np
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
-from photocopy import cliffs, crags
+from photocopy import cliffs, crags, weathered
 from photocopy.raster import Grid
 from photocopy.sources import mapterhorn
 
@@ -120,13 +121,15 @@ def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     # a curtain is dark from high up to far down, and a few metres wide: along the wall it comes and goes, down the wall it stays
     x, y = np.meshgrid(np.arange(0, 200, .5), np.arange(0, 80, .5))
     n = np.tile([0., 0., 1.], (x.size, 1))
-    c = cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)[:, 1].reshape(x.shape)
-    dark = c < .10
+    w = types.SimpleNamespace(_runs={}, fact=lambda name: types.SimpleNamespace(value=.4, shares={"conglomerate": 1.}))
+    ran = lambda n: .15 * weathered.ran(w, 0, x.ravel(), y.ravel(), np.zeros(x.size), n, 80 - y.ravel(), rock.n, .5, np.full(3, .15))
+    c = ran(n)[:, 1].reshape(x.shape)
+    dark = c < .12
     assert .05 < dark.mean() < .5
     assert np.abs(np.diff(c, axis=1)).mean() > 4 * np.abs(np.diff(c, axis=0)).mean()
     # ground that one can walk on has none
     n[:] = 0, 1, 0
-    assert np.ptp(cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)) < 1e-6
+    assert np.ptp(ran(n)) < 1e-6
 
 
 def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():
@@ -156,6 +159,21 @@ def test_a_wall_of_cemented_rubble_opens_into_fingers_but_not_under_a_house():
     assert (h - crags.fingers(h.astype(np.float32), cell, x, z, house))[house].max() < 1
     gentle = (np.clip((x + 60) / 120, 0, 1) * 100).astype(np.float32)
     assert np.array_equal(crags.fingers(gentle, cell, x, z), gentle)  # a wooded slope
+
+
+def test_a_great_wall_of_level_beds_has_slots_from_brink_to_foot_and_flat_faces_between():
+    n, cell = 256, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    h = (np.clip((x + 9) / 18, 0, 1) * 110).astype(np.float32)
+    cut = h - crags.fingers(h, cell, x, z, level=True)
+    top, low = (cut[:, np.argmin(np.abs(x[0] - at))] for at in (8, -3))  # just under the brink, and near the foot
+    open_ = top > 6.1 * 3.6  # (the wall leans 6 to 1: so much lower is 3.6 m farther back)
+    slots = (np.diff(open_.astype(int)) == 1).sum()
+    assert 6 <= slots <= 30 and .05 < open_.mean() < .45  # one every 20 to 60 m, and most of the wall as it was
+    assert np.corrcoef(top, low)[0, 1] > .4  # the same ones, all the way down
+    assert np.abs(cut[np.abs(x) > 60]).max() < 1
+    step = (np.clip((x + 9) / 18, 0, 1) * 35).astype(np.float32)
+    assert np.array_equal(crags.fingers(step, cell, x, z, level=True), step)  # a ledge of the canyon is no great wall
 
 
 def test_a_horn_of_cemented_rubble_is_a_loaf():

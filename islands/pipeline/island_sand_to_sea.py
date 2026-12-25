@@ -15,7 +15,7 @@
         normal.png    RGB object-space normal of the 0.5 m ground, in slab axes (x, y up, z); the fine relief
         masks.png     RGB at 1 m: R loose sand (dunes, sheets, tongues, ramps, the cove's beach), G vegetation
                       density, B wetness (the wadi's threads, the wet beach, the sea)
-        aux.png       RGB at 1 m: R road, G building footprints, B the cape's rock (the measured ground's weight)
+        extra.png     RGB at 1 m: R road, G building footprints, B the cape's rock (the measured ground's weight)
         meta.json     sizes, axes, sun, wind, lighthouse, vantage, the cape's ways as polylines, the coast, sources
 
         The three PNGs keep the slab's own order (image row 0 is z = 0, column 0 is x = 0) in both layouts; only
@@ -1556,7 +1556,7 @@ def describe(c, rec, manifest, files, eng):
     if onward is not None:
         roads.append({"osmWay": max(ways["roads"], key=lambda w: len(w["xz"]))["id"], "kind": "tertiary", "ref": "Ma-2210", "measured": False,
                       "note": "The road's real course carried on past the measured ground, over drawn hills, to the wadi. A line "
-                              "only: no bench is cut and aux.png does not mark it. Keep it or drop it.", "points": line(onward)})
+                              "only: no bench is cut and extra.png does not mark it. Keep it or drop it.", "points": line(onward)})
 
     def world(x, z, y):
         X, Z = to_world(lay, x, z)
@@ -1668,7 +1668,7 @@ def stand_ins(c, manifest, xc, sv, tinfou):
                     "survey's road bench (the lighthouse's node is not moved). canopy.png is the surface model less the bare earth.")
         from .island_sand_to_sea_seabed import standin
         shore = standin()
-        roads = "The road and buildings are marked in aux.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings)."
+        roads = "The road and buildings are marked in extra.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings)."
         missing = "Not in this data: wind ripples (a tiling material detail), the lighthouse's tower (lighthouse.ts), the plants as objects (canopy.png has their heights)."
     else:
         measured = (f"Measured: the ground at x >= {xc:.0f} (IGN MDT05, 5 m, whole metres dequantised to within {manifest['dem'].get('dequantised_within_m', 0.5)} m, "
@@ -1676,7 +1676,7 @@ def stand_ins(c, manifest, xc, sv, tinfou):
         shore = ("Drawn: the whole seabed (a function of the distance to the shore, steep under cliffs, shallow off the beach), the shore's last 3 m "
                  "and the rounding of the DEM's 5 m coast steps.")
         roads = (("Drawn from measured lines: the road's bench (6 m wide, level across, the DEM's heights along the OpenStreetMap centreline smoothed "
-                  "over 24 m) and level pads under the buildings.") if c["bench"] else "The road and buildings are marked in aux.png only; the ground under them is the DEM's.")
+                  "over 24 m) and level pads under the buildings.") if c["bench"] else "The road and buildings are marked in extra.png only; the ground under them is the DEM's.")
         missing = "Not in this data: wind ripples (a tiling material detail), rock relief finer than the DEM's 5 m, the lighthouse tower."
     if c["lay"].get("compose") == "cape":
         drawn = ("Drawn: nothing on land. The cape is cut straight across at x = 0, through the hill; the island's skirt shows "
@@ -1831,7 +1831,7 @@ def write_cape_heights(c, h, lay, out, log=print):
 
 
 def write_layout(c, rec, manifest, out, log=print):
-    """One layout's folder: the engine's heights.bin and heights.json, meta.json, masks.png, aux.png, normal.png."""
+    """One layout's folder: the engine's heights.bin and heights.json, meta.json, masks.png, extra.png, normal.png."""
     lid, h, lay = c["id"], c["h"], c["lay"]
     out = out / lid
     out.mkdir(parents=True, exist_ok=True)
@@ -1878,7 +1878,7 @@ def write_layout(c, rec, manifest, out, log=print):
     masks = np.stack([halve(c["m_sand"]), halve(c["veg"]), halve(c["wet"])], -1)
     Image.fromarray(np.round(np.clip(masks, 0, 1) * 255).astype(np.uint8), "RGB").save(out / "masks.png", optimize=True)
     aux = np.stack([halve(c["road"]), halve(c["built"].astype(np.float32)), halve(c["rock"])], -1)
-    Image.fromarray(np.round(np.clip(aux, 0, 1) * 255).astype(np.uint8), "RGB").save(out / "aux.png", optimize=True)
+    Image.fromarray(np.round(np.clip(aux, 0, 1) * 255).astype(np.uint8), "RGB").save(out / "extra.png", optimize=True)
     n = normal_map(h, FINE)
     Image.fromarray(np.round((n * 0.5 + 0.5) * 255).astype(np.uint8), "RGB").save(out / "normal.png", compress_level=9)
     # the canopy's height over the bare earth on the measured cape (0.1 m steps to 25.5 m), for the pines and scrub
@@ -1903,7 +1903,7 @@ def write_layout(c, rec, manifest, out, log=print):
         "masks": {"file": "masks.png", "nx": nx1, "nz": nz1, "cell": CELL, "order": order,
                   "channels": {"R": "loose sand: dunes, sheets, tongues, ramps, the cove's beach", "G": "vegetation density",
                                "B": "wetness: the wadi's braided threads (about 0.6), the wet beach, the sea (1)"}},
-        "aux": {"file": "aux.png", "nx": nx1, "nz": nz1, "cell": CELL, "order": order,
+        "aux": {"file": "extra.png", "nx": nx1, "nz": nz1, "cell": CELL, "order": order,
                 "channels": {"R": "road (the measured stretch)", "G": "building footprints",
                              "B": "the cape's rock: the weight of the measured ground (1 on the cape, 0 about 100 m into the foothills)"}},
         "normal": {"file": "normal.png", "nx": h.shape[1], "nz": h.shape[0], "cell": FINE, "order": order,
@@ -1931,7 +1931,7 @@ def write_layout(c, rec, manifest, out, log=print):
         _atomic_write_bytes(out / "road.json", json.dumps(c["roadDoc"], separators=(",", ":")).encode())
     if c.get("survey"):
         write_cape_heights(c, h, lay, out, log=log)
-    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png",
+    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "extra.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png",
                  "cape-heights.bin", "cape-heights.json", "road.json"):
         f = out / name
         if not f.is_file():

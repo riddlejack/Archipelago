@@ -195,11 +195,12 @@ in [`docs/photocopy/MATERIALS.md`](../docs/photocopy/MATERIALS.md).
 
 ```
 python library/make/vehicles.py sedan bus      # a minute or two each; without a name, all of them
+node library/make/vehicles_lighter.mjs         # then takes out the triangles that say nothing, from all that still have them
 ```
 
 It needs `numpy scipy scikit-image manifold3d fast-simplification embreex`. A body is a list of landmarks (bonnet, screen, roof, waist, wheels) in
 `vehicles_cars.py`, `vehicles_new.py` (what was new from 2015 to 2025), `vehicles_old.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
-grille and windows out of it and builds the cabin inside. Four levels are kept, from about 42,000 triangles at arm's length to 700 down the street.
+grille and windows out of it and builds the cabin inside. Four levels are kept, from about 28,000 triangles at arm's length to 500 down the street.
 `vehicles_classes.py` says how long, wide and high cars of each class are, how far apart their wheels and how big their tyres;
 `tests/test_vehicles.py` measures the finished files against it: tyres inside the wings, a few centimetres of gap in the arches, bumpers
 low enough and no wider than the body. A new design wants a row there.

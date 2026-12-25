@@ -559,6 +559,13 @@ const ready = (p: Pose, u: number, o: { low?: number; chest?: number; hop?: numb
 
 const palms = (p: Pose, y: number, z: number): void => { for (const i of [L, R]) p.arm(i, { on: BONE.CHEST, at: [0.022, y, z], elbow: [0.9, -0.8, 0.05], fingers: [-0.03, 0.95, 0.28], palm: [-1, 0, 0] }); };
 
+/** Hips and shoulders back on a wall behind them, the left foot out before it and the right one up on it, or down too. */
+function against(p: Pose, u: number, look: number, bent = 0, down = false): void {
+  p.trunk([0.006 * sin(u), PELVIS_Y - 0.035, -0.07], [0, -0.07], [0, -0.05 + 0.006 * sin(u, 3)], [look * sin(u, 1, 0.2), 0.04 + bent]);
+  p.step(L, [0.085, ANKLE, 0.13], 0.18);
+  if (down) p.step(R, [0.10, ANKLE, 0.19], 0.24); else p.sole(R, [0.095, 0.38, -0.18], [0.06, -1, -0.04], [0, 0, 1], [0.18, 0.2, 1]);
+}
+
 /** Standing on a slope that climbs so much to their left and ahead: a foot on each height, the knee over the higher one bent. */
 function footing(p: Pose, u: number, side: number, ahead: number): void {
   const F: P3[] = [[0.12, 0, 0.09], [0.12, 0, -0.07]], y = F.map((f, i) => side * SIDES[i] * f[0] + ahead * f[2]), low = Math.min(...y), lean = 0.02 * sin(u);
@@ -622,6 +629,26 @@ const STAND = {
     p.arm(L, { at: [0.335, 1.36, 0.245], elbow: [0.8, -0.9, -0.2], fingers: [-0.8, 0.12, 0.55], palm: [-0.45, 0, 0.9] });
     p.loose(R);
   }, [FIST, OPEN]),
+  /** back against a wall, a hand's breadth and a half behind them, the sole of one shoe on it */
+  lean: act(12, 13, (p, u) => {
+    against(p, u, 0.3);
+    for (const i of [L, R]) p.arm(i, { at: [0.035, i ? 0.955 : 0.985, 0.13], elbow: [1, -0.5, -0.3], fingers: [-0.75, -0.65, 0.1], palm: [-0.2, 0.1, -1] });
+  }),
+  leanRest: act(12, 15, (p, u) => {
+    against(p, u, 0.45, 0, true);
+    for (const i of [L, R]) p.arm(i, { at: [0.035, i ? 0.955 : 0.985, 0.13], elbow: [1, -0.5, -0.3], fingers: [-0.75, -0.65, 0.1], palm: [-0.2, 0.1, -1] });
+  }),
+  leanPhone: act(12, 13, (p, u) => {
+    against(p, u, 0.05, 0.42);
+    p.arm(R, { at: [0.045 + 0.003 * sin(u, 3), 1.17, 0.25], elbow: [0.9, -0.9, -0.1], fingers: [-0.05, 1, 0.75], palm: [0, 0.7, -1] });
+    p.arm(L, { on: BONE.PELVIS, at: [0.205, 0.93, 0.0], elbow: [1, -0.1, -0.5], fingers: [-0.1, -0.9, 0.3], palm: [-1, -0.15, -0.1] });
+  }, [OPEN, PHONE]),
+  /** the same in company: turned to who stands beside them */
+  leanTalk: act(20, 9, (p, u) => {
+    against(p, u, 0.5);
+    p.loose(L);
+    p.arm(R, { on: BONE.CHEST, at: [0.20 + 0.03 * sin(u, 2), 1.13 + 0.03 * sin(u, 3), 0.27], elbow: [0.8, -1, -0.4], fingers: [-0.35, 0.25 + 0.15 * sin(u, 3), 0.9], palm: [-0.6, 0.6, 0.1] });
+  }),
   wave: act(32, 5, (p, u) => {
     const g = keys(u, [[0.02, 0], [0.16, 1], [0.74, 1], [0.90, 0]]), w = sin(u, 5) * g;
     stand(p, u, 0.5, { chest: [0, -0.01, -0.05 * g], head: [0, -0.03, 0.03 * w] });
