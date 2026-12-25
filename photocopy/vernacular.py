@@ -543,6 +543,7 @@ COVERS = (
     ("LU", (49.4, 50.2, 5.7, 6.6), .93),
     ("BE", (49.4, 50.45, 4.3, 6.5), .9),
 )
+ENGLISH_TILES = ("#6f5a4c", "#7a5f50", "#66544a", "#80614f", "#5f5048")
 SLATES, FLAT_TILES = ("#4a5058", "#525960", "#5b626b", "#50565c", "#585d63"), ("#7a5a48", "#8a5a45", "#84604c", "#96543e", "#6f5446")
 
 
@@ -555,8 +556,8 @@ def covered(f: Family, cc: str, lat: float, lon: float) -> Family:
         return replace(f, roof_skin=SLATE, roof=SLATES)
     if share is None or f.roof_skin not in (TILE, SLATE) or f.wall != fa.PUNCHED or not f.pitched or f.pitch < .6 or f.roofed or f.kind == "mansard":
         return f
-    n = round(20 * share)
-    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(FLAT_TILES[i % len(FLAT_TILES)] for i in range(20 - n)))
+    n, tiles = round(20 * share), ENGLISH_TILES if cc == "GB" else FLAT_TILES
+    f = replace(f, roof_skin=SLATE, roof=tuple(SLATES[i % len(SLATES)] for i in range(n)) + tuple(tiles[i % len(tiles)] for i in range(20 - n)))
     if f.name == "half timbered" and cc == "DE" and share > .8:
         f = replace(f, walls=("#ece8dc", "#e9e4d6", "#f0ece2", "#e6e0d0"), trim=("#2b2624", "#2f2824", "#332a24", "#5c2a24"), accent=("#3a5a40", "#7a2a26", "#8a3028", "#41584a"))
     return f
