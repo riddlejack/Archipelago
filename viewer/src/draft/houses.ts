@@ -3,7 +3,7 @@
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { LAWNED } from './ground';
 import { era, unlike, type Stuff } from './registers';
-import { trades } from './shops';
+import { NO_SHOP, trades } from './shops';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape, GALLERIES } from './plot';
 import { BUSTLE } from './crowds';
 import { Mesh, ROW } from './houses-mesh';
@@ -657,6 +657,13 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       const j = (i + 2) % n, x = r[i], z = r[i + 1], dx = r[j] - x, dz = r[j + 1] - z, L = Math.hypot(dx, dz) || 1e-6, e: Edge = { x, z, dx: dx / L, dz: dz / L, L, face: l.far < 2 ? BACK : SIDE, beside: -1e9, ga: 0, gb: 0, room: 9, gap: 9, shops: 0, shop: 0 };
       const by = (t: number): number => { const w = G.at(x + dx * t - e.dz * out, z + dz * t + e.dx * out); return w === l.who ? 0 : w; }, w = by(0.5);
       if (w && by(0.25) && by(0.75)) { e.beside = w; party += L; } // (its number for now; its roof below)
+      else if (l.far < 1 && L > 4) {
+        // how much of it a house that stands farther out covers, from either end
+        let a = 0, b = L, wa = 0, wb = 0;
+        for (let u = 0.25, q = 0; u < L && (q = by(u / L)); u += 0.5) { a = u + 0.25; wa = q; }
+        for (let u = L - 0.25, q = 0; u > a && (q = by(u / L)); u -= 0.5) { b = u - 0.25; wb = q; }
+        if ((a > 0.7 || L - b > 0.7) && b - a > 2.6) e.seen = [a > 0.7 ? a : 0, L - b > 0.7 ? b : L, wa, wb];
+      }
       edges.push(e);
     }
     return { edges, party: party / Math.max(l.around, 1) };
@@ -830,6 +837,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   const squares = (plot.map.land_use ?? []).filter((s) => s.kind === 3 && /^(pedestrian|plaza|marketplace)$/.test(String(s.props.class ?? '')) && Math.abs(turn(s.p[0])) > 800).map((s) => ({ p: s.p, box: bounds(s.p[0]) })).filter((s) => s.box[0] < NEAR && s.box[1] < NEAR && s.box[2] > -NEAR && s.box[3] > -NEAR);
   made.forEach((h, i) => {
     for (const e of h.edges) if (e.beside > 0) e.beside = tops[e.beside] ?? -1e9;
+    // (over a low neighbour's roof its windows are seen all the same)
+    for (const e of h.edges) if (e.seen) { const low = (w: number): boolean => (tops[w] ?? -1e9) < h.eave - 2.6; if (e.seen[0] && low(e.seen[2])) e.seen[0] = 0; if (e.seen[1] < e.L && low(e.seen[3])) e.seen[1] = e.L; if (!e.seen[0] && e.seen[1] === e.L) delete e.seen; }
     if (h.far < 2) faces(h, owner[i].who, fine, near, squares);
     const front = h.edges.reduce((a, b) => (Number(b.face === FRONT) * 1000 + b.L > Number(a.face === FRONT) * 1000 + a.L ? b : a));
     h.way = [front.dx, front.dz];
@@ -840,7 +849,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   for (const h of made) raise(M, h);
   const first = M.rows.n / ROW, R = M.rows;
   for (let r = 0; r < first; r++) if (R.a[r * ROW + 11] > 0) R.a[r * ROW + 11] += first - 1;
-  for (const s of shops) { R.room(ROW); R.a.fill(0, R.n, R.n + ROW); R.a.set([...linear(s.c.slice(1)), s.k + (s.n ? 0 : 0.25)], R.n); R.n += ROW; }
+  for (const s of shops) { R.room(ROW); R.a.fill(0, R.n, R.n + ROW); R.a.set([...linear(s.c.slice(1)), s.k + (s.n ? 0 : s.t === NO_SHOP ? 0.5 : 0.25)], R.n); R.n += ROW; }
   if (!M.count) return { files: {}, doc: {} };
   const homely = plot.living === 'suburb' && LAWNED.test(plot.kit.cc);
   const files: Part['files'] = M.pack();
