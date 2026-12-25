@@ -17,7 +17,7 @@ from scipy import spatial
 from . import nd as ndimage
 
 from . import facades as fa
-from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, joins, lanes as strips, ledge, markings, necropolis, road_tables, squares, stairs, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING, COBBLES, ROWS = KINDS = range(10)  # (cobbles: stones as they were found; rows: hewn ones on a street, where SETTS are a pavement's mosaic)
@@ -880,6 +880,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     if road.geom_type == "GeometryCollection":  # areas that only just meet leave a stray line among them, and nothing can be cut by such a mixture
         road = shapely.union_all([g for g in road.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
     P, runs, count = [], [], first
+    banks = np.asarray(ledges(w), object)
+    brink = shapely.STRtree(banks) if len(banks) else None
     plan.walled = set()  # those that were laid so; the rest get tar of their own breadth, as any street
     for k, (s, laid) in enumerate(pick):
         line, before, whole, done = _less(s.geom.intersection(plan.box), road), (len(P), len(w.data["laid"]), count), 0.0, 0.0
@@ -906,7 +908,13 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 np.minimum.at(hit, a, shapely.distance(pts[a], shapely.intersection(rays[a], solid[b])))
                 wall = np.isfinite(hit)
                 wide = np.where(wall, hit, np.median(hit[wall]) if wall.mean() > .15 else half + .3)
-                sides.append(np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0))
+                wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0)
+                if brink is not None:  # nor does it go on past the wall of a quay, to hang over the water
+                    a, b = brink.query(rays, predicate="intersects")
+                    d = np.full(n, np.inf)
+                    np.fmin.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
+                    wide = np.where(d > .5, np.minimum(wide, d + .12), wide)
+                sides.append(wide)
                 walls.append(wall)
             if laid == TAR and (walls[0] | walls[1]).mean() < .4:  # a drive or a yard
                 continue
@@ -997,6 +1005,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             if soil_ is not None:  # and nowhere into the foot of a planted bed
                 for side, d in ((a, -1), (b, 1)):
                     q = shapely.distance(shapely.points(at), shapely.intersection(shapely.linestrings(np.stack([at, at + out * (d * side[:, None])], 1)), soil_))
+                    q[q + .35 > side] = np.nan  # (one that only reaches under the kerb's own gutter is no bed in the street: the bricks stopped a hand short of the gutter there)
                     side[:] = np.where(q > half * .4, np.fmin(side, q + .03), side)
             row = np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)])
             for tip, by in ((0, 1), (n - 1, n - 2)) if tuck < 0 else ():
@@ -1704,6 +1713,10 @@ def lay(w) -> None:
     if banks := ledges(w):
         found = squares.apart(found, banks)
     points, runs = seen(w, points, runs, tint)
+    points, yards_, steps = stairs.beside(w, points, runs, plan.houses)
+    if steps is not None:
+        found = [(p, k) for g, k in found for q in [g.difference(steps)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .6]
+        found += squares.apart(yards_, [g for g, _ in found])
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)

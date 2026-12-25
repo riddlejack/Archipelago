@@ -187,9 +187,14 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
             shut[id(q)].append((min(s, found[1]), max(s, found[1])))
     w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
     ground = _tarred(w, plan)
-    for q, at, how, _ in cross:
-        _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5), ground)
+    painted = []
+    for q, at, how, _ in cross:  # (those the map has come first)
         shut[id(q)].append((at - deep / 2 - .5, at + deep / 2 + .5))
+        here = shapely.Polygon(np.stack([q.at(at + e * deep / 2, t)[:2] for e, t in ((-1, q.x[0][0]), (1, q.x[0][0]), (1, q.x[-1][1]), (-1, q.x[-1][1]))])).buffer(0)
+        if any(here.intersection(o).area > .06 * here.area for o in painted):  # where streets meet askew the stripes of one lay across another's
+            continue
+        painted.append(here)
+        _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5), ground)
 
     # ---- who waits where
     all_way = t.priority == "all_way_stop"

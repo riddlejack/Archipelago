@@ -165,6 +165,23 @@ def test_bricks_end_in_a_band_of_concrete_where_side_walks_are_poured():
             assert all(ring(q).intersection(ring(o)).area < .05 for r, o in flat if o is not q and r[2] != paving.CONCRETE)
 
 
+def test_bricks_reach_the_gutter_where_a_bed_only_comes_under_it(monkeypatch):
+    plant = paving.planted
+
+    def edge(bed):
+        monkeypatch.setattr(paving, "planted", lambda w: plant(w) + bed)
+        w = town("US")
+        w.data["near"]["segment"][0].props["road_surface"] = [{"value": "paving_stones", "between": None}]
+        paving.lay(w)
+        q = max((q for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05), key=len)
+        ends = np.concatenate([q[:, :2], q[:, :2] + q[:, 2:4] * q[:, 4:5]])
+        return ends[(ends[:, 0] > -50) & (ends[:, 0] < -44), 1].max()
+
+    whole = edge([])
+    assert abs(edge([shapely.box(-52, whole - .12, -42, whole + 1)]) - whole) < .01  # it left a gap as broad as a hand
+    assert whole - 1.1 < edge([shapely.box(-52, whole - .8, -42, whole + 1)]) < whole - .7  # a bed that does stand in the street keeps them off
+
+
 def test_a_road_somebody_calls_brick_is_red_or_as_told():
     from photocopy import facades, touches
     for how, want in (({}, paving.BRICK), ({"colour": "#b08a50"}, facades.linear("#b08a50"))):
@@ -609,3 +626,25 @@ def test_a_lane_laid_only_in_part_is_tarred_from_end_to_end():
     tar = [t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]
     laid = [shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0) for r in w.data["kerb_runs"] for q in [rows(w, r)]]
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lane.geom).length > .9 * lane.geom.length
+
+
+def test_the_stripes_of_two_crossings_do_not_lie_one_over_the_other():
+    ways = [road([(-100, 100), (0, 100)], "secondary"), road([(0, 100), (100, 100)], "secondary"), road([(0, 100), (90, 58)], "secondary")]
+    w = town("IT", ways)
+    w.data["near"]["infrastructure"] = [Feature(shapely.Point(p), {"class": "crossing", "source_tags": {"crossing": "marked", "crossing:markings": "zebra"}.items()}) for p in ((17, 100), (18, 91.6))]
+    paving.lay(w)
+    p = w.data["paint"]
+    bars = [shapely.LineString([r[:2], r[2:4]]).buffer(r[4] / 2, cap_style="flat") for r in p.astype(float) if r[4] > .4 and np.hypot(*(r[:2] - r[2:4])) > 2]
+    assert len(bars) > 5
+    assert max(a.intersection(b).area for i, a in enumerate(bars) for b in bars[:i]) < .05
+
+
+def test_a_lane_of_stones_ends_at_the_wall_of_its_quay():
+    w = quayside(under=False, z=33.0)
+    w.data["near"]["segment"][-1] = road([(-100, 30), (100, 30)], "living_street", road_surface=[{"value": "sett", "between": None}])
+    w.data["near"]["building"] += [Feature(shapely.box(x, 24, x + 8, 26.5), {"id": f"q{x}"}) for x in range(-90, -10, 9)]
+    paving.lay(w)
+    laid = [q for r in w.data["kerb_runs"] for q in [rows(w, r)] if np.abs(q[:, 1] - 30).min() < 6 and np.ptp(q[:, 0]) > 20]
+    assert laid
+    for q in laid:
+        assert np.concatenate([q[:, 1], q[:, 1] + q[:, 3] * q[:, 4]]).max() < 33.1

@@ -731,6 +731,22 @@ def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     assert drywall.mapped(w) == 0 and wall.props["class"] == "terraced"  # nor is one built twice where a place file tells the terrace itself
 
 
+def test_a_terrace_wall_whose_step_was_levelled_since_does_not_stay_as_a_lid_on_the_paving():
+    from photocopy import drywall
+    g = Grid(64, 256)
+    x, z = g.centres()
+    n = 41
+    v = np.column_stack([np.zeros(n), np.linspace(-30, 30, n), np.ones(n), np.zeros(n), np.zeros(n), np.full(n, 1.4), np.ones(n)])  # it holds up the west, 1.4 m over the east
+    h = np.where((x < 0) & (z < 5), 1.4, 0.) + np.where((x < 0) & (z < -15), -.2, 0.)  # a street went level through the south of it, and in the north the bank came out lower
+    w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v]})
+    w.height = lambda a, b: g.sample(w.ground[0], a, b)
+    assert 22 < drywall.settled(w) < 29
+    q, = w.data["drywalls"]
+    assert q[-1, 1] < 6 and q[-1, 6] == 0 and q[0, 1] == -30  # it ends where the step does, and dies into the hill there
+    assert abs(q[:6, 5] - 1.26).max() < .02  # and is no higher than what it holds
+    assert drywall.settled(w) == 0 and len(w.data["drywalls"]) == 1
+
+
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
     from types import SimpleNamespace as S
     from photocopy import column
