@@ -33,9 +33,13 @@ async function open(what) {
     await page.goto(`http://127.0.0.1:${port}/?at=${lat},${lon}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => document.body.dataset.at === 'there' && !!document.querySelector('iframe')?.contentWindow?.photocopy);
     const frame = page.frames().find((f) => /view/.test(f.url()));
+    // (what the first picture has asked for by now, and what only comes in after it)
+    const early = await frame.evaluate(() => window.__gpu.pipes.length), name = world ? what : 'draft', had = got.get(name) ?? { first: [], later: [] };
     await frame.evaluate(async () => { const a = window.photocopy; await a.all?.(); await new Promise((f) => setTimeout(f, 2500)); });
-    got.set(world ? what : 'draft', [...(got.get(world ? what : 'draft') ?? []), ...(await frame.evaluate(() => window.__gpu.pipes))]);
-    console.log(what, new Set(got.get(world ? what : 'draft')).size);
+    const pipes = await frame.evaluate(() => window.__gpu.pipes);
+    got.set(name, had);
+    had.first.push(...pipes.slice(0, early)); had.later.push(...pipes.slice(early));
+    console.log(what, new Set(had.first).size, new Set([...had.first, ...had.later]).size);
   } catch (e) { console.log(what, 'did not open:', String(e).split('\n')[0]); }
   await browser.close();
 }
@@ -44,10 +48,11 @@ await Promise.all(Array.from({ length: Number(opt.by ?? 2) }, async () => { for 
 server.kill();
 
 const number = () => { const m = new Map(); return { all: m, of: (k) => m.get(k) ?? (m.set(k, m.size), m.size - 1) }; };
-const lines = number(), codes = number(), groups = number(), pipes = number(), places = {}, uses = new Map();
-for (const [id, list] of got) {
+const lines = number(), codes = number(), groups = number(), pipes = number(), places = {}, uses = new Map(), soon = new Set();
+for (const [id, { first, later }] of got) {
   const own = new Set();
-  for (const text of list) {
+  for (const [i, text] of [...first, ...later].entries()) {
+    if (i === first.length && id === 'draft') for (const k of own) soon.add(k);
     const { label, ...d } = JSON.parse(text);
     void label;
     if (d.layout) d.layout = d.layout.map((g) => groups.of(JSON.stringify(g)));
@@ -57,8 +62,9 @@ for (const [id, list] of got) {
   places[id] = [...own];
   for (const k of own) uses.set(k, (uses.get(k) ?? 0) + 1);
 }
-const order = [...pipes.all.values()].sort((a, b) => uses.get(b) - uses.get(a) || a - b), all = { codes: [...codes.all.keys()].map((c) => c.split('\n').map(lines.of)), lines: null, groups: [...groups.all.keys()], pipes: [...pipes.all.keys()], order, places };
+// (most who click anywhere on Earth get a rough copy: whoever does so after ten seconds is to find what its first picture needs)
+const order = [...pipes.all.values()].sort((a, b) => soon.has(b) - soon.has(a) || uses.get(b) - uses.get(a) || a - b), all = { codes: [...codes.all.keys()].map((c) => c.split('\n').map(lines.of)), lines: null, groups: [...groups.all.keys()], pipes: [...pipes.all.keys()], order, places };
 all.lines = [...lines.all.keys()];
 const file = gzipSync(JSON.stringify(all), { level: 9 });
 writeFileSync(out, file);
-console.log(`${pipes.all.size} pipelines of ${got.size} places, ${codes.all.size} shaders, ${(file.length / 1e6).toFixed(2)} MB`);
+console.log(`${soon.size} for the first picture of a rough copy, ${pipes.all.size} pipelines of ${got.size} places, ${codes.all.size} shaders, ${(file.length / 1e6).toFixed(2)} MB`);

@@ -288,7 +288,7 @@ export class Earth extends Atlas {
     let down: { x: number; y: number; t: number; moved: boolean } | null = null, soon = 0, still = 0, told = false;
     const aim = (x: number, y: number, sure: boolean): void => {
       if (this.bound || this.pinned) return;
-      const l = this.under(x, y), at = l ?? (this.close ? this.place(x, y) : null);
+      const l = this.under(x, y), at = l ?? (this.close ? this.again(x, y) ?? this.place(x, y) : null);
       if (!at) return;
       told = true;
       this.eyed = { x, y, at: { lat: at.lat, lon: at.lon }, from: this.view };
@@ -340,9 +340,17 @@ export class Earth extends Atlas {
   /** the spot last told to `onAim`, where in the window it was, and the view it was seen in */
   private eyed: { x: number; y: number; at: { lat: number; lon: number }; from: Earth['view'] } | null = null;
 
+  /** THE SPOT A HAND RESTED ON IS THE ONE IT CLICKS, though it trembles and the globe has not quite come to rest: within four points of the window and 25 meters, or a point and a half or four
+   *  meters where that is more. A copy of it is being made by then, and one of the ground a meter beside it would have to begin anew. */
+  private again(x: number, y: number): { lat: number; lon: number } | null {
+    if (!this.eyed) return null;
+    const { at } = this.eyed, p = this.project(at.lat, at.lon);
+    return p[2] > 0.05 && Math.hypot(p[0] - x, p[1] - y) < Math.max(1.5, 4 * this.px, Math.min(4, 25 * this.px)) ? at : null;
+  }
+
   private tap(x: number, y: number): void {
     if (this.bound) return;
-    const l = this.under(x, y), e = this.eyed, v = this.view, same = !!e && Math.abs(e.x - x) < 1.5 && Math.abs(e.y - y) < 1.5 && e.from.lat === v.lat && e.from.lon === v.lon && e.from.px === v.px, at = same ? e.at : this.place(x, y);
+    const l = this.under(x, y), e = this.eyed, v = this.view, same = !!e && Math.abs(e.x - x) < 1.5 && Math.abs(e.y - y) < 1.5 && e.from.lat === v.lat && e.from.lon === v.lon && e.from.px === v.px, at = same ? e.at : this.again(x, y) ?? this.place(x, y);
     if (this.pinned) { if (at) void this.fly(at.lat, at.lon, this.R, 0.4); return; }
     if (l) return this.onPick({ lat: l.lat, lon: l.lon, light: l });
     if (!at) return;

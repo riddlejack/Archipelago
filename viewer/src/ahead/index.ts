@@ -5,7 +5,7 @@
 import Hand from './hand?worker';
 
 /** What the file says: every line of code once, codes by their lines, layouts, pipelines as they were asked for (with numbers for their codes and layouts), and which of them a place wants, the first picture's first. */
-export interface Ahead { lines: string[]; codes: number[][]; groups: string[]; pipes: string[]; /** the ones most places want come first */ order: number[]; places: Record<string, number[]> }
+export interface Ahead { lines: string[]; codes: number[][]; groups: string[]; pipes: string[]; /** what the first picture of a rough copy wants, then the ones most places want */ order: number[]; places: Record<string, number[]> }
 export type Put = { url: string; place?: string } | { rest: number };
 
 let hand: Worker | null | undefined;
