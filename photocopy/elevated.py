@@ -7,7 +7,7 @@ plate girders to a track, open ties one can see the sky through, rails, walks of
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -53,11 +53,38 @@ def _levels(f) -> list[tuple[float, float]]:
     return [(a, b) for a, b in out if not any(c <= a and b <= d for c, d in sunk)]
 
 
+def _rank(f, t: float) -> float:
+    """The map's own level of a line at a share of its length."""
+    return max((r.get("value") or 0 for r in f.props.get("level_rules") or [] if (b := r.get("between") or [0.0, 1.0])[0] <= t <= b[1]), default=0)
+
+
+def _shared(w) -> list[tuple]:
+    """Bridges that carry streets: their outline, and how high up the highest of the streets is. Trains no higher than those run on the bridge's own deck, as over the
+    Manhattan Bridge, and are bridges.py's. In Chicago they run over the roofs of the streetcars, a level up."""
+    near = w.data["near"]
+    decks = [q for f in near.get("infrastructure", []) if f.props.get("subtype") == "bridge" and f.geom.geom_type in ("Polygon", "MultiPolygon") for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 60]
+    roads = [f for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and f.geom.geom_type == "LineString"]
+    if not decks or not roads:
+        return []
+    tree, out = shapely.STRtree([f.geom for f in roads]), []
+    for q in decks:
+        high = []
+        for i in tree.query(q, predicate="intersects"):
+            inn = roads[i].geom.intersection(q)
+            if inn.length > .4 * max(math.sqrt(q.area), 1):  # (not one that only passes under it)
+                t = roads[i].geom.project(inn.interpolate(.5, normalized=True) if inn.geom_type == "LineString" else inn.representative_point(), normalized=True)
+                if any("is_bridge" in (r.get("values") or []) and (b := r.get("between") or [0.0, 1.0])[0] <= t <= b[1] for r in roads[i].props.get("road_flags") or []):
+                    high.append(_rank(roads[i], t))
+        if high:
+            out.append((q.buffer(1), max(high)))
+    return out
+
+
 def find(w) -> None:
     """w.data["elevated"]: its lines and platforms, taken off the list of what bridges.py makes bridges of."""
     if (w.place.get("cc") or "").upper() not in WHERE:
         return
-    lines, seen = [], set()
+    lines, seen, rides, shared = [], set(), [], _shared(w)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("segment", []):
             if f.props.get("subtype") != "rail" or f.props.get("class") not in LINES or f.props["id"] in seen or f.geom.geom_type != "LineString":
@@ -66,6 +93,12 @@ def find(w) -> None:
             box = shapely.box(-THROUGH - 200, -THROUGH - 200, THROUGH + 200, THROUGH + 200)
             for a, b in _levels(f):
                 g = shapely.ops.substring(shapely.force_2d(f.geom), a, b, normalized=True)
+                for deck, high in shared:
+                    on = g.intersection(deck)
+                    if on.length > 5 and _rank(f, f.geom.project(on.representative_point(), normalized=True)) <= high:
+                        rides += [replace(f, geom=q, props={**f.props, "id": f"{f.props['id']}#{len(rides)}", "road_flags": [dict(values=["is_bridge"], between=None)], "level_rules": [dict(value=int(high), between=None)]})
+                                  for q in getattr(on, "geoms", [on]) if q.geom_type == "LineString" and q.length > 1]
+                        g = g.difference(deck)
                 for q in getattr(g.intersection(box), "geoms", [g.intersection(box)]):
                     if q.geom_type == "LineString" and q.length > .5:
                         lines.append((q, f.name or ""))
@@ -74,6 +107,7 @@ def find(w) -> None:
     whole = shapely.union_all([q for q, _ in lines])
     shapely.prepare(whole)
     near = w.data["near"]
+    near["segment"] = [*near["segment"], *rides]
     ours = lambda f: f.props.get("class") in ("trestle", "bridge", "viaduct") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.intersection(whole.buffer(5)).area > .6 * f.geom.area and "movable" not in str(f.props.get("source_tags"))
     stops = [f for f in near.get("infrastructure", []) if f.props.get("class") == "platform" and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.distance(whole) < 2.6 and not str(dict(f.props.get("source_tags") or []).get("level", "")).startswith("-")]
     stops = [q for f in stops for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 60 and whole.intersection(q.buffer(3)).length > 25]

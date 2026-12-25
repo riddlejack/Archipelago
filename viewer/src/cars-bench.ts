@@ -92,7 +92,7 @@ class Bench {
     list.forEach((a, i) => {
       const kind = a.name ? (a.kind ?? index[a.name.replace('+', '')].kind as CarKind) : a.kind ?? 'sedan';
       let seed = a.seed ?? 1 + i * 17;
-      if (a.name) { const force = c as unknown as { by: Map<string, [string, number][]>; seen: Map<number, unknown> }; force.by.set(kind, [[a.name, 1]]); seed += i * 1000; c.look(kind, seed); }
+      if (a.name) { const force = c as unknown as { by: Map<string, [string, number][]>; seen: Map<number, unknown> }; force.by.set(kind, [[a.name, 1]]); seed += i * 1000; c.look(kind, seed).design = a.name; }
       if (a.second !== undefined) c.look(kind, seed).second = a.second;
       if (a.wheel !== undefined) c.look(kind, seed).wheel = a.wheel;
       const at: CarAt = { x: a.x, y: 0, z: a.z, yaw: a.yaw ?? 0, pitch: a.pitch ?? 0, roll: a.roll ?? 0, kind, colour: a.colour ?? 0x9fa3a6, seed, lights: a.lights ?? 0, brake: a.brake ?? 0, speed: a.speed ?? 0, steer: a.steer ?? 0 };

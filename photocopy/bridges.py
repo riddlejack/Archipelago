@@ -137,7 +137,7 @@ class Bridge:
 def _flags(seg):
     """(kind, from, to) of each stretch of a segment that is off the ground."""
     out = []
-    for r in seg.props.get("road_flags") or seg.props.get("rail_flags") or []:
+    for r in seg.props.get("road_flags") or []:
         v = set(r.get("values") or [])
         k = "bridge" if "is_bridge" in v else "tunnel" if v & {"is_tunnel", "is_covered"} and "is_tunnel" in v else None
         if k:

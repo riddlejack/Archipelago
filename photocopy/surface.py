@@ -130,6 +130,8 @@ def width_of(seg) -> float:
     lane = p.get("country") and p.get("class") in ("residential", "unclassified", "living_street")
     if p.get("fits"):
         return min(p["fits"], 5.0) if lane else p["fits"]  # a drive across the fields is not a street, whatever the country builds in town
+    if p.get("between"):  # from kerb to kerb, where those were seen (breadth.py)
+        return p["between"]
     for r in p.get("width_rules") or []:
         # (a main street less than three metres wide from kerb to kerb is a slip of somebody's hand)
         if r.get("value") and (r["value"] >= 3 or p.get("class") not in ("motorway", "trunk", "primary", "secondary", "tertiary")):
@@ -251,6 +253,8 @@ def pieces(seg, known) -> list[tuple]:
 def _built(seg, cc: str | None) -> float:
     """How wide a road is by the map's word, or else as this country lays them out."""
     p, c = seg.props, seg.props["class"]
+    if p.get("between"):
+        return p["between"]
     if cc not in WIDE_LANDS or c not in WIDE or p.get("open") or any(r.get("value") for r in p.get("width_rules") or []):
         return width_of(seg)
     return min(WIDE[c], 9.5) if one_way(seg) else WIDE[c]
@@ -277,7 +281,7 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
             p.pop("fits", None)
         p.pop("tracks", None)
         wide = width_of(s) if raised(s) else _built(s, cc)
-        if tree is not None and not raised(s):
+        if tree is not None and not raised(s) and not p.get("between"):
             at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
             i, d = tree.query_nearest(at, max_distance=20, return_distance=True, all_matches=False)
             # a corner or a gatehouse may stand in the way at one spot; a tenth of the street may not

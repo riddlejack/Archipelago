@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
 from photocopy import things
 from photocopy.earth import No
@@ -77,6 +78,21 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     assert len(left(run((-15, .9), (15, .9)), **ribbon(4))) == 1  # but not a whole house
 
 
+def test_no_surveyed_wall_stands_up_through_a_walk_that_is_told():
+    g = Grid(80, 160)
+    walk = {"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, 5.2, b] for b in (-4., 0., 4.)] for a in np.arange(-20., 21., 5).tolist()]}
+    def left(z, top=5.0):
+        run = (np.array([[-30., z], [10., z]]), np.full(2, top), np.zeros(2), False, False)
+        w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": [walk]}]}, grids=[g], ground=[np.zeros((160, 160), np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+        return things._walked_over(w, [run])
+    under, before = sorted(left(0.0), key=lambda q: -q[0][:, 0].max())
+    assert under[4] and under[1].max() < 5 and abs(under[0][0, 0] + 20) < .6 and under[0][-1, 0] == 10  # it ends under the walk, without a parapet
+    assert not before[4] and before[1].min() == 5 and before[0][0, 0] == -30
+    for z, top in ((3.9, 5.0), (0.0, 2.0), (0.0, 6.0)):  # the walk's own edge, a wall far below it, and one at whose foot it lies
+        (q, y, _, _, way), = left(z, top)
+        assert not way and (y == top).all()
+
+
 def test_ground_ends_at_the_face_of_the_wall_that_is_told():
     """The survey had its wall 80 cm before the told one, and the ground stood high up to there."""
     g, near = Grid(80, 160), Grid(20, 160)
@@ -109,6 +125,19 @@ def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it(
     things.floors(w)
     on = (abs(x) < 20) & (abs(z) < 2)
     assert -.2 < w.ground[0][on].min() and w.ground[0][on].max() < .04
+
+
+@pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
+def test_the_floor_inside_a_house_does_not_come_out_through_the_foot_of_its_wall(shift):
+    g = Grid(80, 160)
+    x, z = g.centres()
+    parts = [{"is": "block", "of": "stone", "colour": "#cfc4a8", "size": wide, "at": at, "stones": 3.2} for wide, at in (([60, .3, 60], [0, 0, 0]), ([20, .3, 20], [shift, .8, shift]))]
+    w = SimpleNamespace(data={"touches": [{"thing": "House in its yard", "at": "0,0", "turn": 30, "parts": parts}]}, grids=[g], ground=[np.full(x.shape, 1.1, np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)))
+    w.height = lambda x, z, what="ground": np.zeros(np.size(x))
+    things.floors(w)
+    r = shapely.Polygon([things._turned(shift + a, shift + b, 30) for a, b in ((-10, -10), (10, -10), (10, 10), (-10, 10))])
+    P = shapely.get_coordinates(shapely.segmentize(r.buffer(.05, join_style="mitre").exterior, .1))
+    assert g.sample(w.ground[0], P[:, 0], P[:, 1]).max() < .33
 
 
 @pytest.mark.parametrize("shift", [0.0, .3, .45, .7])

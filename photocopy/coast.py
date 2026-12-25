@@ -180,7 +180,7 @@ def _decks(w, ocean) -> list:
     out = []
     for scope in ("near", "mid"):
         for f in w.data[scope].get("segment", []) + w.data[scope].get("infrastructure", []):
-            over = any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))
+            over = any("is_bridge" in (r.get("values") or []) for r in f.props.get("road_flags") or [])
             if (over or f.props.get("class") in ("bridge", "pier")) and f.geom.intersects(ocean):
                 out.append(f.geom.buffer(16))  # its own breadth, and as much again of a pixel's blur
     return out
