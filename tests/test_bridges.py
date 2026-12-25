@@ -70,6 +70,27 @@ def test_a_bridge_rises_over_the_road_beneath():
     assert b.deck(b.length / 2) - b.ground(b.length / 2) > 4.9 and abs(b.y[0]) < .3
 
 
+def test_the_road_climbs_to_a_bridge_and_not_the_deck_by_itself():
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary"), road([(0, -90), (0, 90)], "secondary")], deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    before = w.ground[0].copy()
+    b, = laid(w)
+    x = np.arange(-180, 181, 3.0)
+    y = np.where(np.abs(x) < b.length / 2, b.deck(x + b.length / 2), w.height(x, np.zeros(len(x))))
+    assert b.deck(b.length / 2) > 3.5  # high enough for what goes under
+    assert np.abs(np.diff(y) / 3).max() < .065  # and nowhere steep, nor a step where the deck begins
+    assert np.allclose(w.ground[0][:40], before[:40])  # off the road the ground is what it was
+
+
+def test_a_road_among_houses_is_not_buried_for_a_bridge():
+    house = [Feature(shapely.box(-60, z, -45, z + 8), {}) for z in (5.5, -13.5)]
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary"), road([(0, -90), (0, 90)], "secondary")], deep=0.0)
+    w.data["near"]["building"] = house
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    laid(w)
+    assert w.height(np.array([-52.0]), np.array([7.0]))[0] < .6
+
+
 def test_two_bridges_end_to_end_meet_at_one_height():
     w = valley([road([(-60, 0), (0, 0)], "motorway", road_flags=BRIDGE), road([(0, 0), (50, 45)], "primary", road_flags=BRIDGE)], half=55.0)
     a, b = laid(w)
@@ -270,3 +291,25 @@ def test_a_footbridge_ends_at_the_path_it_leads_to_and_not_on_the_terrace_past_i
     w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE)])  # with no path there it does go up to the terrace
     w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
     assert float(laid(w)[0].y.max()) > 4
+
+
+def test_the_street_comes_to_the_deck_without_a_step():
+    from photocopy import paving
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary")], deep=6.0)
+    b, = laid(w)
+    b.y = b.y + .5
+    streets = [(q, 4.0) for q in w.data["near"]["segment"] if not surface.raised(q)]
+    paving._grade(w, [*streets, (SimpleNamespace(geom=shapely.LineString([(-60, 30), (-40, 30)])), 1.0)])  # (some of what is graded is no street)
+    bridges.dig(w, w.data["bridges"])
+    x = np.array([-30.5, -33, -60])
+    y = w.height(x, np.zeros(3))
+    assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
+
+
+def test_no_wires_hang_in_the_middle_of_a_european_town():
+    houses = [shapely.box(x, z, x + 14, z + 12) for x in range(-90, 80, 15) for z in (-20, 8)]
+    for cc, some, buried in (("PL", houses, True), ("PL", houses[:2], False), ("US", houses, False)):
+        w = valley([road([(-100, 0), (100, 0)])])
+        w.place = {"cc": cc}
+        w.data["near"]["building"] = [Feature(g, {}) for g in some]
+        assert all(("u" in s) == buried for s in bundle._streets(w)), (cc, len(some))

@@ -35,7 +35,7 @@ def test_it_faces_out_and_costs_no_more_than_a_thing_may(part):
     k, P, N, T = made(part)
     c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
     assert ((c * N[T[:, 0]]).sum(1) > -1e-6).mean() > .985
-    assert 8 <= len(T) < 60_000 and np.isfinite(P).all() and np.isfinite(N).all()
+    assert 8 <= len(T) < things.most([part]) and np.isfinite(P).all() and np.isfinite(N).all()
     assert np.array_equal(P, made(part)[1])  # the same ruin each time
 
 
@@ -134,8 +134,8 @@ def test_standing_stones_rise_from_their_own_outlines(monkeypatch):
     assert 3.9 < mine[:, 1].max() < 4.6 and abs(mine[:, 0]).max() < 1.4
     trilithon = P[P[:, 0] > 4]
     assert 6.2 < trilithon[:, 1].max() < 6.9
-    between = trilithon[(abs(trilithon[:, 0] - 10.75) < .2)]
-    assert between[:, 1].min() > 5.2  # one walks through under the lintel
+    between = trilithon[(abs(trilithon[:, 0] - 10.75) < .1)]
+    assert between[:, 1].min() > 5.2  # light falls through under the lintel, though the two stand close
 
 
 def test_a_stone_is_closed_faces_outward_and_stands_in_the_ground(monkeypatch):
@@ -384,3 +384,25 @@ def test_a_stone_traced_with_its_shadow_is_no_broader_than_such_stones_are():
     a, b = q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]
     assert 2.2 < a < 2.8 and 1.1 <= b < 1.8 and q.centroid.distance(fat.centroid) < 1e-6
     assert standing._slim(dict(poly=fat, tall=1.2, n=0, thick=0., how="told")) is fat  # a fallen one, or a stump, lies as it is drawn
+
+
+def test_a_lintel_lies_flat_on_level_heads(monkeypatch):
+    from photocopy import standing
+    w = _field([shapely.Polygon([(8, -1), (10.7, -.7), (13.5, -1.1), (13.4, 1.2), (10.8, 1.0), (8.1, 1.3)])])
+    monkeypatch.setattr(standing, "told", lambda w: [(10.7, 0, 6.5, 2, 1., None)])
+    monkeypatch.setattr(things, "in_the_way", lambda *a: [])
+    M = kit.Kit()
+    assert standing.stand(w, M) == 1
+    y, dark = np.array(M.P)[:, 1], np.array([int(c[1:3], 16) for c in M.C])
+    assert not ((y > 5.49) & (y < 5.4999)).any() and (abs(y - 5.488) < 1e-6).sum() > 20 and (abs(y - 5.5) < 1e-6).sum() > 20  # a joint as thin as a finger, and nothing hangs through it
+    assert dark[(y > 4.6) & (y < 5.4)].mean() < .85 * dark[(y > .3) & (y < 2)].mean()  # the crown is dark, the foot is pale
+
+
+def test_the_ramp_of_an_altar_is_carved_and_every_flight_has_a_dragon_of_its_own():
+    k, P, N, T = made({"is": "altar", "rings": [[30, 2], [24, 2]], "stairs": [[0, 6]]})
+    ramp = (abs(P[:, 0]) < .8) & (abs(N[:, 0]) > .15) & (N[:, 1] > .2)  # nothing else in the middle of a flight leans to one side
+    lower, upper = ramp & (P[:, 1] < 1.8), ramp & (P[:, 1] > 2.2)
+    assert lower.sum() > 200 and upper.sum() > 200
+    assert np.unique(np.array(k.C)[lower]).size > 5  # its hollows hold dust
+    a, b = (np.histogram2d(P[m][:, 0], P[m][:, 1] % 2, bins=12, weights=N[m][:, 0])[0] for m in (lower, upper))
+    assert abs(np.corrcoef(a.ravel(), b.ravel())[0, 1]) < .6

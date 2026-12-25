@@ -34,6 +34,8 @@ export interface House {
   garage?: Garage | null;
   /** how many of the pitched roofs there have a chimney */
   stacks: number;
+  /** and how one is built there: pots on it, how long and how wide it is, metres */
+  stack?: [number, number, number];
   /** the way the front runs, left to right */
   way: [number, number];
 }
@@ -122,7 +124,7 @@ export function raise(M: Mesh, h: House): boolean {
   let door = false;
   // which fronts stand on piers over the pavement: those with houses' walls square to them at both ends, long enough to give up so much of their ground floor
   const under = edges.map((e, i) => {
-    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 2.8 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
+    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 5.6 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
     const p = edges[(i + edges.length - 1) % edges.length], q = edges[(i + 1) % edges.length], g = storeys(k, f, Math.max(e.ga, e.gb), top + upstand, crown, h.floors);
     if (g.first - g.ground < (g.floors < 1 ? 3.2 : 2.7) || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
     // (both corners stand out from the house)
@@ -173,7 +175,7 @@ export function raise(M: Mesh, h: House): boolean {
       else if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
       else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;
-      if (!e.wet && !h.hung && (e.L > 2.4 || !door)) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      if (!e.wet && !h.hung && (e.L > 2.4 || !door)) { way = h.garage ? ((h.garage.x - ax) * e.dx + (h.garage.z - az) * e.dz < e.L / 2 ? 0 : n - 1) : n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
@@ -185,13 +187,13 @@ export function raise(M: Mesh, h: House): boolean {
     const lift = peak ? peak[1] - wallTop : 0;
     if (garaged) {
       // the garage is a wall of its own, with a door as wide as it and no other; the rest of the front goes on beside it
-      const a = gu + G!.a < 1.2 ? 0 : gu + G!.a, b = gu + G!.b > e.L - 1.2 ? e.L : gu + G!.b, part = (u0: number, u1: number, own_: number, door_: boolean): void => {
+      const a = gu + G!.a < 1.2 ? 0 : gu + G!.a, b = gu + G!.b > e.L - 1.2 ? e.L : gu + G!.b, part = (u0: number, u1: number, own_: number, door_: number): void => {
         const L = u1 - u0, m = Math.max(1, Math.round(L / (k.bay || 3)));
-        put(WALL, M.row(L, g, m, FRONT + 4 * own_, door_ ? (style[1] < 0.5 ? 0 : m - 1) : -1, own_ ? 0 : dress & ~7, 0, 0, ax + e.dx * u0, az + e.dz * u0, e.dx, e.dz), h.foot, u0, u1);
+        put(WALL, M.row(L, g, m, FRONT + 4 * own_, door_ < 0 ? m - 1 : door_ > 0 ? 0 : -1, own_ ? 0 : dress & ~7, 0, 0, ax + e.dx * u0, az + e.dz * u0, e.dx, e.dz), h.foot, u0, u1);
       };
-      if (a > 0) part(0, a, 0, true);
-      part(a, b, GARAGE, false);
-      if (b < e.L) part(b, e.L, 0, a === 0);
+      if (a > 0) part(0, a, 0, -1); // (the door in the bay beside the garage, where the walk from the drive comes to: yards.ts)
+      part(a, b, GARAGE, 0);
+      if (b < e.L) part(b, e.L, 0, a === 0 ? 1 : 0);
       if (a > 0 || b < e.L) door = true;
     } else if (walk && n) {
       const u0 = before?.deep ?? 0, u1 = e.L - (after?.deep ?? 0), W = u1 - u0, x = ax + e.dz * walk.deep + e.dx * u0, z = az - e.dx * walk.deep + e.dz * u0, level = { ...g, ground: Math.max(g.ground, e.ga, e.gb) + 0.03 }, m = Math.max(1, Math.round((n * W) / e.L)), all = FRONT + 4 * low + 32 * units;
@@ -215,7 +217,9 @@ export function raise(M: Mesh, h: House): boolean {
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
-      if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && roll(h.seed, 63) < some) porch(M, e, g, u0, u1, garaged ? (style[1] < 0.5 ? 0 : m - 1) : way, m, h.foot, wallTop, roll(h.seed, 65) < all, h.seed, off < 130);
+// (on lawns yards.ts has said which houses have one, for the beds and the walk to the door begin where it ends: on the wall with the door)
+      const told = h.garage?.front ? h.garage : null, px = told ? told.x + told.nz * told.door! - told.nx * (told.back ?? 0) - ax : 0, pz = told ? told.z - told.nx * told.door! - told.nz * (told.back ?? 0) - az : 0, along = px * e.dx + pz * e.dz, own = !told || (!!told.porch && Math.abs(pz * e.dx - px * e.dz) < 0.4 && along > 0 && along < e.L);
+      if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && own && (told || roll(h.seed, 63) < some)) porch(M, e, g, u0, u1, garaged ? (left ? m - 1 : 0) : way, m, h.foot, wallTop, told ? told.porch === 2 : roll(h.seed, 65) < all, h.seed, off < 130);
       if (SKIRT[k.family] && g.floors > 0 && !garaged) skirt(M, e, g);
     }
     if (framed && !nave && !garaged && f[3] === 18 && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, (u) => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0])), peak ? peak[1] : wallTop, h.seed, low === 1, off > 130);
@@ -467,11 +471,11 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
     let best = 0;
     for (let i = 3 * edges.length; i < N.length; i += 3) if (!best || N[i + 2] > N[best + 2] - 0.05 * roll(h.seed, i)) best = i;
     if (best) {
-      const [dx, dz] = [-h.way[1], h.way[0]], x = N[best] + dx * 0.25, z = N[best + 1] + dz * 0.25, y = roof.at(N[best], N[best + 1]), thin = h.area < 60, l = thin ? 0.3 : 0.5, w = thin ? 0.3 : 0.32, up = thin ? 0.85 : 1.1;
+      const [dx, dz] = [-h.way[1], h.way[0]], x = N[best] + dx * 0.25, z = N[best + 1] + dz * 0.25, y = roof.at(N[best], N[best + 1]), thin = h.area < 60, [pots, long, broad] = h.stack ?? [2, 0.5, 0.32], l = thin ? Math.min(0.5, long * 0.7) : long, w = thin ? broad * 0.9 : broad, up = thin ? 0.85 : 1.1, set = thin ? Math.ceil(pots / 2) : pots;
       if (sound(x, z, 0.8)) {
         M.box(x, z, dx, dz, l, w, y - 1.1, y + up, h.facts[3] === 18 || h.facts[3] === 19 ? BLANK : BRICKS);
         M.box(x, z, dx, dz, l + 0.06, w + 0.06, y + up - 0.15, y + up + 0.02, thin ? BRICKS : TRIM);
-        if (!h.far) for (const t of thin ? [0] : [-0.28, 0.28]) M.turned(x + dx * t, z + dz * t, [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
+        if (!h.far) for (let i = 0; i < set; i++) M.turned(x + (dx * ((2 * i + 1) / set - 1) * (l - 0.08)), z + (dz * ((2 * i + 1) / set - 1) * (l - 0.08)), [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
       }
     }
   }

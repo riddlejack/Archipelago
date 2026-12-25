@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -562,10 +562,14 @@ def _classes(w: World):
         if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
             dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
             k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
+        if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # whatever the map calls it, a wood is where the trees are
+            k[(np.kron(held, np.ones((2, 2), bool)) if r == 0 else held) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.ROCK, surface.GRAVEL))] = surface.FOREST
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
-            k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
+            holds = (w.data.get("steepwood") or {}).get(r)  # (but in a wet land it holds on to them: steepwood.py)
+            free = wood if holds is None else wood & ~holds
+            k[free & (slope > .95)], k[free & (slope > 1.7)] = surface.SCRUB, surface.ROCK
             if sat is not None:  # and no wood is grey: far off its crowns would be drawn in the colour of the rock that was seen there
                 k[wood & (slope > .45) & _grey(sat, g.cell)] = surface.ROCK
                 k[(wood | (k == surface.GRASS)) & (slope > .25) & _red(sat, g.cell)] = surface.SOIL  # nor is a meadow brick red
@@ -580,8 +584,9 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
-            stones = coast.stony(w, r, sand)
-            for m, kind in ((sand & ~stones, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL)):
+            bare = coast.rocky(w, r, sand)
+            stones = coast.stony(w, r, sand) & ~bare
+            for m, kind in ((sand & ~stones & ~bare, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL), (bare, surface.ROCK)):
                 k[np.kron(m, np.ones((2, 2), bool)) if r == 0 else m] = kind
             k[(np.kron(stones, np.ones((2, 2), bool)) if r == 0 else stones) & (slope > .16)] = surface.ROCK
         reef = w.data.get("reef", {}).get(r)
@@ -611,6 +616,8 @@ def _classes(w: World):
         if r == 0:
             k = _rough_shore(w, k, slope)
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            if (sheer := (slope > 1.7) & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD))).any():  # what stands so steep against a house is the rock it is built on, never a tent of turf
+                k[sheer & (surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0)] = surface.ROCK
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ") and (k == surface.ROCK).any():  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
@@ -903,7 +910,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w) + chandi.garden(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
@@ -1099,12 +1106,18 @@ def _trees(w: World):
         if covers[r] is not None:
             m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
             open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
+    clings = np.zeros(len(T), bool)  # (a wood that was met on a steep slope is one, whatever the map calls it: steepwood.py)
+    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
+        m = w.grids[r].contains(T[:, 0], T[:, 1])
+        clings[m] = w.grids[r].sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4
+    open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
-    T, lean, open_ = T[stays], lean[stays], open_[stays]
+    T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
-    T = T[lean < np.where(open_, .6, 1.05) + .5 * rng.random(len(T))]
+    most = np.where(clings, steepwood.CLING, np.where(open_, .6, 1.05))
+    T = T[lean < most + .5 * rng.random(len(T))]
     T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
@@ -1185,6 +1198,10 @@ def _trees(w: World):
     if stones := w.data.get("setts"):  # which are broader than the street where they round its corners
         P[(T[i, 5] == 0) & shapely.contains_xy(shapely.union_all(stones), P[:, 0], P[:, 1]), 3] = 0
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
+    if foot:  # past the near ring the houses lie on squares of eight metres, and a tree set down beside one of those came up through a roof
+        off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
+        off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
+        P, i = np.delete(P, off, 0), np.delete(i, off)
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
@@ -1647,7 +1664,11 @@ def _hour(w: World, log):
             return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
-    if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
+    if w.data.get("any_hour") and views.skyline(w, w.data["views"][0]) and (t := daylight.dusk(w, cloud)) is not None:
+        w.when = t
+        _skies(w, t, True)
+        log(f"towers across the water: shown as their lights come on, {t:%H:%M} UTC (--when gives any other hour)")
+    elif w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
         w.when = t
         _skies(w, t, True)
         log(f"the sun stands better for that view at {t:%H:%M} UTC")
@@ -1669,6 +1690,7 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    chandi.lay(w)
     above.look(w)
     dossier.unsaid(w)
     surface.open_roads(w)
@@ -1677,6 +1699,7 @@ def build(w: World, log=None) -> World:
     _unshade(w)
     _covers(w)
     _mended(w)
+    steepwood.fill(w)
     quays.stand(w)
     coast.shape(w)
     # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
@@ -1710,8 +1733,10 @@ def build(w: World, log=None) -> World:
     stairs.doorstep(w)
     elevated.find(w)
     bridges.split(w.data["near"])
+    lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
+    surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)
-    surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
+    surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
     geysers.find(w)
     water.fill(w)
     things.docks(w)

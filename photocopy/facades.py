@@ -163,6 +163,8 @@ FAMILIES = {f.name: f for f in (
     # --- round the Mediterranean and east of it
     F("italian stucco", "#d9a679 #e0b98a #c98f6b #e3c9a0 #d6a45f #e8d9bd #c77f5a #dcc39a #e2d2b0", skin=STUCCO, trim="#e6dcc6 #d8c8a8", sash="#5b4030 #e8e2d2", accent="#35503c #4a3a2c #5c6f5a #6b5a44", fh=3.35, gh=3.8, bay=2.8, ww=1.05, wh=1.8, sill=.8, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.35, base=.3, cornice=(.5, .4), pitched=.9, kind="hipped", pitch=.36, eaves=.55, balcony=JULIET, balconies=.3, chimney=.5, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("spanish town", "#efe6d2 #e8d7b0 #e3c08a #f2eee4 #d9a67c #e6cfa6 #dcd0b8", skin=STUCCO, trim="#e9dfc8 #d8b06a", sash="#5b4030 #35503c #efeae0", accent="#4a3a2c #35503c", fh=3.3, gh=3.8, bay=2.7, ww=1.05, wh=2.15, sill=.12, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.25, band=.3, cornice=(.35, .4), pitched=.55, pitch=.36, kind="hipped", balcony=JULIET, balconies=.95, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
+    # (cloister.py: a wing of a monastery on the Greek mainland, of rough stone and much lime, small windows with bricks over them, a wooden balcony under the eaves)
+    F("greek cloister", "#b3a184 #a99879 #bba98c #a5937a", skin=RUBBLE, trim="#9a7a60 #8f7158 #a08468", sash="#4f3828 #5b4030", accent="#4f3828 #5b4030", fh=2.95, gh=3.3, bay=2.5, ww=.74, wh=1.12, sill=.95, panes=(2, 2), arch=1, surround=LINTEL, reveal=.4, cornice=(0, 0), pitched=1, kind="hipped", pitch=.36, eaves=.5, sides=1, balcony=TIMBER, balconies=.55, chimney=.6, thick=.12, roof="#a8623f #b0704c #9a5a3c #b57a56", roof_skin=TILE),
     F("castle", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=4.1, gh=4.6, bay=3.9, ww=1.0, wh=1.9, sill=1.05, panes=(2, 3), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9, dormers=7.8),
     F("castle hall", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.2, gh=5.4, bay=2.5, ww=1.05, wh=2.55, sill=1.15, panes=(2, 3), arch=2, rhythm=(PAIRS,), band=.6, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9),
     F("castle tower", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.4, gh=6.2, bay=5.5, ww=.62, wh=1.6, sill=1.5, panes=(1, 2), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.5),
@@ -399,9 +401,14 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
     if p.get("railway"):  # (castles.railway)
         return FAMILIES["railway chateau"]
+    if p.get("monastic"):  # (cloister.py)
+        return FAMILIES["greek cloister"]
     if p.get("castle"):  # (castles.py)
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
-        return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+        f = FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+        if where in ("iberia", "italy", "greece", "balkans", "latin", "levant"):  # low roofs of clay there, and no windows in them (under steep slate the Alhambra was a castle on the Loire)
+            f = replace(f, pitch=.38, roof=("#a8623f", "#b0704c", "#9a5a3c", "#a56a48"), roof_skin=TILE, dormers=0, chimney=.3)
+        return f
     if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
         if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
             # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster

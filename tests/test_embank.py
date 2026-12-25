@@ -638,3 +638,21 @@ def test_the_flagstones_behind_a_wall_reach_the_ground_though_it_stands_a_finger
     else:
         raise AssertionError("the walk ends short of the ground")
     assert embank._rear(w, line, top - 3, .9) == (.9, None) and embank._rear(w, line, top, 2.8) == (2.8, None)
+
+
+def test_a_wall_that_bends_a_little_is_lit_as_one():
+    ln = np.array([[0., 0], [10, 0], [20, 1.5], [20, 12]])
+    n = embank._facing(ln, before=np.array([-10., -1.0]))
+    assert np.isnan(n[2, 0])  # a corner has two sides
+    assert np.allclose(np.hypot(n[:2, 0], n[:2, 2]), 1) and abs(n[0, 0]) > .03 and abs(n[1, 0]) > .05
+    assert (n[:2, 2] > .9).all()
+
+
+def test_a_scrap_too_short_for_a_wall_is_no_wall_at_all():
+    n = 60
+    good = np.zeros(n, bool)
+    good[5:15] = True  # ten points of a piece of twenty eight: no wall is built there
+    k = dict(at=[0, n], good=good)
+    assert embank._pieces(k, np.zeros(n, bool)) == []
+    good[3:28] = True
+    assert embank._pieces(k, np.zeros(n, bool)) == [(0, 29)]

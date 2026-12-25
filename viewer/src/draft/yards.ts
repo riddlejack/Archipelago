@@ -2,6 +2,8 @@
 // and the car on it, the strip of grass with the walk behind it. The map seldom says any of this; how common it is there does.
 import { PAVING, area } from './roads-ground';
 import { CONCRETE, POINT, SLABS, TAR, BLOCKS, type Kerbs } from './roads-kerbs';
+import { LAWNED } from './ground';
+import { PORCH } from './houses-fronts';
 import { Files, luckOf } from './roads-net';
 import type { Field } from './roads-field';
 import { dice, roadClass, turn, type Plot, type Yards } from './plot';
@@ -17,6 +19,8 @@ const WALKS: Record<string, [strip: number, none: number]> = { US: [0.52, 0.3], 
 const QUIET = new Set(['residential', 'unclassified', 'living_street', 'tertiary']);
 const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
 const NEAR = 500;
+/** how deep a porch is: none, over the door, all along */
+export const PORCHED = [0, 1.4, 2.1];
 
 interface Wall { x: number; z: number; dx: number; dz: number; L: number }
 /** The long straight walls of an outline, points that say nothing left out; the way out is to the right of (dx, dz) as houses-raise.ts has it. */
@@ -47,6 +51,9 @@ export function yards(plot: Plot): Yards {
     for (const [ax, az, bx, bz] of cells.get(key(x, z)) ?? []) { const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ax + dx * t - x, az + dz * t - z); if (d < best) { best = d; px = ax + dx * t; pz = az + dz * t; } }
     return [px, pz, best];
   };
+  // how many of the houses there have a porch, and all along the front (the beds and the walk begin where it ends, so it is settled here)
+  let every = 0, some = 0, whole = 0;
+  for (const h of plot.kit.houses) if (h.area < 400) { const [u, v] = PORCH[h.family] ?? [0, 0]; every += h.share; some += h.share * u; whole += h.share * u * v; }
   for (const s of plot.map.building ?? []) {
     if (s.kind !== 3 || !HOME.test(String(s.props.class ?? '')) || (s.props.subtype && s.props.subtype !== 'residential')) continue;
     const p = s.p[0], size = Math.abs(turn(p)) / 2;
@@ -68,7 +75,15 @@ export function yards(plot: Plot): Yards {
     let end = dice(s.id, 'end') < 0.5 ? 0 : w.L - wide;
     for (const q of [0, w.L - wide]) { const x = w.x + w.dx * (q + wide / 2) + nx * 4, z = w.z + w.dz * (q + wide / 2) + nz * 4; if (drives.some(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) < 3.5; })) end = q; }
     const m = end + wide / 2;
-    out[s.id] = { x: w.x + w.dx * m, z: w.z + w.dz * m, nx, nz, half: pair ? 2.45 : 1.3, a: -wide / 2, b: wide / 2 };
+    // the front door is in the bay beside the garage (houses-raise.ts has it there)
+    const rest = end > 0 ? end : w.L - wide, off = rest / Math.max(1, Math.round(rest / 3)) / 2 + wide / 2;
+    let door = rest > 1.2 ? (end > 0 ? -off : off) : undefined, back = 0;
+    // (a garage that is a wing of its own: the door is in the nearest bay of the wall beside it, farther back)
+    if (door === undefined) for (const { w: v } of front.filter((f) => f.w !== w && f.w.L > 2.6 && f.w.dx * w.dx + f.w.dz * w.dz > 0.97).sort((p_, q_) => q_.w.L - p_.w.L)) {
+      const u0 = (v.x - w.x) * w.dx + (v.z - w.z) * w.dz - m, away = (w.x - v.x) * nx + (w.z - v.z) * nz, bay = v.L / Math.max(1, Math.round(v.L / 3)) / 2, at = u0 + v.L / 2 > 0 ? u0 + bay : u0 + v.L - bay;
+      if (away > -2.5 && away < 9 && Math.abs(at) > wide / 2 + 0.5 && Math.abs(at) < wide / 2 + 9) { door = at; back = away; break; }
+    }
+    out[s.id] = { x: w.x + w.dx * m, z: w.z + w.dz * m, nx, nz, half: pair ? 2.45 : 1.3, a: -wide / 2, b: wide / 2, ...(door !== undefined ? { door, back } : {}), ...(LAWNED.test(plot.kit.cc) && plot.living === 'suburb' ? { ...(door !== undefined && dice(s.id, 'porch') * every < some ? { porch: dice(s.id, 'whole') * some < whole ? 2 as const : 1 as const } : {}), front: front.filter((f) => f.to < first + 9 && f.w.L > 2.4).map((f) => f.w) } : {}) };
   }
   return out;
 }
@@ -83,7 +98,7 @@ export function beside(q: { seed: number; cls: string; name: string | null }, pl
 }
 
 /** the strip of grass, the walk, and how far in from its edge the ground under it is still a lawn's: grass hangs over the edge, and nothing grey shows beside it */
-const STRIP = 1.7, WALK = 1.5, IN = 0.13;
+const STRIP = 1.7, WALK = 1.5, IN = 0.32; // (IN: the ground under a walk is paved only so far in, or its half metres show beside the slabs)
 /** Kerbs whose pavement is moved back behind a strip of grass, or taken away: the kerb stone stays, and the walk is laid as a path of its own. */
 export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z: number) => boolean): number[][] {
   const P = k.p, rings: number[][] = [], shops = new Files<ArrayLike<number>>(16);
@@ -159,6 +174,15 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     lay(g.lane ? -0.5 : 0, mouth, kind, tint); // (a lane that bends there leaves no gap)
     if (mouth < to) lay(mouth, to, CONCRETE, [0.36 * tone, 0.35 * tone, 0.325 * tone]);
     out.rings.push([-1, 1, 1, -1].flatMap((t, i) => { const s = i < 2 ? 0 : to; return [g.x + g.nx * s + tx * (w - IN) * t, g.z + g.nz * s + tz * (w - IN) * t]; }));
+    // (from the front door a walk leads round to the drive, a bed's breadth from the wall)
+    if (g.door !== undefined && to > 3.5 && /^(US|CA|AU|NZ)$/.test(plot.kit.cc)) {
+      const c = -g.door, e = Math.sign(c), hue = [0.36 * tone, 0.35 * tone, 0.325 * tone], out_ = PORCHED[g.porch ?? 0], from = out_ - (g.back ?? 0), bed = Math.max(0.9, from + (out_ ? 0.35 : 0.9)) + 0.5 * dice(id, 'bed'), free = [from + 0.6, from + 1.4, bed + 1.2].every((s) => [-0.6, 0, 0.6].every((t) => !solid(g.x + g.nx * s + tx * (c + t), g.z + g.nz * s + tz * (c + t))));
+      if (free) for (const [s0, s1, t0, t1] of [[from, bed + 0.02, c - 0.55, c + 0.55], [bed, bed + 1.1, Math.min(e * w, c + 0.55 * e), Math.max(e * w, c + 0.55 * e)]]) {
+        const n = Math.max(1, Math.round((s1 - s0) / 0.6)), m = Math.max(1, Math.round((t1 - t0) / 0.6)), first = sq.at.length / 9;
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = s0 + ((s1 - s0) * i) / n, t = t0 + ((t1 - t0) * j) / m; sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, 0.045, s, t, CONCRETE, ...hue); if (i && j) { const d = first + i * (m + 1) + j, b = d - m - 1; sq.index.push(b - 1, b, d - 1, b, d, d - 1); } }
+        out.rings.push([[s0, t0], [s0, t1], [s1, t1], [s1, t0]].flatMap(([s, t]) => [g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t]));
+      }
+    }
     out.mouths.push([ex, ez]);
     // (nobody parks across the walk, which may lie behind a strip of grass)
     const room = L - (walk > 0.5 ? walk : q && beside(q, plot) === 'strip' ? STRIP + WALK + 0.3 : 0);

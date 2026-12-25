@@ -136,7 +136,7 @@ export function carver(doc: HewDoc, blocks: Blocks, ends: boolean): (x: number, 
       return [a + b + c[0] * 0.6 - (0.7 * joint + 0.12 * crack) * open, clamp((0.5 * joint + 0.2 * crack) * open + c[1] * 0.6)];
     };
   }
-  const B = Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
+  const B = doc.whole ? Math.min(doc.bedded, 0.1) : Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
   const find = (q: number[][], k: number, s: number) => { let a = 0, b = q.length - 1; while (a < b) { const m = (a + b) >> 1; if (q[m][k] < s) a = m + 1; else b = m; } return a; };
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);
@@ -336,8 +336,9 @@ export class Blocks {
 
   /** And each is broken up in the same way into some a quarter as wide, that stand a hand or two before or behind each other. */
   chips(x: number, y: number, z: number, cell: number): [number, number] {
-    const [id, d, other] = this.at(x, y, z, 4), to = (id: number) => { const r = chaos(id % 65521, 3); return 0.7 * (r - 0.5) * r; }, t = 0.5 * (1 - smooth(0, Math.max(0.12, 1.2 * cell), d)); // (most of them level with the next)
-    return [(to(id) * (1 - t) + to(other) * t) * clamp(2.4 - 1.6 * cell), seam(d, Math.max(0.1, cell * 0.5)) * clamp(1.6 - cell)];
+    // (most of them are level with the next. One that stands a finger's breadth before it is level too: its side was a thin dark line across stone and turf, drawn with a ruler)
+    const [id, d, other] = this.at(x, y, z, 4), to = (id: number) => { const r = chaos(id % 65521, 3), out = 0.7 * (r - 0.5) * r; return out * smooth(0.04, 0.09, Math.abs(out)); }, own = to(id), next = to(other), t = 0.5 * (1 - smooth(0, Math.max(0.12, 1.2 * cell), d));
+    return [(own * (1 - t) + next * t) * clamp(2.4 - 1.6 * cell), seam(d, Math.max(0.1, cell * 0.5)) * clamp(1.6 - cell) * smooth(0.02, 0.07, Math.abs(own - next))];
   }
 }
 

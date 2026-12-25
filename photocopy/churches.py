@@ -20,7 +20,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Mass, flat, gable, hip, shed
-from .ornament import BLANK, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
+from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
 
@@ -197,12 +197,12 @@ def plan(j, look, rng) -> list[Mass]:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}
     if look.dome:  # over the crossing, or the middle
         cu = (halves[0].bounds[0] + halves[0].bounds[2]) / 2 if halves else (n0 + n1) / 2 if look.dome != "west" else (n0 + n1) / 2
-        great = look.grand or look.dome not in ("dome", "low")
+        great = look.grand or look.dome not in ("dome", "low", "tiled")
         r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
         if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
-        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8}[look.dome]
-        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75}[look.dome]
+        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 1.7}[look.dome]
+        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75, "tiled": .62}[look.dome]
         base = ridge - (0.3 if look.dome != "low" else 0.15) * r
         if tower:
             hd = max(min(tower - rise * 1.3 - (base - ground), 3 * r), r)
@@ -397,7 +397,9 @@ def _supply(j, A, look, rng):
         side = math.sqrt(m.poly.area)
         if m.role == "tower":
             told, h = m.tags.get("roof_shape"), m.eave - j.ground
-            if told in ("pyramidal", "cone") or m.kind == roofs.HIP and m.rise:
+            if m.tags.get("carries"):
+                m.eave, m.rise, m.cap, m.kind = m.peak, 0.0, "flat", roofs.FLAT
+            elif told in ("pyramidal", "cone") or m.kind == roofs.HIP and m.rise:
                 steep = m.rise / max(side / 2, 0.5)
                 m.cap = (look.cap if look.cap in ("needle", "broach", "spire", "steeple") and steep > 3 else "needle" if steep > 5 else "broach" if steep > 3 else "pyramid")
             elif told in ("onion", "dome"):
@@ -739,7 +741,7 @@ def tower(j, M, A, m, look, front, rng):
     H = y1 - ground
     round_ = ms.rounded(m.poly) and len(P) > 7
     others = [q for q in A if q is not m and q.role not in ("column", "pole", "tower") and q.poly.distance(shapely.Point(c)) < side]
-    clear = max([q.peak for q in others if q.peak < y1], default=ground)  # where it leaves the roofs behind
+    clear = max([q.peak for q in others if q.peak < y1 and not (q.role == "deck" and q.foot > m.foot + 1)], default=ground)  # where it leaves the roofs behind
     k = TRIM if look.white else BLANK
     if not m.cap and m.kind != roofs.FLAT:  # the map gave it a plain roof of its own
         S = ms.sides(j, A, m, None, M, k)
@@ -756,7 +758,7 @@ def tower(j, M, A, m, look, front, rng):
         P = q
         S = []
     # the stage where the bells hang
-    bell = float(np.clip(side * 1.15, 2.2, max(2.3, min(0.34 * H, y1 - clear)))) if y1 - clear > 2.2 else 0
+    bell = float(np.clip(side * 1.15, 2.2, max(2.3, min(0.34 * H, y1 - clear, .85 * (y1 - m.foot))))) if y1 - clear > 2.2 else 0
     e = [(P[i], P[(i + 1) % len(P)]) for i in range(len(P))]
     faces = [(a, (b - a) / math.hypot(*(b - a)), math.hypot(*(b - a))) for a, b in e if math.hypot(*(b - a)) > 0.45 * side] if not round_ else []
     if near:
@@ -792,7 +794,7 @@ def tower(j, M, A, m, look, front, rng):
     if faces:
         a, d, L = max(faces, key=lambda t: float(np.dot(o.out(t[1]), front)))
         inside = any(q.poly.contains(shapely.Point(*o.at(a, d, L / 2, 0.4))) for q in others)
-        if not inside:  # the way in, and slits lighting the stair
+        if not inside and m.foot < ground + 2:  # the way in, and slits lighting the stair
             w = min(L * 0.36, 2.2)
             o.door(M, a, d, L / 2, w, ground + 0.25, min(w * 2.1, H * 0.3), look.arch, steps=2, hood=look.hood, y_ground=j.base)
         gap = y1 - bell - max(clear if inside else ground + 5, ground + 5)
@@ -830,6 +832,10 @@ def cap(j, M, m, P, c, look, front, near):
     H = max(1.2, min(side * 0.42, 3.2))
     if kind == "flat":
         M.level([tuple(p) for p in P], y, LEVEL)
+        if m.tags.get("carries"):  # the next stage stands on it
+            if near and side > 3:
+                o.cornice(M, P, y + .05, .45, .28, closed=True)
+            return
         if near and look.crown:
             o.battlements(M, P, y + 0.1, h=max(1.1, side * 0.17), step=max(0.9, side / 5.5))
             if look.pins:
@@ -988,7 +994,7 @@ def cupola(j, M, A, m, look, front):
     """A dome on its drum."""
     c = (m.poly.centroid.x, m.poly.centroid.y)
     r, near = math.sqrt(m.poly.area / math.pi), j.near
-    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
+    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "deck" and q.foot > m.foot + 1) and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
     if under == m.foot:  # its circle is cut out of the roofs it stands among, on the map: they hide its foot all the same
         under = max([q.eave + .6 * (q.peak - q.eave) for q in A if q.role in ("nave", "body") and q.poly.area > .5 * m.poly.area and q.poly.distance(m.poly) < 1 and q.eave < m.eave - 1], default=under)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
@@ -998,6 +1004,18 @@ def cupola(j, M, A, m, look, front):
     big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
     seen = y1 - max(min(under, y1), m.foot)
+    if look.dome == "tiled" and m.cap == "dome":  # Greek: eight walls of brick with a tall window in each, a wavy hem of tiles, and a low tent of eight sides
+        wall = o.ngon(c, r, 8, math.pi / 8)
+        for i in range(8):
+            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS)
+        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS)
+        rim = o.ngon(c, r * 1.16, 8, math.pi / 8)
+        for i in range(8):
+            a, b = rim[i], rim[(i + 1) % 8]
+            o.pane(M, [(a[0], y1 - .05, a[1]), (b[0], y1 - .05, b[1]), (c[0], y1 + rise, c[1])], PITCHED, (c[0], y1 - 9, c[1]))
+        if near:
+            o.cross(M, c, y1 + rise - .1, float(np.clip(r * .7, .8, 1.8)), (front[1], -front[0]), look.cross)
+        return
     if h > 0.4:
         w = 8 if r < 3.4 or not first else 12 if r < 9 else 16
         if seen > 0.3 * r and seen > 1.4:

@@ -136,6 +136,8 @@ export class Street {
   private decks: Decks | null = null;
   /** the buildings from above */
   plan: Plan | null = null;
+  /** Does no lamp, bench or sign stand within `r` of a spot? */
+  clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;
@@ -281,7 +283,7 @@ export class Street {
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();
-    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z) && plan.top(x, z) - terrain.height(x, z) > 6.4, (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
