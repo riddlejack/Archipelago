@@ -136,11 +136,11 @@ export class Ride {
   private torn(l: Lane): boolean {
     let is = this.broken.get(l);
     if (is === undefined) {
-      const { street, doc } = this.app, r = doc.rings[0], a = { ...EMPTY };
+      const { street, doc } = this.app, r = doc.rings[0], off = this.edge(l);
       let y = NaN;
       is = false;
       for (let s = 0; s <= l.len && !is; s += 1) {
-        along(l, s, a);
+        const a = this.at(l, s, off);
         if (Math.abs(a.x - r.cx) > r.half - 3 || Math.abs(a.z - r.cz) > r.half - 3) { y = NaN; continue; }
         const h = Number.isNaN(y) ? street.upper(a.x, a.z) : street.footing(a.x, a.z, y);
         is = Math.abs(h - y) > 0.55 || !!street.slabs?.low(a.x, a.z, h);
@@ -307,7 +307,7 @@ export class Ride {
     const { street, water, terrain, doc } = this.app, r = doc.rings[0];
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
     const y = street.footing(x, z, by ?? terrain.height(x, z)), up = y > terrain.height(x, z) + 1.2;
-    if (by !== null && (y - by > 0.6 || by - y > 0.8)) return false;
+    if (by !== null && (y - by > 0.6 || by - y > 1.3)) return false;
     if (street.slabs?.low(x, z, y)) return false;
     // (a map's pond can spill over the street beside it: a lane is dry)
     if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4)))) return false;
@@ -563,13 +563,14 @@ export class Ride {
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
-    this.still = this.v < 0.15 && want > 0.5 ? this.still + 1 : 0;
-    if (this.still > 150) {
+    this.still = this.v < 0.15 && want > 0.5 ? this.still + dt : 0;
+    if (this.still > 2.5) {
       this.still = 0;
-      // (a street that is broken off ahead: round, and back the way one came)
-      const back = w.lane && this.torn(w.lane) ? w.lane.road.lanes[w.lane.dir ? 0 : 1]?.find((l) => l.use !== 'bus') : undefined;
+      const l = w.lane, back = l?.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus'), dead = [0.9, 1.8].some((d) => !this.open(this.x + fx * d, this.z + fz * d, this.y) && !this.car(this.x + fx * d, this.z + fz * d, this.y));
       this.way = null;
-      if (back) { const s = nearestOn(back, this.x, this.z).s, on = along(back, s, { ...EMPTY }); this.yaw = Math.atan2(on.dx, on.dz); this.way = { p: back, lane: back, turn: null, s, off: this.edge(back) }; } else this.yaw += 0.7;
+      if (l && dead) this.broken.set(l, true);
+      // (a street that is broken off: round, and back the way one came)
+      if (back && dead) { const s = nearestOn(back, this.x, this.z).s, on = along(back, s, { ...EMPTY }); this.yaw = Math.atan2(on.dx, on.dz); this.way = { p: back, lane: back, turn: null, s, off: this.edge(back) }; } else this.yaw += 0.7;
     }
   }
   private still = 0;

@@ -48,7 +48,7 @@ export class Slabs {
   }
 
   /** Whether one would have something of it in one's belly or before one's head, standing here at this height. */
-  low(x: number, z: number, y: number): boolean { return this.face(x, z, y + 0.6, y + 1.9) !== null; }
+  low(x: number, z: number, y: number): boolean { return this.face(x, z, y + 0.5, y + 2.1) !== null; }
 
   /** How high the highest of them lies here between two heights, if it reaches so `wide` about it. */
   top(x: number, z: number, from: number, to: number, wide = WIDE): number | null {
