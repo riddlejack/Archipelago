@@ -370,7 +370,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (!me.world) stage.early();
     ahead(SHADERS, me.world ? me.world.id : 'draft');
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
-    const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
+    const shows = me.world?.picture ? plate.lay(me.world.picture, me.world.sharp).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
     const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
