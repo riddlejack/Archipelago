@@ -1,7 +1,7 @@
 """One church alone, in fifteen seconds instead of a ten minute build: raised from the map as a world would, drawn on a bare plain.
 
     python3 tools/bench/church.py 48.3985,9.9925 DE germany OUT.png -- -120,3,60,0,60,0,70 [another camera …]
-    python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the largest building there, as a palace
+    python3 tools/bench/church.py 50.0617,19.9373 PL east_europe=palace OUT.png -- …      the building there, as a palace
     python3 tools/bench/church.py 48.4478,1.4878 FR kit OUT.png -- …                       a cathedral that has a kit of its own (gothic.py)
 
 A camera is where it stands (x, y, z), what it looks at (x, y, z) and its lens in degrees, in metres from the church's middle: x east, y up,
@@ -54,10 +54,10 @@ const { chromium } = require('playwright'), fs = require('fs');
 def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
     where, _, what = where.partition("=")
     f, idx = overture.Frame(lat, lon), overture.index()
-    b = max((q for q in overture.query("building", f, 90, idx) if what or q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: q.geom.area)
+    b = max((q for q in overture.query("building", f, 90, idx) if what or q.props.get("class") in ("church", "cathedral", "chapel") or q.props.get("subtype") == "religious"), key=lambda q: (bool(what) and q.geom.contains(shapely.Point(0, 0)), q.geom.area))
     c, p = b.geom.centroid, dict(b.props)
     here = lambda g: shapely.affinity.translate(g, -c.x, -c.y)
-    parts = [(q.props, here(q.geom)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"]]
+    parts = [(q.props, here(g)) for q in overture.query("building_part", f, 200, idx) if q.props.get("building_id") == p["id"] for g in getattr(q.geom, "geoms", [q.geom])]
     if parts:
         p["parts"] = parts
     seed = int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16)
