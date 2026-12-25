@@ -235,6 +235,11 @@ def test_one_stands_on_a_high_footbridge(world):
     try:
         world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
         (x, z, y), = views._decks(world, 350)
+        houses = world.data["near"].get("building", [])
+        world.data["near"]["building"] = [*houses, Bridge(geom=shapely.box(35, 25, 45, 35), props={"class": "bridge_structure"}, name="North Tower")]
+        inside = views._decks(world, 350)
+        world.data["near"]["building"] = houses
+        assert not inside  # not in the gateway of a tower that the walk goes through
         assert (x, z) == (40, 30) and y > world.height(40, 30)[0] + 59
         there = [v for v in views.find(world) if (v["x"], v["z"]) == (40, 30)]
         assert all(abs(v["y"] - y - views.EYE) < .02 for v in there)

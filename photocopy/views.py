@@ -191,11 +191,14 @@ def _city(f, walls: np.ndarray) -> np.ndarray:
 def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     """The middles of the bridges that people walk over high above the ground: x, z and how high the deck lies. Many a place is looked at from one."""
     out = []
+    towers = [f.geom for f in w.data["near"].get("building", []) if f.props.get("class") == "bridge_structure"]
     for b in w.data.get("bridges") or []:
         if b.road is not None or b.rail or b.length < 25:
             continue
         s = np.array([b.length / 2])
         (x, z), y = b.at(s)[0], float(b.deck(s)[0])
+        if any(q.distance(shapely.Point(x, z)) < 2 for q in towers):  # the walk along Tower Bridge goes through its tower: a view there opened in a wall
+            continue
         if math.hypot(x, z) < reach and w.grids[0].contains(x, z, 30) and y - float(w.height(x, z)[0]) > 5:
             out.append((float(x), float(z), y))
     return out
