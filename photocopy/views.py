@@ -250,7 +250,9 @@ def _famed(peaks: list, f) -> np.ndarray:
         d = math.hypot(p["x"] - x, p["z"] - z)
         up = math.degrees(math.atan2(p["y"] - y, d))
         if up > 2 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
-            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * np.clip((30 - _between(f.az, math.degrees(math.atan2(p["x"] - x, z - p["z"])))) / 18, 0, 1))
+            bearing = math.degrees(math.atan2(p["x"] - x, z - p["z"]))
+            before = f.best[_between(f.az, bearing) < 3, np.searchsorted(f.d, .35 * d)]  # and more than its tip: over a hotel's roof only a corner of the Matterhorn stood
+            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * min(p["known"] / 7, 2.5) * float(np.clip((up - before) / (.75 * up), .1, 1).mean()) * np.clip((30 - _between(f.az, bearing)) / 18, 0, 1))
     return v
 
 
