@@ -46,6 +46,6 @@ def _flip(t):
 def test_a_spot_at_the_canal_means_the_canal_and_one_in_the_town_hall_the_hall():
     w, _ = _town()
     much, over = waterlane.meant(w)
-    assert much > 2 and over(8, 0, 270) and not over(8, 0, 90)
+    assert much > 2 and over(6, 0, 300) and not over(6, 0, 90)
     w.data["near"]["building"].append(Feature(shapely.box(-10, -10, 10, 10), {"names": {"primary": "Stadhuis"}}))
     assert waterlane.meant(w)[0] < 1
