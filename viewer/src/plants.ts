@@ -166,7 +166,7 @@ export class Plants {
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
-  private planted = new Float32Array(0);
+  planted = new Float32Array(0);
   private readonly beds = new Map<number, number[]>();
   private bedKinds: number[] = [];
   private kinds: Kind[] = [];

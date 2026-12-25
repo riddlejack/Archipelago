@@ -7,7 +7,7 @@ import pytest
 import shapely
 from scipy import ndimage
 
-from photocopy import embank, quays
+from photocopy import embank, quays, surface
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -108,6 +108,21 @@ def test_a_river_miles_off_has_walls_too():
         assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 52.6) < 1) and np.all(top > -3.5) and np.all(foot < -5)
     behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
+
+
+def test_behind_them_the_fine_ground_is_level_out_to_the_near_squares_edge():
+    """Its own walls stop short of the edge, and the walk behind Tower Bridge's south parapet fell into a trough there."""
+    w, _ = river_miles_off(range(-2000, 2000, 50))
+    near = w.grids[0]
+    x, z = near.centres()
+    w.ground[0] = before = np.interp(abs(x), [54, 80], [-8, 0]).astype(np.float32)
+    w.ground[0] = before.copy()
+    embank.afar(w)
+    at = np.array([-66., -58., 58., 66.])
+    for rim in (near.half - 3, 3 - near.half):
+        assert near.sample(before, at, np.full(4, rim)).min() < -6
+        assert near.sample(w.ground[0], at, np.full(4, rim)).min() > -3.6
+    assert np.array_equal(w.ground[0][60:-60], before[60:-60])  # farther in the square's own walls hold it
 
 
 def test_no_bank_of_earth_lies_before_them():
@@ -895,6 +910,45 @@ def test_two_streets_side_by_side_at_two_heights_have_a_wall_between_them_and_a_
     assert got.intersection(shapely.box(-33, -4, -27, 4)).length < 1
 
 
+def test_a_wall_before_a_house_turns_the_corner_and_runs_back_to_it():
+    g = Grid(64, 256)
+    x, z = g.centres()
+    terrace = (abs(x) < 10.6) & (z < 0) & (z > -3)  # a house stands behind it, and beside it the ground is as low as before it
+    w = SimpleNamespace(grids=[g], ground=[np.where(terrace, 4., 0.).astype(np.float32)], data={"near": {"building": [Feature(shapely.box(-20, -30, 20, -2), {})]}})
+    w.height = lambda x, z: g.sample(w.ground[0], np.asarray(x, float), np.asarray(z, float))
+    along = np.arange(-10, 10.1, 1.0)
+    line = np.column_stack([along, np.zeros_like(along)])
+    v, _ = embank._signed([line], g, 2)
+    assert v[(abs(x) < 9) & (z < 0) & (z > -1.5)].min() > 0  # (that is the side where such a line has its high ground)
+    flat = lambda v: np.full(len(line), float(v))
+    w.data["embanked"] = [(line, flat(4), flat(0), False, False)]
+    assert embank.returned(w) == 2
+    wall, *corners = w.data["embanked"]
+    assert 20.4 < np.ptp(wall[0][:, 0]) < 23 and len(wall[0]) == len(wall[1]) == len(wall[2])
+    for q, top, foot, *_ in corners:
+        assert np.ptp(q[:, 0]) < .01 and 10.3 < abs(q[0, 0]) < 11.5 and q[:, 1].max() == 0 and -2.4 < q[:, 1].min() < -2
+        assert (top == 4).all() and (foot < .5).all()
+        v, near = embank._signed([q], g, 1.5)
+        assert v[near & terrace & (z < -.6) & (z > -1.6)].min() > -.3  # and so do they
+    w.data["embanked"] = [(line, flat(4), flat(0), True, False)]
+    assert embank.returned(w) == 0  # a river's wall goes on elsewhere
+
+
+def test_no_strip_of_bare_rock_lies_between_a_sea_wall_and_its_square():
+    g = Grid(32, 64)
+    x, z = np.meshgrid(np.arange(128) / 2 - 31.75, np.arange(128) / 2 - 31.75)
+    k = np.where(z < -3, surface.PAVING, surface.ROCK).astype(np.uint8)  # it was steep there; and before the wall lie the stones of the shore
+    k[:, 90:][k[:, 90:] == surface.PAVING] = surface.ROCK  # farther on there is a crag behind it
+    along = np.arange(-31, 31.1, 2.)
+    w = SimpleNamespace(grids=[g], data={"fine": Grid(32, 128), "embanked": [(np.column_stack([along, along * 0]), along * 0, along * 0 - 5, True, False)]})
+    out = embank.behind(w, k)
+    assert (out[(z < 0) & (x < 11)] == surface.PAVING).all() and (out[z > .5] == surface.ROCK).all() and (out[:, 96:] == surface.ROCK).all()
+    x, z = g.centres()
+    steep = np.where((z < -4.5) & (x < 10), .02, 2.0)  # (the ground is dug down to the wall's foot)
+    calm = embank.no_crag(w, g, steep)
+    assert calm[(abs(z) < 4) & (abs(x) < 9) & (z < 2)].all() and not calm[(z < -5) | (z > 3)].any() and not calm[(z < -2.5) & (x > 13)].any()
+
+
 def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
     from photocopy import embank, folk, surface
     w = quay(2.0)
@@ -961,3 +1015,16 @@ def test_a_gangway_that_the_map_lays_along_a_told_quay_is_no_bridge():
     w = SimpleNamespace(data={"told_level": [shapely.box(-5, 0, 40, 12)], "bridges": [along, off, road]})
     embank.aground(w)
     assert w.data["bridges"] == [off, road]
+
+
+def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_beside_a_pond():
+    """The strip between Dumbo's quay and the map's East River was called a pond's, and nothing lay over its bed."""
+    x, _ = np.meshgrid(np.arange(60), np.arange(40))
+    sea, pond = x < 20, x > 44
+    more = (x == 20) | (x == 21) | (x == 44)
+    w = SimpleNamespace(data={"water_sea": [sea.copy()], "water_wet": [pond.copy()]})
+    embank._flooded(w, more)
+    assert np.array_equal(w.data["water_sea"][0], x < 22) and np.array_equal(w.data["water_wet"][0], x > 43)
+    w = SimpleNamespace(data={"water_sea": [None], "water_wet": [pond.copy()]})
+    embank._flooded(w, more)
+    assert np.array_equal(w.data["water_wet"][0], pond | more)

@@ -7,7 +7,7 @@
 // Switch: ?join=off, or ?join=on where it would be left out (phones, which have no room for two worlds).
 import type { App } from './app';
 import type { AtlasDoc } from './atlas';
-import type { Coming, Pose } from './load';
+import type { Coming, Pose, WorldDoc } from './load';
 import type { Ride } from './ride';
 import { heard, type Sources } from './sources';
 
@@ -157,8 +157,9 @@ export class Stage {
     this.spare = { frame: this.frame(null, '').frame, world, tell };
     let soon!: (c: Coming) => void;
     this.sooner = { is: new Promise((f) => { soon = f; }), tell: soon };
-    let bare!: (f: Files) => void;
-    this.bare = { is: new Promise((f) => { bare = f; }), tell: bare };
+    let ground!: (f: Files) => void;
+    this.ground = { is: new Promise((f) => { ground = f; }), tell: ground };
+    this.pieces = []; this.fitting = null;
     this.telling = world;
   }
   private telling: Promise<string | Files> | null = null;
@@ -166,12 +167,17 @@ export class Stage {
   private sooner: { is: Promise<Coming>; tell: (c: Coming) => void } | null = null;
   soon(c: Coming): void { this.sooner?.tell(c); }
   coming(): Promise<Coming> { return this.sooner?.is ?? new Promise(() => undefined); }
-  /** That world without its first views, which are still being chosen (`more` in its papers, load.ts): the frame that waits begins to put it up. */
-  private bare: { is: Promise<Files>; tell: (f: Files) => void } | null = null;
   /** whether a frame waits for a world (none does on a phone) */
   get waits(): boolean { return !!this.spare; }
-  stands(f: Files): void { this.bare?.tell(f); }
-  standing(): Promise<Files> { return this.bare?.is ?? new Promise(() => undefined); }
+  /** That world with its ground, its water and its sky alone, while its houses and trees are being made (`lies` in its papers, load.ts): the frame that waits begins to put it up. */
+  private ground: { is: Promise<Files>; tell: (f: Files) => void } | null = null;
+  lies(f: Files): void { this.ground?.tell(f); }
+  /** ... and what that lacks, as it comes: whoever puts it up is told of each, also of those that came before they asked. */
+  private pieces: [Files, Partial<WorldDoc>][] = [];
+  private fitting: ((f: Files, doc: Partial<WorldDoc>) => void) | null = null;
+  piece(f: Files, doc: Partial<WorldDoc>): void { if (this.fitting) this.fitting(f, doc); else this.pieces.push([f, doc]); }
+  fit(on: (f: Files, doc: Partial<WorldDoc>) => void): void { this.fitting = on; for (const p of this.pieces.splice(0)) on(...p); }
+  lying(): Promise<Files> { return this.ground?.is ?? new Promise(() => undefined); }
   /** Asked by a frame that was opened early: which world it is to show. */
   told(): Promise<string | Files> { return this.telling ?? new Promise(() => undefined); }
   /** The first world of a page that shows all of them in frames (site/). It is up to that page to show it. */
@@ -191,7 +197,7 @@ export class Stage {
     if (this.spare) {
       try { (this.spare.frame.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
       this.spare.frame.remove();
-      this.spare = this.telling = this.sooner = this.bare = null;
+      this.spare = this.telling = this.sooner = this.ground = null;
     }
     const f = this.shown;
     this.shown = null;

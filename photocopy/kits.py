@@ -1180,6 +1180,11 @@ def index(out: Path) -> dict:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
+    # a suburb drawn after a place is that place's own, though the largest town in its quarter of a degree may be built otherwise: Levittown beside Hempstead
+    for i, k in sorted(enumerate(held), key=lambda q: -q[1]["at"][0]):
+        a, b = int((90 - k["at"][0]) / STEP), int((k["at"][1] + 180) / STEP)
+        if k["kind"] == "suburb" and k["id"] not in apart and habits[i][1] and (now := tables["suburb"][a][b]) >= 0 and held[now]["cc"] == k["cc"] and habits[now][1] != habits[i][1]:
+            tables["suburb"][a][b] = i
     from . import nd as ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]

@@ -248,6 +248,11 @@ def _beds(w) -> list:
     return beds + banked + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
 
 
+def planted(w) -> list:
+    """Where nobody can stand for what grows there: the beds that are full, and the hedges with an arm's length to either side."""
+    return [b for b, _, full in _beds(w) if full] + [a.buffer(.6) for a, _ in _on_the_wall(_mapped(w)[0], w.data.get("walled") or [])]
+
+
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
     """Turn the ground of the beds: dug soil under bark, as on a field, not lawn. Call it for the kinds of ground first, and with their colours after."""
     beds = [(b, 1) for b, _, full in _beds(w) if full]

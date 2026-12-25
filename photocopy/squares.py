@@ -15,7 +15,7 @@ from . import embank, surface
 
 SLAB = 1.52  # metres from joint to joint of poured walks, as paving.ts draws them
 CELL = 2.0  # how far apart the points are: the ground is not flat
-MOST = 160_000  # square metres of it at most, the nearest first
+MOST = 320_000  # square metres of it at most, the nearest first (a third of the near ground: with half of that the yards of Chicago ended a block from the river)
 PINHOLE = 6.0  # square metres
 GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
 OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
@@ -450,6 +450,8 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     beds = [q for q in w.data.get("beds") or [] if q.area > 0]
     if beds:
         planted |= surface.rasterize([(q, 1) for q in beds], grid) > 0
+    if banked := [q for q in w.data.get("banked") or [] if q.area > 0]:  # (a bank beside a flight of steps is small, and all paved round about)
+        planted |= surface.rasterize([(q.buffer(.4), 1) for q in banked], grid) > 0
     green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.GRAVEL)) & ~planted
     at, count = ndimage.label(green)
     if count:
