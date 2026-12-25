@@ -263,6 +263,7 @@ def know(w, raw) -> dict[int, dict]:
             if f.geom.geom_type == "Point" or g.intersection(f.geom).area > 0.4 * min(g.area, f.geom.area):
                 hints.setdefault(near[q], []).append((k, f))
     seen: dict[int, str] = {}
+    mahals = rajput.halls(w)
     names: dict[int, list] = {}
     for f in w.data["near"].get("place", []):
         c, n = f.props.get("basic_category") or "", f.name or ""
@@ -368,7 +369,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None  # nobody put a row of Corinthian columns before a hall of concrete blocks (Norwich)
         if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):
             k = None  # it stands in a street like its neighbours, only grander (facades.py)
-        if k in (None, "palace", "castle") and len(cols) < 6 and rajput.known(p, A, cc, w.frame.lat, w.frame.lon):
+        if k in (None, "palace", "castle") and len(cols) < 6 and (rajput.known(p, A, cc, w.frame.lat, w.frame.lon) or mahals is not None and A > 900 and not p.get("name") and c is None and len(mahals.query(poly, predicate="dwithin", distance=1)) and
+                                                                  rajput.known({**p, "name": "palace"}, A, cc, w.frame.lat, w.frame.lon)):
             k = "rajput"
         if arches.known(p, A, h):
             k = "triumphal arch"
@@ -768,7 +770,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "rajput":
         s = rajput.stone(lat, 80.0 if lon is None else lon)
-        return Look(what), replace(F, walls=s, skin=fa.STUCCO if s[0] == "#e9e2d2" or s[0] == "#c9745a" else fa.ASHLAR, trim=tuple(rajput.lighter(c) for c in s), roof=s, accent=("#4a3322",), sash=("#4a3322",))
+        return Look(what), replace(F, walls=s, skin=fa.STUCCO if s[0] in rajput.PLASTERED else fa.ASHLAR, stain=.12, trim=tuple(rajput.lighter(c) for c in s), roof=s, accent=("#4a3322",), sash=("#4a3322",))
     if what == "loggia":
         return Look(what), loggia.family(cc, *p["at"], p)
     if what == "church":
