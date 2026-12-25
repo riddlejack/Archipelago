@@ -418,6 +418,12 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
         const share = Math.min(0.19, 0.75 * built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
         for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.4 : 0.58));
       }
+      // (a mown lawn in summer is a full green, and darker than what is paved: where a dot is never lawn alone, even its purest are pale mint: Levittown)
+      if (v === GRASS && built > 0.08 && mid[1] > mid[0]) {
+        const over = Math.min(1, 0.125 / Math.max(1e-3, mid[0] * 0.3 + mid[1] * 0.6 + mid[2] * 0.1));
+        for (let a = 0; a < 3; a++) mid[a] *= over;
+        mid[0] = Math.min(mid[0], 0.82 * mid[1]); mid[2] = Math.min(mid[2], 0.45 * mid[1]);
+      }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
       light[v] = mid[3];

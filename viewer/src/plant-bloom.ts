@@ -226,7 +226,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
           const u = new V(0, 1, 0.01).cross(out).normalize(), v = out.clone().cross(u);
           for (let q = 0; q < 4; q++) { const b2 = 0.6 + q * 1.571 + (r() - 0.5) * 0.3, w = u.clone().multiplyScalar(Math.cos(b2)).addScaledVector(v, Math.sin(b2)); g.group(0.02 + ((k * 0.37) % 1) * 0.4, e); g.card(e, w.clone().addScaledVector(out, 0.25).multiplyScalar(S * 0.52), out.clone().cross(w).normalize().multiplyScalar(S * 0.26), LANCE, out.clone().addScaledVector(UP, 0.3).normalize(), scale(own, 0.75), 0.95, tint(own, 0.1), 1); }
         }
-      } for (let k = 0; k < 44; k++) { const t = 0.08 + (k / 44) * 0.60; leaf(along(p, t), k * GOLDEN + i, h * (0.150 - Math.abs(t - 0.36) * 0.13), 0.0118, 0.55 + t * 0.35, 0.40, r() < 0.06 ? [.26, .08, .03] : tint([.080, .135, .042]), 0.04 + ((k * 0.618) % 1) * 0.86); } }
+      } for (let k = 0; k < 44; k++) { const t = 0.03 + (k / 44) * 0.64; leaf(along(p, t), k * GOLDEN + i, h * (0.150 - Math.abs(t - 0.36) * 0.13), 0.0118, 0.55 + t * 0.35, 0.40, r() < 0.06 ? [.26, .08, .03] : tint([.080, .135, .042]), 0.03 + ((k * 0.618) % 1) * 0.55); } }
       break;
     }
     case 'goldenrod': {

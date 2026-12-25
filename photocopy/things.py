@@ -817,7 +817,7 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
         free = [c for c in range(n) if near.count(c) < 2] or list(range(n))  # hardly ever three of one colour side by side
         c = int(rng.choice(free))
         last.append((x, z, c))
-        out.append((float(x), float(z), tall * float(rng.uniform(.84, 1.12)), wide * float(rng.uniform(.88, 1.12)), c))
+        out.append((float(x), float(z), tall * float(rng.uniform(.76, 1.16)), wide * float(rng.uniform(.80, 1.26)), c))  # (some grow into their neighbours)
     return out
 
 

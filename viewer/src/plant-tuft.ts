@@ -184,7 +184,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const P = vec3(lean.x.mul(bend), t.mul(rise).sub(0.03), lean.y.mul(bend)).mul(tall).add(foot.mul(across.mul(wide)));
 
     // colour: what was seen here from above is some green leaves and some straw; both in such shares that their mean is what was seen
+    under.mulAssign(float(0.24).div(dot(under, vec3(0.3, 0.6, 0.1)).max(0.24))); // (no grass is as light as the paving or the sand a coarse picture mixed it with: on those it glittered white)
     const lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
+    under.assign(mix(under, vec3(0.65, 1.02, 0.31).mul(min(lum, 0.10)), smoothstep(0.62, 0.84, under.b.div(max(max(under.r, under.g), 0.004))).mul(oneMinus(loose)))); // (gray is neither leaf nor straw: it is the path beside it, in the same square of the picture)
     const green = vec3(0.65, 1.02, 0.31).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55)).mul(mix(float(1), float(0.45), loose))), vec3(0.004)).toVar();
     // in dry country tussock differs from tussock, straw beside grey-green
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
@@ -232,7 +234,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     pAO.assign(mix(mix(float(1.5), deep.mul(1.45).add(0.45), vUp.w), deep.mul(0.35).add(1.05), vAlong.w));
     col.mulAssign(mix(mix(float(1), deep.mul(0.74).add(0.45), vUp.w), deep.mul(0.80).add(0.56), vAlong.w));
     // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
-    col.mulAssign(mix(mix(vec3(1.38, 1.38, 1.62), vec3(1.2, 1.2, 1.2), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w).max(oneMinus(vUp.w))));
+    col.mulAssign(mix(mix(vec3(1.06, 1.06, 1.14), vec3(1.06, 1.06, 1.06), dead), vec3(1), smoothstep(1.4, 9, vUV.w).max(vAlong.w).max(oneMinus(vUp.w))));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong.xyz));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.xyz.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pNor.assign(normalize(mix(pNor, vUp.xyz, vAlong.w.mul(0.65)))); // (looked down on, a sward takes the light as the turf under it does: by the way each card stands, half of them were black strokes)
