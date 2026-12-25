@@ -62,9 +62,9 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
   /** How steeply one looks up to the top of it. */
   const rise = (g: Great, x: number, z: number, y: number): number => Math.max(...g.tips.map(([a, b, h]) => (Math.atan2(plot.ground(a, b) + h - y, Math.hypot(a - x, b - z)) * 180) / Math.PI));
   /** How much crowns leave open of what lies so far off that way, and as wide as told for each metre of the way. */
-  const leaves = (x: number, z: number, ux: number, uz: number, to: number, wide = 0.25): number => {
+  const leaves = (x: number, z: number, ux: number, uz: number, to: number, wide = 0.25, /** how fast the line rises that has to be free */ up = 0): number => {
     let shut = 0;
-    for (const [X, Z, , r, h] of trees) { const f = (X - x) * ux + (Z - z) * uz; if (f > 1 && f < to && h > 3) shut += Math.max(0, 1 - Math.abs((X - x) * uz - (Z - z) * ux) / (r + wide * f)) * Math.min(1, (3 * r) / f); }
+    for (const [X, Z, , r, h] of trees) { const f = (X - x) * ux + (Z - z) * uz; if (f > 1 && f < to && h > Math.max(3, 1.6 + up * f)) shut += Math.max(0, 1 - Math.abs((X - x) * uz - (Z - z) * ux) / (r + wide * f)) * Math.min(1, (3 * r) / f); }
     return Math.max(0.15, 1 - 0.6 * shut);
   };
   const yawOf = (ux: number, uz: number): number => +(((Math.atan2(ux, -uz) * 180) / Math.PI + 360) % 360).toFixed(1);
@@ -95,8 +95,8 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         if (worth < 2 || (best && worth <= best.worth)) continue;
         // (it stands a little to the side of the middle where the street bends to it)
         const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux + 0.6 * sx, uz + 0.6 * sz), pitch: tilt(up, 3.4) };
-        const doors = shops.filter(([X, Z]) => { const f = (X - x) * sx + (Z - z) * sz; return f > 3 && f < 60 && Math.abs((X - x) * sz - (Z - z) * sx) < 16; }).length;
-        worth *= leaves(x, z, ux, uz, Math.min(d, 140), (0.5 * Math.min(g.wide, high)) / d) /* (the rows along the street frame it) */ * (0.4 + 0.6 * flank(v)) * (0.7 + 0.3 * Math.min(1, doors / 7)) * Math.max(0.2, 1 - spoils(v));
+        const doors = shops.filter(([X, Z]) => { const f = (X - x) * sx + (Z - z) * sz; return f > 3 && f < 60 && Math.abs((X - x) * sz - (Z - z) * sx) < 24; }).length;
+        worth *= leaves(x, z, ux, uz, Math.min(d, 140), (0.5 * Math.min(g.wide, high)) / d, (foot + 0.6 * high - y) / d) /* (the rows along the street frame it) */ * (0.4 + 0.6 * flank(v)) * (0.7 + 0.3 * Math.min(1, doors / 7)) * Math.max(0.2, 1 - spoils(v));
         if (best && worth <= best.worth) continue;
         best = { ...v, y: +y.toFixed(2), name: `Along ${String(s.props['@name'])}`, score: +worth.toFixed(2), worth };
       }
@@ -131,7 +131,7 @@ export function famous(plot: Plot, trees: number[][], spoils: (v: Stand, lookout
         const ux = (g.x - x) / d, uz = (g.z - z) / d;
         let seen = 0;
         for (const a of [-0.45, 0, 0.45]) for (const [h, k] of [[0.3, 0.07], [0.6, 0.12], [0.87, 0.14333]]) seen += free(x, z, y, g.x - uz * a * g.wide - ux * g.wide * 0.3, g.z + ux * a * g.wide - uz * g.wide * 0.3, foot + g.high * h, g, by) ? k : 0; // (its towers over the houses are more than its door between them: Prague's Týn)
-        worth *= seen ** 1.5 * leaves(x, z, ux, uz, off);
+        worth *= seen ** 1.5 * leaves(x, z, ux, uz, off, 0.25, (foot + 0.4 * g.high - y) / d);
         if (worth < 1.2 || (best && worth <= best.worth)) continue;
         const v = { x: +x.toFixed(2), z: +z.toFixed(2), yaw: yawOf(ux, uz), pitch: tilt(up, 3) };
         worth *= Math.max(0.2, 1 - spoils(v, true)) * (crossed(x, z, ux, uz) ? 0.75 : 1);

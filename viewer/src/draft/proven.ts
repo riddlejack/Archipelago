@@ -34,7 +34,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [43.77533, 11.25929, 221, 'Via dei Servi'], // Via dei Servi to the dome, Florence (chosen by eye)
   [40.84810, 14.25441, 246, 'Via Benedetto Croce'], // Spaccanapoli, Naples
   [43.31857, 11.33128, 131, 17], // Over the Campo to its palace and tower, Siena (chosen by eye)
-  [43.46775, 11.04315, 55, 17], // The towers over the palace's square, San Gimignano (chosen by eye)
+  [43.46775, 11.04315, 55, 14.5], // The towers over the palace's square, San Gimignano (chosen by eye)
   [49.37563, 10.17969, 163], // Untere Schmiedgasse, Rothenburg (chosen by eye)
   [40.62864, 14.48973, 250, -5], // Over the beach and the church to the town and the sea, Positano (chosen by eye)
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
