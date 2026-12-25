@@ -140,6 +140,8 @@ def grown(w) -> float:
         return 0.
     can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
     can *= 1 - .85 * _salt(w)
+    if getattr(w, "data", {}).get("pillars"):  # sheer sandstone, dry a day after the rain: pines on its ledges, and hardly any moss
+        can = min(can, .1)
     return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
 
 

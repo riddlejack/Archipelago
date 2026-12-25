@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
