@@ -54,8 +54,9 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // down the gullies. In round patches with bare ones between them, all of one size, a peak wore stickers)
   const sheer = wide * (d.sheer ?? 0), run = (m: number, s: number): N => { const k = vec2(1, 0.16), q = uv.add(vec2(at(83, 0.21).r.sub(0.5).mul(16), 0)).mul(k).div(m).add(s); return texture(noiseTexture(), q).grad(gx.mul(k).div(m), gy.mul(k).div(m)); };
   const s = (lies_ ? lies_.sub(0.5).mul(0.95).add(0.5).add(stands.sub(face.y).mul(0.35)).add(mid.g.sub(0.5).mul(0.6)).add(low.b.sub(0.5).mul(0.8)).add(seam) : sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).toVar();
+  // (moss hangs on under an edge, and dry grass doesn't)
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
-  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
+  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), [hung, clear] = d.painted ? [-0.14, 0.04] : [-0.42, -0.24], holds = smoothstep(hung, clear, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
   const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();

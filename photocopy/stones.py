@@ -32,9 +32,13 @@ def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
     def told(q):
         r, g, b = (max(float(v), 1e-3) for v in q)
         return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b) * hue, math.log(g / r) * 1.5 * hue])  # light, which soil and wet change most, then hue
+    # what is as dark as this is seen in the shade, or through trees and wet: that makes any stone dark and gray, and none pale (the sandstone of the Blue Mountains was slate)
+    told_by = .2 + .8 * float(np.interp(np.dot([.21, .72, .07], colour), [.06, .14], [0, 1]))
     at, out = told(colour), {}
     for k in library.surfaces(PACK)["kinds"]:
         off = at - told(k["colour"])
+        if off[0] < 0:
+            off *= told_by
         out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(BEDS[k["id"]] - bedded))) + .02
     return out
 
