@@ -342,8 +342,10 @@ export class Water {
       if (q) q.push(I[t], I[t + 1], I[t + 2]); else parts.set(key, [I[t], I[t + 1], I[t + 2]]);
     }
     const lvl = (this.doc.water as WaterDoc).sea!.level;
+    g.computeBoundingSphere(); // (three.js asks each piece for one before it sorts them, and went over all 73,000 corners of the sea for each of the fifty)
     for (const [key, idx] of parts) {
       const q = new THREE.BufferGeometry(), box = new THREE.Box3();
+      q.boundingSphere = g.boundingSphere;
       for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
       q.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
       for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3));

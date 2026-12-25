@@ -256,7 +256,7 @@ export class Plants {
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
       const vine = d.garden.kinds.findIndex((k) => k.form === 'vine' || k.form === 'stock'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
       for (let q = 0; q < p.planted.length; q += 8) {
-        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 2.2)) continue; // (one stands between the rows to look, and not in the leaves)
+        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 4.5)) continue; // (one stands between the rows to look, and not up to the chin in leaves)
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
