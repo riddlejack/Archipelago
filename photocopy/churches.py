@@ -772,7 +772,7 @@ def dress(j, M, A, look, rng):
             if m.tags.get("between") and ahead > .35 and s.low < ground + 2.5 and s.L > 2.2 and (w_ := _between(s, *m.tags["between"])) is not None:
                 done_front = True
                 screen(j, M, s, look, w_)
-            elif look.known.get("vaulted") and ahead > .9 and not done_front and s.L > 12 and s.low < ground + 2 and s.peak > ground + 20 and (deck := max((q.eave for q in A if q.role == "deck" and q.foot > ground + 4 and q.poly.distance(m.poly) < 1.5), default=0)):  # behind the arches of its porch three doors, and over them, under the gable, three tall lights
+            elif look.known.get("vaulted") is True and ahead > .9 and not done_front and s.L > 12 and s.low < ground + 2 and s.peak > ground + 20 and (deck := max((q.eave for q in A if q.role == "deck" and q.foot > ground + 4 and q.poly.distance(m.poly) < 1.5), default=0)):  # behind the arches of its porch three doors, and over them, under the gable, three tall lights
                 done_front = True
                 for k in (-1, 0, 1):
                     u = s.L / 2 + k * s.L * .28
@@ -787,10 +787,10 @@ def dress(j, M, A, look, rng):
                     westfront.end(j, M, A, m, s, look, True)
                 else:
                     facade(j, M, A, m, s, look, rng, towers)
-            elif m.role == "porch" and not look.known.get("vaulted") and ahead > .9 and s.low < ground + 2 and s.L > 2.6 and s.eave - s.low > 3:  # one goes in there
+            elif m.role == "porch" and not look.known.get("vaulted") is True and ahead > .9 and s.low < ground + 2 and s.L > 2.6 and s.eave - s.low > 3:  # one goes in there
                 w = min(s.L * .5, (s.eave - s.low) * .42, 3.6)
                 o.door(M, s.a, s.d, s.L / 2, w, max(s.low, ground) + .3, min(w * 1.8, (s.eave - s.low) * .8), look.arch, steps=2, hood=False, y_ground=j.base)
-            elif look.known.get("vaulted") and ahead > .9 and s.L < 7 and m.role in ("porch", "nave", "body") and m.foot < ground + 2:
+            elif look.known.get("vaulted") is True and ahead > .9 and s.L < 7 and m.role in ("porch", "nave", "body") and m.foot < ground + 2:
                 pass  # a strip of that front has its light and its door already
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
                 if ahead > .9 and (up := getattr(M, "gable", None)) and s.low < up < s.peak - 1:  # its foot is built already, with doors and window and all (westfront.bays)
@@ -1578,7 +1578,7 @@ def cupola(j, M, A, m, look, front):
     """A dome on its drum."""
     c = (m.poly.centroid.x, m.poly.centroid.y)
     r, near = math.sqrt(m.poly.area / math.pi), j.near
-    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "deck" and q.foot > m.foot + 1) and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
+    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "deck" and q.foot > m.foot + 1) and not (q.role == "drum" and q.eave > m.eave - .4 * r) and (q.poly.area > .7 * m.poly.area or m.foot > j.ground + 1)], default=m.foot)
     if under == m.foot:  # its circle is cut out of the roofs it stands among, on the map: they hide its foot all the same
         under = max([q.eave + .6 * (q.peak - q.eave) for q in A if q.role in ("nave", "body") and q.poly.area > .5 * m.poly.area and q.poly.distance(m.poly) < 1 and q.eave < m.eave - 1], default=under)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
@@ -1617,6 +1617,12 @@ def cupola(j, M, A, m, look, front):
             o.lathe(M, c, [(r * 1.13, y1 + 0.12), (r * 0.58, y1 + rise * 0.48), (0.0, tip)], N, skin, crease=9, lobes=12, depth=0.06)
         else:
             o.lathe(M, c, [(r * 1.08, y1), (0.0, tip)], n, skin)
+    elif m.cap == "onion" and r > 8:  # no onion was ever that broad: it is the foot of a bell, sweeping in to what stands on it (Dresden's Frauenkirche had two flying saucers)
+        on = max((math.sqrt(q.poly.area / math.pi) for q in A if q is not m and q.role in ("drum", "body") and q.poly.area < m.poly.area and q.peak > m.peak and q.poly.contains(shapely.Point(c))), default=r * .5)
+        top_ = min((q.eave for q in A if q is not m and q.role == "drum" and q.cap and q.poly.area < m.poly.area and q.peak > m.peak and q.poly.contains(shapely.Point(c))), default=tip)
+        top_ = float(np.clip(top_, y1 + .25 * rise, tip))
+        o.lathe(M, c, [(r * 1.03, y1 - .5), (r * 1.03, y1)] + [(on + (r * 1.03 - on) * (1 - t) ** 2, y1 + (top_ - y1) * t) for t in np.linspace(.12, 1, 8)] + [(on * .5, top_ + .4)], max(16, n), skin)
+        tip = None
     elif m.cap == "onion":
         o.lathe(M, c, [(r * 1.08, y1), (r * 0.84, y1 + rise * 0.05)], n, skin)
         o.lathe(M, c, o.onion_profile(r * 0.88, y1 + rise * 0.04, rise * 0.96), max(16, n), skin)

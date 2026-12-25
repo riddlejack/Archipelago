@@ -713,7 +713,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
-        if (l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > 600 for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
+        vast = l.arch == 2 and not l.order and not l.dome and any(q.get("roof_shape") in ("dome", "onion") and g.area > 600 for q, g in p.get("parts") or [])  # (Copenhagen's Marble Church, round-arched as the parishes of the country are)
+        if (vast or l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > 600 for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
             walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#c79a35",) if cc == "RU" else ("#7fa592", "#76998a")))
             f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.STUCCO if p.get("facade_material") == "plaster" else fa.ASHLAR, cornice=(.4, .6), eaves=.4)
             l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome" if domed else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
@@ -738,7 +739,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             if known.get("stone"):
                 f, l = replace(f, walls=(known["stone"],), trim=tuple("#" + "".join(f"{round(int(known['stone'][i:i + 2], 16) * .82 + 255 * .18):02x}" for i in (1, 3, 5)) for _ in f.trim)), replace(l, laid=True)
             if known.get("vaulted"):  # domes and roofs of the stone of the walls
-                f, l = replace(f, roof=f.walls, accent=f.walls, roof_skin=fa.ASHLAR), replace(l, arch=2, buttress=False, pins=False, grand=False, portico=False, statues=False, order=False, strips=False)
+                f = replace(f, roof=f.walls, accent=f.walls, roof_skin=fa.ASHLAR)
+                l = l if known["vaulted"] == "domes" else replace(l, arch=2, buttress=False, pins=False, grand=False, portico=False, statues=False, order=False, strips=False)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f

@@ -23,6 +23,7 @@ COUNTS = [
     (51.1660, 13.4710, dict(pierced=True)),  # Meissen
     (48.2152, 16.3586, dict(pierced=True)),  # Vienna's Votive Church
     (48.8867, 2.3431, dict(stone="#d6d2c7", vaulted=True)),  # Sacre-Coeur: a travertine that the rain washes white, up to the tips of its domes
+    (51.0519, 13.7416, dict(stone="#bfae8e", vaulted="domes")),  # Dresden's Frauenkirche: sandstone from the ground to the lantern
     (59.9341, 30.3062, dict(stone="#a5a19a")),  # St Isaac's: gray marble
     (46.9472, 7.4511, dict(pierced=True)),  # Bern
 ]
