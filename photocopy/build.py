@@ -245,6 +245,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     mapped = early(lambda: net.many(lambda j: overture.query(j[1], fr, j[2], overture.index()), asked, 6))
     coloured = early(lambda: net.many(lambda g: imagery.reflectance(fr, g, when.month, this_year), [*w.grids[:3], far_off], 4))
     measured, that_year = early(heights.maps, fr, w.grids), early(archive.year, lat, lon, when)
+    recorded = early(lambda: net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3))
     # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
     from_above = [(Grid(near, 2048, cx, cz), 20), (Grid(wide.half, 3072, wide.cx, wide.cz), 60), (Grid(mid, 3072), 40)]
     pictured = early(lambda: net.many(lambda a: _picture_of(fr, *a, cc), from_above, 3)) if america or cc == "NZ" or cc in aloft.NAME else None
@@ -507,7 +508,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
     try:
-        got = net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3)
+        got = recorded()
         w.data["records"] = dict(zip(("birds", "mammals", "plants"), got))
         w.credits["gbif"] = gbif.CREDIT
         log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
