@@ -427,6 +427,7 @@ function chooser(plot: Plot) {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower') && !/^(church|mosque|temple)$/.test(l.use);
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     // (a church's tower is a church's, however high: Krakow's wore the windows of an office tower)
+    const lone = plot.living === 'city' && !l.part && l.area > 320 && guess > 13 && !/^(church|mosque|temple|shed)$/.test(l.use);
     const bells = want === 'church' && any.has('church') && h > 13 && h > 1.3 * Math.sqrt(l.area);
     const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
     let shops = 0;
@@ -467,7 +468,8 @@ function chooser(plot: Plot) {
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
       if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       if (l.year || l.stuff) s += unlike(l, time[i], k.facts[3]);
-      s += 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
+      // (a plaza, a hotel or a block of offices is somebody's own: four in a row in Kampala wore the same balconies, and read as one house a hundred metres long)
+      s += lone ? 0.3 * roll(fam[i], block) + 2.4 * roll(l.seed, i + 100) : 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }
     }
     return K[who];

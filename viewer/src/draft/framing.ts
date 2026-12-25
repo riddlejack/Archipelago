@@ -12,7 +12,7 @@ const HOLY = /church|cathedral|chapel|mosque|temple|religious/, DULL = /religiou
 const HALF = Math.tan((27.5 * Math.PI) / 180), WIDE = HALF * (16 / 9), COLS = 64, SHOPPING = 0.4;
 
 type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'> & { name?: string };
-export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number; /** how much of the middle half of the picture ends at a shop 15 to 60 metres off */ street: number; /** how much of all of it at a wall without one, within 15 metres */ blank: number; /** the share of the picture that the largest house in it takes */ most: number; /** how much of its middle is houses square to the eye within thirty metres */ square: number }
+export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number; /** how much of the middle half of the picture ends at a shop 15 to 60 metres off */ street: number; /** how much of all of it at a wall without one, within 15 metres */ blank: number; /** the share of the picture that the largest house in it takes */ most: number; /** how much of its middle is houses square to the eye within thirty metres */ square: number; /** metres one sees straight on before a wall, at most 60 */ deep: number }
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
 export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand, lookout?: boolean) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number; /** how well houses stand along the poorer side of what lies ahead, 0 to 1 */ flank: (v: Stand) => number; /** a church or a tower over the end of the street, 0 to 2 */ closes: (v: Stand) => number } {
@@ -245,7 +245,10 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       // (whoever looks straight across a square or a street has a wall before them, not a town: how much of the middle of the picture is houses square to the eye and near)
       let square = 0;
       for (let k = COLS >> 2; k < (COLS * 3) >> 2; k++) { const at = wall.at[k]; if (!at || wall.to[k] > 30) continue; const ex = at[2] - at[0], ez = at[3] - at[1]; if (Math.abs(ez * ux - ex * uz) / (Math.hypot(ex, ez) || 1) > 0.88) square += 2 / COLS; }
-      const got = { shade: shade / n, built, shops, bare: bare / n, street, blank, most, square };
+      // (and how far one sees straight on: a hut in the bend of a street stood in the middle of all Lagos)
+      let deep = 0;
+      for (let k = COLS / 2 - 4; k < COLS / 2 + 4; k++) deep += wall.to[k] / 8;
+      const got = { shade: shade / n, built, shops, bare: bare / n, street, blank, most, square, deep };
       sights.set(name(v), got);
       return got;
     },
