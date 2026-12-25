@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, sight, spine, surface, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, sight, spine, surface, underneath, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -29,6 +29,9 @@ def _open(w, x: np.ndarray, z: np.ndarray, by: float = 3) -> np.ndarray:
     ok = top - y < .5
     for dx, dz in ((by, 0), (-by, 0), (0, by), (0, -by)):
         ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
+    if ok.any() and len((w.data.get("near") or {}).get("building", [])) > 30:  # nor down in a town's dry moat, with its wall before the lens (the Invalides)
+        up = np.array([np.max([w.height(x + d * math.sin(t), z - d * math.cos(t)) for d in (5, 8, 11)], 0) - y for t in np.arange(8) * math.pi / 4])
+        ok &= ~((np.minimum(up[:4], up[4:]) > 1.2) & (np.maximum(up[:4], up[4:]) < 6)).any(0)
     for q in [f.geom for f in (w.data.get("near") or {}).get("infrastructure", []) if f.props.get("class") == "fountain"]:  # nor in a fountain, whose jets would cross the lens
         ok &= ~(shapely.distance(q, shapely.points(x, z)) < (3 if q.geom_type.endswith("Polygon") else 6))
     wet = w.data.get("wet", {}).get(0)
@@ -997,7 +1000,7 @@ def _built(w, near: list) -> dict[int, tuple[float, list]]:
         q = P[(P[:, 0] > x0) & (P[:, 0] < x1) & (P[:, 2] > z0) & (P[:, 2] < z1)]
         q = q[shapely.contains_xy(f.geom.buffer(1), q[:, 0], q[:, 2])]
         if kit := next((k for k in kits if f.geom.buffer(3).contains(shapely.Point(k.w(.5 * k.long, 0)))), None):  # (a great cathedral stands apart from the houses, which hold only the low slab under it)
-            tips = [(*kit.w(t.u, t.v), t.tip if t.tip > t.top else t.top + 5) for t in kit.raised]  # (a flat tower ends in pinnacles)
+            tips = [(*kit.w(t.u, t.v), t.tip if t.tip > t.top else t.top + 9) for t in kit.raised]  # (a flat tower ends in pinnacles of nine metres: Nantes had lost their tips)
             tips += [(*kit.w(kit.lantern[0], 0), kit.lantern[3])] if kit.lantern else []
             tips += [(*kit.w(kit.fleche[0], 0), kit.fleche[1])] if kit.fleche else []
             most = max([t[2] for t in tips], default=kit.ridge)
@@ -1672,6 +1675,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if not road and not fall and (high := skyline(w, one)):  # the towers fill the picture, and not the water before them
             lens = float(np.clip(high / .55, 26, 48))
             one = dict(one, lens=round(lens, 1), pitch=round(.24 * lens, 1))
+        one = underneath.out_from(w, one, lambda X, Z: _open(w, X, Z, 1.5))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))

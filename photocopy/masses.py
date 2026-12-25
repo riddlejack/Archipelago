@@ -174,7 +174,11 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if h is None:
             h = total if poly.area > 0.3 * j.poly.area else min(total * 1.35, total + side * 2)
             told = [(t["height"], b.area, b.intersection(poly).area) for t, b in parts if t is not q and t.get("height") and b.distance(poly) < 1] if side > 12 else []
-            if len(told) > 2 or told and any((t.get("height") or 0) >= .7 * total and b.area < poly.area for t, b in parts if t is not q):  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window). Nor when the height of the whole is some tower's (Bayeux's transept stood 76 m high)
+            _, long, wide = roofs.principal(poly)
+            low = [t["height"] for t, b in parts if t is not q and t.get("height") and not t.get("min_height") and b.distance(poly) < .5] if side <= 12 and long > 2.5 * wide else []
+            if low and sorted(low)[len(low) // 2] < 6:  # one landing of a flight of steps, all of which have told their height but it (a wall of 48 m stood before the Madeleine)
+                h = sorted(low)[len(low) // 2]
+            elif len(told) > 2 or told and any((t.get("height") or 0) >= .7 * total and b.area < poly.area for t, b in parts if t is not q):  # nobody has said how high it is, but all round it they have: it is no tower, it is one more roof among them (the kings' chapel in Seville stood 66 m high, a block without a window). Nor when the height of the whole is some tower's (Bayeux's transept stood 76 m high)
                 on = [g for g, _, both in told if both > .3 * poly.area]
                 rows = sorted((g, a) for g, a, _ in told)
                 half = sum(a for _, a in rows) / 2
@@ -187,7 +191,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
         c = poly.centroid
-        under = max((t["height"] - max(min(t.get("roof_height") or 0, 12) - 5, 0) for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and b.area > 8 * poly.area and b.distance(c) < 1 and b.intersection(poly).area > .55 * poly.area), default=None) if poly.area < 16 and lo < 1 else None
+        under = max((t["height"] - max(min(t.get("roof_height") or 0, 12) - 5, 0) for t, b in parts if t is not q and h - max(14, .6 * h) < (t.get("height") or 0) < h - .7 and t.get("height") and (t.get("min_height") or 0) < 6 and b.area > 8 * poly.area and b.distance(c) < 1 and b.intersection(poly).area > .55 * poly.area), default=None) if poly.area < 16 and lo < 1 else None
         if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
             out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
             continue
@@ -258,6 +262,19 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if m.role == "tower":
             c = m.poly.centroid
             m.tags = {**m.tags, "carries": any(q is not m and q.role != "pole" and abs(q.foot - m.eave) < 1.2 + (m.peak - m.eave) and q.peak > m.peak + 1 and q.poly.area > .2 * m.poly.area and q.poly.distance(c) < .3 * math.sqrt(m.poly.area) for q in out)}
+    # posts in a row that carry something are columns, however thin the map draws them (St Paul's front had stood open like a barn)
+    thin = [m for m in out if m.role == "pole" and m.poly.area > .12 and m.foot < ground + 1 and 8 < m.eave - ground < 40]
+    row = thin + [m for m in out if m.role == "column" and m.foot < ground + 1]
+    for m in thin:
+        if sum(abs(q.eave - m.eave) < .6 and q.poly.distance(m.poly) < 14 for q in row) > 3 and any(q.role not in ("pole", "column") and -1.6 < q.foot - m.eave < 1.6 and q.poly.distance(m.poly) < 1 for q in out):
+            m.role = "column"
+    for m in [m for m in row if m.role == "column"]:  # one drawn from the ground up through the floor of an upper porch is two, one over the other
+        floor = max((q for q in out if q.role in ("body", "deck") and q.kind == FLAT and q.foot > ground + 6 and q.peak < m.eave - 6 and q.poly.distance(m.poly.centroid) < .3), key=lambda q: q.peak, default=None)
+        if floor is not None:
+            out.append(flat(m.poly, m.foot, floor.foot, role="column", tags=m.tags))
+            m.foot = floor.peak
+    for m in [m for m in out if m.role == "column" and m.foot < ground + 1]:  # and it stands on the platform of the porch, not in it
+        m.foot = max((q.peak for q in out if q.kind == FLAT and q.role in ("body", "deck") and q.foot < ground + 1 and ground + .8 < q.peak < min(ground + 5, m.eave - 5) and q.poly.distance(m.poly.centroid) < .3), default=m.foot)
     for m in lit:  # and the thin posts round it are its columns, not crosses
         round_ = [q for q in out if q.role == "pole" and q.poly.distance(m.poly) < 1]
         out = [q for q in out if len(round_) < 4 or not any(q is t for t in round_)]

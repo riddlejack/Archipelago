@@ -286,3 +286,6 @@ const SUNK = /^(DE|NL|DK|CH|AT|LU|SE|MC|SG|HK|MO)$/;
 const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
 /** The share of streets with wires over them. */
 export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.living === 'suburb' && SUNK.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);
+
+/** Something the draft can do without, if it has not come by now. */
+export const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);

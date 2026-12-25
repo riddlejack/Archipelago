@@ -536,6 +536,20 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                     M.bores[-1][-1][1:] = [len(M.P)]
 
 
+def _room(j, d, F, far: float) -> float:
+    """How far it is from a front to the wheels or to the next wall, nine metres at the most; none where the street itself climbs along the front, up to the floor: a theater on Broadway has no flight of steps for that."""
+    if j.edges is None:
+        return 9.0
+    q = np.asarray(j.poly.exterior.coords)
+    if len(q) - 1 != len(j.edges):
+        return 9.0
+    along, mid = np.diff(q, axis=0), (q[1:] + q[:-1]) / 2
+    front = (np.abs(along @ d) > .9 * np.hypot(*along.T)) & (np.hypot(*along.T) > 2) & (mid @ F > far - 6)
+    if front.any() and np.asarray(j.edges)[front, 2:4].max() > j.ground - .4:
+        return 0.0
+    return float(min((np.asarray(j.edges)[front, 4] + mid[front] @ F - far).min(), 9.0)) if front.any() else 9.0
+
+
 def steps(M, j, S, F, drop):
     """Broad steps up to a floor that lies above the ground before it, across the whole front."""
     if not S:
@@ -548,18 +562,22 @@ def steps(M, j, S, F, drop):
     n = int(min(drop / 0.17, 20))
     r, y = drop / n, j.ground - drop
     far = w.max()
+    # they end where the sidewalk begins (in New York a flight ran out into the wheels): treads as narrow as stairs may have, and hardly a landing at their foot
+    if (room := _room(j, d, F, far) - 1.5) < 0:
+        return
+    tread, last = max(.28, min(.36, (room - .4) / n)), max(.3, min(1.5, room - .36 * n))
     P = lambda x, y: tuple(d * x + F * y)
     x0, x1 = u.min(), u.max()
     for c, wide, foot in M.__dict__.get("ways", ()):  # they end before a passage that goes in from the ground beside them
         if foot < j.ground - 1 and w.max() - np.dot(c, F) < 6:
-            v, k = float(np.dot(c, d)), wide * 0.8 + 0.36 * n + 1.5
+            v, k = float(np.dot(c, d)), wide * 0.8 + tread * n + last
             x0, x1 = (max(x0, v + k), x1) if v - x0 < x1 - v else (x0, min(x1, v - k))
     if x1 - x0 < 6:
         return
     if np.dot(P(1, 0), S[0].d) < 0:
         x0, x1 = x1, x0
     q = [P(x0, far - 3), P(x0, far), P(x1, far), P(x1, far - 3)]
-    o.moulding(M, q, [(0.36 * n + 1.5, j.base - 0.4), (0.36 * n + 1.5, y + r - 0.02)] + [v for i in range(n) for v in ((0.36 * (n - i) + 1.5 * (i == 0), y + r * (i + 1) - 0.02), (0.36 * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
+    o.moulding(M, q, [(tread * n + last, j.base - 0.4), (tread * n + last, y + r - 0.02)] + [v for i in range(n) for v in ((tread * (n - i) + last * (i == 0), y + r * (i + 1) - 0.02), (tread * (n - i - 1), y + r * (i + 1) - 0.02))][1:])
 
 
 STEP = 0.55  # how far the ledge over a giant flat column steps out, in half widths of that
@@ -768,12 +786,16 @@ def raise_masses(j, M, A, look, rng, measured=False):
         solid = [m for m in A if m.role not in ("column", "pole")] or A
     main = max(solid, key=lambda m: m.poly.area * max(m.eave - max(m.foot, g), 0.1))
     top = main.eave - g
-    colonnade = len(cols) > 24
-    reach = [m.eave - g for m in cols if m.foot < g + 2]
+    low = [m for m in cols if m.foot < g + 5]
+    M.__dict__["columns"] = len(cols)  # (nine carved leaf by leaf had left nothing for the Pantheon's other forty)
+    colonnade = len(low) > 24 or len(cols) > 24 and not look.grand  # (those round a drum are no colonnade: the Pantheon's porch had bare posts for columns)
+    if len(low) > 3 and look.grand:
+        spots = np.array([(m.poly.centroid.x, m.poly.centroid.y) for m in low])
+    reach = [m.eave - g for m in cols if m.foot < g + 5]
     order = float(np.median(reach)) if reach and not colonnade else None
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
-    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
+    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade and not (order and order > .75 * top) else 0.0
     saints = j.tags.get("saints") or ()
     if j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does; those the map knows (landmarks.things) stand there already, and the row goes on
         figure = 3.2
@@ -817,6 +839,12 @@ def raise_masses(j, M, A, look, rng, measured=False):
             under = [x.eave for x in A if x is not m and x.role in ("body", "deck") and x.eave < m.foot + .3 and x.poly.intersection(m.poly).area > .6 * m.poly.area]
             if under and .3 < m.foot - max(under) < 9:
                 m.foot = max(under) - .1
+    # behind a ring of columns under a dome stands the wall of its drum, though the map leaves it out: one saw the sky through the Pantheon's
+    for m in [m for m in A if m.role == "drum" and m.cap]:
+        r = math.sqrt(m.poly.area / math.pi)
+        ring = [x for x in cols if x.foot > g + 10 and x.eave < m.eave and r * .9 < x.poly.centroid.distance(m.poly.centroid) < 1.7 * r]
+        if len(ring) > 7:
+            m.foot = min(m.foot, min(x.foot for x in ring))
     # a porch belongs before the dome, or else in the middle of the front
     middle = next((m.poly.centroid for m in sorted(A, key=lambda m: -m.poly.area) if m.role == "drum" and m.cap), main.poly.centroid)
     along = np.array([-front[1], front[0]])
@@ -838,7 +866,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
             H = m.eave - max(m.foot, g)
             r = max(math.sqrt(m.poly.area / math.pi), H / 20.5)
             foot = m.foot if m.foot > g + 1 or colonnade else g
-            if colonnade:
+            if colonnade and (look.what != "church" or not j.near):
                 pier(M, c, foot, m.eave, r)
             else:
                 o.column(M, c, foot, m.eave, r, look.columns, (front[1], -front[0]))
@@ -895,7 +923,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 u, off = rel @ np.array(s.d), rel @ np.array(o.out(s.d))
                 on = (u > -1.0) & (u < s.L + 1.0) & (np.abs(off) < 2.2)
                 axes = sorted(float(np.clip(x, 0, s.L)) for x in u[on]) or None
-            if m.foot > g + 2.5 and f:
+            deep = axes and len(axes) > 3 and m.eave - m.foot < 4 and min((x.poly.distance(shapely.Point(*o.at(s.a, s.d, s.L * k))) for k in (.3, .5, .7) for x in A if x.role == "body" and x.foot < g + 1 and x.eave > g + 8), default=0) > 2.5  # only a beam lies on them and the nearest wall stands well behind: a porch one walks into (not St Peter's, whose attic is a wall)
+            if m.foot > g + 2.5 and f and not deep:
                 if order and order > 18 and axes or m.foot - g < 0.45 * top and not axes:
                     # nothing that high stands free: there is a wall behind the columns, or an arch under the wing
                     k = -max(order or 0, 10) / 20.5 * 0.55 if axes else 0.0
