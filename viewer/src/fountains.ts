@@ -18,6 +18,25 @@ type N = any;
 /** Each jet is x, y, z, its speed along x, y, z, its breadth and the height it lands at; each veil a radius, a height and where that lands. */
 export interface FountainDoc { at: [number, number, number]; r: number; jets: number[][]; veils: number[][]; pools: { y: number; r?: number; line?: [number, number][] }[] }
 
+/** Nobody stands in a fountain's basin or on its rim: whether a spot is in one, and whether any lies within a square round it. */
+export function basins(doc: { fountains?: FountainDoc[] }): { in: (x: number, z: number) => boolean; by: (x: number, z: number, r: number) => boolean } {
+  const RIM = 0.9, all = (doc.fountains ?? []).flatMap((f) => f.pools.map((p) => p.line ?? (p.r ? Array.from({ length: 12 }, (_, i): [number, number] => [f.at[0] + p.r! * Math.cos(i * Math.PI / 6), f.at[2] + p.r! * Math.sin(i * Math.PI / 6)]) : [])))
+    .filter((l) => l.length > 2).map((l) => ({ l, x0: Math.min(...l.map((q) => q[0])) - RIM, x1: Math.max(...l.map((q) => q[0])) + RIM, z0: Math.min(...l.map((q) => q[1])) - RIM, z1: Math.max(...l.map((q) => q[1])) + RIM }));
+  return {
+    in: (x, z) => all.some(({ l, x0, x1, z0, z1 }) => {
+      if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+      let on = false;
+      for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+        const [ax, az] = l[i], [bx, bz] = l[j], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < RIM * RIM) return true;
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) on = !on;
+      }
+      return on;
+    }),
+    by: (x, z, r) => all.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r),
+  };
+}
+
 const G = 9.81, SEEN = 260;
 
 /** Lamps under the water, which every city lights at dusk. */

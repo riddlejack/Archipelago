@@ -433,3 +433,15 @@ def test_a_great_bridge_far_off_is_left_to_the_table_that_knows_it():
     river = Feature(shapely.LineString([great.mean(0), own.mean(0)]).buffer(300), {})
     w = SimpleNamespace(grids=[Grid(200, 400), Grid(4096, 400)], frame=f, data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
     assert [q.props["id"] for q in bridges._afar(w)] == ["b"]
+
+
+def test_a_bridge_from_before_there_was_iron_is_of_stone_though_only_feet_cross_it():
+    b = laid(valley([road([(-60, 0), (60, 0)], "pedestrian", road_flags=BRIDGE)], half=80))[0]
+    b.tags.update({"bridge:structure": "arch", "wet": .9})
+    assert bridges._kind(b, "italy", {})[0] == "ribs"
+    for year in ("134", "1479", "C15", "~1650-05"):
+        assert bridges._kind(b, "italy", {}) and bridges.since({"start_date": year}) < 1780
+        b.tags["start_date"] = year
+        assert bridges._kind(b, "italy", {})[0] == "arch", year
+    b.tags["start_date"] = "1890"
+    assert bridges._kind(b, "italy", {})[0] == "ribs"

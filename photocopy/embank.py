@@ -1767,6 +1767,8 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: floa
     whole = [*([] if before is None else [before]), *ln, *([] if after is None else [after])]
     m = np.asarray(o.mitre(whole), float)[before is not None:][:len(ln)]
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    if run[-1] < .05:
+        return None  # (two corners on one spot: a piece of Chicago's river wall)
     s = np.unique(np.r_[run, np.linspace(0, run[-1], max(2, int(run[-1] / 1.5) + 1))])
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)

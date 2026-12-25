@@ -15,7 +15,7 @@ from ..gothic import Wall, quad, saint, wearing
 
 TREVI, ALTAR, CASTLE = "Trevi Fountain", "Altare della Patria", "Castel Sant'Angelo"
 ROWS = [
-    dict(name=TREVI, at=(41.90114, 12.48332), front=(41.9010639, 12.4832494), way=-19.453),
+    dict(name=TREVI, at=(41.90114, 12.48332), front=(41.9010639, 12.4832494), way=-19.453, level="front", basin=2.0),
     dict(name=ALTAR, at=(41.89459, 12.48306), front=(41.8953652, 12.4827264), way=162.279, level="front"),
     dict(name=CASTLE, at=(41.90303, 12.46636), front=(41.902638, 12.4663807), way=-2.301),
 ]
@@ -25,6 +25,7 @@ BRONZE, WATER = "#5e7b6b", "#8ec0bf"  # (dark metal turns black in the page: old
 SHORE = [(-.1, -21), (-3, -20.5), (-5.4, -17.6), (-4.6, -15), (-2.9, -12.6), (-5, -10), (-7.6, -12.3), (-9.5, -11.5), (-10.4, -7.6), (-10.2, -4.4), (-8.7, -3.2), (-10.9, 0), (-10.2, 2.2), (-8.7, 4.3), (-10.4, 6), (-11.8, 6),
          (-12.2, 8.4), (-11.1, 11.8), (-9, 13.2), (-8.6, 14.9), (-5, 15), (-1.6, 16.8), (-2.6, 19), (-.1, 20)]
 POOL = [(-.1, -18.6), (-9, -17.6), (-13, -16.6), (-15.8, -14.8), (-18.6, -12.8), (-20.3, -10.3), (-20.9, -7.9), (-20.9, 9.4), (-20.1, 12.7), (-18.9, 14.6), (-17.2, 15.9), (-13, 17.6), (-9, 18.8), (-.1, 19)]
+SHELLS = ((-4.2, 2.0, 3.75), (-5.2, 2.9, 2.55), (-6.2, 3.9, 1.45))  # how far before the wall, how wide, how high: water runs from each into the next
 HOUSE = [(0, -24.9), (0, 24.9), (20.5, 25.3), (20.7, 27.3), (25.9, 27.8), (26.5, 19.1), (35.2, 21.9), (35.9, 8), (24.9, 7.7), (24.4, -8), (26.6, -8), (26.7, -24.9)]
 # (the spur to the middle of the pool says that the map's own fountain and its god are here already; it is too thin to count as ground that is built on)
 SQUARE = [HOUSE[0], (0, .1), (-15.5, .1), (-15.5, .95), (0, .95), *HOUSE[1:]]
@@ -197,16 +198,18 @@ def _wings(M, c, y, h, way, kind=SHEET, spread=.44) -> None:
     g = np.array([-f[1], f[0]])
     for e in (-1, 1):
         P = lambda x, v, z: (c[0] + (g[0] * e * x - f[0] * z) * h, y + v * h, c[1] + (g[1] * e * x - f[1] * z) * h)
-        for row, (long, back) in enumerate(((.60, .15), (.40, .13), (.20, .11))):
+        for long, back in ((.60, .11), (.40, .09), (.20, .07)):
+            top = lambda t: (.05 + spread * t, .78 + .56 * math.sin(t * 1.45), back + .10 * t)
+            def foot(t):
+                l = long * (.55 + .45 * t)
+                return .05 + spread * t + .20 * t, top(t)[1] - l, back + .10 * t + .04
             n = 7 if M.fine else 3
-            for i in range(n):
+            for i in range(n):  # each meets the next, or the two flicker where they lie over one another
                 a, b = i / n, (i + 1) / n
-                top = lambda t: (.05 + spread * t, .78 + .56 * math.sin(t * 1.45))
-                (x0, y0), (x1, y1) = top(a), top(b)
-                l, lean = long * (.55 + .45 * ((a + b) / 2)), .20 * (a + b) / 2
-                q = [(x0 - .015, y0), (x1 + .015, y1), (x1 + lean * l + .02, y1 - l * .88), ((x0 + x1) / 2 + lean * l, y0 / 2 + y1 / 2 - l), (x0 + lean * l - .016, y0 - l * .86)]
+                u, v = foot(a), foot(b)
+                q = [top(a), top(b), v, ((u[0] + v[0]) / 2, (u[1] + v[1]) / 2 - .035, (u[2] + v[2]) / 2 + .012), u]
                 for s in (1, -1):
-                    quad(M, [P(u, v, back + .10 * (a + b) / 2 + .006 * (i % 2) - s * .005) for u, v in q], (f[0] * s, 0, f[1] * s), kind)
+                    quad(M, [P(*r) for r in q], (f[0] * s, 0, f[1] * s), kind)
 
 
 def _victory(M, c, y, h, way, kind=SHEET, seed=1) -> None:
@@ -599,30 +602,29 @@ def _rocks(M, S, fine) -> None:
 def _pool(M, S, fine) -> None:
     """The wide basin with its rim of travertine and a step round it, and the three shells one under another that the water falls through."""
     p = [S.w(*q) for q in _ring([*POOL, (1, 19), (1, -18.6)])]
-    M.level(p, S.y + .62, ACCENT)
+    M.level(p, S.y + .12, TRIM)  # (its water is the page's: `water`)
     path = [S.w(*q) for q in _smooth(POOL)]
     o.moulding(M, path[::-1] if _side_of(path, S.w(-10, 0)) else path, [(.85, S.y - 1), (.85, S.y + .16), (.3, S.y + .17), (.3, S.y + .55), (.36, S.y + .6), (.42, S.y + .74), (.36, S.y + .92), (-.3, S.y + .95), (-.34, S.y + .45)], False, TRIM)
+    for path, y in S.style.get("steps") or []:  # down from the street, which climbs along the square
+        o.moulding(M, path[::-1] if _side_of(path, S.w(-10, 0)) else path, [(.5, y), (0, y), (0, y - .24)], False, LEVEL)
     n = 22 if fine else 8
     a0 = math.atan2(-S.e[1], -S.e[0]) - 1.75
-    for u, r, y in ((-4.2, 2.0, 3.75), (-5.2, 2.9, 2.55), (-6.2, 3.9, 1.45)):
+    for u, r, y in SHELLS:
         c = S.w(u, .2)
         o.lathe(M, c, [(r * .72, S.y + y - .75), (r * .93, S.y + y - .3), (r, S.y + y - .05), (r * .99, S.y + y + .06), (r * .93, S.y + y + .06), (r * .9, S.y + y - .12)], n, TRIM, a0, 3.5, .5, lobes=18, depth=.05)
-        o.lathe(M, c, [(r * .96, S.y + y), (0, S.y + y + .02)], n, ACCENT, a0, 3.5)
-        with wearing(M, SHEET=(K.PLASTER, "#dcebe8", 0)):  # what runs over the edge, in ragged sheets
-            low = {3.75: 2.6, 2.55: 1.5, 1.45: .63}[y]
-            for i in range(int(n * .9)):
-                t = a0 + 3.5 * (i + .5 + .25 * math.sin(i * 5.1)) / (n * .9)
-                half = (.42 + .16 * math.sin(i * 2.7)) * 3.5 / n
-                if i % 5 == 3:
-                    continue
-                Q = [(c[0] + R * math.cos(t + s * half), S.y + v, c[1] + R * math.sin(t + s * half))
-                     for s, R, v in ((-1, r * 1.0, y + .07), (1, r * 1.0, y + .07), (1, r * 1.05, y - .25), (1, r * 1.10, low), (-1, r * 1.10, low), (-1, r * 1.05, y - .25))]
-                for f in ([Q[0], Q[1], Q[2], Q[5]], [Q[5], Q[2], Q[3], Q[4]]):
-                    quad(M, f, (math.cos(t), .2, math.sin(t)), SHEET)
-        rough = [(r * k * math.cos(t), r * k * math.sin(t)) for t in a0 + np.arange(n + 1) * 3.5 / n for k in (1.06, 1.24 + .06 * math.sin(t * 9))]
-        for i in range(n):  # and the foam where it lands
-            q = [rough[2 * i], rough[2 * i + 1], rough[2 * i + 3], rough[2 * i + 2]]
-            quad(M, [(c[0] + x, S.y + {3.75: 2.6, 2.55: 1.5, 1.45: .645}[y], c[1] + z) for x, z in q], (0, 1, 0), SHEET)
+        o.lathe(M, c, [(r * .96, S.y + y - .14), (0, S.y + y - .12)], n, TRIM, a0, 3.5)
+
+
+def water(name: str, S) -> list[dict]:
+    """What runs in the Trevi, for the page to move (fountains.water): the basin, and from shell to shell three broad veils one under another."""
+    if name != TREVI:
+        return []
+    three = lambda p, y: [round(float(p[0]), 2), round(float(S.y + y), 2), round(float(p[1]), 2)]
+    out = [dict(at=three(S.w(-12, 0), 0), r=12, jets=[], veils=[], pools=[dict(y=round(S.y + .62, 2), line=[[round(float(v), 2) for v in S.w(*q)] for q in _ring([*POOL, (1, 19), (1, -18.6)])])])]
+    for (u, r, y), land in zip(SHELLS, (2.6, 1.5, .62)):
+        c = S.w(u, .2)
+        out.append(dict(at=three(c, 0), r=r, jets=[], veils=[[r, round(S.y + y + .05, 2), round(S.y + land, 2)]], pools=[dict(y=round(S.y + y + .04, 2), r=round(r * .95, 2))]))
+    return out
 
 
 def _smooth(pts, n=3) -> list:
