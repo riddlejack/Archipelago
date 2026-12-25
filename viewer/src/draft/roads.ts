@@ -18,7 +18,7 @@ import { fronts, type Fronts } from './fronts';
 import { eased, evened, flush, laneOf, rest, trim, type Lane, type Yard } from './roads-rest';
 import { layTar } from './roads-tar';
 import { borders } from './plantings';
-import { carparks } from './carparks';
+import { carparks, clear } from './carparks';
 import { setbacks, verges } from './verges';
 import { streetThings, type Thing } from './street-things';
 import { beside as edging, drives, laid as slabs, strips } from './yards';
@@ -299,7 +299,9 @@ export async function roads(plot: Plot): Promise<Roads> {
       return { 'p_squares.gzb': at, 'p_squares_i.gzb': index };
     }) };
   };
-  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred: [...(gardens?.lines ?? []), ...held.map((w) => { const t = middle(w); return w.p.map(([x, z], i) => [x + w.out[i][0] * t, z + w.out[i][1] * t]); })], named: drive };
+  const barred = [...(gardens?.lines ?? []), ...held.map((w) => { const t = middle(w); return w.p.map(([x, z], i) => [x + w.out[i][0] * t, z + w.out[i][1] * t]); })];
+  if (doc.bays?.length && barred.length) doc.bays = doc.bays.filter(clear(barred));
+  return { files, doc, views: looks, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], barred, named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks
