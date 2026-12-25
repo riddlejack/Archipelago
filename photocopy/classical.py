@@ -851,6 +851,8 @@ def raise_palace(j, M, look, rng):
 
 
 def raise_masses(j, M, A, look, rng, measured=False):
+    if look.what == "church" and look.grand and j.near and not measured:
+        A = arms(j, M, A, look)
     from . import churches
     near, g = j.near, j.ground
     E = ms.outline_edges(j)
@@ -1359,6 +1361,42 @@ def undercroft(j, M, A, m, S) -> None:
                         spring = y1 - .45 - (b - pier_) / 2
                         M.box(c, tuple(W.d), (pier_ / 2 + .07, .12), spring - .22, spring, TRIM, under=True)
             i = max(k, i + 1)
+
+
+def arms(j, M, A, look) -> list:
+    """A long thin bent strip of a great church's outline is a colonnade with the sky between its columns, no wall (the Kazan Cathedral's reach round a whole square)."""
+    out = []
+    for m in A:
+        if m.role not in ("nave", "body") or m.poly.area < 2500 or m.foot > j.ground + 2:
+            out.append(m)
+            continue
+        cut = m.poly.difference(m.poly.buffer(-8).buffer(8.4))
+        bent = [g for g in getattr(cut, "geoms", [cut]) if g.area > 250 and g.length > 90 and g.convex_hull.area > 1.2 * g.area]
+        if not bent:
+            out.append(m)
+            continue
+        for g in bent:
+            g = g.simplify(.15)
+            stoa(replace(j, poly=g, height=min(.86 * (m.eave - j.ground), 17.0)), M, [], look)
+        left = m.poly.difference(shapely.union_all(bent)).buffer(-.3).buffer(.3, join_style="mitre").simplify(.7)
+        body = max(getattr(left, "geoms", [left]), key=lambda g: g.area)
+        c, way = body.centroid, shapely.union_all(bent).convex_hull.centroid
+        way = np.array([way.x - c.x, way.y - c.y]) / max(math.hypot(way.x - c.x, way.y - c.y), .1)
+        ring = np.asarray(body.exterior.coords)[:, :2]
+        ends = []
+        for a, b in zip(ring, ring[1:]):
+            L = float(np.hypot(*(b - a)))
+            if L > 12:
+                d = (b - a) / L
+                if body.contains(shapely.Point(o.at(a, d, L / 2, .5))):
+                    a, d = b, -d
+                if np.array(o.out(d)) @ way > .8:
+                    ends.append((float((a + d * L / 2) @ way), a, d, L))
+        if len(bent) > 1 and ends:  # what they lead to: columns under a gable, in the middle of the square
+            _, a, d, L = max(ends, key=lambda q: q[0])
+            portico(M, j, tuple(a), tuple(d), L, j.ground, .97 * (m.eave - j.ground), look, deep=5.0)
+        out += [replace(m, poly=g) for g in sorted(getattr(left, "geoms", [left]), key=lambda g: -g.area) if g.area > 40]
+    return out
 
 
 def stoa(j, M, A, look):

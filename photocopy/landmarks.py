@@ -714,7 +714,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
         vast = l.arch == 2 and not l.order and not l.dome and any(q.get("roof_shape") in ("dome", "onion") and g.area > 600 for q, g in p.get("parts") or [])  # (Copenhagen's Marble Church, round-arched as the parishes of the country are)
-        if (vast or l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > 600 for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
+        if (vast or l.arch == 3 or cc == "RU" and area > 2000 and (_columned(p) or any(q.get("roof_shape") == "dome" and g.area > (200 if lat > 59 and area > 4000 else 600) for q, g in p.get("parts") or []))) and ((domed := _on_a_drum(p, area)) or _columned(p)):
             walls, trim, lead = DOMED.get(where, (f.walls if f.skin != fa.BRICK else ("#c9bfaa",), f.trim, ("#c79a35",) if cc == "RU" else ("#7fa592", "#76998a")))
             f = replace(f, walls=walls, trim=trim, accent=lead, skin=fa.STUCCO if p.get("facade_material") == "plaster" else fa.ASHLAR, cornice=(.4, .6), eaves=.4)
             l = Look("church", cap="dome", slim=1.0, stem=1.2, tower=None, pitch=.5, order=True, dome="dome" if domed else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=True, portico=True, grand=True, statues=True, cote=False)
