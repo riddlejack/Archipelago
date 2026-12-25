@@ -158,9 +158,9 @@ export class Screens {
         const still = b[8] || b[7] === BLADE, go = still ? 0 : time / (wall ? STAY : TURN) + b[9] / 10000, k = Math.floor(go), f = THREE.MathUtils.smoothstep(go - k, wall ? 0.985 : 0.94, 1), many = album.many[b[7]], first = album.first[b[7]];
         const p = first + ((starts[i] + k) % many), q = first + ((starts[i] + k + 1) % many), one = mean[p], two = mean[q], lp = b[8] ? 1 : gain[p], lq = b[8] ? 1 : gain[q], c = (TELLS[names[i]] ??= [0, 0, 0]), much = (b[8] ? 1 : BRIGHT) * 3;
         for (let j = 0; j < 3; j++) c[j] = much * (one[j] * lp * (1 - f) + two[j] * lq * f);
-        // the walls and the air round it send it back paler than it came
+        // some of it comes by way of the walls, a little paler for it
         const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
-        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.42;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.1;
       });
       tell(this.time.value as number);
       this.tells.push(tell);

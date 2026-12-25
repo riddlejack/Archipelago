@@ -36,6 +36,11 @@ for (const [what, x, y] of [['over the river', -20, 4], ['under a high wall', 80
   assert.ok(rig.yaw > 5, `${what}: and the head turns (${rig.yaw})`);
   assert.ok(Math.abs(rig.fov - 40) < 0.01, `${what}: and the lens stays`);
 }
+// a risen lens (photo.ts, upright) stays until one sets off, and then comes down without the tower going out of sight
+rig.set({ position: [30, 2.65, 0], yaw: 0, pitch: 9, roll: 0, vfov: 72, slide: [0, -0.2] }, 'walk'); run(2);
+assert.equal(rig.off[1], -0.2, 'the lens stays risen while one stands and looks');
+press('KeyW', 6);
+assert.ok(Math.abs(rig.off[1]) < 0.01 && Math.abs(rig.pitch - (9 + (Math.atan(0.4 * Math.tan(Math.PI / 5)) * 180) / Math.PI)) < 0.5, `on the way it comes down, and one looks up instead: ${rig.pitch}`);
 rig.set({ position: [30, 2.65, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40 }, 'walk'); drag();
 assert.ok(Math.abs(rig.fov - 40) < 0.01 && rig.pos.x === 30, `on one's feet the first look keeps the lens too: ${rig.fov}`);
 press('KeyW', 3);

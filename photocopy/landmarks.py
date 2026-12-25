@@ -183,6 +183,29 @@ def _afar(w, raw) -> dict[int, dict]:
     return out
 
 
+OLD_WORLD = set("AD AL AM AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split())
+STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian", "trunk")
+
+
+def faces(w, poly) -> tuple[float, float] | None:
+    """The way a church of the New World turns its front, (east, south): to the square it stands on, or else to the nearer street, with one end or the other. In the old one most look west, and this says nothing."""
+    if w.place.get("cc") in OLD_WORLD:
+        return None
+    from .roofs import principal
+    ang, long, _ = principal(poly)
+    ends = [shapely.Point(poly.centroid.x + s * math.cos(ang) * long / 2, poly.centroid.y + s * math.sin(ang) * long / 2) for s in (-1, 1)]
+    near = w.data["near"]
+    squares = [f.geom for k in ("land_use", "land") for f in near.get(k, []) if f.props.get("class") in ("plaza", "park", "pedestrian", "garden", "square") and 800 < f.geom.area < 4e4]
+    streets = [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in STREETS]
+    for kind, most in ((squares, 50), (streets, 60)):
+        if kind:
+            a, b = (float(shapely.distance(kind, e).min()) for e in ends)
+            if min(a, b) < most and abs(a - b) > 5:
+                s = 1 if b < a else -1
+                return s * math.cos(ang), s * math.sin(ang)
+    return None
+
+
 def know(w, raw) -> dict[int, dict]:
     """For each of the near outlines `raw` [(tags, outline, near, corners)] that is a landmark: what it is and what is mapped in it."""
     near = [i for i, r in enumerate(raw) if r[2]]
@@ -298,7 +321,7 @@ def know(w, raw) -> dict[int, dict]:
         if paifang.known(p, A, h):
             k = "paifang"
         if k:
-            out[i] = dict(what=k)
+            out[i] = dict(what=k, **(dict(faces=way) if k == "church" and (way := faces(w, poly)) else {}))
     for q in out.values():
         if q["what"] == "mosque":
             q["qibla"] = mosques.qibla(w.frame.lat, w.frame.lon)
@@ -483,6 +506,8 @@ def things(w, raw) -> list[Thing]:
             continue  # the top of a tower that its building's own parts tell already (Ulm's stood in a white lighthouse)
         if what == "statue" and low < 1 and tree is not None and len(tree.query(f.geom, predicate="intersects")):
             continue  # indoors, or in a court nobody mapped
+        if what == "statue" and low < 1 and tree is not None and any(raw[q][0].get("subtype") == "religious" and raw[q][1].area > 2500 and raw[q][1].distance(c) < 5 for q in tree.query(c.buffer(5))):
+            continue  # a map's dot for a saint on the front of a cathedral or just inside its doors: on a block of its own it barred the way in (Milan)
         if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):
             high = 9.5  # a tower in a town's wall looks along it, and is seldom half as high again
         props = dict(class_=cls, height=high, min_height=low, direction=num("direction"), name=f.name, tags=t)
