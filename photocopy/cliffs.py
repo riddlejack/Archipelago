@@ -581,6 +581,8 @@ def find(w) -> None:
                 walls, land = walls & dry, land & dry
             if (tilled := _tilled(w, g)) is not None:
                 walls, land = walls & tilled, land & tilled
+            tillable = h + w.origin_elevation < surface.tillage(w.frame.lat)
+            walls, land = walls & tillable, land & tillable
             if walls.sum() * g.cell**2 > 300:
                 w.data["terraces"] = walls, land
                 no |= land
