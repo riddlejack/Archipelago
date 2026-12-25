@@ -1118,7 +1118,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
         much *= 1 - .8 * dry
-        much = max(much, .8 * _chalk(w), .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
+        much = max(much, _chalk(w), .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
     return np.clip(out, .04, .62)
