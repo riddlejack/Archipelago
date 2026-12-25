@@ -1,5 +1,6 @@
 // The page round the world: what this is, the photos, the light, the clock, and what is known and what is made up.
 import type { PhotoDoc, ViewDoc, WorldDoc } from './load';
+import { qualitySheet, type Tunable } from './quality-sheet';
 
 const h = (html: string): HTMLElement => {
   const t = document.createElement('template');
@@ -7,6 +8,7 @@ const h = (html: string): HTMLElement => {
   return t.content.firstElementChild as HTMLElement;
 };
 const ICON: Record<string, string> = {
+  quality: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h7M15 17h5"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="17" r="2"/>',
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
   ride: '<circle cx="5.500" cy="16" r="3.700"/><circle cx="18.500" cy="16" r="3.700"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.200 7.500 3-7.500M8 6h3M15.500 8.500L14.600 5.500h2.700"/>',
   board: '<path d="M3 7.500l2-3h14l2 3zM5 7.500V17M10 7.500V17M14.500 7.500V17M19 7.500V17M4 13h10.500M4 17h16M7.500 17v2.500M16.500 17v2.500M12 4.500V3"/>',
@@ -85,6 +87,8 @@ export class Ui {
   readonly miles: boolean;
   private readonly sheet: HTMLElement;
   private readonly help: HTMLElement;
+  /** the quality sheet, while it is open */
+  private tune: HTMLElement | null = null;
   /** the good spots, and one panel for all else: the hour, the weather of a day, sound, pictures. Both open over the bar. */
   private readonly views = h('<div class="list views" role="group" aria-label="Views"></div>');
   private readonly tools = h('<div class="list tools" role="group" aria-label="More"></div>');
@@ -162,7 +166,7 @@ export class Ui {
     };
     const views = open('Views', this.views), more = open('More', this.tools);
     // a click beside a list puts it away; but the panel stays at the side, so that one can look about while the light changes
-    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open') && !(this.tools.hasAttribute('open') && !this.touch && innerWidth > 1000)) this.lay(null); }, { capture: true });
+    addEventListener('pointerdown', (e) => { const t = e.target as Element; if (!t.closest?.('.list, .open, .quality') && !((this.tune || this.tools.hasAttribute('open')) && !this.touch && innerWidth > 1000)) this.lay(null); }, { capture: true });
     addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.lay(null); this.help.removeAttribute('open'); this.sheet.removeAttribute('open'); } else if (e.key === '?') this.pressed('help'); });
     if (doc.photos.length) this.views.prepend(this.strip);
     this.dock.append(this.ways, ...(this.spots.size || doc.photos.length ? [views] : []), more);
@@ -184,11 +188,21 @@ export class Ui {
     return b;
   }
 
+  /** The line for how much is asked of the computer, and its sheet, which lies where the panel lay. */
+  tunes(app: Tunable): void {
+    this.tool('quality', 'Quality', '', () => {
+      this.lay(null);
+      this.help.removeAttribute('open'); this.sheet.removeAttribute('open');
+      this.root.append((this.tune = qualitySheet(app, () => this.lay(null))));
+    }, true);
+  }
+
   /** The panel behind "More", for a key that means something in it. */
   open(): void { this.lay(this.tools.hasAttribute('open') ? null : this.tools); }
 
   /** Open one of the lists over the bar, and put the other away. */
   private lay(list: HTMLElement | null): void {
+    this.tune?.remove(); this.tune = null;
     for (const [l, b] of this.lists) { l.toggleAttribute('open', l === list); b.setAttribute('aria-expanded', String(l === list)); }
     if (!list) return;
     if (list === this.tools && innerWidth > 1000) return void (list.style.left = ''); // (at the right, out of the picture's middle: style.css)
