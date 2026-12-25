@@ -749,6 +749,37 @@ def _one_level(w, out: list) -> None:
                 break
 
 
+def _no_sump(out: list, reach: float = 40.0, step: float = .7) -> list:
+    """Still water that lies lower than all the still water round it, a bridge's breadth away, would have been filled by it: a survey that got nothing
+    back from the water guesses, and between high houses it guesses a trench (Amsterdam's Singel lay three metres under the canals it runs into, and one looked down
+    over the quay into a pit). It stands as high as the lowest of them. Several that lie deep side by side are one. Gives back the ones it raised.
+    A river may lie lower than all that comes down to it, and so may a garden's last pond, and what is down a flight of locks: that has one neighbour and no more."""
+    still = [q for q in out if not q.get("runs") and q.get("level") is not None and "far" not in q and q["kind"] != "river" and q.get("cls") != "pond" and not q.get("hot") and not _basin(q) and q["poly"].area > 150]
+    if len(still) < 3:
+        return []
+    shapes = [q["poly"] for q in still]
+    beside = [set() for _ in still]
+    for i, j in shapely.STRtree(shapes).query(shapes, predicate="dwithin", distance=reach).T:
+        if i != j:
+            beside[i].add(int(j))
+    size, was, raised = np.array([p.area for p in shapes]), np.array([q["level"] for q in still]), set()
+    lies = was.copy()
+    for i in np.argsort(was):
+        pit, rim = {int(i)}, set(beside[i])
+        while rim:  # take in what lies as deep, till all that is round it lies higher
+            low = {j for j in rim if lies[j] < lies[i] + step}
+            if not low:
+                break
+            pit |= low
+            rim = set().union(*(beside[j] for j in pit)) - pit
+        if len(rim) >= 2 and size[list(pit)].sum() < 2 * size[list(rim)].sum():
+            lies[list(pit)] = min(lies[j] for j in rim)
+            raised |= pit
+    for i in raised:
+        still[i]["level"] = float(lies[i])
+    return [still[i] for i in raised]
+
+
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
@@ -898,6 +929,12 @@ def fill(w) -> None:
             else:
                 wet[box] |= m
                 lev[box][m] = q["level"] - curve[box][m]
+        if town and r < 2:
+            up = {id(q) for q in _no_sump(out)}
+            for i, (q, box) in enumerate(zip(out, ndimage.find_objects(lab, max_label=len(out)))):
+                if id(q) in up and box is not None:
+                    m = lab[box] == i + 1
+                    lev[box][m] = q["level"] - curve[box][m]
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
