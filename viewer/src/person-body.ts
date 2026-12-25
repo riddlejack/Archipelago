@@ -110,6 +110,18 @@ function lighter({ part, cols, rows }: { part: Part; cols: number; rows: number 
   return { cols: every(2, cols), rows: every(2, rows) };
 }
 
+/** THE MIDDLE SHAPE FROM AFAR. At fifty metres somebody is thirty pixels high in the picture that is drawn, and the middle shape has 1,200 triangles there, more than the pixels they
+ *  cover, each worked out and painted at least once. This one has every other column of it, so that a body has six sides and an arm four, fewer rows along the limbs, and the far shape's
+ *  shoes; head, hands and bags are the middle one's. 650 triangles are left of what somebody has on. */
+function afar(g: { part: Part; rows: number; mid?: { cols: number[]; rows: number[] }; far?: { cols: number[]; rows: number[] } }): { cols: number[]; rows: number[] } | undefined {
+  const { part, mid } = g, some = (l: number[]): number[] => l.filter((_, i) => i % 2 === 0 || i === l.length - 1);
+  if (part === Part.SHOE || !mid) return g.far;
+  if (part === Part.BAG || part === Part.STRAP || part === Part.PHONE) return mid;
+  // the inner side of a leg begins five rows below the outer
+  if (part === Part.PANTS) return g.rows === LEG_ROWS ? { cols: [0, 5, 9, 14], rows: [2, 5, 7, 13, 20, 26] } : { cols: mid.cols, rows: [0, 2, 8, 15, 21] };
+  return { cols: some(mid.cols), rows: part === Part.SLEEVE ? some(mid.rows) : mid.rows };
+}
+
 /** SHAPES MADE BEFORE ANYBODY IS THERE. Working out what people have on takes a second of a crowded street's opening, and while a draft is made the page has
  *  nothing to do. A shape hangs on nothing but its grid and its number, so those a crowd there is likely to wear are worked out then (`stock`) and only
  *  copied when somebody puts them on. `out`: what `make` found of its faces, or null where the grid has nothing of that shape. */
@@ -137,6 +149,8 @@ export class Shapes {
   /** Between near and middle, from 6 m on, where a head is fifty pixels or fewer: a third of the near one's triangles, on its own points. Heads, hands and feet have lists of their
    *  own (tools/people_second.py), tops and sleeves are whole round the arm hole, locks of hair have fewer bends, and there are no bristles or lashes. */
   readonly close: THREE.BufferGeometry;
+  /** Between middle and far. */
+  readonly afar: THREE.BufferGeometry;
   /** Whether anybody here may wear a robe that is laid on them as cloth; and those robes for the near and for the next ones, on many more points than anything else, for only those who wear them. */
   readonly robed: boolean;
   readonly robes: THREE.BufferGeometry[];
@@ -183,11 +197,14 @@ export class Shapes {
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
     this.close = this.level(0, PEOPLE_FULL ? 1 : 2);
+    this.afar = this.level(1, 0, false, true);
     this.robes = this.robed ? [this.level(0, 0, true), this.level(0, 2, true)] : [];
     this.stale = false;
     doneHanging(); doneCombing(); doneVeiling();
   }
 
+  /** Whether every shape that was asked for is made. */
+  get whole(): boolean { return !this.next && !this.queue.length; }
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
     if (this.next || !this.queue.length) { larder.clear(); return; }
@@ -374,7 +391,7 @@ export class Shapes {
     return volume < 0;
   }
 
-  private level(level: number, sparse: 0 | 1 | 2 = 0, apart = false): THREE.BufferGeometry {
+  private level(level: number, sparse: 0 | 1 | 2 = 0, apart = false, thin = false): THREE.BufferGeometry {
     const at: number[] = [], index: number[] = [], last: number[] = [];
     // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
     const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
@@ -389,7 +406,7 @@ export class Shapes {
         return;
       }
       const step = sparse && g.part !== Part.TOP && g.part !== Part.SLEEVE && g.part !== Part.COLLAR ? 2 : 1;
-      const L = level === 1 ? g.mid : level === 2 ? g.far : !g.near && !apart ? undefined : sparse > 1 ? lighter(g) : { cols: every(step, g.cols), rows: every(step, g.rows) };
+      const L = thin ? afar(g) : level === 1 ? g.mid : level === 2 ? g.far : !g.near && !apart ? undefined : sparse > 1 ? lighter(g) : { cols: every(step, g.cols), rows: every(step, g.rows) };
       if (!L) return;
       const v0 = at.length / 4, nc = L.cols.length;
       for (const r of L.rows) for (const c of L.cols) at.push(this.base[g.set] + (this.first[gi] + r * (g.cols + 1) + c) * TEXELS, this.count[g.set] * TEXELS, g.set, g.part);

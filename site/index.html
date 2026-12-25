@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Photocopy: any place on Earth, in 3D</title>
-<meta name="description" content="Type any place on Earth and walk into a 3D copy of it, made in your browser from open data. Anybody can make it better, and then it is better for everyone.">
+<meta name="description" content="Put in a photo, or type any place on Earth, and walk into a 3D copy of it, made in your browser from open data. Anybody can make it better, and then it is better for everyone.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Photocopy">
 <meta property="og:title" content="Photocopy: any place on Earth, in 3D">
-<meta property="og:description" content="Type any place on Earth and walk into a 3D copy of it.">
+<meta property="og:description" content="Put in a photo, or type any place on Earth, and walk into a 3D copy of it.">
 <meta property="og:image:alt" content="A cable car on Hyde Street in San Francisco, half of it still a black and white photocopy and half a 3D copy in color.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f4f4f2">
@@ -20,8 +20,9 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-at="globe">
-<main id="glass"><div id="held"></div></main>
+<main id="glass"><div id="laid"><div id="held"></div></div></main>
 <div id="lamp" aria-hidden="true"></div>
+<div id="reveal"></div>
 <!-- toner: a ragged edge and a few holes. main.ts wears it out a little more with every copy of the copy -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="toner" x="-2%" y="-4%" width="104%" height="108%" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency=".62" numOctaves="3" seed="4" result="grit"/>

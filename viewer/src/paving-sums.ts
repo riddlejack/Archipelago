@@ -288,15 +288,16 @@ class Laid {
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
           // the road is laid evener than the ground, and the kerb goes with it
           const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
-          const put = (off: number, h: number, part: number, face = 0): void => {
+          const put = (off: number, h: number, part: number, face = 0, back = false): void => {
             const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
             const y = meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : (wall === LAWN ? ground.height(x, z) + by : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6)) + h;
             t.v.position.push(px, y, pz);
             if (part > 1 && !face) tread[e === o ? 0 : 1].push(off, y);
             if (face) t.v.normal.push(-nx * face, 0, -nz * face); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
-            t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
-            if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
+            // (paint is for drivers to see: the stone along the back of a pavement has none)
+            if (back) t.v.kerbA.push(kr, kg, kb, 0); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
+            if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
             t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
@@ -315,7 +316,7 @@ class Laid {
           if (grass) { put(STONE, high, 1, -1); put(STONE, high - 0.16, 1, -1); }
           else { put(open, top(open), 3); put(wall > 1.5 ? end + 0.05 : wall > 0.5 || flat ? end : open, wall > 1.5 ? top(end) - 0.006 : wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : top(open), 3); }
           // where no wall and no yard ends it, a narrow stone holds the slabs together, and the ground lies as much lower as it does
-          if (edged) { const bare_ = wall < 0.5, at = bare_ ? open : end, h = top(at); put(at, h, 2); put(end, h, 2); put(end, h, 1, -1); put(end, bare_ ? -0.3 : h, 1, -1); }
+          if (edged) { const bare_ = wall < 0.5, at = bare_ ? open : end, h = top(at); put(at, h, 2, 0, true); put(end, h, 2, 0, true); put(end, h, 1, -1, true); put(end, bare_ ? -0.3 : h, 1, -1, true); }
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...(grass ? [] : Array.from({ length: more }, (_, m) => 6 + m)), 7 + more, ...(edged ? [9 + more, 11 + more] : [])]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
@@ -375,7 +376,19 @@ class Laid {
   /** The heights of a sheet let down where something else lies over it. */
   sunk({ cx, cz, half, cell, n, h: was }: Sheet, deep: number): Float32Array {
     const h = new Float32Array(was), round = Math.min(0.8, Math.max(0.3, cell * 1.2)); // (a fine one as far as the gutter, or the step up behind a kerb shows in it)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (this.under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell, round)) h[j * n + i] -= deep;
+    const tar = new Float32Array(n * n).fill(Infinity); // how high the road lies over the middle of each cell
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = cx - half + (i + 0.5) * cell, z = cz - half + (j + 0.5) * cell;
+      tar[j * n + i] = this.road?.height(x, z) ?? Infinity;
+      if (this.under(x, z, round)) h[j * n + i] -= deep;
+    }
+    // a road is evener than the ground across it. Where that climbs away from its edge, the last cells are cut down to it, or a tooth of the slope stands out of the tar in each of them
+    if (this.road) for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const at = j * n + i;
+      if (h[at] < was[at]) continue;
+      const beside = Math.min(tar[at], tar[at - 1], tar[at + 1], tar[at - n], tar[at + n]), top = beside < Infinity ? beside : Math.min(tar[at - n - 1], tar[at - n + 1], tar[at + n - 1], tar[at + n + 1]);
+      if (top < h[at] && h[at] - top < CUT) h[at] = top - (tar[at] < Infinity ? 0.02 : 0);
+    }
     for (let k = 0; k < this.brim.length; k += 4) for (const off of cell < 0.5 ? [0.06, 0.18, 0.3, 0.42] : [cell / 2]) {
       const i = Math.floor((this.brim[k] - this.brim[k + 2] * off - cx + half) / cell), j = Math.floor((this.brim[k + 1] - this.brim[k + 3] * off - cz + half) / cell);
       if (i >= 0 && j >= 0 && i < n && j < n) h[j * n + i] = was[j * n + i] - deep;
@@ -383,6 +396,9 @@ class Laid {
     return h;
   }
 }
+
+/** a step beside a road higher than this many metres is a wall and stays */
+const CUT = 0.6;
 
 /** How high the pavement stands, out of the picture of it that a world keeps. */
 export const lifted = (up: Uint8Array, n: number, { cx, cz, half }: { cx: number; cz: number; half: number }, x: number, z: number): number => {

@@ -658,7 +658,9 @@ def plunge(w) -> None:
     for lip, foot, high, _, ring, level in _drops(w, lines, points):
         mid, long = (lip + foot) / 2, float(np.hypot(*(foot - lip)))
         near = min(((math.hypot(px - mid[0], pz - mid[1]), px, pz, name) for px, pz, name in points), default=None)
-        if ring or high < 8 or not .45 < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
+        # (one with a name is a fall however far a survey of two metres has laid it down: Kirkjufellsfoss, ten metres over twenty two)
+        coarse = near[3] and w.data.get("native") is not None and np.median(w.data["native"][0]) > 1.4
+        if ring or high < (5 if coarse else 8) or not (.28 if coarse else .45) < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
             continue
         h = w.ground[0]
         px, pz = near[1:3]
@@ -719,7 +721,7 @@ def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> 
     return V
 
 
-def _brinks(w):
+def brinks(w):
     """For each fall whose brink the near ground holds, how the line lies that its water goes over by: a function that says of points (x, z) how far short
     of the line they are, metres, how high the rock should be there, and how far past either end of it."""
     for f in w.data.get("falls") or []:
@@ -748,7 +750,7 @@ def sill(w) -> None:
     the ground is brought out to it, a hand under the water, and its banks a little higher and as far."""
     g, done = w.grids[0], 0
     x, z = (np.broadcast_to(q, (g.n, g.n)) for q in g.centres())
-    for f, lies in _brinks(w):
+    for f, lies in brinks(w):
         far = f["wide"] / 2 + 20
         i, j = np.flatnonzero(np.abs(z[:, 0] - f["verts"][:, 2].mean()) < far + 20), np.flatnonzero(np.abs(x[0] - f["verts"][:, 0].mean()) < far + 20)
         if not len(i) or not len(j):
@@ -765,7 +767,7 @@ def sill(w) -> None:
 
 def lipped(w, p: np.ndarray) -> np.ndarray:
     """The same for the points of the cliffs, which round their brows off: under a fall the rock is worn to an edge."""
-    for f, lies in _brinks(w):
+    for f, lies in brinks(w):
         short, high, past = lies(p[:, 0], p[:, 2])
         up = np.clip((short + .25) / .25, 0, 1) * (short < 9) * np.clip((6 - past) / 3, 0, 1) * np.clip((p[:, 1] - high + 9) / 3, 0, 1)
         q = p.copy()

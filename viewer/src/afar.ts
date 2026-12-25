@@ -26,6 +26,8 @@ export interface ColumnDoc {
 export interface SnowDoc {
   /** the height from which snow lies, the colour of the ground it lies on, its own, and how bright a cell was seen that was all snow */
   low: number; bare: [number, number, number]; white: [number, number, number]; full: number;
+  /** how many times as red as blue the rock is, where it is warm enough for its hue to tell it from snow */
+  warm?: number;
 }
 
 const LEAST = 40; // metres a square of the stone covers at the least: smaller is for whoever stands closer (grain.ts)
@@ -267,19 +269,13 @@ export class Afar {
         });
       }
       if (this.beds) {
-        // a great wall of one stone is not told by its beds but by what ran down it: dark curtains of varnish from its brink, some to the foot, and pale bays between where the face is fresh
+        // (what ran down a great wall of one stone is in its colour: photocopy/weathered.py)
         const w = on.mul(face).mul(mass).mul(smoothstep(0.8, 0.6, n.y)).mul(smoothstep(20, 8, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const hem = texture(noiseTexture(), p.xz.add(p.y).div(29)).rg.sub(0.5).toVar();
-          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(Math.min(broad * 0.05, 1.1))).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
           // (by whichever of two lines the wall follows more nearly, going over from one to the other)
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
-          const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
-          // (a curtain ends in threads, as water ran)
-          const thread = mix(down(a, 11, 420, 0.43), down(b, 11, 420, 0.91), east).r.sub(0.5).mul(smoothstep(1.6, 0.5, foot)).mul(0.24).toVar();
-          const dark = smoothstep(0.52, 0.64, big.r.mul(0.6).add(small.g.mul(0.4)).add(thread)).toVar(), pale = smoothstep(0.52, 0.68, big.b.mul(0.65).add(small.r.mul(0.35))).mul(dark.oneMinus()).toVar();
-          tint.mulAssign(mix(vec3(1), vec3(0.55, 0.48, 0.50), dark.mul(w).mul(0.9)).mul(mix(vec3(1), vec3(1.16, 1.13, 1.09), pale.mul(w))));
-          // and here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
+          // Here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
           const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), x = select(east.greaterThan(0.5), b, a).toVar(), at = vec2(x.div(74), s.div(58).add(floor(x.div(74)).mul(0.37))).toVar(), i = floor(at).toVar();
           const h = chaos(i.x.mul(3.17).add(i.y.mul(7.71)).add(step(0.5, east).mul(1.9))).toVar(), half = chaos(h.mul(5.3)).mul(17).add(8).toVar(), tall = half.mul(chaos(h.mul(9.1)).mul(0.9).add(0.8)).min(44).toVar();
           const u = fract(at.x).sub(0.5).mul(74).add(chaos(h.mul(13.7)).sub(0.5).mul(22)).add(hem.y.mul(7)).div(half).toVar(), v = fract(at.y).mul(58).sub(6).add(hem.x.mul(6)).div(tall).toVar();
@@ -314,7 +310,8 @@ export class Afar {
         });
         // and it weathers in patches, from as large as a house to a quarter of the wall: gray where it has stood in the rain since the ice left, pale where a sheet has come off since. Each has an edge.
         // (In photographs of Yosemite the old skin is a quarter to a third darker, and holds rather more than half of a wall; drawn in one tone the walls were plaster)
-        const skin = on.mul(face).mul(smoothstep(0.85, 0.65, n.y)).toVar();
+        // (on a slope that leans back the picture from above has them, where they truly are)
+        const skin = on.mul(face).mul(smoothstep(0.62, 0.38, n.y)).toVar();
         If(skin.greaterThan(0.01), () => {
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
           const lies = (size: number, k: number) => mix(smoothNoise(vec2(a.div(size), p.y.div(size * 1.7)).add(k)), smoothNoise(vec2(b.div(size), p.y.div(size * 1.7)).add(k + 0.43)), east);
@@ -347,12 +344,19 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
   const grey = vec3(...doc.bare), dark = grey.dot(vec3(0.3, 0.6, 0.1)), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
   // (what is bright and has a hue is pale rock or straw)
   const hue = max(max(seen.r, seen.g), seen.b).sub(min(min(seen.r, seen.g), seen.b)).div(max(light, 0.01)), here = on.mul(smoothstep(doc.low, doc.low + 160, p.y)).mul(smoothstep(0.42, 0.22, hue)).toVar();
-  // (on a wall over some 55 degrees none stays but in the gullies and on the ledges, half of it at the most, however white the cells there run together)
-  const sheer = smoothstep(0.68, 0.52, stands).toVar(), share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).mul(sheer.mul(-0.45).add(1)).toVar();
-  const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
-  const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(sheer.mul(0.5)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
-  const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
-  return { snow: smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)), bare: mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)) };
+  // a face with snow in it is bluer than its rock by as much as there is snow, and one that is merely pale is not
+  if (doc.warm) here.mulAssign(smoothstep(0.015, 0.075, seen.b.mul(doc.warm).sub(seen.r).div(doc.white[2] * doc.warm - doc.white[0])));
+  const snow = float(0).toVar(), bare = vec3(seen).toVar();
+  If(here.greaterThan(0.004), () => { // (most of what one sees lies under the snow line or has a hue)
+    // (on a wall over some 55 degrees none stays but in the gullies and on the ledges, half of it at the most, however white the cells there run together)
+    const sheer = smoothstep(0.68, 0.52, stands).toVar(), share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).mul(sheer.mul(-0.45).add(1)).toVar();
+    const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
+    const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(sheer.mul(0.5)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
+    const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
+    snow.assign(smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)));
+    bare.assign(mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)));
+  });
+  return { snow, bare };
 }
 
 /** Grass and heath on a mountain wall. A satellite's cell that is half of each comes out a greyish green, and its cells run into one another like wet paint. But a
@@ -361,16 +365,20 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
 export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N, down?: (size: number, by: number) => N): N {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  // (a hillside seen as green all over has no bare spots strewn over it, all as large and as far apart as the peaks of a noise: there the rock looks out where it is too steep for turf, in long
-  // streaks down the wall, many here and few there)
-  const full = smoothstep(0.72, 0.92, share).toVar(), fine = n(17, 0.59).b.sub(0.5).mul(0.26).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).toVar();
-  const spots = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(smoothstep(0.72, 0.45, stands).mul(0.45));
-  const run = down ?? n, streaks = run(130, 0.31).g.sub(0.5).mul(0.9).add(run(37, 0.17).r.sub(0.5).mul(0.6)).add(n(390, 0.71).b.sub(0.5).mul(0.6)).add(smoothstep(0.74, 0.40, stands).mul(1.05)).sub(0.06);
-  const at = mix(spots, streaks, full).add(fine).add(steep.mul(1.5)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
-  const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
-  // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(max(light, full.mul(0.085))), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
-  return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
+  const much = smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on).toVar(), out = vec3(seen).toVar();
+  If(much.greaterThan(0.004), () => {
+    // (a hillside seen as green all over has no bare spots strewn over it, all as large and as far apart as the peaks of a noise: there the rock looks out where it is too steep for turf, in long
+    // streaks down the wall, many here and few there)
+    const full = smoothstep(0.72, 0.92, share).toVar(), fine = n(17, 0.59).b.sub(0.5).mul(0.26).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).toVar();
+    const spots = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(smoothstep(0.72, 0.45, stands).mul(0.45));
+    const run = down ?? n, streaks = run(130, 0.31).g.sub(0.5).mul(0.9).add(run(37, 0.17).r.sub(0.5).mul(0.6)).add(n(390, 0.71).b.sub(0.5).mul(0.6)).add(smoothstep(0.74, 0.40, stands).mul(1.05)).sub(0.06);
+    const at = mix(spots, streaks, full).add(fine).add(steep.mul(1.5)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
+    const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
+    // both keep the light the cell had, and together its hue
+    const rock = vec3(1.07, 1.0, 0.93).mul(max(light, full.mul(0.085))), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
+    out.assign(mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), much));
+  });
+  return out;
 }
 
 /** Glades in a mountain wood, and the trees that stand about in the open ground beside it. From above, a cell that is half spruce and half scree comes out as something between them, and a
@@ -381,17 +389,24 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
 export function glades(p: N, seen: N, was: N, among: N, gully: N, foot: N, where: N, down: (size: number, by: number) => N, snow: SnowDoc | null): { opens: N; snow: N; ground: N; wood: N } {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), on = where.mul(smoothstep(0.24, 0.17, light)).toVar(), // (what is lighter is snow already)
      green = was.g.div(max(was.r, 0.002)).toVar();
-  // (leaves are lighter than needles, and greener: a closed beechwood is no wood with holes. And a green pasture is darker than dry grass and stones, and no less open)
-  const closed = smoothstep(1.3, 1.6, green).mul(0.010).add(0.016).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.127), max(light, 0.05), lush).toVar();
-  const share = light.sub(closed).div(full.sub(closed).max(0.01)).clamp(0, 1).toVar();
-  const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.4).add(down(170, 0.57).g.sub(0.5).mul(0.7)).add(down(47, 0.11).b.sub(0.5).mul(0.3)).sub(gully).toVar();
-  // (evened out, so that a tenth of the wood is open where a tenth should be; and a wood thins out toward its edge)
-  const even = smoothstep(-0.4, 0.4, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.2).add(0.11), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(smoothstep(0, 0.05, share)).toVar();
-  const ground = mix(mix(vec3(0.70, 0.76, 0.46), vec3(0.93, 0.93, 0.87), smoothstep(0.35, 0.65, kind.g)).mul(kind.b.mul(0.5).add(0.75)).mul(0.127), seen, lush);
-  const lies = snow ? smoothstep(snow.low, snow.low + 700, p.y).mul(smoothstep(0.1, 0.35, gully.add(kind.r.sub(0.5).mul(0.5)))) : float(0);
-  const wood = mix(seen, was.mul(vec3(0.9, 1.05, 0.9)), among).toVar();
-  return { opens: mix(among, opens, on), snow: lies.mul(on), ground: mix(seen, ground, on), wood: mix(seen, wood.mul(closed.div(wood.dot(vec3(0.3, 0.6, 0.1)).max(1e-3))), on) };
+  const wide = float(among).toVar(), white = float(0).toVar(), floor_ = vec3(seen).toVar(), trees = vec3(seen).toVar();
+  If(on.greaterThan(0.004), () => {
+    // (leaves are lighter than needles, and greener: a closed beechwood is no wood with holes. And a green pasture is darker than dry grass and stones, and no less open)
+    const closed = smoothstep(1.3, 1.6, green).mul(0.010).add(0.016).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.127), max(light, 0.05), lush).toVar();
+    const share = light.sub(closed).div(full.sub(closed).max(0.01)).clamp(0, 1).toVar();
+    const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
+    const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.4).add(down(170, 0.57).g.sub(0.5).mul(0.7)).add(down(47, 0.11).b.sub(0.5).mul(0.3)).sub(gully).toVar();
+    // (evened out, so that a tenth of the wood is open where a tenth should be; and a wood thins out toward its edge)
+    const even = smoothstep(-0.4, 0.4, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.2).add(0.11), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(smoothstep(0, 0.05, share)).toVar();
+    const ground = mix(mix(vec3(0.70, 0.76, 0.46), vec3(0.93, 0.93, 0.87), smoothstep(0.35, 0.65, kind.g)).mul(kind.b.mul(0.5).add(0.75)).mul(0.127), seen, lush);
+    const lies = snow ? smoothstep(snow.low, snow.low + 700, p.y).mul(smoothstep(0.1, 0.35, gully.add(kind.r.sub(0.5).mul(0.5)))) : float(0);
+    const wood = mix(seen, was.mul(vec3(0.9, 1.05, 0.9)), among).toVar();
+    wide.assign(mix(among, opens, on));
+    white.assign(lies.mul(on));
+    floor_.assign(mix(seen, ground, on));
+    trees.assign(mix(seen, wood.mul(closed.div(wood.dot(vec3(0.3, 0.6, 0.1)).max(1e-3))), on));
+  });
+  return { opens: wide, snow: white, ground: floor_, wood: trees };
 }
 
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and

@@ -352,8 +352,8 @@ Cape willow | Salix mucronata | wand | #64804a | .4-1.6 | 1 | V.16 G.02 T.02 | f
 brea | Tessaria absinthioides | wand | #7a8a68 | .4-1.4 | 1 | V.16 T.05 G.02 | matorral atacama monte puna:.5 andes:.5 | fed bloom=#a86a9c@5-9 e=0-3600
 purple willow | Salix purpurea | wand | #6c8358 | .3-1.4 | 1 | V.25 G.03 T.02 | alps europe balkans medwest:.6 caucasus:.7 england:.4 celtic:.4 atlheath:.5 iberia:.4 cantabria:.5 medmont:.5 pontic:.5 | fed aut=#b8a23c
 sea buckthorn | Hippophae rhamnoides | shrub | #7d8b74 | .9-2.8 | .9 | V.05 S.05 A.05 T.02 | caucasus:.7 transcauc:.5 tianshan! mongolia:.2 hengduan:.4 tibetmeadow:.5 himalp:.5 tibet:.3 chinanorth:.4 pontic:.2 | fed bare
-black false hellebore | Veratrum album | broad | #58783a | .4-1.1 | .7 | G.05 S.05 | alpalp alps:.4 caucalp! caucasus:.4 altaialp:.4 balkans:.3 siberia:.3 | aut=#a89a50 bare
-Lobel's false hellebore | Veratrum lobelianum | broad | #58783a | .4-1.1 | .7 | G.05 S.05 | tianalp:.2 | aut=#a89a50 bare
+black false hellebore | Veratrum album | broad | #58783a | .4-1.1 | .7 | G.02 S.03 | alpalp alps:.4 caucalp! caucasus:.4 altaialp:.4 balkans:.3 siberia:.3 | aut=#a89a50 bare t=-1500..150
+Lobel's false hellebore | Veratrum lobelianum | broad | #58783a | .4-1.1 | .7 | G.02 S.03 | tianalp:.2 | aut=#a89a50 bare t=-1500..150
 smoke bush | Cotinus coggygria | shrub | #5d7446 | 1-2.6 | 1 | S.07 R.03 F.02 | balkans transcauc:.5 chinanorth:.4 | bloom=#c0a298@6-7 aut=#c0481c bare e=0-1200 slope=60
 Cornelian cherry | Cornus mas | shrub | #4f6b30 | 1.4-3.2 | .8 | F.03 S.03 | balkans:.7 caucasus:.5 transcauc:.4 | bloom=#d4bb35@2-4 aut=#964a34 bare e=0-1300
 

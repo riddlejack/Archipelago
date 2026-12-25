@@ -33,6 +33,7 @@ async function asked(world) {
     await browser.close();
     return { pipes: [], trouble };
   }
+  await page.evaluate(() => window.photocopy.all?.());
   const pipes = await page.evaluate(async () => {
     const a = window.photocopy, c = a.camera, H = 3600e3, t0 = Date.parse(a.doc.time.utc), noon = t0 - (t0 % (24 * H)) + (12 - a.doc.anchor.lon / 15) * H;
     const frame = () => new Promise((r) => requestAnimationFrame(r)), draw = async (n = 1) => { for (let i = 0; i < n; i++) { await frame(); a.draw(); } };

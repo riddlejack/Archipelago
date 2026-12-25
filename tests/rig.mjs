@@ -24,8 +24,9 @@ const ground = (x) => (x < 0 ? -3 : x > 60 ? -11 : 1); // and a stream 1.2 m dee
 const land = { height: ground, rings: [], hit: () => null };
 const rig = new Rig(new PerspectiveCamera(50, 1.6, 0.1, 1000), el, land);
 rig.depth = (x, _z, y) => (x < 0 ? 0 - y : x > 100 && x < 130 ? -9.8 - y : 0);
-const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, preventDefault() {}, ...e }));
-const run = (s) => { for (let i = 0; i < s * 60; i++) rig.update(1 / 60); };
+let now = 0; // milliseconds, as events and frames tell them
+const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, timeStamp: now, deltaX: 0, deltaY: 0, deltaMode: 0, preventDefault() {}, ...e }));
+const run = (s, fps = 60) => { for (let i = 0; i < s * fps; i++) { now += 1000 / fps; rig.update(1 / fps); } };
 const stand = (x, y, over = {}) => rig.set({ position: [x, y, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40, ...over }, 'stand');
 const drag = () => { send('pointerdown', { clientX: 400, clientY: 300 }); for (let i = 1; i <= 20; i++) { send('pointermove', { clientX: 400 - i * 15, clientY: 300 }); run(0.02); } send('pointerup', { clientX: 100, clientY: 300 }); run(3); };
 const press = (code, s) => { send('keydown', { code }); run(s); send('keyup', { code }); run(1); };
@@ -97,8 +98,10 @@ press('KeyQ', 12);
 assert.ok(rig.mode === 'walk' && Math.abs(rig.pos.y - 2.65) < 0.05, `down on the ground one walks: ${rig.mode} ${rig.pos.y}`);
 rig.set({ position: [-40, 20, 0], yaw: 0, pitch: 0, roll: 0, vfov: 50 }, 'air'); press('KeyQ', 12);
 assert.ok(rig.mode === 'air' && rig.pos.y > 1.2 && rig.pos.y < 2, `but over the river one skims it: ${rig.mode} ${rig.pos.y}`);
+feet(); wheel(4, -120);
+assert.ok(rig.mode === 'walk' && rig.pos.z < -4 && rig.pos.z > -12 && Math.abs(rig.pos.y - 2.65) < 0.05, `the wheel walks one on: ${rig.pos.toArray()}`);
 feet(); wheel(6, 120);
-assert.ok(rig.mode === 'air' && rig.pos.y > 12 && rig.pos.z > 5 && rig.pitch < -4, `the wheel pulls one up and back: ${rig.pos.toArray()} ${rig.pitch}`);
+assert.ok(rig.mode === 'walk' && rig.pos.z > 5 && rig.pos.z < 20, `and back, on one's feet: ${rig.mode} ${rig.pos.toArray()}`);
 feet(); rig.takeOff(); run(5);
 assert.ok(rig.mode === 'air' && rig.pos.y > 25 && rig.pos.z > 30 && rig.pitch < -15, `taking off one sees where one stood: ${rig.pos.toArray()} ${rig.pitch}`);
 rig.comeDown(); run(6);
@@ -136,3 +139,77 @@ assert.ok(slow > 2 && slow < 8 && -rig.pos.z > 12, `the farther it pushes the fa
 rig.thumb.up = 1; run(1); rig.thumb.up = 0;
 assert.equal(rig.mode, 'air', 'and it takes one up as well');
 console.log('walking, flying and back: all right');
+
+// ---- a trackpad, and nothing but a trackpad: two fingers push one on and turn, a hand pinches
+const slide = (dx, dy, n = 20) => { for (let i = 0; i < n; i++) { const k = Math.sin(((i + 0.5) / n) * Math.PI) * 1.57; send('wheel', { deltaX: (dx / n) * k, deltaY: (dy / n) * k, wheelDelta: -3 * (dy / n) * k }); run(1 / 60); } run(1); };
+const pinch = (d, n = 20) => { for (let i = 0; i < n; i++) { send('wheel', { deltaY: d / n, ctrlKey: true, clientX: 640, clientY: 400 }); run(1 / 60); } run(1.5); };
+for (const mode of ['walk', 'air']) {
+  const from = () => { feet(); if (mode === 'air') { rig.takeOff(); run(8); rig.pitch = 0; } return rig.pos.clone(); };
+  let at = from(), yaw = rig.yaw;
+  slide(0, 400);
+  const far = at.z - rig.pos.z;
+  assert.ok(rig.mode === mode && far > 4 && far < (mode === 'air' ? 80 : 9) && Math.abs(rig.yaw - yaw) < 0.01, `fingers that push away take one on (${mode}): ${rig.mode} ${far}`);
+  slide(0, -400);
+  assert.ok(rig.mode === mode && Math.abs(at.z - rig.pos.z) < far * 0.2, `and pulled in, back again: ${at.z - rig.pos.z}`);
+  for (const dx of [300, -300]) {
+    at = from(); yaw = rig.yaw; slide(dx, dx * 0.2);
+    assert.ok(rig.pos.distanceTo(at) < 0.01 && rig.mode === mode && Math.sign(rig.yaw - yaw) === Math.sign(dx), `aside they turn and move nobody (${mode}): ${rig.pos.distanceTo(at)} ${rig.yaw - yaw}`);
+  }
+}
+feet(); rig.takeOff(); run(8); rig.pitch = -30; for (let i = 0; i < 8; i++) slide(0, 400);
+assert.ok(rig.mode === 'walk' && Math.abs(rig.pos.y - 2.65) < 0.05, `down where one looks, until one stands: ${rig.mode} ${rig.pos.y}`);
+feet(); rig.takeOff(); run(8); rig.pitch = 30; const low = rig.pos.y; slide(0, 400);
+assert.ok(rig.pos.y > low + 8, `and up where one looks: ${rig.pos.y - low}`);
+feet(); pinch(-120); assert.ok(rig.mode === 'walk' && rig.pos.z < -3 && rig.pos.z > -12, `fingers spread: some steps forward: ${rig.pos.toArray()}`);
+feet(); pinch(18, 4); assert.ok(rig.mode === 'walk' && rig.pos.z > 0.3, `a small pinch: a step back, on one's feet: ${rig.mode} ${rig.pos.z}`);
+feet(); pinch(200); assert.ok(rig.mode === 'air' && rig.pos.y > 10 && rig.pos.z > 5, `a whole one: up and back: ${rig.mode} ${rig.pos.toArray()}`);
+// a hedge across the way, 0.6 m thick and 12 m wide: round it, and not along a house that is as wide
+for (const hedge of [true, false]) {
+  rig.low = () => hedge;
+  rig.room = (x, z) => !(z < -5 && z > -5.6 && x > 24 && x < 36);
+  feet(); press('KeyW', 9);
+  assert.ok(hedge ? rig.pos.z < -9 : rig.pos.z > -5.1, `${hedge ? 'one finds the way round a hedge' : 'before a house one stops'}: ${rig.pos.toArray()}`);
+}
+rig.room = () => true; rig.low = () => false;
+// the finished part is a square: one comes down in it, and flies no farther than one still sees it
+rig.yard = { cx: 0, cz: 0, half: 512 };
+rig.set({ position: [30, 300, -400], yaw: 0, pitch: -10, roll: 0, vfov: 50 }, 'air'); press('KeyW', 120);
+assert.ok(rig.pos.z < -1500 && rig.pos.z > -3000, `out there one gets slower and stops: ${rig.pos.z}`);
+rig.comeDown(); run(12);
+assert.ok(rig.mode === 'walk' && rig.pos.z >= -512, `and lands where it is finished: ${rig.pos.toArray()}`);
+// in the middle of a harbor: to its shore if that is within reach, else one stays in the air
+rig.yard = null;
+for (const [wide, mode] of [[700, 'walk'], [1e6, 'air']]) {
+  rig.floor = (x) => (x < wide ? -13 : 1); rig.depth = (x, _z, y) => (x < wide ? 0 - y : 0);
+  rig.set({ position: [0, 60, 0], yaw: 0, pitch: -20, roll: 0, vfov: 50 }, 'air'); rig.comeDown(new Vector3(0, -13, -50)); run(12);
+  assert.ok(rig.mode === mode && rig.pos.y > 2, `nobody comes down on the bed of the sea: ${rig.mode} ${rig.pos.toArray()}`);
+}
+rig.floor = flat; rig.depth = calm;
+// a cliff 200 m high at z = -100: whoever pinches at it stays in the air before it, and does not come out on top
+const plain = land.height, wall = (x, z) => (z < -100 ? 200 : ground(x));
+land.height = wall; rig.floor = wall;
+land.hit = (o, d, far) => { const p = new Vector3(); for (let t = 0.2; t < far; t += 0.4) if (p.copy(o).addScaledVector(d, t).y < wall(p.x, p.z)) return p; return null; };
+rig.set({ position: [30, 20, 0], yaw: 0, pitch: 0, roll: 0, vfov: 50 }, 'air'); for (let i = 0; i < 8; i++) pinch(-150);
+assert.ok(rig.mode === 'air' && rig.pos.z > -99 && rig.pos.z < -70 && rig.pos.y < 40, `before a cliff one stops: ${rig.mode} ${rig.pos.toArray()}`);
+rig.comeDown(); run(8);
+assert.ok(rig.mode === 'walk' && rig.pos.y < 5 && rig.pos.z > -100, `and comes down at its foot: ${rig.pos.toArray()}`);
+land.height = plain; land.hit = () => null; rig.floor = flat;
+// one click asks, two go there; however slow the pictures come
+for (const fps of [60, 10, 2]) {
+  const told = []; rig.onTap = (x, y, ask) => told.push(ask);
+  const click = () => { send('pointerdown', { clientX: 500, clientY: 500 }); now += 80; send('pointerup', { clientX: 500, clientY: 500 }); };
+  feet(); click(); run(1, fps); click(); now += 150; click(); run(1, fps);
+  assert.deepEqual(told, [true, true, false], `one click asks, two go (${fps} pictures a second)`);
+  // a key that went down and up between two pictures counts, and in a second one gets as far as on a fast machine
+  feet(); send('keydown', { code: 'KeyW' }); now += 90; send('keyup', { code: 'KeyW' }); run(1, fps);
+  assert.ok(rig.pos.z < -0.05 && rig.pos.z > -1.2, `a short press is a short step (${fps}): ${rig.pos.z}`);
+  feet(); send('keydown', { code: 'KeyW' }); run(3, fps); send('keyup', { code: 'KeyW' }); run(1, fps);
+  assert.ok(-rig.pos.z > 11 && -rig.pos.z < 14.5, `three seconds are three seconds (${fps}): ${rig.pos.z}`);
+  feet(); send('keydown', { code: 'Space' }); now += 90; send('keyup', { code: 'Space' }); run(5, fps);
+  assert.ok(rig.mode === 'air' && rig.pos.y > 10 && rig.pos.y < 14, `Space, however short, is flying (${fps}): ${rig.mode} ${rig.pos.y}`);
+  // whoever wants to go on by hand need not sit through a flight
+  rig.set({ position: [300, 400, 900], yaw: 0, pitch: -20, roll: 0, vfov: 45 }, 'stand');
+  void rig.fly({ position: [30, 2.65, 0], yaw: 0, pitch: 4, roll: 0, vfov: 50 }, 'walk', 6.5); run(1, fps); send('keydown', { code: 'KeyW' }); run(2.5, fps); send('keyup', { code: 'KeyW' });
+  assert.ok(!rig.flying && rig.mode === 'walk' && rig.pos.z < -2, `a key cuts the opening flight short (${fps}): ${rig.flying} ${rig.pos.toArray()}`);
+}
+console.log('a trackpad, and slow machines: all right');
