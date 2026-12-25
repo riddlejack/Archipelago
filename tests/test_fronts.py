@@ -217,3 +217,10 @@ def test_no_wall_turns_blue_by_taking_the_edit_off(monkeypatch):
     monkeypatch.setattr(fronts.dress, "unedited", lambda chart, seen: np.array([.25, 1.0, 4.0]))
     got = fronts.read(street(), cam, im, dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam), chart={"any": 1})
     assert not [k for k, t in got.items() if "wall" in t and t["wall"][0] < .7 * t["wall"][2]]
+
+
+def test_a_house_made_for_a_shop_has_one_where_the_street_is_full_of_trade():
+    from photocopy.buildings import _trading
+    assert _trading(.6, None) == .6 and _trading(.6, 3) == .6 * .62  # as before, where little is known or few trade
+    assert _trading(.6, 14) > .93 and _trading(.92, 14) > .98
+    assert _trading(.3, 14) == .3 and _trading(.6, 0) < .1  # flats with a shop here and there stay so, and a quiet lane stays quiet

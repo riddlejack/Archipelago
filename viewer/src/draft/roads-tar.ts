@@ -2,7 +2,7 @@
 // stops at its edge, and what is left over at rounded corners goes to whichever is nearest.
 import type { RoadLook } from '../road-doc';
 import { Field, clipped } from './roads-field';
-import { Line, rank, type Knot, type Way } from './roads-net';
+import { Files, Line, rank, type Knot, type Way } from './roads-net';
 
 export const GROUND = -9999;
 /** as in ../carriage.ts, which would bring the whole page with it into a worker */
@@ -164,24 +164,47 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
 type Told = Pick<Way, 'x' | 'cls' | 'town' | 'kerbed' | 'seed' | 'half' | 'concrete' | 'age' | 'stops' | 'out'> & { p: Float64Array; up: boolean };
 /** All that the tar hangs on, fit to be sent to another worker (helper.ts): it is laid beside the rest, for nothing in a draft asks where it lies. `ways`: every
  *  street; `low`, `tars` and `decked`: which of them are carriageways on the ground, have tar there, and get tar at all. */
-export interface TarAsk { ways: Told[]; low: number[]; tars: number[]; decked: number[]; knots: { x: number; z: number; arms: [way: number, s: number, away: 1 | -1][] }[]; look: RoadLook; half: number; sheet: Float32Array; n: number }
+export interface TarAsk { ways: Told[]; low: number[]; tars: number[]; decked: number[]; knots: { x: number; z: number; arms: [way: number, s: number, away: 1 | -1][] }[]; look: RoadLook; half: number; sheet: Float32Array; n: number; /** the lines, pieces of ax, az, bx, bz, along which a wall parts two streets, and how far on either side nothing is tarred */ cuts?: { lines: Float64Array; bare: number } }
 /** ... and what comes back. `high`: the corners on bridges, and how far along them they lie, whose heights whoever has the bridges puts in (`onDecks`). */
 export interface TarGot { at: Float32Array<ArrayBuffer>; index: Uint32Array<ArrayBuffer>; streets: number[][]; high: { o: Uint32Array; k: Uint16Array; s: Float64Array } }
 
-export function tarAsk(low: Way[], tars: Way[], decked: Way[], knots: readonly Knot[], look: RoadLook, half: number, sheet: Float32Array, n: number): TarAsk {
+export function tarAsk(low: Way[], tars: Way[], decked: Way[], knots: readonly Knot[], look: RoadLook, half: number, sheet: Float32Array, n: number, cuts?: TarAsk['cuts']): TarAsk {
   const all = [...new Set([...low, ...decked])], nth = new Map(all.map((q, i) => [q, i])), of = (l: Way[]): number[] => l.map((q) => nth.get(q)!);
   return {
     ways: all.map(({ line, x, cls, town, kerbed, seed, half, concrete, age, stops, out, deck }) => ({ p: line.points(), x, cls, town, kerbed, seed, half, concrete, age, stops, out, up: !!deck })),
-    low: of(low), tars: of(tars), decked: of(decked), knots: knots.map(({ x, z, arms }) => ({ x, z, arms: arms.map(({ q, s, away }) => [nth.get(q) ?? -1, s, away]) })), look, half, sheet, n,
+    low: of(low), tars: of(tars), decked: of(decked), knots: knots.map(({ x, z, arms }) => ({ x, z, arms: arms.map(({ q, s, away }) => [nth.get(q) ?? -1, s, away]) })), look, half, sheet, n, cuts,
   };
 }
 
-export async function tarOf({ ways, low, tars, decked, knots, look, half, sheet, n }: TarAsk): Promise<TarGot> {
+/** The tar without a strip along the walls that part two streets. An edge is halved for its own sake and not for its triangle's, so that its neighbour halves it too. */
+export function cutOut(at: number[], index: number[], { lines, bare }: NonNullable<TarAsk['cuts']>, decked: (k: number) => boolean): number[] {
+  const near = new Files<number>(8), out: number[] = [], halves = new Map<string, number>(), off = new Map<number, number>();
+  for (let o = 0; o < lines.length; o += 4) near.put(o, Math.min(lines[o], lines[o + 2]) - 4, Math.min(lines[o + 1], lines[o + 3]) - 4, Math.max(lines[o], lines[o + 2]) + 4, Math.max(lines[o + 1], lines[o + 3]) + 4);
+  const dist = (x: number, z: number): number => { let d = 99; for (const o of near.at(x, z)) { const ax = lines[o], az = lines[o + 1], dx = lines[o + 2] - ax, dz = lines[o + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d; };
+  const of = (v: number): number => { let d = off.get(v); if (d === undefined) off.set(v, (d = dist(at[v * C], at[v * C + 1]) - bare)); return d; };
+  const between = (a: number, b: number, f: number): number => { for (let i = 0; i < C; i++) at.push(at[a * C + i] + (at[b * C + i] - at[a * C + i]) * f); at[at.length - C + 9] = at[a * C + 9]; at[at.length - C + 8] = at[a * C + 8]; return at.length / C - 1; };
+  const half = (a: number, b: number): number => { const key = a < b ? `${a},${b}` : `${b},${a}`; let m = halves.get(key); if (m === undefined) halves.set(key, (m = between(a, b, 0.5))); return m; };
+  const long = (a: number, b: number): number => { const l = Math.hypot(at[a * C] - at[b * C], at[a * C + 1] - at[b * C + 1]); return l > 1 && dist((at[a * C] + at[b * C]) / 2, (at[a * C + 1] + at[b * C + 1]) / 2) < bare + l / 2 + 0.2 ? l : 0; };
+  const lay = (v: number[], deep: number): void => {
+    const l = v.map((a, i) => long(a, v[(i + 1) % 3])), i = l.indexOf(Math.max(...l));
+    if (l[i] > 0 && deep < 12) { const a = v[i], b = v[(i + 1) % 3], c = v[(i + 2) % 3], m = half(a, b); lay([a, m, c], deep + 1); lay([m, b, c], deep + 1); return; }
+    const f = v.map(of);
+    if (f.every((d) => d >= 0)) { out.push(...v); return; }
+    const poly: number[] = [];
+    v.forEach((a, k) => { const b = v[(k + 1) % 3], g = f[(k + 1) % 3]; if (f[k] >= 0) poly.push(a); if (f[k] >= 0 !== g >= 0) poly.push(between(a, b, f[k] / (f[k] - g))); });
+    for (let e = 1; e + 1 < poly.length; e++) out.push(poly[0], poly[e], poly[e + 1]);
+  };
+  for (let i = 0; i < index.length; i += 3) { const v = [index[i], index[i + 1], index[i + 2]]; if (!decked(at[v[0] * C + 9]) && v.some((a, k) => of(a) < 0 || long(a, v[(k + 1) % 3]) > 0)) lay(v, 0); else out.push(...v); }
+  return out;
+}
+
+export async function tarOf({ ways, low, tars, decked, knots, look, half, sheet, n, cuts }: TarAsk): Promise<TarGot> {
   const all = ways.map(({ p, up, ...q }): Way => ({ ...q, line: new Line(p), one: 0, name: null, roads: [], knots: [], deck: up ? () => 0 : null })), none = { ...all[0] }, of = (l: number[]): Way[] => l.map((i) => all[i]);
   const met = knots.map(({ x, z, arms }): Knot => ({ x, z, arms: arms.map(([i, s, away]) => ({ q: all[i] ?? none, s, away })) }));
   for (const k of met) for (const { q, s } of k.arms) if (q !== none && !q.knots.some((o) => o.k === k)) q.knots.push({ s, k });
   for (const q of all) q.knots.sort((a, b) => a.s - b.s); // (as `knotsOf` leaves them)
-  const laid = of(decked), { at, index, streets } = layTar(laid, new Field(of(tars), met), new Field(of(low), met), look, half, half, sheet, n), o: number[] = [], k: number[] = [], s: number[] = [];
+  const laid = of(decked), { at, index: whole, streets } = layTar(laid, new Field(of(tars), met), new Field(of(low), met), look, half, half, sheet, n), o: number[] = [], k: number[] = [], s: number[] = [];
+  const index = cuts?.lines.length ? cutOut(at, whole, cuts, (k) => !!laid[k].deck) : whole;
   for (let i = 0; i < at.length; i += C) if (laid[at[i + 9]].deck) { o.push(i); k.push(at[i + 9]); s.push(at[i + 3]); }
   return { at: new Float32Array(at), index: new Uint32Array(index), streets, high: { o: Uint32Array.from(o), k: Uint16Array.from(k), s: Float64Array.from(s) } };
 }

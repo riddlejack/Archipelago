@@ -55,7 +55,9 @@ def meant(w):
     def over(x: float, z: float, yaw: float) -> bool:
         a = math.radians(yaw)
         return float((g.sample(lap, x + math.sin(a) * d, z - math.cos(a) * d) > .5).mean()) > .2
-    return 1.6 * float(np.clip((90 - ndimage.distance_transform_edt(~lane)[r, c] * g.cell) / 50, 0, 1)), over
+    here = shapely.Point(0, 0)  # (but whoever names a spot inside the town hall means the town hall)
+    within = any(f.name and f.geom.area > 150 and f.geom.contains(here) for f in w.data["near"]["building"])
+    return (.8 if within else 2.4) * float(np.clip((90 - ndimage.distance_transform_edt(~lane)[r, c] * g.cell) / 60, 0, 1)), over
 
 
 def _called(w, x: float, z: float) -> str:

@@ -615,7 +615,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
   if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const papers = ({ part, town }: Partial<Awaited<typeof called>>) => ({
-    photocopy: 1, builder: 'draft', id: 'draft', ...(plot.old ? { old: true } : {}), title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
+    photocopy: 1, builder: 'draft', id: 'draft', ...(plot.old ? { old: true } : {}), ...(kit.houses.some((k) => (kit.cc === 'DE' ? /^(alpine|half timbered)/ : /^(alsatian|alpine)|chalet/).test(k.family)) && /^(FR|CH|AT|DE|LI|IT)$/.test(kit.cc) ? { flowers: true } : {}), title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc, ...(state?.startsWith(`${kit.cc}-`) ? { rc: state } : {}) },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, ...hour(), look: null,
     // (a fair day of that month, as it usually looks there)
     weather: fairDay(kit),
