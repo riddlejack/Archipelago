@@ -12,6 +12,8 @@ import type { Seen } from './sat';
 
 /** metres from shore the map can say */
 const FAR = 160;
+/** up to so many metres from its middle to its bank running water is a brook, and goes down with the ground it lies on */
+const BROOK = 3;
 const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.022, 0.04], lake: [0.012, 0.034, 0.034], river: [0.0075, 0.0135, 0.0118], pool: [0.02, 0.16, 0.22] };
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
 /** what the map calls water and is none: a strait or a bay is a name laid over sea and town alike */
@@ -132,20 +134,36 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     // (a basin the map has twice, or a pond told again inside its lake, gets no cell of its own)
     for (const [b, k] of num) if (!b.runs && !b.sea && Number.isNaN(b.level)) { let own = 0, all = 0; for (const { p } of b.parts.filter((q) => q.ring <= r)) fill(p, l.half, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { all++; if (!of[o] || of[o] === k) own++; } }); b.twice = all > 0 && !own; }
     if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (S.sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), S.sea ? seaAt : NaN);
+    const d = distance((o) => !on[o], n, l.cell, 400);
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
-      const low = new Float32Array(n * n), sum = new Float32Array(n * n), reach = Math.max(1, Math.round((r ? 24 : 7) / l.cell));
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const o = j * n + i;
-        if (!run[o]) continue;
-        let m = l.h[o];
-        for (const [a, b] of [[-reach, 0], [reach, 0], [0, -reach], [0, reach], [-1, -1], [1, 1]]) { const q = Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a)); if (run[q]) m = Math.min(m, l.h[q]); }
-        low[o] = m; sum[o] = 1;
+      const surface = (across: number, along: number): Float32Array => {
+        const low = new Float32Array(n * n), sum = new Float32Array(n * n), reach = Math.max(1, Math.round(across / l.cell)), wide = Math.max(1, Math.round(along / l.cell));
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const o = j * n + i;
+          if (!run[o]) continue;
+          let m = l.h[o];
+          for (const [a, b] of [[-reach, 0], [reach, 0], [0, -reach], [0, reach], [-1, -1], [1, 1]]) { const q = Math.min(n - 1, Math.max(0, j + b)) * n + Math.min(n - 1, Math.max(0, i + a)); if (run[q]) m = Math.min(m, l.h[q]); }
+          low[o] = m; sum[o] = 1;
+        }
+        blur(low, n, wide); blur(sum, n, wide);
+        for (let o = 0; o < n * n; o++) low[o] = sum[o] > 0.002 ? low[o] / sum[o] : NaN;
+        return low;
+      };
+      const f = surface(r ? 24 : 7, r ? 60 : 16);
+      // (a brook a few steps wide goes down its hill with the ground: held level over a river's length it lay in a slit up to nine metres deep, below the Alhambra)
+      if (!r) {
+        const slim = new Uint8Array(n * n), R = Math.ceil(BROOK / l.cell);
+        let some = false;
+        for (let j = R; j < n - R; j++) for (let i = R; i < n - R; i++) {
+          const o = j * n + i;
+          if (!run[o]) continue;
+          let half = 0;
+          for (let b = -R; b <= R; b += 2) for (let a = -R; a <= R; a += 2) half = Math.max(half, d[o + b * n + a]);
+          if (half < BROOK) { slim[o] = 1; some = true; }
+        }
+        if (some) { const g = surface(2, 4); for (let o = 0; o < n * n; o++) if (slim[o]) f[o] = Math.max(f[o], g[o]); }
       }
-      const wide = Math.max(1, Math.round((r ? 60 : 16) / l.cell));
-      blur(low, n, wide); blur(sum, n, wide);
-      const f = new Float32Array(n * n);
-      for (let o = 0; o < n * n; o++) f[o] = sum[o] > 0.002 ? low[o] / sum[o] : NaN;
       runLevel[r] = f;
       if (S.sea) for (let o = 0; o < n * n; o++) f[o] = Math.max(f[o], seaAt - 0.02 - 0);
     }
@@ -165,7 +183,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
     }
 
     // ---- the bed under it, and a shore that is not lower than the water
-    const d = distance((o) => !on[o], n, l.cell, 400), dl = distance((o) => on[o] === 1, n, l.cell, 60);
+    const dl = distance((o) => on[o] === 1, n, l.cell, 60);
     for (let o = 0; o < n * n; o++) {
       if (on[o]) {
         const b = list[of[o] - 1], [steep, most] = b.sea ? [0.07, 26] : b.kind === 'pool' ? [1.2, 1.6] : b.runs ? [0.22, Math.min(4.5, 0.5 + Math.sqrt(b.area) / 90)] : [0.16, Math.min(14, 0.6 + Math.sqrt(b.area) / 60)];

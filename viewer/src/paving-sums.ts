@@ -364,7 +364,8 @@ export class Laid {
             // (paint is for drivers to see: the stone along the back of a pavement has none)
             if (back) t.v.kerbA.push(kr, kg, kb, 0); else t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint && !back) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
-            if (turf) { const k = 0.86 + 0.28 * (Math.abs(Math.sin(px * 12.9 + pz * 78.2) * 43758.5) % 1); t.v.tint.push(TURF[0] * k, TURF[1] * k, TURF[2] * k, 9); } else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
+            if (turf) { const k = 0.86 + 0.28 * (Math.abs(Math.sin(px * 12.9 + pz * 78.2) * 43758.5) % 1); t.v.tint.push(TURF[0] * k, TURF[1] * k, TURF[2] * k, off > end + 0.1 ? 9.9 : 9); } // (how far across it lies stands behind the comma: its outer edge is frayed by it)
+            else t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
           };

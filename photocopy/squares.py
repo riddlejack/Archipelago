@@ -15,7 +15,7 @@ from . import embank, surface
 
 SLAB = 1.52  # metres from joint to joint of poured walks, as paving.ts draws them
 CELL = 2.0  # how far apart the points are: the ground is not flat
-MOST = 160_000  # square metres of it at most, the nearest first
+MOST = 320_000  # square metres of it at most, the nearest first (a third of the near ground: with half of that the yards of Chicago ended a block from the river)
 PINHOLE = 6.0  # square metres
 GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
 OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
