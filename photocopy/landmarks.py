@@ -824,7 +824,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
         f = replace(F, walls=("#b3aea3", "#a8a49a", "#bdb7aa", "#a39d91") if rubble else ("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8"), skin=fa.RUBBLE if rubble else fa.STUCCO, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
         return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 4.4, stem=1.6 if baroque else 1.0, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):
-        brick = where == "low" or lat > 52.5 and u < .7
+        brick = where == "low" and not (cc in ("BE", "LU") and area > 500 and (lon or 4) > 3.5) or where != "low" and lat > 52.5 and u < .7  # (Brabant and the Meuse built their great churches of pale sandstone: Brussels, Antwerp, Ghent; Flanders by the sea and Holland of brick)
         cath = where == "east_europe" and u < .55
         f = replace(F, walls=("#8d4a38", "#9b5743", "#7d4436") if brick else ("#e9dcb8", "#efe6d0", "#e6c9a0", "#ece8dd") if cath else ("#c2b69f", "#b5a78c", "#cbbfa6"), skin=fa.BRICK if brick else fa.STUCCO if cath else fa.ASHLAR, trim=("#e4dccb", "#d8cdb6"), roof=("#8e5238", "#7d4634") if u < .5 else ("#4b4e54", "#55585c"), roof_skin=fa.TILE if u < .5 else fa.SLATE, accent=("#6f9a86", "#5f8a76", "#4b4e54"))
         return Look("church", cap="baroque" if cath else pick("broach", "needle", "spire") if not brick else pick("broach", "spire"), slim=2.3 if cath else 3.4, stem=1.3, tower="twin" if big and u < .5 else "front", pitch=1.35, arch=2 if cath else 3, buttress=not cath, strips=cath, clock=True, sheet=cath or u > .6, aisles=big, rose=big and not cath, tall=1.1, order=cath and big, high=.58), f
@@ -836,6 +836,10 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
         return Look("church", cap="flat" if u < .62 else "broach", crown=True, pins=u < .4, slim=2.9, stem=.95, tower="front" if area > 200 else "", side=True, pitch=1.15, arch=3, buttress=True, clock=u < .6, aisles=True, tall=.9, bells=2, hood=False, old=where == "britain"), f
     if where == "north":
         wood = area < 420 and u < .72 or cc in ("NO", "FO", "IS") and area < 700
+        if area > 2300 and cc in ("SE", "DK", "FI", "NO"):  # the cathedrals of the Baltic are of red brick (Uppsala, Roskilde, Turku), those of the west of gray stone
+            stone = cc == "NO" or cc == "SE" and lat < 58.5
+            f = replace(F, walls=("#a39b8b", "#aaa292") if stone else ("#93493a", "#9b5341", "#8a4335"), skin=fa.ASHLAR if stone else fa.BRICK, trim=("#cfc6b2", "#d8cdb6"), roof=("#5f8a76", "#6f9a86", "#4b4e54"), roof_skin=fa.SEAM, accent=("#6f9a86",), cornice=(.2, .3), eaves=.2)
+            return Look("church", cap="broach", slim=3.4, stem=1.1, tower="twin", pitch=1.3, arch=3, buttress=True, aisles=True, rose=True, sheet=True, tall=1.1, bells=2, high=.58, clock=True), f
         f = replace(F, walls=("#f1efe8", "#f3f1ea", "#8e3527", "#e6cf8f") if wood else ("#efebe0", "#e6dcc6", "#8d4a38"), skin=fa.DECK if wood else fa.STUCCO, trim=("#f4f2ea",), sash=("#f4f2ea",), roof=("#3f4145", "#4b4d52", "#5c4a42"), roof_skin=fa.SLATE, accent=("#6f9a86", "#3f4145"), cornice=(.12, .25), eaves=.3)
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
     # a parish church there has a small plain dome or none: the great ones, with columns round the drum, are few, and people know them
@@ -891,7 +895,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
             f = replace(F, walls=("#e6e0d0", "#ece6d8", "#ddd6c6"), skin=fa.STUCCO, trim=("#d3ccbb", "#f1ede2"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE, accent=("#4b4e54",), cornice=(.35, .5), eaves=.3)
             return Look("church", cap="broach", slim=3.2, stem=1.0, tower="twin" if u < .5 else "front", pitch=.9, arch=2, strips=True, order=True, clock=True, tall=1.0, bells=2, hood=True, high=.5, glass=.28), f
         if stone:
-            brick = u * 7.31 % 1 < (.45 if big else .7)
+            brick = u * 7.31 % 1 < (.45 if big else .7) and not (area > 2800 or area > 1500 and p.get("class") == "cathedral")  # (those that took a generation to build are of marble, granite or limestone: St. Patrick's in New York)
             f = replace(F, walls=("#8a4a38", "#a0705a", "#94664c") if brick else ("#a89a80", "#9c8f78", "#b9ab90"), skin=fa.BRICK if brick else fa.ASHLAR, trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
             return Look("church", cap="flat" if u < .22 else "spire" if u < .5 else "broach", crown=True, slim=3.0, stem=1.1, tower="twin" if big and u > .62 else "beside" if u < .5 else "front", pitch=1.25, arch=3, buttress=True, pins=big, rose=True, aisles=big, tall=.95, bells=2, hood=True, old=False), f
         if where == "mountain" and area < 260:

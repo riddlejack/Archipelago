@@ -240,3 +240,25 @@ def test_a_tall_tower_of_castile_ends_in_a_dome():
     assert dome[0]["roof_shape"] == "dome" and dome[0]["height"] < 88 and len(dome[1].exterior.coords) == 9 and dome[1].area < shaft[1].area
     low = [({"height": 43.0}, shapely.box(0, 0, 16, 17))]
     assert churches._domed(low, "iberia") == low, "Avila's is a fortress, and flat"
+
+
+def test_a_great_front_of_piers_gets_portals_and_a_rose():
+    """Strasbourg: on the map its west front is a block with four piers and nothing between them."""
+    from types import SimpleNamespace as N
+    from photocopy import buildings as B, roofs, westfront
+    from photocopy.masses import Mass
+    box = lambda *b, h=50.0: Mass(shapely.box(*b), 0.0, h, [(0.0, 0.0, h)], roofs.FLAT)
+    piers = [box(-6, z - 1.5, 0, z + 1.5) for z in (-19, -7, 7, 19)]
+    wall = box(-30, -20, -5, 20)
+    j = N(ground=0.0, base=0.0, where="france", near=True)
+    for A, want in (([wall, *piers], True), ([wall], False), ([box(-30, -20, -5, 20, h=20.0), *piers], False)):
+        M = B.Mesh()
+        assert westfront.bays(j, M, A, np.array([1.0, 0.0]), N(rose=True)) is want
+        if want:
+            P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
+            glass, wood = P[K == B.GLASS], P[K == B.TIMBER]
+            assert len(M.veiled) == 9 or len(M.veiled) >= 3
+            assert np.abs(glass[:, 2]).min() < 3 and glass[:, 1].max() > 38 and {round(z / 13) for z in wood[:, 2]} == {-1, 0, 1}
+            assert P[:, 0].max() < 1.5 and P[:, 0].min() > -7  # nothing far before the piers or behind the wall
+        else:
+            assert not len(M.P)

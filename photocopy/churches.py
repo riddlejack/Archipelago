@@ -991,7 +991,7 @@ def stage(j, M, m, others, front, part="middle", pair=False):
             westfront._door(D, x, w, top - j.ground, 1.1)
             gothic.gablet(D, x, w * .74, top - j.ground - w * .34, w * 1.35, 0, .4)
         W.plate(wall, 0, -.9, BLANK)
-        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3:  # (a buttress at the foot is a plain block)
+        if W.L > (.42 * side if part == "foot" else 1.1) and y1 - lo > 3 and (m.tags.get("carries") or j.family.skin != fa.BRICK):  # (a buttress at the foot is a plain block, and bricklayers left the wall between two windows bare)
             gothic.clad(W, .1, W.L - .1, lo + .3, y1 - .7, taken, step=max(.9, W.L / 7), proud=.16)
     if m.foot < j.ground + 2 and not (pair and part == "foot"):
         i = ahead
@@ -1032,6 +1032,8 @@ def _lace(j, M, m, P, c, side):
 def tower(j, M, A, m, look, front, rng):
     """A shaft with strings, corner work, openings for the bells and a clock, and its cap."""
     near = j.near
+    if near and look.arch == 3 and m.poly.area > 60 and m.foot < j.ground + 2 and m.eave - j.ground > 32 and ms.compact(m.poly) < .5:  # an outline that goes round every shaft of its corner piers (Ghent's St. Bavo)
+        m.poly = m.poly.convex_hull.simplify(.5)
     P = ms.corners(m.poly)
     if m.tags.get("stage") and m.tags.get("carries") and look.arch == 3 and near and len(P) != 8 and math.sqrt(m.poly.area) > 5:
         c = m.poly.centroid
