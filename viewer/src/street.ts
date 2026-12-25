@@ -279,7 +279,7 @@ export class Street {
       s.notes.push({ part: rails.cable ? 'cable cars' : 'trams', how: 'invented', source: 'Photocopy', detail: `${rails.count} on the tracks and with the stops the map has; when they come, how full they are and, but for the best known, their paint are made up` });
     }
 
-    const bays = parked(doc.bays ?? [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
+    const bays = parked((!doc.traffic?.carless && doc.bays) || [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
     if (s.traffic.cars.length || slots.length || bays.length || doc.elevated) walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z));
     overhead();
     await breath();
@@ -290,7 +290,7 @@ export class Street {
       // (a car park the map draws over a basin's edge, a quay's lane under the river's level: nobody leaves a car where water stands over the ground)
       const sunk = (c: CarAt): boolean => { if (!water || water.dry(c.x - 0.5, c.z - 0.5, c.x + 0.5, c.z + 0.5)) return false; const y = water.top(c.x, c.z); return y !== null && y > c.y + 0.25; };
       slots.forEach((p, i) => {
-        if (bikes.has(i)) return;
+        if (bikes.has(i) || doc.traffic?.carless) return;
         if (p.luck > Math.max(fullness(roads, home, plan.density(p.x, p.z)), p.road.trade * (hour > 8 && hour < 20 ? 1 : 0.5))) return;
         // `steer` and `roll` are for whoever draws them: wheels turned to the kerb on a hill, and two of them up on a pavement
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
