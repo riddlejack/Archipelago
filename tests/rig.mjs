@@ -64,6 +64,13 @@ for (let yaw = -170; yaw < 0; yaw += 7) {
   for (let i = 0; i < 400; i++) { rig.update(1 / 60); const { x, y, z } = rig.pos; assert.ok(rig.depth(x, z, rig.floor(x, z, y)) <= 1, `heading ${yaw} one is in the river at ${x}, ${z}`); }
   send('keyup', { code: 'KeyW' });
 }
+// the wall of a quay, which a survey has as a slope of 2.4 m on 2: one stays on top; and down a gentle bank one goes to the water
+for (const [wide, least] of [[2, 2.2], [12, -0.5]]) {
+  rig.floor = (x) => 1 - 2.4 * Math.min(1, Math.max(0, -x / wide));
+  rig.depth = (x, z, y) => (x < 0 ? Math.max(0, -0.9 - y) : 0);
+  rig.set({ position: [4, 2.65, 0], yaw: -60, pitch: 4, roll: 0, vfov: 40 }, 'walk'); press('KeyW', 9);
+  assert.ok(least > 0 ? rig.pos.y > least : rig.pos.y < 0.6, `a drop over ${wide} m by the water: the eye is at ${rig.pos.y}`);
+}
 rig.depth = calm; rig.floor = flat;
 // a lamp in one's face is worth a few steps more
 rig.tight = (x) => (x < 6 ? 8 : 0);

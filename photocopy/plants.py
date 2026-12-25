@@ -489,6 +489,9 @@ def ground(w) -> tuple[np.ndarray, int]:
     cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
+    from . import chandi
+    if kept := [(q, 1) for q in chandi.garden(w)]:  # where a garden is kept round a temple nobody leaves a bush of the wood standing either
+        out[(rasterize(kept, g) > 0) & (out != 253)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
     from . import greatwall, necropolis, standing, things
     foot += [(q.buffer(.7), 1) for q in necropolis.feet(w)] + [(q.buffer(.2), 1) for q in standing.feet(w)] + [(q, 1) for q in greatwall.strip(w, greatwall.FOOT)]

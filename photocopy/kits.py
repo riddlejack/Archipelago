@@ -363,7 +363,7 @@ def streets(kit: dict, lib: Path) -> None:
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
     place.data = dict(kerb_runs=[[0, 0, k] for k in kinds])
-    q["laid"] = [a or b for a, b in zip(q["laid"], pv.laid_in(place))]
+    q["laid"] = [b or a for a, b in zip(q["laid"], pv.laid_in(place))]
     q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
 
 

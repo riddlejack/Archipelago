@@ -20,7 +20,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Mass, flat, gable, hip, shed
-from .ornament import BLANK, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
+from .ornament import BLANK, BRICKS, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
 
@@ -197,12 +197,12 @@ def plan(j, look, rng) -> list[Mass]:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}
     if look.dome:  # over the crossing, or the middle
         cu = (halves[0].bounds[0] + halves[0].bounds[2]) / 2 if halves else (n0 + n1) / 2 if look.dome != "west" else (n0 + n1) / 2
-        great = look.grand or look.dome not in ("dome", "low")
+        great = look.grand or look.dome not in ("dome", "low", "tiled")
         r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
         if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
-        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8}[look.dome]
-        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75}[look.dome]
+        hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8, "tiled": 1.7}[look.dome]
+        rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75, "tiled": .62}[look.dome]
         base = ridge - (0.3 if look.dome != "low" else 0.15) * r
         if tower:
             hd = max(min(tower - rise * 1.3 - (base - ground), 3 * r), r)
@@ -1004,6 +1004,18 @@ def cupola(j, M, A, m, look, front):
     big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
     seen = y1 - max(min(under, y1), m.foot)
+    if look.dome == "tiled" and m.cap == "dome":  # Greek: eight walls of brick with a tall window in each, a wavy hem of tiles, and a low tent of eight sides
+        wall = o.ngon(c, r, 8, math.pi / 8)
+        for i in range(8):
+            M.upright(wall[i], wall[(i + 1) % 8], y0, max(y1 - seen, y0) + .05, y1, BRICKS)
+        o.drum(M, c, r, max(y1 - seen, y0), y1, 8, near, arch=2, start=math.pi / 8, sides=8, kind=BRICKS)
+        rim = o.ngon(c, r * 1.16, 8, math.pi / 8)
+        for i in range(8):
+            a, b = rim[i], rim[(i + 1) % 8]
+            o.pane(M, [(a[0], y1 - .05, a[1]), (b[0], y1 - .05, b[1]), (c[0], y1 + rise, c[1])], PITCHED, (c[0], y1 - 9, c[1]))
+        if near:
+            o.cross(M, c, y1 + rise - .1, float(np.clip(r * .7, .8, 1.8)), (front[1], -front[0]), look.cross)
+        return
     if h > 0.4:
         w = 8 if r < 3.4 or not first else 12 if r < 9 else 16
         if seen > 0.3 * r and seen > 1.4:

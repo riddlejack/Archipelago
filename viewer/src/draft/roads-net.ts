@@ -13,11 +13,22 @@ export interface Habit {
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
 export const habit = (kit: Kit): Habit => (kit.paving as { habit?: Habit } | null)?.habit ?? PLAIN;
+/** Quarters that keep to a stone of their own, which the kit of their region cannot know: latitude, longitude, kilometres round it, how pavements are laid there and in what color (MIDDLE in photocopy/paving.py has the same). */
+const BRICKS: Partial<Habit> = { walk: [[5, 3], [0, 1]], tint: [[0.155, 0.094, 0.077], [0.14, 0.092, 0.08], [0.17, 0.107, 0.086]] }, BLUE: Partial<Habit> = { walk: [[6, 1], [0, 1]], tint: [[0.172, 0.18, 0.186], [0.2, 0.202, 0.203], [0.238, 0.234, 0.226]] };
+const YORK: Partial<Habit> = { walk: [[6, 6], [1, 1]], tint: [[0.222, 0.207, 0.177], [0.186, 0.176, 0.156], [0.24, 0.224, 0.193]], kerb: [0.27, 0.265, 0.26] };
+const QUARTERS: [number, number, number, Partial<Habit>][] = [
+  ...([[39.944, -75.153, 1.7], [42.3555, -71.07, 1.1], [42.3735, -71.1175, 0.7], [38.9075, -77.064, 1], [38.886, -76.996, 1.3], [38.8048, -77.043, 0.9], [32.7785, -79.932, 1.1], [39.283, -76.594, 0.7], [43.657, -70.254, 0.6], [38.978, -76.491, 0.6], [32.076, -81.092, 1], [35.687, -105.938, 0.6]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, BRICKS]),
+  [40.696, -73.995, 0.7, BLUE], [40.677, -73.985, 1.8, BLUE], [50.0614, 19.938, 1, { walk: [[6, 3], [3, 1]], tint: [[0.25, 0.247, 0.24], [0.225, 0.222, 0.215]] }], [-22.975, -43.195, 8, { walk: [[3, 6], [0, 1]] }],
+  ...([[51.5115, -0.133, 2.6], [51.514, -0.088, 1.5], [51.496, -0.165, 2.2], [51.383, -2.361, 1], [55.953, -3.196, 1.6], [51.753, -1.255, 1.2], [52.205, 0.118, 1], [53.959, -1.081, 1], [53.344, -6.262, 1.2]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, YORK]),
+];
+export const quarter = (h: Habit, lat: number, lon: number): Habit => ({ ...h, ...QUARTERS.find(([a, b, km]) => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km)?.[3] });
 
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 const WIDTH: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, service: 4.5, pedestrian: 6, track: 3, footway: 2, path: 1.4, cycleway: 2.4, bridleway: 2, steps: 2.2, unknown: 5 };
 const WIDE: Record<string, number> = { residential: 11, tertiary: 13, secondary: 15, primary: 17, unclassified: 8 };
 const WIDE_LANDS = new Set(['US', 'CA', 'AU', 'NZ', 'MX', 'AR', 'UY', 'PY', 'ZA']);
+/** towns where a garden, an area or a stoop lies between the houses and the pavement, and the streets that may be wider than most */
+const YARDED = new Set(['US', 'CA', 'GB', 'IE', 'NL', 'BE', 'DE', 'DK', 'SE', 'NO', 'FI', 'AU', 'NZ', 'JP']), ROOMY = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'primary']);
 const ONE_OPEN: Record<string, number> = { trunk: 9.5, primary: 8, secondary: 7 };
 /** a pavement's usual width beside each */
 export const WALK: Record<string, number> = { motorway: 0, trunk: 2.4, primary: 4.2, secondary: 3.8, tertiary: 3.4, residential: 2.9, unclassified: 2.6 };
@@ -268,13 +279,14 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         };
         r.seed = seedOf(name ?? `${s.id}/${i}`);
         const told_ = widths.find((v) => typeof v.value === 'number' || (v.value && typeof v.value === 'object'))?.value, own = typeof told_ === 'object' ? told_.value : Number(told_ ?? 0);
-        r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {});
+        r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {}, plot.living === 'city');
         if (tight.some(([c, d]) => c <= m * L && m * L <= d)) r.w = Math.max(r.w, 4.6);
         out.push(r);
         if (name && !own && !r.up && CARRIAGE.has(cls)) { const k = `${name}|${cls}|${one !== 0}|${r.sub}`, l = alike.get(k); if (l) l.push(r); else alike.set(k, [r]); }
       }
     }
   }
+  abreast(out);
   unsaid(plot, out);
   // one street is about as wide all along, and no wider than most of it can be
   for (const l of alike.values()) if (l.length > 1) {
@@ -284,6 +296,24 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
     for (const r of l) r.w = Math.min(r.w, w);
   }
   return out;
+}
+
+/** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */
+function abreast(roads: Road[]): void {
+  const at = new Map<number, [x: number, z: number, dx: number, dz: number, r: Road][]>(), key = (x: number, z: number): number => Math.floor((x + 8192) / 16) * 1024 + Math.floor((z + 8192) / 16), ways = roads.filter((r) => r.one && CARRIAGE.has(r.cls) && !r.up && !r.deep && !r.rail && r.cls !== 'service');
+  const on = (r: Road, by: number, f: (x: number, z: number, dx: number, dz: number) => void): void => { for (let i = 0; i + 3 < r.p.length; i += 2) { const dx = r.p[i + 2] - r.p[i], dz = r.p[i + 3] - r.p[i + 1], d = Math.hypot(dx, dz); for (let s = Math.min(by, d) / 2; s < d; s += by) f(r.p[i] + (dx * s) / d, r.p[i + 1] + (dz * s) / d, dx / d, dz / d); } };
+  for (const r of ways) on(r, 5, (x, z, dx, dz) => { const k = key(x, z), l = at.get(k); if (l) l.push([x, z, dx, dz, r]); else at.set(k, [[x, z, dx, dz, r]]); });
+  for (const r of ways) {
+    const gaps: number[] = [];
+    let n = 0;
+    on(r, 7, (x, z, dx, dz) => {
+      n++;
+      let best = 15;
+      for (const a of [-16, 0, 16]) for (const b of [-16, 0, 16]) for (const [u, v, ex, ez, o] of at.get(key(x + a, z + b)) ?? []) if (o !== r && Math.abs(dx * ex + dz * ez) > 0.94 && Math.abs((u - x) * dx + (v - z) * dz) < 4) { const d = Math.abs((u - x) * dz - (v - z) * dx); if (d > 2.4 && d < best) best = d; }
+      if (best < 15) gaps.push(best);
+    });
+    if (gaps.length > 0.5 * n) { gaps.sort((c, d) => c - d); r.w = +Math.min(r.w, Math.max(3.2, gaps[Math.floor(gaps.length * 0.35)] - 0.3)).toFixed(2); }
+  }
 }
 
 /** What roads nobody described are laid with: as those of their kind round here that somebody did, each street the same from end to end. */
@@ -365,7 +395,7 @@ function pinches(p: ConstructorParameters<typeof Line>[0], houses: Houses): [num
 }
 
 /** As mapped, else as this country builds them, and never wider than the houses on either side leave room for. */
-function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<string, number>): number {
+function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<string, number>, city: boolean): number {
   const lane = r.country && ['residential', 'unclassified', 'living_street'].includes(r.cls);
   let w = own > 0 ? Math.min(own, 40) : WIDTH[r.cls] ?? 4;
   if (!CARRIAGE.has(r.cls)) return w;
@@ -380,6 +410,8 @@ function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<stri
     const line = new Line(r.p), d: number[] = [];
     for (let s = Math.min(6, line.length / 2); s < line.length; s += 9) d.push(houses.wall(...line.at(s), 20));
     if (d.filter((v) => v < 20).length > 0.35 * d.length) { d.sort((a, b) => a - b); w = Math.min(w, Math.max(2.8, 2 * d[Math.floor(0.2 * (d.length - 1))] - 2.2)); }
+    // where the houses of a town stand well back on both sides, it is the roadway that is wide there: one more row of parked cars or another lane, not slabs seven metres deep
+    if (city && !own && !r.one && !r.apart && !YARDED.has(cc) && ROOMY.has(r.cls) && d.filter((v) => v < 14).length > 0.6 * d.length) w = Math.max(w, Math.min(w + 4.4, 2 * (d.sort((a, b) => a - b)[Math.floor(0.4 * (d.length - 1))] - 4.4)));
   }
   return +(lane ? Math.min(w, own || 5) : w).toFixed(2);
 }

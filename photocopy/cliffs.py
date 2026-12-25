@@ -297,9 +297,10 @@ def _cuts(m: np.ndarray, h: np.ndarray, s: np.ndarray, scope: dict, g) -> np.nda
     return out
 
 
-def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
+def banks(w, g: Grid, h: np.ndarray, scope: dict, coarse: np.ndarray | None = None) -> np.ndarray:
     """Where a steep drop is a bank of earth and not a face of rock: low, in land that is flat or rolling, away from the sea and
-    from any rock on the map. Rivers cut such banks in their own mud and gravel."""
+    from any rock on the map. Rivers cut such banks in their own mud and gravel. `coarse`: where the survey is from orbit. It sees nothing sheer, so what
+    is sheer there is the edge at which we let the water in, and no sign of rock."""
     f = ndimage.gaussian_filter(h, .8)
     s = max(1, int(8 / g.cell))  # a few metres is fine enough for the lie of the land
     n = g.n // s
@@ -316,6 +317,8 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     steep, wide = np.hypot(sx, sy)[:n * s, :n * s].reshape(n, s, n, s), max(3, int(160 / (s * g.cell)) | 1)
     share = lambda q: ndimage.uniform_filter(q.astype(np.float32), wide)
     rocky = (share(steep.max((1, 3)) > 1.75) > .004) & (share((steep > 1.75).mean((1, 3))) > .12 * share((steep > 1).mean((1, 3))))
+    if coarse is not None:
+        rocky &= ~coarse[:n * s:s, :n * s:s]
     out = up(((drop < LOW) | (drop < 2.4 * LOW) & ~rocky) & (lie < GENTLE))
     rock = [(q.geom.buffer(120), 1) for q in scope.get("land", []) if q.props.get("class") in ("cliff", "bare_rock", "rock", "stone")]
     if rock:
@@ -488,7 +491,7 @@ def find(w) -> None:
             no |= surface.rasterize([(ward, 1)], g) > 0
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
-        w.data["bank"][r] = bank = banks(w, g, h, scope)
+        w.data["bank"][r] = bank = banks(w, g, h, scope, np.broadcast_to(native(w, r) >= summits.COARSE, h.shape))
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:

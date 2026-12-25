@@ -232,7 +232,7 @@ def test_a_private_road_is_told_to_the_viewer():
     from photocopy import bundle
     line = np.column_stack([np.linspace(0, 40, 5), np.zeros(5), np.zeros(5)])
     of = lambda rules: SimpleNamespace(name=None, props={"class": "residential", "subtype": "road", "access_restrictions": rules}, geom=shapely.LineString(line[:, [0, 2]]))
-    w = SimpleNamespace(data=dict(near={}))
+    w = SimpleNamespace(data=dict(near={}), place=dict(cc="US"))
     own = [dict(access_type="allowed", when=dict(recognized=["as_private"]), between=None)]
     assert bundle._street(w, of(own), "residential", None, line)["v"] == 1
     assert "v" not in bundle._street(w, of(None), "residential", None, line)
