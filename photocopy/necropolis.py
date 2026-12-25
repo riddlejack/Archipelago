@@ -295,8 +295,13 @@ def views(w, reach: float) -> list[tuple]:
                 v = 5.0 + 1.0 * math.exp(-((up - 21) / 9) ** 2) + .5 * min(corner / .45, 1) - .8 * min(between * 4, 1) + .5 * min(tall / 60, 1) - .5 * far / reach
                 if sun[0] > 0:  # with the sun behind one's shoulder
                     v += .4 * math.cos(math.radians(az - sun[1]))
-                if stairs is not None:  # a pyramid with stairs is looked at from where they come down
+                if q["kind"] == "mandala":  # it has stairs on every side: square before one of them
+                    v += 1.8 * max((max(abs(float(to @ stairs)), abs(float(to[0] * stairs[1] - to[1] * stairs[0]))) - .7) / .3, 0)
+                elif stairs is not None:  # a pyramid with stairs is looked at from where they come down
                     v += 1.8 * max(-float(to @ stairs), 0)
+                if q["kind"] in ("mandala", "candi"):  # and no hut beside it in the picture
+                    fan = shapely.Polygon([(x, z), *((c.x + s * to[1] * 1.15 * half - to[0] * .8 * half, c.y - s * to[0] * 1.15 * half - to[1] * .8 * half) for s in (-1, 1))])
+                    v -= 1.2 * min(len(walls.query(fan, predicate="intersects")), 2)
                 some.append((v, float(x), float(z), math.degrees(math.atan2(to[0], -to[1])) % 360, up / 2 + 1, to))
         for v, x, z, yaw, up, to in sorted(some, key=lambda r: -r[0])[:16]:  # what lies between is looked at only from the likeliest
             side = np.array([-to[1], to[0]]) * half * .7

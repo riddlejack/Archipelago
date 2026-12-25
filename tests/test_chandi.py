@@ -101,3 +101,23 @@ def test_a_temple_of_prambanan_stands_as_high_as_it_was_measured_and_looks_the_r
 def test_a_temple_on_bali_or_elsewhere_is_left_alone(where):
     w = java(*borobudur(), **where)
     assert chandi.take(w, where["cc"], []) == [] and "tombs" not in w.data
+
+
+def test_a_mown_garden_and_a_walk_of_stone_lie_round_it():
+    """The first picture of Borobudur was taken from among guava bushes."""
+    w = java(*borobudur(), Feature(shapely.box(60, 70, 68, 78), {"id": "hut"}))
+    chandi.lay(w)
+    assert "grounds" not in w.data
+    chandi.take(w, "ID", [])
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(-150, 95), (150, 95)]), {"id": "road", "class": "residential", "width": 6.0})]
+    told = shapely.box(-90, -10, -75, 10)
+    w.data["grounds"] = [dict(geom=told, laid="gravel", colour=None, along=None)]
+    chandi.lay(w)
+    G = w.data["grounds"]
+    lawn, walk = (shapely.union_all([q["geom"] for q in G if q["laid"] == k]) for k in ("grass", "stone"))
+    assert lawn.area > 8000 and walk.area > 1500 and lawn.intersection(walk).area < 1 and lawn.union(walk).intersection(told).area < 1
+    assert not lawn.intersects(shapely.Point(0, 95)) and walk.contains(shapely.Point(0, 85)) and lawn.contains(shapely.Point(40, 90)), "the road stays, and a path leads to each of its stairs"
+    v = necropolis.views(w, 160)[0]
+    c = np.array([v[1], v[2]])
+    assert min(abs(c)) < 32, "all but square before one of its stairs"
+    assert not (c[0] > 0 and c[1] > 80), "and no hut in the picture"

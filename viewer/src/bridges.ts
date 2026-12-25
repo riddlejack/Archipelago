@@ -639,10 +639,18 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const tiny = texture(noiseTexture(), vec2(u, v).div(0.37)).r, dust = texture(noiseTexture(), vec2(v, u).div(0.083).add(0.4)).b, close = smoothstep(0.03, 0.006, px).toVar(), touch = smoothstep(0.006, 0.0015, px).toVar();
         // it grows in specks that run together, so its rim is a scatter of dots and nowhere a line
         const fair = smoothstep(0.34, 0.46, tone.dot(vec3(0.21, 0.72, 0.07))).toVar();
+        const lava = step(foot, -1.01e4).mul(step(-1.03e4, foot)).toVar(); // Java's temples (chandi.py): gray lava stone full of pores, block by block its own gray, here and there a tan one, darkened by rain all over and not in patches
+        If(lava.greaterThan(0.5), () => {
+          const g = tone.dot(vec3(0.33)).toVar();
+          col.assign(mix(col, vec3(g).mul(vec3(1.02, 1.0, 0.96)), 0.35)).mulAssign(id.sub(0.5).mul(0.62).mul(seen).add(1));
+          col.assign(mix(col, vec3(g).mul(vec3(1.62, 1.36, 0.98)), smoothstep(0.84, 0.90, id2).mul(seen).mul(0.62)));
+          const pore = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(u, v).div(0.19)).g.mul(0.5).add(texture(noiseTexture(), vec2(v, u).div(0.113).add(0.7)).r.mul(0.5))).mul(close).toVar();
+          col.mulAssign(oneMinus(pore.mul(0.55)));
+        });
         const crust = smoothstep(0.34, 0.68, field.mul(0.42).add(tongue.mul(0.30)).add(rag.mul(0.28)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.22)).add(tiny.sub(0.5).mul(close).mul(0.42)).add(dust.sub(0.5).mul(touch).mul(0.40))).toVar();
-        col.assign(mix(col, col.mul(vec3(0.25, 0.25, 0.26)).add(vec3(0.006)), crust.mul(mix(float(0.84), float(0.34), fair))));  // (pale travertine in a drier town goes grey at the most)
+        col.assign(mix(col, col.mul(vec3(0.25, 0.25, 0.26)).add(vec3(0.006)), crust.mul(mix(mix(float(0.84), float(0.34), fair), float(0.46), lava))));  // (pale travertine in a drier town goes grey at the most)
         const ring = texture(noiseTexture(), vec2(u.mul(0.6).sub(v.mul(0.8)), v.mul(0.6).add(u.mul(0.8))).div(2.3).add(0.31)).b.mul(0.55).add(field.mul(0.45)), spot = smoothstep(0.56, 0.78, ring.mul(0.5).add(tiny.mul(0.32)).add(dust.mul(0.18))).mul(close.mul(0.7).add(0.15)).toVar();
-        col.assign(mix(col, vec3(0.34, 0.35, 0.30), spot.mul(crust.mul(0.45).add(0.12)).mul(fair.mul(-0.75).add(1))));  // (and has next to no lichen)
+        col.assign(mix(col, vec3(0.34, 0.35, 0.30), spot.mul(crust.mul(0.45).add(0.12)).mul(fair.mul(-0.75).add(1)).mul(oneMinus(lava.mul(0.72)))));  // (and has next to no lichen)
         tilt.addAssign(vec2(tiny.sub(0.5), dust.sub(0.5)).mul(0.40).mul(close));
         rough.assign(0.95);
       });

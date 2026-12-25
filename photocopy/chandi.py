@@ -23,7 +23,8 @@ from .slot import _shade
 LANDS, ISLAND = {"ID"}, (105.0, -8.9, 114.45, -5.8)
 NAME = re.compile(r"(?i)\b(candi|tjandi|chandi|borobudur|prambanan)\b")
 GREAT = re.compile(r"(?i)\bborobudur\b")
-STONE, COURSE = "#8a8276", .23
+STONE, COURSE = "#7d776d", .23
+LAVA = -1.02e4  # what the page reads on such stone (bridges.ts): gray and full of pores, and dry at its foot
 MOST = 290_000  # triangles: 432 Buddhas in their niches and 72 pierced bells, in one word
 SIDES = {"front": (0, 1), "right": (1, 0), "back": (0, -1), "left": (-1, 0)}
 RINGS = ((62.5, 0, 4), (49, 4, 7), (45, 7, 11), (41.2, 11, 14), (37.5, 14, 17), (30.8, 17, 20), (25.7, 20, 22), (19.8, 22, 24), (13.4, 24, 26), (8.9, 26, 34.5))  # half how wide, its foot, its top: Borobudur's, from the map
@@ -133,7 +134,7 @@ class _Heap:
         P, first = P + np.asarray(at, float), len(M.P)
         M.P += [tuple(q) for q in P.tolist()]; M.N += [tuple(q) for q in N.tolist()]; M.U += [tuple(q) for q in U.tolist()]
         M.S += S.tolist(); M.C += [palette[int(np.clip(c, 0, len(palette) - 1))] for c in C]
-        M.G += [COURSE] * len(P); M.F += [M.water] * len(P); M.K += [BLANK] * len(P); M.R += [0] * len(P)
+        M.G += [COURSE] * len(P); M.F += [LAVA] * len(P); M.K += [BLANK] * len(P); M.R += [0] * len(P)
         M.T += [tuple(q) for q in (T + first).tolist()]
 
 
@@ -612,3 +613,33 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
         la, lb = lb, la
     side = max(SIDES, key=lambda s: float(np.dot(_turned(*SIDES[s], turn), q.get("to", (1.0, 0.0)))))
     return [{"is": "candi", **look, "size": [round(la, 1), round(lb, 1)], "tall": q["tall"], "stairs": list(SIDES) if q.get("all") else side}], turn, c
+
+
+def garden(w) -> list:
+    """The grass round them, which is cut and has neither bush nor tree on it: the maps of leaf heights are ten metres coarse and let the wood run up to the first step."""
+    great = [q["poly"].buffer(46 if q["kind"] == "mandala" else float(np.clip(.9 * q["tall"], 10, 34))) for q in w.data.get("tombs") or [] if q["kind"] in ("mandala", "candi")]
+    return [g for g in shapely.get_parts(shapely.union_all(great)) if g.area > 1] if great else []
+
+
+def lay(w) -> None:
+    """The ground about them as visitors find it: a walk of the same dark stone along the foot, one from each of Borobudur's stairs, and lawn. What somebody has told of the ground stays."""
+    lawns = garden(w)
+    if not lawns:
+        return
+    from . import surface
+    ours = [q for q in w.data["tombs"] if q["kind"] in ("mandala", "candi")]
+    seen = [q["geom"] for q in w.data.get("grounds") or []]
+    walk = [q["poly"].buffer(7.5 if q["kind"] == "mandala" else 5.5, join_style="mitre") for q in ours if q["poly"].area > 60]
+    for q in ours:
+        if q["kind"] == "mandala":
+            _, turn, c = told(w, q)
+            from .things import _turned
+            far = q["rings"][0][0] + 48
+            walk += [shapely.LineString([c, c + np.array(_turned(dx * far, dz * far, turn))]).buffer(2.6, cap_style="flat") for dx, dz in SIDES.values()]
+    walk = shapely.union_all(walk).buffer(2.5, join_style="mitre").buffer(-2.5, join_style="mitre") if walk else shapely.Polygon()
+    ways = [f.geom.buffer(surface.width_of(f) / 2 + .3, cap_style="flat") for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") not in ("footway", "path", "steps", "pedestrian")]
+    whole = lambda g: [q for q in shapely.get_parts(shapely.make_valid(g)) if q.geom_type == "Polygon" and q.area > 2]
+    taken = shapely.union_all(ways + seen)
+    lawn = [q for g in lawns for q in whole(g.difference(shapely.union_all([taken, walk])))]
+    w.data["grounds"] = [dict(geom=q, laid="grass", colour=None, along=None) for q in lawn] + [dict(geom=q, laid="stone", colour="#77746b", along=None) for q in whole(walk.difference(taken))] + (w.data.get("grounds") or [])
+    w.note("lawns round Java's old temples", "invented", "", f"{sum(q.area for q in lawn) / 1e4:.1f} ha of cut grass and a walk of dark stone along the foot, as at all of them that are looked after")
