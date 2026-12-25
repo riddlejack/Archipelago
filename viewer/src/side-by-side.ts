@@ -8,6 +8,7 @@
 //                  called when it has, again for whoever keeps something. Writing a shader is the page's own work, though, and so is handing over a picture: only
 //                  so much that is new is begun in one frame (MOVING), and the card gets few shaders in one that it has not drawn with yet (NEW). The rest of a town
 //                  that comes in while one looks at it (App.bring) once held the page for a second at a time.
+//   rest(ms)       the camera rests: write some of the shaders for what is out of view (written.ts).
 //   sparing(frame) for a world nobody sees yet: a few new things to a frame until all have been drawn once, so that the page is never held up.
 //
 // The frame itself says which part of its drawing may be done so: again(draw), what is drawn anew every time. All else, a texture painted
@@ -32,6 +33,7 @@
 import type * as THREE from 'three/webgpu';
 import { waited as wanted } from './joint';
 import { SPELL, breath, inSpells } from './breath';
+import { Written } from './written';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
 const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
@@ -192,7 +194,7 @@ export class SideBySide {
   private slice(r: N, scene: THREE.Scene): void {
     const { _objects: O, _textures: T, backend: b } = r, direct = r._renderObjectDirect, keys: unknown[] = [];
     if (!O?.getChainMap || !T?.updateTexture || !direct) return;
-    const mine = this;
+    const mine = this, written = (this.written = new Written(r, scene));
     const wrapped = function (this: N, object: N, material: N, of: N, camera: N, lights: N, group: N, clipping: N, id: N) {
       if (mine.mode === 'whole') {
         keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
@@ -214,9 +216,22 @@ export class SideBySide {
         if (O.getChainMap(id).get(keys) === undefined) {
           if (mine.making > mine.spare || mine.behind(object)) { mine.missed = mine.left = true; mine.waited(object); return; }
           const from = performance.now(), before = mine.making;
+          // (a long one goes over several frames, and the thing itself comes when it is written)
+          if (written.on && id === null && !camera.isOrthographicCamera && this._currentRenderContext?.renderTarget === wanted.in && !written.write(object, material, camera, lights, clipping, mine.spare - mine.making)) {
+            mine.making = before + performance.now() - from;
+            mine.missed = mine.left = true; mine.waited(object);
+            return;
+          }
           direct.call(this, object, material, of, camera, lights, group, clipping, id);
           mine.making = before + performance.now() - from;
           return;
+        }
+        // while the camera rests: in the pass itself, before the first thing of it is drawn
+        if (mine.resting && id === null && this._currentRenderContext?.renderTarget === wanted.in && !camera.isOrthographicCamera) {
+          const ms = mine.resting;
+          mine.resting = 0;
+          written.lights = lights;
+          written.ahead(camera, lights, clipping, ms);
         }
       }
       direct.call(this, object, material, of, camera, lights, group, clipping, id);
@@ -260,6 +275,12 @@ export class SideBySide {
     this.mode = this.want;
     try { draw(); } finally { this.mode = 'wait'; }
   }
+
+  /** what is written before anybody sees it (written.ts), and for how many milliseconds of this frame */
+  written: Written | null = null;
+  private resting = 0;
+  /** The camera rests, and a frame that took so long is about to be drawn: some of it may go to shaders for what is not in view yet. */
+  rest(frame: number): void { this.resting = this.written?.left ? Math.min(MOST, Math.max(MOVING, frame * SHARE)) : 0; }
 
   private spare = MOVING;
   private before = 0;

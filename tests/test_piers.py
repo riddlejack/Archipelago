@@ -94,6 +94,15 @@ def test_a_tree_at_the_edge_of_a_quay_stands_on_the_quay():
     assert embank.sunk(w, np.array([-1., 1., -4.]), np.zeros(3)) == pytest.approx([5, 0, 0])
 
 
+def test_no_tree_stands_at_the_foot_of_a_quay_in_the_water():
+    from photocopy.raster import Grid
+    g = Grid(32, 64)
+    x, _ = g.centres()
+    line, wet = np.column_stack([np.zeros(61), np.arange(30., -31., -1)]), x > 2  # (between the wall and the water's first cell lies a strip as deep as the bed)
+    w = SimpleNamespace(grids=[g], height=lambda x, z: np.where(x > -2, -3., 2.), data={"wet": {0: wet}, "water_level": [np.zeros(x.shape, np.float32)], "ledges": {"lines": [line]}})
+    assert embank.afoot(w, np.array([-1.5, 1.5, -6., 20.]), np.zeros(4)).tolist() == [False, True, False, False]
+
+
 def test_a_bridge_carries_the_towers_the_map_has_on_it():
     g = Grid(64, 128)
     b = SimpleNamespace(outline=shapely.box(-50, -10, 50, 10), more={}, c=np.array([(-50., 0), (50, 0)]), deck=lambda s: np.full(np.shape(s), 9.0))
