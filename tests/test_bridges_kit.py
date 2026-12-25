@@ -964,3 +964,15 @@ def test_walls_that_say_nothing_change_nothing():
     b.rail = True
     refuges.tell(w, b)
     assert "material" not in b.tags
+
+
+def test_from_far_off_a_work_keeps_its_walls_and_loses_its_beads():
+    M = kit.Kit()
+    M.face([(0, 0, 0), (9, 0, 0), (9, 9, 0), (0, 9, 0)], (0, 0, 1), BLANK)
+    M.face([(0, 0, 1), (.2, 0, 1), (.2, .2, 1), (0, .2, 1)], (0, 0, 1), BLANK)
+    M.face([(20, 0, 0), (29, 0, 0), (29, 9, 0), (20, 9, 0)], (0, 0, 1), BLANK)
+    M.bar((0, 0, 0), (8, 0, 0), .3)
+    M.bar((0, 0, 0), (.4, 0, 0), .3)
+    kit.lighter(M, 1)
+    assert len(M.P) == len(M.S) == len(M.C) == 8 and len(M.members) == 1
+    assert sorted(np.asarray(M.P)[np.asarray(M.T)][:, :, 0].max(1).tolist()) == [9, 9, 29, 29]

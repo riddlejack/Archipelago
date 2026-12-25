@@ -265,6 +265,16 @@ def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_br
     assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
 
 
+def test_a_row_of_boats_that_the_survey_made_a_mound_of_is_no_island():
+    drawn, cover = np.zeros((200, 200), bool), np.full((200, 200), 50, np.uint8)
+    drawn[60:140] = True
+    cover[60:140] = 80
+    cover[90:110, 20:60] = 10  # an island with trees that the map forgot
+    boats = water._boats(drawn, cover, 1.0)
+    assert boats[100, 120] and boats[70, 40] and not boats[100, 40] and not boats[55].any() and not boats[61].any()
+    assert not water._boats(drawn, None, 1.0).any()
+
+
 def test_a_stone_in_a_river_trails_a_wake_and_winds_up_no_rings():
     m = np.ones((120, 120), bool)
     m[58:62, 38:42] = False
@@ -570,6 +580,20 @@ def test_no_tree_stands_in_the_stream():
     w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet], water_level=[np.zeros((64, 64), np.float32)], covers=[None]))
     T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9], [-13, 0, 9]], np.float32)
     assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False, False]
+
+
+def test_no_canal_lies_in_a_pit_under_the_canals_it_runs_into():
+    # Amsterdam: between high houses the survey guessed a trench, and two stretches of canal lay three metres under all the others
+    def piece(x, level, **more):
+        return dict(dict(poly=shapely.box(x, 0, x + 180, 25), kind="water", cls="water", name=None, id=str(x), runs=False, level=level), **more)
+    row = [piece(0, -.86), piece(200, -3.52), piece(400, -3.06), piece(600, -.87), piece(800, -.86)]
+    raised = water._no_sump(row)
+    assert {q["id"] for q in raised} == {"200", "400"} and all(abs(q["level"] + .87) < .02 for q in row)
+    locks = [piece(0, 4.0), piece(200, 2.0), piece(400, 0.0)]  # down a flight each stretch lies lower than the last, and the lowest has one beside it
+    assert not water._no_sump(locks) and [q["level"] for q in locks] == [4, 2, 0]
+    river = [piece(0, 3.0), piece(200, 0.0, kind="river"), piece(400, 3.0)]
+    ponds = [piece(0, 3.0, cls="pond"), piece(200, 0.0, cls="pond"), piece(400, 3.0, cls="pond")]
+    assert not water._no_sump(river) and not water._no_sump(ponds)
 
 
 def test_nameless_water_between_two_pieces_of_a_river_is_the_river():

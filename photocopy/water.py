@@ -772,6 +772,14 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
 
 
+def _boats(drawn: np.ndarray, cover: np.ndarray | None, cell: float) -> np.ndarray:
+    """Where what stands in a town's river is a row of boats, whose place the survey filled with a mound: both the map and the picture from orbit have water there.
+    (Before the Eiffel Tower that was a green shoal in the middle of the Seine.)"""
+    if cover is None:
+        return np.zeros(drawn.shape, bool)
+    return drawn & (ndimage.uniform_filter((np.asarray(cover) == 80).astype(np.float32), int(12 / cell) | 1) > .9)
+
+
 def _one_level(w, out: list) -> None:
     """Every ring has a survey of its own, and one was two metres off the other over Crater Lake: a step ran across it, bare of all that the lake mirrored beyond.
     The finest that sees a good piece of a lake says how high it stands in all of them."""
@@ -783,6 +791,37 @@ def _one_level(w, out: list) -> None:
             if m.sum() * g.cell**2 > 2e4 and fall_ok(h := (H + _curve(g))[m], True):
                 q["level"], q["one"] = float(np.median(h)), True
                 break
+
+
+def _no_sump(out: list, reach: float = 40.0, step: float = .7) -> list:
+    """Still water that lies lower than all the still water round it, a bridge's breadth away, would have been filled by it: a survey that got nothing
+    back from the water guesses, and between high houses it guesses a trench (Amsterdam's Singel lay three metres under the canals it runs into, and one looked down
+    over the quay into a pit). It stands as high as the lowest of them. Several that lie deep side by side are one. Gives back the ones it raised.
+    A river may lie lower than all that comes down to it, and so may a garden's last pond, and what is down a flight of locks: that has one neighbour and no more."""
+    still = [q for q in out if not q.get("runs") and q.get("level") is not None and "far" not in q and q["kind"] != "river" and q.get("cls") != "pond" and not q.get("hot") and not _basin(q) and q["poly"].area > 150]
+    if len(still) < 3:
+        return []
+    shapes = [q["poly"] for q in still]
+    beside = [set() for _ in still]
+    for i, j in shapely.STRtree(shapes).query(shapes, predicate="dwithin", distance=reach).T:
+        if i != j:
+            beside[i].add(int(j))
+    size, was, raised = np.array([p.area for p in shapes]), np.array([q["level"] for q in still]), set()
+    lies = was.copy()
+    for i in np.argsort(was):
+        pit, rim = {int(i)}, set(beside[i])
+        while rim:  # take in what lies as deep, till all that is round it lies higher
+            low = {j for j in rim if lies[j] < lies[i] + step}
+            if not low:
+                break
+            pit |= low
+            rim = set().union(*(beside[j] for j in pit)) - pit
+        if len(rim) >= 2 and size[list(pit)].sum() < 2 * size[list(rim)].sum():
+            lies[list(pit)] = min(lies[j] for j in rim)
+            raised |= pit
+    for i in raised:
+        still[i]["level"] = float(lies[i])
+    return [still[i] for i in raised]
 
 
 def fill(w) -> None:
@@ -938,6 +977,12 @@ def fill(w) -> None:
             else:
                 wet[box] |= m
                 lev[box][m] = q["level"] - curve[box][m]
+        if town and r < 2:
+            up = {id(q) for q in _no_sump(out)}
+            for i, (q, box) in enumerate(zip(out, ndimage.find_objects(lab, max_label=len(out)))):
+                if id(q) in up and box is not None:
+                    m = lab[box] == i + 1
+                    lev[box][m] = q["level"] - curve[box][m]
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
@@ -981,6 +1026,8 @@ def fill(w) -> None:
                 dry &= ~still | np.isin(piece, ashore) & (not town)
             if small := [i + 1 for i, q in enumerate(out) if q.get("stone") and q["poly"].area < 1500]:  # nor is there an island in a pool that masons laid: its walls blurred the survey
                 dry &= ~np.isin(lab, small)
+            if town and not w.data.get("tidal"):
+                dry &= ~_boats(lab > 0, (w.data.get("covers") or [None] * 3)[r], g.cell)
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea

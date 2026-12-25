@@ -15,6 +15,7 @@ import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, floored, gr
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { oneCourt } from './pitches';
+import { cleared } from './cleared';
 import { centre } from './centre';
 import { infill } from './infill';
 import { embank, embankAfield } from './quays';
@@ -466,6 +467,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
   centre(plot); // (before anything is laid beside a street)
+  cleared(plot);
   const housedBy = await housing;
   map.place = housedBy.places; plot.known = housedBy.known;
   const unseen = infill(plot);

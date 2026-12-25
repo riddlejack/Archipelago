@@ -51,7 +51,9 @@ export class Floor {
     this.grass = rows.map(() => new THREE.Vector4());
     this.under = rows.map(() => new THREE.Vector4());
     this.grown(sward);
-    this.known = uniformArray([...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
+    const all = [...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])];
+    while (all.length % 32) all.push(new THREE.Vector4()); // (so that a town with one kind of ground more has the same shader, made ahead: lets.ts `counted`)
+    this.known = uniformArray(all, 'vec4');
   }
 
   /** Which grass stands on each kind of ground (plants.py's swards), now or in another month. */
