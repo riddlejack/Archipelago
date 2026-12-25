@@ -118,6 +118,7 @@ export function bamboo(seed: number, leaf: C3, H: number): Grown {
 /** A meadow's herbs before they flower: a handful of leaves on stalks of their own out of one crown, the young ones upright in the middle, the old ones laid out over the grass. `kind` 0 has long plain leaves like a sorrel or a dock, 1 lobed ones like a cranesbill, 2 many small ones along a stalk like a yarrow or a vetch. */
 export function herb(seed: number, leaf: C3, H: number, kind: number): Grown {
   const r = mulberry(seed), g = new Plant(), n = [8, 9, 7][kind], a0 = r() * 6.283;
+  g.trim = true; // (a leaf that stood for its whole rosette lay in the grass by itself, as large as a hand)
   let wide = 0;
   for (let i = 0; i < n; i++) {
     const old = i / n, a = a0 + i * GOLDEN + gauss(r) * 0.3, out = new V(Math.cos(a), 0, Math.sin(a)), way = out.clone().multiplyScalar(0.35 + 1.5 * old).addScaledVector(UP, 1.1 - 0.75 * old).normalize(), up = H * (1.05 - 0.45 * old) * (0.8 + r() * 0.3), sick = r() < 0.08, hue = (): C3 => scale(sick ? mixed(leaf, [.20, .13, .035], 0.6) : leaf, (0.74 + r() * 0.42) * (0.9 + 0.2 * old), (r() - 0.5) * 0.12), sky = 0.55 + 0.4 * r();
