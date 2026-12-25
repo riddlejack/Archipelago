@@ -1404,6 +1404,40 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
 
 
+def _twice(parts: dict, whole: list) -> set:
+    """What the map draws twice in one place flickers between the two. Of two parts alike one goes (Burgos' cathedral has fifty-six), and so does a building that is also a part of
+    another (beside Tower Bridge): these are returned by name. What only the lost one tells goes to the one that stays."""
+    def pairs(A, B):
+        i, k = shapely.STRtree(B).query(A, predicate="intersects")
+        both = shapely.area(shapely.intersection(A[i], B[k]))
+        same = both > .95 * (shapely.area(A[i]) + shapely.area(B[k]) - both)
+        return zip(i[same], k[same])
+
+    tell = lambda to, of: to.props.update({k: v for k, v in of.props.items() if v is not None and to.props.get(k) is None and k in ("height", "num_floors", "facade_color", "facade_material", "roof_shape", "roof_color", "roof_material", "roof_height")})
+    every = [q for g in parts.values() for q in g]
+    if not every:
+        return set()
+    P, gone = np.array([shapely.force_2d(q.geom) for q in every]), set()
+    for i, k in pairs(P, P):
+        a, b = every[i], every[k]
+        if i < k and i not in gone and k not in gone and all(a.props.get(n) == b.props.get(n) for n in ("building_id", "height", "min_height", "min_floor")):
+            tell(a, b)
+            gone.add(k)
+    lost = {id(every[k]) for k in gone}
+    for key in parts:
+        parts[key] = [q for q in parts[key] if id(q) not in lost]
+    alone = [f for f in whole if not f.props.get("has_parts")]
+    there = {f.props["id"] for f in whole if f.props.get("has_parts")}
+    out = set()
+    if alone:
+        for i, k in pairs(P, np.array([shapely.force_2d(f.geom) for f in alone])):
+            q, f = every[i], alone[k]
+            if i not in gone and q.props.get("building_id") in there and q.props["building_id"] != f.props["id"] and not (q.props.get("min_height") or 0):
+                tell(q, f)
+                out.add(f.props["id"])
+    return out
+
+
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
     from . import skyline
@@ -1415,12 +1449,14 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             told.add(p.props.get("id"))
             parts.setdefault(p.props.get("building_id"), []).append(p)
 
+    twice = _twice(parts, w.data["near"].get("building", []) + w.data["mid"].get("building", []))
+
     def split(p):
         use = {k: p[k] for k in ("subtype", "class") if p.get("subtype") == "commercial" and p.get(k)}  # a part does not say itself that it is of a block of shops
         return [(use | q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
-        if p["id"] in seen or p.get("is_underground"):
+        if p["id"] in seen or p["id"] in twice or p.get("is_underground"):
             continue
         for poly in getattr(f.geom, "geoms", [f.geom]):
             if poly.geom_type != "Polygon" or poly.area < 3:
