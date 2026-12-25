@@ -144,7 +144,7 @@ export class Traffic {
     // and once the spot itself is clear, a breath before anybody looks, whoever has left that street by then is made up for: what one arrives to is the street as it is, not its tail
     if (opening) this.refill = () => {
       this.behind(opening);
-      const o = opening, near = lanes.map((l) => { if (!this.liked.has(l.road) || l.road.deck) return 0; let m = 0; for (let s = 2; s < l.len; s += 4) { along(l, s, this.f); const x = this.f.x - o.x, z = this.f.z - o.z, ahead = x * o.dx + z * o.dz; if (ahead > 8 && ahead < 90 && Math.abs(x * o.dz - z * o.dx) < 0.5 * (ahead + 12)) m += 4; } return m / 100; });
+      const o = opening, near = lanes.map((l) => { if (!this.liked.has(l.road) || l.road.deck || nearestOn(l, o.x - o.dx * (o.r + 2), o.z - o.dz * (o.r + 2)).d < 2.6) return 0; let m = 0; for (let s = 2; s < l.len; s += 4) { along(l, s, this.f); const x = this.f.x - o.x, z = this.f.z - o.z, ahead = x * o.dx + z * o.dz; if (ahead > 8 && ahead < 90 && Math.abs(x * o.dz - z * o.dx) < 0.5 * (ahead + 12)) m += 4; } return m / 100; });
       const full = Math.min(1, h), there = (list: Car[]): number => list.reduce((n, c) => { const x = c.x - o.x, z = c.z - o.z, ahead = x * o.dx + z * o.dz; return n + (ahead > 8 && ahead < 90 && Math.abs(x * o.dz - z * o.dx) < 0.5 * (ahead + 12) ? 1 : 0); }, 0);
       const sum = (f: (l: Lane) => boolean): [number[], number] => { const w = near.map((v, i) => (f(lanes[i]) ? v : 0)); return [w, w.reduce((a, b) => a + b, 0)]; };
       const [cw, cl] = sum((l) => l.use === 'cars' && l.driven), [rw, rl] = sum((l) => l.ridden);
@@ -163,7 +163,9 @@ export class Traffic {
       const x = c.x - ex, z = c.z - ez, on = x * o.dx + z * o.dz, off = Math.abs(x * o.dz - z * o.dx);
       // (nor does a van drive by at the curb: for a moment it would be a third of the picture)
       const wall = TALL.has(c.kind) && on > -75 && on < 90 && off < 6 + 0.06 * Math.abs(on) && nearestOn(c.lane, ex, ez).d < 5.5;
-      if (wall) { this.away(c); continue; }
+      // (nor does anybody drive up to the eye of who stands in a lane without a pavement, and wait there with the picture full of its bonnet)
+      const mine = on > -30 && on < 70 && off < 8 && nearestOn(c.lane, ex, ez).d < 2.6;
+      if (wall || mine) { this.away(c); continue; }
       if (!this.thronged && !c.two) continue;
       if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
       const l = c.lane, eye = nearestOn(l, ex, ez);
