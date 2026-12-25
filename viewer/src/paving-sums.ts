@@ -22,7 +22,7 @@ export const STONE = 0.15, CHANNEL = 0.32, EDGING = 0.06;
 /** a kerb and its gutter cast in one, two feet over all, before a strip of grass; and what a kerb's points say of what ends them there (photocopy/suburb.py) */
 const BROAD = 0.45, LAWN = 3;
 /** a kerb with no more pavement than this has none; how far the turf behind it takes to come down to the lawn, its colour, and its number among what is laid (paving.ts) */
-const BARE = 0.21, VERGE = 0.42, TURF = [0.121, 0.167, 0.079], SOD = 10;
+const BARE = 0.21, VERGE = 0.28, TURF = [0.121, 0.167, 0.079], SOD = 10;
 
 /** how deep the slope behind a kerb let down is */
 const RAMP = 1.4;
