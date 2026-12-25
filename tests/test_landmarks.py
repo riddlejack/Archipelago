@@ -455,3 +455,19 @@ def test_a_dome_drawn_as_blocks_one_in_another_is_a_dome_again():
     assert landmarks._on_a_drum({"parts": havana}, 10000)
     steps = [hall, at(900, 60), at(700, 90), at(500, 120), at(300, 150), at(100, 180)]  # a tower that steps back stays one
     assert ms.ringed(steps) == steps and not landmarks._on_a_drum({"parts": steps}, 10000)
+
+
+def test_a_town_hall_that_only_its_name_gives_away():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    at = lambda x, s: shapely.box(x, 0, x + s, s)
+    raw = lambda: [({"name": "Stadhuis Brugge", "subtype": "entertainment"}, at(0, 36), True), ({"class": "church", "name": "Basiliek"}, at(60, 25), True), ({"name": "Stadhuisbrouwerij"}, at(200, 20), True),
+                   ({"name": "Stadhuis", "class": "office"}, at(300, 40), True)]
+    r = raw()
+    assert landmarks.town_halls(SimpleNamespace(place={"cc": "BE"}), r) == 1
+    hall = r[0][0]
+    assert hall["class"] == "townhall" and hall["castle"] and hall["facade_material"] == "stone" and 15 < hall["height"] < 20 and r[2][0] == raw()[2][0]
+    r = raw()
+    landmarks.town_halls(SimpleNamespace(place={"cc": "FR"}), r)
+    assert r[0][0]["class"] == "townhall" and "castle" not in r[0][0]
