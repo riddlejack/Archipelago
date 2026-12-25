@@ -1987,10 +1987,11 @@ def raise_all(w, log) -> None:
                 guess, laser = said[key]["told"]["height"], None
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            if guess and not laser and p.get("height") and p.get("class") in ("apartments", "house", "residential", "terrace") and guess > 4.8 * (p.get("num_floors") or 99) + 5:
-                guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
-            elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess > 7 * p["num_floors"] + 6:
-                guess = 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
+            lift = p.get("min_height") or 0  # (a storey of a tower drawn storey by storey: it is as high as the map says less what it stands on)
+            if guess and not laser and p.get("height") and p.get("class") in ("apartments", "house", "residential", "terrace") and guess - lift > 4.8 * (p.get("num_floors") or 99) + 5:
+                guess = lift + 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
+            elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess - lift > 7 * p["num_floors"] + 6:
+                guess = lift + 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
             if small := guess is None and not seen and near and poly.area < 34 and not beside and not any(p.get(k) for k in ("class", "subtype", "name", "num_floors", "roof_shape")) and where not in HILLS:
                 p = {**p, "class": "shed"} if where in ("alps", "north") else p  # a hut, a boathouse, a place for a car (one below Hallstatt's road stood three floors high)
                 floors = 1

@@ -208,7 +208,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue
-        if not sub or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
+        gate = near and p.get("subtype") in (None, "civic") and p.get("class") in (None, "civic", "gatehouse", "tower") and landmarks.GATE.search(p.get("name") or "")  # the gate of a town's wall is put up storey by storey with its castle windows (buildings._apart)
+        if not sub or gate or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
             out.append((p, poly, near))
             continue
         whole = max(number(p.get("height")), *(number(q.get("height")) for q, _ in sub))
