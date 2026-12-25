@@ -453,7 +453,14 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   }
   const got: Spot[] = [], shore = all.find((v) => v.name.startsWith('Beside '));
   // (many more than are shown: which of them make a picture is known once the houses, walls and trees stand; `chosen` in make.ts)
-  for (const v of all) { if (got.length >= 36) break; if (got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 14 || Math.abs(((g.yaw - v.yaw + 540) % 360) - 180) > 60)) got.push(v); }
+  // (no more than nine of one street and nine of all the quays, as long as there are others: in Manila all of them lay on one avenue between two colleges and along a ditch)
+  const from = new Map<string, number>(), of_ = (v: Spot): string => (v.name.startsWith('Beside ') ? 'Beside' : v.name);
+  for (const most of [9, 36]) for (const v of all) {
+    if (got.length >= 36) break;
+    const n = from.get(of_(v)) ?? 0;
+    if (n >= most || !got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 14 || Math.abs(((g.yaw - v.yaw + 540) % 360) - 180) > 60)) continue;
+    got.push(v); from.set(of_(v), n + 1);
+  }
   if (shore && !got.some((v) => v.name.startsWith('Beside '))) got.push(shore);
   // in the open: where the land rises or falls the most, off water and out of houses
   for (const [x0, z0] of [[0, 0], [60, 20], [-50, 70], [20, -90], [-110, -30], [150, 120]]) {
