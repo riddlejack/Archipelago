@@ -490,6 +490,9 @@ def lay(w) -> None:
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
     walk = None
     if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
+        walk = walk & ndimage.binary_dilation(town, iterations=3)  # (on a wild shore a path goes out over the flats at low tide: walled and paved it was a ramp of concrete)
+        walk = walk if walk.any() else None
+    if walk is not None:
         survey = np.where(walk, level + 1.35, survey).astype(np.float32)
         w.ground[0] = np.where(walk, level + 1.35, w.ground[0]).astype(np.float32)
         _dry(w, walk)
