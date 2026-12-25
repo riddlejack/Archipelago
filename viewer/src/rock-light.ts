@@ -15,6 +15,8 @@ const LEAST = 0.02;
 const ABOUT = 0.35;
 /** How much of the rock's own colour that light has. Full, a hollow in red rock was painted orange; what lies about is not all of one rock, and there is dust and scrub and sky in it. */
 const TINT = 0.25;
+/** The sky's light beside the land's, as the land would send as much if so much of what falls on it came back. */
+const SKY = 0.3;
 /** How rough broken stone is, 0 to 1. A rough thing is not shaded as plaster is: what turns away from the sun still shows the eye grains that face it, so it looks flatter, as the full moon
  *  does. (Oren and Nayar 1994, in the form Fujii gave it.) */
 const ROUGH = 0.6, A = 1 / (1 + (0.5 - 2 / (3 * Math.PI)) * ROUGH), B = ROUGH * A;
@@ -80,10 +82,11 @@ export class RockLight extends THREE.PhysicalLightingModel {
   }
   override indirect(builder: N): void {
     super.indirect(builder);
-    const falls = smoothstep(0.9, -0.5, dot(normalView, transformNormalToView(vec3(0, 1, 0)))).toVar();
-    // (an upright wall has the land over half its view, and that half lights it as well: in the shade above a wood pale limestone was mint)
-    const down = falls.mul(falls).mul(1 - TINT), land = vec3(landAbout);
-    builder.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), vec3(dot(land, vec3(0.2126, 0.7152, 0.0722))).div(max(land, 0.01)), down).mul(underneath(0.3)));
+    // The half of its view that an upright wall has of the land lights it as well: in the shade above a wood pale limestone was mint. What the land sends is told again in gray, as large a part of
+    // all its light as it is beside the sky's; taken out whole, gray gneiss was violet
+    const under = dot(normalView, transformNormalToView(vec3(0, 1, 0))).mul(-0.5).add(0.5).toVar(), sky = under.oneMinus().mul(SKY), land = vec3(landAbout).mul(under);
+    const plain = dot(land, vec3(0.2126, 0.7152, 0.0722)), told = vec3(sky.add(plain)).div(max(land.add(sky), 0.01));
+    builder.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), told, 1 - TINT).mul(underneath(0.3)));
   }
 }
 
