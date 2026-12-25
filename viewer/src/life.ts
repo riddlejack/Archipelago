@@ -11,6 +11,7 @@ import { FINE, PLAIN, beastForm, growBeast, type C3, type Dress } from './life-s
 import { FINE_BIRD, PLAIN_BIRD, birdForm, growBird } from './life-bird';
 import { growFin, swims } from './life-fin';
 import { Herd, type Marks } from './life-skin';
+import { NEARBY, dressClose, loadSkin } from './life-near';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
@@ -31,6 +32,7 @@ const NUM = 16, CLEAR = 27; // numbers an animal; metres nobody comes nearer to 
 const FIELD = 8, PAVING = 4, COBBLE = 12, ASPHALT = 3;
 const MOST = { beast: [7, 32], bird: [8, 58] } as const; // how many at once, close up and far off
 const CLOSE = { beast: 30, bird: 22 }; // pixels tall before the finer body is worth drawing
+const BESIDE = { px: 170, most: 2 }, ALWAYS = { px: 70, most: 6 }; // and before a modelled one takes its place (life-near.ts), for those that have one; and with detailed animals asked for
 const D = Math.PI / 180;
 
 /** Where things may be, asked while placing. */
@@ -266,6 +268,12 @@ export class Life {
   held: number | null = null;
   /** what was put where, for looking at: kind, count and the first one's place */
   readonly roll: { name: string; how: string; at: [number, number, number]; size: number }[] = [];
+  /** those with a modelled body for when one stands beside them, by their row; it is fetched when somebody first comes near one */
+  private readonly beside = new Map<number, { herd?: Herd; coming?: Promise<void>; make: () => Promise<Herd> }>();
+  /** how long a step is, by their row */
+  private readonly strides: number[] = [];
+  /** Every such beast in its modelled body from farther off, and more of them at once. Costs some fifty thousand triangles an animal. */
+  detailed = false;
   private readonly plans: { all: Float32Array; n: number; tall: Float32Array; px: Float32Array; fine: Herd; plain: Herd; close: number }[] = [];
   private readonly began = performance.now();
   private last = { t: -1e9, x: 1e9, y: 0, z: 0, fov: 0 };
@@ -274,13 +282,15 @@ export class Life {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
     const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
-    const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [];
+    const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [], modelled: { row: number; form: string; dress: Dress }[] = [];
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
     // the tallest first: it takes the near ground, where grass would hide a small one
     for (const s of [...d.species].sort((a, b) => (b.plan === 'beast' ? b.size : 0) - (a.plan === 'beast' ? a.size : 0))) {
       if (s.plan === 'beast') {
         const row = bodies.beast.length, got = L.graze(site, s, row, r, list.beast, tall.beast);
         if (!got) continue;
+        if (NEARBY.includes(s.form) && !s.horns && !s.male) modelled.push({ row, form: s.form, dress: s.dress as Dress });
+        L.strides[row] = L.strides[row + 1] = beastForm(s.form).stride;
         bodies.beast.push((f) => growBeast(s.form, s.dress as Dress, s.horns, f ? FINE : PLAIN, s.marks?.kind)); marks.push(s.marks ?? {});
         if (s.male) { bodies.beast.push((f) => growBeast(s.form, s.dress as Dress, s.male!.horns ?? s.horns, f ? FINE : PLAIN, s.marks?.kind)); marks.push(s.marks ?? {}); }
       } else {
@@ -305,10 +315,21 @@ export class Life {
       const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       fine.mesh.castShadow = true;
+      if (plan === 'beast') for (const m of modelled) L.beside.set(m.row, { make: async () => {
+        const skin = await loadSkin(m.form), body = dressClose(skin, m.form, growBeast(m.form, m.dress, undefined, PLAIN).facts, m.dress), h = new Herd([], plan, ALWAYS.most, L.clock, L.pixel, under, M, sky, { body, by: fine.numbers });
+        L.group.add(h.mesh, h.shade!);
+        return h;
+      } });
       L.group.add(fine.mesh, plain.mesh);
       for (const h of [fine, plain]) if (h.shade) L.group.add(h.shade);
     }
     return L;
+  }
+
+  /** Fetch the modelled bodies of whatever has one here. */
+  async whole(): Promise<void> { await Promise.all([...this.beside.values()].map((b) => this.fetch(b))); }
+  private fetch(b: { herd?: Herd; coming?: Promise<void>; make: () => Promise<Herd> }): Promise<void> {
+    return (b.coming ??= b.make().then((h) => { b.herd = h; this.last.t = -1e9; }, (e) => console.warn('no modelled animal:', e)));
   }
 
   private note(s: Species, how: string, x: number, y: number, z: number): void { this.roll.push({ name: s.name, how, at: [x, y, z], size: s.size }); }
@@ -499,8 +520,15 @@ export class Life {
 
   /** Where one bird on the wing is now, near enough to choose how finely to draw it. */
   private readonly spot = new THREE.Vector3();
+  private heading = 0;
   private whereabouts(a: Float32Array, k: number, beast: boolean): THREE.Vector3 {
-    if (beast) return this.spot.set(a[k], 0, a[k + 1]);
+    if (beast) { // on its loop, as `walk` in life-skin.ts has it
+      const cyc = this.clock.value / a[k + 6] + a[k + 5], day = Math.floor(cyc), v = THREE.MathUtils.clamp((cyc - day - 0.72) / 0.26, 0, 1), went = v * v * v * (v * (v * 6 - 15) + 10);
+      const long = a[k + 8], R = Math.abs(a[k + 9]), hand = a[k + 9] < 0 ? -1 : 1, half = long + R * Math.PI, s = (day + went) * a[k + 10] * (this.strides[Math.round(a[k + 3])] ?? 0) * a[k + 4], m0 = s % (half * 2), far = m0 >= half, m = m0 - (far ? half : 0), arc = Math.max(m - long, 0) / (R || 1);
+      const lx = Math.min(m, long) + Math.sin(arc) * R, lz = (1 - Math.cos(arc)) * R, px = far ? long - lx : lx, pz = (far ? R * 2 - lz : lz) * hand, c = Math.cos(a[k + 2]), q = Math.sin(a[k + 2]);
+      this.heading = a[k + 2] + (arc + (far ? Math.PI : 0)) * hand;
+      return this.spot.set(a[k] + px * c - pz * q, 0, a[k + 1] + px * q + pz * c);
+    }
     const th = this.clock.value * a[k + 7] + a[k + 8], b = a[k + 14] === 1 ? 0 : 1;
     return this.spot.set(a[k] + b * (Math.cos(th) * a[k + 4] + Math.cos(a[k + 6] - th) * a[k + 5]), a[k + 1], a[k + 2] + b * (Math.sin(th) * a[k + 4] + Math.sin(a[k + 6] - th) * a[k + 5]));
   }
@@ -515,8 +543,13 @@ export class Life {
   }
 
   /** Where to go to see one of a kind. What swims shows itself for a breath at a time, so the clock stops at a good one; for what flies it only stops. */
-  visit(name: string): (typeof this.roll)[number] | undefined {
-    const a = this.roll.find((q) => q.name === name);
+  visit(name: string, now = 0): ((typeof this.roll)[number] & { heading?: number }) | undefined {
+    const a = this.roll.find((q) => q.name === name), herd = this.plans.find((p) => p.fine.plan === 'beast');
+    if (a?.how === 'on foot' && herd) for (let k = 0; k < herd.n * NUM; k += NUM) if (Math.abs(herd.all[k] - a.at[0]) + Math.abs(herd.all[k + 1] - a.at[2]) < 0.01) { // where its walk has taken it by now
+      this.clock.value = now;
+      const w = this.whereabouts(herd.all, k, true);
+      return { ...a, at: [w.x, a.at[1], w.z], heading: this.heading };
+    }
     const o = this.plans.find((p) => p.fine.plan === 'bird')?.all ?? new Float32Array(0), all: number[] = [];
     if (a && ['soar', 'loop', 'dart', 'line'].includes(a.how)) {
       for (let k = 0; k < o.length; k += NUM) if (o[k + 14] === 0 && Math.abs(o[k] - a.at[0]) + Math.abs(o[k + 1] - a.at[1]) + Math.abs(o[k + 2] - a.at[2]) < 0.1) return { ...a, at: this.aloft(o, k, (this.held = 30)) };
@@ -534,10 +567,10 @@ export class Life {
     return { ...a, at: [a.at[0] + x - (gz / g) * side, a.at[1], a.at[2] + z + (gx / g) * side] };
   }
 
-  get triangles(): number { return this.plans.reduce((s, p) => s + p.fine.count * p.fine.triangles + p.plain.count * p.plain.triangles, 0); }
+  get triangles(): number { return [...this.plans.flatMap((p) => [p.fine, p.plain]), ...[...this.beside.values()].flatMap((b) => b.herd ?? [])].reduce((s, h) => s + h.count * h.triangles, 0); }
 
   /** those that walk about and throw a shadow (a bird throws none), and whether any of them is further off than d */
-  get goers(): THREE.Object3D[] { return this.plans.flatMap((p) => (p.fine.plan === 'beast' ? [p.fine.mesh, p.plain.mesh] : [])); }
+  get goers(): THREE.Object3D[] { return [...this.plans.flatMap((p) => (p.fine.plan === 'beast' ? [p.fine.mesh, p.plain.mesh] : [])), ...[...this.beside.values()].flatMap((b) => b.herd?.mesh ?? [])]; }
   beyond(e: THREE.Vector3, d: number): boolean {
     return this.plans.some((p) => p.fine.plan === 'beast' && Array.from({ length: p.n }, (_, i) => Math.hypot(p.all[i * NUM] - e.x, p.all[i * NUM + 1] - e.z)).some((L) => L > d && L < 760));
   }
@@ -556,6 +589,22 @@ export class Life {
       for (let i = 0; i < p.n; i++) {
         const w = this.whereabouts(p.all, i * NUM, beast), dy = beast ? 0 : w.y - e.y;
         p.px[i] = (p.tall[i] * px) / Math.max(1, Math.hypot(w.x - e.x, dy, w.z - e.z));
+      }
+      if (beast && this.beside.size) {
+        // one right beside the visitor is the modelled one of its kind
+        const { px: from, most } = this.detailed ? ALWAYS : BESIDE;
+        for (const b of this.beside.values()) b.herd?.clear();
+        for (let q = 0; q < most; q++) {
+          let top = from * 0.6, at = -1;
+          for (let i = 0; i < p.n; i++) if (p.px[i] > top && this.beside.has(Math.round(p.all[i * NUM + 3]))) { top = p.px[i]; at = i; }
+          if (at < 0) break;
+          const b = this.beside.get(Math.round(p.all[at * NUM + 3]))!;
+          if (!b.herd) void this.fetch(b);
+          if (!b.herd || top < from) break;
+          b.herd.put(p.all, at * NUM);
+          p.px[at] = -1;
+        }
+        for (const b of this.beside.values()) b.herd?.done();
       }
       // the tallest on screen get the finer body, up to as many as there are of them
       for (let q = 0; q < p.fine.most; q++) {
