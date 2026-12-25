@@ -578,13 +578,20 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
   const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
-  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 40, beside = (i: number): KitHouse[] => (mixed && round[i].where < 2 ? [...new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q))] : []);
+  const coats = new Cells<number[]>(32);
+  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 40, near_ = new Cells<{ l: Lot; k: KitHouse }>(32), beside = (i: number): KitHouse[] => {
+    if (!mixed || round[i].where > 1) return [];
+    const got = new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q)), { x, z, area } = all[i], half = Math.sqrt(area) / 2;
+    // (and across a gap one can hardly walk through: three fronts alike in a row are one builder's sheet, whether they touch or not)
+    near_.near(x, z, half + 22, (q) => { if (Math.hypot(q.l.x - x, q.l.z - z) < half + Math.sqrt(q.l.area) / 2 + 8) got.add(q.k); });
+    return [...got];
+  };
   const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
     const lead = l.part ? chief.get(l.group)! : i;
     if (!l.part) {
       // (broad and low at a tower's foot: its podium, built with it and like it)
       const t = l.told < 32 && l.area > 500 && l.far < 2 ? towering(l, i) : -1;
-      if (t < 0) { const k = choose(l, round[i], flatly, plans[i].party, beside(i)); stood.set(l.who, k); return k; }
+      if (t < 0) { const k = choose(l, round[i], flatly, plans[i].party, beside(i)); stood.set(l.who, k); if (l.far < 2) near_.add(l.x, l.z, { l, k }); return k; }
       return choose(all[t], round[t], true, plans[t].party);
     }
     let k = chosen.get(l.group);
@@ -667,6 +674,13 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     if (PAINTED.has(f[3]) && f[1] > f[0] && f[1] > f[2]) { f[0] = Math.max(f[0], 0.72 * f[1]); f[2] = Math.max(f[2], 0.55 * f[1]); } // (nor is any wall as green as a lawn, whoever chose its paint)
     // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler; but arcades of shops in Kampala or Lagos outdo each other)
     if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - (BUSTLE.test(kit.cc) && c.where < 2 ? 0.2 : 0.6) * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
+    // (and no two next to each other are of one paint: the later one was done in a lighter or a darker coat)
+    if (!painted && mixed && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
+      let twin = 0;
+      coats.near(l.x, l.z, 26, (q) => { if (Math.hypot(q[0] - l.x, q[1] - l.z) < (Math.sqrt(l.area) + q[2]) / 2 + 8 && [0, 1, 2].every((v) => Math.abs(q[3 + v] / Math.max(0.02, f[v]) - 1) < 0.13)) twin = 1; });
+      if (twin) { const v = f[1] > 0.3 && roll(l.seed, 27) < 0.7 ? 0.74 : 1.24, w = roll(l.seed, 28) < 0.5 ? 0.9 : 1.07; f[0] = Math.min(0.85, f[0] * v); f[1] = Math.min(0.85, f[1] * v); f[2] = Math.min(0.85, f[2] * v * w); }
+      coats.add(l.x, l.z, [l.x, l.z, Math.sqrt(l.area), f[0], f[1], f[2]]);
+    }
     // (boards painted pale, or in ochre, show no grain, and raw ones are neither)
     if (f[3] === BOARDS && (Math.min(f[0], f[1]) > 0.38 || (f[1] > 0.22 && f[2] < 0.45 * f[1]))) f[3] = CLAPS;
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];

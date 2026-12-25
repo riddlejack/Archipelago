@@ -151,6 +151,9 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
         if ((big || deck) && (deck || luck(q, 16) < share + (share >= 0.3 && ['motorway', 'trunk'].includes(q.cls) ? 0.5 : 0))) P.along(q, open, v, width || 0.1, q.one && v < 0 === q.one * keep > 0 ? look.median_edge : colour, k === 'dash' ? [on, off] : null, old * 0.7);
       }
     }
+    // the Far East's lanes have no kerb: a white line on either side tells walkers from cars, tarred as they are from wall to wall
+    const walked = q.town && !deck && !big && !q.kerbed && !parked && roadway >= 2.8 ? { JP: 0.85, KR: 0.45, TW: 0.5 }[cc] ?? 0 : 0;
+    if (luck(q, 18) < walked) for (const v of [a, z]) P.along(q, open, v, 0.15, 'white', null, 0.1 + old);
     // by the kerb of a town: a line now and then, and where one may not stop
     if (q.town && !deck && big && DRIVEN.has(x[0][2]) && DRIVEN.has(x[x.length - 1][2]) && luck(q, 16) < look.edge_town[5]) for (const v of [a + 0.45, z - 0.45]) P.along(q, open, v, look.edge_town[4], look.edge_town[0], look.edge_town[1] === 'dash' ? [look.edge_town[2], look.edge_town[3]] : null, old);
     const [colour, k, where, share] = look.no_parking ?? ['none', 'none', 'none', 0];
