@@ -189,6 +189,27 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
     }
     return;
   }
+  if (cell >= THRONG && !fronds.includes(cell - THRONG)) {
+    // A library twig is a broad fan, and fans side by side close to one smooth pad, a cabbage leaf. So each is pressed together to a finger, no two reach
+    // as high, there is air between them, and the ones behind stand in the shade of those before: what is left when it all runs together far off is still ragged
+    const up = shelf[cell - THRONG - LIBRARY]?.[2], n = 16, at = Array.from({ length: n }, (_, i) => {
+      const u = ((i * 0.618 + 0.31) % 1) * 2 - 1, front = i / (n - 1), top = 250 * (1 - (up ? 0.30 : 0.42) * u * u) * (1 - 0.46 * front) * (0.70 + 0.34 * r()), tall = (up ? 104 : 78) + r() * 44, a = u * (up ? 0.44 : 0.85) + (r() - 0.5) * 0.30;
+      return { x: u * 100 - Math.sin(a) * tall * 0.7, y: -Math.max(4, top - tall * Math.cos(a)), a, k: tall / CELL, slim: up ? 0.44 : 0.74, dark: 0.36 * r() * (0.5 + 0.5 * front) };
+    }); // the hindmost first, and they are the tallest
+    const one = new OffscreenCanvas(CELL, CELL), h = one.getContext('2d') as G;
+    for (const q of at) {
+      g.strokeStyle = grey(50, 0.12); g.lineWidth = 1.6; // the twig that holds it
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(q.x * 0.3, q.y * 0.7, q.x, q.y); g.stroke();
+      over(q.x + Math.sin(q.a) * 110 * q.k, q.y - 120 * q.k, 120 * q.k, 0.42);
+      h.setTransform(1, 0, 0, 1, 0, 0); h.globalCompositeOperation = 'source-over'; h.clearRect(0, 0, CELL, CELL); h.translate(CELL / 2, CELL - 4);
+      draw(h, cell - THRONG, r, shelf);
+      h.setTransform(1, 0, 0, 1, 0, 0); h.globalCompositeOperation = 'source-atop'; h.fillStyle = `rgba(0,0,0,${Math.min(0.6, q.dark)})`; h.fillRect(0, 0, CELL, CELL);
+      g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.scale(q.k * q.slim * (r() < 0.5 ? -1 : 1), q.k);
+      g.drawImage(one, -CELL / 2, 4 - CELL);
+      g.restore();
+    }
+    return;
+  }
   if (cell >= CROWD) {
     // (unlike in size and out of line, or they close to one smooth fan)
     const upright = cell >= THRONG ? shelf[cell - THRONG - LIBRARY]?.[2] : UPRIGHT.includes(cell - CROWD);

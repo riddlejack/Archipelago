@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sign, sin,
-  smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
+  smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid, stands } from './casters';
 import { madeOf, type Stretch } from './houses-seen';
@@ -565,8 +565,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const slat = fract(fv.div(0.075)), rail = max(line(fv.sub(v0.add(v1).mul(0.5)), 0.05, dv), max(cover(edge, float(0), float(0.07), du), cover(edge, sw.sub(0.05), float(9), du)));
           // whoever lives behind a window has it as they like: most fold them back, some have shut them against the sun, or one of the two, and paint fades by its own years
           const shut1 = step(0.02, sh).mul(step(0.22, sw)).mul(oneMinus(isDoor)).mul(oneMinus(cutIn)).toVar(), mid1 = x0.add(x1).mul(0.5), leftS = step(fu, mid1);
-          closed.assign(shut1.mul(max(step(who1, shutAt), step(who1, shutAt + 0.09).mul(leftS), step(abs(who1.sub(shutAt + 0.13)), 0.04).mul(oneMinus(leftS)))).mul(win));
-          leaf.mulAssign(oneMinus(shut1.mul(max(step(who1, shutAt), step(who1, shutAt + 0.09).mul(leftS), step(abs(who1.sub(shutAt + 0.13)), 0.04).mul(oneMinus(leftS))))));
+          closed.assign(shut1.mul(max(step(who1, uniform(shutAt)), step(who1, uniform(shutAt + 0.09)).mul(leftS), step(abs(who1.sub(uniform(shutAt + 0.13))), 0.04).mul(oneMinus(leftS)))).mul(win));
+          leaf.mulAssign(oneMinus(shut1.mul(max(step(who1, uniform(shutAt)), step(who1, uniform(shutAt + 0.09)).mul(leftS), step(abs(who1.sub(uniform(shutAt + 0.13))), 0.04).mul(oneMinus(leftS))))));
           const aged1 = lotNode(iu.add(223), iv, rowId).mul(0.5).add(lotNode(float(5), float(91), rowId).mul(0.5)).toVar();
           paint1.assign(mix(accent, vec3(0.42, 0.44, 0.40), aged1.mul(aged1).mul(0.34)).mul(aged1.mul(0.5).add(0.85)));
           col.assign(mix(col, paint1.mul(mix(slat.mul(0.55).add(0.55), float(1), max(rail, oneMinus(near)))), leaf));
@@ -882,7 +882,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const gq = sx.add(V.x.div(V.z).mul(0.18)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.18)).toVar();
             const mid = w_.mul(0.5).add(select(sr.lessThan(0.33), w_.mul(-0.28), select(sr.lessThan(0.66), w_.mul(0.28), float(0))).mul(oneMinus(lobby))).toVar();
             // which kind of front it has goes by country (openings.ts `fronts`)
-            const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => (b > a ? step(a, sortF).mul(step(sortF, b)).mul(oneMinus(lobby)).toVar() : float(0));
+            const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => step(uniform(a), sortF).mul(step(sortF, uniform(b > a ? b : -9))).mul(oneMinus(lobby)).toVar(); // (told, not written: a town's habits would each make another shader of the longest there is)
             const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
             const pierF = walledF.mul(w_.sub(2.9).mul(0.5).clamp(0.25, 1.5)).add(0.2).toVar(); // (a wall of stone has to carry the house: openings of two to three metres, and as much wall between them)
             mid.assign(mix(mid, mid.clamp(pierF.add(0.62), max(w_.sub(pierF).sub(0.62), pierF.add(0.63))), walledF));
@@ -1046,10 +1046,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const sheetC = mix(mix(vec3(0.62, 0.60, 0.55), dyed, step(0.66, tone2)), mix(vec3(0.06, 0.07, 0.10), dyed.mul(0.8).add(0.06), step(tone2, 0.3)), max(step(abs(pv.div(big1).sub(tone3.mul(0.34).sub(0.12))), tone2.mul(0.13).add(0.035)).mul(step(abs(pu.div(big1)), tone3.mul(0.07).add(0.12))), step(0.5, fract(pv.mul(17))).mul(step(0.45, tone3)).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
             const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)).mul(step(h1(sr.add(51)), 0.3)) /* (on every door of a street it was one hand's mark) */, stuck = max(sheet1, hours).mul(g2).mul(oneMinus(openF)).toVar();
             // a few are shut behind a roller by day, more by night
-            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(1 - rollers, nap), step(1 - nights, nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
+            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(uniform(1 - rollers), nap), step(uniform(1 - nights), nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
-            const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(1 - tags, h1(st.add(61)));
+            const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(uniform(1 - tags), h1(st.add(61)));
             const patch = oneMinus(length(tagC.div(mix(vec2(0.62, 0.24), vec2(1.0, 0.62), piece)))).toVar(), slant = tagC.x.add(tagC.y.mul(0.35)).toVar();
             // letters: strokes that lean one way, their feet and heads swinging
             const swing = texture(noiseTexture(), vec2(slant.div(mix(float(0.9), float(3.2), piece)).add(st.mul(7)), tagC.y.div(mix(float(2.2), float(7), piece)).add(st))).r.toVar();
