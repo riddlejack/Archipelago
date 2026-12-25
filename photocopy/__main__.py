@@ -211,10 +211,16 @@ def _solve(w, path: Path, a):
     out = Path(a.out)
     from . import build, bundle, close
     if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
-        from . import parts, strand
+        from . import match, parts, snowline, strand
+        colourless = match.colourless(arr)
         shore = strand.read(w, fit.camera, parts.kinds(arr), who)
-        if shore and build.again(w, strand=shore):
-            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+        deep = None if a.old or colourless else snowline.told(w, arr, likely, who)[0]
+        asked = ({"strand": shore} if shore else {}) | ({} if deep is None else {"weather": w.data["weather"] | {"snow_depth": deep, "snow_seen": True}})
+        if asked and build.again(w, **asked):
+            if shore:
+                print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            if deep is not None:
+                print("  snow lies on the ground, as the photo has it" if deep else "  no snow on the ground, as the photo has it")
             doc = json.loads((out / "world.json").read_text())
             bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
             save(w, out)
@@ -263,7 +269,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
-    from . import geo, match, skies
+    from . import geo, match, skies, snowline
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
     above = up["above"] if up else None
@@ -316,6 +322,9 @@ def _solve(w, path: Path, a):
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
     chart = named = None
+    apart = who  # what says nothing of the ground's own colour: people, and snow
+    if likely is not None and not grey and (white := snowline.told(w, arr, likely, who)[1]) is not None:
+        apart = np.maximum(white.astype(np.float32), 0 if who is None else who)
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
         from .net import Unavailable
@@ -328,10 +337,10 @@ def _solve(w, path: Path, a):
         if a.old and fit.confidence not in ("low", "none") and flats.lay(w, ident, up, pixels):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
+        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-        chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+        chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
         d["sky"]["blush"] = red
@@ -347,8 +356,8 @@ def _solve(w, path: Path, a):
     if chart is not None and not a.old:
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
-        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, apart, geo.sun(w.frame.lat, w.frame.lon, then))
+        stood, grown = strata.hold(w, ident, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)

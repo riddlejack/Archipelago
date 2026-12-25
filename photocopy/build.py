@@ -540,6 +540,8 @@ def _lying(w: World, up: np.ndarray) -> np.ndarray:
     h, here = w.data.get("weather") or {}, w.origin_elevation
     if (h.get("snow_depth") or 0) < 0.05 or h.get("temperature_2m") is None:
         return np.zeros(up.shape, bool)
+    if h.get("snow_seen"):  # a photo has it
+        return h["temperature_2m"] - .0065 * (up - here) < 6
     # it speaks for some ten kilometres of hill and valley together: what is thawing is bare by now
     return (h["temperature_2m"] - 0.0065 * (up - here) < 2.5) & (surface.warmth(w.frame.lat, w.when.month, up) < 2)
 
