@@ -501,7 +501,8 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
         out += [Block(p, P, k) for p in _parts(area)]
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
-    out += [_lean(p, out, eave) for p in _parts(left, .6 if few else 2)]
+    for p in _parts(left, .6 if few else 2):  # (one by one: the next may lean on the last)
+        out.append(_lean(p, out, eave))
     return out
 
 
@@ -547,13 +548,27 @@ def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
 
 
 def _lean(p, blocks, eave) -> Block:
-    """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom."""
-    main = next((b for b in blocks if b.kind in (GABLE, HIP)), None)
-    if main is not None:
-        y = main.top(*np.asarray(p.exterior.coords)[:, :2].T)
-        if float(np.min(y)) > eave - 1.0:
-            return Block(p, main.planes, main.kind)
-    return Block(p, [(0, 0, eave)], FLAT)
+    """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom, or it gets one that leans on the wall it stands against.
+    A flat lid on it was a box without windows that cut through a gabled roof (Hallstatt)."""
+    big = [b for b in blocks if b.kind in (GABLE, HIP)]
+    if not big:
+        return Block(p, [(0, 0, eave)], FLAT)
+    at = np.asarray(p.exterior.coords)[:, :2].T
+    lows = [float(np.min(b.top(*at))) for b in big]
+    if lows[0] > eave - 1.0:
+        return Block(p, big[0].planes, big[0].kind)
+    next_ = [(float(p.boundary.intersection(b.poly.buffer(.6)).length), k) for k, b in enumerate(big)]
+    for _, k in sorted(next_, reverse=True):
+        if (next_[k][0] > .5 or big[k].poly.distance(p) < 2) and eave - 2.0 < lows[k] < eave + 1.5:
+            return Block(p, big[k].planes, big[k].kind)
+    k = min(range(len(big)), key=lambda k: big[k].poly.distance(p))
+    if big[k].poly.distance(p) > 2.5 or p.area > 60:
+        return Block(p, [(0, 0, eave)], FLAT)
+    all_ = np.array([a * at[0] + b * at[1] + c for a, b, c in big[k].planes])
+    a, b, _ = big[k].planes[int(all_.min(1).argmin())]  # the slope that would come down over it, laid flatter so that there is room below
+    run = (a * at[0] + b * at[1]) / max(math.hypot(a, b), 1e-6)
+    s = min(math.hypot(a, b), 2.2 / max(float(np.ptp(run)), .5)) / max(math.hypot(a, b), 1e-6)
+    return Block(p, [(s * a, s * b, eave - s * float((a * at[0] + b * at[1]).max()))], SHED)
 
 
 # ------------------------------------------------------------------------------------------------ cutting a roof into its planes
