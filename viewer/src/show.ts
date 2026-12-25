@@ -340,13 +340,19 @@ export class Show {
     if (this.run === id) this.lampTo(to, to <= 0 || to >= 1 ? 0 : 0.35);
   }
 
+  /** Where one stands for a view, and how one looks. */
+  from(v: ViewDoc): Pose {
+    const a = this.app;
+    return upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: broad(v.lens ?? 48, a.camera.aspect) });
+  }
+
   /** Go and stand at one of the good spots. */
   async visit(v: ViewDoc, seconds?: number): Promise<boolean> {
     this.leave();
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly(upright({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: broad(v.lens ?? 48, a.camera.aspect) }), 'walk', seconds);
+    await this.rig.fly(this.from(v), 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;
