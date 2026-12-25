@@ -641,7 +641,7 @@ def test_no_sheet_reaches_over_a_neighbours_stone(monkeypatch):
     canal, tank = shapely.box(-3, -40, 3, 14.2), shapely.box(-18, 14.3, 18, 50)
     has = [shapely.contains_xy(p, x, z) for p in (canal, tank)]
     of = lambda p, i, level, **k: dict(poly=p, kind="pond", cls="pond", name=None, id=i, level=level, runs=False, **k)
-    w = SimpleNamespace(grids=[g] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
+    w = SimpleNamespace(grids=[g] * 3, ground=[np.zeros_like(x)] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
                                                  water_level=[np.where(has[1], -.75, -.97).astype(np.float32), None, None], water_sea=[None] * 3, wet={}))
     kept = {}
     water.pack(w, SimpleNamespace(bin=lambda name, v, *a, **k: kept.update({name: v}) or name))
