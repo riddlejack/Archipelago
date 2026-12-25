@@ -593,6 +593,7 @@ export class App {
       const from = performance.now();
       this.anew = false;
       this.show?.update(dt);
+      if (this.pieces) this.follow(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
@@ -623,7 +624,6 @@ export class App {
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
     if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
-    this.follow(dt);
     if (!this.last) this.shaders.moving(() => this.draw());
     if (this.last) {
       this.photo.shifted(this.camera);
