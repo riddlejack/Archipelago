@@ -411,6 +411,6 @@ export function paved(a: PavingAsk): PavingGot {
   if (a.kerbs) w.lay(new Float32Array(a.kerbs.points), a.kerbs.runs, a.kerbs.mats);
   if (a.squares) w.open(new Float32Array(a.squares.points), new Uint32Array(a.squares.index));
   const sunk = a.sink.map((i) => w.sunk(a.sheets[i], 0.14));
-  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => (bed?.height(x, z) ?? ground.height(x, z)) + 0.004) : [];
+  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => { const h = bed?.height(x, z), up = h === undefined || h === null ? w.lift(x, z) : 0; return (h ?? ground.height(x, z)) + (up < 0.03 ? up : 0) + 0.004; }) : []; // (lanes tarred from wall to wall lie a finger high)
   return { road: r?.pieces ?? [], stones: w.stones, mats: w.mats, squares: w.squares, paint, up: w.up, bed: bed?.lists ?? null, sunk };
 }

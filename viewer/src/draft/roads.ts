@@ -25,7 +25,7 @@ import { beside as edging, drives, laid as slabs, strips } from './yards';
 const HALF = 512, N = 2048;
 const POINTS: Record<string, string> = { street_lamp: 'lamp', bench: 'bench', traffic_signals: 'signal', fire_hydrant: 'hydrant', waste_basket: 'bin', bollard: 'bollard', bus_stop: 'stop', post_box: 'post', power_pole: 'pole', utility_pole: 'pole', power_tower: 'pylon', communication_tower: 'mast', lighthouse: 'lighthouse', flagpole: 'flag', picnic_table: 'bench', bicycle_parking: 'racks' };
 /** Where a home street has a white line at most, and no kerb. */
-const NARROW = /^(JP|KR|TW)$/;
+const NARROW = /^(JP|KR|TW)$/, KERBED = /^(FR|GB|IE|DE|NL|BE|LU|DK|SE|NO|FI|AT|CZ|PL|HU|US|CA|AU|NZ|AR|UY)$/;
 const words = (s: Shape): Record<string, string> => told<Record<string, string>>(s.props, 'source_tags') ?? {};
 
 export type Roads = Part & { /** what it adds to the files when it is told the ground's classes */ rest: (classes: Uint8Array) => Files; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
@@ -67,12 +67,14 @@ export async function roads(plot: Plot): Promise<Roads> {
   slim(all);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
   // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
+  // (Paris, London or Hamburg are old too, but a street of tar there has kerbs wherever a foot fits beside it)
+  const tarred = KERBED.test(cc);
   const roomy = (r: Road): boolean => {
     const stony = [...r.said].some((v) => v in LAID);
     if ((plot.old && stony) || r.w < 3.1 || r.w >= 4.6 || r.cls === 'motorway' || NARROW.test(cc)) return r.w >= 4.6;
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 12));
     let far = 0;
-    for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + (plot.old ? 5 : 2.6)) far++; }
+    for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + (plot.old && !(tarred && madeOf(r) === 0) ? 5 : 2.6)) far++; }
     return far > 0.6 * n;
   };
   const shops = new Filed<number[]>(24);
@@ -155,7 +157,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     for (const q of new Set(main.at(x, z))) { const v = q.line.near(x, z); if (v.d < d) { d = v.d; best = q; at = v.s; } }
     if (best) crossings.push({ q: best, at, how: m ? (['lines', 'dashes', 'dots', 'surface'].includes(m) ? 'lines' : /zebra|ladder/.test(m) ? 'zebra' : null) : null, lights: t.crossing === 'traffic_signals' });
   }
-  const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF);
+  const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF, [...new Set(laid.filter((v) => v.stone === TAR).map((v) => walks[v.way])), ...tars.filter((q) => q.town && !q.kerbed)]);
   ramps(K, cross.filter((c) => !c.q.deck).map((c) => [c.q, c.at]), H);
   const tar = layTar(decked, new Field(tars, knots), field, look, HALF, HALF, sheet, N);
 
