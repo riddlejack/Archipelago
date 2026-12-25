@@ -23,12 +23,13 @@ export function told(hash: string): { pose: Pose; ms: number | null } | null {
 
 /** Down out of the air to where one stands. */
 export async function land(app: App, hash: string, work: Improved | null, photo: { /** null where the picture doesn't say where it was taken: the visitor finds the view */ pose: Pose | null; ms: number | null; vfov: number } | null = null): Promise<void> {
-  const show = app.show!, link = photo?.pose ? { pose: photo.pose, ms: photo.ms } : photo ? null : told(hash), touch = matchMedia('(pointer: coarse)').matches;
+  const show = app.show!, link = photo?.pose ? { pose: photo.pose, ms: photo.ms } : photo ? null : told(hash);
   show.ui.show(true);
   if (link) {
     if (link.ms) show.time(link.ms);
     const [x, y, z] = link.pose.position;
     await show.rig.fly(link.pose, y - app.terrain.height(x, z) > 7 ? 'air' : 'walk', 5);
+    show.guide.start();
     return;
   }
   if (photo?.ms) show.time(photo.ms);
@@ -43,9 +44,7 @@ export async function land(app: App, hash: string, work: Improved | null, photo:
     await show.rig.fly({ position: [x, Math.max(app.terrain.height(0, 0), app.terrain.height(x, z)) + 48, z], yaw: y, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
   }
   if (photo) await show.rig.fly({ ...show.rig.pose(), vfov: photo.vfov }, 'walk', 0.8);
-  show.ui.tip(photo ? `${touch ? 'Drag to look around, tap the ground to walk.' : 'Drag to look around, click the ground to walk.'} Can you find where your photo was taken?`
-    : touch ? 'Drag to look around. Tap the ground to walk there.' : 'Drag to look around, W A S D to walk, click the ground to go there.');
-  setTimeout(() => show.ui.tip(null), photo ? 14000 : 8000);
+  show.guide.start(photo ? 'Can you find where your photo was taken?' : '');
 }
 
 /** A spot of the Earth in the world's own meters. */
