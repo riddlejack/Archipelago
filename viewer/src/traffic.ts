@@ -34,6 +34,8 @@ const WARY = 160, NEAR = 16;
 const LOOK = 32;
 /** The street has gone on for a quarter of a minute before anybody looks (street.ts): only so many seconds before that is it cleared, or it is seen drained. */
 const CLEAR = 3;
+/** (who rides on two wheels fills no picture until the last two seconds: with four of them kept free there was nobody on the streets of Hanoi) */
+const SOON = CLEAR + 1.8;
 /** those one cannot see over */
 const TALL = new Set(['van', 'pickup', 'pickup_big', 'box_truck', 'truck', 'bus', 'minibus', 'keivan']);
 
@@ -166,7 +168,7 @@ export class Traffic {
       // (nor does anybody drive up to the eye of who stands in a lane without a pavement, and wait there with the picture full of its bonnet)
       const mine = on > -30 && on < 70 && off < 8 && nearestOn(c.lane, ex, ez).d < 2.6;
       // (nor does one stand at an arm's length waiting for a light, or roll by in those first seconds: it cannot stop short of a street that was shut before its nose)
-      const held = this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 6 : 7);
+      const held = this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 7.5 : 7, CLEAR - 0.5, c.two ? SOON : CLEAR + ARRIVE);
       if (wall || mine || held) { this.away(c); continue; }
       if (!this.thronged && !c.two) continue;
       if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
@@ -176,7 +178,7 @@ export class Traffic {
     }
   }
   /** Whether something going that way comes within `near` metres of whoever looks, from the moment they do until the spot is let go: seen from the last breath before. */
-  private brushes(o: Opening, x: number, z: number, vx: number, vz: number, len: number, near: number, from = CLEAR - 0.5, till = CLEAR + ARRIVE): boolean {
+  private brushes(o: Opening, x: number, z: number, vx: number, vz: number, len: number, near: number, from: number, till: number): boolean {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
     for (let t = from; t <= till; t += 0.5) { const u = x + vx * t - ex, v = z + vz * t - ez, on = u * o.dx + v * o.dz; if (on > -2 - len / 2 && Math.hypot(Math.max(0, Math.abs(on) - len / 2), u * o.dz - v * o.dx) < near) return true; }
     return false;
@@ -210,7 +212,7 @@ export class Traffic {
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : this.thronged ? 14 : 60) && s < z[1] + len) continue;
-      if (salt >= 1500000 && this.opening) { along(l, s, this.f); const v = 5; if (this.brushes(this.opening, this.f.x, this.f.z, this.f.dx * v, this.f.dz * v, len, two ? 6 : 7)) continue; }
+      if (salt >= 1500000 && this.opening) { along(l, s, this.f); const v = 5; if (this.brushes(this.opening, this.f.x, this.f.z, this.f.dx * v, this.f.dz * v, len, two ? 7.5 : 7, CLEAR - 0.5, two ? SOON : CLEAR + ARRIVE)) continue; }
       if (this.opening && (along(l, s, this.f), Math.min(Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z), this.wary ? Math.hypot(this.f.x - this.wary.x, this.f.z - this.wary.z) - 1 : 99) < 7 + len / 2)) continue; // (none stands right before the eye, or beside it)
       // (on two wheels they go two and three abreast, and past the cars: kept in one file, a street of Hanoi had room for four)
       const bias = (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), lat = two ? this.rest({ kind: k.kind, two, bias, wid } as Car, l) : 0;
