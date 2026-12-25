@@ -82,8 +82,8 @@ export class Slabs {
   top(x: number, z: number, from: number, to: number, wide = WIDE): number | null {
     const y = this.face(x, z, from, to);
     if (y === null) return null;
-    // (on its edge one side may be missing; along a rail there are two)
-    const slack = 0.12 + wide * 0.12;
+    // (on its edge one side may be missing; along a rail there are two; on a stair the next step up and the next step down count, for no tread is as deep as that)
+    const slack = Math.max(0.36, 0.12 + wide * 0.12);
     return [[wide, 0], [-wide, 0], [0, wide], [0, -wide]].filter(([i, j]) => this.face(x + i, z + j, y - slack, y + slack) !== null).length > 2 ? y : null;
   }
 }

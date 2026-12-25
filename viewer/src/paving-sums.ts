@@ -90,8 +90,15 @@ function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Gr
     of[i * 4] = edge; of[i * 4 + 1] = use; of[i * 4 + 2] = Math.min(stop, 99); of[i * 4 + 3] = r[4];
     who[i * 4] = r[0]; who[i * 4 + 1] = r[1]; who[i * 4 + 2] = r[2]; who[i * 4 + 3] = r[3] + r[6] * 2; // 1 in a town, 2 more on a bridge
   }
+  // chips lie by the road, and no curtain of them hangs down the wall that carries it
+  const hangs = (a: number, b: number, c: number): boolean => {
+    if (![a, b, c].some((i) => P[i * ROAD_POINT + 8] === USE.verge && P[i * ROAD_POINT + 7] < 0)) return false;
+    const [ux, uy, uz, vx, vy, vz] = [b, c].flatMap((i) => [0, 1, 2].map((e) => pos[i * 3 + e] - pos[a * 3 + e]));
+    return Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) > 0.45 * Math.abs(uz * vx - ux * vz);
+  };
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i] * ROAD_POINT, k = `${Math.floor(P[a] / TILE)},${Math.floor(P[a + 1] / TILE)}`;
+    if (hangs(index[i], index[i + 1], index[i + 2])) continue;
     let t = tiles.get(k);
     if (!t) tiles.set(k, (t = []));
     t.push(index[i], index[i + 1], index[i + 2]);
