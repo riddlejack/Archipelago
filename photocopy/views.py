@@ -1129,6 +1129,13 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         return [(ASKED, *best[2:], best[1], 6.0, None, "Among the islands")]
     (tx, tz, top), some = m["top"], []
     top -= w.origin_elevation
+    known = [q.geom.centroid for q in w.data["near"].get("infrastructure", []) if q.name and q.props.get("class") == "viewpoint"] if m.get("walls") else []
+    known = [(c.x, c.y) for c in known if math.hypot(c.x, c.y) < reach - 12 and w.grids[0].contains(c.x, c.y, 60)]
+    for x, z in known:  # a lookout with a name is where the whole world takes this picture; the map's dot may lie on the slope below its railing (San Nicolas, across from the Alhambra)
+        a, r = np.meshgrid(np.radians(np.arange(0, 360, 45)), (0, 4, 8, 12))
+        P = np.unique(np.round(np.column_stack([x + (np.sin(a) * r).ravel(), z + (np.cos(a) * r).ravel()]), 2), axis=0)
+        P = P[_open(w, *P.T, by=1)]
+        stood = [*stood, *((X, Z, sight.fan(w, np.array([X, float(w.height(X, Z)[0]) + EYE, Z]), 0, 360 - STEP, STEP, far=60000)) for X, Z in P.tolist())]
     for x, z, f in stood:
         d, r = math.hypot(tx - x, tz - z), math.hypot(x, z)
         to = math.degrees(math.atan2(tx - x, z - tz)) % 360
@@ -1136,7 +1143,7 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         over = float(np.clip((up - f.best[int(_between(f.az, to).argmin()), :np.searchsorted(f.d, .5 * d)].max(initial=-90)) / max(up, 1), 0, 1))  # how much of it nothing hides
         v = over - .4 * r / reach
         if m.get("walls"):  # people walk to where a stronghold shows best, and a railing before one costs a little
-            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2)
+            v += .15 * r / reach - .15 * (f.eye[1] - EYE - float(w.height(x, z)[0]) > 2) + .35 * any(math.hypot(x - a, z - b) < 13 for a, b in known)
         if r < reach:
             some.append((v, x, z, to, up, f))
     best = None
