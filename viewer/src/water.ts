@@ -489,6 +489,9 @@ export class Water {
     return b.mul(b).mul((this.doc.water as WaterDoc).reach);
   }
 
+  /** at most so many rays look into the mirror for each pixel */
+  readonly rays = uniform(3, 'int');
+
   /** The swell at p: x how many waves out in time (each crest passes when the beat reaches it), y depth, z how much of the open sea's swell gets here, w 1 sand to 0 rock. */
   private swellAt(p: N): N {
     const d = (this.doc.water as WaterDoc).sea!, w0 = (2 * Math.PI) / (d.period ?? 10), from = ((d.toward - 90) * Math.PI) / 180, k = (w0 * w0) / G / (2 * Math.PI);
@@ -954,7 +957,7 @@ out.assign(vec3(e.at, 1));
       If(F.greaterThan(0.028).and(about.greaterThan(0.002)).and(white.lessThan(0.95)), () => {
         // A smooth face mirrors one thing. A rough one has slopes too small to see that tip the mirror toward the eye and away, so a pixel holds all
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
-        const loose = sigma.greaterThan(0.005), rays = select(loose, int(yon ? 2 : 3), int(1)).toVar(), steps = select(sigma.greaterThan(0.02), int(yon ? 11 : 14), select(loose, int(18), int(26))).toVar();
+        const loose = sigma.greaterThan(0.005), rays = select(loose, int(yon ? 2 : 3).min(this.rays), int(1)).toVar(), steps = select(sigma.greaterThan(0.02), int(yon ? 11 : 14), select(loose, int(18), int(26))).toVar();
         const j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar(), got = vec4(0).toVar(), from = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar();
         // (each pixel's own throw, and the next each frame: dither that repeats lies as a woven grid on far water)
         const seed = dot(screenCoordinate.xy.floor(), vec2(12.9898, 78.233)).mod(6.2831853).toVar(), dice = fract(vec2(sin(seed), sin(seed.add(2.1))).mul(43758.5453).add(this.phase.mul(vec2(1, 2)))).toVar();

@@ -105,8 +105,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const by = new Map<number, number>();
     let rim = 0;
     for (const c of heap) for (const q of [c - 1, c + 1, c - n, c + n]) if (q >= 0 && q < n * n && !yard(q)) { rim++; const v = own[q]; if (v > 0 && v < 65535) by.set(v - 1, (by.get(v - 1) ?? 0) + 1); }
-    const [sq_, touch] = [...by].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], to = squares[sq_];
-    if (to?.tint && to.stone !== TAR && to.area > 150 && touch > 0.12 * rim && (touch > 5 * cells || touch > 0.22 * rim) && heap.length < 2500 * cells * cells) {
+    const [sq_, touch] = [...by].filter(([k]) => squares[k]?.tint && squares[k].stone !== TAR && squares[k].area > 150).sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], to = squares[sq_];
+    if (to?.tint && touch > 0.12 * rim && (touch > 5 * cells || touch > 0.22 * rim) && heap.length < 2500 * cells * cells) {
       let r = ofSquare.get(sq_);
       if (r === undefined) { ofSquare.set(sq_, (r = made.length)); made.push([to.stone, ...to.tint] as Laid); way.push(to.way ?? 0); like.push(r); }
       stoneOf.push(r);
@@ -119,7 +119,9 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     }
     stoneOf.push([...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1);
   }
-  const owner = (x: number, z: number): number => { const o = cell(x, z); if (o < n + 1 || o > n * (n - 1) - 2) return -1; for (const q of [0, -1, -n, -n - 1, 1, n, n + 1, 1 - n, n - 1]) if (piece[o + q]) return stoneOf[piece[o + q]]; return -1; };
+  // (a corner of a metre laid for a thin strip can lie a metre and more from it, and is of its stone all the same)
+  const round = Array.from({ length: 49 }, (_, q) => [(q % 7) - 3, Math.floor(q / 7) - 3]).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2).map(([i, j]) => j * n + i);
+  const owner = (x: number, z: number): number => { const o = cell(x, z); if (o < 3 * n + 3 || o > n * (n - 3) - 4) return -1; for (const q of round) if (piece[o + q]) return stoneOf[piece[o + q]]; return -1; };
   const runs = new Map<number, number>(), runAt = (x: number, z: number): number => {
     const key = Math.round(x * 2 + 4096) * 16384 + Math.round(z * 2 + 4096);
     let r = runs.get(key);

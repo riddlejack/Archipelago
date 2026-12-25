@@ -3,6 +3,10 @@
 import { type Draw, HOUSE, GROUND, LOW, SKY, SPAN } from './draw';
 import type { Fine, Small } from './find';
 
+/** The network draws the borders of sky and houses a little beside the true ones: pixels that are forgiven for the sky and for a step in depth, and how
+ *  much each further one counts. */
+export const SLACK = [2.5, 5, 1, 0.5];
+
 const B = 16, START = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D sheet; uniform ivec2 size, cells; uniform float jump;
@@ -42,7 +46,7 @@ void main(){
   ivec2 at = ivec2(gl_FragCoord.xy), in_ = at - at / size * size; vec4 p = texelFetch(sheet, at, 0);
   o = vec4(in_.x > 0 ? mark(texelFetch(sheet, at - ivec2(1, 0), 0), p) : 0., in_.y < size.y - 1 ? mark(texelFetch(sheet, at + ivec2(0, 1), 0), p) : 0., 0., 0.) / 255.;
 }`;
-const ALONG = `${START}uniform sampler2D ways0, ways1; uniform float reach; out vec4 o;
+const ALONG = `${START}uniform sampler2D ways0, ways1, rims; uniform float reach; out vec4 o;
 void main(){ ${INSIDE}
   o = vec4(0.);
   for (int j = 0; j < ${B}; j++) for (int i = 0; i < ${B}; i++) {
@@ -54,13 +58,15 @@ void main(){ ${INSIDE}
     if (p.g > 0.) for (int q = -2; q <= 2; q++) { if (texelFetch(sheet, at + ivec2(-2, -q), 0).g > 0.) gy -= float(q); if (texelFetch(sheet, at + ivec2(2, -q), 0).g > 0.) gy += float(q); }
     float angle = p.r > 0. && !(p.g > 0. && abs(gy) < abs(gx)) ? atan(-gx / 4., 1.) : atan(1., -gy / 4.), turn = fract(angle / 3.14159265 + 1.);
     int w = min(7, int(turn * 8.)); vec4 d = texelFetch(w < 4 ? ways0 : ways1, ivec2(x, y), 0); 
-    o.xy += m * vec2(1., exp(-d[w & 3] * 25.5 / reach));
+    float off = d[w & 3] * 25.5; vec2 rim = texelFetch(rims, ivec2(x, y), 0).xy * 25.5;
+    if (m == 10.) off = max(off, (rim.x - float(${SLACK[0]})) * float(${SLACK[2]})); else if (m == 5.) off = max(off, (rim.y - float(${SLACK[1]})) * float(${SLACK[3]}));
+    o.xy += m * vec2(1., exp(-off / reach));
   }
 }`.replace('texelFetch(w < 4 ? ways0 : ways1, ivec2(x, y), 0)', 'w < 4 ? texelFetch(ways0, ivec2(x, y), 0) : texelFetch(ways1, ivec2(x, y), 0)');
 
 export class Judge {
   private programs: Record<string, { p: WebGLProgram; at: Record<string, WebGLUniformLocation | null> }> = {}; private none: WebGLVertexArrayObject;
-  private photo: WebGLTexture; private edge: WebGLTexture; private ways: WebGLTexture[]; private own: { sums: number; squares: number }[] = [];
+  private photo: WebGLTexture; private edge: WebGLTexture; private ways: WebGLTexture[]; private rims: WebGLTexture; private own: { sums: number; squares: number }[] = [];
   private marks: WebGLTexture | null = null; private markFrame: WebGLFramebuffer; private markSize = [0, 0]; private outs: WebGLTexture[] = []; private outFrame: WebGLFramebuffer; private outSize = [0, 0];
   static made(draw: Draw, small: Small, fine: Fine): Judge | null { try { return draw.gl.getExtension('EXT_color_buffer_float') ? new Judge(draw, small, fine) : null; } catch { return null; } }
   private constructor(private draw: Draw, private small: Small, private fine: Fine) {
@@ -69,12 +75,13 @@ export class Judge {
       const p = gl.createProgram()!; for (const [type, t] of [[gl.VERTEX_SHADER, PASS], [gl.FRAGMENT_SHADER, text]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, t); gl.compileShader(s); gl.attachShader(p, s); }
       gl.linkProgram(p); this.programs[name] = { p, at: {} };
     }
-    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'jump', 'photo', 'lines', 'last', 'ways0', 'ways1', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
+    for (const q of Object.values(this.programs)) { if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error('judge'); for (const n of ['sheet', 'size', 'cells', 'jump', 'photo', 'lines', 'last', 'ways0', 'ways1', 'rims', 'reach']) q.at[n] = gl.getUniformLocation(q.p, n); }
     const { w, h, near, sky, steps, lines } = small, n = w * h, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) a[i * 4 + c] = near ? near[c][i] : 0; a[i * 4 + 3] = sky[i]; const q = Math.floor(i / w) * 4 * w + (i % w) * 2; b[i * 4] = steps ? steps[q] : 0; b[i * 4 + 1] = lines[q]; }
     if (near) this.own = near.map((v) => { let sums = 0, squares = 0; for (const x of v) { sums += x; squares += x * x; } return { sums, squares }; });
     this.photo = this.texture(gl.RGBA32F, w, h, gl.FLOAT, a); this.edge = this.texture(gl.RGBA32F, w, h, gl.FLOAT, b);
     this.ways = [0, 4].map((o) => { const c = new Uint8Array(fine.w * fine.h * 4); for (let i = 0; i < fine.w * fine.h; i++) for (let k = 0; k < 4; k++) c[i * 4 + k] = Math.min(255, Math.round(fine.far[o + k][i] * 10)); return this.texture(gl.RGBA8, fine.w, fine.h, gl.UNSIGNED_BYTE, c); });
+    const c = new Uint8Array(fine.w * fine.h * 4); [fine.sky, fine.steps].forEach((q, k) => { if (q) for (let i = 0; i < q.length; i++) c[i * 4 + k] = Math.min(255, Math.round(q[i] * 10)); }); this.rims = this.texture(gl.RGBA8, fine.w, fine.h, gl.UNSIGNED_BYTE, c);
   }
   private texture(format: number, w: number, h: number, type: number, data: ArrayBufferView | null): WebGLTexture {
     const gl = this.draw.gl, t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, gl.RGBA, type, data);
@@ -122,6 +129,6 @@ export class Judge {
       this.marks = this.texture(gl.RGBA8, this.markSize[0], this.markSize[1], gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.markFrame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.marks, 0);
     }
     const at = this.pass('MARK', this.markFrame, W, H, { sheet: this.draw.sheet! }); gl.uniform2i(at.size, w, h); gl.uniform1f(at.jump, jump); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    return this.sums('ALONG', 1, this.marks!, { ways0: this.ways[0], ways1: this.ways[1] }, w, h, across, count, (to) => gl.uniform1f(to.reach, reach)).map(([all, sum]) => (all < 750 ? 0 : sum / all));
+    return this.sums('ALONG', 1, this.marks!, { ways0: this.ways[0], ways1: this.ways[1], rims: this.rims }, w, h, across, count, (to) => gl.uniform1f(to.reach, reach)).map(([all, sum]) => (all < 750 ? 0 : sum / all));
   }
 }

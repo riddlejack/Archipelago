@@ -5,8 +5,8 @@ import { type View, lens, matrix, rotation, vfov } from './camera';
 import { type Tile, Draw, GROUND, HOUSE, LOW, SKY, SPAN, level, metres } from './draw';
 import { FFT } from './fft';
 import { type Picture, type Upright, blur, distances, edges, gray, resize, slopes, tilt, upright } from './reading';
-import { Judge } from './score';
-import type { Guess, Reading, Scene } from './types';
+import { Judge, SLACK } from './score';
+import type { Bend, Guess, Reading, Scene } from './types';
 
 const RAD = Math.PI / 180;
 /** The all-round picture: so many columns for the whole circle, so many rows from UP down to DOWN degrees. */
@@ -24,7 +24,7 @@ interface Pattern { f: number; pitch: number; roll: number; from: number; near: 
 /** The photo at the size of the climb. */
 export interface Small { w: number; h: number; k: number; near: Float32Array[] | null; sky: Uint8Array; skies: number; steps: Float32Array | null; lines: Float32Array }
 /** The photo's lines by direction, for the last steps. */
-export interface Fine { w: number; h: number; k: number; far: Float32Array[] }
+export interface Fine { w: number; h: number; k: number; far: Float32Array[]; /** how far the nearest border of the sky is, and the nearest step in depth */ sky: Float32Array | null; steps: Float32Array | null }
 
 export class Finder {
   private fft = new FFT(NX); private lookup: Int32Array; private stretch: Float32Array; private small: Small; private fine: Fine; private judge: Judge | null; private high: { a: Uint8Array; x0: number; z0: number; step: number; n: number } | null = null;
@@ -42,29 +42,53 @@ export class Finder {
     }
     this.small = this.shrink(176); this.fine = this.lined(512); this.judge = onCard ? Judge.made(draw, this.small, this.fine) : null;
   }
+  /** Heights of the ground and of the further levels there. */
+  private floors(x: number, z: number): number[] {
+    const out: number[] = [];
+    for (const g of this.scene.ground) { const y = level(g, x, z); if (!Number.isNaN(y)) { out.push(y); break; } }
+    for (const g of this.scene.floors ?? []) { const y = level(g, x, z); if (!Number.isNaN(y)) out.push(y); }
+    return out;
+  }
   /** Every height one can stand at there, eyes included. */
   eyes(x: number, z: number): number[] {
     const eye = this.guess.eye ?? 1.6, out: number[] = [];
-    for (const g of this.scene.ground) { const y = level(g, x, z); if (!Number.isNaN(y)) { out.push(y + eye); break; } }
-    for (const g of this.scene.floors ?? []) { const y = level(g, x, z); if (!Number.isNaN(y) && !out.some((o) => Math.abs(o - y - eye) < 0.7)) out.push(y + eye); }
+    for (const y of [...this.floors(x, z), this.deck(x, z)]) if (!Number.isNaN(y) && !out.some((o) => Math.abs(o - y - eye) < 0.7)) out.push(y + eye);
     return out;
   }
+  /** A bridge, a terrace, an upper street: something wide and flat that is not the ground, seen from above. The top of a house counts only
+   *  where it is as high as a street close by. NaN where there is none. */
+  private deck(x: number, z: number): number {
+    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step), q = Math.max(1, Math.round(1.2 / step)); let sum = 0;
+    if (i < q || j < q || i >= n - q || j >= n - q || a[(j * n + i) * 4 + 3] === GROUND) return NaN;
+    const height = (k: number) => ((a[k] * 256 + a[k + 1]) / 65535) * 10000 - 1000, own = height((j * n + i) * 4);
+    for (let v = -q; v <= q; v += q) for (let u = -q; u <= q; u += q) { const k = ((j + v) * n + i + u) * 4, y = height(k); if (a[k + 3] === GROUND || a[k + 2] || Math.abs(y - own) > 0.6) return NaN; sum += y; }
+    if (a[(j * n + i) * 4 + 3] !== HOUSE) return sum / 9;
+    for (const far of [12, 25, 40]) for (let t = 0; t < 8; t++) { const u = x + far * Math.cos(t * Math.PI / 4), v = z + far * Math.sin(t * Math.PI / 4); if (this.floors(u, v).some((y) => Math.abs(y - own) < 1)) return sum / 9; }
+    return NaN;
+  }
   private nearest(x: number, z: number, y: number): number { let best = NaN; for (const e of this.eyes(x, z)) if (!(Math.abs(e - y) >= Math.abs(best - y))) best = e; return best; }
-  /** Whether a house stands over that spot, told from a plan drawn from above. */
-  private indoors(x: number, z: number): boolean {
+  /** The place from above: heights and kinds. */
+  private plan(): NonNullable<Finder['high']> {
     if (!this.high) {
       const [x0, x1, z0, z1] = this.circles.reduce((b, c) => [Math.min(b[0], c.x - c.error), Math.max(b[1], c.x + c.error), Math.min(b[2], c.z - c.error), Math.max(b[3], c.z + c.error)], [Infinity, -Infinity, Infinity, -Infinity]), X = (x0 + x1) / 2, Z = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) * 0.65 + 40, n = half < 300 ? 512 : 1024, m = new Float32Array([1 / half, 0, 0, -X / half, 0, 0, -1 / half, Z / half, 0, -1 / 4000, 0, 0, 0, 0, 0, 1]);
       this.high = { a: this.draw.tiles([{ x: 0, y: 0, w: n, h: n, matrix: m, eye: [0, 0, 0], back: [0, 1, 0], f: 1e9, fine: 0 }], n, n, 0, true), x0: X - half, z0: Z + half, step: (2 * half) / n, n };
     }
-    const { a, x0, z0, step, n } = this.high, i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
-    return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE;
+    return this.high;
+  }
+  /** Whether a house stands over that spot. */
+  private indoors(x: number, z: number): boolean {
+    const { a, x0, z0, step, n } = this.plan(), i = Math.floor((x - x0) / step), j = Math.floor((z0 - z) / step);
+    return i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] === HOUSE && Number.isNaN(this.deck(x, z));
   }
   private get circles(): { x: number; z: number; error: number }[] { return [this.guess, ...(this.guess.also ?? [])]; }
   /** How far outside every circle it was told of a spot lies: 1 is the rim of the nearest. */
   private outside(x: number, z: number): number { let best = Infinity; for (const c of this.circles) best = Math.min(best, Math.hypot(x - c.x, z - c.z) / c.error); return best; }
   spots(): [number, number, number][] { const out: [number, number, number][] = []; this.circles.forEach((c, i) => this.within(c, i, out)); return out; }
+  private apart(error: number): number { return Math.max(3, Math.min(16, error / 2.5)) * (error > 250 ? error / 250 : 1); }
+  /** Meters between the spots of the first look round. */
+  get step(): number { return this.apart(this.guess.error); }
   private within({ x, z, error }: { x: number; z: number; error: number }, before: number, out: [number, number, number][]): void {
-    const step = Math.max(3, Math.min(16, error / 2.5)) * (error > 250 ? error / 250 : 1), n = Math.ceil(error / step), done = this.circles.slice(0, before);
+    const step = this.apart(error), n = Math.ceil(error / step), done = this.circles.slice(0, before);
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       const u = (i + (j & 1) / 2) * step, v = j * step;
       if (Math.hypot(u, v) > error || done.some((c) => Math.hypot(x + u - c.x, z + v - c.z) < c.error) || this.indoors(x + u, z + v)) continue;
@@ -93,16 +117,29 @@ export class Finder {
     const turn = (a: Float64Array): Float64Array[] => { const re = a.slice(), im = new Float64Array(n); for (let j = 0; j < NY; j++) this.fft.run(re, im, j * NX); return [re, im]; };
     return { f, pitch, roll, from: wide / 2, near: read.near ? near.map(turn) : [], mask: turn(mask), sky: useful ? turn(sky) : null, count, norms, skyNorm, wide };
   }
-  private face(t: number, spot: [number, number, number], x: number, y: number): Tile { const r = rotation(t * 90, 0, 0); return { x, y, w: FACE, h: TALL, matrix: matrix(...spot, r, [-1, 1, BOTTOM, TOP]), eye: spot, back: [r[2], r[5], r[8]], f: FACE / 2, fine: 1.2 }; }
+  private face(t: number, spot: [number, number, number], x: number, y: number): Tile { const r = rotation(t * 90, 0, 0); return { x, y, w: FACE, h: TALL, matrix: matrix(...spot, r, [-1, 1, BOTTOM, TOP]), eye: spot, back: [r[2], r[5], r[8]], f: FACE / 2, fine: 3 }; }
+  /** The first look round is from spots many steps apart. A second goes round the most promising of them, half and a quarter as far apart. */
+  *closer(seen: Found[], most: number, step: number): Generator<number, Found[]> {
+    let all = seen; const been = new Set(seen.map((s) => `${s.view[0].toFixed(1)} ${s.view[2].toFixed(1)}`));
+    for (const [turn, by] of [step / 2, step / 4].entries()) {
+      const tops: View[] = []; for (const { view } of all) { if (tops.length >= most) break; if (!tops.some((t) => Math.hypot(t[0] - view[0], t[2] - view[2]) < by)) tops.push(view); }
+      const next: [number, number, number][] = [];
+      for (const t of tops) for (let k = 0; k < 6; k++) { const x = t[0] + by * Math.cos((k * Math.PI) / 3), z = t[2] + by * Math.sin((k * Math.PI) / 3), y = this.nearest(x, z, t[1]), key = `${x.toFixed(1)} ${z.toFixed(1)}`; if (Number.isNaN(y) || Math.abs(y - t[1]) > 4 || been.has(key) || this.indoors(x, z) || next.some((q) => Math.hypot(q[0] - x, q[2] - z) < by * 0.4)) continue; been.add(key); next.push([x, y, z]); }
+      const g = this.around(next); let s = g.next(); while (!s.done) { yield (turn + s.value) / 2; s = g.next(); }
+      all = [...all, ...s.value].sort((a, b) => b.score - a.score);
+    }
+    return all;
+  }
   /** Every spot looked round from; the best few hundred views in order. */
   *around(spots: [number, number, number][]): Generator<number, Found[]> {
     const pats = this.fs.map((f) => this.pattern(f)).filter((p) => p !== null), n = NX * NY, out: Found[] = [], { bearing, bearingError = 25 } = this.guess;
     const per = Math.max(1, Math.floor(this.draw.widest / 2 / TALL)), wide = FACE * 4, across = Math.max(1, Math.floor(this.draw.widest / 2 / wide)), batch = per * across;
     const re = new Float64Array(n), im = new Float64Array(n), re2 = new Float64Array(n), im2 = new Float64Array(n);
-    for (let from = 0; from < spots.length; from += batch) {
-      const some = spots.slice(from, from + batch), W = wide * Math.min(across, some.length), H = TALL * Math.ceil(some.length / across), tiles: Tile[] = [];
+    const pace = new Pace(2, batch); let from = 0;
+    while (from < spots.length) {
+      const some = spots.slice(from, from + pace.most), W = wide * Math.min(across, some.length), H = TALL * Math.ceil(some.length / across), tiles: Tile[] = [];
       some.forEach((s, i) => { for (let t = 0; t < 4; t++) tiles.push(this.face(t, s, (i % across) * wide + t * FACE, Math.floor(i / across) * TALL)); });
-      const px = this.draw.tiles(tiles, W, H, 14); this.drawn += tiles.length;
+      const t0 = performance.now(), px = this.draw.tiles(tiles, W, H, 14); this.drawn += tiles.length; pace.took(some.length, performance.now() - t0);
       for (let s = 0; s < some.length; s++) {
         const x0 = (s % across) * wide, y0 = Math.floor(s / across) * TALL;
         // two real pictures in one transform: near and far as the real part, its square as the other; the sky by itself
@@ -118,7 +155,7 @@ export class Finder {
           out.push({ score: f.score - 0.1 * Math.max(0, off - 1) ** 2, view: [...some[s], yaw, p.pitch, p.roll, p.f] });
         }
       }
-      yield Math.min(1, (from + batch) / spots.length);
+      from += some.length; yield from / spots.length;
     }
     return out.sort((a, b) => b.score - a.score);
   }
@@ -162,7 +199,11 @@ export class Finder {
     for (let i = 0; i < e.length; i++) if (e[i] && s.size[i] > 0.5 * (Math.sqrt(loud[i]) + 6)) {
       const t = (((Math.atan2(s.y[i], s.x[i]) / Math.PI) % 1) + 1) % 1 * ways, a = Math.floor(t) % ways, b = (Math.round(t) + (Math.round(t) > t ? 0 : -1) + ways) % ways; on[a][i] = 1; on[b][i] = 1; if (t - Math.floor(t) > 0.6) on[(a + 1) % ways][i] = 1; if (t - Math.floor(t) < 0.4) on[(a + ways - 1) % ways][i] = 1;
     }
-    return { w, h, k, far: on.map((o) => distances(o, w, h, 24)) };
+    const { read } = this, open = resize(Float32Array.from(read.sky), read.w, read.h, w, h), rim = new Uint8Array(w * h); let skies = 0, rims = 0;
+    for (let y = 1, b = w + 1; y < h; y++, b++) for (let x = 1; x < w; x++, b++) { const q = open[b] > 0.5; if (q) skies++; if (q !== open[b - 1] > 0.5 || q !== open[b - w] > 0.5) { rim[b] = 1; rims++; } }
+    let steps: Float32Array | null = null;
+    if (read.near) { const s = slopes(resize(read.near, read.w, read.h, w, h).map((v) => Math.log(v + 0.01)), w, h).size, on = new Uint8Array(w * h); for (let i = 0; i < on.length; i++) on[i] = s[i] > 0.35 ? 1 : 0; steps = distances(on, w, h, 24); }
+    return { w, h, k, far: on.map((o) => distances(o, w, h, 24)), sky: skies > 0.02 * w * h && rims > w / 4 ? distances(rim, w, h, 24) : null, steps };
   }
   private tile(v: View, fine: number, k: number, w: number, h: number, x: number, y: number): Tile { const r = rotation(v[3], v[4], v[5]), f = v[6] * k; return { x, y, w, h, matrix: matrix(v[0], v[1], v[2], r, [-w / 2 / f, w / 2 / f, -h / 2 / f, h / 2 / f]), eye: [v[0], v[1], v[2]], back: [r[2], r[5], r[8]], f, fine }; }
   private laid(views: View[], fine: number, k: number, w: number, h: number): { tiles: Tile[]; W: number; H: number; across: number } {
@@ -195,9 +236,9 @@ export class Finder {
     });
   }
   /** The last steps look at lines alone: does every outline and corner of the world have a line of the photo running along it? 0 to 1. */
-  along(views: View[], reach: number): number[] {
-    const { w, h, k, far } = this.fine, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535);
-    if (this.judge) { const { tiles, W, H, across } = this.laid(views, 0.8, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.along(views.length, across, jump, reach); this.draw.busy += (performance.now() - begun) / 1000; return got; }
+  along(views: View[], reach: number, into?: number[]): number[] {
+    const { w, h, k, far, sky, steps } = this.fine, jump = Math.round((0.03 / Math.LN2 / SPAN) * 65535);
+    if (this.judge && !into) { const { tiles, W, H, across } = this.laid(views, 0.8, k, w, h); const begun = performance.now(); this.draw.lay(tiles, W, H); const got = this.judge.along(views.length, across, jump, reach); this.draw.busy += (performance.now() - begun) / 1000; return got; }
     const { px, W, at } = this.sheet(views, 0.8, k, w, h), n = w * h, ways = far.length, fall = Float32Array.from({ length: 256 }, (_, i) => Math.exp(-i / 10 / reach));
     const code = new Uint16Array(n), kind = new Uint8Array(n), way = new Uint8Array(n), across = new Uint8Array(n), down = new Uint8Array(n);
     // how strongly there is a line between two pixels side by side: the sky's edge counts double, corners of a house a little less
@@ -228,28 +269,65 @@ export class Finder {
         if (s) for (let q = -2; q <= 2; q++) { if (across[b + q - 2 * w]) gx -= q; if (across[b + q + 2 * w]) gx += q; }
         if (t) for (let q = -2; q <= 2; q++) { if (down[b - 2 + q * w]) gy -= q; if (down[b + 2 + q * w]) gy += q; }
         const angle = s && !(t && Math.abs(gy) < Math.abs(gx)) ? Math.atan2(-gx / 4, 1) : Math.atan2(1, -gy / 4), turn = (((angle / Math.PI) % 1) + 1) % 1;
-        all += m; sum += m * fall[Math.min(255, Math.round(far[Math.min(ways - 1, Math.floor(turn * ways))][b] * 10))];
+        const one = Math.min(ways - 1, Math.floor(turn * ways)); into?.push(x, y, m, one);
+        const rim = m === 10 ? sky : m === 5 ? steps : null, off = rim ? Math.max(far[one][b], (rim[b] - SLACK[m === 10 ? 0 : 1]) * SLACK[m === 10 ? 2 : 3]) : far[one][b];
+        all += m; sum += m * fall[Math.min(255, Math.round(off * 10))];
       }
       return all < 750 ? 0 : sum / all;
     });
+  }
+  /** What the camera can't settle, because a roof is a meter off or a lens bends its edges: how far each part of the photo has to be pushed
+   *  so that its lines lie on the world's. Smooth, and never more than a fiftieth of the picture. */
+  bend(view: View): Bend {
+    const { w, h, far } = this.fine, marks: number[] = [], most = Math.round(Math.max(w, h) * 0.02), side = 2 * most + 1, step = Math.max(w, h) / 10, nx = Math.round(w / step) + 1, ny = Math.round(h / step) + 1, sx = (w - 1) / (nx - 1), sy = (h - 1) / (ny - 1);
+    this.along([view], 2, marks);
+    const cost = Array.from({ length: nx * ny }, () => new Float32Array(side * side)), weight = new Float32Array(nx * ny), reach = Math.ceil(1.6 * step), CUT = 6;
+    for (let k = 0; k < marks.length; k += 4) {
+      const x = marks[k], y = marks[k + 1], m = marks[k + 2], f = far[marks[k + 3]], near: [number, number][] = [];
+      for (let j = Math.max(0, Math.ceil((y - reach) / sy)); j <= Math.min(ny - 1, (y + reach) / sy); j++) for (let i = Math.max(0, Math.ceil((x - reach) / sx)); i <= Math.min(nx - 1, (x + reach) / sx); i++) { const g = m * Math.exp(-((x - i * sx) ** 2 + (y - j * sy) ** 2) / (2 * (0.6 * step) ** 2)); if (g > 0.05 * m) { near.push([j * nx + i, g]); weight[j * nx + i] += g; } }
+      for (let v = -most, o = 0; v <= most; v++) { const Y = y + v; for (let u = -most; u <= most; u++, o++) { const X = x + u, d = X < 0 || Y < 0 || X >= w || Y >= h ? CUT : Math.min(CUT, f[Y * w + X]); for (const [n, g] of near) cost[n][o] += g * d; } }
+    }
+    const loud = weight.reduce((a, b) => a + b, 0) / weight.length, dx = new Float32Array(nx * ny), dy = new Float32Array(nx * ny);
+    for (let n = 0; n < cost.length; n++) { const k = 1 / (CUT * Math.max(weight[n], loud * 0.3)); for (let o = 0; o < cost[n].length; o++) cost[n][o] *= k; }
+    // every point in turn takes the push that suits its lines and its neighbours; the neighbours' say grows, so that all settle together
+    for (let turn = 0; turn < 24; turn++) for (let n = 0; n < cost.length; n++) {
+      const i = n % nx, j = (n - i) / nx; let mx = 0, my = 0, c = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (i + a >= 0 && j + b >= 0 && i + a < nx && j + b < ny) { const q = (j + b) * nx + i + a; mx += dx[q]; my += dy[q]; c++; }
+      mx /= c; my /= c; const stiff = 0.25 * Math.min(1, turn / 12) / most; let best = Infinity, all = 0, ax = 0, ay = 0;
+      const e = new Float32Array(side * side);
+      for (let v = -most, o = 0; v <= most; v++) for (let u = -most; u <= most; u++, o++) { e[o] = cost[n][o] + stiff * ((u - mx) ** 2 + (v - my) ** 2) + 0.02 * (u * u + v * v) / most ** 2; if (e[o] < best) best = e[o]; }
+      for (let v = -most, o = 0; v <= most; v++) for (let u = -most; u <= most; u++, o++) { const g = Math.exp((best - e[o]) / 0.01); all += g; ax += g * u; ay += g * v; }
+      dx[n] = ax / all; dy[n] = ay / all;
+    }
+    for (let n = 0; n < dx.length; n++) { dx[n] /= w; dy[n] /= h; }
+    return { w: nx, h: ny, dx, dy };
   }
   /** How far a camera strays from what is known beforehand. */
   private odd(v: View, from: View): number {
     const [p, r, share] = tilt(this.up, v[6]), s = Math.min(share / 0.5, 1) * Math.min(this.up.count / 2000, 1), { bearing, bearingError = 25 } = this.guess;
     let t = s * (0.03 * ((v[5] - r) / 1.2) ** 2 + 0.03 * ((v[4] - p) / 2.5) ** 2) + 0.004 * (v[5] / 3) ** 2 + 0.1 * (Math.max(0, Math.abs(v[4]) - 28) / 10) ** 2; // few look up higher than that
-    if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.04) ** 2; } else t += 0.02 * Math.max(0, Math.abs(Math.log(v[6] / (0.95 * Math.max(this.photo.w, this.photo.h)))) - 0.5) ** 2;
+    if (this.guess.vfov != null) { let near = Infinity; for (const f of this.fs) near = Math.min(near, Math.abs(Math.log(v[6] / f))); t += 0.03 * (near / 0.02) ** 2; } else t += 0.02 * Math.max(0, Math.abs(Math.log(v[6] / (0.95 * Math.max(this.photo.w, this.photo.h)))) - 0.5) ** 2;
     if (bearing != null) t += 0.03 * Math.max(0, Math.abs(((v[3] - bearing + 540) % 360) - 180) / bearingError - 1) ** 2;
     t += 0.05 * Math.max(0, this.outside(v[0], v[2]) - 1.1) ** 2 + (this.indoors(v[0], v[2]) ? 0.25 : 0) + 0.0004 * ((v[0] - from[0]) ** 2 + (v[2] - from[2]) ** 2) / 4;
     return t;
   }
+  /** How far off that is, in the middle, what each of these cameras looks at, ground and sky aside. */
+  private reaches(views: View[]): number[] {
+    const w = 32, h = Math.max(8, Math.round((w * this.photo.h) / this.photo.w)), { px, W, at } = this.sheet(views, 4, w / this.photo.w, w, h);
+    return views.map((_, i) => { const d: number[] = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = at(i) + (y * W + x) * 4; if (px[o + 3] !== SKY && px[o + 3] !== GROUND) d.push(metres[px[o] * 256 + px[o + 1]]); } d.sort((a, b) => a - b); return Math.max(25, Math.min(1500, d[d.length >> 1] ?? 200)); });
+  }
   /** Several climbs side by side, drawn together: each keeps a cloud of cameras that moves and shapes itself toward the better ones (CMA-ES). */
   *climb(from: View[], rounds: number, reach: number[], value: (v: View[]) => number[], weight = 1, size = 12): Generator<number, Found[]> {
-    const clouds = from.map((v, i) => new Cloud(6, 0.6, size, 7 + i));
-    const full = (u: Float64Array, o: View): View => { const x = o[0] + u[0] * reach[0], z = o[2] + u[1] * reach[0]; return [x, o[1], z, o[3] + u[2] * reach[1], o[4] + u[3] * reach[1], o[5] + u[4] * reach[2], o[6] * Math.exp(u[5] * reach[3])]; };
+    const pace = new Pace(size, Math.floor((this.draw.widest / 512) ** 2 / 2) * 2), clouds = from.map((v, i) => new Cloud(6, 0.6, size, 7 + i));
+    // a step forward looks almost like a longer lens, and a step aside like a turn: each step brings along the lens, turn and tilt that undo most of it
+    const aim = this.reaches(from), full = (u: Float64Array, o: View, D: number): View => {
+      const go = Math.min(0.6 * D, u[0] * Math.min(reach[0] * 2, 0.2 * D)), side = u[1] * reach[0], k = 1 - go / D, a = o[3] * RAD;
+      return [o[0] + go * Math.sin(a) + side * Math.cos(a), o[1], o[2] - go * Math.cos(a) + side * Math.sin(a), o[3] - Math.atan(side / D) / RAD + u[2] * reach[1], Math.atan(Math.tan(o[4] * RAD) / k) / RAD + u[3] * reach[1], o[5] + u[4] * reach[2], o[6] * k * Math.exp(u[5] * reach[3])];
+    };
     const best: Found[] = from.map((view) => ({ view, score: -Infinity }));
     for (let r = 0; r < rounds; r++) {
-      const all: View[] = [], asked = clouds.map((c, i) => c.ask().map((u) => { const v = full(u, from[i]), y = this.nearest(v[0], v[2], from[i][1]); v[1] = Number.isNaN(y) ? v[1] : y; all.push(v); return u; }));
-      const got: number[] = [], most = Math.max(12, Math.floor((this.draw.widest / 512) ** 2 / 2) * 2); for (let i = 0; i < all.length; i += most) got.push(...value(all.slice(i, i + most)));
+      const all: View[] = [], asked = clouds.map((c, i) => c.ask().map((u) => { const v = full(u, from[i], aim[i]), y = this.nearest(v[0], v[2], from[i][1]); v[1] = Number.isNaN(y) ? v[1] : y; all.push(v); return u; }));
+      const got: number[] = [];
+      while (got.length < all.length) { const some = all.slice(got.length, got.length + pace.most), t = performance.now(); got.push(...value(some)); pace.took(some.length, performance.now() - t); if (got.length < all.length) yield (r + got.length / all.length) / rounds; }
       let k = 0;
       asked.forEach((us, i) => { const cost = us.map(() => { const v = all[k], s = got[k++] * weight - this.odd(v, from[i]); if (s > best[i].score) best[i] = { view: v, score: s }; return -s; }); clouds[i].tell(us, cost); });
       yield (r + 1) / rounds;
@@ -259,6 +337,12 @@ export class Finder {
   vfov(v: View): number { return vfov(this.photo.h, v[6]); }
 }
 
+/** How much to hand to the card at once. The page draws with the same card and waits behind every piece, so a piece shall take about 10 ms;
+ *  what a small one takes anyway is not worth more pieces. */
+export class Pace {
+  constructor(public most: number, private widest: number) {}
+  took(n: number, ms: number): void { if (n >= this.most || ms > 10) this.most = Math.max(2, Math.min(this.widest, Math.round(n * Math.min(2, Math.max(0.25, 10 / Math.max(ms, 0.1)))))); }
+}
 /** Covariance matrix adaptation (Hansen 2016), for a handful of numbers. */
 class Cloud {
   private mean: Float64Array; private C: Float64Array; private pc: Float64Array; private ps: Float64Array; private B: Float64Array; private D: Float64Array; private w: number[]; private mu: number; private eff: number; private t = 0;
