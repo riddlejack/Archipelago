@@ -405,7 +405,7 @@ def stand(w, out: K.Kit) -> None:
 def _trellis(w, F) -> None:
     """What a vineyard's rows are tied to: a stake every few paces, a stouter one at either end, and wires between them."""
     A = vines.rows(w)
-    if vines.kind(w)["form"] == "vine":  # (a field's row in leaf has its posts and wires within it)
+    if len(A) and vines.kind(w)["form"] == "vine":  # (a field's row in leaf has its posts and wires within it)
         A = A[~w._mapped]
     A = A[np.hypot(A[:, 1], A[:, 2]) < vines.STRUNG]
     rng = np.random.default_rng(61)

@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 import numpy as np
+import shapely
 from . import nd as ndimage
 
 from . import coast, surface
@@ -49,7 +50,7 @@ def kept(w, r: int, g, n: int) -> np.ndarray:
     """What somebody mows, digs or laid out within a line the map has: its border is where it is drawn."""
     over = w.data["near"] if r == 0 else w.data["mid"] if r == 1 else {}
     laid = [(f.geom, 1) for q in ("land_use", "land", "land_cover") for f in over.get(q, []) if f.geom.area > 0 and f.props.get("class") not in WILD and f.props.get("subtype") not in ("land", "physical")]
-    laid += [(f.geom.buffer(4), 1) for f in over.get("building", []) if f.geom.area > 0]
+    laid += [(q, 1) for q in shapely.buffer(np.array([f.geom for f in over.get("building", []) if f.geom.area > 0], object), 4, quad_segs=2)]  # (round corners a hand's breadth finer than that took a town of a hundred thousand houses four seconds)
     if not laid:
         return np.zeros((n, n), bool)
     return surface.rasterize(laid, type(g)(g.half, n, g.cx, g.cz)) > 0
