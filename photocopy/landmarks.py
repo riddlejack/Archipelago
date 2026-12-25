@@ -45,6 +45,7 @@ class Look:
     lantern: bool = True
     ribs: bool = False
     sheet: bool = False  # caps and domes in metal of the accent colour
+    tiled: bool = False  # but its towers' caps in the tiles of its roof
     buttress: bool = False
     lace: bool = False  # its great tower ends in a spire of stone, pierced like lace
     pins: bool = False
@@ -356,6 +357,11 @@ def know(w, raw) -> dict[int, dict]:
         for i, q in out.items():
             if q["what"] == "church" and len(stand.query(raw[i][1], predicate="dwithin", distance=30)):
                 q["belled"] = True
+    if cc == "IT":  # a church every hundred metres, and no two alike: only the greatest of a quarter gets a tower that nobody has told of
+        kin = [(raw[i][1], i) for i, q in out.items() if q["what"] == "church"]
+        for g, i in kin:
+            if any(o.area > g.area and o.distance(g) < 220 for o, k in kin if k != i):
+                out[i]["lesser"] = True
     return out
 
 
@@ -665,6 +671,16 @@ OFFICES = re.compile(r"\b(city|town|county|shire|civic|municipal|council)\b.*\b(
 PORCHED = re.compile(r"mus[eé]|theat|teatr|théât|op[eé]r|court|justi[czt]|parliament|parlament|librar|bibliot|universit|exchange|borse|bourse|bolsa|pantheon|madeleine|glypt|gall?er|academ", re.I)  # who built temple fronts in the old world: a town hall or a palace has its columns flat on the wall, if any (Nuremberg's became a Greek temple)
 
 
+def _untold(l: Look, lesser: bool) -> Look:
+    """An Italian church of which nobody says that it has a tower or a dome. Every one in Rome had got a shaft of fifty metres under a cap of blue-green copper, three in a row
+    behind the Colosseum: now the chief one of a quarter has a square tower half as high again as its roof, tiled like it, and the rest hang their bell in a gable."""
+    if lesser:
+        return replace(l, tower="" if l.tower else l.tower, dome="", tall=min(l.tall, .85))
+    if l.tower in ("beside", "back"):
+        l = replace(l, stem=min(l.stem, 1.2), slim=min(l.slim, .42) if l.cap == "pyramid" else l.slim)
+    return replace(l, tiled=l.cap == "pyramid", tall=min(l.tall, .85), dome="" if l.dome == "dome" and not l.grand else l.dome)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -678,6 +694,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat, lon)
+        if cc == "IT" and where == "italy" and area < 4000:
+            l = _untold(l, bool(p.get("lesser")))
         if area > 1800 and where in GREAT and lat < 52.5 and (high := max((q for q, _ in p.get("parts") or [] if q.get("height")), key=lambda q: q["height"], default=None)) and high["height"] > 84 and high.get("roof_shape") in (None, "flat", "pyramidal", "cone"):
             # between the Alps and the North Sea nothing but a Gothic minster ever stood that high: Ulm, Freiburg, Regensburg, Antwerp, Vienna, Zagreb. Stone to the tip of the spire
             own = p.get("facade_material") in ("brick", "plaster")
@@ -902,7 +920,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat, lon=None):
             f = replace(F, walls=("#d8cdb6", "#cbbd9f", "#e6dcc6"), roof=("#a4603f",), roof_skin=fa.TILE)
             return Look("church", cap="pyramid", slim=1.0, stem=1.9, tower="beside", bells=2, open=True, pitch=.55, corbels=True, glass=.2, high=.34, rose=u > .5), f
         if p.get("cloister"):  # a monastery's own, on the mainland: courses of stone with brick between, eight-sided domes of brick under tiles, and the bells hang elsewhere
-            f = replace(F, walls=("#b9a07c", "#b0936f", "#c0a988"), skin=fa.ASHLAR, trim=("#9a5f45", "#a56a4e"), roof=("#a4603f", "#b0704c"), roof_skin=fa.TILE, accent=("#9a5f45", "#a0674c"), cornice=(.2, .3), eaves=.3)
+            f = replace(F, walls=("#a8977f", "#a1907b", "#b09e86"), skin=fa.RUBBLE, trim=("#8f6f5c", "#97755f"), roof=("#a4603f", "#b0704c"), roof_skin=fa.TILE, accent=("#8f6f5c", "#97755f"), cornice=(.2, .3), eaves=.3)
             return Look("church", tower="", cote=False, dome="tiled", pitch=.42, glass=.16, high=.32, cross="latin", lantern=False, old=True, corbels=True, bells=0), f
         isle = cc == "GR" and lat < 37.7 and u < .4 and area < 260  # (white with a blue dome is the southern islands' way: no monastery of Thessaly wears it)
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)

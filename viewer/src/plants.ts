@@ -7,7 +7,7 @@ import {
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { atOnce, breath, inSpells } from './breath';
 import { mulberry } from './noise';
-import { ASPHALT, BED, COBBLE, DECK, DUG, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
+import { ASPHALT, BED, COBBLE, DECK, DUG, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -133,9 +133,9 @@ const PLUME = [.150, .105, .080] as const;
 const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.51) / 0.13)); return 0.006 + t * t * (3 - 2 * t) * 1.1; };
 
 /** scrub of dry ground, that gives way where the picture from above is green */
-const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
+const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'hedgehog', 'saguaro'];
 /** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
-const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'great', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'yucca', 'cholla', 'rosette', 'swords', 'flax', 'treefern', 'rush'];
+const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'great', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'hedgehog', 'yucca', 'cholla', 'rosette', 'swords', 'flax', 'treefern', 'rush'];
 /** what has leaves of one size from the first year on: brought down to the knee it would be a toy of itself, so it stands elsewhere */
 const BULKY = ['flax', 'treefern', 'yucca', 'swords', 'rosette', 'fanpalm', 'bamboo', 'saguaro'];
 /** bushes that hold their twigs up side by side */
@@ -365,6 +365,7 @@ export class Plants {
     o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; salt?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; closed?: boolean; flow?: readonly [number, number]; box?: readonly number[]; face?: Face }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
+    if (form === 'bracken') { const k = Math.min(1, 1.05 / Math.max(...per, 1e-6)); per.forEach((v, c) => { per[c] = v * k; }); } // (so many roots to a square metre that one frond can still be told from the next; a third more are a hedge)
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most && !given) return;
     const open = Math.max(...[SOIL, GRASS, 6, GRAVEL, SCRUB].map((c) => per[c])), mat = MATS.includes(form);
@@ -420,9 +421,12 @@ export class Plants {
       const gx = g.height(x + 0.5, z) - g.height(x - 0.5, z), gz = g.height(x, z + 0.5) - g.height(x, z - 0.5), s = Math.hypot(gx, gz);
       return s > 0.75 && [3, 6, 9].some((d) => g.slope(x + (gx / s) * d, z + (gz / s) * d) < 0.35);
     };
+    /** does the ground break off within a step of here? what has fallen lies flat, and none of it out over the edge of a bank */
+    const breaks = (x: number, z: number) => [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([u, v]) => Math.abs(g.height(x + u, z + v) - g.height(x, z)) > 0.35);
     /** broad: how wide it is known to stand, metres; 0 if nobody knows. shown: a photo has it there, so it hides nothing the photo does not */
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
+      if (K.form === 'litter' && breaks(x, z)) return;
       if (c < 0 || (g.slope(x, z) > (broad ? 2.6 : K.slope) && !(K.bush && rim(x, z)))) return; // what was measured stands there, however steep
       if (K.bush && !shown && raw(x, z) && !rim(x, z)) return;
       if (K.bush && !shown && !K.wet && !K.salt && K.form !== 'mangrove' && g.salted(x, z)) return;
@@ -452,6 +456,7 @@ export class Plants {
       const own = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100));
       for (let n = 0; n < 2; n++) {
         const L = this.kinds[lost], size = Math.min(1.5, h * wide(w) * by * (1.5 - 0.5 * n)), off = h * wide(w) * by * n * (0.8 + own() * 0.5), a = 0.6 + (own() - 0.5) * 0.9, u = x + Math.cos(a) * off, v = z + Math.sin(a) * off;
+        if (breaks(u, v)) continue;
         out[lost].push(u, g.height(u, v) + 0.012, v, size, own() * 6.283, 1, 0.95 + own() * 0.45, L.plants[Math.floor(own() * L.plants.length)], g.height(u + 0.5, v) - g.height(u - 0.5, v), g.height(u, v + 0.5) - g.height(u, v - 0.5));
       }
     };
@@ -546,7 +551,7 @@ export class Plants {
       }
       if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r(), lush);
-      if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
+      if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.15), r, broad, true);
     }
     const reed = this.rushes.length ? this.kinds.findIndex((K) => K.form === 'reed') : -1;
     if (reed >= 0) for (const [x, z, h] of this.rushes) {
@@ -569,9 +574,10 @@ export class Plants {
         for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const w = g.mark(x + p, z + q); if (w <= 250 && w > v * 0.45) near++; }
         const c = g.classAt(x, z);
         if (c < 0 || g.nearWater(x, z) < 0.2 || c === MOWN && v < 60) continue;
+        if (c === ROCK && g.slope(x, z) > 0.9) continue; // (a survey from above smears the turf's edge over the bare face under it, and the smear read as bushes: Étretat's chalk had a row of them)
         const pick = which(v / 100, c, x, z, r());
         const u = x + (r() - 0.5) * 0.7, w = z + (r() - 0.5) * 0.7;
-        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min((v / 100) * (1 + r() * 0.2), this.kinds[pick].h[1] * 1.3), r, 0.45 + 1.13 * Math.sqrt(near));
+        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min((v / 100) * (1 + r() * 0.2), this.kinds[pick].h[1] * (0.95 + r() * 0.2)), r, 0.45 + 1.13 * Math.sqrt(near));
       }
     }
     return out.map((v) => Float32Array.from(v));
@@ -626,7 +632,7 @@ export class Plants {
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     // and its crown stands level on a bank as anywhere: only what creeps lies along the slope
     const whole = step(0, B.z).mul(oneMinus(clings)).toVar(), base = mix(q, C.xyz, whole).toVar(); // (a leaf or a flower goes up or down as one, or it is pulled out of shape)
-    const rises = mix(float(1), float(0.2), smoothstep(0.02, 0.5, base.y).mul(oneMinus(clings)).mul(oneMinus(shade)));
+    const rises = mix(float(1), float(0.12), smoothstep(0.02, 0.30, base.y).mul(oneMinus(clings)).mul(oneMinus(shade)));
     p.y.addAssign(dot(lie, mix(p.xz, turn(base.mul(k)).xz, whole)).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).mul(rises).add(shade.mul(away.div(this.shared.px).mul(1.3).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));

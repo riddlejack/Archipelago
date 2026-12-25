@@ -6,6 +6,7 @@ import { Horizon } from './horizon';
 import type { App } from './app';
 import type { Rig } from './controls';
 import { hash, nearestOn, along, lampsAt, type At, type Lane, type Path, type Turn } from './roads';
+import { GRAVEL, SAND } from './plant-ground';
 import type { CarAt } from './cars';
 import { SIZE } from './vehicles';
 import type { Mount } from './street';
@@ -132,12 +133,15 @@ export class Ride {
     if (near) return near;
     const { street, terrain } = this.app, to = this.sight!;
     // (with a wall right in front there is nowhere to go to over open ground)
-    const far = led && to.d < 45 ? this.kerb(x, z, 1500) : null;
+    // (nor down a mountainside, where no road is)
+    const h = (i: number, j: number): number => terrain.height(x + i, z + j), hill = Math.hypot(h(6, 0) - h(-6, 0), h(0, 6) - h(0, -6)) / 12;
+    const far = led && (to.d < 45 || hill > 0.15) ? this.kerb(x, z, 1500) : null;
     if (far) return far;
     let on: { x: number; z: number; yaw: number } | null = null;
-    for (let r = 0; r < 60; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
+    // (on a path rather than on the grass beside it)
+    for (const path of [true, false]) for (let r = 0; r < (path ? 30 : 60); r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r;
-      if (!this.open(u, v, null) || (r && this.wood(u, v))) continue;
+      if ((path && !this.laid(u, v)) || !this.open(u, v, null) || (r && this.wood(u, v))) continue;
       const yaw = Math.atan2(to.x - u, to.z - v);
       on ??= { x: u, z: v, yaw };
       // (with a wheel down a bank it would not go)
@@ -294,7 +298,8 @@ export class Ride {
       this.since = Math.abs(h.turn) > 0.05 || h.stop ? 0 : this.since + dt;
       if (!this.loose && this.since > 0.8 && (h.go || (this.was && this.v > 1))) {
         const l = this.nearestLane(this.x, this.z, 7, this.yaw), a = l && along(l.lane, l.s, EMPTY);
-        if (a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) { this.led = true; this.way = null; }
+        // (steered onto a lawn it does not roll on across it either, but back to the street)
+        if ((a && Math.cos(turnOf(Math.atan2(a.dx, a.dz) - this.yaw)) > 0.5) || (!l && !this.laid(this.x, this.z) && this.track)) { this.led = true; this.way = null; }
       }
     }
     if (this.led) this.lead(h, dt, h.go > 0); else this.roaming = this.sight = null;
@@ -317,7 +322,7 @@ export class Ride {
     let a = 0;
     if (h.go && !h.stop) a += Math.min(K.push, ((h.fast ? K.sprint : K.power) * h.go) / (K.mass * Math.max(0.8, v)));
     a -= (0.5 * 1.2 * K.air * v * Math.abs(v)) / K.mass + down;
-    const drag = roll * G + (h.go || this.kind === 'bicycle' || this.kind === 'ebike' ? 0 : 0.5) + h.stop * 5.6;
+    const drag = roll * G + (h.go || this.kind === 'bicycle' || this.kind === 'ebike' ? 0 : 0.5) + h.stop * 5.6 + (this.surface === 'earth' ? Math.max(0, v - 5) * 3 : 0); // (over stones and roots nobody goes faster than a runner)
     this.brake = v > 0.4 ? h.stop : 0;
     this.pushed = h.go;
     let n = v + a * STEP;
@@ -479,11 +484,15 @@ export class Ride {
   get leads(): boolean { return !!this.track || this.bearing(this.x, this.z, this.y, this.yaw, this.yaw).run > 8; }
   private get track(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 60, this.yaw, true); }
 
+  /** Made for wheels or feet, and be it of gravel. */
+  private laid(x: number, z: number): boolean { const c = this.app.terrain.classAt(x, z); return c === GRAVEL || c === SAND || this.app.street.laid(x, z); }
+
   /** How far one could go straight on, up to 36 m: with room for the elbows, no steeper than legs can push, and nobody in the way close by. */
   private clear(x: number, z: number, y: number, yaw: number, people = true): number {
     const { street } = this.app, fx = Math.sin(yaw), fz = Math.cos(yaw);
     const wide = !this.wood(x, z, 1.3); // (a trunk is thin, and what grows round it is in one's face)
-    let most = 36;
+    let most = 36, astray = 0;
+    const path = !this.way && this.laid(x, z); // (who follows no street and is on a path stays on it)
     if (people) for (const p of street.about) {
       const ex = p.x - x, ez = p.z - z, f = ex * fx + ez * fz;
       if (f > 0.3 && f < 14 && Math.abs(ex * fz - ez * fx) < 1.0 && Math.abs(p.y - y) < 2) most = Math.min(most, Math.max(0, f - 1.2));
@@ -493,6 +502,8 @@ export class Ride {
       if (!this.open(u, v, y) || !this.open(u - fz * 0.6, v + fx * 0.6, y) || !this.open(u + fz * 0.6, v - fx * 0.6, y) || (wide && this.wood(u, v, 1.3))) return d - 0.6;
       const n = street.footing(u, v, y);
       if (n - y > 0.22 || y - n > 0.4) return d - 0.6;
+      astray = path && !this.laid(u, v) ? astray + 0.6 : 0;
+      if (astray > 1.5) return d - astray;
       y = n;
     }
     return most;

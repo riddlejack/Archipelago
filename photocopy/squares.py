@@ -170,15 +170,34 @@ def hands(found: list, manners: dict, own, old: list) -> list[tuple]:
 def apart(some: list, taken: list) -> list:
     """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
     out = []
-    valid = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
-    some = [(valid(g), laid) for g, laid in some]
-    held = np.asarray([valid(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    some = [(_valid(g), laid) for g, laid in some]
+    held = np.asarray(_pieces(taken) + [g for g, _ in some], object)
     tree, first = shapely.STRtree(held), len(held) - len(some)
     for i, (g, laid) in enumerate(some):
         hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []
-        q = g.difference(shapely.union_all(held[hit])) if hit else g
-        out += [(p, laid) for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .15]
+        out += [(p, laid) for p in _rest(g, held[hit])]
     return out
+
+
+def free_of(some: list, taken: list) -> list[tuple[int, object]]:
+    """What is left of each outline beside `taken`, with the number of the outline it is of. They may lie over each other."""
+    held = np.asarray(_pieces(taken), object)
+    tree = shapely.STRtree(held)
+    return [(i, p) for i, g in enumerate(map(_valid, some)) if not g.is_empty for p in _rest(g, held[tree.query(g, predicate="intersects")])]
+
+
+def _valid(g):
+    return g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+
+
+def _pieces(taken: list) -> list:
+    """Each by itself: all a town's paving in one outline is looked through from end to end for every strip beside it (Valparaíso: four minutes)."""
+    return [p for g in taken if not g.is_empty for p in getattr(_valid(g), "geoms", [_valid(g)])]
+
+
+def _rest(g, over) -> list:
+    q = g.difference(shapely.union_all(over)) if len(over) else g
+    return [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .15]
 
 
 FUEL = ("gas_station", "fueling_station", "truck_gas_station")
@@ -349,6 +368,30 @@ def goes_on(g, manners: list, least: float = 8.0):
     return by
 
 
+def _unstepped(g, most: float = 4.5):
+    """An outline traced from cells climbs in steps where the true one runs askew or round, and slabs that end so end in teeth. Steps no longer than `most` metres, one after
+    another and each the other way about, are cut across from the middle of one to the middle of the next; a straight side stays, and so does a corner."""
+    def ring(q) -> np.ndarray:
+        c = np.asarray(q.simplify(0).coords)[:-1, :2]
+        if len(c) < 6:
+            return c
+        d = np.roll(c, -1, 0) - c  # from each corner to the next
+        short = np.abs(d).max(1) <= most
+        turn = np.sign(np.roll(d, 1, 0)[:, 0] * d[:, 1] - np.roll(d, 1, 0)[:, 1] * d[:, 0])  # at each corner
+        stair = short & (turn * np.roll(turn, -1) < 0)  # this side is a step: the line turns one way before it and the other way after it
+        out = []
+        for i in range(len(c)):
+            before, after = stair[i - 1], stair[i]
+            if not (before or after):
+                out.append(c[i])
+            if after:
+                out.append(c[i] + d[i] / 2)
+        return np.array(out) if len(out) > 3 else c
+    if g.geom_type != "Polygon":
+        return g
+    return shapely.make_valid(shapely.Polygon(ring(g.exterior), [ring(q) for q in g.interiors]))
+
+
 def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     """Yards, forecourts and terraces the map has no name for, but where the ground was found to be paved: their outlines, traced from the
     classes `k` of the ground. And `k` again, without the specks of green in them that nobody planted."""
@@ -377,7 +420,7 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         return k, []
     t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
     out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
-    out = [shapely.make_valid(g.simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    out = [shapely.make_valid(_unstepped(g).simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
     if known := [g for g in w.data.get("paved") or [] if not g.is_empty]:  # up to what is laid already, and along its own edge: traced from cells, two pavings met in teeth
         tree = shapely.STRtree(known)
         for i, g in enumerate(out):

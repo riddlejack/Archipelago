@@ -136,7 +136,7 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       const its = chaos(q.which, int(43 + e)).toVar(), far = q.d.div(lies).toVar(), bay = chaos(q.at, int(47 + e)).sub(0.5).toVar();
       // a few stop short, and each is wide in one bed and nearly shut in the next
       const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).mul(!bed ? 1 : own ? great.oneMinus() : smoothstep(mix(float(0.80), float(0.44), great), mix(float(0.88), float(0.56), great), its)).toVar();
-      const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).mul(shut).mul(mix(float(1), smoothstep(0.7, 0.85, its).mul(1.3).add(1.2), near)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+      const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).mul(shut).mul(mix(float(1), smoothstep(0.7, 0.85, its).mul(1.2).add(0.7), near)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
       const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).toVar(); // (its edge is an edge, and where it ends it closes and does not pale)
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one looks into it: one of its walls has light on it, the other ends at a sharp edge. As a black line it was drawn with ink
       const out = far.div(wide).toVar(), turned = q.side.greaterThan(0);
