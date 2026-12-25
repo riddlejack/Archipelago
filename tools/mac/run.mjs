@@ -657,7 +657,7 @@ async function visit(place, engine) {
         a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
         return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
       }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
-      if (url) await writeFile(join(out, `${place.name}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+      if (url) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
     }
     // which thing it is that covers a spot of the picture: each is left out in turn, and named where the spot changes
     if (place.hunt) {
@@ -680,7 +680,8 @@ async function visit(place, engine) {
     }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     const late = place.way === 'pace' ? await within(20, page.evaluate(() => window.__late)).catch(() => null) : undefined;
-    if (place.brief) return { spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
+    const paper = await within(20, page.evaluate(() => window.photocopySite?.rise?.pace)).catch(() => null) ?? undefined; // (how the paper model went, in its worker or on the page)
+    if (place.brief) return { paper, spots, missed: [...new Set(missed)].slice(0, 40), opened, there, late, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];

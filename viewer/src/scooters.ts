@@ -32,7 +32,7 @@ export const PARKED: Record<Model, () => Prop> = { scooter: parked('scooter'), c
  * ways people go is ridden (ITDP, Eurostat). */
 const PEDALS: [string, number][] = [['NL', 1], ['DK', 0.7], ['BE', 0.3], ['DE CH JP', 0.27], ['SE FI', 0.22], ['AT CN', 0.15], ['HU SI IT FR NO', 0.09], ['GB IE PL CZ EE LV LT', 0.05]];
 export const pedalled = (cc: string): number => PEDALS.find(([c]) => c.split(' ').includes(cc.toUpperCase()))?.[1] ?? 0;
-export type Put = (kind: Model | 'bicycle', x: number, z: number, yaw: number, tint: number) => void;
+export type Put = (kind: Model | 'bicycle', x: number, z: number, yaw: number, tint: number, /** on the road, right beside the kerb */ road?: boolean) => boolean | void; // (false where nothing could be left there)
 
 /** Rows of them: some instead of a parked car, some wherever a street has a strip to spare between its traffic and its walls. */
 export class Rows {
@@ -55,6 +55,14 @@ export class Rows {
     return f > 11 && f < 42 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 4 + 0.4 * f ? f : 0;
   }
 
+  /** Whether one sees a spot from there, no wall between: near enough to count what stands in it. */
+  private plain(x: number, z: number): boolean {
+    const v = this.roads.doc.views?.[0], f = this.ahead(x, z);
+    if (!v || !f || f > 34) return false;
+    for (let k = 2, n = Math.ceil(Math.hypot(x - v.x, z - v.z)); k < n; k++) if (this.built.solid(v.x + ((x - v.x) * k) / n, v.z + ((z - v.z) * k) / n)) return false;
+    return true;
+  }
+
   /** Which of the places for a car are full of these instead. They keep together, a few places in a row. */
   taken(slots: Slot[]): Set<number> {
     const out = new Set<number>();
@@ -69,15 +77,15 @@ export class Rows {
     return out;
   }
 
-  private one(put: Put, x: number, z: number, yaw: number): void {
+  private one(put: Put, x: number, z: number, yaw: number, road = false): boolean {
     const i = this.n++;
-    put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)]);
+    return put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)], road) !== false;
   }
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {
     for (const i of which) {
       const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (this.few ? 0.85 : 1.2) /* (backed to the kerb and turned to where they will ride off: one that stood square to it looked left across the lane) */ * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
-      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across); }
+      for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across, true); }
     }
   }
 
@@ -115,19 +123,23 @@ export class Rows {
     if (this.few || this.share <= 0) return;
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, bustle = (this.roads.doc.folk?.crush ?? []).filter((c) => c.bare);
     const elsewhere = (x: number, z: number, r: Road): boolean => { const o = this.roads.beside(x, z, 9); return !!o && o.road !== r && o.d < o.road.w / 2 + 0.5; };
-    for (const r of this.roads.roads) {
+    // (half of what is ridden there has two wheels, and yet the one street a visitor looks along may have drawn no row: it is gone over again then, and six stand side by side on the first pavement that leaves two metres to walk)
+    const sees = this.share > 0.3 && !!this.roads.doc.views?.length;
+    let before = 0;
+    for (const sure of sees ? [false, true] : [false]) for (const r of this.roads.roads) {
       if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14 || r.deck) continue;
+      if (sure && before > 5) return;
       const [s0, s1] = span(r);
       for (const side of [0, 1] as const) {
         // (in Hanoi, Taipei or Denpasar they fill the pavement too, cars at the kerb or not)
         const packed = !!r.bays[side];
-        if (packed && this.share < 0.6) continue;
+        if (packed && this.share < 0.6 && !sure) continue;
         // what is left beside the outermost cars, to the kerb; or else the outer edge of a broad pavement
         const sign = side ? 1 : -1, lane = Math.max(0, ...r.strips.filter((q) => q[2] === 'cars' || q[2] === 'bus').map((q) => ((q[0] + q[1]) / 2) * sign)), strip = r.w / 2 - lane - 1.15;
-        const [way, off, gap, on] = packed ? [0, 0, 0, false] : strip > 1.75 ? [1.2, r.w / 2 - 1.0, 0.78, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
+        const [way, off, gap, on] = sure ? [1.2, r.w / 2 + 1.25, 0.78, false] : packed ? [0, 0, 0, false] : strip > 1.75 ? [1.2, r.w / 2 - 1.0, 0.78, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.5, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
-          const id = r.id * 131 + side * 57 + run, busy = this.built.density(along(r.line, s, p).x, p.z), seen = this.share > 0.3 && this.ahead(p.x, p.z) > 0 /* (the street a visitor first looks along has a row of them) */, many = (seen ? 2 : 0) + (this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14));
-          if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1) * (seen ? 1.8 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
+          const id = r.id * 131 + side * 57 + run, busy = this.built.density(along(r.line, s, p).x, p.z), seen = sees && this.ahead(p.x, p.z) > 0 /* (the street a visitor first looks along has a row of them) */, many = sure ? (seen ? 6 - before : 0) : (seen ? 2 : 0) + (this.share < 0.6 ? 2 + Math.floor(hash(id, 411) * (r.known ? 6 : 4)) : (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14));
+          if (sure || hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1) * (seen ? 1.8 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
             along(r.line, s, p);
             let out = off, turn = way;
             if (!gap) {
@@ -139,12 +151,13 @@ export class Rows {
               out = room > 4.8 ? r.w / 2 + 1.05 : wall - (across ? 2 : 1.25); turn = across ? Math.PI / 2 : 0.08; s += across ? 0.76 : 2.05;
             }
             const x = p.x - p.dz * out * sign, z = p.z + p.dx * out * sign, tar = this.ground.classAt(x, z) === ASPHALT;
+            if (sure && [1.6, 2.6, 3.4].some((o) => this.built.solid(x - p.dz * (o - 1.25) * sign, z + p.dx * (o - 1.25) * sign))) continue;
             if (on && elsewhere(x - p.dz * 2.4 * sign, z + p.dx * 2.4 * sign, r)) continue; // (the middle of a divided road is nobody's kerb)
             if (this.built.solid(x, z) || (tar && !on && gap > 0) || !free(x, z, r, on || (tar && !gap && !elsewhere(x, z, r))) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4)) continue;
             if (hash(id * 17 + j, 413) < 0.12) continue; // somebody has just left
-            this.one(put, x, z, Math.atan2(p.dx, p.dz) - sign * turn);
+            if (this.one(put, x, z, Math.atan2(p.dx, p.dz) - sign * turn, on) && sees && gap && gap < 1 && this.plain(x, z)) before++;
           }
-          s += 3 + hash(id, 414) * 16;
+          s += sure ? 2 : 3 + hash(id, 414) * 16;
         }
       }
     }

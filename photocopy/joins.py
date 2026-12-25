@@ -415,7 +415,7 @@ def lay(w) -> list[dict]:
         room = np.maximum(D - EVEN, 0)
         room = SLOPE * np.where(room < SOFT, room * room / (2 * SOFT), room - SOFT / 2)
         lift = np.clip(now, y - room, y + room) - now
-        lift[~apron & (d > wide[j] + .5) & (np.abs(lift) > MOST)] = 0  # what lies so much lower beside the way is past a wall: the bed of the Seine stood up in spikes before its quay
+        lift[np.where(apron, aside > .3, d > wide[j] + .5) & (np.abs(lift) > MOST)] = 0  # what lies so much lower beside the way is past a wall: the bed of the Seine stood up in spikes before its quay
         # beyond the pavement a bank runs out; another street that happens to lie there, lower or higher, is let be
         lift = _bank(lift, np.where(apron, 0, np.maximum(d - wide[j] - SIDE, 0)))
         lift[~street & (drive[win] | (s < -.8))] = 0
@@ -427,6 +427,7 @@ def lay(w) -> list[dict]:
         want = now + lift
         # and under the deck's own first steps it goes on, a finger lower
         own = (s <= -.8) & (s > -UNDER) & (v > v0 - .4) & (v < v1 + .4)
+        own &= (s > -1.1) | (np.abs(y - now) < MOST)  # (past the abutment's face the river goes on)
         want[own] = b.deck(-s[own] if e == 0 else b.length + s[own]) - HIDDEN
         other = mine[win]
         clear = (other < 0) | (other == i) | (np.abs(high[other] - y) < .6)

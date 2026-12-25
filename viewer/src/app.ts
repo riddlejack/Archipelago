@@ -303,7 +303,7 @@ export class App {
       await this.sky.like(null, this.src, eve.sun);
       await this.sky.dark.load(new Source(''));
       this.sky.dark.when(Date.parse(eve.time.utc));
-      await breath();
+      await this.sky.foresee(eve.sun);
       this.sky.set(eve.sun, eve.moon);
       await breath();
       await this.sky.ready();

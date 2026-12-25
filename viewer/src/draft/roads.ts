@@ -2,16 +2,16 @@
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
-import { hold, middle, shelves, terraces, type Hold } from './hold';
+import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
 import { GALLERIES, dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
-import { ashore, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
+import { ashore, climbable, decks, settle, shy, slim, spans, wetness, yielding } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
-import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, edgesAsk, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, shared, squares, without, type Drawn, type EdgesAsk, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
@@ -47,9 +47,19 @@ function tops(w: Hold, k: number): Fronts['screens'] {
   for (let i = 0; i + 1 < w.p.length; i += 2) { const to = Math.min(i + 3, w.p.length); let up = 0; for (let j = i; j < to; j++) up = Math.max(up, w.up ? w.far[j] - w.road[j] + 0.35 : 0.8); out.push([w.p.slice(i, to), up, w.up ? 0.2 : 0.07, `hold ${k}`]); }
   return out;
 }
+/** Italy's old towns are floored with broad flags, each region's from its own hills: gray sandstone in Tuscany, trachyte in Venice, black lava round Vesuvius and Etna,
+ *  pale limestone in Puglia, dark stone in Genoa. Small cubes in fans are Rome's and the north's. */
+const FLAGS: [RegExp, number[]][] = [[/^it-(firenze|siena|toscana)$/, [0.215, 0.208, 0.195]], [/^it-venezia$/, [0.2, 0.193, 0.183]], [/^it-napoli$/, [0.115, 0.113, 0.112]], [/^it-(genova|liguria)$/, [0.17, 0.17, 0.168]], [/^it-(puglia|sicilia)$/, [0.38, 0.345, 0.285]]];
+const flagged = (plot: Plot): number[] | null => {
+  if (!plot.old || !plot.kit.paving.laid[6]) return null;
+  if (plot.kit.id === 'it-sicilia' && Math.hypot(plot.frame.lat - 37.55, plot.frame.lon - 15.05) < 0.45) return [0.115, 0.113, 0.112]; // (Catania and Taormina under Etna)
+  return FLAGS.find(([id]) => id.test(plot.kit.id))?.[1] ?? null;
+};
 /** An old town that stands on pale limestone is paved with it, and France has laid it anew in most of its own since the 1990s: warm and pale, and all but white
  *  where the sea wind and a million soles polish it. */
 const bedded = (plot: Plot): number[] | null => {
+  const slab = flagged(plot);
+  if (slab) return slab;
   const { cc, rock } = plot.kit, kind = String((rock as { kind?: string } | null)?.kind ?? '');
   return /^(HR|ME|MT)$/.test(cc) ? [0.43, 0.405, 0.36] : cc === 'FR' || (/^(IT|ES|GR|CY|PT|IL|PS)$/.test(cc) && /limestone|karst|chalk/.test(kind)) ? [0.36, 0.322, 0.262] : null;
 };
@@ -62,8 +72,8 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const walked_ = (t: number[]): number[] => { const m = (t[0] + t[1] + t[2]) / 3; return m > 0.2 && m < 0.34 ? t.map((v) => v * 0.7) : t; };
   h = { ...h, tint: h.tint.map(walked_), sett: h.sett && walked_(h.sett) } as Habit;
   if (!laid.length) return { ...h, foot, rough };
-  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
-  return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
+  const [ex, ez] = plot.frame.corner, flag = flagged(plot), main = flag ? STONE : h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  return { ...h, ...(flag ? { hewn: STONE } : {}), rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
 export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Level>; tar: (o: TarAsk) => Promise<TarGot>; edges: (o: EdgesAsk) => Promise<(Drawn | null)[]>; /** how many have nothing to do */ free: () => number; /** told once the near square is leveled for the streets */ leveled: () => void; /** when `plot.seen` is there */ seen: Promise<unknown>; /** the map's streets as roads, if somebody has seen to that (lines.ts) */ mapped: Road[] | null }): Promise<Roads> {
@@ -74,7 +84,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   for (const o of plot.shore?.brooks ?? []) for (let i = 0, k = o.length - 2; i < o.length; k = i, i += 2) houses.edges.put([o[k], o[k + 1], o[i], o[i + 1]], Math.min(o[k], o[i]), Math.min(o[k + 1], o[i + 1]), Math.max(o[k], o[i]), Math.max(o[k + 1], o[i + 1]));
   await turn(); // (whatever has come in meanwhile goes on to who waits for it)
-  const all = ashore(mapped, plot);
+  const all = climbable(ashore(mapped, plot), plot.ground);
   // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
   if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
@@ -161,12 +171,16 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   by.leveled();
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
-  const held = [...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
+  const held = [...parting(plot, low, field, houses), ...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
     K = mended(K, from, again, now, curbs(again.map((l) => edge[l]), now, again.map((l) => run_[l])));
   }
+
+  // (nor does one run on in the wall between two streets)
+  const cut = cuts(held);
+  if (cut) K = without(K, (x, z) => offCut(cut, x, z) < cut.bare + 0.4);
 
   await turn();
   // ---- squares, lanes
@@ -214,7 +228,8 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   // A lane nobody could pave from wall to wall is a drive, and tarred as one.
   const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), met = new Filed<Way>(16);
   // (and a few steps of one among others that could be are a part of what lies round them)
-  for (const { lot, near } of scraps(low.filter((q) => stoneOf.has(q) && q.line.length < 45 && tarry(q)), low.filter((q) => stoneOf.has(q)), tarry)) if (near.length || lot.reduce((a, v) => a + v.line.length, 0) < 12 || lot.some((v) => [0, v.line.length].some((s) => onSquare(...v.line.at(s))))) for (const v of lot) lost.add(v);
+  const patched: Way[] = [];
+  for (const { lot, near } of scraps(low.filter((q) => stoneOf.has(q) && q.line.length < 45 && tarry(q)), low.filter((q) => stoneOf.has(q)), tarry)) if (near.length || lot.reduce((a, v) => a + v.line.length, 0) < 12 || lot.some((v) => [0, v.line.length].some((s) => onSquare(...v.line.at(s))))) for (const v of lot) { if (!lost.has(v)) patched.push(v); lost.add(v); }
   const tars = low.filter(tarry);
   for (const q of tars) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); met.put(q, x - 12, z - 12, x + 12, z + 12); }
   setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0), EARTHEN.test(kit.cc));
@@ -245,7 +260,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   }
   const { rows: lines, cross } = markings([...marked, ...decked.filter((q) => !marked.includes(q))], look, traffic, cc, crossings, lights, HALF, [...new Set(laid.filter((v) => v.stone === TAR).map((v) => walks[v.way])), ...tars.filter((q) => q.town && !q.kerbed)], (q) => { const r = q.roads[0].r, laid = stoneOf.get(q) ?? bareStone(r, H, plot.kit.cc); return laid !== null && laid !== TAR; });
   ramps(K, cross.filter((c) => !c.q.deck).map((c) => [c.q, c.at]), H);
-  const tarring = by.tar(tarAsk(low, tars, decked, knots, look, HALF, sheet, N));
+  const tarring = by.tar(tarAsk(low, tars, decked, knots, look, HALF, sheet, N, cut));
   tarring.catch(() => null); // (whoever asks for it below hears of it)
 
   await turn();
@@ -269,6 +284,9 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
+  // (where nothing else is laid over those few steps they are paved all the same)
+  for (const q of patched) for (let s = 0; s <= q.line.length; s += 0.25) for (let t = 0.25 - q.half; t < q.half; t += 0.25) { const [x, z] = q.line.at(s, t), i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells), o = j * N + i; if (i >= 0 && j >= 0 && i < N && j < N && of[o] === 255) of[o] = PAVING; }
+  bared(held, of, HALF, N, 0);
   for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS || stone >= COBBLES ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
   for (const r of strip.rings) area(of, [r], 0, HALF, N);

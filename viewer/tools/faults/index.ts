@@ -564,6 +564,36 @@ class Checks {
     }
   }
 
+  /** Teeth of ground at the foot of a wall. The land is told metre by metre, so a bank behind a wall that runs across its squares comes down in points: where the wall stands too near, they come out in front of it. */
+  teeth(): void {
+    const { P, n, whose } = this.soup, by = new Map<string, Map<number, { x: number; y: number; z: number; at: number; top: number }>>();
+    for (let t = 0; t < n; t++) {
+      if (whose[t] >= 0) continue;
+      const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by_ = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
+      const nx = ay * bz - az * by_, ny = az * bx - ax * bz, nz = ax * by_ - ay * bx, flat = Math.hypot(nx, nz);
+      if (Math.abs(ny) > 0.8 * flat || flat < 0.5) continue;
+      // where the ground comes out through it: the highest spot of each hand's breadth of it that lies in the ground
+      const long = Math.max(Math.hypot(ax, ay, az), Math.hypot(bx, by_, bz), Math.hypot(ax - bx, ay - by_, az - bz)), m = Math.max(3, Math.ceil(long / 0.2)), u = nx / flat, v = nz / flat, turn = Math.round(Math.atan2(v, u) * 2.55) / 2.55, cu = Math.cos(turn), cv = Math.sin(turn);
+      for (let e = 0; e <= m; e++) for (let f = 0; f <= m - e; f++) {
+        const x = P[o] + (ax * e + bx * f) / m, y = P[o + 1] + (ay * e + by_ * f) / m, z = P[o + 2] + (az * e + bz * f) / m, room = `${Math.floor(x / 10)},${Math.floor(z / 10)},${turn.toFixed(1)},${Math.round((x * cu + z * cv) / 1.6)}`, at = x * cv - z * cu, slot = Math.round(at / 0.4);
+        const l = by.get(room) ?? new Map(), q = l.get(slot), g = Math.max(this.shown(x + u * 0.06, z + v * 0.06), this.top(x, z) ?? -1e9) >= y ? y : -1e9;
+        if (!l.size) by.set(room, l);
+        if (!q) l.set(slot, { x, y: g, z, at, top: y }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (y > q.top) q.top = y; }
+      }
+    }
+    // how often it goes up and down again along ten metres, beside what the wall's foot climbs: a bank that leans against one does not
+    for (const slots of by.values()) {
+      const l = [...slots.values()].filter((q) => q.y > -1e8 && q.top - q.y > 0.3).sort((a, b) => a.at - b.at);
+      if (l.length < 10) continue;
+      const m = l.length, ma = l.reduce((a, q) => a + q.at, 0) / m, my = l.reduce((a, q) => a + q.y, 0) / m, k = l.reduce((a, q) => a + (q.at - ma) * (q.y - my), 0) / (l.reduce((a, q) => a + (q.at - ma) ** 2, 0) || 1), r = l.map((q) => q.y - my - k * (q.at - ma));
+      let turns = 0, dir = 0, last = r[0], high = -1, sum = 0;
+      for (let i = 1; i < m; i++) {
+        if (dir >= 0 && r[i] > last || dir <= 0 && r[i] < last) { if (dir) { last = r[i]; if (dir > 0 && (high < 0 || r[i] > r[high])) high = i; } else if (Math.abs(r[i] - last) > 0.3) { dir = Math.sign(r[i] - last); last = r[i]; if (dir > 0) high = i; } } else if (Math.abs(r[i] - last) > 0.3) { sum += Math.abs(r[i] - last); turns++; dir = -dir; last = r[i]; }
+      }
+      if (turns >= 5 && high >= 0) this.add('teeth before a wall', l[high].x, l[high].y, l[high].z, sum / turns, `along ${r2(l[m - 1].at - l[0].at)} m of a wall the ground before its foot goes up and down ${turns} times, ${r2(sum / turns)} m each`);
+    }
+  }
+
   /** The land itself: spikes, pits, and steps where two sheets of it meet. */
   land(): void {
     const { a } = this, r = a.terrain.rings[0], h = r.h, n = r.ring.height.n, c = r.ring.cell, x0 = r.ring.cx - r.ring.half + c / 2, z0 = r.ring.cz - r.ring.half + c / 2, k = Math.max(1, Math.round(2 / c));
@@ -616,7 +646,7 @@ function gathered(all: Fault[], within = 6): Fault[] {
 export async function check(a: App, only: string[] = []): Promise<Report> {
   const took: Record<string, number> = {}, trouble: string[] = [], b = a.doc.buildings, w = a.doc.water as { index?: string } | undefined;
   const c = new Checks(a, { house: b?.rows ? new Uint32Array(await a.src.bin(b.index)) : null, water: w?.index ? new Uint32Array(await a.src.bin(w.index)) : null });
-  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'scraps', 'land', 'views', 'goers'] as const) {
+  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'scraps', 'teeth', 'land', 'views', 'goers'] as const) {
     if (only.length && k !== 'gather' && !only.includes(k)) continue;
     const t = performance.now();
     try { await c[k](); } catch (e) { trouble.push(`${k}: ${e instanceof Error ? e.stack?.slice(0, 400) : e}`); }
