@@ -472,11 +472,19 @@ export class Life {
     // a photo of a place holds one or two birds of prey and hardly more gulls or crows, over water half a dozen
     n = Math.min(n, soar ? 2 + (s.form === 'vulture' ? 2 : 0) : how === 'loop' ? (pick.wet < 0.25 ? 3 : 6) : n);
     const turn = (B.fly.speed / Math.hypot(reach, drawn)) * (r() < 0.5 ? -1 : 1), start = r() * 6.283;
+    const own = mulberry(Math.round(pick.x * 16) * 7919 + Math.round(pick.z * 16)), wing = S * B.wing.span, there: [number, number, number][] = []; // dice of their own, so that nothing else is thrown anew
     for (let i = 0; i < n; i++) {
       let along = start, beside = 0, up = 0, a = reach, rate = turn;
       if (soar) { along += r() * 6.283; up = (r() - 0.3) * 16; a *= 0.75 + r() * 0.4; rate = Math.sign(turn) * (B.fly.speed / a); up = Math.max(up, -4); }
       else if (how === 'line') { const k = Math.ceil(i / 2) * (i & 1 ? 1 : -1); along -= (Math.sign(turn) * Math.abs(k) * S * 1.5 + (r() - 0.5) * 0.6) / reach; beside = k * S * 1.25; up = Math.abs(k) * 0.05; }
       else { along += (r() + r() - 1) * (how === 'dart' ? 2.6 : 1.5); beside = (r() - 0.5) * 9; up = r() * (how === 'dart' ? 8 : 6); }
+      // no bird flies through another: those that keep their places stay two spans apart, those that circle each at its own pace stay at heights of their own
+      const crowds = () => there.some((q) => (soar ? Math.abs(q[2] - up) < wing * 1.1 : Math.hypot((((along - q[0] + 9.425) % 6.283) - 3.142) * reach, beside - q[1], up - q[2]) < wing * 2));
+      if (how !== 'line') for (let t = 0; t < 24 && crowds(); t++) {
+        if (!soar) { along = start + (own() + own() - 1) * (how === 'dart' ? 2.6 : 1.5); beside = (own() - 0.5) * 9; }
+        up = soar ? -4 + own() * 16 : own() * (how === 'dart' ? 8 : 6);
+      }
+      there.push([along, beside, up]);
       out.push(pick.x, pick.y, pick.z, row('fly'), a, drawn * (a / reach), pick.way, rate, along, beside, up, S * (0.94 + r() * 0.12), pick.ex, pick.ez, 0, r());
       tall.push(S * B.wing.span * 0.45);
     }
