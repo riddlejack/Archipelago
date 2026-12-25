@@ -551,7 +551,7 @@ def lay(w) -> None:
         if on.any():
             b.more["on"] = on
         b.ends = ((i, 0) not in free, (i, 1) not in free)
-        if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and o.length > b.length and not o.more.get("rest") for o in B):
+        if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and (o.length > b.length or o is not b and not on.any() and _crosses(w, o)) and not o.more.get("rest") for o in B):
             b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
         refuges.tell(w, b)
         b.kind, b.more = _kind(b, where, b.more)
@@ -1351,6 +1351,15 @@ def _camber(b) -> float:
     if b.kind == "boardwalk":
         return 0.0
     return min(.008 * b.length, 1.4 if b.kind != "suspension" else 4)
+
+
+def _crosses(w, b) -> bool:
+    """Whether it goes over water. (Of Sydney's Harbour Bridge the map has 540 metres over the harbour and 570 over the streets that lead up to it, and there were two great arches.)"""
+    for r in (1, 0):
+        wet = (w.data.get("wet") or {}).get(r)
+        if wet is not None and (w.grids[r].contains(*b.c.T, w.grids[r].cell) & (w.grids[r].sample(wet.astype(np.float32), *b.c.T) > .5)).mean() > .2:
+            return True
+    return False
 
 
 def _known(name: str) -> int | None:

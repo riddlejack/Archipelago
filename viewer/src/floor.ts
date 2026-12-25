@@ -68,6 +68,9 @@ export class Floor {
   /** 1 where the grass on it closes: whoever looks down on that sees grass and nothing else. */
   closes(cls: N): N { return smoothstep(0.75, 0.95, this.known.element(int(cls).add(KINDS * 2)).y); }
 
+  /** 1 where the tufts of a closed sward are too low to be made out any more and stand no longer (plant-tuft.ts): a pixel covers `size` metres there. */
+  gone(cls: N, size: N): N { return smoothstep(4, 1.4, this.known.element(int(cls).add(KINDS * 2)).x.mul(1.2).div(max(size, 1e-4))).mul(this.closes(cls)); }
+
   /** 1 where this kind of ground is laid with these squares. */
   lies(cls: N): N { return step(0, this.known.element(int(cls)).x); }
 
