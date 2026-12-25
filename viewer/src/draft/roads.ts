@@ -12,7 +12,7 @@ import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks'
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, levelAsk, madeOf, might, yields, surface, type Level, type LevelAsk } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, mended, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
-import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
+import { CAST, CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { pitches } from './pitches';
 import { fronts, type Fronts } from './fronts';
@@ -60,7 +60,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const walked_ = (t: number[]): number[] => { const m = (t[0] + t[1] + t[2]) / 3; return m > 0.2 && m < 0.34 ? t.map((v) => v * 0.7) : t; };
   h = { ...h, tint: h.tint.map(walked_), sett: h.sett && walked_(h.sett) } as Habit;
   if (!laid.length) return { ...h, foot, rough };
-  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : plot.old && /sampietrini/.test(plot.kit.paving.laid[3] ?? '') ? 3 : pick(plot.old && !CAST.test(plot.kit.cc) && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [bedded(plot) ?? h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 /** Two of the longest steps are done by somebody else: the tar, which nothing here asks for, and the ground under the streets, while their kerbs are drawn. */
