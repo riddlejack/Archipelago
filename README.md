@@ -108,7 +108,7 @@ The first draft of a place is right in its bones and wrong in a hundred small th
 
     python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen
 
-Your agent looks at open photos, writes down what is wrong, looks at the result and sends a pull request. A review draws the place with and without the change and holds both against photos; the closer one goes in. [How it goes, step by step](skills/photocopy/PLACES.md). What people have made so far lies in [`earth/`](earth), and every `make` nearby uses it.
+Your agent looks at open photos, writes down what is wrong, looks at the result and sends a pull request. A review draws the place with and without the change and holds both against photos; the closer one goes in. [How it goes, step by step](skills/photocopy/PLACES.md). What people have made so far lies in [`earth/`](earth), and every `make` nearby uses it. What an agent spends on a place, beside one that begins with nothing: [measured on two towns](docs/photocopy/COST.md).
 
 ## Take it with you
 
