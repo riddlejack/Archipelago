@@ -68,6 +68,18 @@ def test_the_street_that_runs_beside_the_bank_keeps_its_height():
     assert np.abs(w.height(np.arange(-60, -32.0), np.full(28, 11.0)) - before).max() < .05
 
 
+def test_the_river_beside_the_street_to_a_bridge_stays_down():
+    w = street()
+    b = laid(w)[0]
+    b.y = b.y + .5
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    river = (z > float(b.half[0]) + 2.2) & (x < b.c[0, 0] - 1)
+    w.ground[0][river] = -9
+    joins.lay(w)
+    assert step(w, b, 0) < .06
+    assert w.ground[0][river & (z > float(b.half[0]) + 3.2) & (x < b.c[0, 0] - 7)].max() < -8.9  # past the quay's wall no spike of ground stands up
+
+
 def test_two_decks_that_are_one_road_end_as_high_as_each_other():
     b, = laid(street())
     half = len(b.s) // 2
