@@ -7,6 +7,7 @@ import shapely
 
 from photocopy import bridges, bundle, spans, surface
 from photocopy.buildings import Mesh
+from photocopy.geo import Frame
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -241,7 +242,6 @@ def test_the_great_arch_stands_over_the_water_and_not_over_the_longer_way_up_to_
 
 
 def test_great_towers_stand_where_the_laser_saw_them():
-    from photocopy.geo import Frame
     for name, ((a, b), (c, d)) in bridges.STAND.items():
         f = Frame((a + c) / 2, (b + d) / 2)
         p, q = np.array(f.xz(a, b)), np.array(f.xz(c, d))
@@ -416,9 +416,20 @@ def test_the_bridges_far_up_the_river_stand_too():
              road([(-120, 908), (120, 908)], "footway", road_flags=BRIDGE, id="d"),  # its own pavement
              road([(-120, 1200), (0, 1200)], "footway", road_flags=BRIDGE, id="e"),  # a landing stage
              track(-1000), track(-1400, -1)]  # over the river, and under it
-    w = SimpleNamespace(grids=far, data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
+    w = SimpleNamespace(grids=far, frame=Frame(51.49, -.12), data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
     got = bridges._afar(w)
     assert sorted(round(f.geom.centroid.y) for f in got) == [-1000, 900]
     assert all(200 < f.geom.length < 260 for f in got)
     w.data["near"]["segment"] = lines
     assert not bridges._afar(w)  # they are built as every other
+
+
+def test_a_great_bridge_far_off_is_left_to_the_table_that_knows_it():
+    """From Dumbo the Williamsburg Bridge had its deck ten metres over the river, built from the map's line alone, where its towers and heights are known."""
+    f = Frame(40.7029, -73.9896)
+    at = lambda *p: np.stack(f.xz(np.array([q[0] for q in p]), np.array([q[1] for q in p])), 1)
+    great, own = at((40.71198, -73.96692), (40.71516, -73.97735)), at((40.7180, -73.9665), (40.7212, -73.9770))  # and one that stands nowhere, half a mile up the river
+    lines = [road(great + 9, "primary", names={"primary": "Williamsburg Bridge"}, id="a", road_flags=BRIDGE), road(own, "primary", names={"primary": "Nobody's Bridge"}, id="b", road_flags=BRIDGE)]
+    river = Feature(shapely.LineString([great.mean(0), own.mean(0)]).buffer(300), {})
+    w = SimpleNamespace(grids=[Grid(200, 400), Grid(4096, 400)], frame=f, data={"near": {"segment": []}, "mid": {"segment": lines, "water": [river]}})
+    assert [q.props["id"] for q in bridges._afar(w)] == ["b"]
