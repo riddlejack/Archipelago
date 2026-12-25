@@ -9,6 +9,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
+import { beaches } from './beach';
 import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SANDY, SOIL, bared, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
@@ -279,7 +280,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     return Math.min(1, n / (homes ? 2 : 4));
   };
   // (and a town on canals is known by them: Amsterdam, Bruges, Venice; in Manila and Lagos they are the backs of the houses)
-  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), ditches = /^(PH|ID|MY|LK)$/.test(plot.kit.cc) || EARTHEN.test(plot.kit.cc) || BUSTLE.test(plot.kit.cc), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && ((ditches && DITCH.test(v.name)) || canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; }));
+  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), ditches = /^(PH|ID|MY|LK)$/.test(plot.kit.cc) || EARTHEN.test(plot.kit.cc) || BUSTLE.test(plot.kit.cc), moored = (v: { x: number; z: number; name?: string }): boolean => !!v.name?.startsWith('Beside ') && ((ditches && DITCH.test(v.name)) || canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; }));
   // (nor before the crest of a rise: paving fills the picture, and the street goes on behind it)
   const crest = (v: { x: number; z: number; yaw: number }): number => {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), eye = plot.ground(v.x, v.z) + 1.6;
@@ -295,7 +296,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life > 1.2 && s.street > 0.5 && !cars(v) ? 0 /* (a street of shops that belongs to people on foot) */ : life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
       + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - 28 * Math.max(0, s.most - 0.13 - (plot.old ? 0.09 * Math.max(0, flank(v) * 2 - 1) : 0)) /* (one long front is a wall, however many shops are in it) */ - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35)
       // (houses along one side only are the edge of a car park or an apron: seven of eight views that lost to an older one did so by that. And a street with a church or a tower at its end beats the same street without)
-      - (homes || plot.living === 'country' ? 0 : 3.2 * Math.max(0, 0.62 - flank(v)) + (plot.old && life < 1 ? 8 * Math.max(0, s.bare - 0.7) * Math.max(0, 0.6 - flank(v)) /* (an old town is its lanes, not the empty middle of its square) */ : 0)) + 1.5 * closes(v) * Math.max(0, Math.min(1, (s.built - 0.1) / 0.12)) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
+      - (homes || plot.living === 'country' ? 0 : (plot.old && !moored(v) ? 4.5 * Math.max(0, 0.85 - flank(v)) : 3.2 * Math.max(0, 0.62 - flank(v))) + (plot.old && life < 1 ? 8 * Math.max(0, s.bare - 0.7) * Math.max(0, 0.6 - flank(v)) /* (an old town is its lanes, not the empty middle of its square) */ : 0)) + 1.5 * closes(v) * Math.max(0, Math.min(1, (s.built - 0.1) / 0.12)) + 2.2 * known(v) - (island(v) ? 2 : 0) - (homes ? 0 : 5 * Math.max(0, s.square - 0.3)) /* (a wall right across a square, handsome as it is) */ - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0) + (s.street > 0.2 && s.shops > 0.1 && MARKET.test(v.name ?? '') ? 0.6 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -6 /* (ahead of nothing but bare walls: how near it comes hangs on the day of the satellite's picture) */ : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
@@ -467,6 +468,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;
+  beaches(plot);
   embank(plot);
   // ---- the hour: an afternoon of the kit's own month, the sun some way down
   const year = new Date().getUTCFullYear() - (new Date().getUTCMonth() + 1 > kit.month ? 0 : 1), noon = Date.UTC(year, kit.month - 1, 12, 12) - lon * 240000;

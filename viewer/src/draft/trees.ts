@@ -96,21 +96,26 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   };
 
   // ---- along the streets, where people plant them and the map is silent: fewer the narrower the street
+  // (in the cities of the green half of North America nearly every street of homes has its row, thin as the crowns may look from space)
+  const lined = /^(US|CA)$/.test(kit.cc) && (kit.biome === 4 || kit.biome === 5) && plot.living !== 'country';
   const s0 = sats[0] ?? sats[1], shy = { city: 0.55, town: 0.45, country: 0.12, wild: 0 }[kit.kind] ?? 0.3;
   if (shy) for (const s of plot.map.segment ?? []) {
     const c = String(s.props.class);
     if (s.kind !== 2 || !['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'].includes(c)) continue;
-    const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = 9 + 7 * dice(s.id, 'gap');
+    const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = lined ? 8 + 4 * dice(s.id, 'gap') : 9 + 7 * dice(s.id, 'gap');
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
-    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(0.03, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
+    const least = !lined || !seen ? 0.03 : leaves / seen < 0.04 ? 0.25 : c === 'residential' ? 0.85 : 0.6;
+    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(least, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
     const k = pick(planted, 0, 0, 300);
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
         let x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        // (the tar may be laid broader than such a street usually is, for a second row of parked cars: the tree stands behind the kerb there is. A whole quarter of Brooklyn had none)
+        for (let o = 0; q === ASPHALT && o < 7; o++) { x -= (dz / d) * 0.5 * e; z += (dx / d) * 0.5 * e; q = cls(x - (dz / d) * 0.7 * e, z + (dx / d) * 0.7 * e); if (q !== ASPHALT) { x -= (dz / d) * 0.9 * e; z += (dx / d) * 0.9 * e; q = cls(x, z); } }
         // (in a suburb of lawns nobody plants in the sidewalk: the tree stands on the grass behind it)
         for (let o = 0; homes && q === PAVING && o < 9; o++) { x -= (dz / d) * 0.5 * e; z += (dx / d) * 0.5 * e; q = cls(x - (dz / d) * 0.8 * e, z + (dx / d) * 0.8 * e); if (q === GRASS) { x -= (dz / d) * 0.8 * e; z += (dx / d) * 0.8 * e; } }
         if (homes && q === PAVING) continue;
