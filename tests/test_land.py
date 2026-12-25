@@ -718,6 +718,16 @@ def test_steps_in_a_wild_american_hillside_are_no_terraces():
     assert 0 < cliffs._tilled(world("US", vines), g).mean() < .5
 
 
+def test_no_terrace_wall_is_laid_on_the_brink_of_a_cliff():
+    g = Grid(128, 256)
+    x, _ = g.centres()
+    steps = np.floor(x / 5) * 3.5 + np.clip((x % 5) - 3.4, 0, 1.6) / 1.6 * 3.5  # a hillside in walls of 3.5 m, steep as they come
+    assert not cliffs._brinks(steps, g.cell).any()
+    coast = np.where(x < 0, -60, steps)
+    near = cliffs._brinks(coast, g.cell)
+    assert near[(x > 0) & (x < 6)].all() and not near[x > 25].any()
+
+
 def test_nobody_has_made_fields_at_the_height_of_seceda():
     assert surface.tillage(46.6) < 2100 < 2480
     assert surface.tillage(-13.2) > 3800  # and the Inca have, over the Sacred Valley

@@ -6,6 +6,7 @@ import { bared, early, ground, work, type Aside, type Early, type Grounds, type 
 import { heights, readyHeights, type Heights } from './heights';
 import type { Close } from './heights';
 import { houses } from './houses';
+import { housed } from './paper';
 import { settle, type Told } from './places';
 import { byNow, overland, survey, type Part, type Plot, type Shape } from './plot';
 import { yardsOf, type YardsAsk } from './roads';
@@ -130,6 +131,8 @@ export const JOBS = {
   level: levelOf,
   /** the streets' tar (roads-tar.ts) */
   tar: tarOf,
+  /** the houses of the paper model a visitor watches meanwhile (paper.ts) */
+  blocks: async (ask: Parameters<typeof housed>[0]): Promise<ReturnType<typeof housed>> => housed(ask),
   /** the ground past the near square and the far rings' water; its pictures are asked of whoever is free (make.ts) */
   afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
     const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
