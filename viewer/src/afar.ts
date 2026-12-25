@@ -129,13 +129,13 @@ export class Afar {
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
-      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.35, 2.2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
+      // (what falls into a wide one jams in it, and it closes to a crack there: dark from end to end it was a stripe of paint, and blotted out at once a row of black slashes)
+      const full = this.massive && wide > 3 ? smoothstep(0.38, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 34), which.mul(0.37).add(salt))).level(3).g).mul(0.75).add(0.25) : 1;
+      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.3, 1.5).mul(full) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
-      // (what falls into a wide one jams in it, and a bridge of rubble and turf lies in the light: dark from end to end it was a stripe of paint)
-      const full = this.massive && wide > 3 ? smoothstep(0.38, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 34), which.mul(0.37).add(salt))).level(3).g).mul(0.7).add(0.3) : 1;
       // (a crack that is a pixel or two wide over half a mountain is a line drawn with a pen: only a cleft one can look into is seen from miles off)
-      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(full).mul(w).mul(cuts).toVar();
+      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(this.massive ? smoothstep(4, 16, gape).mul(-0.55).add(1) : 1).mul(w).mul(cuts).toVar(); // (and one as wide as a street has the sky in it)
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not

@@ -1639,6 +1639,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
         plant = plant * (1 - about) + np.stack([look["land_grid"].sample(look["turf"][..., k], x, z) for k in range(3)], 1) * about
+        # (dry grass and brush are straw and olive: their blue is never under two fifths of the rest, and what was mixed out of a few satellite points of both was mustard)
+        plant = np.column_stack([plant[:, :2], np.maximum(plant[:, 2], .4 * plant[:, :2].max(1))]) if np.ndim(plant) == 2 else plant
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
