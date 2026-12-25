@@ -10,6 +10,10 @@ const ALWAYS: [string, string, string][] = [
   ['Copernicus Sentinel-2', 'https://sentinel.esa.int/web/sentinel/missions/sentinel-2', 'colors of the ground, seen by satellite, European Union'],
   ['NASA Blue Marble', 'https://visibleearth.nasa.gov/', 'the Earth from outside'],
   ['Ansel Adams, The Tetons and the Snake River, 1942', 'https://catalog.archives.gov/id/519904', 'the photo on the front page, National Archives, public domain'],
+  ['BD TOPO, © IGN', 'https://geoservices.ign.fr/bdtopo', 'age, floors and walls of houses in France, Licence Ouverte 2.0'],
+  ['Kadaster', 'https://www.pdok.nl', 'age of houses in the Netherlands, public domain'],
+  ['Depth Anything V2', 'https://github.com/DepthAnything/Depth-Anything-V2', 'the small network in your browser that helps line up a photo, Apache 2.0'],
+  ['libheif', 'https://github.com/strukturag/libheif', 'opens iPhone photos, LGPL 3'],
   ['Natural Earth', 'https://www.naturalearthdata.com', 'coasts on the globe'],
   ['Libre Franklin', 'https://github.com/impallari/Libre-Franklin', 'the typeface, by Impallari Type, SIL Open Font License'],
 ];
