@@ -10,7 +10,7 @@ import type { RoadLook, TrafficLook } from '../road-doc';
 import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { ashore, decks, settle, shy, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
-import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, yields, surface } from './roads-ground';
+import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, might, yields, surface } from './roads-ground';
 import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, type Square, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
@@ -129,7 +129,7 @@ export async function roads(plot: Plot): Promise<Roads> {
 
   const stoneOf = new Map<Way, number>();
   for (const q of low) { const s = loose(q.roads[0].r) ? null : bareStone(q.roads[0].r, H, plot.kit.cc); if (s !== null) stoneOf.set(q, s); }
-  const field = new Field(low, knots), held = [...shelves(plot, low, field, houses, was, true), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false)], sheet = field.sheet(HALF, N), solid = new Uint8Array(N * N), cells = N / (2 * HALF);
+  const afoot = [...onFoot, ...paths], field = new Field(low, knots), held = [...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)], sheet = field.sheet(HALF, N), solid = new Uint8Array(N * N), cells = N / (2 * HALF);
   for (const r of houses.rings) fill(r, HALF, N, (j, a, b) => { solid.fill(1, j * N + a, j * N + b + 1); });
   const inside = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); return i >= 0 && j >= 0 && i < N && j < N && solid[j * N + i] === 1; };
 
@@ -138,7 +138,8 @@ export async function roads(plot: Plot): Promise<Roads> {
   const mouths = new Filed<[number, number, number, number, number]>(16);
   for (const r of all) if (!r.rail && CARRIAGE.has(r.cls) && (r.up || r.deep)) { const l = new Line(r.p); for (const [s, d] of [[0, 1], [l.length, -1]]) { const [x, z] = l.at(s), w = l.way(s, 1); mouths.put([x, z, w[0] * d, w[1] * d, r.w / 2], x, z); } }
   kerbs(contours(sheet, HALF, N), field, houses, H, HALF, K, plot.living === 'suburb', (q) => (stoneOf.get(q) ?? TAR) === TAR && !loose(q.roads[0].r), (x, z, ox, oz) => { for (const [a, b, u, v, w] of mouths.near(x, z, 14)) if (ox * u + oz * v > 0.35 && Math.hypot(a - x, b - z) < w + 3.5) return true; return false; }, onFoot.filter((q) => q.cls === 'pedestrian'));
-  const curb = kerbed(K), walked = strips(K, field, plot, inside), firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
+  const curb = kerbed(K), walked = strips(K, field, plot, inside);
+  const firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
   const onSquare = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); const v = i >= 0 && j >= 0 && i < N && j < N ? own[j * N + i] : 0; return v > 0 && v < 65535; };
   const strolls = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.alley) && bareStone(r, H, plot.kit.cc) !== null), look), walks = [...stoneOf.keys(), ...strolls], stones = walks.map((q) => stoneOf.get(q) ?? bareStone(q.roads[0].r, H, plot.kit.cc)!);
   // (a lane that runs onto a square is laid with it, in one stone: each in its own they met along a slanting seam across the first thing one saw)
@@ -153,7 +154,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   });
   const bands: Kerbs = { p: [], runs: [], mats: [] }, flag = [STONE, SETTS].find((k) => kit.paving.laid[k]) ?? -1;
   const first = K.runs.length, laid = lanes(walks, stones, (x, z) => onSquare(x, z) || hard.read(x, z) < 0.3, houses, H, HALF, K, inside, bands, flag, tints), done = new Set(laid.map((v) => walks[v.way]));
-  even(K.runs.slice(first).map(([a, m]) => Array.from({ length: m }, (_, i) => K.p.slice((a + i) * POINT, (a + i) * POINT + 5))), plot.lands[0], plot.ground, say, laid.map((v) => walks[v.way].half));
+  even(K.runs.slice(first).map(([a, m]) => Array.from({ length: m }, (_, i) => K.p.slice((a + i) * POINT, (a + i) * POINT + 5))), plot.lands[0], plot.ground, say, laid.map((v) => might(walks[v.way])));
   // one that crosses a square is part of it
   const lost = new Set(low.filter((q) => { if (!stoneOf.has(q) || done.has(q)) return false; let n = 0; const L = q.line.length; for (let i = 0; i < 12; i++) if (onSquare(...q.line.at((L * (i + 0.5)) / 12))) n++; return n >= 5; }));
   const said = firm.filter((q) => q.kerbed && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)));

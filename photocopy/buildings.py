@@ -484,8 +484,9 @@ def setbacks(j: Job, eave: float, rng) -> list[Block]:
 
 
 def terraces(j: Job, rng) -> list[Block]:
-    """A flat-roofed building on a slope goes down it in steps. In the Cyclades one outline is often a whole heap of houses:
-    there it is cut across as well, into cubes of one and two floors."""
+    """A flat-roofed building on a slope goes down it in steps: a house floor by floor, a block of flats by half its height at a time, for a roof
+    let down at every floor makes a pyramid of it (Valparaíso). In the Cyclades one outline is often a whole heap of houses: there it is cut
+    across as well, into cubes of one and two floors."""
     cubes = j.family.name == "cycladic"
     R = j.relief if j.relief is not None else np.array([[*j.poly.centroid.coords[0], j.ground]])
     slope = np.linalg.lstsq(np.column_stack([R[:, :2] - R[:, :2].mean(0), np.ones(len(R))]), R[:, 2], rcond=None)[0][:2] if len(R) > 3 else np.zeros(2)
@@ -497,8 +498,9 @@ def terraces(j: Job, rng) -> list[Block]:
     P = np.asarray(j.poly.exterior.coords)[:, :2]
     a, b = P @ (c, s), P @ (-s, c)
     drop = abs(slope[0] * c + slope[1] * s)
-    deep = float(np.clip(2.8 / max(drop, .01), 5.0, 11.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
-    if (not cubes and drop * (a.max() - a.min()) < 2.6) or j.poly.area > 6000:
+    step = 2.8 if j.height < 10 else .5 * j.height
+    deep = float(np.clip(step / max(drop, .01), 5.0, 11.0 if j.height < 10 else 40.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
+    if (not cubes and drop * (a.max() - a.min()) < .93 * step) or j.poly.area > 6000:
         return []
     na = max(1, round((a.max() - a.min()) / deep))
     nb = max(1, round((b.max() - b.min()) / 6.2)) if cubes else 1
@@ -795,8 +797,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
             way_in = way_in if isinstance(way_in, dict) else {way_in: door}
             door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
-        if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
+        if (j.floor is not None or j.tags.get("monastic")) and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
+        if j.tags.get("monastic") and cloister.sheer(j, p, q):
+            door = -1
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
@@ -1127,6 +1131,8 @@ def _above(j, M, blocks, main, rng):
                 M.box(e, way_, (w[0] + .06, w[1] + .06), y + up - .15, y + up + .02, BRICKS if thin else TRIM)
                 for t in [0.0] if thin else np.linspace(-w[0] * .6, w[0] * .6, 2 if w[0] < .8 else 3):
                     M.turned((e[0] + way_[0] * t, e[1] + way_[1] * t), [(0.12, y + up), (0.09, y + up + .35), (0, y + up + .35)], 6, BRICKS)
+    if j.tags.get("monastic"):
+        cloister.adorn(j, M, main, np.random.default_rng(j.seed + 5), _slope)
     if j.edges is not None:
         for b in main:
             if b.kind == roofs.MANSARD:
@@ -1298,6 +1304,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
+    if wall is not None and p.get("facade_material") in ("stone", "limestone", "sandstone", "granite", "travertine") and wall.min() > .74:  # "white" on a chart: the palest limestone, out of doors, is cream and gray (Burgos stood there as if of plaster of Paris)
+        wall = np.array(linear("#d6cfbf"))
     told_wall = wall is not None
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:

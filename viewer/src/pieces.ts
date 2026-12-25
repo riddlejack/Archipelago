@@ -153,6 +153,8 @@ export class Pieces {
     this.whole = this.spent + n.x * n.y * ((PASS.gather + PASS.light) * k + PASS.built);
   }
 
+  /** told when what was begun is thrown away */
+  dropped: (() => void) | null = null;
   /** Throw away what was begun. */
   drop(): void {
     if (!this.work) return;
@@ -161,7 +163,7 @@ export class Pieces {
     this.had = null;
     this.live.save(this.camera);
     this.eye.load(this.camera);
-    try { w.return(); this.temporal.end(); } finally { this.live.load(this.camera); }
+    try { w.return(); this.temporal.end(); this.dropped?.(); } finally { this.live.load(this.camera); }
   }
 
   /** The world's own pass, light and shade, piece by piece. `each` draws one (app.ts has its shaders made side by side). */

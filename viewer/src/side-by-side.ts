@@ -30,6 +30,7 @@
 // Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go, ?sips=off draws with all
 // that is new at once.
 import type * as THREE from 'three/webgpu';
+import { waited as wanted } from './joint';
 import { SPELL, breath, inSpells } from './breath';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
@@ -120,6 +121,7 @@ export class SideBySide {
   private sip(b: N, scene: THREE.Scene): void {
     const mine = this, draw = b.draw;
     if (!draw || !b.device?.queue || new URLSearchParams(location.search).get('sips') === 'off') return;
+    wanted.on = true;
     this.done = () => b.device.queue.onSubmittedWorkDone();
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
@@ -132,6 +134,7 @@ export class SideBySide {
         mine.room--;
       }
       if (p) mine.used.add(p);
+      if (p && wanted.for.size && o.scene === scene) wanted.for.delete(o.object);
       draw.call(this, o, info);
     };
   }
@@ -258,7 +261,8 @@ export class SideBySide {
       this.left = false; this.fresh = this.making = 0; this.made.frames++;
       const from = performance.now();
       this.as('whole', frame);
-      this.slice_ = Math.min(LONGEST, Math.max(SLICE, performance.now() - from - this.making));
+      // (each slice goes over the whole place first. Where that takes a third of a second by itself, slices no longer than that cost GitHub's Mac 15 s of 50)
+      this.slice_ = Math.min(LONGEST, Math.max(SLICE, 3 * (performance.now() - from - this.making)));
       if (this.left || this.gather) {
         this.gather = this.left; // (after the last slice comes a frame that counts)
         this.sending(SENDING);

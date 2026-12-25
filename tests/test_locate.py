@@ -126,3 +126,26 @@ def test_a_group_laid_on_the_map():
     assert np.median(abs(f["s"] * (true * 0.01 * np.exp(1j) + 3) + f["b"] - true)) < 6
     assert f["told"] > 0.9 and f["turn"] < 1
     assert lay(true, r.permutation(given))["worth"] < f["worth"] / 2
+
+
+def test_files_for_a_browser(tmp_path):
+    pytest.importorskip("torch"), pytest.importorskip("cv2")
+    from locate import browser as b
+    r = np.random.default_rng(0)
+    photos = [dict(page=f"p{i}", author="a", license="CC BY 2.0") for i in range(9)]
+    place = np.array([[41.8825 + 1e-4 * i, -87.6275] for i in range(8)] + [[41.9, -87.6]])
+    prints, looks = r.normal(size=(9, b.PRINT)), r.normal(size=(9, b.POINTS, b.LOOKS))
+    prints, looks = prints / np.linalg.norm(prints, axis=1, keepdims=True), looks / np.linalg.norm(looks, axis=2, keepdims=True)
+    xy = r.uniform(0, 640, (9, b.POINTS, 2))
+    held = b.tiles(tmp_path, photos, place, prints, xy, looks)
+    assert sorted(held.values()) == [1, 8]
+    name = next(k for k, n in held.items() if n == 8)
+    whose = [int(q[0][1:]) for q in json.loads((tmp_path / f"t/{name}.json").read_text())]
+    t = np.frombuffer((tmp_path / f"t/{name}.bin").read_bytes(), [("print", "i1", b.PRINT), ("at", "<u2", 2)])
+    key = np.array([int(v) for v in name.split("_")])
+    assert np.abs((t["at"] / 65536 + key) / b.TILE - place[whose]).max() < 1e-6
+    assert np.abs(t["print"] / 254 - prints[whose]).max() < 0.005
+    p = np.frombuffer((tmp_path / f"p/{name}-1.bin").read_bytes(), [("xy", "<u2", (b.POINTS, 2)), ("looks", "u1", (b.POINTS, b.LOOKS // 2))])[2]  # the seventh of the tile
+    assert np.abs(p["xy"] / 64 - xy[whose[6]]).max() < 0.01
+    low = ((p["looks"] & 15).astype("i1") ^ 8) - 8
+    assert np.abs(low / 7 / b.REACH - looks[whose[6]][:, ::2].clip(-0.4, 0.4)).max() < 0.03
