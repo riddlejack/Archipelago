@@ -44,8 +44,8 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
   // elsewhere, houses between shops mostly have one as well. But in a town whose shops are on the map a house without one has none: at most a window with
   // nothing over it, as one shop in ten or so has. (Three signs in four were made up in Soest and Hexham, whose own shops were all known.)
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = !!plot.known && !lively, among = keeping(plot), kept = new Map<string, [number, number][]>(), apart = lively ? 25 : 55;
-  for (const { have, e } of fronts) for (const { name, t, u } of have) if (name && t) kept.set(t, [...(kept.get(t) ?? []), [e.x + e.dx * u, e.z + e.dz * u]]);
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = !!plot.known && !lively, among = keeping(plot), kept = new Map<string, Cells<[number, number]>>(), apart = lively ? 25 : 55, keep = (t: string, x: number, z: number): void => { let c = kept.get(t); if (!c) kept.set(t, (c = new Cells(apart))); c.add(x, z, [x, z]); };
+  for (const { have, e } of fronts) for (const { name, t, u } of have) if (name && t) keep(t, e.x + e.dx * u, e.z + e.dz * u);
   const stand = fronts.flatMap(({ have, e }) => have.map(({ u }): [number, number] => [e.x + e.dx * u, e.z + e.dz * u]));
   for (const f of fronts) {
     const { h, e, lot } = f, whole = lot.group === lot.s.id, own = dice(lot.s.id, 'shop'); // (fronts.ts leaves the wall away by the same draw)
@@ -72,12 +72,12 @@ export function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
       // (and never a trade that somebody nearby has already: three butchers in one short street are none)
-      const x = e.x + (e.dx * e.L * (q + 0.5)) / units, z = e.z + (e.dz * e.L * (q + 0.5)) / units, held = (t: string): boolean => (kept.get(t) ?? []).some(([a, b]) => Math.hypot(a - x, b - z) < apart);
+      const x = e.x + (e.dx * e.L * (q + 0.5)) / units, z = e.z + (e.dz * e.L * (q + 0.5)) / units, held = (t: string): boolean => { let is = false; kept.get(t)?.near(x, z, apart, ([a, b]) => { is ||= Math.hypot(a - x, b - z) < apart; }); return is; };
       let word = !known && !s?.name && !s?.t && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.t ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.t ?? word?.t, pot = name ? FASCIA[Math.min(8, kind)] : PLAIN;
       last = name ?? '';
-      if (!s?.name && name && t) kept.set(t, [...(kept.get(t) ?? []), [x, z]]);
+      if (!s?.name && name && t) keep(t, x, z);
       out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }
