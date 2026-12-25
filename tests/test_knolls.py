@@ -81,7 +81,7 @@ def test_bushes_hold_on_in_a_green_countrys_cliff_but_not_in_its_spray_nor_in_a_
     face = (x > -10) & (x < 40)
     green, bare = np.zeros((128, 128, 3), np.float32) + [.05, .09, .03], np.zeros((128, 128, 3), np.float32) + [.3, .25, .2]
     def world(sat, lat):
-        return SimpleNamespace(grids=[g], ground=[h], frame=SimpleNamespace(lat=lat, lon=9.7), origin_elevation=0.,
+        return SimpleNamespace(grids=[g], ground=[h], frame=SimpleNamespace(lat=lat, lon=9.7), origin_elevation=0., fact=lambda name: None,
                                data={"cliff": {0: face}, "sea": {0: x < -10}, "sats": [sat], "classes": [np.where(face, surface.ROCK, surface.GRASS).astype(np.uint8)]})
     out = cliffs.hung(world(green, 44.))
     assert .03 < out[face].mean() < .3 and not out[~face].any() and not out[face & (h < 4)].any()
