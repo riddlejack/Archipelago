@@ -111,7 +111,9 @@ def lay(w) -> dict:
     seen = np.median(c[bare], 0) if c is not None and bare.sum() > 400 else np.array([.12, .10, .07])
     damp = kind in ("heath", "boreal", "coast") or kind == "temperate" and straw < .35 or kind == "tropic" and straw < .45
     earth = soil(kind, here.region.name, seen, elev, straw > .5)
-    under = wood(flora.trees(here, elev)["land"], kind, season, damp, drenched(here.region.name))
+    woods = flora.trees(here, elev)["land"]
+    d["young"] = round(1 - sum(m for t, m in woods if NEEDLE.match(t.latin)) / (sum(m for _, m in woods) or 1), 2)  # how many of its seedlings have broad leaves (plants.ts)
+    under = wood(woods, kind, season, damp, drenched(here.region.name))
     dry = straw > .5 or kind in ("desert", "steppe")
     grass = k[::k.shape[0] // len(d["low"]), ::k.shape[0] // len(d["low"])] == GRASS if "low" in d else None
     mown = float((d["low"][grass] == 254).mean()) if grass is not None and grass.any() else 0.  # (nobody rakes a meadow, and twigs lie in it)
