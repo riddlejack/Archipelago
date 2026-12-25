@@ -328,6 +328,8 @@ def plant(w) -> dict | None:
                     h = h and max(h, .6) if urban else h  # (what is narrower than its dots a laser sees too low)
             if h and h < .5 and bedded is not None and urban and bedded.intersection(geom).length > .5 * geom.length:
                 h = .5  # round shrubs that come to the hip
+            if _metres(high) is None and any(b.distance(geom) < 1 and b.area < 400 for b, _, _ in beds):
+                h = min(h or .6, .6)  # who lays an edge round flowers wants them seen over it: what a laser finds higher there is the flowers
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
             north = abs(w.frame.lat) > 61
@@ -388,7 +390,7 @@ def plant(w) -> dict | None:
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
     if len(vine):
         rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
-        kinds.append(dict(vines.KIND))
+        kinds.append(vines.kind(w))
     rows = [np.column_stack([r, np.full(len(r), -1e9)]) for r in rows]
     for q in told_beds:
         how, h, p = things.POTTED[q["kind"]], q["tall"], np.array(q["stand"])

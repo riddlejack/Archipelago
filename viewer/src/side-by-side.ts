@@ -63,6 +63,17 @@ export class SideBySide {
   private want: 'wait' | 'whole' | 'moving' = 'wait';
   private mode: 'wait' | 'whole' | 'moving' = 'wait';
   private readonly waits = new Set<Promise<unknown>>();
+  /** milliseconds of a first picture: frames that made things ready, pictures sent, shaders waited for */
+  private readonly spent = { frames: 0, sent: 0, waited: 0 };
+  /** What a first picture came to, for whoever looks for what its time went to; from here on it counts anew. */
+  told(): string {
+    const { frames, uses, page, card } = this.made, { spent } = this, n = Math.round, was = this.was;
+    this.was = { frames, uses, page, card };
+    const say = `${frames - was.frames} frames ${n(spent.frames)}, sent ${n(spent.sent)}, waited ${n(spent.waited)}, ${uses - was.uses} uses ${n(page - was.page)} and the card ${n(card - was.card)}`;
+    spent.frames = spent.sent = spent.waited = 0;
+    return say;
+  }
+  private was = { frames: 0, uses: 0, page: 0, card: 0 };
   /** shaders made in `whole`, and on the move */
   readonly made = { whole: 0, moving: 0, frames: 0, uses: 0, page: 0, card: 0 };
   private readonly on: boolean;
@@ -232,7 +243,8 @@ export class SideBySide {
   /** Send some of what waits, for so long. */
   private sending(ms: number): void {
     const from = performance.now();
-    for (const t of this.unsent.keys()) { this.send(t); if (performance.now() - from > ms) return; }
+    for (const t of this.unsent.keys()) { this.send(t); if (performance.now() - from > ms) break; }
+    this.spent.sent += performance.now() - from;
   }
 
   /** When the card has done all it was given. */
@@ -266,6 +278,7 @@ export class SideBySide {
       this.left = false; this.fresh = this.making = 0; this.made.frames++;
       const from = performance.now();
       this.as('whole', frame);
+      this.spent.frames += performance.now() - from;
       // (each slice goes over the whole place first. Where that takes a third of a second by itself, slices no longer than that cost GitHub's Mac 15 s of 50)
       this.slice_ = Math.min(LONGEST, Math.max(SLICE, 3 * (performance.now() - from - this.making)));
       if (this.left || this.gather) {
@@ -288,7 +301,9 @@ export class SideBySide {
   /** Until all that was asked for is there, and has been drawn with once. */
   private async settle(frame: () => void, next: () => Promise<unknown>): Promise<void> {
     while (this.unsent.size) { this.sending(SENDING); await next(); }
+    const from = performance.now();
     await Promise.all(this.waits);
+    this.spent.waited += performance.now() - from;
     this.spoilt();
     await next();
     await this.use(frame);

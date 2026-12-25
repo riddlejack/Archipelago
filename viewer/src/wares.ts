@@ -213,7 +213,7 @@ export class Wares {
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
-        if (/\b(bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
+        if (/\b(home|bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
         const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (much < 0.4 ? BEHIND[sold] : undefined) ?? (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
         if (hash(seed, 1) > much * (sold === 'florist' || (sold === 'grocer' && !eats) ? 1.5 : sold || eats ? 1 : 0.35)) continue;
         // as many as there is front for, on both sides of the door in its middle
@@ -228,6 +228,8 @@ export class Wares {
           if (w === 'rail' && this.list.some((o) => o.what === 'rail' && Math.hypot(o.x - mx, o.z - mz) < 45)) w = 'folded';
           // (and one blackboard, one table: the same one before every third shop gave drafts away)
           if ((w === 'board' || w === 'folded' || w === 'table') && !open && this.list.some((o) => o.what === w && Math.hypot(o.x - mx, o.z - mz) < 38)) w = 'planter';
+          // (tires stand before who mends them, on a road with traffic, not on the promenade of an old town: Krakow, Oaxaca)
+          if (w === 'tyres' && (doc.old || !/tyre|tire|puncture|vulcan|llanta|pneu/i.test(said))) w = open ? 'plastics' : 'planter';
           if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
           // (nor the same tub of leaves every few steps)
           if (w === 'planter' && this.list.some((o) => o.what === 'planter' && Math.hypot(o.x - mx, o.z - mz) < 24)) return;
@@ -235,7 +237,7 @@ export class Wares {
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
           const [x, z] = at(off), y = Math.min(...[[0.1, -0.5], [0.1, 0.5], [0.4, 0], [0.75, -0.5], [0.75, 0.5]].map(([q, v]) => ground(...at(off + q, v)))) - 0.01; // (it stands on the lowest of its corners, never over it)
-          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' ? 8 : 4))) return; // (a blackboard before the lens is all one sees)
+          if (eyes.some((v) => Math.hypot(v[0] - x, v[1] - z) < (w === 'board' || w === 'crates' ? 8 : w === 'shoes' ? 15 : 4))) return; // (a blackboard before the lens is all one sees)
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);
