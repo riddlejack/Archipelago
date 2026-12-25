@@ -34,7 +34,7 @@ import { SPELL, breath, inSpells } from './breath';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
 const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
-const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
+const SLICE = 26, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
 /** on the move: milliseconds of a frame that make new things ready, and shaders in it that the card has not drawn with before */
@@ -233,7 +233,7 @@ export class SideBySide {
       this.left = false; this.fresh = this.making = 0; this.made.frames++;
       const from = performance.now();
       this.as('whole', frame);
-      this.slice_ = Math.min(LONGEST, Math.max(SLICE, 2 * (performance.now() - from - this.making)));
+      this.slice_ = Math.min(LONGEST, Math.max(SLICE, performance.now() - from - this.making));
       if (this.left || this.gather) {
         this.gather = this.left; // (after the last slice comes a frame that counts)
         this.sending(SENDING);

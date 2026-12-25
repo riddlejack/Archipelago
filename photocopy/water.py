@@ -17,7 +17,7 @@ import shapely
 from . import nd as ndimage
 from scipy.special import ndtri
 
-from . import brooks, channel, falls, folk, fountains, geo, geysers, surface, things
+from . import brooks, channel, falls, folk, fountains, geo, geysers, ships, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -326,6 +326,8 @@ def _bodies(w):
     out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    if ocean is not None:
+        ocean = shapely.union_all([ocean, *(q for q in things.drowned(w) if q.intersects(ocean))])
     return _joined(out, lines), ocean
 
 
@@ -369,7 +371,7 @@ def _tidal(w, out: list, ocean):
     the sea and lies as level with it as a tide goes is sea, and so is a cove or a harbour with a name and an outline of its own.
     Gives the sea with them in it, and takes them out of the list."""
     g, joined = w.grids[2], []
-    left = [q for q in out if "far" not in q and (q["poly"].area > 2000 if q["kind"] in RUNS else q["kind"] != "human_made" and q["cls"] not in ("swimming_pool", "pool"))]
+    left = [q for q in out if "far" not in q and q["kind"] != "reservoir" and (q["poly"].area > 2000 if q["kind"] in RUNS else q["kind"] != "human_made" and q["cls"] not in ("swimming_pool", "pool"))]
     edge = ocean.intersection(shapely.box(-g.half, -g.half, g.half, g.half).buffer(200))
     while True:
         more = []
@@ -423,7 +425,7 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
         return out
     scope = {k: w.data["near"].get(k, []) + (w.data["mid"].get(k, []) if g.cell >= 4 else []) for k in ("building", "infrastructure", "segment")}
     made = [(f.geom, 1) for f in scope.get("building", [])] + [(f.geom.buffer(3), 1) for f in scope.get("infrastructure", []) if f.props.get("class") in ("bridge_support", "bridge", "pier", "breakwater")]
-    made += [(f.geom.buffer(5), 1) for f in scope.get("segment", []) if any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))]
+    made += [(f.geom.buffer(5), 1) for f in scope.get("segment", []) if any("is_bridge" in (r.get("values") or []) for r in f.props.get("road_flags") or [])]
     if not made:
         return out
     built, i = surface.rasterize(made, g) > 0, np.arange(k + 1)
@@ -692,6 +694,11 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
+    if out or hasattr(ocean, "area"):
+        town = folk.where(w).town > .5
+        for q in out:
+            q["poly"] = ships.moored(w, q["poly"], town)
+        ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
     w.data["basins"] = [q["poly"] for q in out if _basin(q)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
@@ -739,7 +746,7 @@ def fill(w) -> None:
 
     if ocean is not None:  # a harbour the map calls a lake
         for q in list(out):
-            if q["poly"].area > 4e5 and "far" not in q and q["kind"] not in RUNS:
+            if q["poly"].area > 4e5 and "far" not in q and q["kind"] not in (*RUNS, "reservoir"):  # (a reservoir lies behind a dam: Singapore's Marina Bay)
                 m = surface.rasterize([(q["poly"], 1)], g2) > 0
                 if m.sum() > 20 and abs(np.median(abs2[m])) < 1.6:
                     out.remove(q)
@@ -803,6 +810,8 @@ def fill(w) -> None:
             if box is None:
                 continue
             m = lab[box] == i + 1  # (only where it lies: Amsterdam has thousands of ponds and ditches, and took five minutes)
+            if r == 2 and q["kind"] in RUNS and m.sum() < 12:
+                continue  # one cell of the far land says neither how high a brook lies nor that it falls: in Zion one hung level in the air, a hundred metres over its bed
             core = ndimage.binary_erosion(m, iterations=2)
             h = (G[box] + curve[box])[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
@@ -1518,6 +1527,16 @@ def stirred(w) -> float:
     return max((high for lat, lon, far, high in STIRRED if math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far), default=0.)
 
 
+# Cold inlets where the tide keeps the plankton stirred in: dark green, and one sees a man's height or two down. From above they pass for clear.
+INLETS = ((49.31, -123.05, 38), (47.65, -122.45, 60), (48.5, -123.45, 30))  # Burrard Inlet, Puget Sound, Saanich Inlet
+INLET = [.0075, .0165, .0115], [.62, .36, .47]
+
+
+def inlet(w) -> bool:
+    ew = 111.2 * math.cos(math.radians(w.frame.lat))
+    return any(math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far for lat, lon, far in INLETS)
+
+
 def ocean(seen: np.ndarray, estuary: bool = False, tide: float = 0) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
     from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
@@ -2021,6 +2040,8 @@ def pack(w, out) -> dict | None:
                 if c is not None:
                     break
         back, takes = ocean(c, w.data.get("tidal_share", 0) > .4, tide) if c is not None else optics(CLEAR["sea"])
+        if inlet(w):
+            back, takes = INLET
         if c is not None and tide:
             w.note("the sea's colour", "inferred", "", f"grey-green with silt: a tide of about {tide:g} m runs over a flat, soft shore here, and stirs it up twice a day")
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))

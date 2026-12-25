@@ -144,6 +144,8 @@ export interface Temporal {
   ahead: { lit: (renderer: WebGPURenderer) => void; resolve: (renderer: WebGPURenderer) => void };
   /** Show the last picture from where `from` stands now, `steps` times as far on as what moves went in it. Null: as it was drawn. */
   late: (from: PerspectiveCamera | null, steps?: number) => void;
+  /** How far the camera is from where the picture shown was seen: metres, and the turn in radians. */
+  away: (camera: PerspectiveCamera) => { metres: number; turn: number };
   /** Metres off the eye within which all goes with the eye, as one's own hands on the bars do, 0 for none. */
   own: number;
   /** The most pixels the built-up picture keeps (none unless set): past it the picture shown is drawn from a smaller one.
@@ -849,6 +851,10 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uHere.value.multiplyMatrices(from.matrixWorldInverse, seenFrom);
     uSteps.value = steps;
   };
+  const away = (camera: PerspectiveCamera): { metres: number; turn: number } => {
+    const a = camera.matrixWorld.elements, b = seenFrom.elements;
+    return { metres: Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]), turn: Math.acos(Math.min(1, Math.max(-1, a[8] * b[8] + a[9] * b[9] + a[10] * b[10]))) };
+  };
 
   return {
     picture,
@@ -870,6 +876,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       uOwn.value = m;
     },
     late,
+    away,
     reset: () => {
       forget = true;
       count = 0;

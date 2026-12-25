@@ -13,6 +13,8 @@ export interface Hold { p: [number, number][]; out: [number, number][]; road: nu
 /** A wall that carries a street: its outer face and its inner, metres out from the street's edge, and how far the ground goes on level. The ground is
  *  told metre by metre and falls from one point to the next: where the last level one lay inside the edge, the tar hung down the wall. */
 const BELOW = [1.55, 1.17], LEVEL = 0.9;
+/** How far out from the street's edge the middle of one stands. */
+export const middle = (w: Hold): number => (w.up ? 0.32 : (BELOW[0] + BELOW[1]) / 2);
 const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
 
 /** How high the ground lies at a spot. */
@@ -73,8 +75,10 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
     for (let i = 0; i + 1 < m; i++) {
       const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
       for (let j = Math.max(0, Math.floor((Math.min(az, bz) - 5 + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + 5 + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - 5 + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + 5 + half) / cell); c++) {
-        const x = (c + 0.5) * cell - half, z = (j + 0.5) * cell - half, f = ((x - ax) * dx + (z - az) * dz) / l2;
-        if (f < 0 || f > 1) continue;
+        const x = (c + 0.5) * cell - half, z = (j + 0.5) * cell - half, r = ((x - ax) * dx + (z - az) * dz) / l2, next = w.p[i + 2];
+        // (outside a bend there is a wedge that lies beside neither piece: it goes with the corner)
+        if (r < 0 || (r > 1 && !(next && (x - bx) * (next[0] - bx) + (z - bz) * (next[1] - bz) < 0))) continue;
+        const f = Math.min(1, r);
         const t = (x - ax - dx * f) * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + (z - az - dz * f) * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f), o = j * n + c, road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
         if (t < -1.5 || t > 4 || field.read(x, z) < 0.2) continue;
         if (w.up) h[o] = t < 1.1 ? road : Math.max(far - 0.08, Math.min(was[o], far + (t - 1) * 1.1));

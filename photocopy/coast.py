@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from . import nd as ndimage
 
-from . import cliffs, geo, strand, surface, water
+from . import cliffs, geo, strand, surface, things, water
 from .raster import Grid, closed, fill
 
 OUT = 260.0  # metres of beach to look for in front of the map's coast
@@ -47,14 +47,18 @@ def _flanks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.binary_propagation(small, mask=small | up) & sea
 
 
+def _range(w) -> float:
+    """How far the tide goes up and down, metres."""
+    from . import bridges
+    cc = (w.place.get("cc") or "").upper()
+    return .4 if cc in bridges.STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45 else bridges.TIDES.get(cc, 1.4)
+
+
 def tideline(w) -> None:
     """Rock by the sea is dark as high as the tide wets it: brown weed below, and a black crust above that, where only the spray comes. A skerry without it is a bank of sand."""
-    from . import bridges
     if not w.data.get("ocean"):
         return
-    cc = (w.place.get("cc") or "").upper()
-    inner = cc in bridges.STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45
-    top = float(np.clip(.3 * (.4 if inner else bridges.TIDES.get(cc, 1.4)), .45, 1.3))  # (where there is hardly a tide the waves still wash it)
+    top = float(np.clip(.3 * _range(w), .45, 1.3))  # (where there is hardly a tide the waves still wash it)
     rng, any_ = np.random.default_rng(int(abs(w.frame.lat * 1e4)) + 5), False
     for r in (0, 1):
         g, h, cls = w.grids[r], w.ground[r] + w.origin_elevation, w.data["classes"][r]
@@ -180,7 +184,7 @@ def _decks(w, ocean) -> list:
     out = []
     for scope in ("near", "mid"):
         for f in w.data[scope].get("segment", []) + w.data[scope].get("infrastructure", []):
-            over = any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))
+            over = any("is_bridge" in (r.get("values") or []) for r in f.props.get("road_flags") or [])
             if (over or f.props.get("class") in ("bridge", "pier")) and f.geom.intersects(ocean):
                 out.append(f.geom.buffer(16))  # its own breadth, and as much again of a pixel's blur
     return out
@@ -199,6 +203,13 @@ def _town(w, g, sea) -> tuple[np.ndarray, np.ndarray]:
     free = ndimage.distance_transform_edt(~(water._strand(w, g))) * g.cell > 90
     town = dense & free
     return town, ndimage.binary_dilation(built & sea & town, iterations=max(1, int(6 / g.cell))) & sea
+
+
+def _face(w, d: np.ndarray) -> np.ndarray:
+    """How high a beach nobody measured lies at least, `d` metres from the water: up its face to the berm the waves have heaped, and hardly any higher behind that. Where a great tide comes and goes the
+    face is a flat that falls dry."""
+    much = float(np.clip((_range(w) - 1.2) / 3, 0, 1))
+    return np.maximum(np.minimum(.12 + (.05 - .035 * much) * d, 1.0 + .006 * d), .15 + .012 * d)
 
 
 def shape(w) -> None:
@@ -232,6 +243,9 @@ def shape(w) -> None:
             rock |= _flanks(h, sea & ~stacks, g.cell) & sharp
         town, pier = _town(w, g, sea)
         rock |= pier
+        if sunk := [(q, 1) for q in things.drowned(w)]:  # somebody has told that there is water under it
+            sunk = surface.rasterize(sunk, g) > 0
+            rock, town, pier, h = rock & ~sunk, town & ~sunk, pier & ~sunk, np.where(sunk, np.minimum(h, 0), h)
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         if decks and sand.any():
             sand &= surface.rasterize([(d, 1) for d in decks], g) == 0
@@ -263,7 +277,7 @@ def shape(w) -> None:
         known = np.where(sea & ~rock, np.where(sand, np.nan, 0), np.where(h < 4, h, np.nan)).astype(np.float32)
         known[~sea & ~ndimage.binary_dilation(sand, iterations=max(2, int(30 / g.cell)))] = 0
         lie = np.minimum(fill(known), SLOPE * d + .12) if sand.any() else np.zeros_like(h)
-        lie = np.maximum(ndimage.gaussian_filter(lie, 3 / g.cell), .15 + .012 * d)
+        lie = np.maximum(ndimage.gaussian_filter(lie, 3 / g.cell), _face(w, d))
         # a fine survey walked the beach itself; what lies at nought it never saw
         met = sand & fine & (h > .1) & (h < 8)
         new = np.where(sand, np.where(ndimage.binary_opening(met, iterations=2), h, lie), h)
@@ -283,6 +297,12 @@ def shape(w) -> None:
             if under:
                 cut &= ~fine
             new = np.where(cut, wave, new)
+            flat = ~sea & shelf & (dl < 150) & (new < 2)  # nor is it level with the sea for a street's breadth, as a survey of thirty metres has it: every wave ran up all of it, and it lay wet and brown
+            if r in (0, 1) and w.data["scans"][r] is not None:
+                flat &= ~w.data["scans"][r].measured
+            if under:
+                flat &= ~fine
+            new = np.where(flat, np.maximum(new, _face(w, dl)), new)
             laid |= bool(cut.any())
         # the map's own strip of shore is as low as the survey's last returns; let the beach run on through it
         back = ndimage.distance_transform_edt(~sand) * g.cell if sand.any() else np.full(h.shape, 1e9)

@@ -21,7 +21,8 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
+from . import breadth, strewn
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -634,8 +635,13 @@ def _classes(w: World):
         if r == 0 and w.data.get("laid"):
             laid = surface.rasterize([(q, kind + 1) for q, kind in w.data["laid"]], grid)
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
+        elif r == 1 and (told := [(q["geom"], surface.LAID_WITH.get(q["laid"], surface.PAVING) + 1) for q in w.data.get("grounds") or []]):  # what somebody has told of holds past the nearest ring as well
+            laid = surface.rasterize(told, grid)
+            k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
+            if r == 0 and (told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "sand"]):  # somebody has seen that this beach is none of sand
+                sand = sand & ~(surface.rasterize(told, g) > 0)
             bare = coast.rocky(w, r, sand)
             stones = coast.stony(w, r, sand) & ~bare
             for m, kind in ((sand & ~stones & ~bare, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL), (bare, surface.ROCK)):
@@ -733,7 +739,7 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
-        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+        for q in w.data.get("grounds") or [] if r < 2 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
             if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
@@ -1267,6 +1273,7 @@ def _trees(w: World):
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
         P[shapely.contains_xy(q, P[:, 0], P[:, 1]), 3] = 0
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
+    P, i = outskirts.lined(w, P, i)
     if foot:  # past the near ring the houses lie on squares of eight metres, and a tree set down beside one of those came up through a roof
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
@@ -1345,7 +1352,7 @@ def restand(w: World) -> None:
     lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
     lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
-    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away", "tall buildings farther off"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
     stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
@@ -1772,6 +1779,7 @@ def build(w: World, log=None) -> World:
     if n := ruins.fell(w):
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
+    breadth.lay(w, log)
     roads.ease(w)
     tract.plan(w, log)
     aboard = _afloat(w)
@@ -1780,6 +1788,8 @@ def build(w: World, log=None) -> World:
     suburb.housed(w)
     dossier.learn(w)
     touches.correct(w)
+    infill.yield_to([ground for _, ground in things.over(w)], w.data["near"], w.data["mid"])
+    wheels.find(w)
     chandi.lay(w)
     above.look(w)
     dossier.unsaid(w)
@@ -1801,6 +1811,7 @@ def build(w: World, log=None) -> World:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     _courts(w)
+    strewn.clear(w)
     necropolis.level(w)
     things.lands(w)
     shelf.cut(w)
@@ -1832,6 +1843,7 @@ def build(w: World, log=None) -> World:
     bridges.find(w)
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
+    outskirts.fit(w, lands)
     geysers.find(w)
     lakeside.settle(w)
     water.fill(w)
@@ -1869,6 +1881,7 @@ def build(w: World, log=None) -> World:
     blocks.crags(w)
     relief.cleave(w)
     rills.cut(w)
+    relief.meet(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):
@@ -1879,6 +1892,7 @@ def build(w: World, log=None) -> World:
     cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
+    wheels.find(w)  # (`aboard` puts every house of the map back with the ships, and the wheels among them)
     B.raise_all(w, log)
     if gone := bridges.buried(w):
         log(f"footbridges that lay in the ground, taken away: {len(gone)}")

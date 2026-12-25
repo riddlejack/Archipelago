@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
-from photocopy import things
+from photocopy import surface, things
 from photocopy.earth import No
 from photocopy.raster import Grid
 
@@ -77,6 +78,31 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     assert len(left(run((-15, .9), (15, .9)), **ribbon(4))) == 1  # but not a whole house
 
 
+def test_a_walk_that_climbs_brings_the_ground_up_with_it():
+    g = Grid(80, 160)
+    x, z = g.centres()
+    parts = [{"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, .06 * a + 3, b] for b in (-2., 2.)] for a in (-30., -15., 0., 15., 30.)]}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": parts}]}, grids=[g], ground=[(.06 * x + 2.95).astype(np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+    things.floors(w)
+    off = w.ground[0] - (.06 * x + 3)
+    assert off[(abs(x) < 27) & (abs(z) < 2)].max() < 0 and off[(abs(x) < 27) & (abs(z) < 8)].min() > -.35
+
+
+def test_no_surveyed_wall_stands_up_through_a_walk_that_is_told():
+    g = Grid(80, 160)
+    walk = {"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, 5.2, b] for b in (-4., 0., 4.)] for a in np.arange(-20., 21., 5).tolist()]}
+    def left(z, top=5.0):
+        run = (np.array([[-30., z], [10., z]]), np.full(2, top), np.zeros(2), False, False)
+        w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": [walk]}]}, grids=[g], ground=[np.zeros((160, 160), np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+        return things._walked_over(w, [run])
+    under, before = sorted(left(0.0), key=lambda q: -q[0][:, 0].max())
+    assert under[4] and under[1].max() < 5 and abs(under[0][0, 0] + 20) < .6 and under[0][-1, 0] == 10  # it ends under the walk, without a parapet
+    assert not before[4] and before[1].min() == 5 and before[0][0, 0] == -30
+    for z, top in ((3.9, 5.0), (0.0, 2.0), (0.0, 6.0)):  # the walk's own edge, a wall far below it, and one at whose foot it lies
+        (q, y, _, _, way), = left(z, top)
+        assert not way and (y == top).all()
+
+
 def test_ground_ends_at_the_face_of_the_wall_that_is_told():
     """The survey had its wall 80 cm before the told one, and the ground stood high up to there."""
     g, near = Grid(80, 160), Grid(20, 160)
@@ -109,6 +135,19 @@ def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it(
     things.floors(w)
     on = (abs(x) < 20) & (abs(z) < 2)
     assert -.2 < w.ground[0][on].min() and w.ground[0][on].max() < .04
+
+
+@pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
+def test_the_floor_inside_a_house_does_not_come_out_through_the_foot_of_its_wall(shift):
+    g = Grid(80, 160)
+    x, z = g.centres()
+    parts = [{"is": "block", "of": "stone", "colour": "#cfc4a8", "size": wide, "at": at, "stones": 3.2} for wide, at in (([60, .3, 60], [0, 0, 0]), ([20, .3, 20], [shift, .8, shift]))]
+    w = SimpleNamespace(data={"touches": [{"thing": "House in its yard", "at": "0,0", "turn": 30, "parts": parts}]}, grids=[g], ground=[np.full(x.shape, 1.1, np.float32)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)))
+    w.height = lambda x, z, what="ground": np.zeros(np.size(x))
+    things.floors(w)
+    r = shapely.Polygon([things._turned(shift + a, shift + b, 30) for a, b in ((-10, -10), (10, -10), (10, 10), (-10, 10))])
+    P = shapely.get_coordinates(shapely.segmentize(r.buffer(.05, join_style="mitre").exterior, .1))
+    assert g.sample(w.ground[0], P[:, 0], P[:, 1]).max() < .33
 
 
 @pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
@@ -179,3 +218,54 @@ def test_people_stand_at_a_rail_and_look_out_over_it(monkeypatch):
     x, z, yaw = at[0]  # the way one looks is the way from the middle to the line
     mid = np.mean([q[:2] for q in at], 0) - (10, 20)
     assert np.allclose(np.array([math.sin(yaw), math.cos(yaw)]) * 2, mid)
+
+
+def test_water_that_a_thing_throws_is_a_jet_of_the_pages_fountains_and_comes_down_where_it_is_told():
+    parts = [{"is": "block", "of": "stone", "colour": "#888888", "size": [1, 1, 1]},
+             {"is": "jet", "of": "plaster", "colour": "#eef3f4", "from": [0, 9, 2], "to": [0, -1, 14], "tall": .5, "wide": .1}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Lion", "at": "0,0", "turn": -90, "parts": things.check(parts)}]}, grids=[Grid(200, 400)], frame=SimpleNamespace(xz=lambda a, b: (30.0, 5.0)),
+                        height=lambda x, z, what="ground": np.full(np.size(x), 2.0))
+    (f,) = things.jets(w)
+    (x, y, z, vx, vy, vz, wide, land), = f["jets"]
+    assert np.allclose((x, y, z, land), (32, 11, 5, 1)) and wide == .1  # its front looks east
+    t = (vy + math.sqrt(vy * vy + 2 * 9.81 * (y - land))) / 9.81
+    assert np.allclose((x + vx * t, z + vz * t), (44, 5), atol=.05)
+
+
+def test_a_thing_far_off_shapes_the_coarser_ground():
+    """Canada Place lies across the harbor from the seawall, past the finest ground: its pier stood there as a grassy hill."""
+    parts = [{"is": "ground", "line": [[-60, -30], [60, -30], [60, 30], [-60, 30]], "foot": -11, "soft": 1}]
+    grids = [Grid(50, 100), Grid(800, 400)]
+    w = SimpleNamespace(data={"touches": [{"thing": "A pier", "at": "0,0", "parts": parts}]}, grids=grids, ground=[np.full((g.n, g.n), 8.0) for g in grids],
+                        frame=SimpleNamespace(xz=lambda a, b: (300.0, 400.0)), height=lambda x, z: np.array([8.0]), note=lambda *a: None)
+    things.lands(w)
+    near, far = w.ground
+    r, c = (int(v) for v in grids[1].rc(300, 400))
+    assert (near == 8).all() and far[r, c] == -3 and far[r, c - 20] == 8
+
+
+def test_ground_told_under_the_sea_is_water_there():
+    """The map draws Canada Place's pier as land; a bank of grass and mud lay round its foot."""
+    part = lambda foot: {"is": "ground", "line": [[-60, -30], [60, -30], [60, 30], [-60, 30]], "foot": foot}
+    w = SimpleNamespace(data={"touches": [{"thing": "A pier", "at": "0,0", "parts": [part(-11), part(-8), part(.5)]}]}, origin_elevation=0.0,
+                        frame=SimpleNamespace(xz=lambda a, b: (300.0, 400.0)), height=lambda x, z: np.array([8.0]))
+    q, = things.drowned(w)  # 3 m under it, not level with it, nor over it
+    assert q.bounds == (240, 370, 360, 430)
+    w.data["touches"] = []
+    assert things.drowned(w) == []
+
+
+def test_a_finer_sheet_does_not_bring_back_land_that_was_told_away():
+    from photocopy import relief
+    ring, fine = Grid(400, 100), Grid(400, 400)
+    x, z = fine.centres()
+    old = 8 + 4 * np.sin(x / 9) * np.sin(z / 9)
+    flat = np.full((ring.n, ring.n), 8.0, np.float32)
+    line = shapely.box(-60, -60, 60, 60)
+    flat[surface.rasterize([(line, 1)], ring) > 0] = -11
+    w = SimpleNamespace(grids=[Grid(50, 100), ring], ground=[None, flat], data={"lay": {1: flat.copy()}, "told_land": [line]})
+    name, (r, key) = next((k, v) for k, v in relief.OVER.items() if v[0] == 1)
+    w.data[key] = dict(grid=fine, ground=old.astype(np.float32), native=np.full(old.shape, 1.0))
+    relief.settle(w)
+    a = w.data["lands"][name]["ground"]
+    assert a[200, 200] == -11 and np.ptp(a[60:120, 60:120]) > 6

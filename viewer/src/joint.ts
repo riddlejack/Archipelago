@@ -2,19 +2,19 @@
 // wheel, and every one of these was a mesh of its own, once more for its glass and up to four times for its shadow: 270 of the 580 things that
 // a frame by the river asks the card for (a virtual Mac of GitHub's, 2026-12-25: 13 of the 49 ms of that frame, most of it the page's own). They
 // wear three materials between them. So the shapes of one material lie one after another in one set of buffers (`Shapes`), and those that are drawn with it,
-// in one list (`Herd`). three.js prepares that once, and what follows is one plain call to the card for each shape: where its triangles begin, where
-// its corners begin, and which of the list are its own.
+// in one list (`Herd`). three.js prepares that once, and what follows is one plain call to the card for each shape: where its triangles begin
+// and which of the list are its own.
 //
-// WebGPU only: WebGL2 has no first instance. Switch: ?joint=on. Off by default: on a real card (GitHub's Mac, 2026-12-25) cars came out in shards. (The islands' people have the same,
+// WebGPU only: WebGL2 has no first instance. Switch: ?joint=off, every shape a mesh of its own, as before. (The islands' people have the same,
 // personal-website site/src/islands/joint.ts.)
 import * as THREE from 'three/webgpu';
 
-const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') !== 'on';
+const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') === 'off';
 /** `on`: shapes can be drawn jointly here */
 export const joint = { on: false };
 
-/** Where a shape lies: on which page, its first corner, its triangles there. */
-export interface Lot { page: Page; base: number; start: number; count: number }
+/** Where a shape lies: on which page, and its triangles there. */
+export interface Lot { page: Page; start: number; count: number }
 interface Page { attributes: Record<string, THREE.BufferAttribute>; index: THREE.BufferAttribute; corners: number; numbers: number }
 
 /** More of a list is filled: that much is sent, with what is still owed from before. */
@@ -57,14 +57,15 @@ export class Shapes {
       page.corners += n;
     }
     const { page, base } = own, start = page.numbers;
-    (page.index.array as Uint32Array).set(ix.array as Uint32Array, start);
+    // (the card could be told to add the first corner by itself, but an Apple card does so wrongly from 65,536 on, and cars came out in shards: tests/joint.mjs)
+    for (let i = 0, to = page.index.array as Uint32Array, from = ix.array; i < ix.count; i++) to[start + i] = from[i] + base;
     fill(page.index, start, start + ix.count);
     page.numbers += ix.count;
-    return { page, base, start, count: ix.count };
+    return { page, start, count: ix.count };
   }
 }
 
-/** What a joint mesh draws, five numbers a call: how many corners' numbers, how many instances, the first of the numbers, the first corner, the first instance. */
+/** What a joint mesh draws, four numbers a call: how many corners' numbers, how many instances, the first of the numbers, the first instance. */
 export interface Calls { n: number; list: number[] }
 const known = new WeakMap<THREE.BufferGeometry, Calls>();
 
@@ -120,8 +121,8 @@ export class Herd {
       for (const { lot, clear: c, data, n } of this.members) if (n && lot.page === p.page) {
         p.data.set(data.subarray(0, n * f), at * f);
         for (const [to, l] of [[calls, lot], [clear, c]] as const) if (l?.count) {
-          const o = to.n++ * 5, { list } = to;
-          list[o] = l.count; list[o + 1] = n; list[o + 2] = l.start; list[o + 3] = l.base; list[o + 4] = at;
+          const o = to.n++ * 4, { list } = to;
+          list[o] = l.count; list[o + 1] = n; list[o + 2] = l.start; list[o + 3] = at;
         }
         at += n;
       }
@@ -138,8 +139,8 @@ export class Herd {
 export function apart(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry[] | null {
   const calls = known.get(g);
   return calls ? Array.from({ length: calls.n }, (_, i) => {
-    const [count, n, start, base, first] = calls.list.slice(i * 5, i * 5 + 5), out = new THREE.InstancedBufferGeometry();
-    out.setIndex(new THREE.BufferAttribute(Uint32Array.from((g.index!.array as Uint32Array).subarray(start, start + count), (v) => v + base), 1));
+    const [count, n, start, first] = calls.list.slice(i * 4, i * 4 + 4), out = new THREE.InstancedBufferGeometry();
+    out.setIndex(new THREE.BufferAttribute((g.index!.array as Uint32Array).slice(start, start + count), 1));
     const lists = new Map<THREE.InterleavedBuffer, THREE.InstancedInterleavedBuffer>();
     for (const [k, a] of Object.entries(g.attributes)) {
       const { data, offset } = a as THREE.InterleavedBufferAttribute;
@@ -172,8 +173,8 @@ export function jointly(renderer: THREE.WebGPURenderer): void {
     // (three asks for everything at once: that one call is answered with these)
     pass.drawIndexed = () => {
       delete pass.drawIndexed;
-      for (let i = 0, { list, n } = calls; i < n * 5; i += 5) {
-        pass.drawIndexed!(list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4]);
+      for (let i = 0, { list, n } = calls; i < n * 4; i += 4) {
+        pass.drawIndexed!(list[i], list[i + 1], list[i + 2], 0, list[i + 3]);
         sent += list[i] * list[i + 1];
       }
     };

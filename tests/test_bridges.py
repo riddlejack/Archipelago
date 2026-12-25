@@ -306,6 +306,19 @@ def test_the_street_comes_to_the_deck_without_a_step():
     assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
 
 
+def test_an_alley_leans_as_the_street_climbs_that_it_comes_into():
+    from photocopy import paving
+    w = valley([road([(-90, 0), (90, 0)], "secondary"), road([(0, 0), (0, 80)], "service")])
+    x, z = w.grids[0].centres()
+    w.ground[0] = (.2 * x).astype(np.float32)  # one meter in five
+    paving._grade(w, [(q, surface.width_of(q) / 2 + more) for q, more in zip(w.data["near"]["segment"], (3.2, 5))], mouths=True)
+    t = np.arange(-8, 8, .25)
+    for off, most in ((0, .3), (3, .3), (5, .3)):  # along the street, over all its breadth: no shelf where the alley comes in
+        y = w.height(t, np.full(len(t), float(off)))
+        assert np.abs(np.diff(y) / .25 - .2).max() < most - .2, off
+    assert np.ptp(w.height(np.array([-2., 0, 2]), np.full(3, 40.))) < .2  # and farther up the alley is level from side to side
+
+
 def test_no_wires_hang_in_the_middle_of_a_european_town():
     houses = [shapely.box(x, z, x + 14, z + 12) for x in range(-90, 80, 15) for z in (-20, 8)]
     for cc, some, buried in (("PL", houses, True), ("PL", houses[:2], False), ("US", houses, False)):
@@ -324,6 +337,17 @@ def test_a_footbridge_that_a_new_quay_buried_is_taken_away():
     w = SimpleNamespace(data={"bridges": [through, gangway, sunk, good]}, height=lambda x, z: np.full(len(x), -.5))
     gangway.y += 5
     assert bridges.buried(w) == [through, sunk] and w.data["bridges"] == [gangway, good]
+
+
+def test_a_walk_of_boards_along_a_beach_does_not_climb_over_the_paths_to_the_water():
+    boards = road([(-90, 0), (90, 0)], "footway", road_flags=BRIDGE)
+    deck = Feature(boards.geom, {"subtype": "bridge", "class": "bridge", "source_tags": [("bridge", "yes"), ("surface", "wood")]})
+    paths = [road([(x, -60), (x, 60)], "footway") for x in (-40, 10, 45)]
+    w = valley([boards, *paths], [deck], deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert b.kind == "boardwalk"
+    assert .1 < (b.y - b.low).min() and (b.y - b.low).max() < .4
 
 
 def test_a_round_over_a_plaza_lies_level_all_the_way():

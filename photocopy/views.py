@@ -319,6 +319,21 @@ def _towers(w) -> np.ndarray:
     return np.array(out).reshape(-1, 4)
 
 
+def _masts(w) -> np.ndarray:
+    """The towers people built that everybody knows a town by, as `_towers` has the rocks: one with a name, 90 metres high or more, and half as high again as all
+    that stands round it for 400 metres (the Space Needle; not one of thirty skyscrapers)."""
+    tall = []
+    for f in w.data["mid"].get("building", []):
+        c = f.geom.centroid
+        if (h := f.props.get("height") or 0) >= 60 and math.hypot(c.x, c.y) < 4000:
+            tall.append((c.x, c.y, float(h), bool(f.name) and f.geom.area < 6000))
+    out = []
+    for x, z, h, named in tall:
+        if named and h >= 90 and all(h > 1.5 * q[2] for q in tall if 5 < math.hypot(q[0] - x, q[1] - z) < 400):
+            out.append((x, float(w.height(x, z)[0]) + h, z, h))
+    return np.array(out).reshape(-1, 4)
+
+
 def _spires(w) -> np.ndarray:
     """The pillars and fins that a laser found (fins.py), as `_towers` has them: Bryce Canyon has a thousand, and a name for six."""
     out = []
@@ -962,12 +977,20 @@ def _built(w, near: list) -> dict[int, tuple[float, list]]:
     if (made := w.data.get("buildings")) is None or not isinstance(made, dict) or not len(made.get("position", ())):
         return {}
     P, out = np.asarray(made["position"]).reshape(-1, 3), {}
+    kits = [k["scheme"] for k in w.data.get("sheer") or [] if hasattr(k.get("scheme"), "raised")]
     for i, f in enumerate(near):
         if f.props.get("subtype") != "religious" and f.props.get("class") not in ("church", "cathedral") or f.geom.area < 600 or f.geom.distance(shapely.Point(0, 0)) > 250:
             continue
         x0, z0, x1, z1 = f.geom.bounds
         q = P[(P[:, 0] > x0) & (P[:, 0] < x1) & (P[:, 2] > z0) & (P[:, 2] < z1)]
         q = q[shapely.contains_xy(f.geom.buffer(1), q[:, 0], q[:, 2])]
+        if kit := next((k for k in kits if f.geom.buffer(3).contains(shapely.Point(k.w(.5 * k.long, 0)))), None):  # (a great cathedral stands apart from the houses, which hold only the low slab under it)
+            tips = [(*kit.w(t.u, t.v), t.tip if t.tip > t.top else t.top + 5) for t in kit.raised]  # (a flat tower ends in pinnacles)
+            tips += [(*kit.w(kit.lantern[0], 0), kit.lantern[3])] if kit.lantern else []
+            tips += [(*kit.w(kit.fleche[0], 0), kit.fleche[1])] if kit.fleche else []
+            most = max([t[2] for t in tips], default=kit.ridge)
+            out[i] = kit.y + most - float(w.height(*f.geom.centroid.coords[0][:2])[0]), [t[:2] for t in tips if t[2] > .92 * most] or [kit.w(0, 0)]
+            continue
         if not len(q):
             continue
         high = float(q[:, 1].max() - w.height(*f.geom.centroid.coords[0][:2])[0])
@@ -1535,7 +1558,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
     decks |= {(float(x), float(z)): y for x, z in signs if (y := _on_deck(w, float(x), float(z))) is not None}
-    towers, spires, perched = _towers(w), _spires(w), _perched(w)
+    towers, spires, masts, perched = _towers(w), _spires(w), _masts(w), _perched(w)
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
@@ -1544,7 +1567,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.5 * _over_water(w.data.get("peaks") or [], f, wet) + 2.45 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.5 * _over_water(w.data.get("peaks") or [], f, wet) + 2.45 * _rocks(f, towers) + 1.7 * _rocks(f, spires, 12) + 1.5 * _rocks(f, masts) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
