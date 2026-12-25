@@ -1141,6 +1141,7 @@ def floors(w) -> None:
     g, low, up, pits = w.grids[0], None, None, []
     treads, crests = np.full((g.n, g.n), 1e4, np.float32), np.full((g.n, g.n), -1e4, np.float32)  # the lowest step in each cell, and the highest
     slabs = np.full((g.n, g.n), -1e4, np.float32)  # the broad top that one sees in the middle of each cell
+    borne = np.full((g.n, g.n), -1e4, np.float32)  # the top of what the ground fills from below, whatever terrace carries it: else one walked into it as into a hall
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1153,9 +1154,8 @@ def floors(w) -> None:
             if p["is"] == "prism" and p.get("walked"):  # the ground itself comes up inside it, to carry people: a step in from its edge, or its slope would show outside
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])]).buffer(-1.0 - g.cell)
                 if not line.is_empty:
-                    up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
                     on = _raster([(line, 1)], g)
-                    up[on] = np.maximum(up[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
+                    borne[on] = np.maximum(borne[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
             if p["is"] == "amphitheatre" and (hole := arena.pit(p)):  # the cellars under the sand lie open
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in hole[0])])
                 pits.append((line, _base(w, x, z) - hole[1]))
@@ -1224,6 +1224,8 @@ def floors(w) -> None:
         low[stack] = np.minimum(low[stack], below[stack] - .04)
         if up is not None:
             up[stack] = np.minimum(up[stack], low[stack])
+    if (borne > -1e3).any():
+        up = np.maximum(borne, up if up is not None else -1e4)
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
             up[wet] = -1e4
