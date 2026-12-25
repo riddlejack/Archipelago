@@ -1,7 +1,7 @@
 // Whether the camera keeps the screen's pace and the world is as sharp as there is time for (viewer/src/pacing.ts), on imitated computers.
 //   node --experimental-strip-types tests/pacing.mjs [show]
 import assert from 'node:assert/strict';
-import { Pacer, Tardy, Whole } from '../viewer/src/pacing.ts';
+import { Pacer, Tardy, Whole, due, strain } from '../viewer/src/pacing.ts';
 
 const PX = 1440 * 810, show = process.argv.includes('show');
 /** A screen of so many hertz. A world takes the page `page` ms and the card `fixed` + `each` a million pixels, in as many pieces as asked for, uneven by `noise`; a frame by itself `own`
@@ -104,4 +104,34 @@ is('and so is one that Whole takes no measure of', e.gone !== null && e.gone < 1
 e = whole('a hopeless card', { page: 40, fixed: 60, each: 30 });
 const n = whole('a hopeless card, smooth', { page: 40, fixed: 60, each: 30, look: 'smooth' });
 is('it is a blur only for who asks for smooth', e.ratio >= 0.5 && n.ratio < 0.42, [e, n]);
+
+// A ride on a slow computer: worlds of now 27 of the screen's frames and now five, a few more or less than planned, each drawn from where the rider should be by then. How far ahead of the
+// rider is the one that is shown, at worst, and how far behind?
+function ride(wait, brake = Infinity) {
+  const plans = [14, 14, 20, 20, 15, 11, 7, 6, 5, 5, 4, 4, 14, 19, 10, 5, 8, 13, 24, 27, 7, 6], beat = 1 / 40, seen = { ahead: 0, behind: 0, worlds: 0, anew: 0 };
+  let x = 0, v = 5, n = 0, to = null, shown = null, seed = 5, cur = 0;
+  for (let f = 0; f < 6000; f++) {
+    v = f > brake ? Math.max(0, v - 8 * beat) : 5; x += v * beat;
+    const plan = plans[seen.worlds % plans.length];
+    if (to === null) { to = x + v * plan * beat; n = 0; seed = (seed * 16807) % 2147483647; cur = Math.max(2, Math.round(plan * (0.7 + (0.6 * seed) / 2147483647))); }
+    const left = 1 - n / cur, frames = (n * left) / (1 - left), how = wait && n && (left <= 0.35 || frames <= 2) ? due(to - x, v, frames * beat, 3) : 'go';
+    if (how === 'anew') { to = null; seen.anew++; continue; }
+    if (how === 'go' && ++n >= cur) { seen.worlds++; seen.ahead = Math.max(seen.ahead, to - x); shown = to; to = null; }
+    if (shown !== null) seen.behind = Math.max(seen.behind, x - shown);
+  }
+  return seen;
+}
+const soon = ride(false), then = ride(true);
+is('shown as soon as it is whole, a world can be ahead of the rider', soon.ahead > 0.7, soon);
+is('it is not shown before the rider is there', then.ahead < 0.2, then);
+is('and that costs next to nothing', then.worlds > soon.worlds * 0.93 && then.behind < soon.behind + 0.3, [soon, then]);
+let far = 0, near = 0;
+for (let k = 0; k < 40; k++) { far = Math.max(far, ride(false, 600 + k * 7).ahead); near = Math.max(near, ride(true, 600 + k * 7).ahead); }
+is('nor is one shown that was drawn for where somebody who brakes would have been', near < 0.45 && far > 1.5, [far, near]);
+is('and nobody waits for somebody who stands', [0, 0.05, 0.2, 0.36, 0.5, 2].every((m) => due(m, 0, 0.1, 3) !== 'wait'), 'waits');
+// What a picture shown from elsewhere can bear: speed, turning, ms from world to world, metres to what is near
+is('a quick computer turns and rides at the camera\'s own pace', strain(0, 1.5, 25, 3) < 0.6 && strain(5.5, 0.5, 33, 3) < 0.6, 'quick');
+is('a slow one looks about, and walks, at it too', strain(0, 0.15, 350, 3) < 0.7 && strain(1.4, 0.1, 250, 3) < 0.6, 'slow');
+is('but does not whirl round on it, ride on it, or fly on it between towers', strain(0, 1, 250, 3) > 1 && strain(5.5, 0, 250, 3) > 1 && strain(76, 0, 100, 10) > 1, 'whole');
+is('and flies on it high above the town', strain(130, 0, 300, 250) < 0.6, 'high');
 console.log(`pacing: ${good} of ${all}`);

@@ -763,9 +763,9 @@ export class Layout {
             if (deep > 0.2) this.balcony(u - o.ww / 2 - 0.2, u + o.ww / 2 + 0.2, y + o.sill - 0.02, deep, iron, c, mix(f.wall, f.trim, 0.8), 0.06, false);
             else { this.cut(iron, u, y + o.sill, 0.1, o.ww + 0.1, 0.92, c, 130); this.put('ledge', u, y + o.sill + 0.9, 0.08, o.ww + 0.12, 0.04, 0.045, c, SKIN.iron, 70); }
             mark(k, i, i, 1);
-          } else if (k > 0 || (w.first - w.ground > 3.4 && w.low !== SHOPS)) {
+          } else if (k > 0 || w.first - w.ground > (w.low === SHOPS ? 3.8 : 3.4)) {
             // the middle of the front, and every other floor or all of them
-            const mid = n < 4 ? i === n >> 1 : Math.abs(i - (n - 1) / 2) < 0.6 || (this.house(63) < 0.4 && (i === 1 || i === n - 2));
+            const mid = n < 4 ? i === n >> 1 : Math.abs(i - (n - 1) / 2) < 0.6 || (this.house(63) < 0.4 && (i === 1 || i === n - 2)) || (n > 6 && i % 3 === 1); // (a long front has them all along)
             if (!mid || (this.house(64) < 0.4 && k % 2)) continue;
             if (!this.free(u - 1, u + 1, 1)) continue;
             const stone = this.house(65) < 0.35;
