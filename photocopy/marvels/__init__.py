@@ -204,8 +204,8 @@ def steps(w, q, at: float, out: float) -> list[tuple[np.ndarray, float]]:
         p = np.array([ring.interpolate(t).coords[0] for t in np.arange(0, ring.length, .8)])
         beyond = shapely.get_coordinates(shapely.shortest_line(q, shapely.points(p))).reshape(-1, 2, 2)
         way = beyond[:, 1] - beyond[:, 0]
-        far = p + way / np.maximum(np.hypot(*way.T), 1e-6)[:, None] * STEP[1]
-        on = np.asarray(w.height(far[:, 0], far[:, 1])) > y - .11
+        way /= np.maximum(np.hypot(*way.T), 1e-6)[:, None]
+        on = np.all([np.asarray(w.height(*(p + way * d).T)) > y - under for d, under in ((STEP[1], .11), (1.3, .02))], 0)  # the land goes on rising, or is as high as this one
         if not on.any():
             break
         first = int(np.argmin(on)) if not on.all() else 0
@@ -214,7 +214,7 @@ def steps(w, q, at: float, out: float) -> list[tuple[np.ndarray, float]]:
             found.append((np.vstack([p, p[:1]]), y))
             continue
         edge = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
-        found += [(p[a:b], y) for a, b in zip(edge[::2], edge[1::2]) if b - a > 2]
+        found += [(p[a:b], y) for a, b in zip(edge[::2], edge[1::2]) if b - a > 6]  # (one shorter than five metres is a wave in the paving and no flight of steps: slabs had lain about on the street)
     return found
 
 

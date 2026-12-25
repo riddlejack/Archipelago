@@ -44,6 +44,7 @@ import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, beside, company, eyes, filled, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
+import { basins } from './fountains';
 import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
@@ -248,8 +249,8 @@ export class Street {
     const grown = (x: number, z: number, r = 0.3): boolean => { let on = false; sown.near(x, z, r + 0.35, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < r + 0.35; }); return on; };
     const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
     if (begun && (doc.folk?.crush?.some((c) => c.scramble) || doc.folk?.spots.some((q) => q.road && q.at))) begun = { ...begun, roads: new Roads(doc, begun.plan) }; // (people who stand in the road take lanes from it)
-    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks, doc.rims)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
-      (x, z) => { let on = !doc.springs?.vents.length && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
+    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks, doc.rims)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), pools = basins(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z) || pools.in(x, z), lift, amid,
+      (x, z) => { let on = !doc.springs?.vents.length && !pools.by(x, z, 1.01) && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     await inSpells(roads.lay());

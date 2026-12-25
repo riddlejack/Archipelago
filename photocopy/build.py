@@ -1438,6 +1438,8 @@ def _sheds(rise: np.ndarray, known: np.ndarray, cell: float) -> np.ndarray:
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
+    from . import skyline
+    great = skyline.shell(w)
     for r, g in enumerate(w.grids[:2]):
         s = w.data["scans"][r]
         if s is not None:
@@ -1461,6 +1463,8 @@ def _tops(w: World):
             if s is None and r == 0 and (high := _parted(w)):  # a cathedral that is raised whole from its parts leaves only its floor among the houses
                 on = surface.rasterize(high, g, np.float32)
                 w.top[r] = np.where(on > 0, np.maximum(w.top[r], on + w.ground[r]), w.top[r]).astype(np.float32)
+        if great is not None:  # (a flight may have missed it: over the Mall none is let)
+            w.top[r] = np.fmax(w.top[r], solid.roofs(*great, g)).astype(np.float32)
         from . import things
         if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
             w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
