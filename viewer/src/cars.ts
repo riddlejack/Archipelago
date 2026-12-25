@@ -7,7 +7,7 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { dialled } from './vehicle-names';
-import { Herd, Shapes, joint, type Lot } from './joint';
+import { Herd, Shapes, joint, waited, type Lot } from './joint';
 import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
 import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
@@ -216,6 +216,7 @@ export class Cars {
   /** Cars that stay where they are. */
   setParked(list: CarAt[]): void {
     const looks = this.choice.apart(list);
+    this.home = null;
     this.parked = list.map((at, i) => ({ at, look: looks[i] }));
     this.facts = new Float32Array(list.length * F);
     this.from.set(1e9, 0, 0);
@@ -224,6 +225,21 @@ export class Cars {
     this.casts.forEach((s) => { s.sent = -1; });
     this.stale = true;
   }
+
+  /** Cars that stand where they are only as long as the eye is near, beside those of `setParked`. */
+  setAround(list: CarAt[]): void {
+    const of = list.map((at) => { let look = this.around.get(at); if (!look) this.around.set(at, (look = this.choice.look(at.kind, at.seed))); return { at, look }; });
+    this.home ??= { parked: this.parked, facts: this.facts };
+    this.parked = [...this.home.parked, ...of];
+    this.facts = new Float32Array(this.parked.length * F);
+    this.facts.set(this.home.facts);
+    this.from.set(1e9, 0, 0);
+    of.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, (this.home!.parked.length + i) * F); });
+    this.casts.forEach((s) => { s.sent = -1; });
+    this.stale = true;
+  }
+  private readonly around = new WeakMap<CarAt, Look>();
+  private home: { parked: { at: CarAt; look: Look }[]; facts: Float32Array } | null = null;
 
   /** Cars on the move; read in place at the next update. */
   setMoving(list: CarAt[]): void {
@@ -274,12 +290,15 @@ export class Cars {
     return levels;
   }
 
+  /** what draws the finer shapes, and whether the card has yet to do so for the first time */
+  private readonly close: THREE.Object3D[] = [];
+  private waiting = false;
   /** Those that are drawn jointly in this material: for the eye, or for one of the sun's maps. */
   private herd(material: THREE.Material, map = -1): Herd {
     const key = `${material.uuid} ${map}`;
     let h = this.herds.get(key);
     if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.glass : null, (m, glass) => {
-      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else m.receiveShadow = true;
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else { m.receiveShadow = true; if (waited.on && material === this.paint[1]) { waited.for.add(m); this.close.push(m); } }
       this.group.add(m);
     })));
     return h;
@@ -443,6 +462,8 @@ export class Cars {
     let mid = Math.min(reach, this.middle);
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
+    const waiting = this.close.length > 0 && this.close.every((m) => waited.for.has(m));
+    if (waiting !== this.waiting) { this.waiting = waiting; this.stale = true; }
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
     if (!all && !this.moving.length && !this.had) return void this.cast();
     const half = Math.min(Math.PI, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.14), cosH = Math.cos(half);
@@ -464,7 +485,12 @@ export class Cars {
       const s = f.levels[l];
       if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
       s.data.set(from.subarray(o, o + F), s.n++ * F);
-      if (l === 1 || l === 2) this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+      if (l === 1 || l === 2) {
+        this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+        // (until the card has the shader of the finer ones the far one stands there: in a place just opened on a slow machine there was a shadow in the road, and no car)
+        const a = f.levels[0];
+        if (this.waiting) { if ((a.n + 1) * F > a.data.length) this.more.add(a); else a.data.set(from.subarray(o, o + F), a.n++ * F); }
+      }
       if (l < 3) list.push({ f, look, l, from, o, at, turn });
       if (shaded(at.x, at.z)) this.patch(f.info, from, o, at.steer ?? 0);
     };

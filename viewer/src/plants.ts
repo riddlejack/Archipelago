@@ -421,9 +421,12 @@ export class Plants {
       const gx = g.height(x + 0.5, z) - g.height(x - 0.5, z), gz = g.height(x, z + 0.5) - g.height(x, z - 0.5), s = Math.hypot(gx, gz);
       return s > 0.75 && [3, 6, 9].some((d) => g.slope(x + (gx / s) * d, z + (gz / s) * d) < 0.35);
     };
+    /** does the ground break off within a step of here? what has fallen lies flat, and none of it out over the edge of a bank */
+    const breaks = (x: number, z: number) => [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([u, v]) => Math.abs(g.height(x + u, z + v) - g.height(x, z)) > 0.35);
     /** broad: how wide it is known to stand, metres; 0 if nobody knows. shown: a photo has it there, so it hides nothing the photo does not */
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
+      if (K.form === 'litter' && breaks(x, z)) return;
       if (c < 0 || (g.slope(x, z) > (broad ? 2.6 : K.slope) && !(K.bush && rim(x, z)))) return; // what was measured stands there, however steep
       if (K.bush && !shown && raw(x, z) && !rim(x, z)) return;
       if (K.bush && !shown && !K.wet && !K.salt && K.form !== 'mangrove' && g.salted(x, z)) return;
@@ -453,6 +456,7 @@ export class Plants {
       const own = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100));
       for (let n = 0; n < 2; n++) {
         const L = this.kinds[lost], size = Math.min(1.5, h * wide(w) * by * (1.5 - 0.5 * n)), off = h * wide(w) * by * n * (0.8 + own() * 0.5), a = 0.6 + (own() - 0.5) * 0.9, u = x + Math.cos(a) * off, v = z + Math.sin(a) * off;
+        if (breaks(u, v)) continue;
         out[lost].push(u, g.height(u, v) + 0.012, v, size, own() * 6.283, 1, 0.95 + own() * 0.45, L.plants[Math.floor(own() * L.plants.length)], g.height(u + 0.5, v) - g.height(u - 0.5, v), g.height(u, v + 0.5) - g.height(u, v - 0.5));
       }
     };
@@ -628,7 +632,7 @@ export class Plants {
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     // and its crown stands level on a bank as anywhere: only what creeps lies along the slope
     const whole = step(0, B.z).mul(oneMinus(clings)).toVar(), base = mix(q, C.xyz, whole).toVar(); // (a leaf or a flower goes up or down as one, or it is pulled out of shape)
-    const rises = mix(float(1), float(0.2), smoothstep(0.02, 0.5, base.y).mul(oneMinus(clings)).mul(oneMinus(shade)));
+    const rises = mix(float(1), float(0.12), smoothstep(0.02, 0.30, base.y).mul(oneMinus(clings)).mul(oneMinus(shade)));
     p.y.addAssign(dot(lie, mix(p.xz, turn(base.mul(k)).xz, whole)).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).mul(rises).add(shade.mul(away.div(this.shared.px).mul(1.3).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));

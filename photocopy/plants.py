@@ -414,9 +414,9 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
         cold = max(cold, .26)
     bushes = _bushes(got, z, season, cold, next((m["turned"][0] for m in w.data.get("gone", {}).values() if m.get("turned")), None), (day - 1) / 31)
-    if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
+    if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes in, and no heath at all: that grows where grass is thin and poor
         close = float(np.clip((.52 - straw) / .30, 0, 1))
-        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .95 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
+        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - (1 if b["form"] in ("dwarf", "heather", "krummholz") else .95) * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
     flowers = _over(flowers, got, season)
     if kind != "desert":

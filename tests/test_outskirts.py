@@ -32,7 +32,7 @@ def test_only_a_town_has_them_and_only_its_streets(tmp_path):
     others = [seg([(0, 0), (0, 500)], "footway"), seg([(0, 0), (300, 500)], country=True), over]
     assert outskirts.told(town(.01, road), Writer(tmp_path)) is None
     assert outskirts.told(town(.3, *others), Writer(tmp_path)) is None
-    assert [w for _, w in outskirts.lines(town(.3, road, *others))] == [8]
+    assert [w for _, w, _ in outskirts.lines(town(.3, road, *others))] == [8]
 
 
 def test_a_street_keeps_its_width_where_the_near_ring_ends():
@@ -92,3 +92,38 @@ def test_a_street_has_no_hump_but_keeps_its_hill_and_its_bluff():
     left = w.ground[1] - hill
     assert left[z > 0].max() < .5 and np.abs(left[(z > 0) & (abs(x - 100) > 100)]).max() < .05
     np.testing.assert_allclose(left[z < 0], bluff[z < 0], atol=.1)
+
+
+@pytest.mark.skipif(not (VIEWER / "node_modules/esbuild").exists() or not shutil.which("node"), reason="needs the viewer's packages")
+def test_cars_and_paint_keep_clear_of_the_junctions(tmp_path):
+    """A main street of twelve metres crossed by a one-way back street of eight, whose lines both run on across it as on the map."""
+    (tmp_path / "go.mjs").write_text("""
+import { createRequire } from 'node:module';
+const [viewer, dir] = process.argv.slice(2);
+await createRequire(viewer + '/package.json')('esbuild').build({ stdin: { contents: "export { outerLines, kerbside, rows, strokes, stretches } from './outskirt-street'", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/o.mjs', define: { 'location.search': '""' } });
+const { outerLines, kerbside, rows, strokes, stretches } = await import(dir + '/o.mjs');
+const step = .25, lines = [[[-200, 0], [200, 0], 12, 8], [[0, -200], [0, 200], 8, 1]];
+const all = outerLines({ step }, new Uint16Array(lines.flatMap((l) => [2, l[2] / step])), new Int16Array(lines.flatMap((l) => [...l[0], ...l[1]].map((v) => v / step))), new Uint8Array(lines.map((l) => l[3])), 0, 0);
+const edge = (x, z) => Math.min(Math.abs(z) - 6, Math.abs(x) - 4);
+const doc = { place: { cc: 'US' }, traffic: { park: { none: 0 }, park_gap: .5, full: 1, against: 0, rules: { junction: 6 } } }, pick = (seed) => ({ kind: 'sedan', colour: seed % 7 });
+const roads = { middle_colour: 'yellow', middle_town: ['double', 0, 0, .1], middle_from: 5.5, lane: [3, 9, .1], crossing: ['zebra', .6, .6, 3], crossing_share: 1, stop_line_width: .6 };
+console.log(JSON.stringify(all.map((o) => ({ rows: rows(o), open: stretches(o, edge), cars: kerbside(o, doc, pick, 1, edge), paint: strokes(o, roads, false, edge) })).concat([{ twin: kerbside(all[0], doc, pick, 1, (x, z) => Math.min(edge(x, z), Math.abs(z - 9) - 6)) }])));
+""")
+    main, back, twin = json.loads(subprocess.run(["node", tmp_path / "go.mjs", VIEWER, tmp_path], check=True, capture_output=True, text=True).stdout)
+    assert (main["rows"], back["rows"]) == (2, 2) and len(main["open"]) == len(back["open"]) == 2
+    for street, across, half, other in ((main, "z", 6, 4), (back, "x", 4, 6)):
+        cars, along = street["cars"], "x" if across == "z" else "z"
+        assert len(cars) > 40
+        assert all(half - 2.3 < abs(c[across]) < half - .9 for c in cars)  # at the kerb
+        assert min(abs(c[along]) for c in cars) > other + 6  # and round the corner one sees who comes
+        for side in (-1, 1):
+            at = sorted(c[along] for c in cars if c[across] * side > 0)
+            assert min(np.diff(at)) > 4.7
+    assert all((np.sin(c["yaw"]) > .9) == (c["z"] > 0) for c in main["cars"])  # on the right, the way it drives
+    assert all(np.cos(c["yaw"]) > .9 for c in back["cars"])  # one way
+    paint = np.array(main["paint"]).reshape(-1, 12)
+    yellow, broad = paint[paint[:, 6] == 1], paint[(paint[:, 4] == .6) & (paint[:, 11] == 0)]
+    assert len(yellow) and np.abs(yellow[:, [1, 3]]).max() < .3 and np.abs(yellow[:, [0, 2]]).min() > 4 + 3 + 2
+    assert len(broad) == 2 * len(np.unique(broad[:, 1].round(2))) and np.abs(broad[:, [0, 2]]).min() > 4 and np.abs(broad[:, [0, 2]]).max() < 11
+    # beside another carriageway there is no kerb to stand at, and still one at the other side
+    assert len(twin["twin"]) > 20 and all(c["z"] < 0 for c in twin["twin"])
