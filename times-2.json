@@ -1,0 +1,10932 @@
+[
+ {
+  "name": "london-eye",
+  "what": "stay",
+  "engine": "chrome",
+  "opened": 62.7,
+  "there": 135.6,
+  "parts": {
+   "opening": {
+    "fps": 19.7,
+    "p95": 83,
+    "worst": 15047,
+    "stops": 51,
+    "worlds": 0,
+    "sharp": 0.2,
+    "metres": 0,
+    "modes": "walk"
+   },
+   "standing": {
+    "fps": 16.1,
+    "p95": 128,
+    "worst": 1200,
+    "stops": 4,
+    "worlds": 24,
+    "sharp": 0.5,
+    "metres": 0,
+    "modes": "walk"
+   },
+   "two fingers": {
+    "fps": 9.1,
+    "p95": 254,
+    "worst": 1317,
+    "stops": 7,
+    "worlds": 10,
+    "sharp": 0.5,
+    "metres": 0,
+    "modes": "walk"
+   },
+   "pinch": {
+    "fps": 15.7,
+    "p95": 168,
+    "worst": 1851,
+    "stops": 5,
+    "worlds": 19,
+    "sharp": 0.5,
+    "metres": 1,
+    "modes": "walk"
+   },
+   "dragging": {
+    "fps": 16.5,
+    "p95": 164,
+    "worst": 1178,
+    "stops": 11,
+    "worlds": 17,
+    "sharp": 0.5,
+    "metres": 0,
+    "modes": "walk"
+   },
+   "walking": {
+    "fps": 23.1,
+    "p95": 83,
+    "worst": 1101,
+    "stops": 2,
+    "worlds": 24,
+    "sharp": 0.5,
+    "metres": 100,
+    "modes": "walk"
+   },
+   "riding": {
+    "fps": 10.1,
+    "p95": 279,
+    "worst": 1617,
+    "stops": 22,
+    "worlds": 12,
+    "sharp": 0.5,
+    "metres": 330,
+    "modes": "walk stand ride"
+   },
+   "flying": {
+    "fps": 13.2,
+    "p95": 171,
+    "worst": 1735,
+    "stops": 15,
+    "worlds": 14,
+    "sharp": 0.5,
+    "metres": 1283,
+    "modes": "ride air"
+   },
+   "coming down": {
+    "fps": 19.1,
+    "p95": 117,
+    "worst": 620,
+    "stops": 3,
+    "worlds": 19,
+    "sharp": 0.5,
+    "metres": 941,
+    "modes": "air stand walk"
+   },
+   "standing after": {
+    "fps": 28.2,
+    "p95": 67,
+    "worst": 697,
+    "stops": 1,
+    "worlds": 30,
+    "sharp": 0.6,
+    "metres": 0,
+    "modes": "walk"
+   }
+  },
+  "rides": {
+   "frames": 203,
+   "own": {
+    "(program)": 9.44,
+    "lay:index-CgCEVL:108155": 4.11,
+    "(idle)": 3.93,
+    "submit": 2.15,
+    "_projectObject:index-CgCEVL:51352": 1.98,
+    "height:index-CgCEVL:92335": 1.66,
+    "look:index-CgCEVL:89263": 1.33,
+    "town:index-CgCEVL:89301": 1.11,
+    "writeBuffer": 1.08,
+    "updateMatrixWorld:index-CgCEVL:7243": 0.99,
+    "(garbage collector)": 0.98,
+    "updateByType:index-CgCEVL:52119": 0.95,
+    "intersectsObject:index-CgCEVL:13711": 0.93,
+    "_renderObjectDirect:index-CgCEVL:51703": 0.87,
+    "walk:index-CgCEVL:109163": 0.82,
+    "classAt:index-CgCEVL:106796": 0.8,
+    "setVertexBuffer": 0.68,
+    "look:index-CgCEVL:108112": 0.67,
+    "getForRender:index-CgCEVL:35077": 0.6,
+    "update:index-CgCEVL:52096": 0.59,
+    "hides:index-CgCEVL:89352": 0.57,
+    "hypot$6:index-CgCEVL:31": 0.56,
+    "(no name):index-CgCEVL:107774": 0.55,
+    "_update:index-CgCEVL:35240": 0.55,
+    "beginRenderPass": 0.54,
+    "_draw:index-CgCEVL:66034": 0.53,
+    "_renderScene:index-CgCEVL:50310": 0.51,
+    "height:index-CgCEVL:78622": 0.49,
+    "get:index-CgCEVL:33995": 0.46,
+    "updateForRender:index-CgCEVL:47918": 0.44,
+    "multiplyMatrices:index-CgCEVL:5525": 0.43,
+    "blocked:index-CgCEVL:137270": 0.42,
+    "queue2.writeBuffer:index-CgCEVL:147708": 0.42,
+    "updateNumber:index-CgCEVL:52135": 0.39,
+    "proto.<computed>": 0.38,
+    "r._renderObjectDirect:index-CgCEVL:149005": 0.37,
+    "intersectsSphere:index-CgCEVL:13745": 0.35,
+    "crowd:index-CgCEVL:143156": 0.34,
+    "draw:index-CgCEVL:66135": 0.34,
+    "O2.get:index-CgCEVL:68782": 0.33,
+    "setBindGroup": 0.32,
+    "createCommandEncoder": 0.31,
+    "updateAttributes:index-CgCEVL:34310": 0.31,
+    "_needsRenderUpdate:index-CgCEVL:35045": 0.3,
+    "update:index-CgCEVL:121746": 0.3
+   },
+   "withCalled": {
+    "(root)": 67.53,
+    "update:index-CgCEVL:33362": 52.6,
+    "(no name):index-CgCEVL:150766": 52.57,
+    "as:index-CgCEVL:123756": 51.11,
+    "moving:index-CgCEVL:123651": 51.11,
+    "atOnce:index-CgCEVL:92524": 51.09,
+    "draw:index-CgCEVL:151641": 51.09,
+    "(no name):index-CgCEVL:150782": 51.09,
+    "frame:index-CgCEVL:151661": 51.07,
+    "r._renderScene:index-CgCEVL:148933": 27.48,
+    "again:index-CgCEVL:123582": 27.45,
+    "_renderScene:index-CgCEVL:50310": 27.45,
+    "render:index-CgCEVL:50206": 24.76,
+    "_renderObjects:index-CgCEVL:51480": 24.19,
+    "renderObject:index-CgCEVL:51612": 24.18,
+    "wrapped:index-CgCEVL:123478": 24.13,
+    "SideBySide.r._renderObjectDirect:index-CgCEVL:123297": 24.11,
+    "r._renderObjectDirect:index-CgCEVL:149005": 24.05,
+    "_renderObjectDirect:index-CgCEVL:51703": 22.98,
+    "render:index-CgCEVL:37865": 21.48,
+    "built:index-CgCEVL:151450": 21.29,
+    "(no name):index-CgCEVL:151762": 21.29,
+    "render:index-CgCEVL:67015": 21.17,
+    "getNodeBuilderState:index-CgCEVL:33611": 20.58,
+    "updateBefore:index-CgCEVL:47857": 20.58,
+    "updateBefore:index-CgCEVL:97084": 20.58,
+    "light2:index-CgCEVL:97659": 20.48,
+    "updateBefore:index-CgCEVL:39229": 18.92,
+    "Rain.p2.updateBefore:index-CgCEVL:124540": 18.92,
+    "both:index-CgCEVL:91360": 18.92,
+    "Reuse.pass2.updateBefore:index-CgCEVL:91312": 18.92,
+    "(no name):index-CgCEVL:91362": 17.46,
+    "(program)": 9.44,
+    "update:index-CgCEVL:108005": 8.63,
+    "stand:index-CgCEVL:108088": 8.39,
+    "updateShadow:index-CgCEVL:41166": 8.13,
+    "renderShadow:index-CgCEVL:88159": 8.11,
+    "updateBefore:index-CgCEVL:41244": 8.11,
+    "lay:index-CgCEVL:108155": 7.39,
+    "draw2:index-CgCEVL:88198": 5.98,
+    "updateForRender:index-CgCEVL:35118": 5.01,
+    "getForRender:index-CgCEVL:35077": 4.99,
+    "look:index-CgCEVL:108112": 4.99,
+    "update:index-CgCEVL:142988": 4.38,
+    "_update:index-CgCEVL:35240": 4.26,
+    "proto.<computed>": 4.15,
+    "polish:index-CgCEVL:151575": 4.08,
+    "(idle)": 3.93,
+    "reflect:index-CgCEVL:151603": 3.85,
+    "look:index-CgCEVL:89263": 3.77,
+    "renderObjectFunction:index-CgCEVL:40739": 3.76,
+    "b2.draw:index-CgCEVL:123391": 3.44,
+    "round2:index-CgCEVL:108094": 3.42,
+    "finishRender:index-CgCEVL:65665": 3.4,
+    "draw:index-CgCEVL:87694": 3.28,
+    "backend.draw:index-CgCEVL:68963": 3.2,
+    "_projectObject:index-CgCEVL:51352": 3.15,
+    "queue2.submit:index-CgCEVL:147721": 3.13,
+    "alike$2:index-CgCEVL:87535": 3.11,
+    "submit:index-CgCEVL:59328": 3.06,
+    "(no name):index-CgCEVL:151581": 2.84,
+    "draw:index-CgCEVL:95388": 2.84,
+    "update:index-CgCEVL:92399": 2.81,
+    "(no name):index-CgCEVL:87735": 2.78,
+    "window.GPUQueue.submit": 2.64,
+    "backend.draw:index-CgCEVL:69154": 2.59,
+    "draw:index-CgCEVL:66135": 2.52,
+    "update:index-CgCEVL:89018": 2.52,
+    "update:index-CgCEVL:100835": 2.28,
+    "update:index-CgCEVL:52096": 2.25
+   }
+  },
+  "under": [],
+  "wet": [],
+  "stops": [
+   [
+    "opening",
+    88600,
+    2294,
+    [
+     "86249 picture 2048x2048x1 r32float",
+     "86249 asked for renderPipeline_ground2sheet again_51",
+     "86280 into a picture 1024x1024x1 8.0 MB",
+     "86304 into a picture 1024x1024x1 8.0 MB",
+     "86340 picture 512x512x2 rgba8unorm",
+     "86341 picture 512x512x2 bc7-rgba-unorm",
+     "86427 asked for renderPipeline_ground1sheet_44",
+     "86428 asked for renderPipeline_ground1_47",
+     "87123 picture 2048x2048x1 rgba8unorm",
+     "87123 picture 4096x4096x1 rg8unorm",
+     "87123 picture 2048x2048x1 r8unorm",
+     "87123 picture 2048x2048x1 rgba8unorm-srgb",
+     "87123 picture 2048x2048x1 rgba8unorm-srgb",
+     "87128 asked for renderPipeline_ground2sheet_50",
+     "88558 picture 2048x2048x1 rgba8unorm",
+     "88559 picture 2048x2048x1 r8unorm",
+     "88562 asked for renderPipeline_ground2_52",
+     "88583 into a picture 3069x238x1 11.1 MB"
+    ]
+   ],
+   [
+    "opening",
+    89314,
+    715,
+    [
+     "88558 picture 2048x2048x1 rgba8unorm",
+     "88559 picture 2048x2048x1 r8unorm",
+     "88562 asked for renderPipeline_ground2_52",
+     "88583 into a picture 3069x238x1 11.1 MB",
+     "88839 asked for renderPipeline_ground2sheet_50",
+     "89295 asked for renderPipeline_ground2 again_53",
+     "89297 image 1536x768x1",
+     "89319 picture 768x384x1 rgba8unorm",
+     "89319 picture 768x384x1 bc7-rgba-unorm",
+     "89319 buffer 0.3 MB",
+     "89319 image 1024x1024x1",
+     "89328 picture 512x512x1 rgba8unorm",
+     "89328 picture 512x512x1 bc7-rgba-unorm"
+    ]
+   ],
+   [
+    "opening",
+    89867,
+    552,
+    [
+     "88839 asked for renderPipeline_ground2sheet_50",
+     "89295 asked for renderPipeline_ground2 again_53",
+     "89297 image 1536x768x1",
+     "89319 picture 768x384x1 rgba8unorm",
+     "89319 picture 768x384x1 bc7-rgba-unorm",
+     "89319 buffer 0.3 MB",
+     "89319 image 1024x1024x1",
+     "89328 picture 512x512x1 rgba8unorm",
+     "89328 picture 512x512x1 bc7-rgba-unorm",
+     "89615 asked for renderPipeline_ground2_52",
+     "89686 asked for renderPipeline_ground3 again_55",
+     "89825 picture 1024x1024x1 rgba8unorm",
+     "89825 picture 1024x1024x1 r8unorm",
+     "89826 picture 1024x1024x1 rgba8unorm-srgb",
+     "89827 asked for renderPipeline_ground3_54",
+     "89828 into a picture 256x512x1 6.5 MB",
+     "89828 into a picture 256x512x1 6.5 MB",
+     "89830 into a picture 256x512x1 6.5 MB",
+     "89831 into a picture 256x512x1 6.5 MB",
+     "89832 into a picture 256x512x1 6.5 MB",
+     "89833 into a picture 256x512x1 6.5 MB",
+     "89834 into a picture 256x512x1 6.5 MB",
+     "89840 into a picture 256x512x1 6.5 MB",
+     "89842 into a picture 256x512x1 6.5 MB",
+     "89847 into a picture 256x512x1 6.5 MB",
+     "89849 into a picture 256x512x1 6.5 MB",
+     "89858 into a picture 256x512x1 6.5 MB",
+     "89876 into a picture 256x512x1 6.5 MB",
+     "89878 picture 128x256x13 rgba8unorm",
+     "89878 picture 128x256x13 bc7-rgba-unorm"
+    ]
+   ],
+   [
+    "opening",
+    90978,
+    1111,
+    [
+     "89847 into a picture 256x512x1 6.5 MB",
+     "89849 into a picture 256x512x1 6.5 MB",
+     "89858 into a picture 256x512x1 6.5 MB",
+     "89876 into a picture 256x512x1 6.5 MB",
+     "89878 picture 128x256x13 rgba8unorm",
+     "89878 picture 128x256x13 bc7-rgba-unorm",
+     "89946 asked for renderPipeline_ground3_54",
+     "89963 asked for renderPipeline_MeshBasicNodeMaterial_144",
+     "90141 asked for renderPipeline_MeshStandardNodeMaterial_157",
+     "90148 asked for renderPipeline_MeshBasicNodeMaterial_126",
+     "90160 asked for renderPipeline_MeshBasicNodeMaterial_119",
+     "90175 asked for renderPipeline_MeshBasicNodeMaterial_136",
+     "90185 asked for renderPipeline_MeshBasicNodeMaterial_141",
+     "90267 asked for renderPipeline_MeshStandardNodeMaterial_130",
+     "90287 asked for renderPipeline_MeshLambertNodeMaterial_166",
+     "90318 asked for renderPipeline_MeshLambertNodeMaterial_166",
+     "90380 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "90394 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "90472 asked for renderPipeline_MeshStandardNodeMaterial_60",
+     "90501 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "90533 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "90544 asked for renderPipeline_MeshBasicNodeMaterial_63",
+     "90706 asked for renderPipeline_MeshBasicNodeMaterial_19",
+     "90798 buffer 0.9 MB",
+     "90799 buffer 0.9 MB",
+     "90800 buffer 1.1 MB",
+     "90801 buffer 0.6 MB",
+     "90801 buffer 0.6 MB",
+     "90804 asked for renderPipeline_MeshStandardNodeMaterial_101",
+     "90805 into a picture 2048x775x1 24.2 MB"
+    ]
+   ],
+   [
+    "opening",
+    91344,
+    366,
+    [
+     "90318 asked for renderPipeline_MeshLambertNodeMaterial_166",
+     "90380 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "90394 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "90472 asked for renderPipeline_MeshStandardNodeMaterial_60",
+     "90501 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "90533 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "90544 asked for renderPipeline_MeshBasicNodeMaterial_63",
+     "90706 asked for renderPipeline_MeshBasicNodeMaterial_19",
+     "90798 buffer 0.9 MB",
+     "90799 buffer 0.9 MB",
+     "90800 buffer 1.1 MB",
+     "90801 buffer 0.6 MB",
+     "90801 buffer 0.6 MB",
+     "90804 asked for renderPipeline_MeshStandardNodeMaterial_101",
+     "90805 into a picture 2048x775x1 24.2 MB",
+     "91074 asked for renderPipeline_MeshBasicNodeMaterial_144",
+     "91074 asked for renderPipeline_MeshBasicNodeMaterial_126",
+     "91111 asked for renderPipeline_MeshStandardNodeMaterial_157",
+     "91112 asked for renderPipeline_MeshBasicNodeMaterial_119",
+     "91113 asked for renderPipeline_MeshBasicNodeMaterial_136",
+     "91284 picture 288x162x1 depth32float",
+     "91285 picture 288x162x1 rgba16float",
+     "91288 picture 2048x3072x1 rgba8unorm",
+     "91288 picture 256x256x1 rgba16float",
+     "91288 into a picture 256x256x1 0.5 MB",
+     "91323 picture 256x64x1 rgba16float",
+     "91323 into a picture 256x64x1 0.1 MB",
+     "91324 asked for renderPipeline_MeshBasicNodeMaterial_68",
+     "91324 into a picture 2040x37x1 1.2 MB",
+     "91334 into a picture 136x2384x1 4.9 MB"
+    ]
+   ],
+   [
+    "opening",
+    91817,
+    474,
+    [
+     "91285 picture 288x162x1 rgba16float",
+     "91288 picture 2048x3072x1 rgba8unorm",
+     "91288 picture 256x256x1 rgba16float",
+     "91288 into a picture 256x256x1 0.5 MB",
+     "91323 picture 256x64x1 rgba16float",
+     "91323 into a picture 256x64x1 0.1 MB",
+     "91324 asked for renderPipeline_MeshBasicNodeMaterial_68",
+     "91324 into a picture 2040x37x1 1.2 MB",
+     "91334 into a picture 136x2384x1 4.9 MB",
+     "91549 asked for renderPipeline_MeshBasicNodeMaterial_65",
+     "91668 picture 256x256x8 rgba8unorm",
+     "91668 picture 256x256x1 rgba16float",
+     "91668 into a picture 256x256x1 0.5 MB",
+     "91710 asked for renderPipeline_MeshBasicNodeMaterial_64",
+     "91748 image 512x320x1",
+     "91748 waited for mipmap-rgba8unorm-srgb-2d-array",
+     "91748 first drawn with mipmap-rgba8unorm-srgb-2d-array",
+     "91748 picture 512x320x1 bc7-rgba-unorm-srgb",
+     "91749 into a picture 2048x2048x1 16.0 MB",
+     "91829 into a picture 1024x1024x1 4.0 MB",
+     "91839 into a picture 512x512x1 1.0 MB",
+     "91841 into a picture 256x256x1 0.3 MB",
+     "91842 into a picture 128x128x1 0.1 MB",
+     "91842 into a picture 64x64x1 0.0 MB",
+     "91842 into a picture 32x32x1 0.0 MB",
+     "91842 into a picture 16x16x1 0.0 MB",
+     "91842 into a picture 8x8x1 0.0 MB",
+     "91842 picture 1024x1024x1 rgba8unorm",
+     "91842 picture 1024x1024x1 bc7-rgba-unorm",
+     "91842 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    92911,
+    851,
+    [
+     "91842 into a picture 16x16x1 0.0 MB",
+     "91842 into a picture 8x8x1 0.0 MB",
+     "91842 picture 1024x1024x1 rgba8unorm",
+     "91842 picture 1024x1024x1 bc7-rgba-unorm",
+     "91842 buffer 1.0 MB",
+     "91878 asked for renderPipeline_MeshBasicNodeMaterial_141",
+     "91879 asked for renderPipeline_MeshStandardNodeMaterial_130",
+     "91884 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "91884 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "91884 asked for renderPipeline_MeshLambertNodeMaterial_166",
+     "91884 asked for renderPipeline_MeshLambertNodeMaterial_166",
+     "91884 asked for renderPipeline_MeshStandardNodeMaterial_60",
+     "91885 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "91885 asked for renderPipeline_MeshLambertNodeMaterial_163",
+     "91885 asked for renderPipeline_MeshBasicNodeMaterial_63",
+     "91895 asked for renderPipeline_finish near_21",
+     "91918 asked for renderPipeline_finish gather_22",
+     "91920 asked for renderPipeline_finish blur across_23",
+     "91923 asked for renderPipeline_finish blur down_24",
+     "91931 asked for renderPipeline_finish wide_25",
+     "91933 asked for renderPipeline_finish wide across_27",
+     "91934 asked for renderPipeline_finish wide down_28",
+     "91938 asked for renderPipeline_finish dim_26",
+     "91988 asked for renderPipeline_RTT_187",
+     "92007 asked for renderPipeline_temporal resolve_34",
+     "92007 into a picture 2048x2048x1 16.0 MB",
+     "92064 picture 1024x1024x1 rgba8unorm",
+     "92064 picture 1024x1024x1 bc7-rgba-unorm",
+     "92064 buffer 1.0 MB",
+     "92068 into a picture 1024x1581x1 24.7 MB"
+    ]
+   ],
+   [
+    "opening",
+    93382,
+    351,
+    [
+     "93052 into a picture 256x256x1 1.9 MB",
+     "93052 into a picture 256x256x1 1.9 MB",
+     "93054 into a picture 256x256x1 1.9 MB",
+     "93056 into a picture 256x256x1 1.9 MB",
+     "93057 into a picture 256x256x1 1.9 MB",
+     "93058 into a picture 256x256x1 1.9 MB",
+     "93058 into a picture 256x256x1 1.9 MB",
+     "93058 into a picture 256x256x1 1.9 MB",
+     "93058 into a picture 256x256x1 1.9 MB",
+     "93060 into a picture 256x256x1 1.9 MB",
+     "93061 into a picture 256x256x1 1.9 MB",
+     "93062 into a picture 256x256x1 1.9 MB",
+     "93062 waited for mipmap-rg8unorm-2d-array",
+     "93063 first drawn with mipmap-rg8unorm-2d-array",
+     "93065 into a picture 1024x1024x1 56.0 MB",
+     "93072 into a picture 1024x1024x1 56.0 MB",
+     "93079 into a picture 1024x1024x1 56.0 MB",
+     "93088 into a picture 1024x1024x1 56.0 MB",
+     "93098 into a picture 1024x1024x1 56.0 MB",
+     "93111 into a picture 1024x1024x1 56.0 MB",
+     "93134 into a picture 1024x1024x1 56.0 MB",
+     "93186 into a picture 1024x1024x1 56.0 MB",
+     "93289 into a picture 1024x1024x1 56.0 MB",
+     "93333 into a picture 1024x1024x1 56.0 MB",
+     "93349 into a picture 1024x1024x1 56.0 MB",
+     "93356 into a picture 1024x1024x1 56.0 MB",
+     "93365 into a picture 1024x1024x1 56.0 MB",
+     "93374 into a picture 1024x1024x1 56.0 MB",
+     "93380 picture 512x512x14 rgba8unorm",
+     "93380 picture 512x512x14 bc7-rgba-unorm"
+    ]
+   ],
+   [
+    "opening",
+    93950,
+    569,
+    [
+     "93079 into a picture 1024x1024x1 56.0 MB",
+     "93088 into a picture 1024x1024x1 56.0 MB",
+     "93098 into a picture 1024x1024x1 56.0 MB",
+     "93111 into a picture 1024x1024x1 56.0 MB",
+     "93134 into a picture 1024x1024x1 56.0 MB",
+     "93186 into a picture 1024x1024x1 56.0 MB",
+     "93289 into a picture 1024x1024x1 56.0 MB",
+     "93333 into a picture 1024x1024x1 56.0 MB",
+     "93349 into a picture 1024x1024x1 56.0 MB",
+     "93356 into a picture 1024x1024x1 56.0 MB",
+     "93365 into a picture 1024x1024x1 56.0 MB",
+     "93374 into a picture 1024x1024x1 56.0 MB",
+     "93380 picture 512x512x14 rgba8unorm",
+     "93380 picture 512x512x14 bc7-rgba-unorm",
+     "93398 into a picture 1024x1024x1 56.0 MB",
+     "93411 into a picture 1024x1024x1 56.0 MB",
+     "93417 into a picture 1024x1024x1 56.0 MB",
+     "93426 into a picture 1024x1024x1 56.0 MB",
+     "93768 into a picture 1024x1024x1 56.0 MB",
+     "93778 into a picture 1024x1024x1 56.0 MB",
+     "93794 into a picture 1024x1024x1 56.0 MB",
+     "93801 into a picture 1024x1024x1 56.0 MB",
+     "93812 into a picture 1024x1024x1 56.0 MB",
+     "93828 into a picture 1024x1024x1 56.0 MB",
+     "93856 into a picture 1024x1024x1 56.0 MB",
+     "93866 into a picture 1024x1024x1 56.0 MB",
+     "93877 into a picture 1024x1024x1 56.0 MB",
+     "93970 into a picture 1024x1024x1 56.0 MB",
+     "93978 picture 512x512x14 rgba8unorm",
+     "93978 picture 512x512x14 bc7-rgba-unorm"
+    ]
+   ],
+   [
+    "opening",
+    94952,
+    855,
+    [
+     "94036 into a picture 5x1x2 0.0 MB",
+     "94036 into a picture 2x1x2 0.0 MB",
+     "94036 into a picture 1x1x2 0.0 MB",
+     "94049 into a picture 1024x1024x1 4.0 MB",
+     "94058 picture 512x512x1 rgba8unorm-srgb",
+     "94058 picture 512x512x1 bc7-rgba-unorm-srgb",
+     "94058 into a picture 1024x2048x1 8.0 MB",
+     "94071 picture 512x1024x1 rgba8unorm-srgb",
+     "94071 picture 512x1024x1 bc7-rgba-unorm-srgb",
+     "94071 buffer 0.5 MB",
+     "94072 into a picture 512x512x1 8.0 MB",
+     "94075 into a picture 512x512x1 8.0 MB",
+     "94081 into a picture 512x512x1 8.0 MB",
+     "94093 into a picture 512x512x1 8.0 MB",
+     "94096 into a picture 512x512x1 8.0 MB",
+     "94100 into a picture 512x512x1 8.0 MB",
+     "94104 into a picture 512x512x1 8.0 MB",
+     "94111 into a picture 512x512x1 8.0 MB",
+     "94117 picture 256x256x8 rgba8unorm",
+     "94117 picture 256x256x8 bc7-rgba-unorm",
+     "94121 into a picture 512x512x1 8.0 MB",
+     "94123 into a picture 512x512x1 8.0 MB",
+     "94127 into a picture 512x512x1 8.0 MB",
+     "94130 into a picture 512x512x1 8.0 MB",
+     "94132 into a picture 512x512x1 8.0 MB",
+     "94134 into a picture 512x512x1 8.0 MB",
+     "94792 into a picture 512x512x1 8.0 MB",
+     "94935 into a picture 512x512x1 8.0 MB",
+     "94959 picture 256x256x8 rgba8unorm",
+     "94959 picture 256x256x8 bc7-rgba-unorm"
+    ]
+   ],
+   [
+    "opening",
+    95677,
+    450,
+    [
+     "94971 image 1024x1024x1",
+     "94999 picture 512x512x1 rgba8unorm",
+     "94999 picture 512x512x1 bc7-rgba-unorm",
+     "95001 into a picture 1024x1024x1 32.0 MB",
+     "95023 into a picture 1024x1024x1 32.0 MB",
+     "95039 into a picture 1024x1024x1 32.0 MB",
+     "95050 into a picture 1024x1024x1 32.0 MB",
+     "95060 into a picture 1024x1024x1 32.0 MB",
+     "95078 into a picture 1024x1024x1 32.0 MB",
+     "95106 into a picture 1024x1024x1 32.0 MB",
+     "95118 into a picture 1024x1024x1 32.0 MB",
+     "95133 picture 512x512x8 rgba8unorm",
+     "95134 picture 512x512x8 bc7-rgba-unorm",
+     "95141 into a picture 1024x1024x1 32.0 MB",
+     "95157 into a picture 1024x1024x1 32.0 MB",
+     "95166 into a picture 1024x1024x1 32.0 MB",
+     "95179 into a picture 1024x1024x1 32.0 MB",
+     "95194 into a picture 1024x1024x1 32.0 MB",
+     "95204 into a picture 1024x1024x1 32.0 MB",
+     "95216 into a picture 1024x1024x1 32.0 MB",
+     "95226 into a picture 1024x1024x1 32.0 MB",
+     "95234 picture 512x512x8 rgba8unorm",
+     "95234 picture 512x512x8 bc7-rgba-unorm",
+     "95238 into a picture 1024x1024x1 4.0 MB",
+     "95251 picture 512x512x1 rgba8unorm",
+     "95251 picture 512x512x1 bc7-rgba-unorm",
+     "95252 image 2048x2048x1",
+     "95682 picture 1024x1024x1 rgba8unorm-srgb",
+     "95682 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "95682 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    96592,
+    760,
+    [
+     "95133 picture 512x512x8 rgba8unorm",
+     "95134 picture 512x512x8 bc7-rgba-unorm",
+     "95141 into a picture 1024x1024x1 32.0 MB",
+     "95157 into a picture 1024x1024x1 32.0 MB",
+     "95166 into a picture 1024x1024x1 32.0 MB",
+     "95179 into a picture 1024x1024x1 32.0 MB",
+     "95194 into a picture 1024x1024x1 32.0 MB",
+     "95204 into a picture 1024x1024x1 32.0 MB",
+     "95216 into a picture 1024x1024x1 32.0 MB",
+     "95226 into a picture 1024x1024x1 32.0 MB",
+     "95234 picture 512x512x8 rgba8unorm",
+     "95234 picture 512x512x8 bc7-rgba-unorm",
+     "95238 into a picture 1024x1024x1 4.0 MB",
+     "95251 picture 512x512x1 rgba8unorm",
+     "95251 picture 512x512x1 bc7-rgba-unorm",
+     "95252 image 2048x2048x1",
+     "95682 picture 1024x1024x1 rgba8unorm-srgb",
+     "95682 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "95682 buffer 1.0 MB",
+     "95700 image 4096x4096x1",
+     "95845 picture 2048x2048x1 rgba8unorm",
+     "95845 picture 2048x2048x1 bc7-rgba-unorm",
+     "95845 buffer 4.0 MB",
+     "95850 into a picture 2048x2048x1 16.0 MB",
+     "96612 picture 1024x1024x1 rgba8unorm",
+     "96612 picture 1024x1024x1 bc7-rgba-unorm",
+     "96612 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    97024,
+    432,
+    [
+     "96612 picture 1024x1024x1 rgba8unorm",
+     "96612 picture 1024x1024x1 bc7-rgba-unorm",
+     "96612 buffer 1.0 MB",
+     "96660 into a picture 4096x4352x1 17.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    97514,
+    285,
+    [
+     "96612 picture 1024x1024x1 rgba8unorm",
+     "96612 picture 1024x1024x1 bc7-rgba-unorm",
+     "96612 buffer 1.0 MB",
+     "96660 into a picture 4096x4352x1 17.0 MB",
+     "97038 image 1024x1024x1",
+     "97048 picture 512x512x1 rgba8unorm-srgb",
+     "97049 picture 512x512x1 bc7-rgba-unorm-srgb",
+     "97049 image 2048x2048x1",
+     "97109 picture 1024x1024x1 rgba8unorm-srgb",
+     "97109 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "97109 buffer 1.0 MB",
+     "97114 image 768x768x1",
+     "97121 picture 768x768x1 bc7-rgba-unorm",
+     "97122 buffer 0.6 MB",
+     "97122 into a picture 1024x1024x1 4.0 MB",
+     "97136 picture 512x512x1 rgba8unorm",
+     "97136 picture 512x512x1 bc7-rgba-unorm",
+     "97136 into a picture 2048x2048x1 16.0 MB",
+     "97251 into a picture 2048x2048x1 16.0 MB",
+     "97494 picture 1024x1024x1 rgba8unorm",
+     "97518 picture 1024x1024x1 bc7-rgba-unorm",
+     "97518 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    98341,
+    401,
+    [
+     "97251 into a picture 2048x2048x1 16.0 MB",
+     "97494 picture 1024x1024x1 rgba8unorm",
+     "97518 picture 1024x1024x1 bc7-rgba-unorm",
+     "97518 buffer 1.0 MB",
+     "97528 into a picture 4096x4096x1 32.0 MB",
+     "97711 into a picture 2048x2048x1 4.0 MB",
+     "97797 image 2048x2048x1",
+     "97955 picture 1024x1024x1 rgba8unorm-srgb",
+     "97955 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "97955 buffer 1.0 MB",
+     "97966 image 2048x2048x1",
+     "98341 picture 1024x1024x1 rgba8unorm-srgb",
+     "98351 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "98351 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "opening",
+    104948,
+    733,
+    [
+     "104371 first drawn with renderPipeline_ShadowMaterial_188",
+     "104380 first drawn with renderPipeline_ShadowMaterial_188",
+     "104383 first drawn with renderPipeline_ShadowMaterial_188",
+     "104391 first drawn with renderPipeline_ShadowMaterial_188",
+     "104395 first drawn with renderPipeline_ShadowMaterial_188",
+     "104396 first drawn with renderPipeline_ShadowMaterial_188",
+     "104399 first drawn with renderPipeline_ShadowMaterial_188",
+     "104399 first drawn with renderPipeline_ShadowMaterial_188",
+     "104515 into a picture 77x1x1 0.0 MB",
+     "104940 first drawn with renderPipeline_finish near_21",
+     "104941 first drawn with renderPipeline_finish gather_22",
+     "104941 first drawn with renderPipeline_finish blur across_23",
+     "104942 first drawn with renderPipeline_finish blur down_24",
+     "104942 first drawn with renderPipeline_finish wide_25",
+     "104944 first drawn with renderPipeline_finish wide across_27",
+     "104945 first drawn with renderPipeline_finish wide down_28",
+     "104946 first drawn with renderPipeline_finish dim_26",
+     "104947 first drawn with renderPipeline_RTT_187",
+     "104954 first drawn with renderPipeline_temporal resolve_34"
+    ]
+   ],
+   [
+    "opening",
+    106182,
+    265,
+    [
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188"
+    ]
+   ],
+   [
+    "opening",
+    107163,
+    982,
+    [
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "105641 first drawn with renderPipeline_ShadowMaterial_188",
+     "106513 into a picture 77x1x1 0.0 MB",
+     "106513 first drawn with renderPipeline_MeshStandardNodeMaterial_138",
+     "106513 first drawn with renderPipeline_MeshStandardNodeMaterial_102",
+     "106513 first drawn with renderPipeline_MeshStandardNodeMaterial_83",
+     "106519 first drawn with renderPipeline_MeshStandardNodeMaterial_135"
+    ]
+   ],
+   [
+    "opening",
+    129404,
+    1324,
+    [
+     "127779 first drawn with renderPipeline_MeshBasicNodeMaterial_136",
+     "127780 first drawn with renderPipeline_MeshBasicNodeMaterial_141",
+     "127780 first drawn with renderPipeline_MeshStandardNodeMaterial_130",
+     "128032 into a picture 77x1x1 0.0 MB",
+     "128443 asked for renderPipeline_MeshLambertNodeMaterial_165",
+     "128445 first drawn with renderPipeline_MeshLambertNodeMaterial_166",
+     "128445 first drawn with renderPipeline_MeshLambertNodeMaterial_166",
+     "128815 waited for renderPipeline_MeshBasicNodeMaterial_192",
+     "128820 first drawn with renderPipeline_MeshBasicNodeMaterial_192",
+     "129102 waited for renderPipeline_MeshBasicNodeMaterial_196",
+     "129102 first drawn with renderPipeline_MeshBasicNodeMaterial_196",
+     "129236 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "opening",
+    132281,
+    1152,
+    [
+     "131423 first drawn with renderPipeline_ground2sheet_50",
+     "131425 first drawn with renderPipeline_ground2_52",
+     "131426 first drawn with renderPipeline_ground3_54",
+     "131427 asked for renderPipeline_MeshStandardNodeMaterial_101",
+     "131427 first drawn with renderPipeline_MeshLambertNodeMaterial_167",
+     "131427 first drawn with renderPipeline_MeshLambertNodeMaterial_167",
+     "131436 first drawn with renderPipeline_MeshLambertNodeMaterial_163",
+     "131436 first drawn with renderPipeline_MeshLambertNodeMaterial_163",
+     "131953 buffer 0.7 MB",
+     "131956 buffer 0.9 MB",
+     "131961 buffer 0.9 MB",
+     "131962 buffer 0.9 MB",
+     "131963 buffer 0.9 MB",
+     "131964 buffer 0.7 MB",
+     "131966 buffer 0.7 MB",
+     "131967 buffer 0.4 MB",
+     "132268 picture 1152x648x1 depth32float",
+     "132270 picture 576x324x1 rgba16float",
+     "132273 picture 576x324x1 rgba16float",
+     "132274 picture 576x324x1 rgba8unorm",
+     "132274 picture 576x324x1 rgba16float",
+     "132274 picture 576x324x1 rgba8unorm",
+     "132274 picture 576x324x1 depth32float",
+     "132286 picture 576x324x1 depth32float",
+     "132287 picture 576x324x1 rgba16float",
+     "132293 picture 576x324x1 r32float",
+     "132294 picture 576x324x1 rgba16float",
+     "132294 picture 576x324x1 rgba16float",
+     "132295 picture 1152x648x1 rgba16float",
+     "132295 picture 1152x648x1 rgba8unorm"
+    ]
+   ],
+   [
+    "standing",
+    136977,
+    799,
+    [
+     "136411 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "standing",
+    137377,
+    400,
+    [
+     "136411 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "standing",
+    152916,
+    484,
+    [
+     "151967 into a picture 77x1x1 0.0 MB",
+     "152230 buffer 0.3 MB",
+     "152230 buffer 0.3 MB",
+     "152489 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "standing",
+    154715,
+    1200,
+    [
+     "152944 into a picture 77x1x1 0.0 MB",
+     "153397 into a picture 77x1x1 0.0 MB",
+     "153446 first drawn with renderPipeline_MeshStandardNodeMaterial_133"
+    ]
+   ],
+   [
+    "two fingers",
+    156799,
+    1317,
+    [
+     "154793 asked for renderPipeline_MeshStandardNodeMaterial_134",
+     "154969 into a picture 77x1x1 0.0 MB",
+     "154980 buffer 0.3 MB",
+     "154980 buffer 0.3 MB",
+     "155405 first drawn with renderPipeline_MeshStandardNodeMaterial_134",
+     "155445 into a picture 77x1x1 0.0 MB",
+     "155468 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "two fingers",
+    159916,
+    450,
+    [
+     "158877 into a picture 77x1x1 0.0 MB",
+     "159167 into a picture 77x1x1 0.0 MB",
+     "159905 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "two fingers",
+    160365,
+    363,
+    [
+     "159905 into a picture 77x1x1 0.0 MB",
+     "159949 first drawn with renderPipeline_ShadowMaterial_188"
+    ]
+   ],
+   [
+    "two fingers",
+    160719,
+    254,
+    [
+     "159905 into a picture 77x1x1 0.0 MB",
+     "159949 first drawn with renderPipeline_ShadowMaterial_188",
+     "160713 into a picture 77x1x1 0.0 MB",
+     "160714 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "two fingers",
+    160982,
+    263,
+    [
+     "160713 into a picture 77x1x1 0.0 MB",
+     "160714 into a picture 21x2048x1 0.7 MB",
+     "160967 into a picture 21x2048x1 0.7 MB",
+     "160990 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "two fingers",
+    166232,
+    1033,
+    [
+     "164586 into a picture 77x1x1 0.0 MB",
+     "164726 into a picture 77x1x1 0.0 MB",
+     "164996 into a picture 77x1x1 0.0 MB",
+     "165072 buffer 0.3 MB",
+     "165072 buffer 0.3 MB",
+     "165115 into a picture 77x1x1 0.0 MB",
+     "165137 first drawn with renderPipeline_MeshStandardNodeMaterial_135",
+     "165236 buffer 1.3 MB"
+    ]
+   ],
+   [
+    "two fingers",
+    166949,
+    251,
+    [
+     "166325 into a picture 77x1x1 0.0 MB",
+     "166533 into a picture 77x1x1 0.0 MB",
+     "166611 asked for renderPipeline_MeshStandardNodeMaterial_57"
+    ]
+   ],
+   [
+    "pinch",
+    172482,
+    1851,
+    [
+     "170086 into a picture 77x1x1 0.0 MB",
+     "170109 into a picture 77x1x1 0.0 MB",
+     "170336 into a picture 77x1x1 0.0 MB",
+     "170514 first drawn with renderPipeline_MeshStandardNodeMaterial_57"
+    ]
+   ],
+   [
+    "pinch",
+    178732,
+    433,
+    [
+     "177761 into a picture 77x1x1 0.0 MB",
+     "177900 into a picture 77x1x1 0.0 MB",
+     "177972 into a picture 77x1x1 0.0 MB",
+     "178192 buffer 0.3 MB",
+     "178193 buffer 0.3 MB",
+     "178235 first drawn with renderPipeline_MeshBasicNodeMaterial_62",
+     "178251 into a picture 77x1x1 0.0 MB",
+     "178297 asked for renderPipeline_NodeMaterial_180"
+    ]
+   ],
+   [
+    "pinch",
+    179156,
+    424,
+    [
+     "178192 buffer 0.3 MB",
+     "178193 buffer 0.3 MB",
+     "178235 first drawn with renderPipeline_MeshBasicNodeMaterial_62",
+     "178251 into a picture 77x1x1 0.0 MB",
+     "178297 asked for renderPipeline_NodeMaterial_180",
+     "178956 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "pinch",
+    179615,
+    282,
+    [
+     "178956 into a picture 77x1x1 0.0 MB",
+     "179461 first drawn with renderPipeline_NodeMaterial_180"
+    ]
+   ],
+   [
+    "pinch",
+    180202,
+    586,
+    [
+     "178956 into a picture 77x1x1 0.0 MB",
+     "179461 first drawn with renderPipeline_NodeMaterial_180",
+     "180155 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "dragging",
+    187482,
+    266,
+    [
+     "186545 first drawn with renderPipeline_MeshStandardNodeMaterial_90",
+     "186651 asked for renderPipeline_MeshStandardNodeMaterial_147",
+     "186687 into a picture 77x1x1 0.0 MB",
+     "186951 into a picture 77x1x1 0.0 MB",
+     "187028 buffer 0.3 MB",
+     "187028 buffer 0.3 MB",
+     "187041 asked for renderPipeline_MeshStandardNodeMaterial_91",
+     "187147 asked for renderPipeline_MeshStandardNodeMaterial_147"
+    ]
+   ],
+   [
+    "dragging",
+    188850,
+    267,
+    [
+     "187937 into a picture 77x1x1 0.0 MB",
+     "188003 into a picture 77x1x1 0.0 MB",
+     "188068 first drawn with renderPipeline_MeshStandardNodeMaterial_147",
+     "188138 into a picture 77x1x1 0.0 MB",
+     "188325 into a picture 77x1x1 0.0 MB",
+     "188435 into a picture 77x1x1 0.0 MB",
+     "188561 first drawn with renderPipeline_MeshStandardNodeMaterial_147"
+    ]
+   ],
+   [
+    "dragging",
+    189717,
+    374,
+    [
+     "188895 first drawn with renderPipeline_MeshStandardNodeMaterial_91",
+     "188896 into a picture 77x1x1 0.0 MB",
+     "189091 picture 42x20x1 rgba32float",
+     "189091 into a picture 42x20x1 0.0 MB",
+     "189092 asked for renderPipeline_ShadowMaterial_188",
+     "189147 asked for renderPipeline_MeshStandardNodeMaterial_92",
+     "189709 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "dragging",
+    206168,
+    419,
+    [
+     "205201 into a picture 21x2048x1 0.7 MB",
+     "205372 into a picture 77x1x1 0.0 MB",
+     "205413 into a picture 21x2048x1 0.7 MB",
+     "205560 into a picture 21x2048x1 0.7 MB",
+     "205891 into a picture 21x2048x1 0.7 MB",
+     "205901 into a picture 2048x775x1 24.2 MB",
+     "206108 asked for renderPipeline_MeshStandardNodeMaterial_79"
+    ]
+   ],
+   [
+    "dragging",
+    207346,
+    1178,
+    [
+     "205560 into a picture 21x2048x1 0.7 MB",
+     "205891 into a picture 21x2048x1 0.7 MB",
+     "205901 into a picture 2048x775x1 24.2 MB",
+     "206108 asked for renderPipeline_MeshStandardNodeMaterial_79",
+     "206200 asked for renderPipeline_MeshStandardNodeMaterial_78",
+     "206200 asked for renderPipeline_MeshStandardNodeMaterial_79",
+     "206241 into a picture 77x1x1 0.0 MB",
+     "206902 asked for renderPipeline_MeshStandardNodeMaterial_78"
+    ]
+   ],
+   [
+    "dragging",
+    207716,
+    370,
+    [
+     "206902 asked for renderPipeline_MeshStandardNodeMaterial_78",
+     "207521 asked for renderPipeline_MeshStandardNodeMaterial_137"
+    ]
+   ],
+   [
+    "dragging",
+    208332,
+    416,
+    [
+     "207521 asked for renderPipeline_MeshStandardNodeMaterial_137",
+     "207737 first drawn with renderPipeline_MeshStandardNodeMaterial_78",
+     "207737 first drawn with renderPipeline_MeshStandardNodeMaterial_79",
+     "207901 first drawn with renderPipeline_MeshStandardNodeMaterial_79",
+     "207902 first drawn with renderPipeline_MeshStandardNodeMaterial_78"
+    ]
+   ],
+   [
+    "dragging",
+    208700,
+    368,
+    [
+     "207737 first drawn with renderPipeline_MeshStandardNodeMaterial_78",
+     "207737 first drawn with renderPipeline_MeshStandardNodeMaterial_79",
+     "207901 first drawn with renderPipeline_MeshStandardNodeMaterial_79",
+     "207902 first drawn with renderPipeline_MeshStandardNodeMaterial_78",
+     "208476 into a picture 21x2048x1 0.7 MB",
+     "208486 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "dragging",
+    209234,
+    252,
+    [
+     "208476 into a picture 21x2048x1 0.7 MB",
+     "208486 into a picture 77x1x1 0.0 MB",
+     "208750 into a picture 77x1x1 0.0 MB",
+     "208853 first drawn with renderPipeline_MeshStandardNodeMaterial_137",
+     "209074 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "dragging",
+    210750,
+    302,
+    [
+     "209770 into a picture 21x2048x1 0.7 MB",
+     "209803 buffer 0.3 MB",
+     "209804 buffer 0.3 MB",
+     "209816 into a picture 77x1x1 0.0 MB",
+     "209929 into a picture 21x2048x1 0.7 MB",
+     "209941 into a picture 77x1x1 0.0 MB",
+     "209975 into a picture 21x2048x1 0.7 MB",
+     "209986 picture 4x4x1 rgba8unorm-srgb",
+     "209986 image 4x4x1",
+     "210001 asked for renderPipeline_MeshStandardNodeMaterial_145",
+     "210063 into a picture 21x2048x1 0.7 MB",
+     "210093 into a picture 77x1x1 0.0 MB",
+     "210238 into a picture 21x2048x1 0.7 MB",
+     "210349 into a picture 77x1x1 0.0 MB",
+     "210733 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "dragging",
+    235816,
+    368,
+    [
+     "235218 into a picture 77x1x1 0.0 MB",
+     "235260 picture 1440x810x1 depth32float",
+     "235261 picture 720x405x1 rgba16float",
+     "235263 picture 720x405x1 rgba16float",
+     "235264 picture 720x405x1 rgba8unorm",
+     "235264 picture 720x405x1 rgba16float",
+     "235264 picture 720x405x1 rgba8unorm",
+     "235264 picture 720x405x1 depth32float",
+     "235293 picture 720x405x1 depth32float",
+     "235293 picture 720x405x1 rgba16float",
+     "235299 picture 720x405x1 r32float",
+     "235300 picture 720x405x1 rgba16float",
+     "235300 picture 720x405x1 rgba16float",
+     "235300 picture 1440x810x1 rgba16float",
+     "235300 picture 1440x810x1 rgba8unorm",
+     "235324 picture 720x405x1 rgba16float",
+     "235325 picture 720x405x1 rgba8unorm",
+     "235325 picture 720x405x1 rgba16float",
+     "235325 picture 720x405x1 rgba8unorm",
+     "235356 picture 1440x810x1 rgba16float",
+     "235357 picture 1440x810x1 rgba8unorm",
+     "235385 picture 729x243x1 rgba16float",
+     "235385 picture 729x243x1 depth32float",
+     "235422 first drawn with renderPipeline_MeshStandardNodeMaterial_85"
+    ]
+   ],
+   [
+    "walking",
+    244853,
+    555,
+    [
+     "243660 into a picture 256x64x1 0.1 MB",
+     "243692 into a picture 77x1x1 0.0 MB",
+     "244185 into a picture 77x1x1 0.0 MB",
+     "244251 picture 1500x844x1 depth32float",
+     "244252 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba8unorm",
+     "244254 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba8unorm",
+     "244254 picture 750x422x1 depth32float",
+     "244267 picture 750x422x1 depth32float",
+     "244267 picture 750x422x1 rgba16float",
+     "244269 picture 750x422x1 r32float",
+     "244269 picture 750x422x1 rgba16float",
+     "244269 picture 750x422x1 rgba16float",
+     "244270 picture 1500x844x1 rgba16float",
+     "244270 picture 1500x844x1 rgba8unorm",
+     "244571 picture 750x422x1 rgba16float",
+     "244590 picture 750x422x1 rgba8unorm",
+     "244590 picture 750x422x1 rgba16float",
+     "244590 picture 750x422x1 rgba8unorm",
+     "244840 picture 1500x844x1 rgba16float",
+     "244840 picture 1500x844x1 rgba8unorm"
+    ]
+   ],
+   [
+    "walking",
+    245954,
+    1101,
+    [
+     "244185 into a picture 77x1x1 0.0 MB",
+     "244251 picture 1500x844x1 depth32float",
+     "244252 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba8unorm",
+     "244254 picture 750x422x1 rgba16float",
+     "244254 picture 750x422x1 rgba8unorm",
+     "244254 picture 750x422x1 depth32float",
+     "244267 picture 750x422x1 depth32float",
+     "244267 picture 750x422x1 rgba16float",
+     "244269 picture 750x422x1 r32float",
+     "244269 picture 750x422x1 rgba16float",
+     "244269 picture 750x422x1 rgba16float",
+     "244270 picture 1500x844x1 rgba16float",
+     "244270 picture 1500x844x1 rgba8unorm",
+     "244571 picture 750x422x1 rgba16float",
+     "244590 picture 750x422x1 rgba8unorm",
+     "244590 picture 750x422x1 rgba16float",
+     "244590 picture 750x422x1 rgba8unorm",
+     "244840 picture 1500x844x1 rgba16float",
+     "244840 picture 1500x844x1 rgba8unorm",
+     "245403 picture 759x253x1 rgba16float",
+     "245403 picture 759x253x1 depth32float"
+    ]
+   ],
+   [
+    "riding",
+    302464,
+    331,
+    [
+     "301758 buffer 0.3 MB",
+     "301759 buffer 0.3 MB",
+     "301851 into a picture 77x1x1 0.0 MB",
+     "302361 picture 867x289x1 rgba16float",
+     "302361 picture 867x289x1 depth32float",
+     "302392 picture 640x324x1 rgba8unorm-srgb",
+     "302393 image 640x324x1",
+     "302394 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "302396 asked for renderPipeline_MeshStandardNodeMaterial_203",
+     "302397 into a picture 21x2048x1 0.7 MB",
+     "302401 asked for renderPipeline_MeshStandardNodeMaterial_137",
+     "302402 into a picture 77x1x1 0.0 MB",
+     "302404 picture 1715x964x1 depth32float",
+     "302405 picture 857x482x1 rgba16float",
+     "302406 picture 857x482x1 rgba16float",
+     "302406 picture 857x482x1 rgba8unorm",
+     "302406 picture 857x482x1 rgba16float",
+     "302406 picture 857x482x1 rgba8unorm",
+     "302407 picture 857x482x1 depth32float",
+     "302426 asked for renderPipeline_MeshStandardNodeMaterial_203",
+     "302433 picture 857x482x1 depth32float",
+     "302433 picture 857x482x1 rgba16float",
+     "302436 picture 857x482x1 r32float",
+     "302436 picture 857x482x1 rgba16float",
+     "302437 picture 857x482x1 rgba16float",
+     "302438 picture 1715x964x1 rgba16float",
+     "302438 picture 1715x964x1 rgba8unorm"
+    ]
+   ],
+   [
+    "riding",
+    304993,
+    793,
+    [
+     "303955 picture 754x424x1 rgba16float",
+     "303956 picture 754x424x1 rgba16float",
+     "303956 picture 1508x848x1 rgba16float",
+     "303957 picture 1508x848x1 rgba8unorm",
+     "304021 into a picture 640x80x1 12.5 MB",
+     "304021 into a picture 640x80x1 12.5 MB",
+     "304021 into a picture 640x80x1 12.5 MB",
+     "304021 into a picture 320x40x3 0.0 MB",
+     "304021 into a picture 160x20x3 0.0 MB",
+     "304021 into a picture 80x10x3 0.0 MB",
+     "304021 into a picture 40x5x3 0.0 MB",
+     "304021 into a picture 20x2x3 0.0 MB",
+     "304021 into a picture 10x1x3 0.0 MB",
+     "304021 into a picture 5x1x3 0.0 MB",
+     "304021 into a picture 2x1x3 0.0 MB",
+     "304021 into a picture 1x1x3 0.0 MB",
+     "304178 buffer 0.3 MB",
+     "304178 buffer 0.3 MB",
+     "304185 into a picture 21x2048x1 0.7 MB",
+     "304186 buffer 0.3 MB",
+     "304192 picture 754x424x1 rgba16float",
+     "304193 picture 754x424x1 rgba8unorm",
+     "304193 picture 754x424x1 rgba16float",
+     "304193 picture 754x424x1 rgba8unorm",
+     "304212 picture 1508x848x1 rgba16float",
+     "304212 picture 1508x848x1 rgba8unorm",
+     "304281 first drawn with renderPipeline_MeshStandardNodeMaterial_155",
+     "304286 into a picture 21x2048x1 0.7 MB",
+     "304362 asked for renderPipeline_ShadowMaterial_188",
+     "304370 into a picture 256x64x1 0.1 MB"
+    ]
+   ],
+   [
+    "riding",
+    306351,
+    296,
+    [
+     "305393 into a picture 77x1x1 0.0 MB",
+     "305474 asked for renderPipeline_MeshStandardNodeMaterial_133",
+     "305606 picture 640x324x1 rgba8unorm-srgb",
+     "305606 image 640x324x1",
+     "305608 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "305614 into a picture 77x1x1 0.0 MB",
+     "305850 into a picture 21x2048x1 0.7 MB",
+     "305998 picture 640x324x1 rgba8unorm-srgb",
+     "305998 image 640x324x1",
+     "305999 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "306321 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "riding",
+    308567,
+    1617,
+    [
+     "306321 into a picture 77x1x1 0.0 MB",
+     "306484 into a picture 21x2048x1 0.7 MB",
+     "306498 into a picture 77x1x1 0.0 MB",
+     "306546 asked for renderPipeline_MeshStandardNodeMaterial_139",
+     "306579 into a picture 64x128x1 0.1 MB",
+     "306594 picture 256x256x1 rgba8unorm",
+     "306670 first drawn with renderPipeline_MeshStandardNodeMaterial_133",
+     "306676 into a picture 77x1x1 0.0 MB",
+     "306678 picture 640x324x1 rgba8unorm-srgb",
+     "306679 image 640x324x1",
+     "306681 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "306688 asked for renderPipeline_MeshStandardNodeMaterial_139",
+     "306745 asked for renderPipeline_MeshStandardNodeMaterial_139",
+     "306859 into a picture 21x2048x1 0.7 MB",
+     "306862 first drawn with renderPipeline_ShadowMaterial_188",
+     "306881 asked for renderPipeline_MeshStandardNodeMaterial_139",
+     "306882 into a picture 256x64x1 0.1 MB",
+     "306924 asked for renderPipeline_MeshStandardNodeMaterial_139",
+     "306990 picture 640x324x1 rgba8unorm-srgb",
+     "306990 image 640x324x1",
+     "306991 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "306991 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "riding",
+    309103,
+    536,
+    [
+     "308619 into a picture 64x128x1 0.1 MB",
+     "308635 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "308635 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "308721 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    310650,
+    1547,
+    [
+     "308619 into a picture 64x128x1 0.1 MB",
+     "308635 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "308635 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "308721 into a picture 21x2048x1 0.7 MB",
+     "310463 into a picture 64x128x1 0.1 MB",
+     "310526 into a picture 21x2048x1 0.7 MB",
+     "310636 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "310637 picture 640x324x1 rgba8unorm-srgb",
+     "310637 image 640x324x1",
+     "310640 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "310662 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "310662 first drawn with renderPipeline_MeshStandardNodeMaterial_139"
+    ]
+   ],
+   [
+    "riding",
+    312018,
+    952,
+    [
+     "310463 into a picture 64x128x1 0.1 MB",
+     "310526 into a picture 21x2048x1 0.7 MB",
+     "310636 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "310637 picture 640x324x1 rgba8unorm-srgb",
+     "310637 image 640x324x1",
+     "310640 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "310662 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "310662 first drawn with renderPipeline_MeshStandardNodeMaterial_139",
+     "310689 into a picture 64x128x1 0.1 MB",
+     "310763 into a picture 21x2048x1 0.7 MB",
+     "310835 into a picture 21x2048x1 0.7 MB",
+     "310849 into a picture 77x1x1 0.0 MB",
+     "310970 picture 640x324x1 rgba8unorm-srgb",
+     "310970 image 640x324x1",
+     "310971 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "310972 asked for renderPipeline_MeshStandardNodeMaterial_203",
+     "311673 asked for renderPipeline_MeshStandardNodeMaterial_86",
+     "311695 asked for renderPipeline_MeshStandardNodeMaterial_85",
+     "311697 asked for renderPipeline_MeshStandardNodeMaterial_95",
+     "311699 asked for renderPipeline_MeshStandardNodeMaterial_203",
+     "311710 asked for renderPipeline_MeshBasicNodeMaterial_19",
+     "311985 into a buffer 0.9 MB",
+     "311987 into a buffer 0.9 MB",
+     "311990 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    315803,
+    1520,
+    [
+     "313789 picture 640x324x1 rgba8unorm-srgb",
+     "313790 image 640x324x1",
+     "313790 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "313791 into a picture 77x1x1 0.0 MB",
+     "313800 picture 720x405x1 depth32float",
+     "313800 picture 720x405x1 rgba16float",
+     "313803 picture 720x405x1 r32float",
+     "313803 picture 720x405x1 rgba16float",
+     "313803 picture 720x405x1 rgba16float",
+     "313804 picture 1440x810x1 rgba16float",
+     "313804 picture 1440x810x1 rgba8unorm",
+     "313832 picture 720x405x1 rgba16float",
+     "313832 picture 720x405x1 rgba8unorm",
+     "313832 picture 720x405x1 rgba16float",
+     "313832 picture 720x405x1 rgba8unorm",
+     "313857 picture 1440x810x1 rgba16float",
+     "313857 picture 1440x810x1 rgba8unorm",
+     "313927 into a picture 21x2048x1 0.7 MB",
+     "313934 picture 640x324x1 rgba8unorm-srgb",
+     "313934 image 640x324x1",
+     "313934 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "313946 into a picture 256x64x1 0.1 MB",
+     "314003 into a picture 21x2048x1 0.7 MB",
+     "314119 picture 640x324x1 rgba8unorm-srgb",
+     "314119 image 640x324x1",
+     "314120 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "314157 into a picture 77x1x1 0.0 MB",
+     "314163 into a picture 256x64x1 0.1 MB",
+     "314258 into a picture 64x128x1 0.1 MB",
+     "315752 first drawn with renderPipeline_MeshStandardNodeMaterial_82"
+    ]
+   ],
+   [
+    "riding",
+    320767,
+    300,
+    [
+     "319936 buffer 0.3 MB",
+     "319937 buffer 0.3 MB",
+     "319941 into a picture 21x2048x1 0.7 MB",
+     "319959 picture 640x324x1 rgba8unorm-srgb",
+     "319959 image 640x324x1",
+     "319961 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "320051 into a picture 64x128x1 0.1 MB",
+     "320136 into a picture 21x2048x1 0.7 MB",
+     "320236 picture 640x324x1 rgba8unorm-srgb",
+     "320236 image 640x324x1",
+     "320238 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "320239 into a picture 77x1x1 0.0 MB",
+     "320358 into a picture 256x64x1 0.1 MB",
+     "320390 into a picture 21x2048x1 0.7 MB",
+     "320398 picture 640x324x1 rgba8unorm-srgb",
+     "320398 image 640x324x1",
+     "320399 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "320399 into a picture 77x1x1 0.0 MB",
+     "320638 first drawn with renderPipeline_MeshStandardNodeMaterial_203",
+     "320643 first drawn with renderPipeline_MeshStandardNodeMaterial_95",
+     "320646 asked for renderPipeline_MeshStandardNodeMaterial_94"
+    ]
+   ],
+   [
+    "riding",
+    324201,
+    286,
+    [
+     "323240 into a picture 21x2048x1 0.7 MB",
+     "323244 picture 640x324x1 rgba8unorm-srgb",
+     "323244 image 640x324x1",
+     "323244 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "323247 first drawn with renderPipeline_MeshBasicNodeMaterial_19",
+     "323301 into a picture 77x1x1 0.0 MB",
+     "323343 into a buffer 0.9 MB",
+     "323344 into a buffer 0.9 MB",
+     "323376 into a picture 21x2048x1 0.7 MB",
+     "323604 into a picture 21x2048x1 0.7 MB",
+     "323621 into a picture 64x128x1 0.1 MB",
+     "323622 picture 640x324x1 rgba8unorm-srgb",
+     "323622 image 640x324x1",
+     "323632 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "323645 into a picture 77x1x1 0.0 MB",
+     "323726 into a picture 21x2048x1 0.7 MB",
+     "323806 picture 640x324x1 rgba8unorm-srgb",
+     "323806 image 640x324x1",
+     "323806 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "323829 first drawn with renderPipeline_MeshStandardNodeMaterial_85",
+     "323829 first drawn with renderPipeline_MeshStandardNodeMaterial_86",
+     "323872 into a picture 21x2048x1 0.7 MB",
+     "323903 into a buffer 0.9 MB",
+     "323903 into a buffer 0.9 MB",
+     "323904 into a picture 21x2048x1 0.7 MB",
+     "323911 into a picture 256x64x1 0.1 MB",
+     "323964 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    325100,
+    317,
+    [
+     "324248 into a picture 64x128x1 0.1 MB",
+     "324266 buffer 0.3 MB",
+     "324266 buffer 0.3 MB",
+     "324270 into a picture 21x2048x1 0.7 MB",
+     "324302 asked for renderPipeline_ShadowMaterial_188",
+     "324305 into a picture 77x1x1 0.0 MB",
+     "324309 picture 640x324x1 rgba8unorm-srgb",
+     "324309 image 640x324x1",
+     "324310 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "324431 into a picture 77x1x1 0.0 MB",
+     "324579 into a picture 21x2048x1 0.7 MB",
+     "324597 into a picture 640x80x1 12.5 MB",
+     "324597 into a picture 320x40x1 0.0 MB",
+     "324597 into a picture 160x20x1 0.0 MB",
+     "324597 into a picture 80x10x1 0.0 MB",
+     "324597 into a picture 40x5x1 0.0 MB",
+     "324597 into a picture 20x2x1 0.0 MB",
+     "324597 into a picture 10x1x1 0.0 MB",
+     "324597 into a picture 5x1x1 0.0 MB",
+     "324597 into a picture 2x1x1 0.0 MB",
+     "324597 into a picture 1x1x1 0.0 MB",
+     "324742 first drawn with renderPipeline_ShadowMaterial_188",
+     "324742 into a picture 21x2048x1 0.7 MB",
+     "324765 into a picture 77x1x1 0.0 MB",
+     "324769 picture 640x324x1 rgba8unorm-srgb",
+     "324769 image 640x324x1",
+     "324771 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "324797 into a picture 64x128x1 0.1 MB",
+     "325077 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    327500,
+    302,
+    [
+     "326570 into a picture 21x2048x1 0.7 MB",
+     "326583 picture 640x324x1 rgba8unorm-srgb",
+     "326584 image 640x324x1",
+     "326584 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "326684 into a picture 21x2048x1 0.7 MB",
+     "326750 into a picture 21x2048x1 0.7 MB",
+     "326758 into a picture 77x1x1 0.0 MB",
+     "326797 into a picture 21x2048x1 0.7 MB",
+     "326811 picture 640x324x1 rgba8unorm-srgb",
+     "326811 image 640x324x1",
+     "326812 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "326858 into a picture 21x2048x1 0.7 MB",
+     "326891 buffer 0.3 MB",
+     "326891 buffer 0.3 MB",
+     "326972 into a picture 64x128x1 0.1 MB",
+     "327028 into a picture 256x64x1 0.1 MB",
+     "327067 into a picture 77x1x1 0.0 MB",
+     "327069 picture 640x324x1 rgba8unorm-srgb",
+     "327069 image 640x324x1",
+     "327070 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "327104 into a picture 21x2048x1 0.7 MB",
+     "327424 first drawn with renderPipeline_MeshStandardNodeMaterial_94",
+     "327497 into a picture 21x2048x1 0.7 MB",
+     "327503 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "riding",
+    328255,
+    274,
+    [
+     "327424 first drawn with renderPipeline_MeshStandardNodeMaterial_94",
+     "327497 into a picture 21x2048x1 0.7 MB",
+     "327503 into a picture 77x1x1 0.0 MB",
+     "327517 into a picture 64x128x1 0.1 MB",
+     "327552 into a buffer 0.9 MB",
+     "327553 into a buffer 0.9 MB",
+     "327553 into a picture 21x2048x1 0.7 MB",
+     "327561 picture 640x324x1 rgba8unorm-srgb",
+     "327561 image 640x324x1",
+     "327561 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "327630 into a picture 21x2048x1 0.7 MB",
+     "327716 into a picture 21x2048x1 0.7 MB",
+     "327777 into a picture 21x2048x1 0.7 MB",
+     "327814 picture 640x324x1 rgba8unorm-srgb",
+     "327814 image 640x324x1",
+     "327815 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "328007 into a picture 256x64x1 0.1 MB",
+     "328170 buffer 0.5 MB",
+     "328170 buffer 0.7 MB",
+     "328171 buffer 0.7 MB",
+     "328173 buffer 0.5 MB",
+     "328175 asked for renderPipeline_ShadowMaterial_188",
+     "328179 into a picture 77x1x1 0.0 MB",
+     "328181 buffer 0.5 MB",
+     "328184 buffer 0.5 MB",
+     "328185 buffer 0.5 MB",
+     "328185 asked for renderPipeline_MeshStandardNodeMaterial_138",
+     "328190 picture 640x324x1 rgba8unorm-srgb",
+     "328190 image 640x324x1",
+     "328191 picture 640x324x1 bc7-rgba-unorm-srgb"
+    ]
+   ],
+   [
+    "riding",
+    328535,
+    279,
+    [
+     "327561 picture 640x324x1 rgba8unorm-srgb",
+     "327561 image 640x324x1",
+     "327561 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "327630 into a picture 21x2048x1 0.7 MB",
+     "327716 into a picture 21x2048x1 0.7 MB",
+     "327777 into a picture 21x2048x1 0.7 MB",
+     "327814 picture 640x324x1 rgba8unorm-srgb",
+     "327814 image 640x324x1",
+     "327815 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "328007 into a picture 256x64x1 0.1 MB",
+     "328170 buffer 0.5 MB",
+     "328170 buffer 0.7 MB",
+     "328171 buffer 0.7 MB",
+     "328173 buffer 0.5 MB",
+     "328175 asked for renderPipeline_ShadowMaterial_188",
+     "328179 into a picture 77x1x1 0.0 MB",
+     "328181 buffer 0.5 MB",
+     "328184 buffer 0.5 MB",
+     "328185 buffer 0.5 MB",
+     "328185 asked for renderPipeline_MeshStandardNodeMaterial_138",
+     "328190 picture 640x324x1 rgba8unorm-srgb",
+     "328190 image 640x324x1",
+     "328191 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "328374 into a picture 64x128x1 0.1 MB",
+     "328379 asked for renderPipeline_MeshStandardNodeMaterial_138",
+     "328498 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    333133,
+    367,
+    [
+     "332118 picture 640x324x1 rgba8unorm-srgb",
+     "332119 image 640x324x1",
+     "332119 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "332197 into a picture 77x1x1 0.0 MB",
+     "332205 into a picture 256x64x1 0.1 MB",
+     "332343 into a picture 21x2048x1 0.7 MB",
+     "332414 into a picture 21x2048x1 0.7 MB",
+     "332428 picture 640x324x1 rgba8unorm-srgb",
+     "332428 image 640x324x1",
+     "332429 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "332480 into a picture 21x2048x1 0.7 MB",
+     "332567 into a picture 21x2048x1 0.7 MB",
+     "332618 into a picture 64x128x1 0.1 MB",
+     "332619 picture 640x324x1 rgba8unorm-srgb",
+     "332619 image 640x324x1",
+     "332620 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "332673 into a picture 77x1x1 0.0 MB",
+     "332809 picture 640x324x1 rgba8unorm-srgb",
+     "332810 image 640x324x1",
+     "332810 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "333073 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "riding",
+    333450,
+    317,
+    [
+     "332480 into a picture 21x2048x1 0.7 MB",
+     "332567 into a picture 21x2048x1 0.7 MB",
+     "332618 into a picture 64x128x1 0.1 MB",
+     "332619 picture 640x324x1 rgba8unorm-srgb",
+     "332619 image 640x324x1",
+     "332620 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "332673 into a picture 77x1x1 0.0 MB",
+     "332809 picture 640x324x1 rgba8unorm-srgb",
+     "332810 image 640x324x1",
+     "332810 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "333073 into a picture 21x2048x1 0.7 MB",
+     "333153 into a picture 64x128x1 0.1 MB",
+     "333282 into a buffer 0.9 MB",
+     "333283 into a buffer 0.9 MB",
+     "333283 into a picture 21x2048x1 0.7 MB",
+     "333380 buffer 6.0 MB",
+     "333381 buffer 2.0 MB",
+     "333393 buffer 4.0 MB",
+     "333405 buffer 6.0 MB",
+     "333436 asked for renderPipeline_MeshPhysicalNodeMaterial_122"
+    ]
+   ],
+   [
+    "riding",
+    336600,
+    401,
+    [
+     "335583 picture 640x324x1 rgba8unorm-srgb",
+     "335583 image 640x324x1",
+     "335586 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "335675 into a picture 77x1x1 0.0 MB",
+     "336069 picture 640x324x1 rgba8unorm-srgb",
+     "336069 image 640x324x1",
+     "336071 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "336162 picture 698x243x1 rgba16float",
+     "336162 picture 698x243x1 depth32float",
+     "336164 into a picture 21x2048x1 0.7 MB",
+     "336380 buffer 3.0 MB",
+     "336382 buffer 1.0 MB",
+     "336383 buffer 2.0 MB",
+     "336385 buffer 3.0 MB",
+     "336389 asked for renderPipeline_MeshPhysicalNodeMaterial_123",
+     "336395 into a buffer 0.9 MB",
+     "336402 into a buffer 0.9 MB",
+     "336580 asked for renderPipeline_MeshPhysicalNodeMaterial_122"
+    ]
+   ],
+   [
+    "riding",
+    337418,
+    818,
+    [
+     "336069 picture 640x324x1 rgba8unorm-srgb",
+     "336069 image 640x324x1",
+     "336071 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "336162 picture 698x243x1 rgba16float",
+     "336162 picture 698x243x1 depth32float",
+     "336164 into a picture 21x2048x1 0.7 MB",
+     "336380 buffer 3.0 MB",
+     "336382 buffer 1.0 MB",
+     "336383 buffer 2.0 MB",
+     "336385 buffer 3.0 MB",
+     "336389 asked for renderPipeline_MeshPhysicalNodeMaterial_123",
+     "336395 into a buffer 0.9 MB",
+     "336402 into a buffer 0.9 MB",
+     "336580 asked for renderPipeline_MeshPhysicalNodeMaterial_122",
+     "337170 into a picture 21x2048x1 0.7 MB",
+     "337403 into a picture 77x1x1 0.0 MB",
+     "337408 into a picture 640x80x1 12.5 MB",
+     "337408 into a picture 320x40x1 0.0 MB",
+     "337408 into a picture 160x20x1 0.0 MB",
+     "337408 into a picture 80x10x1 0.0 MB",
+     "337408 into a picture 40x5x1 0.0 MB",
+     "337408 into a picture 20x2x1 0.0 MB",
+     "337408 into a picture 10x1x1 0.0 MB",
+     "337408 into a picture 5x1x1 0.0 MB",
+     "337408 into a picture 2x1x1 0.0 MB",
+     "337408 into a picture 1x1x1 0.0 MB",
+     "337418 into a picture 256x64x1 0.1 MB"
+    ]
+   ],
+   [
+    "riding",
+    337807,
+    389,
+    [
+     "337170 into a picture 21x2048x1 0.7 MB",
+     "337403 into a picture 77x1x1 0.0 MB",
+     "337408 into a picture 640x80x1 12.5 MB",
+     "337408 into a picture 320x40x1 0.0 MB",
+     "337408 into a picture 160x20x1 0.0 MB",
+     "337408 into a picture 80x10x1 0.0 MB",
+     "337408 into a picture 40x5x1 0.0 MB",
+     "337408 into a picture 20x2x1 0.0 MB",
+     "337408 into a picture 10x1x1 0.0 MB",
+     "337408 into a picture 5x1x1 0.0 MB",
+     "337408 into a picture 2x1x1 0.0 MB",
+     "337408 into a picture 1x1x1 0.0 MB",
+     "337418 into a picture 256x64x1 0.1 MB",
+     "337454 into a picture 64x128x1 0.1 MB",
+     "337669 into a picture 21x2048x1 0.7 MB",
+     "337689 asked for renderPipeline_ShadowMaterial_188",
+     "337721 asked for renderPipeline_MeshPhysicalNodeMaterial_123",
+     "337724 into a picture 640x80x1 12.5 MB",
+     "337724 into a picture 320x40x1 0.0 MB",
+     "337724 into a picture 160x20x1 0.0 MB",
+     "337724 into a picture 80x10x1 0.0 MB",
+     "337724 into a picture 40x5x1 0.0 MB",
+     "337724 into a picture 20x2x1 0.0 MB",
+     "337724 into a picture 10x1x1 0.0 MB",
+     "337724 into a picture 5x1x1 0.0 MB",
+     "337724 into a picture 2x1x1 0.0 MB",
+     "337724 into a picture 1x1x1 0.0 MB",
+     "337730 picture 640x324x1 rgba8unorm-srgb",
+     "337730 image 640x324x1",
+     "337732 picture 640x324x1 bc7-rgba-unorm-srgb"
+    ]
+   ],
+   [
+    "riding",
+    338584,
+    251,
+    [
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337978 into a picture 320x40x10 0.1 MB",
+     "337979 into a picture 160x20x10 0.0 MB",
+     "337979 into a picture 80x10x10 0.0 MB",
+     "337979 into a picture 40x5x10 0.0 MB",
+     "337979 into a picture 20x2x10 0.0 MB",
+     "337979 into a picture 10x1x10 0.0 MB",
+     "337979 into a picture 5x1x10 0.0 MB",
+     "337979 into a picture 2x1x10 0.0 MB",
+     "337979 into a picture 1x1x10 0.0 MB",
+     "338090 into a picture 64x128x1 0.1 MB",
+     "338168 into a picture 21x2048x1 0.7 MB",
+     "338170 picture 640x324x1 rgba8unorm-srgb",
+     "338170 image 640x324x1",
+     "338171 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "338266 into a picture 21x2048x1 0.7 MB",
+     "338269 first drawn with renderPipeline_ShadowMaterial_188",
+     "338271 first drawn with renderPipeline_MeshPhysicalNodeMaterial_123",
+     "338300 into a buffer 0.9 MB",
+     "338301 into a buffer 0.9 MB",
+     "338332 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "riding",
+    339015,
+    431,
+    [
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337977 into a picture 640x80x1 12.5 MB",
+     "337978 into a picture 320x40x10 0.1 MB",
+     "337979 into a picture 160x20x10 0.0 MB",
+     "337979 into a picture 80x10x10 0.0 MB",
+     "337979 into a picture 40x5x10 0.0 MB",
+     "337979 into a picture 20x2x10 0.0 MB",
+     "337979 into a picture 10x1x10 0.0 MB",
+     "337979 into a picture 5x1x10 0.0 MB",
+     "337979 into a picture 2x1x10 0.0 MB",
+     "337979 into a picture 1x1x10 0.0 MB",
+     "338090 into a picture 64x128x1 0.1 MB",
+     "338168 into a picture 21x2048x1 0.7 MB",
+     "338170 picture 640x324x1 rgba8unorm-srgb",
+     "338170 image 640x324x1",
+     "338171 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "338266 into a picture 21x2048x1 0.7 MB",
+     "338269 first drawn with renderPipeline_ShadowMaterial_188",
+     "338271 first drawn with renderPipeline_MeshPhysicalNodeMaterial_123",
+     "338300 into a buffer 0.9 MB",
+     "338301 into a buffer 0.9 MB",
+     "338332 into a picture 77x1x1 0.0 MB",
+     "338640 into a picture 64x128x1 0.1 MB",
+     "338664 into a picture 21x2048x1 0.7 MB",
+     "338677 into a picture 3584x1024x1 14.0 MB",
+     "338706 picture 640x324x1 rgba8unorm-srgb",
+     "338706 image 640x324x1",
+     "338707 picture 640x324x1 bc7-rgba-unorm-srgb"
+    ]
+   ],
+   [
+    "riding",
+    340267,
+    262,
+    [
+     "339370 picture 640x324x1 rgba8unorm-srgb",
+     "339370 image 640x324x1",
+     "339374 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "339458 first drawn with renderPipeline_MeshLambertNodeMaterial_166",
+     "339459 into a picture 77x1x1 0.0 MB",
+     "339562 into a picture 256x64x1 0.1 MB",
+     "339625 buffer 0.3 MB",
+     "339625 buffer 0.3 MB",
+     "339643 asked for renderPipeline_MeshLambertNodeMaterial_167",
+     "339646 picture 640x324x1 rgba8unorm-srgb",
+     "339646 image 640x324x1",
+     "339646 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "339775 into a picture 64x128x1 0.1 MB",
+     "339905 picture 640x324x1 rgba8unorm-srgb",
+     "339905 image 640x324x1",
+     "339907 picture 640x324x1 bc7-rgba-unorm-srgb",
+     "339953 first drawn with renderPipeline_MeshLambertNodeMaterial_167",
+     "339954 into a picture 77x1x1 0.0 MB",
+     "340120 into a picture 21x2048x1 0.7 MB",
+     "340123 picture 640x324x1 rgba8unorm-srgb",
+     "340123 image 640x324x1",
+     "340125 picture 640x324x1 bc7-rgba-unorm-srgb"
+    ]
+   ],
+   [
+    "flying",
+    344933,
+    400,
+    [
+     "343838 into a picture 21x2048x1 0.7 MB",
+     "343916 into a buffer 0.9 MB",
+     "343917 into a buffer 0.9 MB",
+     "343933 into a picture 77x1x1 0.0 MB",
+     "344016 picture 559x243x1 rgba16float",
+     "344016 picture 559x243x1 depth32float",
+     "344019 into a picture 77x1x1 0.0 MB",
+     "344019 into a picture 21x2048x1 0.7 MB",
+     "344022 first drawn with renderPipeline_MeshPhysicalNodeMaterial_123",
+     "344025 asked for renderPipeline_MeshPhysicalNodeMaterial_122",
+     "344030 asked for renderPipeline_MeshBasicNodeMaterial_124",
+     "344030 asked for renderPipeline_MeshBasicNodeMaterial_125",
+     "344137 into a picture 64x128x1 0.1 MB",
+     "344204 into a buffer 0.9 MB",
+     "344204 into a buffer 0.9 MB",
+     "344468 into a picture 256x64x1 0.1 MB",
+     "344499 first drawn with renderPipeline_MeshPhysicalNodeMaterial_122",
+     "344503 first drawn with renderPipeline_MeshBasicNodeMaterial_124"
+    ]
+   ],
+   [
+    "flying",
+    353818,
+    434,
+    [
+     "353266 into a picture 640x80x1 12.5 MB",
+     "353266 into a picture 320x40x1 0.0 MB",
+     "353266 into a picture 160x20x1 0.0 MB",
+     "353266 into a picture 80x10x1 0.0 MB",
+     "353266 into a picture 40x5x1 0.0 MB",
+     "353266 into a picture 20x2x1 0.0 MB",
+     "353266 into a picture 10x1x1 0.0 MB",
+     "353266 into a picture 5x1x1 0.0 MB",
+     "353266 into a picture 2x1x1 0.0 MB",
+     "353266 into a picture 1x1x1 0.0 MB",
+     "353364 into a picture 77x1x1 0.0 MB",
+     "353367 into a picture 21x2048x1 0.7 MB",
+     "353369 into a picture 640x80x1 12.5 MB",
+     "353369 into a picture 320x40x1 0.0 MB",
+     "353370 into a picture 160x20x1 0.0 MB",
+     "353370 into a picture 80x10x1 0.0 MB",
+     "353370 into a picture 40x5x1 0.0 MB",
+     "353370 into a picture 20x2x1 0.0 MB",
+     "353370 into a picture 10x1x1 0.0 MB",
+     "353370 into a picture 5x1x1 0.0 MB",
+     "353370 into a picture 2x1x1 0.0 MB",
+     "353370 into a picture 1x1x1 0.0 MB",
+     "353733 into a picture 21x2048x1 0.7 MB",
+     "353755 into a picture 64x128x1 0.1 MB",
+     "353756 into a picture 77x1x1 0.0 MB",
+     "353766 picture 2048x2048x1 rgba8unorm-srgb",
+     "353766 image 2048x2048x1",
+     "353811 picture 1024x1024x1 rgba8unorm-srgb",
+     "353811 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "353812 buffer 1.0 MB"
+    ]
+   ],
+   [
+    "flying",
+    354367,
+    549,
+    [
+     "353266 into a picture 80x10x1 0.0 MB",
+     "353266 into a picture 40x5x1 0.0 MB",
+     "353266 into a picture 20x2x1 0.0 MB",
+     "353266 into a picture 10x1x1 0.0 MB",
+     "353266 into a picture 5x1x1 0.0 MB",
+     "353266 into a picture 2x1x1 0.0 MB",
+     "353266 into a picture 1x1x1 0.0 MB",
+     "353364 into a picture 77x1x1 0.0 MB",
+     "353367 into a picture 21x2048x1 0.7 MB",
+     "353369 into a picture 640x80x1 12.5 MB",
+     "353369 into a picture 320x40x1 0.0 MB",
+     "353370 into a picture 160x20x1 0.0 MB",
+     "353370 into a picture 80x10x1 0.0 MB",
+     "353370 into a picture 40x5x1 0.0 MB",
+     "353370 into a picture 20x2x1 0.0 MB",
+     "353370 into a picture 10x1x1 0.0 MB",
+     "353370 into a picture 5x1x1 0.0 MB",
+     "353370 into a picture 2x1x1 0.0 MB",
+     "353370 into a picture 1x1x1 0.0 MB",
+     "353733 into a picture 21x2048x1 0.7 MB",
+     "353755 into a picture 64x128x1 0.1 MB",
+     "353756 into a picture 77x1x1 0.0 MB",
+     "353766 picture 2048x2048x1 rgba8unorm-srgb",
+     "353766 image 2048x2048x1",
+     "353811 picture 1024x1024x1 rgba8unorm-srgb",
+     "353811 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "353812 buffer 1.0 MB",
+     "353847 asked for renderPipeline_MeshStandardNodeMaterial_145",
+     "354182 into a picture 21x2048x1 0.7 MB",
+     "354370 into a picture 256x64x1 0.1 MB"
+    ]
+   ],
+   [
+    "flying",
+    354717,
+    350,
+    [
+     "353733 into a picture 21x2048x1 0.7 MB",
+     "353755 into a picture 64x128x1 0.1 MB",
+     "353756 into a picture 77x1x1 0.0 MB",
+     "353766 picture 2048x2048x1 rgba8unorm-srgb",
+     "353766 image 2048x2048x1",
+     "353811 picture 1024x1024x1 rgba8unorm-srgb",
+     "353811 picture 1024x1024x1 bc7-rgba-unorm-srgb",
+     "353812 buffer 1.0 MB",
+     "353847 asked for renderPipeline_MeshStandardNodeMaterial_145",
+     "354182 into a picture 21x2048x1 0.7 MB",
+     "354370 into a picture 256x64x1 0.1 MB",
+     "354418 into a picture 64x128x1 0.1 MB",
+     "354454 into a picture 77x1x1 0.0 MB",
+     "354455 into a picture 21x2048x1 0.7 MB",
+     "354477 into a buffer 0.9 MB",
+     "354478 into a buffer 0.9 MB"
+    ]
+   ],
+   [
+    "flying",
+    354984,
+    267,
+    [
+     "354182 into a picture 21x2048x1 0.7 MB",
+     "354370 into a picture 256x64x1 0.1 MB",
+     "354418 into a picture 64x128x1 0.1 MB",
+     "354454 into a picture 77x1x1 0.0 MB",
+     "354455 into a picture 21x2048x1 0.7 MB",
+     "354477 into a buffer 0.9 MB",
+     "354478 into a buffer 0.9 MB",
+     "354933 into a picture 21x2048x1 0.7 MB",
+     "354956 into a picture 77x1x1 0.0 MB",
+     "354963 into a picture 640x80x1 12.5 MB",
+     "354963 into a picture 640x80x1 12.5 MB",
+     "354963 into a picture 640x80x1 12.5 MB",
+     "354964 into a picture 320x40x2 0.0 MB",
+     "354965 into a picture 160x20x2 0.0 MB",
+     "354965 into a picture 80x10x2 0.0 MB",
+     "354965 into a picture 40x5x2 0.0 MB",
+     "354965 into a picture 20x2x2 0.0 MB",
+     "354965 into a picture 10x1x2 0.0 MB",
+     "354965 into a picture 5x1x2 0.0 MB",
+     "354965 into a picture 2x1x2 0.0 MB",
+     "354965 into a picture 1x1x2 0.0 MB",
+     "354965 into a picture 320x40x1 0.0 MB",
+     "354965 into a picture 160x20x1 0.0 MB",
+     "354965 into a picture 80x10x1 0.0 MB",
+     "354965 into a picture 40x5x1 0.0 MB",
+     "354965 into a picture 20x2x1 0.0 MB",
+     "354965 into a picture 10x1x1 0.0 MB",
+     "354965 into a picture 5x1x1 0.0 MB",
+     "354965 into a picture 2x1x1 0.0 MB",
+     "354965 into a picture 1x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "flying",
+    355684,
+    517,
+    [
+     "354965 into a picture 2x1x1 0.0 MB",
+     "354965 into a picture 1x1x1 0.0 MB",
+     "354999 into a picture 64x128x1 0.1 MB",
+     "355112 into a buffer 0.9 MB",
+     "355114 into a buffer 0.9 MB",
+     "355117 into a picture 21x2048x1 0.7 MB",
+     "355141 into a picture 77x1x1 0.0 MB",
+     "355147 into a picture 640x80x1 12.5 MB",
+     "355148 into a picture 640x80x1 12.5 MB",
+     "355148 into a picture 320x40x2 0.0 MB",
+     "355148 into a picture 160x20x2 0.0 MB",
+     "355148 into a picture 80x10x2 0.0 MB",
+     "355148 into a picture 40x5x2 0.0 MB",
+     "355148 into a picture 20x2x2 0.0 MB",
+     "355148 into a picture 10x1x2 0.0 MB",
+     "355148 into a picture 5x1x2 0.0 MB",
+     "355148 into a picture 2x1x2 0.0 MB",
+     "355148 into a picture 1x1x2 0.0 MB",
+     "355323 into a picture 640x80x1 12.5 MB",
+     "355324 into a picture 320x40x1 0.0 MB",
+     "355324 into a picture 160x20x1 0.0 MB",
+     "355324 into a picture 80x10x1 0.0 MB",
+     "355324 into a picture 40x5x1 0.0 MB",
+     "355324 into a picture 20x2x1 0.0 MB",
+     "355324 into a picture 10x1x1 0.0 MB",
+     "355324 into a picture 5x1x1 0.0 MB",
+     "355324 into a picture 2x1x1 0.0 MB",
+     "355324 into a picture 1x1x1 0.0 MB",
+     "355326 first drawn with renderPipeline_MeshStandardNodeMaterial_145",
+     "355652 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "flying",
+    356249,
+    315,
+    [
+     "355324 into a picture 2x1x1 0.0 MB",
+     "355324 into a picture 1x1x1 0.0 MB",
+     "355326 first drawn with renderPipeline_MeshStandardNodeMaterial_145",
+     "355652 into a picture 21x2048x1 0.7 MB",
+     "355809 into a picture 64x128x1 0.1 MB",
+     "355851 into a picture 21x2048x1 0.7 MB",
+     "355873 into a picture 640x80x1 12.5 MB",
+     "355873 into a picture 320x40x1 0.0 MB",
+     "355874 into a picture 160x20x1 0.0 MB",
+     "355874 into a picture 80x10x1 0.0 MB",
+     "355874 into a picture 40x5x1 0.0 MB",
+     "355874 into a picture 20x2x1 0.0 MB",
+     "355874 into a picture 10x1x1 0.0 MB",
+     "355874 into a picture 5x1x1 0.0 MB",
+     "355874 into a picture 2x1x1 0.0 MB",
+     "355874 into a picture 1x1x1 0.0 MB",
+     "355879 into a picture 256x64x1 0.1 MB",
+     "355924 into a picture 21x2048x1 0.7 MB",
+     "355937 into a picture 640x80x1 12.5 MB",
+     "355937 into a picture 320x40x1 0.0 MB",
+     "355937 into a picture 160x20x1 0.0 MB",
+     "355937 into a picture 80x10x1 0.0 MB",
+     "355937 into a picture 40x5x1 0.0 MB",
+     "355937 into a picture 20x2x1 0.0 MB",
+     "355937 into a picture 10x1x1 0.0 MB",
+     "355937 into a picture 5x1x1 0.0 MB",
+     "355937 into a picture 2x1x1 0.0 MB",
+     "355937 into a picture 1x1x1 0.0 MB",
+     "355998 into a picture 21x2048x1 0.7 MB",
+     "356221 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "flying",
+    357984,
+    417,
+    [
+     "356879 into a picture 21x2048x1 0.7 MB",
+     "356894 into a picture 77x1x1 0.0 MB",
+     "356962 into a picture 21x2048x1 0.7 MB",
+     "356986 into a picture 77x1x1 0.0 MB",
+     "357208 into a picture 21x2048x1 0.7 MB",
+     "357209 into a picture 3584x1024x1 14.0 MB",
+     "357358 into a picture 21x2048x1 0.7 MB",
+     "357389 into a picture 256x64x1 0.1 MB",
+     "357405 into a picture 64x128x1 0.1 MB",
+     "357457 buffer 0.3 MB",
+     "357458 buffer 0.3 MB",
+     "357466 into a picture 21x2048x1 0.7 MB",
+     "357468 into a picture 77x1x1 0.0 MB",
+     "357535 into a picture 21x2048x1 0.7 MB",
+     "357557 into a picture 77x1x1 0.0 MB",
+     "357671 into a picture 640x80x1 12.5 MB",
+     "357671 into a picture 320x40x1 0.0 MB",
+     "357671 into a picture 160x20x1 0.0 MB",
+     "357671 into a picture 80x10x1 0.0 MB",
+     "357671 into a picture 40x5x1 0.0 MB",
+     "357671 into a picture 20x2x1 0.0 MB",
+     "357671 into a picture 10x1x1 0.0 MB",
+     "357671 into a picture 5x1x1 0.0 MB",
+     "357671 into a picture 2x1x1 0.0 MB",
+     "357671 into a picture 1x1x1 0.0 MB",
+     "357970 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "flying",
+    367067,
+    1735,
+    [
+     "364684 into a buffer 0.9 MB",
+     "364685 into a buffer 0.9 MB",
+     "364771 into a picture 77x1x1 0.0 MB",
+     "364901 into a picture 77x1x1 0.0 MB",
+     "364924 into a picture 64x128x1 0.1 MB",
+     "364943 into a picture 256x64x1 0.1 MB",
+     "365287 into a picture 77x1x1 0.0 MB",
+     "365937 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "flying",
+    367450,
+    384,
+    [
+     "367092 into a picture 64x128x1 0.1 MB",
+     "367396 into a buffer 0.9 MB",
+     "367401 into a buffer 0.9 MB"
+    ]
+   ],
+   [
+    "flying",
+    372151,
+    617,
+    [
+     "371034 into a picture 80x10x1 0.0 MB",
+     "371034 into a picture 40x5x1 0.0 MB",
+     "371034 into a picture 20x2x1 0.0 MB",
+     "371034 into a picture 10x1x1 0.0 MB",
+     "371034 into a picture 5x1x1 0.0 MB",
+     "371034 into a picture 2x1x1 0.0 MB",
+     "371034 into a picture 1x1x1 0.0 MB",
+     "371037 into a picture 256x64x1 0.1 MB",
+     "371242 into a picture 77x1x1 0.0 MB",
+     "371321 into a picture 640x80x1 12.5 MB",
+     "371322 into a picture 320x40x1 0.0 MB",
+     "371322 into a picture 160x20x1 0.0 MB",
+     "371322 into a picture 80x10x1 0.0 MB",
+     "371322 into a picture 40x5x1 0.0 MB",
+     "371322 into a picture 20x2x1 0.0 MB",
+     "371322 into a picture 10x1x1 0.0 MB",
+     "371322 into a picture 5x1x1 0.0 MB",
+     "371322 into a picture 2x1x1 0.0 MB",
+     "371322 into a picture 1x1x1 0.0 MB",
+     "371407 into a picture 640x80x1 12.5 MB",
+     "371407 into a picture 320x40x1 0.0 MB",
+     "371407 into a picture 160x20x1 0.0 MB",
+     "371407 into a picture 80x10x1 0.0 MB",
+     "371407 into a picture 40x5x1 0.0 MB",
+     "371407 into a picture 20x2x1 0.0 MB",
+     "371407 into a picture 10x1x1 0.0 MB",
+     "371407 into a picture 5x1x1 0.0 MB",
+     "371407 into a picture 2x1x1 0.0 MB",
+     "371407 into a picture 1x1x1 0.0 MB",
+     "371463 into a picture 64x128x1 0.1 MB"
+    ]
+   ],
+   [
+    "flying",
+    372933,
+    400,
+    [
+     "372270 into a picture 64x128x1 0.1 MB",
+     "372307 into a picture 77x1x1 0.0 MB",
+     "372349 into a picture 256x64x1 0.1 MB",
+     "372523 into a picture 77x1x1 0.0 MB",
+     "372593 into a picture 640x640x1 0.4 MB",
+     "372593 into a picture 640x640x1 1.6 MB",
+     "372602 into a picture 640x640x1 1.6 MB",
+     "372606 asked for renderPipeline_MeshStandardNodeMaterial_199",
+     "372916 into a picture 77x1x1 0.0 MB"
+    ]
+   ],
+   [
+    "flying",
+    373867,
+    384,
+    [
+     "372916 into a picture 77x1x1 0.0 MB",
+     "373022 into a picture 64x128x1 0.1 MB",
+     "373143 into a picture 77x1x1 0.0 MB",
+     "373170 into a picture 256x64x1 0.1 MB",
+     "373239 into a picture 77x1x1 0.0 MB",
+     "373482 into a picture 64x128x1 0.1 MB",
+     "373564 first drawn with renderPipeline_MeshStandardNodeMaterial_199",
+     "373773 into a picture 640x640x1 0.4 MB",
+     "373774 into a picture 640x640x1 1.6 MB",
+     "373776 into a picture 640x640x1 1.6 MB",
+     "373779 asked for renderPipeline_MeshStandardNodeMaterial_202"
+    ]
+   ],
+   [
+    "flying",
+    374949,
+    416,
+    [
+     "374010 into a picture 64x128x1 0.1 MB",
+     "374108 into a picture 256x64x1 0.1 MB",
+     "374257 buffer 0.3 MB",
+     "374257 buffer 0.3 MB",
+     "374613 into a picture 64x128x1 0.1 MB",
+     "374615 first drawn with renderPipeline_MeshStandardNodeMaterial_202",
+     "374763 into a picture 640x640x1 0.4 MB",
+     "374763 into a picture 640x640x1 1.6 MB",
+     "374765 into a picture 640x640x1 1.6 MB"
+    ]
+   ],
+   [
+    "flying",
+    376000,
+    335,
+    [
+     "375020 into a picture 21x2048x1 0.7 MB",
+     "375112 into a picture 21x2048x1 0.7 MB",
+     "375116 into a picture 64x128x1 0.1 MB",
+     "375347 into a picture 256x64x1 0.1 MB",
+     "375451 into a picture 21x2048x1 0.7 MB",
+     "375541 into a picture 21x2048x1 0.7 MB",
+     "375648 into a picture 64x128x1 0.1 MB",
+     "375649 into a picture 21x2048x1 0.7 MB",
+     "375664 into a picture 256x64x1 0.1 MB",
+     "375740 into a picture 3584x1024x1 14.0 MB",
+     "376012 into a picture 640x640x1 0.4 MB",
+     "376013 into a picture 640x640x1 1.6 MB",
+     "376016 into a picture 640x640x1 1.6 MB"
+    ]
+   ],
+   [
+    "coming down",
+    398783,
+    366,
+    [
+     "397832 into a picture 256x64x1 0.1 MB",
+     "397908 into a picture 256x64x1 0.1 MB",
+     "397946 into a picture 21x2048x1 0.7 MB",
+     "397958 into a buffer 0.9 MB",
+     "397959 into a buffer 0.9 MB",
+     "398046 into a picture 77x1x1 0.0 MB",
+     "398049 into a picture 256x64x1 0.1 MB",
+     "398155 into a picture 77x1x1 0.0 MB",
+     "398250 into a picture 21x2048x1 0.7 MB",
+     "398260 into a buffer 0.9 MB",
+     "398260 into a buffer 0.9 MB",
+     "398275 into a picture 256x64x1 0.1 MB",
+     "398326 into a picture 21x2048x1 0.7 MB",
+     "398422 into a buffer 0.9 MB",
+     "398423 into a buffer 0.9 MB",
+     "398424 into a picture 21x2048x1 0.7 MB",
+     "398439 into a picture 256x64x1 0.1 MB",
+     "398787 into a picture 21x2048x1 0.7 MB"
+    ]
+   ],
+   [
+    "coming down",
+    399200,
+    252,
+    [
+     "398439 into a picture 256x64x1 0.1 MB",
+     "398787 into a picture 21x2048x1 0.7 MB",
+     "398867 into a picture 77x1x1 0.0 MB",
+     "398869 into a picture 21x2048x1 0.7 MB",
+     "398883 into a buffer 0.9 MB",
+     "398883 into a buffer 0.9 MB",
+     "398899 into a picture 256x64x1 0.1 MB",
+     "398949 into a picture 640x80x1 12.5 MB",
+     "398949 into a picture 320x40x1 0.0 MB",
+     "398949 into a picture 160x20x1 0.0 MB",
+     "398949 into a picture 80x10x1 0.0 MB",
+     "398949 into a picture 40x5x1 0.0 MB",
+     "398949 into a picture 20x2x1 0.0 MB",
+     "398949 into a picture 10x1x1 0.0 MB",
+     "398949 into a picture 5x1x1 0.0 MB",
+     "398949 into a picture 2x1x1 0.0 MB",
+     "398949 into a picture 1x1x1 0.0 MB",
+     "399011 into a picture 640x80x1 12.5 MB",
+     "399012 into a picture 320x40x1 0.0 MB",
+     "399012 into a picture 160x20x1 0.0 MB",
+     "399012 into a picture 80x10x1 0.0 MB",
+     "399012 into a picture 40x5x1 0.0 MB",
+     "399012 into a picture 20x2x1 0.0 MB",
+     "399012 into a picture 10x1x1 0.0 MB",
+     "399012 into a picture 5x1x1 0.0 MB",
+     "399012 into a picture 2x1x1 0.0 MB",
+     "399012 into a picture 1x1x1 0.0 MB",
+     "399012 into a picture 640x640x1 0.4 MB",
+     "399012 into a picture 640x640x1 1.6 MB",
+     "399013 into a picture 640x640x1 1.6 MB"
+    ]
+   ],
+   [
+    "coming down",
+    409903,
+    620,
+    [
+     "408589 picture 643x243x1 depth32float",
+     "408591 asked for renderPipeline_MeshBasicNodeMaterial_127",
+     "408593 asked for renderPipeline_MeshBasicNodeMaterial_128",
+     "408594 asked for renderPipeline_MeshBasicNodeMaterial_129",
+     "408653 into a picture 77x1x1 0.0 MB",
+     "408741 into a picture 256x64x1 0.1 MB",
+     "408785 first drawn with renderPipeline_MeshBasicNodeMaterial_127",
+     "408785 first drawn with renderPipeline_MeshBasicNodeMaterial_128",
+     "408889 into a picture 77x1x1 0.0 MB",
+     "408891 first drawn with renderPipeline_MeshBasicNodeMaterial_129",
+     "408905 into a picture 640x640x1 0.4 MB",
+     "408909 into a picture 640x640x1 1.6 MB",
+     "408913 into a picture 640x640x1 1.6 MB",
+     "408953 into a picture 64x128x1 0.1 MB"
+    ]
+   ],
+   [
+    "standing after",
+    410600,
+    697,
+    [
+     "410504 into a picture 64x128x1 0.1 MB",
+     "410546 into a picture 77x1x1 0.0 MB"
+    ]
+   ]
+  ],
+  "rows": [
+   [
+    "opening",
+    48022,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    63069,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    65196,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    67116,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    70207,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    71648,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    77661,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    82294,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    85224,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    86306,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    88600,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    89867,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    90978,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    92060,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    93382,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    94952,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    96592,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    97693,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    98808,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    99821,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    100836,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    101852,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    102883,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    103899,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    104948,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    106182,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    107198,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    108212,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    109228,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    110230,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    111245,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    112246,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    113262,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    114263,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    115280,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    116313,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    117330,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    118330,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    119345,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    120362,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    121379,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    122411,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    123412,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    124414,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    125415,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    126430,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    127447,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    129404,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.2,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    130429,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    132281,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.4,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    133297,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.4,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    134315,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.4,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "opening",
+    135331,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.4,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    136977,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.4,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    140581,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    141649,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    144349,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    5,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    145384,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    146416,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    147432,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    33,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    148432,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    33,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    149715,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    39,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    150750,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    151767,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.56,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    152916,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.56,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing",
+    154715,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.56,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    156799,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.56,
+    5,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    157819,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    185,
+    5,
+    0,
+    0,
+    0.56,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    158907,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    186,
+    5,
+    0,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    159916,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    186,
+    5,
+    0,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    160982,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    186,
+    6,
+    0,
+    0,
+    0.5,
+    6,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    162148,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    163166,
+    "walk",
+    -91.5,
+    9.2,
+    -312.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    165135,
+    "walk",
+    -91.5,
+    9.2,
+    -312.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    166232,
+    "walk",
+    -91.5,
+    9.2,
+    -312.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    167248,
+    "walk",
+    -91.5,
+    9.2,
+    -312.5,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    168250,
+    "walk",
+    -91.5,
+    9.2,
+    -312.4,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "two fingers",
+    169266,
+    "walk",
+    -91.5,
+    9.2,
+    -312.4,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    170315,
+    "walk",
+    -91.5,
+    9.2,
+    -312.2,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    172482,
+    "walk",
+    -91.4,
+    9.2,
+    -312.1,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    173516,
+    "walk",
+    -91.4,
+    9.2,
+    -312.2,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    4,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    174549,
+    "walk",
+    -91.3,
+    9.2,
+    -312.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    9,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    175565,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    178051,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    179156,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    180202,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    5,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    181265,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    3,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    182282,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    183298,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "pinch",
+    184299,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    185315,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    183,
+    8,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    186336,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    180,
+    8,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    187482,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    175,
+    9,
+    0,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    188515,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    172,
+    10,
+    0,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    189717,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    168,
+    10,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    190781,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    163,
+    11,
+    0,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    191917,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    159,
+    12,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    193034,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    155,
+    12,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    194036,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    153,
+    13,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    195072,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    154,
+    13,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    196083,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    160,
+    12,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    197084,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    165,
+    11,
+    0,
+    0,
+    0.5,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    198131,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    173,
+    9,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    199150,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    180,
+    8,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    200174,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    185,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    201276,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    202304,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    191,
+    6,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    203450,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    196,
+    5,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    204533,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    200,
+    5,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    205600,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    204,
+    4,
+    0,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    207346,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    206,
+    4,
+    0,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    208700,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    208,
+    4,
+    0,
+    0,
+    0.5,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    209731,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    211,
+    3,
+    0,
+    0,
+    0.5,
+    4,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    210750,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    214,
+    2,
+    0,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    211770,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    218,
+    2,
+    0,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    212800,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    218,
+    2,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    213918,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    215,
+    2,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    214935,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    210,
+    3,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    216003,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    207,
+    4,
+    0,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    217033,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    203,
+    4,
+    0,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    218150,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    198,
+    5,
+    0,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    219220,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    193,
+    6,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    220233,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    189,
+    7,
+    0,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    221284,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    223233,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    225017,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    170,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    226067,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    161,
+    7,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    227119,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    151,
+    7,
+    0,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    228215,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    142,
+    7,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    229217,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    132,
+    7,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    230254,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    124,
+    7,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    231283,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    116,
+    7,
+    0,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    232665,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    133,
+    7,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    233682,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    146,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    234700,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    154,
+    7,
+    0,
+    0,
+    0.57,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    235816,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    162,
+    7,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "dragging",
+    237017,
+    "walk",
+    -91.3,
+    9.2,
+    -312.7,
+    172,
+    7,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    238048,
+    "walk",
+    -91.3,
+    9.2,
+    -312.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    239065,
+    "walk",
+    -90.1,
+    9.2,
+    -311,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    240067,
+    "walk",
+    -88.6,
+    9.2,
+    -310.3,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    241083,
+    "walk",
+    -87.4,
+    9.2,
+    -309.6,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    242134,
+    "walk",
+    -86,
+    9.2,
+    -308.9,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    243284,
+    "walk",
+    -84.7,
+    9.2,
+    -308.2,
+    186,
+    7,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    244298,
+    "walk",
+    -83.2,
+    9.2,
+    -307.5,
+    186,
+    7,
+    0,
+    0,
+    0.52,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    245954,
+    "walk",
+    -82.3,
+    9.2,
+    -306.9,
+    186,
+    7,
+    0,
+    0,
+    0.52,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    246981,
+    "walk",
+    -82.1,
+    9.2,
+    -306.8,
+    184,
+    7,
+    0,
+    0,
+    0.52,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    247983,
+    "walk",
+    -82.1,
+    9.2,
+    -306.8,
+    180,
+    7,
+    0,
+    0,
+    0.6,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    249067,
+    "walk",
+    -82.1,
+    9.2,
+    -306.8,
+    175,
+    7,
+    0,
+    0,
+    0.6,
+    29,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    250099,
+    "walk",
+    -82.1,
+    9.2,
+    -306.8,
+    169,
+    7,
+    0,
+    0,
+    0.6,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    251720,
+    "walk",
+    -82,
+    9.2,
+    -306.8,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    252733,
+    "walk",
+    -80.2,
+    9.2,
+    -306,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    253750,
+    "walk",
+    -78.1,
+    9.2,
+    -305,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    254783,
+    "walk",
+    -76.1,
+    9.2,
+    -304,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    255800,
+    "walk",
+    -74,
+    9.2,
+    -302.9,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    256836,
+    "walk",
+    -71.9,
+    9.2,
+    -301.9,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    257867,
+    "walk",
+    -69.8,
+    9.2,
+    -300.9,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    258883,
+    "walk",
+    -67.9,
+    9.2,
+    -299.9,
+    166,
+    7,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    259900,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    171,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    260915,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    176,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    261933,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    183,
+    7,
+    0,
+    0,
+    0.5,
+    27,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    262983,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    189,
+    7,
+    0,
+    0,
+    0.56,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    263984,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    191,
+    7,
+    0,
+    0,
+    0.56,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    265000,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    191,
+    7,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    266055,
+    "walk",
+    -67.8,
+    9.2,
+    -299.8,
+    185,
+    7,
+    0,
+    0,
+    0.57,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    267083,
+    "walk",
+    -64.8,
+    9.2,
+    -298.2,
+    119,
+    7,
+    0,
+    0,
+    0.57,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    268115,
+    "walk",
+    -61.1,
+    9.2,
+    -296.4,
+    119,
+    7,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    269133,
+    "walk",
+    -57.4,
+    9.2,
+    -294.5,
+    119,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    270181,
+    "walk",
+    -53.6,
+    9.2,
+    -292.7,
+    119,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    271234,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    116,
+    7,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    272267,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    114,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    273283,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    111,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    274299,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    107,
+    7,
+    0,
+    0,
+    0.58,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    275367,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    103,
+    7,
+    0,
+    0,
+    0.58,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    277400,
+    "walk",
+    -52.4,
+    9.2,
+    -292,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    27,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    278417,
+    "walk",
+    -48.6,
+    9.2,
+    -291.5,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    279434,
+    "walk",
+    -45,
+    9.2,
+    -290.9,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    280465,
+    "walk",
+    -40.2,
+    9.2,
+    -290.2,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    281467,
+    "walk",
+    -36.4,
+    9.2,
+    -289,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    282483,
+    "walk",
+    -33.1,
+    9.2,
+    -287.4,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    283498,
+    "walk",
+    -30.2,
+    9.2,
+    -286,
+    99,
+    7,
+    0,
+    0,
+    0.5,
+    29,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    284519,
+    "walk",
+    -26.8,
+    9.2,
+    -284.2,
+    99,
+    7,
+    0,
+    0,
+    0.55,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    285533,
+    "walk",
+    -26.6,
+    9.2,
+    -284,
+    104,
+    7,
+    0,
+    0,
+    0.55,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    286550,
+    "walk",
+    -26.6,
+    9.2,
+    -284,
+    109,
+    7,
+    0,
+    0,
+    0.63,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    287583,
+    "walk",
+    -26.6,
+    9.2,
+    -284,
+    116,
+    7,
+    0,
+    0,
+    0.63,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    288598,
+    "walk",
+    -26.6,
+    9.2,
+    -284,
+    123,
+    7,
+    0,
+    0,
+    0.63,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    289616,
+    "walk",
+    -24.7,
+    9.2,
+    -282.3,
+    128,
+    7,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    290631,
+    "walk",
+    -21.3,
+    9.2,
+    -279.7,
+    128,
+    7,
+    0,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    291650,
+    "walk",
+    -18,
+    9.2,
+    -277.1,
+    128,
+    7,
+    0,
+    0,
+    0.56,
+    29,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    292667,
+    "walk",
+    -14.6,
+    9.2,
+    -274.5,
+    128,
+    7,
+    0,
+    0,
+    0.51,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    293700,
+    "walk",
+    -11.1,
+    9.2,
+    -271.8,
+    128,
+    7,
+    0,
+    0,
+    0.51,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    294767,
+    "walk",
+    -7.6,
+    9.2,
+    -269.9,
+    128,
+    7,
+    0,
+    0,
+    0.51,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    295799,
+    "walk",
+    -4,
+    9.2,
+    -268.1,
+    128,
+    7,
+    0,
+    0,
+    0.51,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    296832,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    125,
+    7,
+    0,
+    0,
+    0.51,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    297867,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    121,
+    7,
+    0,
+    0,
+    0.51,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    298900,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    116,
+    7,
+    0,
+    0,
+    0.57,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    299903,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    113,
+    7,
+    0,
+    0,
+    0.57,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "walking",
+    300915,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    110,
+    7,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    302083,
+    "walk",
+    -3.2,
+    9.2,
+    -267.8,
+    108,
+    7,
+    0,
+    0,
+    0.5,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    303217,
+    "stand",
+    5.2,
+    14.8,
+    -264.6,
+    114,
+    5,
+    5.6,
+    0,
+    0.6,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    304993,
+    "stand",
+    87.1,
+    16.1,
+    -233.5,
+    -172,
+    -14,
+    12.9,
+    0,
+    0.52,
+    9,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    306055,
+    "ride",
+    105.4,
+    2,
+    -226.3,
+    196,
+    -18,
+    -0.1,
+    0,
+    0.52,
+    5,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    308567,
+    "ride",
+    105.1,
+    1.9,
+    -223.9,
+    177,
+    -17,
+    -0.1,
+    0,
+    0.52,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    310650,
+    "ride",
+    106.2,
+    1.9,
+    -219.3,
+    156,
+    -17,
+    -0.1,
+    0,
+    0.52,
+    3,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    312018,
+    "ride",
+    108.4,
+    1.8,
+    -214.5,
+    153,
+    -17,
+    -0.1,
+    0,
+    0.52,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    314154,
+    "ride",
+    115.5,
+    1.7,
+    -199.6,
+    157,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    315803,
+    "ride",
+    115.9,
+    1.7,
+    -198.6,
+    158,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    316850,
+    "ride",
+    118.6,
+    1.4,
+    -187.4,
+    181,
+    -16,
+    -0.1,
+    0,
+    0.5,
+    5,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    317900,
+    "ride",
+    118.4,
+    1.4,
+    -179.6,
+    186,
+    -16,
+    -0.1,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    318950,
+    "ride",
+    118.2,
+    1.3,
+    -171.4,
+    175,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    320033,
+    "ride",
+    119.2,
+    1.3,
+    -163.1,
+    166,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    321084,
+    "ride",
+    121.3,
+    1.3,
+    -154.3,
+    166,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    24,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    322118,
+    "ride",
+    123.4,
+    1.3,
+    -146,
+    165,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    323133,
+    "ride",
+    126,
+    1.3,
+    -138.4,
+    151,
+    -16,
+    -0.1,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    324201,
+    "ride",
+    129.7,
+    1.4,
+    -133.3,
+    127,
+    -16,
+    -0.2,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    325250,
+    "ride",
+    137.9,
+    1.7,
+    -128,
+    112,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    326400,
+    "ride",
+    145.6,
+    1.7,
+    -124.7,
+    113,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    327500,
+    "ride",
+    152.9,
+    1.7,
+    -121.6,
+    114,
+    -16,
+    -0.1,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    328535,
+    "ride",
+    160.7,
+    1.8,
+    -118.2,
+    113,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    330234,
+    "ride",
+    172.9,
+    2.1,
+    -113.1,
+    113,
+    -16,
+    -0.1,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    331249,
+    "ride",
+    177.8,
+    1.9,
+    -108.8,
+    155,
+    -17,
+    -0.3,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    332265,
+    "ride",
+    179.4,
+    2,
+    -103.7,
+    195,
+    -17,
+    -0.2,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    333450,
+    "ride",
+    178.1,
+    1.9,
+    -99.8,
+    230,
+    -17,
+    -0.3,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    334500,
+    "ride",
+    174.6,
+    2.8,
+    -97.7,
+    261,
+    -7,
+    -0.2,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    335500,
+    "ride",
+    172.6,
+    3.3,
+    -97.9,
+    301,
+    -8,
+    -0.1,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    336600,
+    "stand",
+    173.4,
+    8.7,
+    -89,
+    -31,
+    -9,
+    6.5,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    337807,
+    "ride",
+    177.3,
+    2,
+    -66,
+    20,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    3,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    339015,
+    "ride",
+    178.2,
+    2,
+    -68.5,
+    20,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    6,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    340267,
+    "ride",
+    180.1,
+    2.1,
+    -73.5,
+    20,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "riding",
+    341282,
+    "ride",
+    182.1,
+    2,
+    -78.9,
+    20,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    342983,
+    "ride",
+    185.6,
+    2.1,
+    -88.1,
+    23,
+    -17,
+    -0.1,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    344103,
+    "air",
+    183.1,
+    9.4,
+    -82.2,
+    23,
+    -19,
+    7.3,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    345117,
+    "air",
+    173.1,
+    27.8,
+    -58.6,
+    23,
+    -21,
+    25.7,
+    0,
+    0.5,
+    6,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    346132,
+    "air",
+    172.4,
+    29,
+    -57.1,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    347150,
+    "air",
+    172.4,
+    29,
+    -57.1,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    348167,
+    "air",
+    172.4,
+    29,
+    -57.1,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    350367,
+    "air",
+    172.7,
+    29,
+    -57.7,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    351433,
+    "air",
+    181.8,
+    29,
+    -79.1,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    352435,
+    "air",
+    192,
+    29,
+    -103.1,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    353818,
+    "air",
+    202.3,
+    29,
+    -127.5,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    354984,
+    "air",
+    215.7,
+    29,
+    -159,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    2,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    356249,
+    "air",
+    227.9,
+    29,
+    -187.7,
+    23,
+    -21,
+    26.6,
+    0,
+    0.5,
+    3,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    357271,
+    "air",
+    239.5,
+    29,
+    -215.1,
+    23,
+    -21,
+    26.7,
+    0,
+    0.5,
+    9,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    358367,
+    "air",
+    251.1,
+    29,
+    -242.5,
+    23,
+    -21,
+    26.9,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    359483,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    21,
+    -21,
+    27,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    360520,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    17,
+    -21,
+    27,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    361568,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    14,
+    -20,
+    27,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    362683,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    11,
+    -20,
+    27,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    363782,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    9,
+    -19,
+    27,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    364783,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    5,
+    -19,
+    27,
+    0,
+    0.5,
+    18,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    367067,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    3,
+    -18,
+    27,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    368100,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    1,
+    -18,
+    27,
+    0,
+    0.5,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    369217,
+    "air",
+    253.2,
+    29,
+    -247.3,
+    -1,
+    -18,
+    27,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    370265,
+    "air",
+    253.2,
+    29,
+    -247.4,
+    -4,
+    -17,
+    27,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    371317,
+    "air",
+    249.6,
+    29,
+    -304.3,
+    -4,
+    -17,
+    27.2,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    372352,
+    "air",
+    245.7,
+    29,
+    -366.1,
+    -4,
+    -17,
+    27,
+    0,
+    0.5,
+    10,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    373367,
+    "air",
+    240.9,
+    29,
+    -441.7,
+    -4,
+    -17,
+    29.1,
+    1.3,
+    0.5,
+    4,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    374384,
+    "air",
+    237.1,
+    29,
+    -503.5,
+    -4,
+    -17,
+    18.5,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    375467,
+    "air",
+    233.4,
+    29,
+    -560.9,
+    -4,
+    -17,
+    31.4,
+    0,
+    0.5,
+    8,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    377956,
+    "air",
+    228.5,
+    29,
+    -639.5,
+    -4,
+    -17,
+    32.5,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    378998,
+    "air",
+    228.5,
+    47.5,
+    -639.5,
+    -4,
+    -17,
+    51.1,
+    0,
+    0.5,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    380035,
+    "air",
+    228.5,
+    81,
+    -639.5,
+    -4,
+    -17,
+    84.5,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    381065,
+    "air",
+    228.5,
+    141.5,
+    -639.5,
+    -4,
+    -17,
+    145.1,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    382084,
+    "air",
+    228.5,
+    235.9,
+    -639.5,
+    -4,
+    -17,
+    239.4,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    383132,
+    "air",
+    228.5,
+    254.5,
+    -639.5,
+    2,
+    -16,
+    258.1,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    384133,
+    "air",
+    228.5,
+    254.7,
+    -639.5,
+    10,
+    -15,
+    258.2,
+    0,
+    0.5,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    385133,
+    "air",
+    228.5,
+    254.7,
+    -639.5,
+    17,
+    -14,
+    258.2,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    386133,
+    "air",
+    228.5,
+    254.7,
+    -639.5,
+    24,
+    -13,
+    258.2,
+    0,
+    0.5,
+    21,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    387134,
+    "air",
+    228.5,
+    254.7,
+    -639.5,
+    30,
+    -12,
+    258.2,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    388298,
+    "air",
+    278.2,
+    254.7,
+    -720.9,
+    31,
+    -12,
+    256.8,
+    0,
+    0.5,
+    15,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    389350,
+    "air",
+    355.8,
+    254.7,
+    -848,
+    31,
+    -12,
+    251.1,
+    0,
+    0.5,
+    12,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    390383,
+    "air",
+    427,
+    254.7,
+    -964.8,
+    31,
+    -12,
+    249.3,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    391433,
+    "air",
+    495.8,
+    254.7,
+    -1077.5,
+    31,
+    -12,
+    246,
+    0,
+    0.5,
+    22,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "flying",
+    392433,
+    "air",
+    566.9,
+    254.7,
+    -1194,
+    31,
+    -12,
+    241.7,
+    0,
+    0.57,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    394381,
+    "air",
+    637.1,
+    254.7,
+    -1308.9,
+    31,
+    -12,
+    239.9,
+    0,
+    0.5,
+    17,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    395383,
+    "stand",
+    634.2,
+    259.8,
+    -1297.9,
+    30,
+    -12,
+    244.8,
+    0,
+    0.55,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    397267,
+    "stand",
+    512.3,
+    331.6,
+    -833.3,
+    -69,
+    -12,
+    329.8,
+    0,
+    0.65,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    398333,
+    "stand",
+    420.8,
+    76.9,
+    -484.7,
+    -128,
+    -12,
+    73.8,
+    0,
+    0.5,
+    11,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    399350,
+    "stand",
+    401.5,
+    2.1,
+    -411,
+    -135,
+    -12,
+    1.1,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    400365,
+    "walk",
+    401.2,
+    1,
+    -410,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    26,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    401400,
+    "walk",
+    401.2,
+    1,
+    -410,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    27,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    402417,
+    "walk",
+    401.2,
+    1,
+    -410,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    404415,
+    "walk",
+    401.2,
+    1,
+    -410,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    16,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    405500,
+    "walk",
+    398.6,
+    1,
+    -407.4,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    19,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    406516,
+    "walk",
+    395.4,
+    1.1,
+    -404.2,
+    -135,
+    -12,
+    0,
+    0,
+    0.5,
+    23,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    407517,
+    "walk",
+    394.7,
+    1.1,
+    -402.8,
+    -145,
+    -12,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    408518,
+    "walk",
+    394.5,
+    1.1,
+    -402.9,
+    -79,
+    -12,
+    0,
+    0,
+    0.5,
+    14,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "coming down",
+    409903,
+    "walk",
+    393.8,
+    1.1,
+    -404.9,
+    -4,
+    -12,
+    0,
+    0,
+    0.5,
+    13,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    410915,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.5,
+    7,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    411950,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.5,
+    27,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    412967,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    28,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    413986,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    25,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    415067,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    29,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    416100,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    31,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    417117,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    30,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    418118,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    30,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    419133,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    27,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    420133,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    35,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    421133,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    36,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    "standing after",
+    422133,
+    "walk",
+    393.7,
+    1.1,
+    -405.4,
+    -4,
+    -12,
+    0,
+    0,
+    0.6,
+    34,
+    1,
+    0,
+    0,
+    0
+   ]
+  ],
+  "shots": [
+   "london-eye-stay-01-arriving.jpg",
+   "london-eye-stay-02-arriving.jpg",
+   "london-eye-stay-03-standing.jpg",
+   "london-eye-stay-04-two-fingers.jpg",
+   "london-eye-stay-05-pinch.jpg",
+   "london-eye-stay-06-dragging.jpg",
+   "london-eye-stay-07-turning.jpg",
+   "london-eye-stay-08-turning.jpg",
+   "london-eye-stay-09-walking.jpg",
+   "london-eye-stay-10-walking.jpg",
+   "london-eye-stay-11-walking.jpg",
+   "london-eye-stay-12-riding.jpg",
+   "london-eye-stay-13-riding.jpg",
+   "london-eye-stay-14-riding.jpg",
+   "london-eye-stay-15-flying.jpg",
+   "london-eye-stay-16-flying.jpg",
+   "london-eye-stay-17-flying.jpg",
+   "london-eye-stay-18-landing.jpg",
+   "london-eye-stay-19-down.jpg",
+   "london-eye-stay-20-after.jpg"
+  ],
+  "names": [
+   [
+    "arriving",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       1,
+       2404,
+       [
+        1,
+        0.85,
+        2370
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       null
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       1,
+       1458,
+       [
+        1,
+        0.92,
+        1769
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.77,
+        894
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.38,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        257
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "arriving",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2404,
+       [
+        1,
+        0.77,
+        2370
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       1,
+       1587,
+       [
+        1,
+        1,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       1,
+       1458,
+       [
+        0.8,
+        0.69,
+        1769
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.69,
+        894
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.46,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        257
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "standing",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2404,
+       [
+        1,
+        0.77,
+        2370
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       1,
+       1587,
+       [
+        1,
+        0.92,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       1,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.54,
+        894
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.54,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        257
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "two-fingers",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2405,
+       [
+        1,
+        0.77,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       [
+        1,
+        0.92,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.46,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        259
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "pinch",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2405,
+       [
+        1,
+        0.77,
+        2383
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       [
+        1,
+        1,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.46,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        259
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "dragging",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2405,
+       [
+        1,
+        0.85,
+        2370
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       [
+        1,
+        0.92,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.46,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        259
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       459,
+       [
+        1,
+        1,
+        311
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       405,
+       [
+        1,
+        1,
+        284
+       ]
+      ],
+      [
+       "Two Fifty One",
+       "building",
+       0,
+       1791,
+       [
+        0.2,
+        0.08,
+        314
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "turning",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2405,
+       [
+        1,
+        0.77,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       [
+        1,
+        0.85,
+        1520
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       926,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       661,
+       [
+        1,
+        0.38,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       1,
+       441,
+       [
+        1,
+        1,
+        241
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       459,
+       [
+        1,
+        1,
+        311
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       405,
+       [
+        1,
+        1,
+        284
+       ]
+      ],
+      [
+       "Two Fifty One",
+       "building",
+       0,
+       1791,
+       [
+        0.2,
+        0.08,
+        314
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "turning",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2405,
+       [
+        1,
+        0.85,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1587,
+       [
+        1,
+        0.92,
+        1211
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1458,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       0,
+       926,
+       [
+        1,
+        0.54,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       0,
+       661,
+       [
+        1,
+        0.23,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       441,
+       [
+        1,
+        1,
+        210
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       1,
+       459,
+       [
+        1,
+        1,
+        433
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       1,
+       405,
+       [
+        1,
+        0.92,
+        380
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       0,
+       982,
+       [
+        0.2,
+        0,
+        12
+       ]
+      ],
+      [
+       "Two Fifty One",
+       "building",
+       0,
+       1791,
+       [
+        0,
+        0,
+        431
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "walking",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2401,
+       [
+        1,
+        0.85,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       1,
+       1584,
+       [
+        1,
+        0.77,
+        1417
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1453,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       1,
+       923,
+       [
+        1,
+        0.62,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       1,
+       659,
+       [
+        1,
+        0.46,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       441,
+       [
+        1,
+        1,
+        210
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       1,
+       448,
+       [
+        1,
+        1,
+        309
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       1,
+       394,
+       [
+        1,
+        1,
+        314
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       0,
+       975,
+       [
+        0.2,
+        0,
+        12
+       ]
+      ],
+      [
+       "Two Fifty One",
+       "building",
+       0,
+       1780,
+       [
+        0,
+        0,
+        339
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "walking",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2393,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1576,
+       [
+        1,
+        0.92,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1440,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       0,
+       920,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       0,
+       658,
+       [
+        1,
+        0.54,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       446,
+       [
+        1,
+        1,
+        298
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       1,
+       416,
+       [
+        1,
+        1,
+        358
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       1,
+       364,
+       [
+        1,
+        1,
+        282
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1755,
+       [
+        0,
+        0,
+        25
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       1,
+       949,
+       [
+        0.8,
+        0.15,
+        99108125
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "walking",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Vauxhall Tower",
+       "building",
+       0,
+       2380,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Millbank Tower",
+       "building",
+       0,
+       1565,
+       [
+        1,
+        0.92,
+        1554
+       ]
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1421,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       0,
+       918,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       0,
+       661,
+       [
+        1,
+        0.54,
+        99108125
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       459,
+       [
+        1,
+        1,
+        298
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       1,
+       363,
+       [
+        1,
+        1,
+        325
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       1,
+       314,
+       [
+        1,
+        1,
+        255
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1725,
+       [
+        0,
+        0,
+        6
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       1,
+       906,
+       [
+        0.8,
+        0.23,
+        760
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       846,
+       [
+        0,
+        0,
+        13
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "riding",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1376,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Victoria Tower",
+       "building",
+       0,
+       919,
+       [
+        0,
+        0,
+        49
+       ]
+      ],
+      [
+       "Cardinal Place Shopping Centre",
+       "building",
+       0,
+       1764,
+       [
+        0,
+        0,
+        15
+       ]
+      ],
+      [
+       "Elizabeth Tower",
+       "building",
+       0,
+       679,
+       [
+        0,
+        0,
+        31
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       509,
+       [
+        0.6,
+        0.31,
+        303
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       240,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       205,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1663,
+       [
+        0,
+        0,
+        6
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       0,
+       816,
+       [
+        0.8,
+        0.23,
+        773
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       766,
+       [
+        0,
+        0,
+        13
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "riding",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1304,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Cardinal Place Shopping Centre",
+       "building",
+       0,
+       1772,
+       [
+        0,
+        0,
+        15
+       ]
+      ],
+      [
+       "New Scotland Yard",
+       "building",
+       0,
+       521,
+       [
+        0.6,
+        0.31,
+        303
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       162,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       127,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1671,
+       [
+        0,
+        0,
+        6
+       ]
+      ],
+      [
+       "South Bank Tower",
+       "building",
+       0,
+       801,
+       [
+        0.8,
+        0.23,
+        773
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       765,
+       [
+        0,
+        0,
+        13
+       ]
+      ],
+      [
+       "Opus",
+       "building",
+       0,
+       1016,
+       [
+        0,
+        0,
+        63
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "riding",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1281,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1613,
+       [
+        0,
+        0,
+        2
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       147,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       113,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "flying",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1250,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1629,
+       [
+        0,
+        0,
+        2
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       140,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       84,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "Civil Aviation Authority House",
+       "building",
+       1,
+       1234,
+       [
+        1,
+        1,
+        960
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "flying",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1828,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1222,
+       [
+        1,
+        0.92,
+        1087
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       573,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       596,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "Civil Aviation Authority House",
+       "building",
+       1,
+       674,
+       [
+        1,
+        0.92,
+        596
+       ]
+      ],
+      [
+       "Middle Temple Library",
+       "building",
+       0,
+       487,
+       [
+        1,
+        1,
+        442
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1348,
+       [
+        1,
+        1,
+        1099
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       567,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "flying",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       2594,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1345,
+       [
+        1,
+        0.92,
+        1087
+       ]
+      ],
+      [
+       "Bloomsbury Central Baptist Church",
+       "building",
+       0,
+       1165,
+       [
+        1,
+        1,
+        843
+       ]
+      ],
+      [
+       "St George's Bloomsbury",
+       "building",
+       0,
+       1052,
+       [
+        1,
+        1,
+        825
+       ]
+      ],
+      [
+       "Eglise-Suisse",
+       "building",
+       0,
+       1112,
+       [
+        1,
+        1,
+        748
+       ]
+      ],
+      [
+       "Royal Opera House",
+       "building",
+       0,
+       897,
+       [
+        1,
+        1,
+        467
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       1290,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       1341,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "St Mary le Strand",
+       "building",
+       0,
+       591,
+       [
+        1,
+        1,
+        362
+       ]
+      ],
+      [
+       "Australian High Commission",
+       "building",
+       0,
+       487,
+       [
+        1,
+        1,
+        417
+       ]
+      ],
+      [
+       "High Commission of India",
+       "building",
+       0,
+       648,
+       [
+        1,
+        1,
+        362
+       ]
+      ],
+      [
+       "Civil Aviation Authority House",
+       "building",
+       0,
+       639,
+       [
+        1,
+        1,
+        529
+       ]
+      ],
+      [
+       "St Anselm and St Cecilia",
+       "building",
+       0,
+       676,
+       [
+        1,
+        1,
+        636
+       ]
+      ],
+      [
+       "Conway Hall",
+       "building",
+       0,
+       791,
+       [
+        1,
+        1,
+        820
+       ]
+      ],
+      [
+       "Holborn Police Station",
+       "building",
+       0,
+       825,
+       [
+        1,
+        1,
+        919
+       ]
+      ],
+      [
+       "Sierra Leone High Commission",
+       "building",
+       0,
+       677,
+       [
+        1,
+        1,
+        724
+       ]
+      ],
+      [
+       "Lincoln's Inn Chapel",
+       "building",
+       0,
+       327,
+       [
+        1,
+        1,
+        382
+       ]
+      ],
+      [
+       "Gray's Inn Chapel",
+       "building",
+       0,
+       543,
+       [
+        1,
+        1,
+        421
+       ]
+      ],
+      [
+       "Holborn Muslim Community & Welfare Association",
+       "building",
+       1,
+       525,
+       [
+        1,
+        1,
+        419
+       ]
+      ],
+      [
+       "St Alban the Martyr",
+       "building",
+       1,
+       561,
+       [
+        1,
+        1,
+        464
+       ]
+      ],
+      [
+       "Maughan Library",
+       "building",
+       0,
+       226,
+       [
+        1,
+        1,
+        408
+       ]
+      ],
+      [
+       "St Dunstan-in-the-West",
+       "building",
+       0,
+       251,
+       [
+        1,
+        1,
+        421
+       ]
+      ],
+      [
+       "St Clement Danes",
+       "building",
+       0,
+       394,
+       [
+        1,
+        1,
+        391
+       ]
+      ],
+      [
+       "Middle Temple Library",
+       "building",
+       0,
+       431,
+       [
+        1,
+        1,
+        496
+       ]
+      ],
+      [
+       "Temple Church",
+       "building",
+       0,
+       314,
+       [
+        1,
+        1,
+        401
+       ]
+      ],
+      [
+       "Saint Andrew",
+       "building",
+       0,
+       430,
+       [
+        1,
+        1,
+        395
+       ]
+      ],
+      [
+       "St Etheldreda's",
+       "building",
+       1,
+       508,
+       [
+        1,
+        1,
+        482
+       ]
+      ],
+      [
+       "The City Temple",
+       "building",
+       0,
+       453,
+       [
+        1,
+        1,
+        399
+       ]
+      ],
+      [
+       "Snow Hill Police Station",
+       "building",
+       1,
+       622,
+       [
+        1,
+        1,
+        504
+       ]
+      ],
+      [
+       "St. Sepulchre's Church",
+       "building",
+       0,
+       643,
+       [
+        1,
+        1,
+        496
+       ]
+      ],
+      [
+       "St Bartholomew The Less",
+       "building",
+       1,
+       790,
+       [
+        1,
+        1,
+        660
+       ]
+      ],
+      [
+       "St Bartholomew-The Great",
+       "building",
+       1,
+       907,
+       [
+        1,
+        1,
+        781
+       ]
+      ],
+      [
+       "Central Criminal Court",
+       "building",
+       0,
+       650,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The Church Of St Martin Within Ludgate",
+       "building",
+       0,
+       649,
+       [
+        1,
+        1,
+        646
+       ]
+      ],
+      [
+       "St Andrew by the Wardrobe",
+       "building",
+       0,
+       748,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       873,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       788,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "The Combe",
+       "building",
+       0,
+       2581,
+       [
+        1,
+        1,
+        2048
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "landing",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       2307,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1342,
+       [
+        1,
+        0.92,
+        1087
+       ]
+      ],
+      [
+       "Bloomsbury Central Baptist Church",
+       "building",
+       0,
+       1191,
+       [
+        1,
+        1,
+        843
+       ]
+      ],
+      [
+       "St George's Bloomsbury",
+       "building",
+       0,
+       1128,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "Eglise-Suisse",
+       "building",
+       0,
+       1109,
+       [
+        1,
+        1,
+        748
+       ]
+      ],
+      [
+       "Royal Opera House",
+       "building",
+       0,
+       821,
+       [
+        1,
+        1,
+        467
+       ]
+      ],
+      [
+       "Four Casson Square",
+       "building",
+       0,
+       1010,
+       [
+        0.8,
+        0.92,
+        293
+       ]
+      ],
+      [
+       "Shell Centre",
+       "building",
+       0,
+       1061,
+       [
+        1,
+        0,
+        99108125
+       ]
+      ],
+      [
+       "St Mary le Strand",
+       "building",
+       0,
+       488,
+       [
+        1,
+        1,
+        362
+       ]
+      ],
+      [
+       "Australian High Commission",
+       "building",
+       0,
+       427,
+       [
+        1,
+        1,
+        417
+       ]
+      ],
+      [
+       "High Commission of India",
+       "building",
+       0,
+       562,
+       [
+        1,
+        1,
+        362
+       ]
+      ],
+      [
+       "Civil Aviation Authority House",
+       "building",
+       0,
+       661,
+       [
+        1,
+        1,
+        523
+       ]
+      ],
+      [
+       "St Anselm and St Cecilia",
+       "building",
+       0,
+       781,
+       [
+        1,
+        1,
+        629
+       ]
+      ],
+      [
+       "Conway Hall",
+       "building",
+       1,
+       999,
+       [
+        1,
+        1,
+        924
+       ]
+      ],
+      [
+       "Holborn Police Station",
+       "building",
+       0,
+       1058,
+       [
+        1,
+        1,
+        1064
+       ]
+      ],
+      [
+       "Sierra Leone High Commission",
+       "building",
+       1,
+       882,
+       [
+        1,
+        1,
+        847
+       ]
+      ],
+      [
+       "Lincoln's Inn Chapel",
+       "building",
+       0,
+       567,
+       [
+        1,
+        1,
+        382
+       ]
+      ],
+      [
+       "Gray's Inn Chapel",
+       "building",
+       0,
+       837,
+       [
+        1,
+        1,
+        744
+       ]
+      ],
+      [
+       "Holborn Muslim Community & Welfare Association",
+       "building",
+       1,
+       828,
+       [
+        1,
+        1,
+        705
+       ]
+      ],
+      [
+       "St Alban the Martyr",
+       "building",
+       0,
+       870,
+       [
+        1,
+        1,
+        769
+       ]
+      ],
+      [
+       "Maughan Library",
+       "building",
+       0,
+       453,
+       [
+        1,
+        1,
+        408
+       ]
+      ],
+      [
+       "St Dunstan-in-the-West",
+       "building",
+       0,
+       396,
+       [
+        1,
+        1,
+        421
+       ]
+      ],
+      [
+       "St Clement Danes",
+       "building",
+       0,
+       372,
+       [
+        1,
+        1,
+        391
+       ]
+      ],
+      [
+       "Middle Temple Library",
+       "building",
+       0,
+       348,
+       [
+        1,
+        1,
+        496
+       ]
+      ],
+      [
+       "Temple Church",
+       "building",
+       0,
+       359,
+       [
+        1,
+        1,
+        401
+       ]
+      ],
+      [
+       "Saint Andrew",
+       "building",
+       0,
+       717,
+       [
+        1,
+        1,
+        395
+       ]
+      ],
+      [
+       "St Etheldreda's",
+       "building",
+       0,
+       819,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The City Temple",
+       "building",
+       0,
+       732,
+       [
+        1,
+        1,
+        399
+       ]
+      ],
+      [
+       "Snow Hill Police Station",
+       "building",
+       0,
+       862,
+       [
+        1,
+        1,
+        498
+       ]
+      ],
+      [
+       "St. Sepulchre's Church",
+       "building",
+       0,
+       866,
+       [
+        1,
+        1,
+        488
+       ]
+      ],
+      [
+       "St Bartholomew The Less",
+       "building",
+       0,
+       1030,
+       [
+        1,
+        1,
+        679
+       ]
+      ],
+      [
+       "St Bartholomew-The Great",
+       "building",
+       0,
+       1156,
+       [
+        1,
+        1,
+        807
+       ]
+      ],
+      [
+       "Central Criminal Court",
+       "building",
+       0,
+       829,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The Church Of St Martin Within Ludgate",
+       "building",
+       0,
+       772,
+       [
+        1,
+        1,
+        646
+       ]
+      ],
+      [
+       "St Andrew by the Wardrobe",
+       "building",
+       0,
+       793,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       972,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       588,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "The Combe",
+       "building",
+       0,
+       2692,
+       [
+        1,
+        1,
+        2475
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "down",
+    {
+     "asked": true,
+     "names": [
+      [
+       "The Quadrangle Tower",
+       "building",
+       0,
+       3930,
+       [
+        1,
+        0.85,
+        5399
+       ]
+      ],
+      [
+       "25 Porchester Place",
+       "building",
+       0,
+       3761,
+       [
+        1,
+        0.92,
+        5114
+       ]
+      ],
+      [
+       "3 Merchant Square",
+       "building",
+       0,
+       4246,
+       null
+      ],
+      [
+       "Balmoral Apartments",
+       "building",
+       0,
+       4138,
+       null
+      ],
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1657,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Centre Point Tower",
+       "building",
+       0,
+       1505,
+       [
+        1,
+        0,
+        2174
+       ]
+      ],
+      [
+       "Bloomsbury Central Baptist Church",
+       "building",
+       0,
+       1382,
+       [
+        1,
+        1,
+        843
+       ]
+      ],
+      [
+       "St George's Bloomsbury",
+       "building",
+       0,
+       1407,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "Eglise-Suisse",
+       "building",
+       0,
+       1258,
+       [
+        1,
+        1,
+        748
+       ]
+      ],
+      [
+       "St Paul's Church",
+       "building",
+       0,
+       847,
+       [
+        1,
+        1,
+        861
+       ]
+      ],
+      [
+       "Royal Opera House",
+       "building",
+       0,
+       882,
+       [
+        1,
+        1,
+        777
+       ]
+      ],
+      [
+       "Corpus Christi Catholic Church",
+       "building",
+       0,
+       725,
+       [
+        1,
+        1,
+        720
+       ]
+      ],
+      [
+       "Hungarian Cultural Centre London",
+       "building",
+       0,
+       745,
+       [
+        1,
+        1,
+        748
+       ]
+      ],
+      [
+       "St Martin-in-the-Fields",
+       "building",
+       0,
+       909,
+       null
+      ],
+      [
+       "Charing Cross Police Station",
+       "building",
+       0,
+       827,
+       null
+      ],
+      [
+       "Westminster Quaker Meeting House",
+       "building",
+       0,
+       966,
+       null
+      ],
+      [
+       "One Casson Square",
+       "building",
+       0,
+       333,
+       [
+        1,
+        0.38,
+        99108125
+       ]
+      ],
+      [
+       "The King’s Chapel of the Savoy",
+       "building",
+       0,
+       573,
+       [
+        1,
+        1,
+        549
+       ]
+      ],
+      [
+       "St Mary le Strand",
+       "building",
+       0,
+       610,
+       [
+        1,
+        1,
+        362
+       ]
+      ],
+      [
+       "Australian High Commission",
+       "building",
+       0,
+       662,
+       [
+        1,
+        1,
+        417
+       ]
+      ],
+      [
+       "High Commission of India",
+       "building",
+       0,
+       677,
+       [
+        1,
+        1,
+        435
+       ]
+      ],
+      [
+       "Civil Aviation Authority House",
+       "building",
+       0,
+       951,
+       [
+        1,
+        1,
+        523
+       ]
+      ],
+      [
+       "St Anselm and St Cecilia",
+       "building",
+       0,
+       1138,
+       [
+        1,
+        1,
+        629
+       ]
+      ],
+      [
+       "Conway Hall",
+       "building",
+       0,
+       1462,
+       [
+        1,
+        1,
+        924
+       ]
+      ],
+      [
+       "Holborn Police Station",
+       "building",
+       0,
+       1552,
+       [
+        1,
+        1,
+        1064
+       ]
+      ],
+      [
+       "Sierra Leone High Commission",
+       "building",
+       0,
+       1345,
+       [
+        1,
+        1,
+        847
+       ]
+      ],
+      [
+       "Lincoln's Inn Chapel",
+       "building",
+       0,
+       1063,
+       [
+        1,
+        1,
+        382
+       ]
+      ],
+      [
+       "Gray's Inn Chapel",
+       "building",
+       0,
+       1380,
+       [
+        1,
+        1,
+        744
+       ]
+      ],
+      [
+       "Holborn Muslim Community & Welfare Association",
+       "building",
+       0,
+       1378,
+       [
+        1,
+        1,
+        705
+       ]
+      ],
+      [
+       "St Alban the Martyr",
+       "building",
+       0,
+       1427,
+       [
+        1,
+        1,
+        769
+       ]
+      ],
+      [
+       "Maughan Library",
+       "building",
+       0,
+       943,
+       [
+        1,
+        1,
+        408
+       ]
+      ],
+      [
+       "St Dunstan-in-the-West",
+       "building",
+       0,
+       843,
+       [
+        1,
+        1,
+        421
+       ]
+      ],
+      [
+       "St Clement Danes",
+       "building",
+       0,
+       679,
+       [
+        1,
+        1,
+        391
+       ]
+      ],
+      [
+       "Middle Temple Library",
+       "building",
+       0,
+       579,
+       [
+        1,
+        1,
+        496
+       ]
+      ],
+      [
+       "Temple Church",
+       "building",
+       0,
+       738,
+       [
+        1,
+        1,
+        401
+       ]
+      ],
+      [
+       "Saint Andrew",
+       "building",
+       0,
+       1247,
+       [
+        1,
+        1,
+        395
+       ]
+      ],
+      [
+       "St Etheldreda's",
+       "building",
+       0,
+       1373,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The City Temple",
+       "building",
+       0,
+       1255,
+       [
+        1,
+        1,
+        399
+       ]
+      ],
+      [
+       "Snow Hill Police Station",
+       "building",
+       0,
+       1356,
+       [
+        1,
+        1,
+        498
+       ]
+      ],
+      [
+       "St. Sepulchre's Church",
+       "building",
+       0,
+       1345,
+       [
+        1,
+        1,
+        488
+       ]
+      ],
+      [
+       "St Bartholomew The Less",
+       "building",
+       0,
+       1525,
+       [
+        1,
+        1,
+        679
+       ]
+      ],
+      [
+       "St Bartholomew-The Great",
+       "building",
+       0,
+       1660,
+       [
+        1,
+        1,
+        807
+       ]
+      ],
+      [
+       "Central Criminal Court",
+       "building",
+       0,
+       1262,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The Church Of St Martin Within Ludgate",
+       "building",
+       0,
+       1145,
+       [
+        1,
+        1,
+        646
+       ]
+      ],
+      [
+       "St Andrew by the Wardrobe",
+       "building",
+       0,
+       1062,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1309,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       420,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ],
+      [
+       "The Combe",
+       "building",
+       0,
+       2978,
+       [
+        1,
+        1,
+        2475
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "after",
+    {
+     "asked": true,
+     "names": [
+      [
+       "Lambeth River Fire Station",
+       "building",
+       0,
+       1650,
+       [
+        0.8,
+        0.69,
+        1779
+       ]
+      ],
+      [
+       "Bloomsbury Central Baptist Church",
+       "building",
+       0,
+       1381,
+       [
+        1,
+        1,
+        843
+       ]
+      ],
+      [
+       "St George's Bloomsbury",
+       "building",
+       0,
+       1407,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "Eglise-Suisse",
+       "building",
+       0,
+       1257,
+       [
+        1,
+        1,
+        748
+       ]
+      ],
+      [
+       "One Casson Square",
+       "building",
+       0,
+       327,
+       [
+        1,
+        0.38,
+        99108125
+       ]
+      ],
+      [
+       "St Anselm and St Cecilia",
+       "building",
+       0,
+       1140,
+       [
+        1,
+        1,
+        629
+       ]
+      ],
+      [
+       "Conway Hall",
+       "building",
+       0,
+       1465,
+       [
+        1,
+        1,
+        924
+       ]
+      ],
+      [
+       "Sierra Leone High Commission",
+       "building",
+       0,
+       1348,
+       [
+        1,
+        1,
+        847
+       ]
+      ],
+      [
+       "Lincoln's Inn Chapel",
+       "building",
+       0,
+       1068,
+       [
+        1,
+        1,
+        382
+       ]
+      ],
+      [
+       "Gray's Inn Chapel",
+       "building",
+       0,
+       1385,
+       [
+        1,
+        1,
+        744
+       ]
+      ],
+      [
+       "Holborn Muslim Community & Welfare Association",
+       "building",
+       0,
+       1383,
+       [
+        1,
+        1,
+        705
+       ]
+      ],
+      [
+       "St Alban the Martyr",
+       "building",
+       0,
+       1433,
+       [
+        1,
+        1,
+        769
+       ]
+      ],
+      [
+       "St Etheldreda's",
+       "building",
+       0,
+       1380,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The City Temple",
+       "building",
+       0,
+       1262,
+       [
+        1,
+        1,
+        399
+       ]
+      ],
+      [
+       "Snow Hill Police Station",
+       "building",
+       0,
+       1364,
+       [
+        1,
+        1,
+        498
+       ]
+      ],
+      [
+       "St. Sepulchre's Church",
+       "building",
+       0,
+       1353,
+       [
+        1,
+        1,
+        488
+       ]
+      ],
+      [
+       "St Bartholomew The Less",
+       "building",
+       0,
+       1533,
+       [
+        1,
+        1,
+        679
+       ]
+      ],
+      [
+       "St Bartholomew-The Great",
+       "building",
+       0,
+       1669,
+       [
+        1,
+        1,
+        807
+       ]
+      ],
+      [
+       "Central Criminal Court",
+       "building",
+       0,
+       1271,
+       [
+        1,
+        1,
+        535
+       ]
+      ],
+      [
+       "The Church Of St Martin Within Ludgate",
+       "building",
+       0,
+       1153,
+       [
+        1,
+        1,
+        646
+       ]
+      ],
+      [
+       "St Andrew by the Wardrobe",
+       "building",
+       0,
+       1071,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "St Paul's Cathedral",
+       "building",
+       0,
+       1317,
+       [
+        1,
+        1,
+        880
+       ]
+      ],
+      [
+       "OXO Tower Wharf",
+       "building",
+       0,
+       428,
+       [
+        1,
+        0.69,
+        99108125
+       ]
+      ]
+     ]
+    }
+   ]
+  ],
+  "card": {
+   "textures": 731,
+   "buffers": 433,
+   "most": 1629,
+   "lost": null,
+   "threw": [
+    "copyExternalImageToTexture OffscreenCanvas 4x4 rgba8unorm-srgb flip true from 4x4: OperationError: Failed to execute 'copyExternalImageToTexture' on 'GPUQueue': CopyExternalImageToTexture doesn't support canvas without rendering context"
+   ]
+  },
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
