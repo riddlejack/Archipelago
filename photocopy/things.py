@@ -1176,6 +1176,9 @@ def drowned(w) -> list:
 LAID = .10  # metres: how far the ground stays under a floor it is raised to. The map's own path along it is laid up to 8 cm thick on that ground, and showed through as gray stains
 
 
+STOREY = 3.5  # metres: a floor lies farther below than this at the foot of a wall that holds the ground up. The top of that wall was taken for a stair of the floor, and the street's sidewalk behind it fell into the river's walk (Wacker Drive)
+
+
 def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
@@ -1234,7 +1237,7 @@ def floors(w) -> None:
                     at &= crown < y + .02
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
-                    over = at[here] & (walk < y - 1.4)
+                    over = at[here] & (walk < y - 1.4) & (walk > w.ground[0][here] - STOREY)
                     low[here] = np.where(over, walk, low[here])
                     at[here] &= ~over
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
@@ -1256,7 +1259,7 @@ def floors(w) -> None:
     if low is not None:
         # A cell is as broad as three steps: laid under the highest of them, or level with its neighbour, the ground came through those below
         foot = ndimage.minimum_filter(treads, 3)
-        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1)
+        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1) & (foot > w.ground[0] - STOREY)
         low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
         if up is not None:
             up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
