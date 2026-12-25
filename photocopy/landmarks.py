@@ -502,7 +502,7 @@ def modern(t: dict, name: str | None) -> bool:
 
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
-    from . import spans, things as by_hand
+    from . import marvels, spans, things as by_hand
     g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
     taken += [q["poly"].buffer(2) for q in w.data.get("tombs") or [] if q.get("sort") == "tower"]  # (a minaret that registan.py has built)
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
@@ -537,6 +537,8 @@ def things(w, raw) -> list[Thing]:
             what = "city wall"
         elif cls in TOWERS:
             what = TOWERS[cls]
+        if what is not None and what != "city wall" and marvels.holds(w, c):
+            continue
         if what is None or p.get("is_underground") or t.get("location") in ("underground", "indoor") or t.get("indoor") == "yes":
             continue
         high, low = num("height") or p.get("height"), num("min_height") or 0.0
