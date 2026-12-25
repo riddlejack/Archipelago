@@ -44,6 +44,19 @@ const MOVING = 5, NEW = 2;
 type N = any;
 type Ask = (o: { scene: unknown }, promises?: Promise<unknown>[] | null) => unknown;
 
+/** What comes in first while one is on the move, and what comes last. The ground, the water, the houses and the trees are asked for before anything that stands
+ *  about: on a slow card the river's own shader once waited behind two hundred for street furniture, and somebody stood before a dry bed for half a
+ *  minute. And a car's lamps are never there before the car. It holds for all that hangs on `o`. */
+export function turn(o: THREE.Object3D, when: 'first' | 'last'): void { o.userData.turn = when === 'first' ? 1 : -1; }
+const turns = new WeakMap<THREE.Object3D, number>();
+function turnOf(o: THREE.Object3D): number {
+  let n = turns.get(o);
+  if (n === undefined) { n = 0; for (let q: THREE.Object3D | null = o; q; q = q.parent) if (q.userData.turn) { n = q.userData.turn as number; break; } turns.set(o, n); }
+  return n;
+}
+/** what is first is not waited for longer than this, and what is last waits no longer than twice as long, for a card may refuse one of its shaders */
+const PATIENCE = 8000;
+
 export class SideBySide {
   private want: 'wait' | 'whole' | 'moving' = 'wait';
   private mode: 'wait' | 'whole' | 'moving' = 'wait';
@@ -111,7 +124,8 @@ export class SideBySide {
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
       if (mine.mode === 'moving' && o.scene === scene) {
-        if (p && !mine.used.has(p)) { if (!mine.fresher) { mine.missed = mine.left = true; return; } mine.fresher--; }
+        if (!p) mine.waited(o.object);
+        else if (!mine.used.has(p)) { if (!mine.fresher || mine.behind(o.object)) { mine.missed = mine.left = true; mine.waited(o.object); return; } mine.fresher--; }
       } else if (mine.room !== null && o.scene === scene) {
         if (!p || mine.used.has(p)) return;
         if (!mine.room) { mine.over = true; if (o.camera?.isOrthographicCamera) mine.overShade = true; return; }
@@ -125,6 +139,12 @@ export class SideBySide {
   /** on the move: how many shaders new to the card may still go into this frame, and whether something was left out of one since `came` was last called */
   private fresher = NEW;
   private missed = false;
+  /** of the frame before and of this one: whether something that comes first was not there yet, and whether anything was not */
+  private lacks = { first: false, any: false };
+  private lacking = { first: false, any: false };
+  private since = { first: 0, any: 0 };
+  private waited(o: THREE.Object3D): void { const n = turnOf(o); if (n >= 0) this.lacking.any = true; if (n > 0) this.lacking.first = true; }
+  private behind(o: THREE.Object3D): boolean { const n = turnOf(o); return n < 0 ? this.lacks.any : n === 0 && this.lacks.first; }
 
   /** how many shaders new to the card go into one frame now */
   private pace = FIRST;
@@ -171,7 +191,7 @@ export class SideBySide {
       if (mine.mode === 'moving' && of === scene) {
         keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
         if (O.getChainMap(id).get(keys) === undefined) {
-          if (mine.making > MOVING) { mine.missed = mine.left = true; return; }
+          if (mine.making > MOVING || mine.behind(object)) { mine.missed = mine.left = true; mine.waited(object); return; }
           const from = performance.now(), before = mine.making;
           direct.call(this, object, material, of, camera, lights, group, clipping, id);
           mine.making = before + performance.now() - from;
@@ -221,6 +241,11 @@ export class SideBySide {
 
   moving(frame: () => void): void {
     this.left = false; this.making = 0; this.fresher = NEW;
+    const now = performance.now(), { first, any } = this.lacking;
+    if (!first) this.since.first = now;
+    if (!any) this.since.any = now;
+    this.lacks = { first: first && now - this.since.first < PATIENCE, any: any && now - this.since.any < 2 * PATIENCE };
+    this.lacking = { first: false, any: false };
     this.as('moving', frame);
     if (!this.missed || this.left || this.waits.size) return;
     this.missed = false;

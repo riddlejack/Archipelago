@@ -26,6 +26,8 @@ const year = (s: Shot): number | null => {
 /** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
  *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago half were 30 to 90 m off. */
 const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 60);
+/** Many a place on a map is wrong by more than that: where nothing fits well, it is looked for once more this far round. A phone knows better where it was. */
+const WIDE = 300, wide = (s: Shot): boolean => !ROUND && !(s.placed && (s.near || typeof s.high === 'number'));
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
@@ -244,6 +246,8 @@ export class Reveal {
   /** where the photo says it was taken, facing north where it doesn't say which way: how one starts by hand */
   private start: Camera | null = null;
   private seeking: 'soon' | 'now' | 'done' = 'soon';
+  /** nothing fitted well close to the spot, and it looks farther round */
+  private wider = false;
   /** other cameras that may be the right one */
   private others: Camera[] = [];
   /** Look for the camera, as soon as there is enough to tell it by. A hand on the drawing ends it. */
@@ -262,7 +266,17 @@ export class Reveal {
     if (this.doing === 'line') this.does('line');
     const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: this.room || round(shot), bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
+      const image = this.image, at = (error: number, onGuess: (c: Camera) => void) => look(image, this.parts, { x: 0, z: 0, error, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: this.lenses, eye: this.eye }, stop, onGuess);
+      let r = await at(this.room || round(shot), (g) => { best = g; void this.glide(g); });
+      if (r.sure !== 'yes' && !this.room && wide(shot)) {
+        best = camera(r.pose);
+        this.wider = true;
+        this.does('line');
+        // (what fits no better than the first is only one more guess; and what isn't found in time is not waited for)
+        const far = await at(WIDE, () => undefined).catch((e: unknown) => { if (late.signal.aborted && !this.touched && !this.stop.signal.aborted) return null; throw e; });
+        if (far && (far.sure === 'yes' || (far.sure === 'maybe' && r.sure === 'no'))) r = far;
+        else if (far && far.sure === r.sure && Math.hypot(far.pose.position[0] - r.pose.position[0], far.pose.position[2] - r.pose.position[2]) > 20) r = { ...r, others: [...r.others, far.pose] };
+      }
       this.seeking = 'done';
       // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. Where it says yes, it was right
       // in every one of the photos of Chicago it was tried on)
@@ -344,7 +358,7 @@ export class Reveal {
     } else if (d === 'line') {
       const { seeking, maybe } = this;
       this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? (this.unsure ? 'This is as close as it came' : 'Is this the spot?') : 'Make the lines meet';
-      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.says(seeking === 'now' ? (this.wider ? 'Nothing fits well right there. Looking farther round.' : 'Your photo is being compared with the drawing. It never leaves your browser.') : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));

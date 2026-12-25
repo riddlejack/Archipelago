@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import numpy as np
 import shapely
+from scipy import linalg, ndimage, spatial
 
 from . import surface
 
 TOWN = .04  # as much of the ring as has to be built over
 KERB, APART = .9, 5  # metres: from a trunk to the kerb, and from trunk to trunk along it
+RUN, UNEVEN, BLUFF = 30, .25, 4  # metres: over how long a stretch a street keeps its slope, how far off it is let be, and from where it is the land that drops and no fault
 STEP = .25  # metres: what a corner is rounded to
 EVEN = .12  # metres that a line may be off where it has fewer corners than the map
 MOST = 65535
@@ -47,6 +49,63 @@ def fit(w, cc: str | None) -> None:
 def town(w) -> bool:
     wc = w.data["covers"][1] if len(w.grids) > 1 else None
     return wc is not None and float((wc == 50).mean()) > TOWN
+
+
+def slope(y: np.ndarray, reach: float) -> np.ndarray:
+    """How a street climbs along its heights `y` if it climbs as smoothly as it may within `reach` of them, with no regard for the few that stick out:
+    the stiffest line through them, laid again and again with less weight on what lies far off it."""
+    n, share = len(y), np.ones(len(y))
+    band = np.zeros((3, n))
+    for at, by in ((slice(0, -2), 1), (slice(1, -1), 4), (slice(2, None), 1)):  # (each bend, a - 2b + c, squared)
+        band[2, at] += by
+    band[1, 1:-1] -= 2
+    band[1, 2:] -= 2
+    band[0, 2:] += 1
+    band *= reach**4
+    for _ in range(8):
+        A = band.copy()
+        A[2] += share
+        run = linalg.solveh_banded(A, share * y)
+        share = 1 / (1 + ((y - run) / (UNEVEN / 2))**2)
+    return run
+
+
+def even(w) -> int:
+    """No street of a town has a hump a cart could not climb. The survey keeps some: where a house, a bridge or an open cutting was not quite taken
+    out of it, and in squares of eight metres each of them is a swell that covers the ground floor windows beside it. Where the way along a street
+    leaves its own run by more than UNEVEN, the ground under it and up to its houses goes back to that run. Gives how many squares were moved."""
+    if not town(w) or not (roads := lines(w)):
+        return 0
+    near, g = w.grids[:2]
+    G, wet = w.ground[1], (w.data.get("wet") or {}).get(1)
+    n, step = len(G), g.cell / 2
+    ways = []
+    for line, _ in roads:
+        if line.length < 6 * g.cell:
+            continue
+        c = shapely.get_coordinates(shapely.line_interpolate_point(line, np.arange(0, line.length, step)))
+        y = g.sample(G, c[:, 0], c[:, 1])
+        run = slope(y, RUN / step)
+        off = ndimage.maximum_filter1d(np.abs(y - run), 5)
+        off[:4] = off[-4:] = 0  # (at its ends it belongs to the street it meets)
+        off[ndimage.maximum_filter1d(off, int(RUN * 8 / step)) > BLUFF] = 0  # (nor does a line laid through a cliff say much of the street above it and below)
+        k = g.contains(c[:, 0], c[:, 1], g.cell * 3) & ~near.contains(c[:, 0], c[:, 1], -g.cell * 3)
+        ways.append(np.column_stack([c, run, np.clip((off - UNEVEN) / UNEVEN, 0, 1)])[k])
+    if not ways or not (ways := np.vstack(ways))[:, 3].any():
+        return 0
+    x, z = (a.ravel() for a in g.centres())
+    hit = np.zeros(n * n, bool)
+    at = ways[ways[:, 3] > 0]
+    i, j = (np.floor((at[:, k] - m + g.half) / g.cell).astype(int) for k, m in ((0, g.cx), (1, g.cz)))
+    hit[j * n + i] = True
+    cells = np.flatnonzero(ndimage.binary_dilation(hit.reshape(n, n), np.ones((3, 3)), 2) & (~ndimage.binary_dilation(wet, iterations=2) if wet is not None else True))
+    far, of = spatial.cKDTree(ways[:, :2]).query(np.column_stack([x[cells], z[cells]]), 4)  # (as high as the street is right beside each)
+    share = 1 / (far + 1)**2
+    share /= share.sum(1, keepdims=True)
+    by = (ways[of, 2] * share).sum(1) - G.ravel()[cells]
+    by *= (ways[of, 3] * share).sum(1) * np.clip(2.7 - far[:, 0] / g.cell, 0, 1) * (np.abs(by) < BLUFF)  # (what falls away right beside a street is held up by a wall)
+    G[np.unravel_index(cells, G.shape)] += by.astype(G.dtype)
+    return int((np.abs(by) > .01).sum())
 
 
 def lined(w, P: np.ndarray, i: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
