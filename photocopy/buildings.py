@@ -24,7 +24,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
+from . import bagan, cloister, dzong, eastern, floodlight, geo, gevels, halls, hillside, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian, washes
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -63,6 +63,15 @@ def _fired(wall: np.ndarray) -> np.ndarray:
 # Colours of the web's list, picked by name by whoever drew the house: "dark slate blue" was meant for blue-gray glass, and on the screen it is a violet no tower is painted in.
 WEB = {"#483d8b": "#454d5c", "#6a5acd": "#5f6a80", "#7b68ee": "#7a86a0", "#9370db": "#8d88a0", "#4169e1": "#4a6488", "#6495ed": "#7f96b2", "#1e90ff": "#5583a8", "#00bfff": "#74a5bd",
        "#0000ff": "#3f5f8c", "#0000cd": "#3b5680", "#191970": "#2c3448", "#8a2be2": "#6d5d7c", "#4b0082": "#443b52", "#00ffff": "#8fb8bd", "#7fffd4": "#9cc4b4", "#ff00ff": "#a26a8e"}
+
+
+def _slate(v) -> bool:
+    """A bluish gray, as lead and slate have it."""
+    v = str(v or "").strip().lower().lstrip("#")  # (who writes "blue" means blue)
+    if not re.fullmatch("[0-9a-f]{6}", v):
+        return False
+    r, g, b = (int(v[i:i + 2], 16) for i in (0, 2, 4))
+    return 16 <= b - r <= 40 and r <= g <= b < 190
 
 
 def tag_colour(v: str | None) -> np.ndarray | None:
@@ -1673,6 +1682,9 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
                 if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14 and (k[0] == "r" or (q.get("facade_material") or most) == most)]):  # (of walls, one made of what most of it is made of: Lübeck's brick church took its green from the copper of its aisles' roofs)
                     p[k] = max(t)[1]
+            if p.get("what") == "church" and not p.get("roof_color") and _slate(p.get("facade_color")):  # nobody builds a church of blue-gray stone: that is its roof's, told of a part that is mostly roof (Utrecht's Dom)
+                p["roof_color"] = p.pop("facade_color")
+                p["parts"] = sub = [({k: v for k, v in q.items() if k != "facade_color"}, g) if _slate(q.get("facade_color")) else (q, g) for q, g in sub or []]
             c = [(q, g) for q, g in sub or [] if g.area < 14]
             if len(c) > 24:  # many columns: each stands on its own bit of ground
                 y = w.height(np.array([g.centroid.x for _, g in c]), np.array([g.centroid.y for _, g in c]))
@@ -2104,6 +2116,7 @@ def raise_all(w, log) -> None:
         seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
         rng = np.random.default_rng(seed)
         base, mean, c = float(g.min()), float(np.median(g)), poly.centroid
+        seat, up_there = None, False
         what = p.get("what")
         if what in ("lighthouse", "castle", "castle tower", "observation") and mean - base > 1.5:
             mean = float(np.quantile(g, 0.8))  # these stand on the top of the rock, on a wall where it falls away
@@ -2124,6 +2137,8 @@ def raise_all(w, log) -> None:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
             if laser and (told := _eaves(p, poly, laser)):
                 laser, height, p = None, told[1] - mean, {**p, "height": told[1] - mean, "roof_height": told[1] - told[0], "roof_shape": p["roof_shape"] if p.get("roof_shape") in SLOPING else "hipped", "num_floors": None}
+            if near and not what and not laser and not p.get("part") and where not in DUG and (seat := hillside.floor_of(w, poly)):
+                mean, up_there = seat[0], not seat[1]
             if p.get("rampart"):  # men stood on it behind its teeth: flat on top, however the laser saw the stairs, the yard and the trees on it
                 laser, height = None, float(min(height, 12.5)) if laser and 4 < height < 20 else p["height"]
             if what == "canopy" and _too_high(height, poly.area):
@@ -2247,6 +2262,7 @@ def raise_all(w, log) -> None:
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and p.get("roof_shape") != "flat" and where in fa.OLD_WORLD:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
+        by_map = float(guess)
         if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12 and not (p.get("castle") or p.get("part") or p.get("has_parts") or p.get("name")):  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
             guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
         if not what and near and poly.area < 20 and len(xy) > 7 and 4 * math.pi * poly.area > .84 * poly.length ** 2 and where in fa.OLD_WORLD and not any(p.get(k) for k in ("class", "subtype", "facade_material", "facade_color")):
@@ -2277,6 +2293,10 @@ def raise_all(w, log) -> None:
             told_h = bool(p.get("height"))
             clear = float(np.quantile(g, .8 if told_h else .9)) + .12 + max(fam.fh, 2.5) + .3
             guess = max(float(guess), min(clear, float(g.min()) + fam.gh + 3 * fam.fh + .3) - mean)
+        if seat and up_there and guess < 40:  # its door is at the top of the slope: the floors the map counts are seen from the valley, and a street sees one of them at least
+            guess = max(min(guess, fam.gh + .3 + fam.knee), min(guess, base + fam.gh + (min(p.get("num_floors") or 3, 9) - .4) * fam.fh + .3 + fam.knee - mean))
+        elif seat:
+            guess = min(float(guess), by_map)
         if not what or fam.name == "church":
             fam = vernacular.covered(fam, w.place.get("cc") or "", lat, lon)
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),

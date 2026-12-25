@@ -1212,3 +1212,54 @@ def test_a_walk_in_a_village_covers_the_ditch_behind_its_wall():
     broad = lambda rise: np.ptp(embank._walks(lies(rise), [(q, np.zeros(2), np.full(2, -9.0), False, False)], True, {}, {})[0][0][0][:, 0, 2]) + .2
     assert abs(broad(.1) - 2.8) < .01
     assert broad(.8) < 2.1  # but it climbs no bank
+
+
+def test_two_ends_of_one_wall_along_a_river_are_joined():
+    """Setenil: the survey lost the quay for four metres, and one looked through the gap at bare earth."""
+    g = Grid(64, 128, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = z > 1
+    line = lambda a, b, y=0.0: np.column_stack([np.linspace(a, b, 9), np.full(9, y)])
+    whole = embank._rejoined([line(4, 30), line(-30, 0), line(4, 30, -20), line(-30, 0, -20)], wet, g)
+    assert sorted(len(q) for q in whole) == [9, 9, 18]  # far from the water a gap between two walls is a gap
+    long = next(q for q in whole if len(q) == 18)
+    assert (np.diff(long[:, 0]) > 0).all() and long[0, 0] == -30 and long[-1, 0] == 30
+    assert len(embank._rejoined([line(-30, 0), line(12, 30)], wet, g)) == 2                       # too far apart
+    assert len(embank._rejoined([line(-30, 0), np.array([[3, -3.], [3, -12], [3, -30]])], wet, g)) == 2  # it turns away from the river
+
+
+def test_a_heap_before_a_river_wall_is_under_water_too():
+    n = 40
+    k = dict(at=[0, n], p=np.column_stack([np.arange(n) * .5, np.zeros(n)]), under=np.ones(n, bool), foot=np.full(n, -6.6))
+    k["under"][15:22], k["foot"][15:22] = False, -5.0
+    k["under"][36:] = False
+    embank._afloat(k, np.full(n, -5.5))
+    assert k["under"][:36].all() and np.allclose(k["foot"][:36], -6.6) and not k["under"][36:].any()  # where the wall runs up the bank it stands dry
+    k["under"][15:22], k["foot"][15:22] = False, -3.0
+    embank._afloat(k, np.full(n, -5.5))
+    assert not k["under"][15:22].any()                                                              # and on a landing well over the water
+
+
+def test_a_pavement_does_not_lift_the_rivers_bed():
+    from photocopy import paving
+    was = np.array([[-6.8, -6.8, 0.0, 0.0]], np.float32)
+    w = SimpleNamespace(ground=[np.array([[-3.8, -7.0, .4, -.2]], np.float32)], data=dict(wet={0: np.array([[True, True, False, False]])}))
+    paving._bed_kept(w, was)
+    assert np.allclose(w.ground[0], [[-6.8, -7.0, .4, -.2]])
+
+
+def test_what_is_left_of_the_old_bank_before_a_wall_goes_under_water():
+    g = Grid(32, 64, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    heap = lambda a, b, y: (np.abs(x - a) < 2) & (np.abs(z - b) < 1.5)
+    wet = (z > 1) & ~heap(-15, 5, 0) & ~heap(10, 24, 0) & ~heap(12, 5, 0)
+    G = np.where(z > 1, -2.0, 1.5).astype(np.float32)
+    G[heap(-15, 5, 0)], G[heap(10, 24, 0)], G[heap(12, 5, 0)] = .4, .4, 3.0
+    n = 120
+    k = dict(p=np.column_stack([np.linspace(-30, 30, n), np.zeros(n)]))
+    level = np.zeros((g.n, g.n), np.float32)
+    w = SimpleNamespace(grids=[g], ground=[G], data=dict(wet={0: wet.copy()}, water_level=[level.copy()], water_wet=[wet.copy()], water_sea=[None]))
+    embank._deepen(w, g, k, np.ones(n, bool), np.zeros_like(wet), z < 0, level)
+    now = w.data["wet"][0]
+    assert now[heap(-15, 5, 0)].all() and w.ground[0][heap(-15, 5, 0)].max() < -1
+    assert not now[heap(10, 24, 0)].any() and not now[heap(12, 5, 0)].any() and not now[z < 0].any()  # an island far out stays, and a rock that stands high out of it

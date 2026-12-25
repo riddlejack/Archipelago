@@ -63,6 +63,42 @@
    ]
   },
   {
+   "id": "brick-tuscan",
+   "name": "Old thin brick of Siena, Bologna and Toulouse, hand made, in pale lime",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "sienese house",
+     "toulouse house"
+    ],
+    "regions": [
+     "IT",
+     "ES",
+     "PT"
+    ],
+    "to": 1940
+   },
+   "colour": [
+    0.4291,
+    0.232,
+    0.149
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.74,
+     "depth": 0.01014,
+     "level": 0.5053,
+     "files": {
+      "colour": "brick-tuscan.webp",
+      "relief": "brick-tuscan-relief.webp"
+     },
+     "bytes": 685698
+    }
+   ]
+  },
+  {
    "id": "brick-buff-face",
    "name": "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930",
    "for": {

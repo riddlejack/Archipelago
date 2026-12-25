@@ -572,13 +572,23 @@ class Checks {
       const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by_ = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
       const nx = ay * bz - az * by_, ny = az * bx - ax * bz, nz = ax * by_ - ay * bx, flat = Math.hypot(nx, nz);
       if (Math.abs(ny) > 0.8 * flat || flat < 0.5) continue;
-      // where the ground comes out through it: the highest spot of each hand's breadth of it that lies in the ground
-      const long = Math.max(Math.hypot(ax, ay, az), Math.hypot(bx, by_, bz), Math.hypot(ax - bx, ay - by_, az - bz)), m = Math.max(3, Math.ceil(long / 0.2)), u = nx / flat, v = nz / flat, turn = Math.round(Math.atan2(v, u) * 2.55) / 2.55, cu = Math.cos(turn), cv = Math.sin(turn);
-      for (let e = 0; e <= m; e++) for (let f = 0; f <= m - e; f++) {
-        const x = P[o] + (ax * e + bx * f) / m, y = P[o + 1] + (ay * e + by_ * f) / m, z = P[o + 2] + (az * e + bz * f) / m, room = `${Math.floor(x / 10)},${Math.floor(z / 10)},${turn.toFixed(1)},${Math.round((x * cu + z * cv) / 1.6)}`, at = x * cv - z * cu, slot = Math.round(at / 0.4);
-        const l = by.get(room) ?? new Map(), q = l.get(slot), g = Math.max(this.shown(x + u * 0.06, z + v * 0.06), this.top(x, z) ?? -1e9) >= y ? y : -1e9;
-        if (!l.size) by.set(room, l);
-        if (!q) l.set(slot, { x, y: g, z, at, top: y }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (y > q.top) q.top = y; }
+      // where the ground comes out through it: the highest spot of each hand's breadth of it that lies in the ground. (Looked at upright strip by upright strip, and in each only as far up as there can be
+      // ground: a tower's wall has a million such spots, and Chicago's took longer than all other checks together)
+      const u = nx / flat, v = nz / flat, turn = Math.round(Math.atan2(v, u) * 2.55) / 2.55, cu = Math.cos(turn), cv = Math.sin(turn);
+      const c = [0, 3, 6].map((k) => { const x = P[o + k], z = P[o + k + 2]; return { x, y: P[o + k + 1], z, s: x * v - z * u }; }).sort((p, q) => p.s - q.s), wide = c[2].s - c[0].s, m = Math.max(1, Math.ceil(wide / 0.2));
+      const on = (p: typeof c[0], q: typeof c[0], s: number): typeof c[0] => { const k = q.s - p.s < 1e-6 ? 0 : Math.min(1, Math.max(0, (s - p.s) / (q.s - p.s))); return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, z: p.z + (q.z - p.z) * k, s }; };
+      for (let e = 0; e <= m; e++) {
+        const s = c[0].s + (wide * e) / m, one = on(c[0], c[2], s), two = s < c[1].s ? on(c[0], c[1], s) : on(c[1], c[2], s), [low, up] = one.y < two.y ? [one, two] : [two, one], tall = up.y - low.y, f = Math.max(1, Math.ceil(tall / 0.05));
+        const land = (k: number): number => { const x = low.x + (up.x - low.x) * k, z = low.z + (up.z - low.z) * k; return Math.max(this.shown(x + u * 0.06, z + v * 0.06), this.top(x, z) ?? -1e9); }, most = Math.max(land(0), land(0.5), land(1)) + 1.5;
+        for (let i = 0; i <= f; i++) {
+          const k = i / f, x = low.x + (up.x - low.x) * k, y = low.y + tall * k, z = low.z + (up.z - low.z) * k;
+          if (i && y > most) break;
+          const room = `${Math.floor(x / 10)},${Math.floor(z / 10)},${turn.toFixed(1)},${Math.round((x * cu + z * cv) / 1.6)}`, at = x * cv - z * cu, slot = Math.round(at / 0.4), g = land(k) >= y ? y : -1e9;
+          let l = by.get(room);
+          if (!l) by.set(room, (l = new Map()));
+          const q = l.get(slot);
+          if (!q) l.set(slot, { x, y: g, z, at, top: up.y }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (up.y > q.top) q.top = up.y; }
+        }
       }
     }
     // how often it goes up and down again along ten metres, beside what the wall's foot climbs: a bank that leans against one does not

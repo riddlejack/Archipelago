@@ -33,6 +33,7 @@ import { bare, doorsteps } from './bare';
 import type { Close } from './heights';
 import { paper, type Paper } from './paper';
 import { pack, packed } from './parcel';
+import { vines, wine as vinous } from './vineyards';
 import { spiky, whole } from './raster';
 import { below, hidden, vista, mountains } from './vistas';
 import { lidded, water } from './water';
@@ -558,7 +559,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (None of that asked for a color, and hardly anything in the streets does: on a first visit to London they lay waiting for the satellite for 1.8 s. So they are begun without it, and
   // what does need it goes to others the moment it is here: the near square's ground as far as it goes without streets, and that past it, which needs none. Both as it lies now, before the streets change it)
   const known_ = await Promise.race([looking.then(() => true), new Promise<false>((f) => setTimeout(f, 0, false))]), was = known_ ? H.lands : [{ ...H.lands[0], h: H.lands[0].h.slice() }, ...H.lands.slice(1)];
-  const sent = { lat, lon, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
+  plot.wine = vinous(plot, RINGS[0].half);
+  const sent = { lat, lon, wine: plot.wine, kit, living: how, old, known: plot.known, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, reach: REACH }, houses = housed(plot);
   const farther = { plot: { ...sent, lands: was, yards: null, shore: null, quayed: plot.quayed, map: packed(outside(plot)) }, month: row.month, mid: pack(mid), held: wet.held, houses };
   const nearer = { plot: { ...sent, lands: was.slice(0, 1), yards: null, shore: null, map: {} }, layer: bared(layers[0]), houses };
   const skied = looking.then((sat) => {
@@ -609,6 +611,12 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (kit.doc.plants) files['low.gzb'] = land.low;
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
+  const grapes = kit.doc.plants ? vines(plot, RINGS[0].half, way.hedges?.kinds.length ?? 0) : null;
+  if (grapes) { // (they stand in the garden's list of kinds, whether anybody there has a hedge or not)
+    way.hedges ??= { kinds: [], file: 'garden.gzb' };
+    way.hedges = { ...way.hedges, kinds: [...way.hedges.kinds, ...grapes.kinds] };
+    files[way.hedges.file] ??= new Float32Array(0);
+  }
   const { flora: _, ...own } = kit.doc;
   if (own.floor) own.floor = floorOf(kit, how) as unknown as typeof own.floor;
   // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
@@ -621,7 +629,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     // (a fair day of that month, as it usually looks there)
     weather: fairDay(kit),
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
-    ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
+    ...(kit.doc.plants ? { plants: { ...trodden(kit, how, land.built), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), ...(grapes ? { vines: grapes.vines } : {}), feed: undefined, shown: undefined } } : {}),
     ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
     streets: [], called: housedBy.names, things: [], labels: [], photos: [], ocean: null, ...rest.water.doc, ...way.doc,
   }), got = { lib: (await index!).lib ?? '', whole: halves ? (await index!).whole ?? null : null };
@@ -639,7 +647,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   // (somebody else sees to the trees, while it is thought over here where one stands first)
-  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).slice(0, 1), []) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
+  const growing = o.lend('trees', { plot: { ...sent, lands: H.lands.slice(0, 2), yards: null, shore: null, map: { land: pack((map.land ?? []).filter((q) => /^tree/.test(String(q.props.class)))), land_use: pack([...(map.land_use ?? []), ...mid].filter((q) => q.kind === 3 && q.props.class === 'vineyard'), ['class']), segment: pack(map.segment ?? [], ['class']), building: pack((map.building ?? []).slice(0, 1), []) } }, on: { classes: [strewn, land.classes[1]], low: land.low, built: land.built }, sat, barred: way.barred }).then((green) => {
     Object.assign(files, green.files); mark('trees');
     piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
     step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
