@@ -169,7 +169,7 @@ class Site {
     if (on === 'edge') return !this.basin(x, z) && w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
-    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
+    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 0.7 && up < 5 && !this.wet(x, z) && this.shore(x, z, 14); } // where seals lie: out of the waves' reach, and near enough to flee to them
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
@@ -332,10 +332,10 @@ export class Life {
     const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3);
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
-      const h = face + (r() + r() - 1) * (kept || S < 0.3 ? 2.8 : 0.45), turn = turnR * hand;
+      const h = face + (r() + r() - 1) * (kept || S < 0.3 || s.on === 'haul' ? 2.8 : 0.45), turn = turnR * hand;
       if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || (kept && !site.suits(on, x, z, long * 0.6)) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
-      const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : 1);
+      const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : s.on === 'haul' ? 0.78 + own() * 0.34 : 1);
       const k = out.length;
       // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log, and a cow a white one (sheep feed in any grass)
       const calm = (kept ? 0.05 : 0.16 + (male ? 0.2 : 0)) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - (S < 0.5 ? 1 : kept && S < 1 ? 0.6 : 0.25)) / 0.2));
