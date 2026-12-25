@@ -4,7 +4,7 @@ import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER,
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { arcade, pier, type Span } from './houses-spans';
-import type { Garage, KitHouse } from './plot';
+import { GALLERIES, type Garage, type KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
 const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9, PARASOL = 14;
@@ -427,8 +427,7 @@ function lean(M: Mesh, h: House, top: number): number {
 
 // ------------------------------------------------------------------------------------------------------------ on the walls and on the roof
 
-/** Balconies as wide as the front on every floor, one over another: how deep, and whether they are cast iron on posts that stand at the kerb, or masonry. */
-const GALLERIES: Record<string, [number, boolean]> = { 'creole townhouse': [1.9, true], 'khmer row house': [1.5, false] };
+/** Balconies as wide as the front on every floor, one over another. */
 function gallery(M: Mesh, e: Edge, g: Grid, deep: number, iron: boolean, close: boolean, over: boolean, posted: boolean): void {
   const nx = -e.dz, nz = e.dx, L = e.L, at = (u: number, o: number): Pt => [e.x + e.dx * u + nx * o, e.z + e.dz * u + nz * o], posts = Math.max(1, Math.round(L / (iron ? 2.7 : 3.6))), kind = iron ? IRON : TRIM, thick = iron ? 0.12 : 0.2, eave = g.first + g.floors * g.storey - 0.35;
   const [mx, mz] = at(L / 2, deep / 2), lines: [Pt, Pt][] = [[at(0.03, deep - 0.05), at(L - 0.03, deep - 0.05)], [at(0.05, 0), at(0.05, deep - 0.05)], [at(L - 0.05, deep - 0.05), at(L - 0.05, 0)]];

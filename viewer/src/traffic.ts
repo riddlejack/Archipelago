@@ -27,7 +27,7 @@ export interface Quiet { x: number; z: number; r: number }
 export interface Opening extends Quiet { dx: number; dz: number }
 interface Eye { x: number; z: number; dx: number; dz: number }
 /** That many seconds. */
-const ARRIVE = 2;
+const ARRIVE = 4;
 /** On a great avenue a car eight meters off fills a quarter of the picture: its lanes right beside whoever arrives, as far ahead as `NEAR`, stay empty for so many seconds. */
 const WARY = 160, NEAR = 16;
 /** and how many metres of a small street before them nobody drives in then */
@@ -165,13 +165,21 @@ export class Traffic {
       const wall = TALL.has(c.kind) && on > -75 && on < 90 && off < 6 + 0.06 * Math.abs(on) && nearestOn(c.lane, ex, ez).d < 5.5;
       // (nor does anybody drive up to the eye of who stands in a lane without a pavement, and wait there with the picture full of its bonnet)
       const mine = on > -30 && on < 70 && off < 8 && nearestOn(c.lane, ex, ez).d < 2.6;
-      if (wall || mine) { this.away(c); continue; }
+      // (nor does one stand at an arm's length waiting for a light, or roll by in those first seconds: it cannot stop short of a street that was shut before its nose)
+      const held = this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 4.5 : 7);
+      if (wall || mine || held) { this.away(c); continue; }
       if (!this.thronged && !c.two) continue;
       if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
       const l = c.lane, eye = nearestOn(l, ex, ez);
       if (on > -30 && eye.d > 5.5) continue;
       this.away(c);
     }
+  }
+  /** Whether something going that way comes within `near` metres of whoever looks, from the moment they do until the spot is let go: seen from the last breath before. */
+  private brushes(o: Opening, x: number, z: number, vx: number, vz: number, len: number, near: number): boolean {
+    const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
+    for (let t = CLEAR - 0.5; t <= CLEAR + ARRIVE; t += 0.5) { const u = x + vx * t - ex, v = z + vz * t - ez, on = u * o.dx + v * o.dz; if (on > -2 - len / 2 && Math.hypot(Math.max(0, Math.abs(on) - len / 2), u * o.dz - v * o.dx) < near) return true; }
+    return false;
   }
   private away(c: Car): void {
     this.out(c);
@@ -198,6 +206,7 @@ export class Traffic {
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : this.thronged ? 14 : 60) && s < z[1] + len) continue;
+      if (salt >= 1500000 && this.opening) { along(l, s, this.f); const v = 5; if (this.brushes(this.opening, this.f.x, this.f.z, this.f.dx * v, this.f.dz * v, len, two ? 4.5 : 7)) continue; }
       if (this.opening && (along(l, s, this.f), Math.min(Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z), this.wary ? Math.hypot(this.f.x - this.wary.x, this.f.z - this.wary.z) - 1 : 99) < 7 + len / 2)) continue; // (none stands right before the eye, or beside it)
       // (on two wheels they go two and three abreast, and past the cars: kept in one file, a street of Hanoi had room for four)
       const bias = (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), lat = two ? this.rest({ kind: k.kind, two, bias, wid } as Car, l) : 0;
@@ -255,6 +264,10 @@ export class Traffic {
   }
   private quiet: Quiet | null = null;
   private opening: Opening | null;
+  /** when somebody first looked, by the clock that `step` goes by: a street may be there only a while after the page began, and its first seconds are kept clear all the same */
+  since = 0;
+  /** whether these are they */
+  get arriving(): boolean { return !!this.opening; }
   /** a land where most ride something small, or the streets are full all day */
   private readonly thronged: boolean;
   /** The street that a view was chosen for, from end to end: more turn into it than into others of its kind. (Left to chance, the main street of a town
@@ -528,9 +541,10 @@ export class Traffic {
   }
 
   step(time: number): void {
-    if (this.opening && !this.cleared && time > -CLEAR) { this.cleared = true; this.hush(this.quiet); this.refill?.(); this.refill = null; }
-    if (this.opening && time > ARRIVE) { this.opening = null; this.hush(this.quiet); }
-    if (this.wary && time > WARY) { this.wary = null; this.hush(this.quiet); }
+    const here = time - this.since;
+    if (this.opening && !this.cleared && here > -CLEAR) { this.cleared = true; this.hush(this.quiet); this.refill?.(); this.refill = null; }
+    if (this.opening && here > ARRIVE) { this.opening = null; this.hush(this.quiet); }
+    if (this.wary && here > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {

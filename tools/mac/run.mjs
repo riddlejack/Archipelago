@@ -649,6 +649,7 @@ async function visit(place, engine) {
         const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
         if (!v) return null;
         a.resize(w, h);
+        a.clock = 1; // (as whoever arrives sees it: half a minute on, some rider's face was all of the picture)
         a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
         return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
       }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
