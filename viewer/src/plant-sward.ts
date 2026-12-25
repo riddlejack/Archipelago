@@ -30,14 +30,16 @@ export const ROWS = 17;
 export const FRONTS = 3;
 export interface Shared { eye: N; /** where people stand to look, x and z, and which way */ front: N; px: N; gust: (xz: N) => N; ground: Turf; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** and whether it came up as lava: grey stones without a crystal to be seen, in slabs */ molten: boolean; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
 
-/** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
+/** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is, stones that lie even between their drifts; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
   const t = new Float32Array(ROWS * 4 * 4);
   const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.20, [SCRUB]: 0.10, [SAND]: 0.02, [FOREST]: 0.02 };
+  // where little grows nothing hides them: wind and rain carry the fine earth off and leave its stones
+  const strewn: Record<number, number> = ({ desert: { [SOIL]: 0.75, [SCRUB]: 0.60 }, steppe: { [SOIL]: 0.45, [SCRUB]: 0.32 }, mediterranean: { [SOIL]: 0.55, [SCRUB]: 0.42 } } as Record<string, Record<number, number>>)[d.kind] ?? {};
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
-    t.set([s[9] ?? OWN[i] ?? REST, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
+    t.set([s[9] ?? OWN[i] ?? REST, strewn[i] ?? stones[i] ?? 0, s[8] ?? 0, (strewn[i] ?? 0) * 0.35], (ROWS * 2 + i) * 4);
     t.set(tuftRow(d, i), (ROWS * 3 + i) * 4);
   });
   const x = new THREE.DataTexture(t, ROWS, 4, THREE.RGBAFormat, THREE.FloatType);
@@ -198,8 +200,9 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // on a river's bed they show along its margin; in deep water they are the bed's own business
     const shore = smoothstep(26, 1, site.water).toVar(), n2 = texture(noiseTexture(), xz.div(3.7).add(0.3)).level(0).toVar();
     // thick where the water sorts them, in drifts and streaks further up
-    const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)).toVar();
-    const bar = packed ? smoothstep(0.5, 0.95, textureLoad(S.table, ivec2(row, int(2)), int(0)).y).toVar() : float(0);
+    const lot = textureLoad(S.table, ivec2(row, int(2)), int(0)).toVar(), dens = lot.y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06).add(lot.w), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)).toVar();
+    const bar = packed ? smoothstep(0.5, 0.95, lot.y).mul(step(lot.w, 0.001)).toVar() : float(0);
+    if (packed) dens.mulAssign(select(lot.w.greaterThan(0.001), float(0.16), float(1))); // (a heap's tile holds eight times as many)
     const small = packed ? (attribute('rad', 'vec2') as N).x : big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
     // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee. A flood sorts what it
     // carries: here the great ones lie together, there it is all shingle, and the sand buries the small ones and leaves the great ones' heads out
@@ -210,8 +213,8 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     }
     const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = (attribute('blade', 'vec3') as N).toVar(), n = (attribute('normal', 'vec3') as N).toVar();
-    // by a river every stone has been rolled round, and so have most on the terraces it has left; anywhere else they lie as they broke
-    const worn = step(fract(r.y.mul(9.1)), mix(float(terraced ? 0.65 : 0), float(1), smoothstep(30, 14, site.water))).toVar();
+    // by a river every stone has been rolled round, and so have most on the terraces it has left (a desert has none: its rivers run deep below); anywhere else they lie as they broke
+    const worn = step(fract(r.y.mul(9.1)), mix(terraced ? select(lot.w.greaterThan(0.2), float(0.08), float(0.65)) : float(0), float(1), smoothstep(30, 14, site.water))).toVar();
     if (!packed && !big) { const ball = normalize(v).toVar(); v.assign(mix(v, ball.mul(vec3(1, 0.6, 1)), worn.mul(0.8))); n.assign(normalize(mix(n, normalize(ball.mul(vec3(1, 1.7, 1))), worn))); }
     // lava breaks into slabs
     if (S.molten) { v.assign(v.mul(vec3(1, 0.68, 1))); n.assign(n.mul(vec3(1, 1.47, 1))); if (!packed) n.assign(normalize(n)); }
@@ -240,7 +243,7 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     vAt.assign(vec4(inside.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
     return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(mix(spin(v), v, card).mul(size)).add(g.up.mul(size.mul(deep).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));
   })();
-  cobbleSkin(m, vCol, vNor, vWet.x, vAt, vFace, S.molten, packed ? undefined : { earth: vEarth, up: vWet.z, broken: big ? float(0) : vWet.w });
+  cobbleSkin(m, vCol, vNor, vWet.x, vAt, vFace, S.molten, packed ? undefined : { earth: vEarth, up: vWet.z, broken: ring.size > 4 ? float(0) : vWet.w });
   m.aoNode = packed ? smoothstep(-0.35, 0.15, vWet.y).mul(0.5).add(0.5) : smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
   return m;
 }

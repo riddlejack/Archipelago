@@ -29,11 +29,14 @@ export class Floor {
   private readonly banks: boolean;
   /** whether the gravel beside its roads is another than that of its rivers and tracks */
   readonly verges: boolean;
+  /** whether most of its gravel is the lanes and yards of a village by the water: then only what lies by the water is a beach */
+  readonly lanes: boolean;
 
   /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank, under `verge` for a road's shoulder */
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N, sward: number[][] = []) {
     this.banks = !!of.bank;
     this.verges = !!of.verge;
+    this.lanes = this.verges && !!of.lanes;
     const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c === VERGE ? 'verge' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
     const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
     set.second.forEach((to, i) => { usual[to] = usual[i]; });

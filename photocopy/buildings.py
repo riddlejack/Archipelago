@@ -795,8 +795,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
             way_in = way_in if isinstance(way_in, dict) else {way_in: door}
             door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
-        if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
+        if (j.floor is not None or j.tags.get("monastic")) and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
+        if j.tags.get("monastic") and cloister.sheer(j, p, q):
+            door = -1
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
@@ -1127,6 +1129,8 @@ def _above(j, M, blocks, main, rng):
                 M.box(e, way_, (w[0] + .06, w[1] + .06), y + up - .15, y + up + .02, BRICKS if thin else TRIM)
                 for t in [0.0] if thin else np.linspace(-w[0] * .6, w[0] * .6, 2 if w[0] < .8 else 3):
                     M.turned((e[0] + way_[0] * t, e[1] + way_[1] * t), [(0.12, y + up), (0.09, y + up + .35), (0, y + up + .35)], 6, BRICKS)
+    if j.tags.get("monastic"):
+        cloister.adorn(j, M, main, np.random.default_rng(j.seed + 5), _slope)
     if j.edges is not None:
         for b in main:
             if b.kind == roofs.MANSARD:

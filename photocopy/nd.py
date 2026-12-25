@@ -71,14 +71,14 @@ def _box(input, size, k) -> bool:
 def maximum_filter(input, size=None, **k):
     """As scipy's."""
     if _box(input, size, k) and not np.isnan(input).any():
-        return cv2.dilate(np.ascontiguousarray(input), np.ones((int(size),) * 2, np.uint8))
+        return cv2.dilate(np.ascontiguousarray(input), np.ones((int(size),) * 2, np.uint8), borderType=cv2.BORDER_REFLECT)  # (left to itself it puts the least number there is round the picture, and that is more than minus infinity: one cell of a cliff on the edge of a world ran away with all of it)
     return _nd.maximum_filter(input, size=size, **k)
 
 
 def minimum_filter(input, size=None, **k):
     """As scipy's."""
     if _box(input, size, k) and not np.isnan(input).any():
-        return cv2.erode(np.ascontiguousarray(input), np.ones((int(size),) * 2, np.uint8))
+        return cv2.erode(np.ascontiguousarray(input), np.ones((int(size),) * 2, np.uint8), borderType=cv2.BORDER_REFLECT)
     return _nd.minimum_filter(input, size=size, **k)
 
 

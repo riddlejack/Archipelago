@@ -28,7 +28,7 @@ QUARRY = {
 }
 LIMESTONE = ("Indiana", "US-IN", "Illinois", "US-IL")  # built of what lies under them: Bedford's stone, and Joliet's, which is as pale and has no crystals either
 STEEL = {
-    "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4f6f5c", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
+    "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4d6057", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
     "us_east": ("#5d7a6b", "#7f8c93", "#6d7a80"), "us_west": ("#5f7f6d", "#8a9397"), "nyc": ("#6b7f8b", "#7a6a5d", "#5d7a6b"), "north": ("#7d868a", "#5f6e70"),
 }
 
