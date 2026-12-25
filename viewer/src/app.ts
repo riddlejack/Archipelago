@@ -5,7 +5,7 @@ import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { asKin, together } from './kin';
-import { jointly } from './joint';
+import { jointly, waited } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -404,6 +404,7 @@ export class App {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
+    waited.in = p.renderTarget;
     if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
