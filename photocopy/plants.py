@@ -730,6 +730,25 @@ def _before_the_lens(w, low: np.ndarray, long: float = 8.0) -> None:
         low[box] = np.where((low[box] > 0) & (low[box] <= 250) & (ahead > -1.5) & (ahead < long) & (aside < 1.5 + .9 * np.maximum(ahead, 0)), 251, low[box])
 
 
+def under_decks(w, low: np.ndarray, head: float = 4.0) -> None:
+    """Nothing is let grow up through a bridge: where its deck is less than `head` metres over the ground no bush has room, and little light falls. A shrub of the river's bank stood in
+    the lane of a low bridge in Nuremberg."""
+    from . import bridges
+    g = w.grids[0]
+    decks = [(b.outline.buffer(.6), 1) for b in w.data.get("bridges") or [] if b.outline is not None and not b.more.get("aloft")]
+    if not decks:
+        return
+    on = surface.rasterize(decks, g) > 0
+    x, z = (q[on] for q in g.centres())
+    up = bridges.deck_height(w, x, z) - w.ground[0][on]
+    at = np.nonzero(on)
+    close = np.isfinite(up) & (up < head)
+    shut = np.zeros_like(on)
+    shut[at[0][close], at[1][close]] = True
+    low[shut] = 255
+    low[ndimage.binary_dilation(shut, iterations=max(1, round(1.2 / g.cell))) & (low <= 250)] = 251  # nor does one lean in over its railing
+
+
 def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
     """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
     n = low.shape[0]
@@ -778,6 +797,7 @@ def pack(w, out) -> dict:
         for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)):
             at = np.clip(i + a, 0, n - 1), np.clip(j + b, 0, n - 1)
             low[at] = np.where(low[at] <= 250, 251, low[at])
+    under_decks(w, low)
     middles = w.grids[0].centres()
     for x, z, r in w.data.get("cleared") or ():  # nor any low growth where somebody saw that nothing grows, or only a tree
         i, j = (int(np.round(v)) for v in w.grids[0].rc(x, z))
