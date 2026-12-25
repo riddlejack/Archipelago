@@ -339,10 +339,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           });
         });
         // any plaster that has stood a few winters: the street splashed up its foot, damp gray-green with a ragged upper edge, and clouds where it dries slowly
+        // (where the ground falls away the wall goes down with it, and is no wetter for that: Manarola's houses had stood in five metres of tide mark)
         const coat6 = step(abs(f0.w.sub(18)), 0.5).mul(oneMinus(young1)).toVar();
         If(coat6.greaterThan(0.5), () => {
           const many6 = smoothstep(0.08, 0.30, rec(12).x).toVar(), a6 = texture(noiseTexture(), vec2(u.div(2.7).add(seed.mul(11)), p.y.div(3.1))).rgb.toVar(), b6 = texture(noiseTexture(), vec2(u.div(0.71).add(seed.mul(3)), p.y.div(1.9))).r;
-          const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(many6.mul(0.6).add(0.35)).toVar();
+          const wet6 = smoothstep(0.62, 0.0, y.sub(a6.r.mul(1.5).sub(0.45)).add(b6.sub(0.5).mul(0.5))).mul(smoothstep(-2.4, -0.7, y.add(a6.b))).mul(many6.mul(0.6).add(0.35)).toVar();
           col.mulAssign(mix(vec3(1), vec3(0.60, 0.585, 0.52), wet6.mul(b6.mul(0.6).add(0.62))));
           col.mulAssign(a6.g.sub(0.5).mul(many6.mul(0.30).add(0.10)).add(1));
         });
