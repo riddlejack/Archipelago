@@ -171,7 +171,7 @@ export interface TarGot { at: Float32Array<ArrayBuffer>; index: Uint32Array<Arra
 export function tarAsk(low: Way[], tars: Way[], decked: Way[], knots: readonly Knot[], look: RoadLook, half: number, sheet: Float32Array, n: number): TarAsk {
   const all = [...new Set([...low, ...decked])], nth = new Map(all.map((q, i) => [q, i])), of = (l: Way[]): number[] => l.map((q) => nth.get(q)!);
   return {
-    ways: all.map(({ line, x, cls, town, kerbed, seed, half, concrete, age, stops, out, deck }) => ({ p: Float64Array.from({ length: line.n * 2 }, (_, i) => (i & 1 ? line.z : line.x)[i >> 1]), x, cls, town, kerbed, seed, half, concrete, age, stops, out, up: !!deck })),
+    ways: all.map(({ line, x, cls, town, kerbed, seed, half, concrete, age, stops, out, deck }) => ({ p: line.points(), x, cls, town, kerbed, seed, half, concrete, age, stops, out, up: !!deck })),
     low: of(low), tars: of(tars), decked: of(decked), knots: knots.map(({ x, z, arms }) => ({ x, z, arms: arms.map(({ q, s, away }) => [nth.get(q) ?? -1, s, away]) })), look, half, sheet, n,
   };
 }
