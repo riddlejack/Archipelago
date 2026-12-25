@@ -29,6 +29,7 @@ SIENA = (43.318, 11.331, .12)  # and how far, in degrees, they burnt bricks for 
 STONE = ("#c39c62", "#ba9259", "#caa66f")  # (the sandstone of the hills has gone brown and gold with age; pictures of rough stone take color away)
 BRICK = ("#a5664a", "#ad7152", "#9c5f45")
 TRAVERTINE = "#b9ab95"
+TRODDEN = "#947464"  # (bricks underfoot are rubbed and gray with dust: Sentinel-2 has the Campo at 140, 122, 108, its haze and pale lines with it)
 
 
 def called(p: dict) -> str:
@@ -76,7 +77,7 @@ def shell(w) -> int:
         lines = shapely.union_all([shapely.LineString([foot + 4 * d, foot + long * d]).buffer(RIB / 2, cap_style="flat") for d in np.column_stack([np.cos(ways), np.sin(ways)])]).intersection(g)
         parts = lambda q: [p for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1]
         w.data.setdefault("grounds", []).extend([dict(geom=p, laid="stone", colour=TRAVERTINE, along=None) for p in parts(lines)] +
-                                                [dict(geom=p, laid="herringbone", colour=BRICK[1], along=None) for p in parts(g.difference(lines))])
+                                                [dict(geom=p, laid="herringbone", colour=TRODDEN, along=None) for p in parts(g.difference(lines))])
     return round(sum(g.area for g in done))
 
 
