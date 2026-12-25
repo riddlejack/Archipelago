@@ -938,7 +938,9 @@ def test_walls_of_stone_tell_a_bridge_of_stone_and_its_piers():
     refuges.tell(w, b)
     b.kind, b.more = bridges._kind(b, "britain", b.more)
     assert b.kind == "arch"
+    b.y = 3 - 3 * ((b.s - 50) / 50) ** 2
     refuges.settle(w, [b])
+    assert 10 < b.s[b.y.argmax()] < 37 and b.y.max() < 1.4 and abs(b.y[0]) + abs(b.y[-1]) < .01, "highest over its arches, and not over the middle of the causeway"
     A = b.more["arches"]
     assert len(A) == 3 and np.allclose([z - a for a, z in A], [6.7, 9.8, 7.4], atol=.4), "from pier to pier, and a causeway for the rest"
     assert float(b.wide(17.2)) > 2.2 and float(b.wide(23)) < 1.7 and len(b.more["on"]) == len(b.s) == len(b.y)

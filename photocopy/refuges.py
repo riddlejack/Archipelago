@@ -103,4 +103,9 @@ def settle(w, B) -> None:
         b.s, b.c, b.n, b.half = s, c, n, half
         wide = float(np.median([z - a for a, z in arches]))
         b.more |= {"arches": arches, "refuges": tuple(R), "course": .26, "wall": "rubble", "rail": "parapet", "thick": .55 + .025 * wide}
+        m = (arches[0][0] + arches[-1][1]) / 2
+        if abs(m / s[-1] - .5) > .15 and all(b.ends):  # it is highest over its arches, and the causeway comes down from there, instead of a hump over the middle of both
+            top = min(float(b.y.max()), max(b.y[0], b.y[-1]) + min(1.3, .05 * max(m, s[-1] - m)))
+            e = np.where(s < m, b.y[0], b.y[-1])
+            b.y = np.maximum(e + (top - e) * (1 - (np.abs(s - m) / np.where(s < m, m, s[-1] - m)) ** 1.6), b.low + .3)
         w.note("arches of a bridge", "measured", "", f"{len(arches)} arches between the piers under {2 * len(R)} refuges that the map draws in the walls of {b.name or 'a stone bridge'}")

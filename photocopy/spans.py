@@ -209,7 +209,7 @@ def floor(M, b: Bridge, where: str) -> float:
         return 0.0
     boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", "")) and (b.road is None or b.road[1] - b.road[0] < 6)  # else that is its footway
     if b.road is None:
-        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else ROAD if str(b.tags.get("surface", "")) in ("asphalt", "chipseal") else FLAGS)
+        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else ROAD if str(b.tags.get("surface", "")) in ("asphalt", "chipseal", "gravel", "fine_gravel", "compacted") else FLAGS)
         return 0.0
     a, z = b.road
     a_, z_ = (lambda q: np.maximum(a, -b.wide(q) + .2)), (lambda q: np.minimum(z, b.wide(q) - .2))
