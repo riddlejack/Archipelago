@@ -35,7 +35,7 @@ export const LAWNED = /^(US|CA|AU|NZ)$/;
 export const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
 /** short grass that somebody cuts */
 const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
-const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
+const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]), BUILDS = Uint8Array.from({ length: 256 }, (_, c) => (BUILT.has(c) ? 1 : 0));
 const LUM = [0.3, 0.6, 0.1];
 /** the hue of earth that people walk on: a satellite's point in a town is half roofs and trees, and tells only how light it is */
 const EARTH: Rgb = [0.30, 0.215, 0.15];
@@ -208,18 +208,21 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
 
     // ---- steep ground sheds its soil; snow lies where it was seen in a month cold enough
     const m = l.n, h = l.h, seen = !!s, bank = r === 0 && plot.shore && plot.living !== 'country' && !earthen && !dry && !tidal ? distance((o) => plot.shore!.wet[o] === 1, 1024, 1, 9) : null;
-    for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
-      const a = Math.min(m - 2, Math.max(1, Math.floor(i / f))), b = Math.min(m - 2, Math.max(1, Math.floor(j / f))), q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half;
-      const sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell);
+    // (which spot of the picture, and which point of the heights, a column lies on: four million cells ask)
+    const columns = new Int32Array(n), points = new Int32Array(n), pixel = s ? (2 * s.half) / s.n : 1;
+    for (let i = 0; i < n; i++) { const e = s ? Math.floor(((i + 0.5) * cell - l.half + s.half) / pixel) : -1; columns[i] = s && e >= 0 && e < s.n ? e * 3 : -1; points[i] = Math.min(m - 2, Math.max(1, Math.floor(i / f))); }
+    for (let j = 0, o = 0; j < n; j++) for (let i = 0, was = -1, sl = 0, z = (j + 0.5) * cell - l.half, b = points[j], row = columns[j] < 0 ? -1 : columns[j] * s!.n; i < n; i++, o++) {
+      const a = points[i], q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half;
+      if (q !== was) { was = q; sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell); }
       if (bank && bank[q] < 8 && bank[q] > 0 && sl > 0.4 && sl < 2.2 && c !== SAND) k[o] = GRASS; // (the bank of a town's river is grown over)
-      else if (!BUILT.has(c) && c !== SAND && c !== SNOW && sl > 0.62) {
+      else if (sl > 0.62 && !BUILDS[c] && c !== SAND && c !== SNOW) {
         const g = seen ? green(s!, x, z) : 0.4, hold = (c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
         if (sl > Math.tan((hold * Math.PI) / 180)) k[o] = ROCK;
       } else if (c === PAVING && sl > 0.55) k[o] = SOIL;
       if (s) {
-        const p = spot(s, x, z);
-        if (p[0] >= 0) {
-          const lo = Math.min(p[0], p[1], p[2]), hi = Math.max(p[0], p[1], p[2]);
+        const e = row < 0 || columns[i] < 0 ? -1 : row + columns[i], p0 = e < 0 ? -1 : s.rgb[e];
+        if (p0 >= 0) {
+          const p1 = s.rgb[e + 1], p2 = s.rgb[e + 2], lo = Math.min(p0, p1, p2), hi = Math.max(p0, p1, p2);
           if (lo > 0.3 && hi - lo < 0.08 && cover[o] !== PAVING + 1 && c !== ASPHALT && warmth(lat, month, h[q] + up) < 7) k[o] = SNOW;
           else if (k[o] === SNOW && lo < 0.22) k[o] = ROCK;
           // the map's cover is of one year and coarse: grass the satellite sees bare is bare
@@ -228,7 +231,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       } else if (k[o] === SNOW && warmth(lat, month, h[q] + up) > 8) k[o] = ROCK;
     }
     const w = wet[r];
-    if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
+    if (w) for (let b = 0, q = 0; b < m; b++) for (let c = 0; c < m; c++, q++) if (w[q]) for (let j = b * f; j < b * f + f; j++) k.fill(BED, j * n + c * f, j * n + c * f + f);
     if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (!k[o] || k[o] === GRASS) told[o] = 1; /* (a bed dug in a pavement stays one) */ if (k[o] === GRASS) low[q] = 254; else if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
     if (r === 0 && laid && !earthen && !/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
       // before a shop it is paved however far its windows stand back: a green strip along them is seen in no High Street

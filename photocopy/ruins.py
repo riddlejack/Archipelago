@@ -19,6 +19,7 @@ STREETS = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential
 LEFT = 1.7, 3.3  # metres: how much of a wall is left
 DOOR = 1.1  # metres
 THIN = 1.6  # metres: no house is as narrow as that all through
+TRADES = re.compile(r"hotel|lodging|bed_and_breakfast|hostel|restaurant|cafe|coffee|eatery|bar$|pub$|bakery|store|shop|school|salon|pharmacy|bank$|mosque|church")  # what people run who live in a place
 TIMBER = {"JP", "KR", "KP", "CN", "TW", "HK", "MO", "VN"}  # where houses are of wood no walls are left of one: what has an outline there has a roof
 
 
@@ -65,6 +66,13 @@ def fallen(near: dict, cc: str = "") -> list:
         n = len(homes.query(at, predicate="dwithin", distance=200))
         return n >= 8 and n > .2 * len(every.query(at, predicate="dwithin", distance=200))
 
+    trades = [f.geom for f in near.get("place", []) if f.geom.geom_type == "Point" and TRADES.search(f.props.get("basic_category") or "")]
+    trade = shapely.STRtree(trades) if trades else None
+
+    def lively(at) -> bool:
+        """Six inns, shops or schools round it (Chefchaouen's old town, all lanes and steps, lost 293 houses to its five sights; Machu Picchu has one café)."""
+        return trade is not None and len(trade.query(at, predicate="dwithin", distance=150)) >= 6
+
     out = []
     for f in houses:
         if _said(f) or _bare(f):
@@ -75,7 +83,7 @@ def fallen(near: dict, cc: str = "") -> list:
         at = f.geom.centroid
         if ground is not None and ground.contains(at):
             out.append(f)
-        elif sum(q.distance(at) < 200 for q in known) >= 4 and (street is None or not len(street.query(at, predicate="dwithin", distance=120))) and not town(at):
+        elif sum(q.distance(at) < 200 for q in known) >= 4 and (street is None or not len(street.query(at, predicate="dwithin", distance=120))) and not town(at) and not lively(at):
             out.append(f)
     return out
 
