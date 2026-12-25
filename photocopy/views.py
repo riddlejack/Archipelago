@@ -1033,6 +1033,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         for i, k in zip(a, b):
             if up[k] > .92 * tall[i]:  # (Bruges' belfry stands at the front of its hall; Cologne has two, and the nearer one rises higher in the picture)
                 tips.setdefault(int(i), []).append(parts[k].geom.centroid.coords[0][:2])
+    domes = [(f.geom.centroid, math.sqrt(f.geom.area / math.pi), float(f.props["height"]), min(float(f.props.get("roof_height") or 0) or 99, .5 * math.sqrt(f.geom.area))) for f in w.data["near"].get("building_part", []) if f.props.get("roof_shape") == "dome" and f.geom.area > 300 and (f.props.get("height") or 0) > 40]
     if (scan := (w.data.get("scans") or [None])[0]) is not None:  # the laser knows how high the whole of it goes: over the middle of the Château Frontenac there is a court
         lab = surface.rasterize([(f.geom, i + 1) for i, f in enumerate(near)], w.grids[0], np.int32)
         up = np.where(lab > 0, scan.surface - scan.ground, 0)
@@ -1089,6 +1090,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         front = _front(w, f, c, h, long)
+        dome = max((k for k in domes if f.geom.contains(k[0]) and k[2] > .5 * h), key=lambda k: k[1], default=None)
         meant = f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < (200 if f.geom.area > 4000 else 90 if f.geom.area > 1500 else 0)  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else []), *(_about(w, f.geom, h) if meant else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
@@ -1117,6 +1119,13 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             v += 1.8 * (float((hit[0] if meant and hit[0].all() else hit[:, :2]).mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
             v -= (.2 if meant else .5) * frame.hemmed(q, math.degrees(math.atan2(to[0], -to[1])))
+            if dome is not None:  # a church with a great dome is known by that: from close before its doors the gable hides it (St Paul's)
+                o, r, top_, rise = dome
+                t = np.array([o.x - x, o.y - z]) / max(math.hypot(o.x - x, o.y - z), 1)
+                D = np.array([[o.x - t[0] * r * a, foot + top_ - rise * b, o.y - t[1] * r * a] for a, b in ((1.05, 1), (.95, .7), (.75, .35))])
+                line = shapely.LineString([(x, z), (o.x - t[0] * r * 1.3, o.y - t[1] * r * 1.3)])  # over the church's own gable, which no map of heights shows as sharp as it is
+                own_ = max(((float(g_.props["height"]) + foot - q.eye[1]) / max(g_.geom.distance(Point(x, z)), 1) for g_ in parts if g_.geom.intersects(line)), default=0.0)
+                v += 1.2 * (float((q.sees(D, 2.0) & ((D[:, 1] - q.eye[1]) / np.hypot(D[:, 0] - x, D[:, 2] - z) > own_)).mean()) - 1)
             v -= frame.walled(q, math.degrees(math.atan2(to[0], -to[1])), (float(turn.min()), float(turn.max())))
             v -= 1.2 * float(np.clip((up - (56 if meant else 52)) / 14, 0, 1))  # (no lens takes in what stands right overhead without bending it: Antwerp's tower)
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
