@@ -424,7 +424,10 @@ def raw(w) -> np.ndarray | None:
         torn &= ~((ndimage.mean(sea[i, j], lab, at) > .5) & (ndimage.mean(ndimage.binary_dilation(face, iterations=max(1, round(4 / g.cell))), lab, at) > .2))
     sat = (w.data.get("sats") or [None])[0]
     if air is None and sat is not None:  # where the satellite could see it, it saw it grown over
-        torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (ndimage.mean(surface.greenness(sat, g.cell), lab, at) > .7))
+        green = ndimage.mean(surface.greenness(sat, g.cell), lab, at)
+        torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (green > .7))
+        if sea is not None:  # and no river runs along a harbour: a steep bank over still salt water that is green from above is turf (Reine had grey scars all along its meadows)
+            torn &= ~((ndimage.mean(sea[i, j], lab, at) > .5) & (green > .5))
     m = np.r_[False, torn][lab]
     return m if m.any() else None
 

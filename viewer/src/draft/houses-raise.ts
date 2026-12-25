@@ -136,6 +136,11 @@ export function raise(M: Mesh, h: House): boolean {
     // (both corners stand out from the house)
     return [p, q].every((o) => o.L > h.walk!.deep + 3 && Math.abs(o.dx * e.dx + o.dz * e.dz) < 0.4) && p.dx * e.dz - p.dz * e.dx < 0 && e.dx * q.dz - e.dz * q.dx < 0 ? { deep: h.walk.deep, beam: g.first - (h.walk.arched ? 0.3 : 0.5) } : null;
   });
+  let valley = -1;
+  if (near && !h.hung && /chalet|^alpine|salzkammergut$/.test(k.family) && roll(h.seed, 72) < 0.66) {
+    let least = Math.min(...edges.filter((e) => e.face === FRONT).map((e) => (e.ga + e.gb) / 2), Infinity) - 0.4;
+    edges.forEach((e, i) => { const g = (e.ga + e.gb) / 2; if (e.L > 5 && e.gap > 4 && e.beside < h.ground && g < least) { least = g; valley = i; } });
+  }
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
     if (e.L < 0.03) continue;
@@ -178,6 +183,8 @@ export function raise(M: Mesh, h: House): boolean {
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
     let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
+    // (a chalet has its long balconies toward the valley, wherever the road runs)
+    if (i === valley && !street && n) dress = k.front[2] & 7;
     if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
       // (what hangs over the ground, the upper part of a great house, has neither door nor shop, or a flight of steps would climb four floors to it)
@@ -341,11 +348,12 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
         return [x + (oi * mz - om * nz) / det, z + (om * nx - oi * mx) / det];
       };
       const A = past(e.x, e.z, edges[p], over(p)), B = past(ex, ez, edges[q], over(q));
-      add(e.x, e.z);
+      const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
+      // (past a gable the edge of the roof runs straight from its eaves to its ridge; by way of the wall's corner it had a black notch in it. Wengen)
+      if (!(H && over(p) > 0)) add(e.x, e.z);
       if (oi > 0 || over(p) > 0) add(A[0], A[1]);
       if (oi > 0 || over(q) > 0) add(B[0], B[1]);
-      add(ex, ez);
-      const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
+      if (!(G && over(q) > 0)) add(ex, ez);
       const verge = (g: [number, number, number], m: Edge, o_: number): [number, number] => [g[0] - m.dz * o_, g[1] + m.dx * o_];
       const V = G && verge(G, eq, over(q)), W = H && verge(H, ep, over(p));
       if (V) add(V[0], V[1]);
