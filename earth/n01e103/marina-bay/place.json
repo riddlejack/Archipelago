@@ -14,6 +14,8 @@
   "touches": [
     {"patch": "1.286755,103.854402", "line": [[5.69, -27.19], [-0.46, -25.31], [-10.91, -18.94], [-12.9, -1.0], [-10.9, 14.99], [-10.9, 14.99], [-7.91, 42.91], [15.37, 44.89], [32.42, 14.01], [23.02, 5.68], [23.01, 5.67], [23.0, 5.67], [23.0, 5.66], [22.99, 5.65], [22.99, 5.64], [22.99, 5.63], [22.98, 5.62], [22.98, 5.62], [20.49, -22.51], [13.79, -23.1], [13.78, -23.1], [13.77, -23.1], [13.76, -23.11], [13.75, -23.11]], "laid": "stone", "colour": "#a7a49b", "why": "large pale grey granite slabs over the whole plaza and the jetty in four photos"},
     {"patch": "1.286999,103.854636", "line": [[-20.0, 0.0], [4.1, -8.9], [21.3, 6.7], [13.6, 14.4], [-2.0, 0.7], [-12.1, 3.7]], "laid": "stone", "colour": "#a7a49b", "why": "large pale grey granite slabs over the whole plaza and the jetty in four photos"},
+    {"house": "1.285407,103.859190", "gone": true, "why": "houses guessed by the program on the open promenade between the museum and the halls: photos show paving and palms there"},
+    {"house": "1.285624,103.859314", "gone": true, "why": "houses guessed by the program on the open promenade between the museum and the halls: photos show paving and palms there"},
     {"house": "1.285995,103.859713", "gone": true, "why": "a shelter or the roof of the museum's foot on the map, no house: photos show a low white roof on posts"},
     {"house": "1.286312,103.859353", "gone": true, "why": "a shelter or the roof of the museum's foot on the map, no house: photos show a low white roof on posts"},
     {"house": "1.286483,103.854573", "gone": true, "why": "two low sales huts and a small statue on the map, told with the park instead of tall houses"},
