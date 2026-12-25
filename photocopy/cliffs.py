@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, relief, steepwood, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, falls, folk, livingrock, net, panels, pillars, relief, steepwood, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -75,8 +75,9 @@ def over_sheet(w, a: np.ndarray | None) -> np.ndarray | None:
 def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
-    done, was, mapped = False, ground(w, WIDE), 0.0
+    done, was, mapped, cleft = False, ground(w, WIDE), 0.0, 0.0
     outer = None
+    lying = pillars.lie(w.ground[1], w.grids[1]) if pillars.here(w) else None
     for r in (*SHEETS, 1):
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
         if (nat >= 3).mean() < .02 or g.cell > 1.2 * np.max(nat):
@@ -124,14 +125,31 @@ def sharpen(w) -> None:
             h = np.where(nat == n, new, h)
             if n >= 12 and r != 1:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
+        if lying and r != 1 and float(np.median(nat)) >= pillars.COARSE:
+            h = pillars.stand(h, *g.centres(), lying, g.cell, crags.built(w, g))
+        if r != 1 and _washed(w) and float(np.median(nat)) >= crags.BLUR - 1:
+            h = crags.domed(h, g.cell, *g.centres(), w.data.get("horns") or [])
+            open_ = crags.fingers(h, g.cell, *g.centres(), crags.built(w, g))
+            cleft += float((h - open_ > 3).sum()) * g.cell**2 / 1e4 if r == WIDE else 0
+            h = open_
         put(w, r, h)
     if not (_washed(w) or w.data.get("domes")):  # (and a rock that wears down smooth has no ledges)
         done |= _crags(w)
     if mapped > 2000:
         w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
-    if done or mapped:
+    if cleft > .1:
+        w.note("clefts between the fingers of rock", "inferred", "", f"over {cleft:.0f} ha of wall: cemented rubble opens along upright joints, one every 15 to 40 m, and a survey this coarse bridges them; where each lies is a guess")
+    if lying and (tall := float((lying[3] - lying[2] > pillars.TALL[1]).sum()) * w.grids[1].cell**2) > 1e5:
+        w.note("a forest of stone pillars", "inferred", "", f"over {tall / 1e6:.1f} km2: level sandstone comes apart along upright joints here, and the survey knows only the mean height of pillars and gaps. How many stand and how high follows from it, which ones is a guess")
+        done = w.data["pillars"] = True
+    if done or mapped or cleft:
         # the middle ring moves with the sheet that lies on it
         w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
+        if lying:
+            g, q = w.grids[1], grid(w, WIDE)
+            x, z = g.centres()
+            beyond = np.maximum(np.abs(x - q.cx), np.abs(z - q.cz)) > q.half
+            w.ground[1] = np.where(beyond, pillars.stand(w.ground[1], x, z, lying, g.cell, crags.built(w, g)), w.ground[1])
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
@@ -1060,7 +1078,9 @@ def _unsoiled(w, pale: float, hid: float) -> float:
         if sure >= .6:
             break
     else:
-        return pale
+        if not pillars.here(w):
+            return pale
+        kinds, most, sure = ("sandstone",), .65, 1  # (all that the satellite sees of a pillar is the wood on its head and the shade at its foot)
     own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in kinds]
     own = sum(a * b for a, b in own) / sum(a for a, _ in own)
     much = most * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
@@ -1677,6 +1697,8 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         care = care * np.where(first, 1.5, (1 + .5 * slope) * np.where(seen, .62, 2.6))  # (a square of slope still has walls in it, and a survey as fine as this one knows their shape)
         far = np.where(first, far, np.sqrt(1000 * far))  # (the great walls across the valley are what people look at)
         least, widest, most = np.where(first, .375, 2.0), np.where(first, 3., 14.), STAIRS
+    if w.data.get("pillars"):  # walls in every direction, for miles: far off a pillar is told by its outline
+        widest = np.where(first, 3., 11.)
     for _ in range(40):
         v = np.clip(far * k * care, least, widest)
         if (area / v**2).sum() * 1.9 < most:

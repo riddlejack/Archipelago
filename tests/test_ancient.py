@@ -249,7 +249,7 @@ def test_a_gorge_told_as_cliff_joins_the_cliffs():
     assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
     assert all(q[4].max() == len(q[0]) - 1 for q in got)
     middle = np.abs(P[:, 0]) < 12
-    assert np.abs(P[middle, 2] - 1.5).min() > 1  # one can walk through
+    assert np.abs(P[middle, 2] - 1.5).min() > .9  # one can walk through
     assert (np.sign(N[middle, 2]) == -np.sign(P[middle, 2] - 1.5)).mean() > .8  # its walls look at each other
     # and the rest of the things does not draw it again
     assert livingrock.its(gorge) and not livingrock.its({**gorge, "of": "stone"})

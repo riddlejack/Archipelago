@@ -277,6 +277,27 @@ def forward(w, v: dict, most: float = 22.0) -> dict:
     return dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2))
 
 
+def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
+    """Up to a fence one can see over. From two steps behind it its wires and posts lie across all there is to see (Bryce Canyon); whoever leans on it has them under the picture."""
+    a, at = math.radians(v["yaw"]), np.array([v["x"], v["z"]])
+    way = np.array([math.sin(a), -math.cos(a)])
+    low = [q["line"] for q in fences.plan(w) if q["sort"] not in fences.WALLS and float(np.median(q["top"] - q["foot"])) < 1.4 and np.hypot(*(q["line"] - at).T).min() < 60]
+    y0 = float(w.height(*at)[0])
+    if not low or not abs(v["y"] - y0) < 3:
+        return v
+    all_ = shapely.MultiLineString([q for q in low if len(q) > 1])
+    if not shapely.LineString([at, at + way * most]).intersects(all_):
+        return v
+    s = np.arange(0, most, .1)
+    P = at + s[:, None] * way
+    near = shapely.distance(all_, shapely.points(P)) < .45
+    y = w.height(P[:, 0], P[:, 1])
+    n = int(near.argmax())
+    if not near.any() or n == 0 or np.abs(np.diff(y[:n + 1])).max() > .12 or abs(y[n] - y0) > 1.2:  # (a step or a ditch before it)
+        return v
+    return dict(v, x=round(float(P[n, 0]), 2), z=round(float(P[n, 1]), 2), y=round(v["y"] + float(y[n]) - y0, 2))
+
+
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:
     """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture.
     What stands far off comes nearer with a longer one, as whoever photographs a castle from the park below it does: it is `tall` and `wide` degrees large, and takes two fifths of the height."""
