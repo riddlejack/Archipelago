@@ -986,6 +986,8 @@ def _met(runs: list, most: float = 3.0) -> None:
         if q == r or runs[q][3] != runs[r][3] or abs(runs[q][1][e] - runs[r][1][f]) > .6:
             continue
         line, top, foot, *more = runs[q]
+        if len(line) > 1 and (line[e] - line[-2 if e == -1 else 1]) @ (runs[r][0][f] - line[e]) < 0:
+            continue  # (they overlap already: it would go there and back)
         on = (lambda v, u: np.concatenate([v, [u]])) if e else (lambda v, u: np.concatenate([[u], v]))
         runs[q] = (on(line, runs[r][0][f]), on(top, runs[r][1][f]), on(foot, runs[r][2][f]), *more)
         done |= {a, b}
@@ -1657,6 +1659,26 @@ def _spot(v) -> tuple:
     return tuple(np.round(np.asarray(v, float), 2))
 
 
+def _once(runs: list, aside: float = 1.0, apart: float = .5) -> list:
+    """No wall is built twice: one that lies all along another, as high as it, is left out. Two rails and two walks of flagstones shimmered through each other, and at its end the walk
+    turned round to follow the wrong one."""
+    lines = [shapely.LineString(np.asarray(q[0], float)[:, :2]) for q in runs]
+    tree, gone = shapely.STRtree(lines), set()
+    for i in sorted(range(len(runs)), key=lambda i: lines[i].length):
+        a = lines[i]
+        for j in tree.query(a, predicate="dwithin", distance=aside) if a.length > .5 else []:
+            b = lines[j]
+            if j == i or j in gone or b.length < a.length or len(runs[i]) != len(runs[j]) and runs[i][3] != runs[j][3] or a.difference(b.buffer(aside, cap_style="flat")).length > 1.2:
+                continue
+            p, on = shapely.get_coordinates(a.interpolate([.4 * a.length, .6 * a.length])), b.project(a.interpolate(.5 * a.length))
+            way = np.subtract(*shapely.get_coordinates(b.interpolate([min(on + .3, b.length), max(on - .3, 0)])))
+            top = np.interp(on, [b.project(shapely.Point(c)) for c in b.coords], runs[j][1])
+            if (p[1] - p[0]) @ way > 0 and abs(np.median(runs[i][1]) - top) < apart:
+                gone.add(i)
+                break
+    return [q for i, q in enumerate(runs) if i not in gone]
+
+
 def _walks(w, walls: list, small: bool, comes: dict, goes: dict) -> list:
     """Of each piece of wall its flagstones (`_deck`), how broad they are where it has none, and how high those lie at the back (`_rear`)."""
     out, wide = [], []
@@ -1665,8 +1687,11 @@ def _walks(w, walls: list, small: bool, comes: dict, goes: dict) -> list:
         if (room := _room(w, q)) < broad:
             broad, rear = room, None
         deck, slim, back = None, small or len(far) > 1, 0  # (a path's own ledge is as broad as the path, and no broader)
-        for back in (broad, 1.4, .9) if slim else (min(BACK[0], room),):  # (under a hillside a narrower one still finds level ground)
-            if back <= broad or not slim:
+        full = min(BACK[0], room)  # beside the wall the ground is dug away, up to here: a narrower walk has holes under its rear edge (Hallstatt)
+        if slim and (len(far) > 1 or _climbs(w, q, y1, full) > .5):
+            full = broad
+        for back in (full, broad, 1.4, .9) if slim else (full,):  # (under a hillside a narrower one still finds level ground)
+            if back <= full:
                 deck = _deck(w, q, y1, comes.get(_spot(q[0])), goes.get(_spot(q[-1])), back)
                 if deck is not None:
                     break
@@ -1691,6 +1716,7 @@ def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
         return
+    w.data["embanked"] = _once(w.data["embanked"])
     from . import ships
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
@@ -1756,20 +1782,29 @@ def _by(g, crag: np.ndarray, q: np.ndarray) -> bool:
     return any(crag[max(a * k - n, 0):a * k + n + 1, max(b * k - n, 0):b * k + n + 1].any() for a, b in zip(r, c) if 0 <= a < g.n and 0 <= b < g.n)
 
 
-def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
-    """How far back from a wall its flagstones can lie before the ground comes up through them."""
+def _climbs(w, q: np.ndarray, y1: np.ndarray, *backs: float):
+    """How far over a wall's top the ground lies so many metres behind it."""
     ln = shapely.LineString(q)
     s = np.linspace(0, ln.length, max(4, int(ln.length)))
     p = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
     t = np.gradient(p, axis=0)
     t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
     top = np.interp(s, [ln.project(shapely.Point(c)) for c in q], y1)
+    over = [float(np.quantile(w.height(p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back) - top, .9)) for back in backs]
+    return over if len(over) > 1 else over[0]
+
+
+def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
+    """How far back from a wall its flagstones can lie before the ground comes up through them."""
     best = .9
-    for back in (1.4, 2.0, 2.8):
-        if np.quantile(w.height(p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back) - top, .9) > .01:
+    for back, over in zip(BROAD, _climbs(w, q, y1, *BROAD)):
+        if over > .01:
             break
         best = back
     return best
+
+
+BROAD = (1.4, 2.0, 2.8)
 
 
 HIGH = 1.8  # metres behind a wall's line where the ground has its full height for certain: nearer it is dug down to the wall's foot
@@ -1836,7 +1871,10 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None, broad: floa
     ground = w.height(X, Z)
     if ends == (None, None) and np.quantile(ground[0] - top, .9) > 1.1:
         return None
-    level = np.maximum(_land(w, c, n, s, broad), top - 2) + .07  # (where there is nothing behind the wall it is no slide down to the bottom)
+    level = _land(w, c, n, s, broad) - top
+    if (some := level > -2).any() and not some.all():
+        level = np.interp(s, s[some], level[some])  # (where the ground behind the wall is gone altogether the walk goes on as it lay)
+    level = top + np.maximum(level, -2) + .07  # (and it is no slide down to the bottom)
     down = np.clip((T - .7) / (broad - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
     Y = np.maximum(ground + .07, (top + .012) * (1 - down) + level * down)
     # between those points the ground goes on rising: each slab is lifted by as much as it comes up through it, and no more, or the walk's rear edge stood on a step over the paving
