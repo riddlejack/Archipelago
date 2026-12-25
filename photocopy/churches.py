@@ -795,7 +795,8 @@ def facade(j, M, A, m, s, look, rng, towers):
     if look.order and H > 6:
         n = 4 if L < 14 else 6
         for i in range(n):
-            o.pilaster(M, a, d, L * (i + 0.5) / n if n < 6 else L * (0.05 + 0.9 * i / (n - 1)), min(H * 0.085, L * 0.06), g, s.eave - H * 0.12, 0.2)
+            at = L * ((.07, .30, .70, .93) if n < 6 else (.05, .17, .32, .68, .83, .95))[i]  # (the middle is broad, for the door and what is over it: evenly set they ran across the round window)
+            o.pilaster(M, a, d, at, min(H * 0.085, L * 0.06), g, s.eave - H * 0.12, 0.2)
         o.entablature(M, [a, o.at(a, d, L)], s.eave - H * 0.12, H * 0.12, 0.2, dentils=H > 9)
         if G > 1.5:
             _coping(M, s, 0.55, 0.45)
@@ -811,9 +812,10 @@ def facade(j, M, A, m, s, look, rng, towers):
             o.buttress(M, a, d, u, w, w * 1.4, j.base - 0.4, s.eave + G * 0.1, pin=max(H * 0.25, 2.0) if look.pins else 0)
     if held:
         return
-    w = float(np.clip(0.17 * L, 1.2, 4.2))
+    grand = look.order and H > 9 and L > 9  # columns on the wall go with a door and a window in frames of their own
+    w = float(np.clip((.2 if grand else .17) * L, 1.2, 4.2))
     h = min(w * 2.0, H * 0.52)
-    o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=look.hood and h < H * 0.5, y_ground=j.base)
+    o.door(M, a, d, L / 2, w, g + 0.3, h, look.arch, steps=2, hood=(look.hood or grand) and h < H * 0.5, y_ground=j.base)
     under = [any(t.foot < g + 2 and t.poly.buffer(0.3).intersects(shapely.Point(o.at(a, d, L * u, -1))) for t in towers) for u in (0.2, 0.8)]  # a tower stands there and has its own door and windows
     if L > 17 and H > 9:
         for u, taken in zip((0.19, 0.81), under):
@@ -821,10 +823,19 @@ def facade(j, M, A, m, s, look, rng, towers):
                 continue
             o.door(M, a, d, L * u, w * 0.62, g + 0.3, h * 0.72, look.arch, steps=1, y_ground=j.base)
             o.opening(M, a, d, L * u, w * 0.45, g + H * 0.5, g + H * 0.78, look.arch)
-    y = g + 0.3 + h + w * (0.55 if look.hood else 0.3)
+    y = g + 0.3 + h + w * (0.55 if look.hood or grand else 0.3)
     room = s.eave + G * 0.5 - y
     if room > 1.4:
-        if look.rose and room > 3.2 and L > 8:
+        if grand and (high := s.eave - H * .16 - y) > 3.5:
+            k = min(L * .2, 3.6)
+            y0 = y + high * .16
+            o.opening(M, a, d, L / 2, k, y0, y0 + min(high * .78, k * 2.3), 2, frame=.3)
+            for u, taken in zip((.245, .755) if L > 14 else (.185, .815), under):
+                if not taken:
+                    e = min(L * .075, 1.5)
+                    for y1 in (g + H * .2, y0):
+                        o.opening(M, a, d, L * u, e, y1, y1 + min(e * 2.1, H * .24), 2, frame=.18)
+        elif look.rose and room > 3.2 and L > 8:
             r = min(L * 0.15, room * 0.42, 5.5)
             o.wheel(M, a, d, L / 2, y + room * 0.52, r, 12 if r > 1.6 else 8)
         elif look.arch == 3:
