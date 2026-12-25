@@ -359,6 +359,22 @@ def _deepen(w, g, k: dict, deep: np.ndarray, foot: np.ndarray, land: np.ndarray,
     w.ground[0] = np.where(bed, np.minimum(w.ground[0], level - 1.1 - .07 * far), w.ground[0]).astype(np.float32)
 
 
+def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, level: np.ndarray) -> None:
+    """The ground is dug away right behind a wall, which hides it. Where the wall stops short, or a pier is so narrow that the walls of its two sides rounded it off, nothing hides the hole,
+    and the water hung over it: there the land comes back as it was."""
+    now = w.data["wet"].get(0) if w.data.get("wet") else None
+    if now is None or not now.any():
+        return
+    walls = [(shapely.LineString(k["p"][i:j]).buffer(2.4), 1) for i, j in stands if j - i > 1]
+    bare = surface.rasterize(walls, g) == 0 if walls else np.ones_like(now)
+    back = bare & ~wet & (now | (w.ground[0] < level - .3)) & (ground > level) & (w.ground[0] < ground - .3)
+    if not back.any():
+        return
+    back |= ndimage.binary_closing(back | ~now & (w.ground[0] > level), iterations=max(1, round(1.5 / g.cell))) & ~wet & ndimage.binary_dilation(back, iterations=max(1, round(3 / g.cell))) & (ground > level)
+    w.ground[0] = np.where(back, np.maximum(w.ground[0], ground), w.ground[0]).astype(np.float32)
+    _dry(w, back)
+
+
 def _built(w) -> bool:
     """Whether a river goes through the middle of a town, held at one level: all of its banks are built there."""
     if not w.data.get("held"):
@@ -599,6 +615,7 @@ def lay(w) -> None:
         lines = _outside(w, k)
     v, band = _signed(lines, g, 4.2)
     x, z = g.centres()
+    was = w.ground[0].copy(), wet.copy()
     new, inside = _ground(k, v[band], x[band], z[band], G[band], 1.6)
     G = G.copy()
     G[band] = new - .03 * (inside & (v[band] > 0))  # a hand's breadth under the flagstones along the wall
@@ -621,6 +638,7 @@ def lay(w) -> None:
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: touched | (w.data.get("made_ground") or {}).get(0, False)}
     if land.any():
         _dry(w, land)
+    _unwalled(w, g, k, stands, *was, level)
     sharp(w)
 
     total = 0.0
@@ -867,6 +885,21 @@ def again(w) -> None:
     stands &= low < k["foot"] + .5 * np.maximum(k["top"] - k["foot"], .3)
     G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
     w.ground[0] = G
+
+
+def sunk(w, x, z) -> np.ndarray:
+    """How far under the top of a wall the ground lies at these places, where it was dug away right behind the wall: a tree at a quay's edge stood at the bottom of that, in the harbour."""
+    from scipy.spatial import cKDTree
+    k, out = w.data.get("ledges"), np.zeros(len(x))
+    if not k or not len(x) or not k["good"].any():
+        return out
+    far, i = cKDTree(k["p"][k["good"]]).query(np.column_stack([x, z]), distance_upper_bound=2.6)
+    on = np.flatnonzero(np.isfinite(far))
+    if len(on):
+        p, up, top = (k[q][k["good"]][i[on]] for q in ("p", "up", "top"))
+        side = ((np.column_stack([x, z])[on] - p) * up).sum(1)
+        out[on] = np.where(side > 0, np.maximum(top - w.height(x[on], z[on]), 0), 0)
+    return out
 
 
 def sharp(w) -> None:

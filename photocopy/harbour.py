@@ -18,6 +18,7 @@ from . import nd as ndimage
 from . import facades, surface
 from . import kit as K
 from .buildings import ACCENT, BLANK, TRIM
+from .quays import LONG
 
 MOST = 46
 HULL, WALE, DECK_, COVER = 20, 21, 22, 23  # wear of a boat's own, over the kinds a building has
@@ -171,6 +172,7 @@ def _alongside(w, wet: np.ndarray, level: np.ndarray, houses: list) -> list[dict
 def moor(w) -> None:
     """Where they lie. w.data gets `boats`."""
     w.data["boats"], w.data["gear"] = [], []
+    planks(w)
     near, g = w.data["near"], w.grids[0]
     if w.when.year < 1700:
         return
@@ -213,7 +215,7 @@ def moor(w) -> None:
         turn = 2.2 + rng.normal(0, .2)
         boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
 
-    berthed = _piers(w, wet, ground, float(level.flat[0]), far, (ri, ci), kind, had, rng) + _quayside(w, wet & town & (shut > .5), ground, float(level.flat[0]), far, (ri, ci), kind, had, rng)
+    berthed = _berths(w, wet, kind, had, rng) + _quayside(w, wet & town & (shut > .5), ground, float(level.flat[0]), far, (ri, ci), kind, had, rng)
 
     flat = np.hypot(gx, gz) < .27  # (a slip is steeper than a street)
     wide = ndimage.minimum_filter(flat & ~roofs & ~wet, int(2.1 / g.cell) | 1)
@@ -271,44 +273,79 @@ def _afloat(kind: str, rng, room: float = 99.0) -> dict:
     return dict(sort="decked", long=float(min(rng.uniform(5.2, 8.0), room)))
 
 
-def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, nearest, kind: str, had: list, rng) -> list[dict]:
-    """Piers the map draws as lines over the water: w.data gets `piers` (a line, how high it lies, whether it floats). Returns the boats along them."""
+def planks(w) -> None:
+    """Piers the map draws as lines over any water, or as outlines so narrow that quays.py made lines of them: w.data gets `piers` (a line, how high it lies, whether it floats)."""
     g, near = w.grids[0], w.data["near"]
-    w.data["piers"], out, city = [], [], _city(w)
-    lines = [f for f in near.get("infrastructure", []) if f.props.get("class") == "pier" and f.geom.geom_type == "LineString" and 7 < f.geom.length < 260]
-    hold = shapely.union_all([f.geom.buffer(1.4) for f in lines]) if lines else None
-    clear = lambda q: (g.sample(wet.astype(np.float32), *np.asarray(q).T) > .9).all() and np.hypot(*np.asarray(q).T).max() < g.half - 12
+    w.data["piers"], wet, levels = [], w.data.get("wet") or {}, w.data.get("water_level") or [None]
+    if wet.get(0) is None or not wet[0].any() or w.when.year < 1700:
+        return
+    lines = [f for f in near.get("infrastructure", []) if f.props.get("class") == "pier" and f.geom.geom_type == "LineString" and (LONG[0] < f.geom.length < LONG[1] or f.props.get("half"))]
+    if not lines:
+        return
+    here = np.asarray(wet[0])
+    far, nearest = ndimage.distance_transform_edt(here, return_indices=True)
+    far = far * g.cell
+    lies = ndimage.distance_transform_edt(~here, return_distances=False, return_indices=True)
+    level_, xs, zs = np.asarray(levels[0])[tuple(lies)] if levels[0] is not None else np.full(here.shape, -float(w.origin_elevation)), *g.centres()
     for f in sorted(lines, key=lambda f: -f.geom.length):
-        tags = dict(f.props.get("source_tags") or [])
-        s = np.arange(0, f.geom.length, 1.0)
+        tags, half = dict(f.props.get("source_tags") or []), f.props.get("half")
+        s = np.r_[np.arange(0, f.geom.length, 1.0), f.geom.length]
         P = np.array([f.geom.interpolate(v).coords[0][:2] for v in s])
-        over = g.sample(wet.astype(np.float32), *P.T) > .5
-        if over.sum() < 7 or np.hypot(*P.T).max() > g.half - 10:
+        inside = np.hypot(*P.T) < g.half - 3
+        over = g.sample(here.astype(np.float32), *P.T) > .5
+        if not inside.all() and len(wet) > 1 and wet.get(1) is not None:  # a long one runs out past the near ground
+            over = np.where(inside, over, w.grids[1].sample(np.asarray(wet[1]).astype(np.float32), *P.T) > .5)
+        if (over & inside).sum() < (4 if half else 7) or np.hypot(*P.T).min() > g.half - 10:
             continue
         if g.sample(far, *P[:1].T)[0] > g.sample(far, *P[-1:].T)[0]:  # drawn from the sea: told again from the shore
             P, over = P[::-1], over[::-1]
-        if over[0] and float(g.sample(far, *P[:1].T)[0]) < 14:  # its line stops short of the shore: a gangway goes the rest
-            r, c = (int(np.clip(round(float(v)), 0, wet.shape[0] - 1)) for v in g.rc(*P[0]))
-            xs, zs = g.centres()
+        if over[0] and float(g.sample(far, *P[:1].T)[0]) < 14 and not (half and len(w.data["piers"]) and min(shapely.LineString(q["line"]).distance(shapely.Point(P[0])) for q in w.data["piers"]) < 3):  # its line stops short of the shore: a gangway goes the rest
+            r, c = (int(np.clip(round(float(v)), 0, here.shape[0] - 1)) for v in g.rc(*P[0]))
             land = np.array([xs[nearest[0][r, c], nearest[1][r, c]], zs[nearest[0][r, c], nearest[1][r, c]]])
             P, over = np.vstack([P[0] + (land - P[0]) * 1.08, P]), np.r_[False, over]
         way = shapely.LineString(P).simplify(.25)
-        shore = float(np.nan_to_num(g.sample(ground, *P[:1].T)[0], nan=level))
+        level = float(np.median(g.sample(level_, *P[over].T)))
+        shore = float(np.nan_to_num(g.sample(w.ground[0], *P[:1].T)[0], nan=level))
         floats = tags.get("floating") == "yes" or tags.get("mooring") == "yes" and way.length > 30
-        w.data["piers"].append(dict(line=np.asarray(way.coords), high=level + (.55 if floats else float(np.clip(shore - level, .9, 2.2))), shore=max(shore, level + .5), level=level, floats=floats))
-        if way.length < 12 or tags.get("mooring") == "no" or city and not floats:
+        most = 6.5 if (half or 0) > 1.4 or way.length > 80 else 2.2  # a jetty is stepped down to; a pier that people stroll on goes out level with the street
+        w.data["piers"].append(dict(line=np.asarray(way.coords), high=level + (.55 if floats else float(np.clip(shore - level, .9, most))), shore=max(shore, level + .5) if not over[0] else level + .5, level=level, floats=floats,
+                                    berths=tags.get("mooring") != "no", begins=float(np.argmax(over)), **(dict(half=max(half, .6)) if half else {})))
+    # an arm of a pier lies as high as the pier it leaves
+    long = w.data["piers"]
+    for i, q in enumerate(long):
+        by = next((o for o in long[:i] if not _ashore(q, g, here) and shapely.LineString(o["line"]).distance(shapely.Point(q["line"][0])) < o.get("half", 1.2) + q.get("half", 1.2) + 1), None)
+        if by is not None and by["floats"] == q["floats"]:
+            q["high"], q["shore"], q["arm"] = by["high"], by["high"] - .04, True
+    if long:
+        w.note("piers", "mapped", "OpenStreetMap", f"{len(long)} built where the map draws them; how they are made is inferred")
+
+
+def _ashore(q: dict, g, wet: np.ndarray) -> bool:
+    """Whether this pier begins on land."""
+    return float(g.sample(wet.astype(np.float32), *np.asarray(q["line"][:1]).T)[0]) < .5
+
+
+def _berths(w, wet: np.ndarray, kind: str, had: list, rng) -> list[dict]:
+    """The boats along those that stand in the sea."""
+    g, out, city = w.grids[0], [], _city(w)
+    piers = w.data.get("piers") or []
+    hold = shapely.union_all([shapely.LineString(q["line"]).buffer(q.get("half", 1.2) + .2) for q in piers]) if piers else None
+    clear = lambda q: (g.sample(wet.astype(np.float32), *np.asarray(q).T) > .9).all() and np.hypot(*np.asarray(q).T).max() < g.half - 12
+    for q in piers:
+        way, floats, level, half = shapely.LineString(q["line"]), q["floats"], q["level"], q.get("half", 1.2)
+        if way.length < 12 or not q["berths"] or city and not floats or half > 2 or g.sample(wet.astype(np.float32), *np.asarray(way.interpolate(.6, normalized=True).coords).T)[0] < .5:
             continue
         for side in (1, -1):
-            v = float(np.argmax(over)) + rng.uniform(4, 7)
+            v = q["begins"] + rng.uniform(4, 7)
             while v < way.length - 1.5 and len(out) < BERTHS:
                 b = _afloat("city" if city else kind, rng)
                 wide = b["long"] * .36 + .7
                 v += wide / 2
-                p, q = (np.array(way.interpolate(min(max(u, 0), way.length)).coords[0]) for u in (v - .5, v + .5))
+                p, e = (np.array(way.interpolate(min(max(u, 0), way.length)).coords[0]) for u in (v - .5, v + .5))
                 v += wide / 2 + (rng.uniform(2, 9) if rng.random() < .16 else rng.uniform(0, .5))
-                t = (q - p) / max(np.hypot(*(q - p)), 1e-6)
+                t = (e - p) / max(np.hypot(*(e - p)), 1e-6)
                 n = np.array([-t[1], t[0]]) * side
-                m = (p + q) / 2 + n * (1.55 + b["long"] / 2)
+                m = (p + e) / 2 + n * (half + .35 + b["long"] / 2)
                 hull = np.array([m + n * b["long"] * i + t * wide * .45 * j for i in (-.45, 0, .5) for j in (-1, 1)])
                 box = shapely.MultiPoint(hull).convex_hull
                 if not clear(hull) or box.intersects(hold) or any(box.distance(shapely.Point(h)) < 1.6 for h in had) or any(box.intersects(o["hull"]) for o in out):
@@ -318,8 +355,6 @@ def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray
     for b in out:
         b.pop("hull")
         had.append((b["at"][0], b["at"][2]))
-    if w.data["piers"]:
-        w.note("piers", "mapped", "OpenStreetMap", f"{len(w.data['piers'])} built where the map draws them; the boats at them are made up")
     return out
 
 
@@ -410,7 +445,7 @@ def pier(b: dict) -> K.Kit:
     M = K.Kit({BLANK: (K.WOOD, "#8d8272", 0), DECK_: (K.WOOD, "#9a8f7c", 0), TRIM: (K.WOOD, "#6f6353", 0), FLOAT: (K.CONCRETE, "#8f8f89", 0), ACCENT: (K.PLATE, "#7f868a", 0), WALE: (K.PLATE, "#c9a227", 0)})
     Q, lvl, half = np.asarray(b["line"], float), b["level"], b.get("half", 1.2)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
-    down = min(8.0, run[-1] * .3) if b["floats"] else 1.0
+    down = .01 if b.get("arm") else min(8.0, run[-1] * .3) if b["floats"] else 1.0
     high = lambda s: float(np.interp(s, (0, down), (max(b["shore"], b["high"]) + .04, b["high"])))
     stops = np.unique(np.r_[run, down, np.arange(0, run[-1], 6.0), run[-1]])
     at = lambda s: np.array([np.interp(s, run, Q[:, 0]), np.interp(s, run, Q[:, 1])])
@@ -446,7 +481,7 @@ def pier(b: dict) -> K.Kit:
             o = (p + q) / 2 + n * (half - .14) * sd
             y = (a + c) / 2 + .07
             M.bar((o[0] - t[0] * .13, y, o[1] - t[1] * .13), (o[0] + t[0] * .13, y, o[1] + t[1] * .13), .05, .06, kind=ACCENT)
-        if b["floats"] and s1 <= down + .1:  # a rail down the gangway
+        if b["floats"] and s1 <= down + .1 and not b.get("arm"):  # a rail down the gangway
             for sd in (1, -1):
                 u, v = p + n * (half - .1) * sd, q + n * (half - .1) * sd
                 M.bar((u[0], a, u[1]), (u[0], a + 1.0, u[1]), .05, sort=K.ROD, kind=ACCENT)

@@ -401,12 +401,27 @@ def _tidal(w, out: list, ocean):
     if joined:
         out[:] = [q for q in out if not any(q is j for j in joined)]
         # the line between two outlines is drawn twice and seldom the same
-        ocean = shapely.union_all([ocean] + [q["poly"].buffer(1.5, join_style="mitre") for q in joined])
+        ocean = _seamed([ocean] + [q["poly"] for q in joined])
         rivers = [q["poly"] for q in joined if q["kind"] in RUNS]
         here = shapely.box(-2000, -2000, 2000, 2000)
         w.data["tidal_share"] = sum(p.intersection(here).area for p in rivers) / max(ocean.intersection(here).area, 1)
         w.data["tidal"] = [q["name"] for q in sorted(joined, key=lambda q: -q["poly"].area) if q["name"]]
     return ocean
+
+
+def _seamed(shapes: list, wide: float = 3.0):
+    """One outline of several, without the slit between two that were drawn along each other. (Every other shore stays where it is: made broader all round, the water took its quays and ate up narrow piers.)"""
+    whole, r = shapely.union_all(shapes), wide / 2 + .1
+    slits = []
+    for i, a in enumerate(shapes[1:], 1):
+        about = a.buffer(2 * wide)
+        by = [q for q in (shapely.make_valid(b).intersection(about) for j, b in enumerate(shapes) if j != i and b.dwithin(a, wide)) if not q.is_empty and q.intersection(a).area < .5 * a.area]
+        if by:
+            here = whole.intersection(about)
+            slit = here.buffer(r, join_style="mitre").buffer(-r, join_style="mitre").difference(here)
+            slits.append(slit.intersection(a.buffer(r + .1)).intersection(shapely.union_all(by).buffer(r + .1)))
+    more = [q.buffer(.05, join_style="mitre") for s in slits for q in getattr(s, "geoms", [s]) if q.geom_type == "Polygon" and q.area > .01]
+    return shapely.union_all([whole] + more) if more else whole
 
 
 def _strand(w, g: Grid) -> np.ndarray:
@@ -432,10 +447,19 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
     return ok[lab]
 
 
-def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+def _under(w, g: Grid) -> np.ndarray | None:
+    """What lies under a bridge, and a step to either side of it."""
+    decks = [(b.outline.buffer(max(1.5, g.cell)), 1) for b in w.data.get("bridges") or [] if getattr(b, "outline", None) is not None]
+    return surface.rasterize(decks, g, all_touched=True) > 0 if decks else None
+
+
+def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float, under: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
-    Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
+    Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank.
+    `under` a bridge the laser met no ground either: water is there where the map has it, and does not run on along the road."""
     hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
+    if under is not None:
+        hole = np.where(under, lab > 0, hole)
     # Where the flight ended there are no returns either, and no water: past the border in the middle of Niagara the river is where the map has it.
     parts, k = ndimage.label(hole)
     n_ = np.arange(k + 1)
@@ -456,7 +480,10 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray
     out = np.where(dark[lab], 0, lab)
     out = np.where(reach & dark[who], who, out)
     out = np.where(off, lab, out)
-    return out, np.where((out > 0) & ~off, _spread(G, ndimage.binary_erosion(scan.measured & ~reach, iterations=1)), G)
+    bank = ndimage.binary_erosion(scan.measured & ~reach, iterations=1)
+    if under is not None and (bank & ~under).any():  # (nor does it stand as high as the ramp the road comes by)
+        bank &= ~ndimage.binary_dilation(under, iterations=max(1, int(3 / cell)))
+    return out, np.where((out > 0) & ~off, _spread(G, bank), G)
 
 
 def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
@@ -769,7 +796,7 @@ def fill(w) -> None:
             lab = np.where(lab == 0, surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out) if q["kind"] in RUNS], g, np.int32, all_touched=True), lab)
         if scan is not None and lab.any():
             mapped, open_ = lab, G
-            lab, G = _dark(scan, lab, G, g.cell)
+            lab, G = _dark(scan, lab, G, g.cell, _under(w, g))
             river = [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]
             still, stands = _held(w, r, np.isin(mapped, river))
             if held is not None:  # the middle ring sees far more of it
@@ -933,6 +960,11 @@ def fill(w) -> None:
             wet = (wet | (more & ~whose)) & ~less
             both = wet | sea
             line &= both == (out_ > 0)
+        if scan is not None and r < 2:
+            # At the edge of what the laser saw the ground is a guess, and often one that lies under the water beside it: a bank holds. (What it did see lying lower has a dam or a wall before it.)
+            off = ndimage.distance_transform_edt(~both) * g.cell
+            low = _spread(lev, both) - G
+            G = np.where(~both & (off < max(4.5, 1.5 * g.cell)) & (low > -.05) & ((low < 1.5) | ~closed(scan.measured, 1)) & ~air, G + low + .05 + .03 * off, G).astype(np.float32)
         d = np.where(both, ndimage.distance_transform_edt(both | _piers(w, g, both)) * g.cell - g.cell * .5, 0)
         if line is not None:
             d = np.where(line & both, np.minimum(np.maximum(out_ * g.cell, .02), d + g.cell), d)

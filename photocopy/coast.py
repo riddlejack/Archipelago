@@ -230,8 +230,14 @@ def shape(w) -> None:
         rock |= mole & sea
         if (sharp := cliffs.native(w, r) <= 2.5).any():
             rock |= _flanks(h, sea & ~stacks, g.cell) & sharp
+        beside, was = np.zeros_like(sea), h
+        if out_ := w.data.get("piers_out"):  # the survey blurs a pier, or has it two metres off: what stands out of the sea right beside one is that, not a rock
+            beside = sea & (surface.rasterize([(q.buffer(6), 1) for q in out_], g) > 0)
+            rock &= ~beside
         town, pier = _town(w, g, sea)
         rock |= pier
+        if raft := w.data.get("pontoons"):
+            town &= surface.rasterize([(q, 1) for q in raft], g) == 0
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         if decks and sand.any():
             sand &= surface.rasterize([(d, 1) for d in decks], g) == 0
@@ -245,7 +251,7 @@ def shape(w) -> None:
         walked = sea & fine
         under = bool(walked.any() and (h[walked] < -.5).mean() > .5)
         if under:  # a survey that went on under the water says itself where the water starts
-            out = walked & (h > .1)
+            out = walked & (h > .1) & ~beside
             if scan is not None and scan.measured.shape == out.shape:  # under a bridge or a pier it saw nothing, which is no bank
                 out &= closed(scan.measured, 2)
             reef = _reef(h, out, sea, g.cell)
@@ -299,6 +305,9 @@ def shape(w) -> None:
             new = np.where(mole, np.where(h > 3.5, h, np.maximum(heap, .2)), new)
         if town.any():  # up to the brink as high as its quays, not down to the water as a shore lies
             new = np.where((~sea & town | pier) & (h < 30), np.maximum(np.maximum(new, np.where(sea, 0, h)), QUAY), new)
+        if out_:  # (nor does a pier come down to the water as a beach does)
+            on = ~sea & (surface.rasterize([(q, 1) for q in out_], g) > 0)
+            new = np.where(on, np.maximum(new, was), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
         if r == 0:
