@@ -957,6 +957,25 @@ def _barred(f, yaw: float, near: float) -> float:
 FLATS = re.compile(r"\b(apart\w*|condo\w*|appart\w*|residen\w*|flats|towers? [a-z]|tower \d|parking|garage)\b", re.I)
 
 
+def _built(w, near: list) -> dict[int, tuple[float, list]]:
+    """How high the churches near by stand over their foot as they were built here, and where their tips are."""
+    if (made := w.data.get("buildings")) is None or not isinstance(made, dict) or not len(made.get("position", ())):
+        return {}
+    P, out = np.asarray(made["position"]).reshape(-1, 3), {}
+    for i, f in enumerate(near):
+        if f.props.get("subtype") != "religious" and f.props.get("class") not in ("church", "cathedral") or f.geom.area < 600 or f.geom.distance(shapely.Point(0, 0)) > 250:
+            continue
+        x0, z0, x1, z1 = f.geom.bounds
+        q = P[(P[:, 0] > x0) & (P[:, 0] < x1) & (P[:, 2] > z0) & (P[:, 2] < z1)]
+        q = q[shapely.contains_xy(f.geom.buffer(1), q[:, 0], q[:, 2])]
+        if not len(q):
+            continue
+        high = float(q[:, 1].max() - w.height(*f.geom.centroid.coords[0][:2])[0])
+        tip = np.unique(np.round(q[q[:, 1] > q[:, 1].max() - .08 * high][:, [0, 2]] / 6) * 6, axis=0)
+        out[i] = high, [(float(x), float(z)) for x, z in tip]
+    return out
+
+
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -988,6 +1007,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
                     if len(r):
                         X, Z = w.grids[0].centres()
                         tips[i] = [(float(np.median(X[r, k])), float(np.median(Z[r, k])))]
+    for i, (high, at) in _built(w, near).items():  # (nor does the map know how high this program makes a cathedral's towers: Orléans and Brussels lost their crowns to the picture's upper edge)
+        if high > tall[i]:
+            tall[i], tips[i] = high, at
     for i, k in _own_tower(near, tall):  # (the Westerkerk is thirty-five metres high, and the tower at its front, a house of its own on the map, seventy-eight)
         tall[i], tips[i] = tall[k], [mid[k]]
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
@@ -1419,7 +1441,15 @@ def _highest(w, f, yaw: float, name: str) -> tuple[str, float]:
     up, off, its = max(seen)
     if f"Towards {its}" == name or up < 3 + max((q[0] for q in seen if f"Towards {q[2]}" == name), default=1e9):
         return name, yaw
-    return f"Towards {its}", (yaw + off - float(np.clip(off, -7, 7))) % 360
+    to = (yaw + off - float(np.clip(off, -7, 7))) % 360
+    # never away from the open: from Zion's Canyon Overlook that was a turn from the canyon to the slope beside one, for a tower behind its brow
+    return (f"Towards {its}", to) if _afar(f, to) > .6 * _afar(f, yaw) else (name, yaw)
+
+
+def _afar(f, yaw: float) -> float:
+    """How many degrees of the picture, from the feet to the skyline, show land more than a kilometre off, in the middle half of a look."""
+    e, d = f.elev[near := _between(f.az, yaw) < WIDE / 4], np.broadcast_to(f.d, f.elev.shape)[near]
+    return float((np.maximum(e - np.maximum(f.best[near], -14), 0) * (d > 1000)).sum(1).mean())
 
 
 def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
@@ -1522,7 +1552,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
-            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1)
+            v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
         over = _village(f, houses) * np.clip(wet, 0, 1)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))

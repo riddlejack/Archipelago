@@ -1,0 +1,28 @@
+# Does a photo find its camera, and how fast, on a real graphics card? By itself only on the branch where that part is worked on: Macs are few.
+name: Line up
+on:
+  push:
+    branches: [claude/project-thread-gk8azn]
+    paths: [viewer/src/lineup/**, tests/lineup.mjs, .github/workflows/lineup.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lineup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: "viewer\nsite/tools\ntests" }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: viewer/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: viewer
+      - run: npm install -g --no-audit --no-fund playwright-core@1.63.0 && playwright-core install webkit
+      - run: node site/tools/network.mjs net
+      - run: CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs
+      - if: always()
+        run: BROWSER=webkit HOUSES=9000 NET=net/lineup/near.onnx node tests/lineup.mjs

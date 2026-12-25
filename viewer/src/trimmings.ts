@@ -58,11 +58,11 @@ export class Trimmings {
   private thrown: Thrown | null = null;
 
   /** `still` works everything out at once, for pictures; otherwise a little each frame. */
-  constructor(doc: WorldDoc, b: Buildings, ground: Place, solid: (x: number, z: number) => boolean, layers: Layers, private readonly sky: Sky, private readonly still = false) {
+  constructor(doc: WorldDoc, b: Buildings, ground: Place, solid: (x: number, z: number) => boolean, layers: Layers, private readonly sky: Sky, private readonly still = false, tops?: (x: number, z: number) => number) {
     if (!doc.buildings?.rows || !b.rows) return;
     const R = b.rows, F = b.facts, ring = doc.rings[0];
     this.thrown = new Thrown(ring, b, doc.buildings.shop_row, sky);
-    this.layout = new Layout(doc, R, F, b.stride, ground, solid);
+    this.layout = new Layout(doc, R, F, b.stride, ground, solid, tops);
     for (let r = 0; r < doc.buildings.shop_row; r++) {
       const o = r * EACH;
       if (R[o + 1] < 0.9 || F[R[o] * b.stride + 35] < 0.5) continue;

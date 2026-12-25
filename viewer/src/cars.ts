@@ -7,6 +7,7 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { dialled } from './vehicle-names';
+import { Herd, Shapes, joint, type Lot } from './joint';
 import { Kit, MAT, add, geometries, wheels, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
 import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
@@ -68,8 +69,19 @@ class Slots {
   /** which parked cars are in it, as a number that is different for others (`Cars.cast`) */
   who = 0;
   sent = -1;
-  constructor(readonly mesh: THREE.Mesh, private readonly names: string[], readonly over: THREE.Mesh | null = null) {
+  /** drawn jointly with others (joint.ts): there is no mesh of its own then */
+  herd: Herd | null = null;
+  lot!: Lot;
+  clear: Lot | null = null;
+  private drawn = 0;
+  constructor(readonly mesh: THREE.Mesh | null, private readonly names: string[], readonly over: THREE.Mesh | null = null) {
     for (const m of [mesh, over]) if (m) { m.frustumCulled = false; m.visible = false; }
+  }
+  /** One of `herd` from now on. */
+  joins(herd: Herd, lot: Lot, clear: Lot | null = null): this {
+    this.herd = herd; this.lot = lot; this.clear = clear;
+    herd.members.push(this);
+    return this;
   }
 
   /** Room for this many; the meshes get new geometries when it has to grow. */
@@ -77,6 +89,9 @@ class Slots {
     const f = this.names.length * 4;
     if (cap * f <= this.data.length) return;
     this.data = new Float32Array(cap * f);
+    this.n = this.kept = 0;
+    this.sent = -1;
+    if (!this.mesh) return;
     this.buffer = new THREE.InstancedInterleavedBuffer(this.data, f, 1);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     const own = this.names.map((_, i) => new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4));
@@ -88,13 +103,16 @@ class Slots {
       g.instanceCount = 0;
       m.geometry = g;
     }
-    this.n = this.kept = 0;
-    this.sent = -1;
   }
 
   /** Send what changed, and draw `n` of them. */
   send(all: boolean, n = this.n): void {
     const f = this.names.length * 4, from = all ? 0 : this.kept * f, to = this.n * f;
+    if (!this.mesh) {
+      if (to > from || this.drawn !== n) this.herd!.changed = true;
+      this.drawn = n;
+      return;
+    }
     (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     this.mesh.visible = this.n > 0;
     if (this.over) { (this.over.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.over.visible = n > 0; }
@@ -123,6 +141,9 @@ export class Cars {
   private readonly fleets = new Map<string, Fleet>();
   private readonly rims = new Map<string, Slots[]>();
   private readonly asked = new Map<string, Promise<void>>();
+  /** the shapes and lists of those drawn jointly: by material, and one more of each for every map of the sun's */
+  private readonly shapes = { wheel: new Shapes(1 << 18), far: new Shapes(1 << 18), middle: new Shapes(1 << 19), near: new Shapes(1 << 19) };
+  private readonly herds = new Map<string, Herd>();
   private readonly paint: [THREE.Material, THREE.Material];
   private readonly rubber: THREE.Material;
   private readonly glass: THREE.Material;
@@ -159,11 +180,11 @@ export class Cars {
     this.patches = new Slots(new THREE.Mesh(patchGeometry(), patchMaterial(this.shade)), ['carA', 'carB', 'carC', 'carD']);
     this.beams = new Slots(...beamMeshes(this.k));
     this.halos = new Slots(new THREE.Mesh(haloGeometry(), haloMaterial(this.k)), NAMES);
-    this.patches.mesh.renderOrder = 1;
-    this.beams.mesh.renderOrder = 2;
+    this.patches.mesh!.renderOrder = 1;
+    this.beams.mesh!.renderOrder = 2;
     if (this.beams.over) { this.beams.over.renderOrder = 2; this.group.add(this.beams.over); }
-    this.halos.mesh.renderOrder = 3;
-    this.group.add(this.patches.mesh, this.beams.mesh, this.halos.mesh);
+    this.halos.mesh!.renderOrder = 3;
+    this.group.add(this.patches.mesh!, this.beams.mesh!, this.halos.mesh!);
   }
 
   /** `walls` says how far off the houses stand to a car's left and right, as cars-material.ts packs it. */
@@ -226,7 +247,13 @@ export class Cars {
       if (wheel && !close) return null as unknown as Slots;
       const full = wheel ? mo : this.fitted(m, mo, level);
       if (!close) full.solid.push(...full.clear.splice(0)); // one does not see through glass from there
-      const [solid, clear] = geometries(full), mesh = new THREE.Mesh(solid, wheel ? this.rubber : this.paint[close ? 1 : 0]);
+      const [solid, clear] = geometries(full), paint = wheel ? this.rubber : this.paint[close ? 1 : 0];
+      if (joint.on) {
+        const at = this.shapes[wheel ? 'wheel' : level === 1 ? 'middle' : level === 2 ? 'near' : 'far'], j = new Slots(null, NAMES).joins(this.herd(paint), at.add(solid), clear && at.add(clear));
+        j.room(32);
+        return j;
+      }
+      const mesh = new THREE.Mesh(solid, paint);
       mesh.receiveShadow = true;
       this.group.add(mesh);
       let over: THREE.Mesh | null = null;
@@ -236,6 +263,17 @@ export class Cars {
       return s;
     });
     return levels;
+  }
+
+  /** Those that are drawn jointly in this material: for the eye, or for one of the sun's maps. */
+  private herd(material: THREE.Material, map = -1): Herd {
+    const key = `${material.uuid} ${map}`;
+    let h = this.herds.get(key);
+    if (!h) this.herds.set(key, (h = new Herd(NAMES, material, map < 0 ? this.glass : null, (m, glass) => {
+      if (map >= 0) { m.castShadow = true; m.layers.set(INTO[map]); } else if (glass) m.renderOrder = 4; else m.receiveShadow = true;
+      this.group.add(m);
+    })));
+    return h;
   }
 
   /** What the page adds to a design: plates as the country has them, somebody to drive, and to the far one its wheels. */
@@ -320,12 +358,17 @@ export class Cars {
     if (!all) this.shades.set(levels, (all = []));
     let s = all[map * 4 + level];
     if (!s) {
-      const { geometry, material } = levels[level].mesh;
-      s = all[map * 4 + level] = new Slots(new THREE.Mesh(geometry, material), NAMES);
+      const { mesh, herd, lot } = levels[level];
+      if (!mesh) s = new Slots(null, NAMES).joins(this.herd(herd!.material, map), lot);
+      else {
+        const m = new THREE.Mesh(mesh.geometry, mesh.material);
+        m.castShadow = true;
+        m.layers.set(INTO[map]);
+        this.group.add(m);
+        s = new Slots(m, NAMES);
+      }
+      all[map * 4 + level] = s;
       s.room(16);
-      s.mesh.castShadow = true;
-      s.mesh.layers.set(INTO[map]);
-      this.group.add(s.mesh);
       this.casts.push(s);
     }
     return s;
@@ -358,6 +401,7 @@ export class Cars {
     const had = this.casts.map((s) => { s.kept = s.n; return s.who; });
     put(this.going);
     this.casts.forEach((s, i) => { const who = had[i] ?? 0; s.send(who !== s.sent); s.sent = who; });
+    for (const h of this.herds.values()) h.gather();
   }
 
   /** lists that turned out too short: they grow before the next frame, which is drawn again whole */

@@ -65,8 +65,8 @@ class Arena:
         self.shade = (self.stuff[0], _mix(colour, "#2a231b", .62), 5.1)
         core = p.get("core") or _tint(colour, .74, warm=.08)
         self.core = (K.BRICK, core, .075)  # what the stone was only the skin of
-        self.brick = (K.BRICK, _mix(_mix(core, "#7d523e", .30), _mix(core, _tint(colour, .62), .55), .5), .075)  # and the duller brick of the masons who propped it two centuries ago
-        self.ochre = (K.BRICK, _mix(core, _tint(colour, .92), .58), .075)  # what was put up again, in brick rubbed smooth and washed over
+        self.brick = (K.BRICK, _mix(_mix(core, "#8d7060", .35), _mix(core, _tint(colour, .62), .55), .5), .06)  # and the duller brick of the masons who propped it two centuries ago
+        self.ochre = (K.BRICK, _mix(core, _tint(colour, .92), .58), .06)  # what was put up again, in brick rubbed smooth and washed over
         self.rough = (K.RUBBLE, _mix(core, "#8c8578", .62), .22)  # and the poured vaults under the seats
         self.n = n = int(p["bays"])
         (a, b), (c, d) = (np.array(p[k], float) / 2 for k in ("size", "arena"))

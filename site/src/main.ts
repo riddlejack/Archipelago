@@ -1,6 +1,7 @@
 // The shared world's one page. The globe lies on the glass; choosing a place is one fall down to its street plan, which is drawn
 // from the open map while the draft is being made; then the copier's lamp crosses the glass and the plan has become the place.
 import type { App } from '../../viewer/src/app';
+import { weak } from '../../viewer/src/less';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
@@ -139,7 +140,7 @@ function say(text: string): void { said.textContent = text; said.setAttribute('d
 /** Which of the page's three states it is in; what belongs to the others can't be reached by keyboard either. */
 function be(s: 'globe' | 'going' | 'there'): void {
   document.body.dataset.at = s;
-  front.inert = zoom.inert = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
+  front.inert = zoom.inert = earth.offstage = s !== 'globe'; going.inert = s !== 'going'; head.inert = s !== 'there';
 }
 be('globe');
 /** The list of places hangs under the field, or stands on it where too little is left below. */
@@ -337,7 +338,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   earth.asleep = false;
   const fall = earth.down(spot, across(), !places.world(spot)?.picture);
   const layer = document.getElementById('reveal')!, reveal = photo ? begin({
-    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', home: () => home(),
+    shot: photo, spot, layer, signal: stop.signal, globe: earth, name: () => goingName.hasAttribute('data-spot') ? '' : goingName.textContent ?? '', finished: () => !!me.world, home: () => home(),
     elsewhere: photo.placed ? () => { home(); waits({ ...photo, placed: false, old: true }); } : undefined,
   }) : null;
   if (reveal) me.reveal = reveal;
@@ -379,7 +380,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
-    }, 150);
+    }, 500); // (each change of the page waits for a card that is busy with the place)
     const a = await next.app;
     clearInterval(watch);
     if (gone()) return;
@@ -403,7 +404,6 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await a.whole();
     along_(1);
     await fall;
-    await wait(calm ? 0 : 260);
     if (gone()) return;
     a.run();
     me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
@@ -417,7 +417,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     next.frame.style.pointerEvents = 'auto';
     next.frame.contentWindow?.focus();
     const led = new URLSearchParams(location.search).get('ride');
-    if (photo) page.append(original = print(photo));
+    if (photo) page.append(original = print(photo, reveal?.pose ? () => reveal.again() : undefined));
     if (!reveal) await land(a, hash, me.work, photo ? { pose: photo.placed ? stand(a, photo) : null, ms: photo.ms, vfov: lens(photo) } : null, there);
     if (gone()) return;
     better.reach();
@@ -470,10 +470,12 @@ stage.onOver = (a) => {
   better.clear();
 };
 
+let gaveUp = false;
+void weak().then((w) => { stage.less ||= w; });
 /** Open a place again with less on the card, if that has not been tried in this visit. */
 function lighter(me: Going): boolean {
-  if (stage.less) return false;
-  stage.less = true;
+  if (gaveUp) return false;
+  gaveUp = stage.less = true;
   console.warn('the graphics card was lost: the place is opened again with less on it');
   void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
   return true;
@@ -518,7 +520,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 2300, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
