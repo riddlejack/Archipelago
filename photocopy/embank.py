@@ -491,6 +491,60 @@ def _unwalled(w, g, k: dict, stands: list, ground: np.ndarray, wet: np.ndarray, 
     _dry(w, back)
 
 
+def trued(w) -> None:
+    """Where somebody has told of a terrace or a quay it ends along a line, with a wall of its own on it; the ground is squares of a metre, and along a line that runs askew they stood out before
+    that wall by turns, a row of gray cones as high as the wall (under Trump Tower, on the Chicago River). There each square takes as much of the upper ground as lies in it, and the slope between the
+    two follows the line, a little behind it. And where the quay stands in a river, the bank that the survey had before it is gone."""
+    from . import things
+    g, G = w.grids[0], w.ground[0]
+    lines = [q for q in w.data.get("cut") or [] if not q.is_empty]
+    if not lines:
+        return
+    was, wet = G.copy(), (w.data.get("wet") or {}).get(0)
+    level = _flood(w, g) if wet is not None and wet.any() and _built(w) else None
+    if level is not None and (floor := surface.rasterize([(q, 1) for q in lines], g) > 0).any():
+        i, j = ndimage.distance_transform_edt(~floor, return_distances=False, return_indices=True)
+        by = ndimage.distance_transform_edt(~floor) * g.cell
+        told = surface.rasterize([(q, 1) for q in w.data.get("told_level") or [] if not q.is_empty] or [(q, 1) for q in lines], g) > 0
+        roofs = surface.rasterize([(q.geom, 1) for q in w.data["near"].get("building", [])], g) > 0
+        shore = (~wet | (was > level - 1.6)) & ~told & ~things.walks(w) & (by < SHORE) & (ndimage.distance_transform_edt(~wet) * g.cell < SHORE) & ~_trodden(w, g) & (was[i, j] > level + .5) & (was < was[i, j] + 1) & ~roofs
+        lab, n = ndimage.label(shore | wet)
+        shore &= np.isin(lab, np.unique(lab[wet]))
+        G[shore] = np.minimum(was, level - 1.6)[shore]
+        was = G.copy()
+    sub = (np.arange(4) + .5) / 4 - .5
+    for q in lines:
+        x0, z0, x1, z1 = q.bounds
+        (r0, r1), (c0, c1) = (np.clip(np.asarray(v).ravel(), 0, g.n) for v in zip(*(g.rc(x, z) for x, z in ((x0, z0), (x1, z1)))))
+        here = np.s_[max(int(r0) - 7, 0):int(r1) + 8, max(int(c0) - 7, 0):int(c1) + 8]
+        x, z = (a[here] for a in np.broadcast_arrays(*g.centres()))
+        if min(x.shape) < 4:
+            continue
+        cover = lambda p: np.mean([shapely.contains_xy(p, x + a * g.cell, z + b * g.cell) for a in sub for b in sub], 0) if not p.is_empty else np.zeros(x.shape)
+        in_ = shapely.contains_xy(q, x, z)
+        if not in_.any() or in_.all():
+            continue
+        y, sides = was[here], []
+        for part in (in_, ~in_):
+            deep = ndimage.distance_transform_edt(part) >= 2
+            if not deep.any():
+                break
+            far, (i, j) = ndimage.distance_transform_edt(~deep, return_indices=True)
+            sides.append((far, y[i, j]))
+        if len(sides) < 2:
+            continue
+        (a, up), (b, down) = sides
+        step = up - down
+        on = (np.maximum(a, b) < 4.5) & (np.minimum(a, b) < 4.5) & (np.abs(step) > .8) & (ndimage.distance_transform_edt(in_) < 2) & (ndimage.distance_transform_edt(~in_) < 2)
+        if on.any():
+            part = np.where(step > 0, cover(q.buffer(-BEHIND)), cover(q.buffer(BEHIND)))
+            G[here] = np.where(on, np.minimum(G[here], np.minimum(up, down) + np.where(step > 0, part, 1 - part) * np.abs(step)), G[here]).astype(G.dtype)  # (whoever dug a step farther back did well)
+
+
+BEHIND = .35  # metres that the slope of the ground stays behind the line of a wall that somebody told of
+SHORE = 9.0  # metres: how broad a strip of bank before such a quay, in the middle of a town, is taken for what lay there before it
+
+
 def _built(w) -> bool:
     """Whether a river goes through the middle of a town, held at one level: all of its banks are built there."""
     if not w.data.get("held"):
