@@ -292,12 +292,12 @@ export function even(lanes: number[][][], land: Land, ground: Plot['ground'], sa
   for (const [o, [y, w, t]] of sum) { const more = y / w - h[o]; h[o] += more * t * t * (3 - 2 * t) * Math.min(1, Math.max(0, (5 - Math.abs(more)) / 2)); }
 }
 
-/** What a road is made of, where the map says or by what such roads are. */
+/** What a road is made of, where the map says or by what such roads are: a drive with one way in and another out is no farm track. */
 export function madeOf(r: Road): number {
   const said = [...r.said], loose = said.find((v) => LOOSE.has(v)), stone = said.find((v) => /sett|cobble|pebble/.test(v)), hard = said.some((v) => v === 'paved' || v === 'asphalt' || v === 'concrete');
   const told = stone ? COBBLE : said.some((v) => /paving|plates|brick|stone|tiles/.test(v)) ? PAVING : loose ? (['dirt', 'ground', 'earth', 'mud', 'grass'].includes(loose) || (loose === 'unpaved' && !r.country) ? SOIL : GRAVEL) : hard ? ASPHALT : -1;
   if (r.rail) return GRAVEL;
-  if (CARRIAGE.has(r.cls) || r.cls === 'cycleway') return told >= 0 ? told : r.country && (r.cls === 'service' || r.cls === 'unknown') ? GRAVEL : ASPHALT;
+  if (CARRIAGE.has(r.cls) || r.cls === 'cycleway') return told >= 0 ? told : r.country && !r.one && (r.cls === 'service' || r.cls === 'unknown') ? GRAVEL : ASPHALT;
   if (['track', 'path', 'bridleway'].includes(r.cls)) return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'path' ? SOIL : GRAVEL;
   return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'footway' ? GRAVEL : PAVING; // (nobody lays slabs through a wood)
 }
