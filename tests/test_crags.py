@@ -112,7 +112,7 @@ def test_a_smooth_mountain_was_not_measured_by_laser():
 def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     rock = cliffs.Rock(5, .1)
     at = np.random.default_rng(1).uniform(-60, 60, (4000, 3))
-    plain = rock.strip().astype(float)
+    plain = cliffs.Rock(5, .5).strip().astype(float)
     rock.washed = rock.whole = True
     # its beds hardly show, and nothing is eaten out below them
     assert rock.strip()[:, :3].std() < .5 * plain[:, :3].std()
@@ -127,3 +127,15 @@ def test_rubble_that_set_hard_has_smooth_walls_with_dark_curtains():
     # ground that one can walk on has none
     n[:] = 0, 1, 0
     assert np.ptp(cliffs._rained(rock.n, np.full((x.size, 3), .15), x.ravel(), y.ravel(), np.zeros(x.size), n)) < 1e-6
+
+
+def test_a_slender_tower_drowned_by_the_survey_gets_back_as_much_as_it_shows():
+    n, cell = 200, 2.0
+    y, x = np.mgrid[:n, :n]
+    d = np.hypot(x - 100, y - 100)
+    inside, brink = d < 22, np.abs(d - 22) < .8
+    h = (45 * np.exp(-(d / 22) ** 2)).astype(np.float32)
+    lift = crags.towers(h, 30., brink, inside, cell)
+    assert 8 < lift[100, 100] <= 45 and lift[100, 140] == 0
+    assert crags.towers(h * .4, 30., brink, inside, cell).max() == 0  # where it sees next to nothing the map alone is not believed
+    assert crags.towers(h, 30., brink & (x < 90), inside, cell).max() == 0

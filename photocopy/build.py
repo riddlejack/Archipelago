@@ -221,18 +221,23 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable:
             return None
 
+    try:  # a survey from orbit cuts needles short; how high they are the map knows
+        tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
+    except (net.Unavailable, OSError):
+        tops = []
+
     # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
-    wide = Grid(mid / 2, 2048, *seen(lambda fr, g: relief.stage(dem.terrarium(fr, Grid(mid, 256)), g, mid, look), w.grids[0]) or relief.stage(None, w.grids[0], mid, look))
+    named = [(t.geom.centroid.x, t.geom.centroid.y) for t in tops if t.name]
+    wide = Grid(mid / 2, 2048, *seen(lambda fr, g: relief.stage(dem.terrarium(fr, Grid(mid, 256)), g, mid, look, named), w.grids[0]) or relief.stage(None, w.grids[0], mid, look))
     far_off = seen(lambda fr, g: relief.ahead(mid, look, dem.terrarium(fr, Grid(far, 256)), far), None) or relief.ahead(mid, look)  # and where the peaks are
 
     jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
-    try:  # a survey from orbit cuts needles short; how high they are the map knows
-        tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
-    except (net.Unavailable, OSError):
-        tops = []
+    lean = np.hypot(*np.gradient(sheet.height, wide.cell)) > 1  # what the finer sheet found out about a survey that claims more than it has (dem.resampled) goes for its neighbours as well
+    if lean.sum() > 4000 and (apart := float(np.quantile(sheet.native[lean], .3))) >= 3:
+        dems[1].native = np.maximum(dems[1].native, apart)
     try:  # does rain or frost shape the rock here, or hardly anything?
         dry = float(climate.months(fr.lat, fr.lon, 0)["wet"].mean()) < .1
     except (net.Unavailable, OSError):
@@ -1112,19 +1117,19 @@ def _trees(w: World):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    clings = np.zeros(len(T), bool)  # (a wood that was met on a steep slope is one, whatever the map calls it: steepwood.py)
+    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
+        m = w.grids[r].contains(T[:, 0], T[:, 1])
+        clings[m] = w.grids[r].sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4
     # from the air a cliff's own edge passes for a tree as tall as the drop: nothing roots in a face, and on a steep slope less is tree than it seems
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
-    T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
+    T[:, 2] = np.where(clings, T[:, 2], np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8)))
     # outside a wood, what looks like a tree on a steep slope is as often the shadow of a ledge; and a broad crown there would stand half in the hill
     open_ = np.ones(len(T), bool)
     for r, g in reversed(list(enumerate(w.grids[:3]))):
         if covers[r] is not None:
             m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
             open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
-    clings = np.zeros(len(T), bool)  # (a wood that was met on a steep slope is one, whatever the map calls it: steepwood.py)
-    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
-        m = w.grids[r].contains(T[:, 0], T[:, 1])
-        clings[m] = w.grids[r].sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4
     open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
@@ -1745,6 +1750,9 @@ def build(w: World, log=None) -> World:
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
+        w.data["ahead"]["ground"] = relief.joined(w.data["ahead"]["ground"], w.data["ahead"]["grid"], w.ground[1], w.grids[1])
+        w.ground[2] = relief.joined(w.ground[2], w.grids[2], w.data["ahead"]["ground"], w.data["ahead"]["grid"])
+    w.ground[2] = relief.joined(w.ground[2], w.grids[2], w.ground[1], w.grids[1])
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     stairs.doorstep(w)

@@ -24,6 +24,9 @@ PATIENCE = 90.0  # seconds one run waits, all told, for a host that keeps saying
 _local = threading.local()
 _waited: dict[str, float] = {}
 
+SILENT = 6  # answers that never came, one after the other, before a host is taken for down
+_silent: dict[str, int] = {}
+
 
 class Unavailable(RuntimeError):
     """A source could not be reached. Callers fall back to the next one and note it on the receipt."""
@@ -33,6 +36,15 @@ def rested(*hosts: str):
     """Time has gone by: these are asked again as if they had never been busy."""
     for h in hosts:
         _waited.pop(h, None)
+        _silent.pop(h, None)
+
+
+def _answers(url: str) -> str:
+    """The host, if it still speaks. One that lets every line hang (the weather archive, one night) would hold a world up for half an hour, a minute at a time."""
+    host = urlsplit(url).netloc
+    if _silent.get(host, 0) >= SILENT:
+        raise Unavailable(f"{host} does not answer")
+    return host
 
 
 def session() -> requests.Session:
@@ -65,15 +77,17 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
         return p.read_bytes()
     last: Exception | None = None
     for attempt in range(tries):
+        host = _answers(full)
         try:
             r = session().get(full, timeout=timeout, headers={"User-Agent": agent(full)})
+            _silent.pop(host, None)
             if r.status_code in (403, 404):
                 if missing_ok:
                     return None
                 raise Unavailable(f"{r.status_code} from {url}")
             if r.status_code == 429:  # busy: wait as long as it asks, within reason
                 asks = r.headers.get("Retry-After") or ""
-                asks, host = float(asks) if asks.isdigit() else 5.0, url.split("/")[2]
+                asks = float(asks) if asks.isdigit() else 5.0
                 if asks > 90:
                     raise Unavailable(f"{host} is busy and asks to be left alone for {asks / 60:.0f} minutes")
                 if _waited.get(host, 0) + asks > PATIENCE:
@@ -94,6 +108,8 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             time.sleep(1.5 * 2**attempt)
         except (requests.RequestException, OSError) as e:
             last = e
+            if isinstance(e, requests.Timeout) or "timed out" in str(e):
+                _silent[host] = _silent.get(host, 0) + 1
             if attempt < tries - 1:
                 time.sleep(1.5 * 2**attempt)
     raise Unavailable(f"{url}: {last}")
@@ -106,8 +122,10 @@ def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
         return p.read_bytes()
     last: Exception | None = None
     for attempt in range(tries):
+        host = _answers(url)
         try:
-            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}" if start >= 0 else f"bytes={start}"}, timeout=60)
+            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}" if start >= 0 else f"bytes={start}"}, timeout=max(20, length / 2e5))
+            _silent.pop(host, None)
             if r.status_code in (403, 404):
                 return None
             if r.status_code != 206:
@@ -121,6 +139,8 @@ def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
             time.sleep(1.5 * 2**attempt)
         except (requests.RequestException, OSError) as e:
             last = e
+            if isinstance(e, requests.Timeout) or "timed out" in str(e):
+                _silent[host] = _silent.get(host, 0) + 1
             time.sleep(1.5 * 2**attempt)
     raise Unavailable(f"{url}: {last}")
 

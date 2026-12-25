@@ -128,7 +128,7 @@ def bay(lat: float, lon: float) -> dict | None:
     return dict(name="the islands", at=(round(float(la), 6), round(float(lo), 6)), bearing=round(yaw, 1), off=round(math.hypot(x, z)), viewpoint=False, bay=True)
 
 
-WALLED = re.compile(r"\b(alhambra|krem\w+|кремль|citad\w+|cittadella|cit[ée]|castle|palace|ch[âa]teau|zamek|hrad|alc[áa]zar|castillo|castelo|castello|fort\w*)\b", re.I)
+WALLED = re.compile(r"\b(alhambra|krem\w+|кремль|citad\w+|cittadella|cit[ée]|castle|palace|ch[âa]teau|zamek|hrad|alc[áa]zar|castillo|castelo|castello|fort\w*|\w*mauer|muralh?as?|walls|remparts|mura)\b", re.I)
 BEFORE = 140.0, 640.0  # metres from the walls of a stronghold: further off the program knows only half of it
 
 
@@ -157,7 +157,8 @@ def stronghold(lat: float, lon: float) -> dict | None:
     if (got := across(g, dem.terrarium(fr, g), imagery.worldcover(fr, g), whole, towers, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
         return None
     x, z, viewpoint, (tx, tz, y), wide = got
-    some = [re.split(r" [(/-]|, ", f.name)[0].strip() for f in (*own, *overture.query("place", fr, 450, index)) if f.name and (f.props.get("class") == "castle" or f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) > .6)]
+    # (what it is called stands within its walls: a stray "Versailles Palace" lies in Lucerne, two hundred metres from its towers)
+    some = [re.split(r" [(/-]|, ", f.name)[0].strip() for f in (*own, *(p for p in overture.query("place", fr, 450, index) if whole.distance(p.geom) < 100)) if f.name and (f.props.get("class") == "castle" or f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) > .6)]
     some = [n for n in some if WALLED.search(n) and len(n) < 40]
     name = min(some, key=lambda n: (not n.isascii(), len(n)), default="the stronghold")
     la, lo = fr.latlon(x, z)
