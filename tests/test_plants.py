@@ -32,3 +32,19 @@ def test_no_shrub_grows_up_through_a_low_bridge():
     w.data["bridges"] = []
     plants.under_decks(w, low := np.full((400, 400), 40, np.uint8))
     assert (low == 40).all()
+
+
+def test_no_measured_bush_on_turf_far_over_the_last_trees():
+    """Seceda's grazed ridge had a hedge of alpenrose, from a map of heights made of satellite pictures."""
+    from types import SimpleNamespace as NS
+    from photocopy import plants
+    from photocopy.surface import GRASS, SCRUB
+    k = np.full((40, 40), GRASS, np.uint8)
+    k[:, 20:] = SCRUB
+    for high, gone in ((2500.0, True), (2200.0, False)):
+        low = np.zeros((20, 20), np.uint8)
+        low[4, 4] = low[4, 15] = 130
+        low[8, 4] = 255
+        w = NS(frame=NS(lat=46.60, lon=11.73), data={"classes": [k]}, ground=[np.full((20, 20), high)])
+        assert plants.above_the_shrubs(w, low) == gone
+        assert (low[4, 4] == 0) == gone and low[4, 15] == 130 and low[8, 4] == 255

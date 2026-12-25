@@ -482,6 +482,8 @@ def ground(w) -> tuple[np.ndarray, int]:
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
+    if high := above_the_shrubs(w, out):
+        n = max(0, n - high)
     if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
         out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
         n += int(hung.sum())
@@ -516,6 +518,17 @@ def ground(w) -> tuple[np.ndarray, int]:
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
+
+
+def above_the_shrubs(w, low: np.ndarray, over: float = 200.0) -> int:
+    """No bush worth measuring stands on turf this far over the last trees (metres): what a laser or a map of heights has there is a boulder, a post, a hiker or a
+    mistake, and Seceda's grazed ridge had a hedge of alpenrose from it. On scree and heath they stay. Says how many went."""
+    line, k = flora.last_trees(flora.at(w.frame.lat, w.frame.lon)), w.data["classes"][0]
+    k = k[::k.shape[0] // low.shape[0], ::k.shape[0] // low.shape[0]]
+    on = (low > 0) & (low <= 250) & (k == GRASS) & (w.ground[0] > line + over)
+    n = int((on & (low >= ndimage.maximum_filter(low, 3))).sum())
+    low[on] = 0
+    return n
 
 
 def _seen_lawn(w, n: int) -> np.ndarray | None:
