@@ -492,3 +492,20 @@ def test_a_town_hall_takes_the_name_of_the_pin_inside_it():
     w = SimpleNamespace(data={"near": {"building": [hall, other, held], "place": pins}})
     assert landmarks.signed_halls(w) == 1 and landmarks.signed_halls(w) == 0
     assert hall.name == "Stadhuis Delft" and hall.props["class"] == "townhall" and other.name is None and held.name == "Waag"
+
+
+def test_an_old_town_s_civic_house_under_a_belfry_is_its_town_hall():
+    from types import SimpleNamespace
+
+    from photocopy import landmarks
+    from photocopy.sources.overture import Feature
+    make = lambda: Feature(shapely.box(0, 0, 45, 32), {"id": "h", "class": "civic", "subtype": "civic"})
+    spire = Feature(shapely.box(20, 0, 26, 6), {"building_id": "h", "height": 92.0, "min_height": 37.0, "roof_shape": "pyramidal"})
+    hall = make()
+    assert landmarks.signed_halls(SimpleNamespace(place={"cc": "BE"}, data={"near": {"building": [hall], "building_part": [spire]}})) == 1 and hall.props["class"] == "townhall" and hall.name
+    young = make()
+    assert landmarks.signed_halls(SimpleNamespace(place={"cc": "US"}, data={"near": {"building": [young], "building_part": [spire]}})) == 0 and young.name is None
+    shaft, body = ({"height": 37.0}, shapely.box(18, 0, 27, 9)), ({"id": "b"}, shapely.box(0, 0, 45, 32))
+    said = landmarks.under_the_bell(hall.props, [shaft, body], "BE")
+    assert said[0] == shaft and said[1][0]["castle"] and said[1][0]["height"] > 15 and said[1][0]["roof_shape"] == "hipped"
+    assert landmarks.under_the_bell(hall.props, [body], "BE") == [body]
