@@ -1070,3 +1070,11 @@ def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
     dug = after(None)
     assert dug[behind].max() < .7
     assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)
+
+
+def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
+    q = np.array([[325.13, -426.6], [324.66, -425.56], [325.5, -427.44], [326.3, -430.67]])
+    line, top = embank._unspurred(q, np.array([2.5, 2.6, 2.7, 2.8]))
+    assert np.array_equal(line, q[[0, 2, 3]]) and np.array_equal(top, [2.5, 2.7, 2.8])
+    square = np.array([[0., 0.], [8., 0.], [8., 1.], [16., 1.]])
+    assert embank._unspurred(square)[0].shape == (4, 2)
