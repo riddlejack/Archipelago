@@ -34,6 +34,10 @@ SEEN = {
     "Empire State Building": (-30, -40, 14, 0, 27, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
     "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
     "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
+    "Arc de Triomphe": (-44, -22, 8, -2, 23, 72), "Palais Garnier": (-58, -18, 4, 0, 18, 60), "Louvre Pyramid": (-36, 14, 14, 0, 7, 58),
+    "Christ the Redeemer": (-34, 6, 4, 0, 21, 66), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
+    "Burj Khalifa": (-230, 398, 0, 0, 325, 74), "Petronas Towers": (296, 352, 0, 0, 185, 58), "Shanghai Tower": (230, -398, 0, 0, 245, 68), "Shanghai World Financial Center": (-230, -398, 0, 0, 200, 60),
+    "Jin Mao Tower": (-130, -357, 0, 0, 170, 62), "Taipei 101": (357, 130, 0, 0, 205, 66), "One World Trade Center": (-192, 526, 0, 0, 235, 58),
 }
 
 
@@ -84,6 +88,18 @@ def gone(w, poly) -> bool:
     c = poly.centroid
     lat, lon = map(float, w.frame.latlon(c.x, c.y))
     return any(poly.buffer(.5).contains(shapely.Point(*map(float, w.frame.xz(*q)))) for m in AT if abs(m["at"][0] - lat) < .004 and abs(m["at"][1] - lon) < .005 for q in m.get("gone", ()))
+
+
+def alone(w, reach: float = 9000.0) -> list[tuple[dict, object, bool]]:
+    """Those that the map draws no building for (a statue on its mountain), as buildings."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return []
+    out = []
+    for m in AT:
+        if m.get("alone") and (r := math.hypot(*map(float, w.frame.xz(*m["at"])))) < reach:
+            S = scheme(w, m, 0.0)
+            out.append(({"id": m["name"], "height": 30.0}, shapely.Polygon([S.w(*q) for q in S.style["outline"]]), r < 1500))
+    return out
 
 
 def holds(w, spot) -> bool:

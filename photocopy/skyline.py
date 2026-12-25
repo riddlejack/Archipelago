@@ -240,6 +240,7 @@ def _belled(p: dict, poly, parts: list) -> list:
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
+    found = [*found, *marvels.alone(w)]
     for i, (p, poly, near) in enumerate(found):
         sub = p.get("parts")
         if ships.afloat(p, poly) or ships.hull(p, poly) and _wet_round(w, poly) > .5:
@@ -265,6 +266,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None or scheme.style.get("front") == "marvel" else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
             continue
+        if sub and w.data.get("marvels"):  # what is part of a neighbor on the map: the bridge between the Petronas Towers
+            sub = [(q, g) for q, g in sub if number(q.get("min_height")) < 30 or not marvels.holds(w, g.centroid)]
         if plinths.is_one(p, poly, sub):
             rows = [(number(q.get("min_height")), number(q.get("height")), g) for q, g in sub or [] if number(q.get("height")) - number(q.get("min_height")) > .1] or [(0.0, max(number(p.get("height")), .3), poly)]
             sheer.append(dict(is_="plinth", at=p.get("stands") if p.get("stands") is not None else _level(w, poly), colour=hue(p.get("facade_color")), parts=rows))
