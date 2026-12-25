@@ -280,6 +280,8 @@ export class Traffic {
   private wary: Eye | null = null;
   private cleared = false;
   private swept = false;
+  /** where somebody has just taken their first look, until the trams have made way for them too (street.ts) */
+  landed: { x: number; z: number } | null = null;
   private refill: (() => void) | null = null;
   /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
   private empty(o: Opening): void {
@@ -548,7 +550,7 @@ export class Traffic {
   step(time: number): void {
     const here = time - this.since;
     if (this.opening && !this.cleared && here > -CLEAR) { this.cleared = true; this.hush(this.quiet); this.refill?.(); this.refill = null; }
-    if (this.opening && !this.swept && here > -DT * 1.5) { this.swept = true; this.sweep(this.opening); }
+    if (this.opening && !this.swept && here > -DT * 1.5) { this.swept = true; this.sweep(this.opening); const o = this.opening; this.landed = { x: o.x - o.dx * (o.r + 2), z: o.z - o.dz * (o.r + 2) }; }
     if (this.opening && here > ARRIVE) { this.opening = null; this.hush(this.quiet); }
     if (this.wary && here > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
