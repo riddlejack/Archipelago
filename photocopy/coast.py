@@ -229,10 +229,10 @@ def _trodden(w, g: Grid, sea: np.ndarray) -> np.ndarray:
     near = w.data["near"]
     lanes = [(f.geom.buffer(surface.width_of(f) / 2 + .7), 1) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and not said(f) & {"dirt", "sand", "unpaved", "ground"}]
     lanes += [(f.geom, 1) for key in ("land_use", "infrastructure") for f in near.get(key, []) if f.geom.area > 0 and f.props.get("class") in ("parking", "quay", "dock")]
-    if not lanes:
-        return np.zeros_like(sea)
-    on = surface.rasterize(lanes, g) > 0
-    return (on | closed(on, max(1, round(7 / g.cell)))) & ~sea
+    walks = [(f.geom.buffer(surface.width_of(f) / 2 + .3), 1) for f in near.get("segment", []) if f.props.get("class") in ("footway", "cycleway", "pedestrian") and not surface.raised(f) and said(f) & {"paved", "gravel", "paving_stones"}]
+    on = surface.rasterize(lanes, g) > 0 if lanes else np.zeros_like(sea)
+    on |= closed(on, max(1, round(7 / g.cell)))
+    return (on | (surface.rasterize(walks, g) > 0) if walks else on) & ~sea
 
 
 def _town(w, g, sea) -> tuple[np.ndarray, np.ndarray]:
