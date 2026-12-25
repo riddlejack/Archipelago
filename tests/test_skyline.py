@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import shapely
 
-from photocopy import buildings, facades as fa, forecourt, houses, kit, skyline
+from photocopy import buildings, facades as fa, forecourt, geo, houses, kit, skyline
 
 
 class W:
@@ -147,6 +147,16 @@ def test_a_town_halls_tower_is_no_stack_of_offices():
     p["subtype"], p["class"] = "commercial", "office"
     assert not skyline.sort(w, [(p, hall, True)], {})[1]
     assert landmarks.stately(dict(height=64.0), tower) and not landmarks.stately(dict(height=64.0), hall)
+
+
+def test_a_far_cathedral_with_only_its_tower_drawn_is_a_church_with_a_bell_tower():
+    shaft, hull = shapely.box(0, 0, 16, 16), shapely.box(0, 0, 110, 50)
+    p = dict(id="s", name="Catedral de Segovia", subtype="religious", **{"class": "cathedral"}, parts=[({"height": 88.0}, shaft)])
+    w = W()
+    w.frame, w.place = geo.Frame(40.95, -4.13), dict(cc="ES")
+    out, marks = skyline.sort(w, [(p, hull, False)], {})
+    assert [marks[i]["what"] for i in range(2)] == ["bell tower", "church"] and marks[1]["belled"]
+    assert out[0][0]["height"] == 88 and out[1][0]["height"] < 40 and out[1][1].area > 5000
 
 
 def test_crossed_arches_high_up_become_a_steel_crown():

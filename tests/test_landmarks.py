@@ -71,3 +71,10 @@ def test_an_american_town_church_is_of_brick_or_stone_and_a_village_church_of_wh
         f = landmarks.look("church", {"name": ""}, "us_east", 900, seed, "US", 32.1)[1]
         r, _, b = (int(f.walls[0][k:k + 2], 16) for k in (1, 3, 5))
         assert (r > 1.6 * b) == (f.skin == fa.BRICK), "red brick, gray and buff stone"
+
+
+def test_a_town_walls_far_towers_have_their_roofs_too():
+    from types import SimpleNamespace
+    w = SimpleNamespace(place=dict(cc="CH"), frame=SimpleNamespace(lat=47.05, lon=8.3))
+    some = [(dict(name="Männliturm", height=33.0), shapely.box(0, 0, 7.5, 7.5), False), (dict(name="Turm Residenz", height=33.0, num_floors=10), shapely.box(0, 0, 9, 9), False), (dict(name="Haus", height=9.0), shapely.box(0, 0, 9, 9), False)]
+    assert {i: q["what"] for i, q in landmarks._afar(w, some).items()} == {0: "castle tower"}

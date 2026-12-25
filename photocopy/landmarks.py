@@ -105,6 +105,7 @@ NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
 HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN DZ MA EH MR ML NE TD SD SO DJ KM SN GM GN TR AZ UZ TM TJ KG KZ ID MY BN XK".split(), "mosque"),
         **dict.fromkeys("IN NP BT LK TH LA KH MM VN CN TW HK MO JP KR KP MN".split(), "temple"), "IL": "synagogue"}
 OTTOMAN = {"TR", "BA", "XK", "AL", "MK", "BG", "CY"}
+TURM = re.compile(r"t(u|ü)rm|\btor\b|tor$|věž|baszta|\btower\b", re.I)
 TILED_GATES = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK", "PL", "LU"}
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
@@ -158,10 +159,20 @@ def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
 
+def _over_a_gate(p: dict, area: float, cc: str) -> bool:
+    """A slender old tower of a town's wall in the countries where such towers have steep tiled roofs: it has a name and nobody has written down what it is."""
+    h = p.get("height") or p.get("seen_height") or 0
+    wide = 170 if TURM.search(p.get("name") or "") else 90
+    return bool(p.get("name")) and p.get("class") is None and p.get("subtype") in (None, "civic") and 14 <= area < wide and h > 12 and h > 2.2 * math.sqrt(area) and not p.get("num_floors") and cc in TILED_GATES
+
+
 def _afar(w, raw) -> dict[int, dict]:
     """The great churches and mosques beyond the near houses: a skyline is known by them. Those the map draws in parts are taken apart instead (skyline.py)."""
     out, cc = {}, w.place.get("cc") or ""
     for i, (p, poly, near, *_) in enumerate(raw):
+        if not near and not p.get("part") and not p.get("parts") and _over_a_gate(p, poly.area, cc):
+            out[i] = dict(what="castle tower")  # (Lucerne's nine on the hill over the town had been shafts with nothing on them)
+            continue
         if near or p.get("part") or p.get("parts") or poly.area < 420 or p.get("subtype") != "religious" and p.get("class") not in ("church", "cathedral", "basilica", "mosque"):
             continue
         own, k = told(p.get("name")), CLASSES.get(p.get("class"))
@@ -267,7 +278,7 @@ def know(w, raw) -> dict[int, dict]:
             k = "canopy"
         if k is None and 0.2 < h <= 1.6 and c is None and any(q.get("dataset") == "OpenStreetMap" for q in p.get("sources") or []):
             k = "platform"
-        if k is None and c is None and s in (None, "civic") and p.get("name") and 14 <= A < 90 and h > 12 and slim > 2.4 and not p.get("num_floors") and cc in TILED_GATES:
+        if k is None and _over_a_gate(p, A, cc):
             k = "castle tower"  # the tower over a town's inner gate, whatever its name (Rothenburg's Roederbogen had been a house of six floors, five meters wide)
         if k is None and A < 40 and slim > 2.6 and s in (None, "civic", "monument") and p.get("roof_shape") == "pyramidal":
             k = "obelisk" if slim > 5 else None
