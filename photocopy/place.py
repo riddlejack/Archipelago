@@ -168,7 +168,7 @@ def summary(d: dict, out: Path) -> str:
     return "\n".join(L)
 
 
-WAIT = 200  # seconds that `try` and `see` stay with whoever asked. Of what our own trial agents spent, seven parts of ten were for silences over five minutes
+WAIT = 170  # seconds that `try` and `see` stay with whoever asked. Of what our own trial agents spent, seven parts of ten were for silences over five minutes
 BREATH = 4  # seconds between two commands of one step; nobody thinks that fast
 AGAIN = f"It goes on by itself. Ask again with the same line, once and alone in its step, until it is done; it never stays longer than {WAIT} seconds. Do not wait for it in any other way: after five minutes without a word from you, all that you have read is paid for once more"
 
@@ -185,6 +185,7 @@ def patience(out: Path, wish: float, going) -> None:
     until = time.monotonic() + min(wish, WAIT - (now() - began))
     while going() and time.monotonic() < until:
         time.sleep(1)
+        note.write_text(json.dumps([began, now()]))  # every second: whoever asks may have set a limit of their own, and end this one before it is through
     note.write_text(json.dumps([began, now()]))
 
 
