@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, lakeside, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -510,7 +510,7 @@ def _skies(w: World, when: datetime, chosen: bool):
     try:
         w.data["weather"], w.credits["weather"] = weather.at(*at, when)
         w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+               f"a fair day the place really had: {when.day} {when:%B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(*at, when)
     except net.Unavailable as e:
         w.data["weather"] = None
@@ -970,6 +970,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
+    decks += [(b.outline.buffer(1), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() <= 4]  # and through a low one none grows
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w) + chandi.garden(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
@@ -1153,6 +1154,8 @@ def _trees(w: World):
         invented += len(P)
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
+    if (heads := pillars.crowned(w, out, rng)) is not None:
+        out.append(heads.astype(np.float32))
     if not out:
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1173,6 +1176,8 @@ def _trees(w: World):
     open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    if scans[0] is None:  # and on an ocean's cliffs, of which no laser says so, it is the shadow of a tussock
+        stays &= ~(open_ & exposed.blown(w, T[:, 0], T[:, 1], built, rng))
     T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]

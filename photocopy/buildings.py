@@ -679,12 +679,12 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
-        oldtowers.corners(M, j, main)
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
     elif not j.tags.get("deck"):
         rooftops.afar(j, M, main)
+        rooftops.summit(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:
@@ -2011,6 +2011,11 @@ def raise_all(w, log) -> None:
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home or as_high == as_high else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base), old=bool(center))
+            if center and fam.pitched < .5 and fam.wall != fa.CURTAIN and where in fa.OLD_WORLD and poly.area > 300 and not p.get("roof_shape") and not laser and p.get("subtype") not in ("commercial", "industrial", "transportation") and (guess or seen or 12) < 26 and (year or 0) < 1920:
+                # a great house among old ones wears the roof they wear (Bergamo's palaces and convents lay under gravel)
+                small = fa.choose({}, 11.0, 220, where, rng, block, False, bool(count > 160), None, home, known.lean, 0.0, old=True)
+                if small.pitched > .5:
+                    fam = replace(fam, pitched=1.0, kind="hipped", pitch=small.pitch, roof=small.roof, roof_skin=small.roof_skin, steps=0)
             if p.get("works"):
                 fam = vernacular.of_works(w.place.get("cc") or "")
             fam = communes.tower_house(p, poly.area, guess or seen or 14, w.place.get("cc") or "", lat, lon) or fam

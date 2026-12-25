@@ -100,7 +100,7 @@ const h2 = (a: N, b: N): N => fract(sin(a.mul(127.1).add(b.mul(311.7))).mul(4375
 /** The light in an office after dark: on some floors nearly everybody is still in, on others the cleaners. */
 const lateIn = (floor_: N, room: N, tower: N): N => {
   const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.7).add(0.1), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
-  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.3).add(0.22))).mul(indoors);
+  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.22).add(0.12))).mul(indoors);
 };
 /** Share of a pixel of width w that lies within h of zero. */
 const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(w), 0, 1);
@@ -796,7 +796,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       rough.assign(mix(float(0.05), float(0.35), room));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.010).mul(s1).mul(s2)); // no two sheets hang quite alike
       col.assign(mix(col, vec3(0.30, 0.32, 0.34), bars.mul(0.8))); metal.assign(mix(metal, float(0.6), bars)); rough.assign(mix(rough, float(0.45), bars));
-      glow.assign(lateIn(floor(y), floor(x.div(4).add(h1(floor(y).mul(0.37)).mul(4))), floor(p.x.add(p.z).div(400))).mul(mix(float(0.62), smoothstep(0.92, 0.80, fract(y)).mul(smoothstep(0.02, 0.14, fract(y))), s2)).mul(oneMinus(bars)).mul(oneMinus(glance)).mul(mix(float(1), float(0.55), blind)));
+      glow.assign(lateIn(floor(y), floor(x.div(4).add(h1(floor(y).mul(0.37)).mul(4))), floor(p.x.add(p.z).div(400))).mul(mix(float(0.62), smoothstep(0.92, 0.80, fract(y)).mul(smoothstep(0.02, 0.14, fract(y))), s2)).mul(oneMinus(bars)).mul(oneMinus(glance)).mul(mix(float(1), float(0.55), blind)).mul(mix(float(1), id2.mul(0.6).add(0.55), s1)));
     }).ElseIf(stuff.equal(STOREYS), () => { // a pale skin with a row of windows to every floor, on walls that lean or bend
       const each = max(size, 1).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), storey = 3.7;
       const dx = off(arc, each).toVar(), dy = off(p.y, storey).toVar(), id = h2(floor(arc.div(each).add(0.5)), floor(p.y.div(storey).add(0.5))).toVar(), upright = oneMinus(flat).toVar();

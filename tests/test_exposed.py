@@ -24,3 +24,14 @@ def test_a_lake_is_no_sea():
     w = _world(lambda x, z: x < -100)
     w.ground[1] += 300
     assert exposed.coast(w, 0, 0)[0] == 0
+
+
+def test_no_tree_holds_on_a_cold_oceans_cliff_but_behind_a_house():
+    w = _world(lambda x, z: x < -100)
+    w.frame = SimpleNamespace(lat=53.0)
+    house = np.zeros((64, 64), bool)
+    house[30:34, 30:34] = True
+    x, z, rng = np.array([-60.0, 30.0, 0.0, 6000.0]), np.array([300.0, 10.0, -400.0, 0.0]), np.random.default_rng(1)
+    assert list(exposed.blown(w, x, z, [house, None], rng)) == [True, False, True, False]
+    w.frame.lat = 36.5  # California's cypresses do
+    assert not exposed.blown(w, x, z, [house, None], rng).any()

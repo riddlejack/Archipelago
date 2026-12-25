@@ -6,9 +6,12 @@ from __future__ import annotations
 import numpy as np
 
 from . import nd as ndimage
+from .raster import Grid
 
 NEAR = 4000.0  # metres round a spot that are asked
 OPEN = (.22, .36)  # share of them that is sea, from which on it is an open coast, and at which wholly (a straight coast has half, one stands a little inland)
+
+SHELTER = 45.0  # metres round a house where a tree finds some
 
 
 def coast(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -30,3 +33,15 @@ def coast(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
     i, j = (np.clip(((v - c + g.half) / g.cell / s).astype(int), 0, share.shape[0] - 1) for v, c in ((z[on], g.cz), (x[on], g.cx)))
     out[on] = np.interp(share[i, j], OPEN, (0, 1))
     return out
+
+
+def blown(w, x: np.ndarray, z: np.ndarray, built: list, rng) -> np.ndarray:
+    """Where a tree that stands in no wood is none, for on the coast of a cold open sea none would hold. In a garden, behind a house, it does."""
+    bare = coast(w, x, z) * np.interp(abs(w.frame.lat), (42, 50), (0, 1)) > .5 + .4 * rng.random(len(x)) - .2
+    for r in (0, 1):
+        if bare.any() and r < len(built) and built[r] is not None and built[r].any():
+            g = w.grids[r]
+            by = ndimage.binary_dilation(built[r], iterations=max(1, int(SHELTER / g.cell)))
+            m = np.flatnonzero(bare & g.contains(x, z))
+            bare[m] = Grid(g.half, by.shape[0], g.cx, g.cz).sample(by.astype(np.float32), x[m], z[m], 0) < .5
+    return bare

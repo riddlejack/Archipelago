@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, touches, trams, trees, treetops, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -63,7 +63,7 @@ def _colour(w: World, W: Writer, r: int) -> str:
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
     if r == 1 and w.data.get("aerial_round") is not None:
-        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell, w.ground[r])
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
     if r < 2 and (seen := w.data.get("rock_seen")) is not None and (walls := _walled(w, r)) is not None:  # what falls there has the colour of the rock
@@ -83,6 +83,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         for m in w.data["gone"].values():
             if q := m.get("kinds"):  # of the kind and in the light a photo has them (needles.py)
                 T[q["at"][:, None], [4, 5, 6, 7, 8, 11]] = q["look"]
+    if grown:
+        T = treetops.lay(w, T)
     if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
         T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
@@ -416,6 +418,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if held := _spans(w, W):  # bridges, and things told in parts
         doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
+    if up := [q for m in (w.data.get("posted") or {}).values() for q in m]:  # road signs that a photo shows
+        doc["posted"] = up
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     if rails := trams.find(w):
         doc["trams"] = rails

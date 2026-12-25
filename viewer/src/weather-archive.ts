@@ -8,6 +8,8 @@
 //
 // photocopy/sources/archive.py is the same reader for the builder. Nothing here knows the page: it runs in node too.
 
+import { moved } from './sources';
+
 const HOST = 'https://openmeteo.s3.amazonaws.com/data/';
 export const HOUR = 3600000;
 /** Hours in the archive's running files; before those a file holds a year. */
@@ -41,9 +43,10 @@ interface File { url: string; scale: number; dims: number[]; cut: number[]; inde
 
 /** Bytes `from` to `from + n` of a file; null where there is no such file. */
 async function piece(url: string, from: number, n: number): Promise<{ bytes: Uint8Array; whole: number } | null> {
+  const at = await moved(url);
   for (let go = 0; ; go++) {
     try {
-      const r = await fetch(url, { headers: { Range: from < 0 ? `bytes=${from}` : `bytes=${from}-${from + n - 1}` }, ...(go ? { cache: 'no-store' as const } : {}) });
+      const r = await fetch(at, { headers: { Range: from < 0 ? `bytes=${from}` : `bytes=${from}-${from + n - 1}` }, ...(go ? { cache: 'no-store' as const } : {}) });
       if (r.status === 404 || r.status === 403) return null;
       if (r.status !== 206) throw new Error(`${url}: ${r.status}`);
       const bytes = new Uint8Array(await r.arrayBuffer()), [, first, last, whole] = /(\d+)-(\d+)\/(\d+)/.exec(r.headers.get('content-range') ?? '') ?? [];

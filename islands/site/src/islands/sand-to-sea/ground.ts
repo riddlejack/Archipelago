@@ -1,5 +1,5 @@
 // Sand to sea island: the slab's ground as one material. The composed ground comes with sheets that say what each
-// metre is (pipeline/island_sand_to_sea.py: masks.png = loose sand, vegetation, wetness; aux.png = road, building
+// metre is (pipeline/island_sand_to_sea.py: masks.png = loose sand, vegetation, wetness; extra.png = road, building
 // footprints, the cape's measured rock; normal.png = the ground's own normal at half a metre, so crest lines and the
 // 50 cm survey's rock stay crisp on a 2 m mesh; on the cape the vegetation channel is the survey's own canopy). Here the sand (sand.ts) and the stone with what grows on it (rock.ts) are laid by those
 // sheets, and the greening between the two ends is told where it stands: how far along the arc, how near water,
