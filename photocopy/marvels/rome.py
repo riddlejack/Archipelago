@@ -198,16 +198,18 @@ def _wings(M, c, y, h, way, kind=SHEET, spread=.44) -> None:
     g = np.array([-f[1], f[0]])
     for e in (-1, 1):
         P = lambda x, v, z: (c[0] + (g[0] * e * x - f[0] * z) * h, y + v * h, c[1] + (g[1] * e * x - f[1] * z) * h)
-        for row, (long, back) in enumerate(((.60, .15), (.40, .13), (.20, .11))):
+        for long, back in ((.60, .11), (.40, .09), (.20, .07)):
+            top = lambda t: (.05 + spread * t, .78 + .56 * math.sin(t * 1.45), back + .10 * t)
+            def foot(t):
+                l = long * (.55 + .45 * t)
+                return .05 + spread * t + .20 * t, top(t)[1] - l, back + .10 * t + .04
             n = 7 if M.fine else 3
-            for i in range(n):
+            for i in range(n):  # each meets the next, or the two flicker where they lie over one another
                 a, b = i / n, (i + 1) / n
-                top = lambda t: (.05 + spread * t, .78 + .56 * math.sin(t * 1.45))
-                (x0, y0), (x1, y1) = top(a), top(b)
-                l, lean = long * (.55 + .45 * ((a + b) / 2)), .20 * (a + b) / 2
-                q = [(x0 - .015, y0), (x1 + .015, y1), (x1 + lean * l + .02, y1 - l * .88), ((x0 + x1) / 2 + lean * l, y0 / 2 + y1 / 2 - l), (x0 + lean * l - .016, y0 - l * .86)]
+                u, v = foot(a), foot(b)
+                q = [top(a), top(b), v, ((u[0] + v[0]) / 2, (u[1] + v[1]) / 2 - .035, (u[2] + v[2]) / 2 + .012), u]
                 for s in (1, -1):
-                    quad(M, [P(u, v, back + .10 * (a + b) / 2 + .006 * (i % 2) - s * .005) for u, v in q], (f[0] * s, 0, f[1] * s), kind)
+                    quad(M, [P(*r) for r in q], (f[0] * s, 0, f[1] * s), kind)
 
 
 def _victory(M, c, y, h, way, kind=SHEET, seed=1) -> None:
