@@ -41,6 +41,9 @@ class Checks {
   /** is something laid here that one drives or walks on? */
   paved(x: number, z: number): boolean { const { a } = this; return LAID.has(a.terrain.classAt(x, z)) || a.paving.lift(x, z) > 0 || (a.street.roads?.decks.height(x, z) ?? null) !== null; }
 
+  /** and is it for driving: not the pavement beside it, nor a square */
+  driven(x: number, z: number): boolean { const { a } = this; return a.paving.lift(x, z) <= 0 && (a.paving.crown(x, z) > 0 || [3, 7, 12].includes(a.terrain.classAt(x, z))); }
+
   /** the top of the water drawn here, or null */
   top(x: number, z: number): number | null {
     let y: number | null = null;
@@ -237,7 +240,7 @@ class Checks {
       const w = this.deep(x, z, g);
       if (w > 0.7) this.add('tree in water', x, y, z, w, `${is} stands in ${r2(w)} m of water`);
       const r = roads?.beside(x, z, 9);
-      if (r && !r.road.deck && r.d < r.road.w / 2 - 0.3 && r.road.rank > 0 && this.paved(x, z)) this.add('tree in the road', x, y, z, r.road.w / 2 - r.d, `${is} stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
+      if (r && !r.road.deck && r.d < r.road.w / 2 - 0.3 && r.road.rank > 0 && this.driven(x, z) && (r.road.c !== 'living_street' || r.d < 0.9)) this.add('tree in the road', x, y, z, r.road.w / 2 - r.d, `${is} stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
     }
   }
 
@@ -296,6 +299,9 @@ class Checks {
         let after = j; while (after < L.length && L[after].on) after++;
         let before = i - 1; while (before > 0 && L[before - 1].on) before--;
         const long = L[j].s - L[i - 1].s, m = L[(i + j) >> 1];
+        // (a footway in the map often runs a step beside the pavement that stands for it here: one that can be walked round the gap is whole)
+        const by = (q: { x: number; z: number }): boolean => [1.5, 3].some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((e) => drawn(q.x + Math.cos(e * 0.785) * r, q.z + Math.sin(e * 0.785) * r)));
+        if (L.slice(i, j).every(by)) { i = j; continue; }
         if (long > 1.2 && long < 60 && L[after - 1].s - L[j].s > 3 && L[i - 1].s - L[before].s > 3 && Math.abs(m.x) < REACH && Math.abs(m.z) < REACH && !s.b && !plan?.solid(m.x, m.z) && this.deep(m.x, m.z, this.ground(m.x, m.z)) < 0.1) this.add('path breaks off', m.x, this.ground(m.x, m.z), m.z, long, `nothing is drawn for ${r2(long)} m in the middle of ${s.c} ${s.n ?? ''}`);
         i = j;
       }
@@ -413,7 +419,7 @@ class Checks {
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
-        if (r && r.road.rank > 1 && r.d < r.road.w / 2 - 0.9 && !r.road.deck && this.paved(p.x, p.z)) this.add('person stands in the road', p.x, p.y, p.z, r.road.w / 2 - r.d, `somebody (${act}) stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
+        if (r && r.road.rank > 1 && r.d < r.road.w / 2 - 0.9 && !r.road.deck && r.road.c !== 'living_street' && this.driven(p.x, p.z)) this.add('person stands in the road', p.x, p.y, p.z, r.road.w / 2 - r.d, `somebody (${act}) stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
       }
     }
     for (const c of a.street.parked) {
