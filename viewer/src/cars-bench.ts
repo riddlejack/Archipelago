@@ -48,11 +48,19 @@ class Bench {
     await this.sky.ready();
     this.sky.bake();
     (this.sky.sun as unknown as { shade?: unknown }).shade = undefined; // no hills here, and no clouds to wait for
+    if (this.q.has('houses')) { // the world's own houses, statues and bridges instead, on nothing: one material in a quarter of the time that a whole world takes to open
+      const [{ detailLayers }, { Surfaces }, { Buildings }, { Bridges }] = await Promise.all([import('./load'), import('./materials'), import('./facade'), import('./bridges')]);
+      const layers = await detailLayers(new Source('')), lent = doc.facing && doc.buildings?.rows ? await Surfaces.load(src, doc.facing.list, doc.facing.steep) : null;
+      if (lent) lent.footing = doc.facing!.foot;
+      const [houses, spans] = await Promise.all([Buildings.load(src, doc, layers, this.sky, lent), Bridges.load(src, doc, layers, this.sky)]);
+      this.scene.add(houses.group, spans.group);
+      this.town = () => spans.update(this.camera.position, (this.camera.fov * Math.PI) / 180 / 900);
+    }
     const D = Number(this.q.get('far') ?? 9), H = Number(this.q.get('high') ?? 10), add = (g: THREE.BufferGeometry, c: number[], x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ color: new THREE.Color(c[0], c[1], c[2]), roughness: 0.92 }));
       m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; this.scene.add(m); return m;
     };
-    add(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), [0.095, 0.092, 0.088]);
+    add(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), [0.095, 0.092, 0.088], 0, Number(this.q.get('floor') ?? 0));
     const walls = [[0.42, 0.37, 0.3], [0.24, 0.13, 0.09], [0.5, 0.49, 0.46], [0.36, 0.40, 0.41]];
     if (H) for (let i = -8; i < 8; i++) for (const s of [-1, 1]) { const h = H * (0.8 + 0.3 * (((i * 7 + s * 3) % 5 + 5) % 5) / 5); add(new THREE.BoxGeometry(10, h, 7.6), walls[(((i + s) % 4) + 4) % 4], s * (D + 5), h / 2, i * 7.7); }
     if (H) for (const s of [-1, 1]) add(new THREE.BoxGeometry(3, 0.15, 130), [0.27, 0.262, 0.25], s * (D - 1.5), 0.0);
@@ -96,6 +104,7 @@ class Bench {
     return [...all, ...drive].map((x) => ({ design: c.look(x.kind, x.seed).design, kind: x.kind }));
   }
 
+  private town: (() => void) | null = null;
   private stuff: THREE.Group | null = null;
   private each: (() => void)[] = [];
   /** Stand street furniture there, or what people have with them: by the name props.ts or doings-props.ts gives it, for a country and its region. */
@@ -120,6 +129,7 @@ class Bench {
 
   private draw(): void {
     for (const f of this.each) f();
+    this.town?.();
     this.sky.update(this.camera);
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
     this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });

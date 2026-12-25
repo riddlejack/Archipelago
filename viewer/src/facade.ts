@@ -543,7 +543,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const drip = texture(noiseTexture(), vec2(uu.div(mix(float(1.9), float(3.7), step(0.5, fract(seed.mul(13))))).add(seed.mul(7)), py.div(34).add(clump.x.mul(0.05)))).b, wept = smoothstep(1.3, 0.0, v0.sub(fv)).mul(step(fv, v0)).mul(cover(fu, x0.sub(0.05), x1.add(0.05), du)).mul(inGrid).mul(0.6).add(face1.mul(slabbed).mul(0.55)).add(smoothstep(reach, float(0), first.add(floors.mul(storey)).sub(p.y)).mul(0.5)).add(0.05); // from sills, slabs and the edge of the roof; hardly any on open wall
         const slow = texture(noiseTexture(), vec2(uu.div(29).add(seed), py.div(47))).g; // (a tall front has streaks under its sills, and no clouds from bay to bay)
         // (dirt shows on pale plaster as it never does on brick; and from a sill it runs down at both its ends, where the drip gives out)
-        const show6 = mix(float(1), float(2.2), step(abs(f0.w.sub(18)), 0.5)).toVar(), end6 = min(abs(fu.sub(x0.sub(0.07))), abs(fu.sub(x1.add(0.07)))).toVar(), low6 = v0.sub(fv).toVar();
+        const show6 = mix(float(1), float(1.25), step(abs(f0.w.sub(18)), 0.5)).toVar(), end6 = min(abs(fu.sub(x0.sub(0.07))), abs(fu.sub(x1.add(0.07)))).toVar(), low6 = v0.sub(fv).toVar();
         const tongue6 = smoothstep(0.085, 0.015, end6.add(low6.mul(0.022))).mul(smoothstep(clump.x.mul(1.5).add(0.25), 0.05, low6)).mul(step(0.0, low6)).mul(inGrid).mul(keep).mul(smoothstep(0.03, 0.01, du)).mul(step(1.5, show6));
         col.mulAssign(mix(vec3(1), vec3(0.62, 0.60, 0.56), tongue6.mul(smoothstep(0.08, 0.34, f12.x)).mul(0.75)));
         col.mulAssign(oneMinus(f12.x.mul(show6).mul(smoothstep(mix(float(0.72), float(0.40), smoothstep(0.35, 0.65, clump.x)), float(0.92), drip).mul(wept).mul(0.62).add(smoothstep(0.35, 0.9, slow).mul(mix(float(0.24), float(0.06), smoothstep(6, 12, floors))))).clamp(0, 0.7)));
@@ -1039,8 +1039,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           });
         });
       });
+      const young0 = oneMinus(step(0.1, rec(12).x)).toVar();
       // a house on a slope stands on a foot of rough stone, up to its lowest floor; only what has walls of stone all the way down goes without
-      const foot1 = footAt.sub(p.y).add(texture(noiseTexture(), vec2(u.div(3.1).add(seed), 0.37)).r.mul(0.10)).toVar();
+      const foot1 = footAt.sub(p.y).add(texture(noiseTexture(), vec2(u.div(3.1).add(seed), 0.37)).r.mul(young0.mul(-0.10).add(0.10))).toVar();
       If(foot1.greaterThan(0).and(f8.x.sub(f8.z).greaterThan(0.6)).and(f3b.lessThan(0.5).or(f3b.greaterThan(2.5))), () => {
         const in2 = smoothstep(0, 0.03, foot1).mul(max(laid.oneMinus(), step(abs(f0.w.sub(18)), 0.5))).toVar(), q2 = sampleLayer(L, skinAt.div(2.6), int(24));
         const age2 = texture(noiseTexture(), vec2(u.div(6.7).add(seed), p.y.div(5.1))).r, tint2 = vec3(q2.tint).toVar(), way2 = n.add(T.mul(q2.relief.x.mul(near))).sub(vec3(0, 1, 0).mul(q2.relief.y.mul(near))).toVar(), open2 = float(1).toVar(), lit2 = float(1).toVar();
@@ -1051,9 +1052,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           tint2.assign(r2.tint); open2.assign(r2.open); lit2.assign(r2.lit);
           way2.assign(n.sub(T.mul(r2.slope.x).add(vec3(0, 1, 0).mul(r2.slope.y)).mul(oneMinus(young1)))); open2.assign(mix(open2, float(1), young1)); lit2.assign(mix(lit2, float(1), young1));
         });
-        const stone2 = mix(mix(vec3(0.33, 0.30, 0.255), vec3(0.24, 0.225, 0.20), h1(seed.add(12))).mul(held2 >= 0 ? tint2 : mix(vec3(1), tint2, near.mul(0.95).add(0.05))), vec3(0.30, 0.295, 0.285), young1).mul(age2.mul(0.5).add(0.70)); // (a new house stands on plain concrete)
+        const stone2 = mix(mix(vec3(0.33, 0.30, 0.255), vec3(0.24, 0.225, 0.20), h1(seed.add(12))).mul(held2 >= 0 ? tint2 : mix(vec3(1), tint2, near.mul(0.95).add(0.05))), vec3(0), young1).mul(age2.mul(0.5).add(0.70)).add(col.mul(mix(vec3(0.56), vec3(0.34, 0.335, 0.325).div(max(wall, vec3(0.05))).min(1), step(0.55, h1(seed.add(12))))).mul(age2.mul(0.3).add(0.85)).mul(young1)); // (a new house stands on what its walls are of, painted darker or left as gray render)
         col.assign(mix(col, stone2, in2)); rough.assign(mix(rough, float(0.94), in2)); metal.mulAssign(oneMinus(in2)); emit.mulAssign(oneMinus(in2));
-        N0.assign(normalize(mix(N0, way2, in2)));
+        N0.assign(normalize(mix(N0, way2, in2.mul(oneMinus(young1)))));
         ao.mulAssign(mix(float(1), open2, in2)); sunny.mulAssign(mix(float(1), lit2, in2));
         ao.mulAssign(mix(float(1), smoothstep(0, 0.25, foot1).mul(0.35).add(0.65), in2.mul(smoothstep(0.3, 0.0, foot1))));
       });
