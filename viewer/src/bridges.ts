@@ -17,6 +17,7 @@ import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
 import { soiled } from './soiled';
+import { boulders, crusted, faced, hewn, oldBrick, onFace } from './oldstone';
 import { LINE, STRIPS, writing } from './writing';
 import { indoors, lampLight } from './lamplight';
 import { dice } from './pick';
@@ -345,7 +346,25 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     const above = p.y.sub(foot).toVar();
     const lie = vec2(u, v.negate()).toVar(), gx = dFdx(lie).toVar(), gy = dFdy(lie).toVar();
 
-    If(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)).or(stuff.equal(LICHEN)), () => { // ------------------------------ stones laid in courses
+    // boulders in mortar (things.py "fieldstone"): `foot` tells of which rock, and whether long stones stick out of its slopes
+    const field = flag(stuff, RUBBLE).mul(step(foot, -1.595e4)).mul(step(-1.645e4, foot)).toVar();
+    If(field.greaterThan(0.5), () => {
+      const kind = foot.negate().sub(1.6e4).div(100).round().toVar();
+      boulders({ p, n, px: max(px, length(dFdx(p)).max(length(dFdy(p))).mul(0.6)), tone, size, fire: step(kind.mod(2).sub(1).abs(), 0.5), studs: step(1.5, kind), sun: sky.sunDir }, { col, tilt, ao, rough, sunny });
+      const on = onFace(p, n); T.assign(on.T); B.assign(on.B);
+    }).ElseIf(heap.greaterThan(0.5).and(size.lessThan(0.3)), () => { // rock faced with small sawn blocks (sphinx.py)
+      faced({ p, n, px: max(px, length(dFdx(p)).max(length(dFdy(p))).mul(0.6)), tone, high: size }, { col, tilt, ao, rough, sunny });
+      const on = onFace(p, n); T.assign(on.T); B.assign(on.B);
+    }).ElseIf(heap.greaterThan(0.5).and(size.greaterThan(5.03)), () => { // rock that was never cut in blocks
+      hewn({ p, n, px: max(px, length(dFdx(p)).max(length(dFdy(p))).mul(0.6)), tone, hard: step(size, 5.08) }, { col, tilt, ao, rough, sunny });
+      const on = onFace(p, n); T.assign(on.T); B.assign(on.B);
+    }).ElseIf(stuff.equal(LICHEN).and(foot.greaterThan(-1.01e4)).and(dot(tone, vec3(0.2126, 0.7152, 0.0722)).lessThan(0.47)), () => { // cut stone as wet heat leaves it (things.py "weathered"); marble and pale limestone of drier lands go gray at the most, and are drawn further down
+      const on = onFace(p, n), slope = oneMinus(round).mul(oneMinus(flat)).toVar();
+      crusted({ u, v: mix(v, on.v, slope), px, tone, size, up: n.y, laid: step(size, 5.05) }, { col, tilt, ao, rough, sunny });
+      B.assign(mix(B, on.B, slope));
+    }).ElseIf(stuff.equal(BRICK).and(foot.lessThan(-1.95e4)), () => { // Rome's brick (arena.py)
+      oldBrick({ p, u, v, px, tone, fresh: step(size, 0.068), under: foot.negate().sub(2e4).max(0), upright: oneMinus(flat) }, { col, tilt, ao, rough, sunny });
+    }).ElseIf(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)).or(stuff.equal(LICHEN)), () => { // ------------------------------ stones laid in courses
       const rock = flag(stuff, ROCK).toVar(), brick = flag(stuff, BRICK).toVar(), rubble = flag(stuff, RUBBLE).toVar(), limed = brick.mul(step(foot, -1.2e4)).toVar(); // `limed`: big bricks in lime mortar as wide as a finger (greatwall.py)
       // sawn limestone comes from one bed after another of the same quarry: one colour, in courses as high as its slabs were
       const sawn = /limestone/.test(S?.list[1]?.id ?? '') ? oneMinus(max(rock, max(brick, max(rubble, flag(stuff, LICHEN))))).mul(step(size, 5.05)).toVar() : float(0);
@@ -568,18 +587,6 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const drift = smoothstep(0.30, 0.02, rise.add(rag.r.sub(0.5).mul(0.42)).add(field.g.sub(0.5).mul(0.5))).mul(face).mul(oneMinus(gone)).mul(0.7).mul(laid).add(up.mul(0.75)).toVar();
         col.assign(mix(col, vec3(tone).mul(vec3(1.16, 1.13, 1.06)).mul(grit.b.sub(0.5).mul(0.30).mul(close).add(1)), drift.mul(0.62)));
         col.mulAssign(mix(vec3(0.90, 0.89, 0.88), vec3(1.10, 1.09, 1.06), smoothstep(0.34, 0.66, field.r)));
-        // Rock that was never cut in blocks, the Sphinx's: thin beds, one hard and the next soft, etched back by the wind; the hard ones stand out with a ragged lip, and cracks run down across them
-        If(laid.lessThan(0.5).and(up.lessThan(0.9)), () => {
-          const sway = field.r.sub(0.5).mul(0.9).add(rag.g.sub(0.5).mul(0.10)).toVar(), h = p.y.add(sway).toVar();
-          const beds = texture(noiseTexture(), vec2(h.div(6.1), u.div(83))).r.sub(0.5).toVar(), thin = texture(noiseTexture(), vec2(h.div(1.7).add(0.37), u.div(29))).g.sub(0.5).toVar(), leaf = texture(noiseTexture(), vec2(h.div(0.47).add(0.11), u.div(7.3))).b.sub(0.5).toVar();
-          const some = smoothstep(0.16, 0.04, px).toVar(), hard = beds.mul(1.6).add(thin.mul(1.1).mul(some)).add(leaf.mul(0.7).mul(close)).mul(select(size.lessThan(5.08), float(0.38), float(1)) /* a head of harder stone */).toVar();
-          col.mulAssign(clamp(hard.mul(0.42).add(1), 0.62, 1.24)); ao.mulAssign(clamp(hard.mul(0.5).add(1), 0.6, 1));
-          // the slope of the beds, asked again a hair higher
-          const step_ = px.mul(1.5).max(0.012), lift = (q: N, size: number, c: 'r' | 'g' | 'b', o: number, w: number): N => texture(noiseTexture(), vec2(h.add(step_).div(size).add(o), u.div(w)))[c].sub(0.5).sub(q);
-          tilt.y.addAssign(lift(thin, 1.7, 'g', 0.37, 29).mul(0.16).mul(some).add(lift(leaf, 0.47, 'b', 0.11, 7.3).mul(0.05).mul(close)).div(step_).negate().clamp(-0.9, 0.9).mul(face).mul(select(size.lessThan(5.08), float(0.35), float(1))));
-          const split = abs(texture(noiseTexture(), vec2(u.div(9.7).add(sway.mul(0.05)), p.y.div(37))).a.sub(0.5)).toVar(), open = smoothstep(0.012, 0.002, split).mul(smoothstep(0.42, 0.62, field.g)).mul(some).toVar();
-          col.mulAssign(oneMinus(open.mul(0.45))); ao.mulAssign(oneMinus(open.mul(0.3)));
-        });
         rough.assign(0.96);
       });
       // Stones set upright four or five thousand years ago (standing.py; `foot` tells how high above the grass): hard gray sandstone or dolerite with a skin of lichens that has grown since. Pale
@@ -622,7 +629,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const long = mix(tall.mul(2.4), float(1.22), flat).toVar(), lane = select(flat.greaterThan(0.5), floor(y.div(1.22)), stone).toVar(), across = u.div(long).add(lane.mul(0.5)).add(h1(lane.mul(0.71)).mul(0.14)).toVar(), nth = floor(across.add(0.5)).toVar();
         const which = h2(stone.mul(0.713).add(0.17), wall.mul(nth.mul(0.377).add(lane.mul(0.591)))).toVar(), which2 = h1(which.mul(71.3).add(0.19)).toVar();
         const ex = mix(float(9), abs(across.sub(nth)).sub(0.5).negate().mul(long), wall).toVar(), ey = select(flat.greaterThan(0.5), mix(float(9), min(fract(y.div(1.22)), oneMinus(fract(y.div(1.22)))).mul(1.22), wall), min(rise, oneMinus(rise)).mul(tall)).toVar();
-        const field = texture(noiseTexture(), vec2(u.div(7.3), y.div(11.9)).add(which.mul(0.6))).toVar(), run_ = texture(noiseTexture(), vec2(u.div(1.13), y.div(9.7)).add(vec2(which2.mul(0.31), 0.2))).toVar(), rag = texture(noiseTexture(), vec2(u, y).div(0.83).add(vec2(which, which2).mul(5))).toVar(), grit = texture(noiseTexture(), vec2(u, y).div(0.19).add(vec2(which2, which).mul(7))).toVar();
+        const field = texture(noiseTexture(), vec2(u.div(7.3), y.div(11.9)).add(which.mul(0.6))).toVar(), run_ = texture(noiseTexture(), vec2(u.div(1.13), y.div(9.7)).add(vec2(which2.mul(0.31), 0.2))).toVar(), rag = texture(noiseTexture(), vec2(u.mul(0.8).add(y.mul(0.6)), y.mul(0.8).sub(u.mul(0.6))).div(2.3).add(vec2(which, which2).mul(5))).toVar(), grit = texture(noiseTexture(), vec2(u, y).div(0.19).add(vec2(which2, which).mul(7))).toVar();
         const fresh = smoothstep(0.55, 0.66, tone.b).toVar(), aged = oneMinus(fresh.mul(0.85)).toVar();
         const marble = vec3(tone).toVar();
         // honey on the faces, in clouds and in runs; no two stones alike
@@ -640,7 +647,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         marble.mulAssign(oneMinus(crack.mul(0.30))).mulAssign(grain.g.sub(0.5).mul(0.20).mul(close).add(1));
         marble.assign(mix(marble, marble.mul(vec3(1.10, 1.13, 1.18)), lost.mul(0.5)));
         marble.mulAssign(rag.b.sub(0.5).mul(0.22).mul(some).add(1)).mulAssign(grit.r.sub(0.5).mul(0.22).mul(touch).add(1)).mulAssign(oneMinus(smoothstep(0.66, 0.84, grit.g).mul(0.30).mul(touch).mul(aged)));
-        tilt.assign(vec2(rag.r.sub(0.5), rag.b.sub(0.5)).mul(0.42).mul(some).add(vec2(grit.b.sub(0.5), grit.r.sub(0.5)).mul(0.34).mul(touch)).mul(aged.mul(0.8).add(0.2)));
+        tilt.assign(vec2(rag.r.sub(0.5), rag.b.sub(0.5)).mul(0.20).mul(some) /* (sawn flat: and with a tile smaller than a block the same dent came back five times on each) */.add(vec2(grit.b.sub(0.5), grit.r.sub(0.5)).mul(0.34).mul(touch)).mul(aged.mul(0.8).add(0.2)));
         // joints ground so true that only their chipped edges show
         const edge_ = min(ex, ey).toVar(), nick = rag.g.sub(0.52).max(0).mul(0.10).toVar(), joint_ = line(edge_.sub(nick).max(0), 0.0035, px).mul(smoothstep(0.10, 0.015, px)).mul(some).toVar();
         marble.mulAssign(oneMinus(joint_.mul(0.50)));
@@ -1015,7 +1022,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
   })();
   mat.normalNode = transformNormalToView(pN);
   if (shine) mat.positionNode = positionGeometry.mul(select(away.greaterThan(0.5).and(abs(attribute('nk', 'vec4').w.mul(127).add(127 - MIRROR)).lessThan(0.5)), float(0), float(1))); // it is not in its own picture
-  if (table) mat.receivedShadowNode = ((shade: N) => shade.mul(pS)) as never;
+  mat.receivedShadowNode = ((shade: N) => shade.mul(pS)) as never;
   mat.roughnessNode = pR; mat.metalnessNode = pM; mat.aoNode = pA; mat.emissiveNode = pE;
   return mat;
 }
