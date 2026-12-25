@@ -1911,7 +1911,8 @@ def raise_all(w, log) -> None:
         seen = p.get("seen_height") if guess is None and not what else None  # measured from space, good to about a floor
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
-            kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            town = bool(what == "church" and houses) and float(sizes[about.query_ball_point((c.x, c.y), 150)].sum()) > 14000  # a fifth of the ground about it is under roofs
+            kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
             fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)

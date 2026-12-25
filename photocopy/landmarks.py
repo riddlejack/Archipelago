@@ -761,9 +761,11 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#f3f2ee", "#f1eee6") if isle else ("#e6d3ae", "#d9b98a", "#c98f6b", "#e4d8bf"), skin=fa.STUCCO, trim=("#efe6d2",), roof=("#f1efe8",) if isle else ("#a4603f", "#b0704c"), roof_skin=fa.STUCCO if isle else fa.TILE, accent=("#2f6f9f",) if isle else ("#a4603f", "#a8623f"), cornice=(.2, .3), eaves=.2)
         return Look("church", tower="beside" if area > 260 else "", cap="dome", slim=1.0, stem=.6, dome="low" if area < 120 else "dome", pitch=.42, sheet=True, glass=.18, high=.34, cross="latin", open=True, lantern=False, old=True, shaped=False, bells=1), f
     if where in ("us_east", "us_west", "mountain", "sf", "nyc"):
-        stone = big or where in ("nyc", "sf") and u < .55
+        # white boards are for a small church among fields and gardens; a large one, or one between a town's blocks, is of brick or stone (Savannah's Wesley Monumental)
+        stone = big or area > 520 or p.get("town") and u < .8 or where in ("nyc", "sf") and u < .55
         if stone:
-            f = replace(F, walls=("#a89a80", "#9c8f78", "#b9ab90", "#8a4a38", "#a0705a", "#94664c"), skin=pick(fa.ASHLAR, fa.BRICK), trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
+            brick = u * 7.31 % 1 < (.45 if big else .7)
+            f = replace(F, walls=("#8a4a38", "#a0705a", "#94664c") if brick else ("#a89a80", "#9c8f78", "#b9ab90"), skin=fa.BRICK if brick else fa.ASHLAR, trim=("#d8cdb6", "#cbbfa6"), roof=("#4b4e54", "#55585c"), roof_skin=fa.SLATE)
             return Look("church", cap="flat" if u < .22 else "spire" if u < .5 else "broach", crown=True, slim=3.0, stem=1.1, tower="twin" if big and u > .62 else "beside" if u < .5 else "front", pitch=1.25, arch=3, buttress=True, pins=big, rose=True, aisles=big, tall=.95, bells=2, hood=True, old=False), f
         if where == "mountain" and area < 260:
             f = replace(F, walls=("#6b4a30", "#7a5637", "#f1efe8"), skin=fa.DECK, trim=("#efeade", "#5f4530"), roof=("#5a4a3c", "#46423e", "#54604e"), roof_skin=fa.SEAM, cornice=(.1, .2), eaves=.4)
