@@ -690,6 +690,8 @@ def _classes(w: World):
                 m = max(3, round(13 / grid.cell))
                 tall = ndimage.maximum_filter(ground, m // 2 + 1) - ndimage.minimum_filter(ground, m // 2 + 1)
                 k[houses & (k == surface.ROCK) & (np.kron(tall, np.ones((2, 2), np.float32)) < 7)] = surface.SCRUB
+                if (planted := stairs.banks(w, grid)) is not None:
+                    k[planted & (k == surface.ROCK)] = surface.SCRUB
             k = plants.openings(w, k)
             was, k = k, _under_walls(w, _tufts(w, k, slope))
             w.data["tufted"] = ((k == surface.SCRUB) & (was != surface.SCRUB)).reshape(g.n, 2, g.n, 2).sum((1, 3)) > 1  # (plants.ground sets bushes there)

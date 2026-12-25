@@ -10,7 +10,7 @@ import shapely
 from . import nd as ndimage
 from scipy.spatial import cKDTree
 
-from . import surface
+from . import folk, surface
 from .ornament import BLANK, IRON
 
 RISER = 0.165
@@ -468,3 +468,11 @@ def flight(j, M, look, rng):
                     for o_, nn in (((-t[1] * 0.017, t[0] * 0.017), (-t[1], 0, t[0])), ((t[1] * 0.017, -t[0] * 0.017), (t[1], 0, -t[0]))):
                         _put(M, [(c0[0] + o_[0], h0 + up - 0.018, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.018, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.016, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.016, c0[1] + o_[1])], nn, IRON)
     return float(y[-1]), False, True
+
+
+def banks(w, g) -> np.ndarray | None:
+    """The ground between a public flight of steps and the houses beside it, in a town: somebody's planted bank, however steep the hill is there, and never a bare crag."""
+    steps = [(f.geom.buffer(4.5), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") == "steps" and f.geom.geom_type == "LineString"]
+    if not steps or (w.place or {}).get("cc") not in ("US", "CA", "AU", "NZ") or folk.where(w).town < .55:
+        return None
+    return (surface.rasterize(steps, g) > 0) & (surface.rasterize([(f.geom.buffer(6), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], g) > 0)

@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import stairs
@@ -142,3 +143,17 @@ def test_a_pavement_makes_room_for_the_steps_that_climb_along_it():
     built = [t for q, t in stairs.things(w) if q.centroid.x < 20]
     assert sum(np.hypot(*(t["run"][0][-1] - t["run"][0][0])) for t in built) > 22
     assert stairs.beside(w, k[:0], [], [])[2] is None
+
+
+def test_a_bank_between_steps_and_a_house_in_town_is_planted():
+    g = Grid(32, 64)
+    steps = SimpleNamespace(geom=shapely.LineString([(0, -20), (0, 20)]), props={"class": "steps"})
+    house = SimpleNamespace(geom=shapely.box(3, -15, 13, 15), props={})
+    w = SimpleNamespace(grids=[g], data={"near": {"segment": [steps], "building": [house]}}, place={"cc": "US"})
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.9))
+        on = stairs.banks(w, g)
+        x, z = g.centres()
+        assert on[(np.abs(x - 1.5) < 1) & (np.abs(z) < 14)].all() and not on[(x < -8) | (np.abs(z) > 27)].any()
+        m.setattr(stairs.folk, "where", lambda w: SimpleNamespace(town=.2))
+        assert stairs.banks(w, g) is None  # in open country it may well be rock
