@@ -582,6 +582,8 @@ export class Reveal {
     const r = this.rect, free = w - (this.plan.root.offsetWidth || Math.max(150, Math.min(220, w * 0.15))) - 28;
     // (beside the small plan, not under it)
     if (w > 760 && r.x + r.w > free) { const k = Math.min(1, (free - 24) / r.w); r.y += (r.h * (1 - k)) / 2; r.w *= k; r.h *= k; r.x = free - r.w; }
+    // (on a phone below it, as far as there is room above the makers of the map)
+    else if (w <= 760) r.y = Math.max(r.y, Math.min(this.plan.root.offsetTop + this.plan.root.offsetHeight + 8, h - foot - 36 - r.h));
     if (this.print) {
       // on the plan it lies in the corner, out of the way of the map
       const small = this.doing === 'spot' || this.doing === 'wait', k = small ? Math.min(1, (Math.min(w, h) < 600 ? 120 : 250) / Math.max(r.w, r.h)) : 1, up = Math.min(w, h) < 600 ? 66 : 80;
