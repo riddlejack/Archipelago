@@ -12,7 +12,7 @@ import math
 import numpy as np
 import shapely
 
-from . import embank, garden, kit as K, surface
+from . import embank, garden, kit as K, surface, vines
 from .facades import region
 from .surface import COBBLE, PAVING
 
@@ -398,4 +398,25 @@ def stand(w, out: K.Kit) -> None:
             for k in ("post", "rail"):  # all of a place's posts have seen the same weather: the nearest fence says
                 F.wear.setdefault(k, (K.WOOD, wood, 0))
             _fence(F, q["sort"], q["line"], q["foot"], q["high"], rng, steel)
+    _trellis(w, F)
     w.data["fences"] = K.pack(F)
+
+
+def _trellis(w, F) -> None:
+    """What a vineyard's rows are tied to: a stake every few paces, a stouter one at either end, and wires between them."""
+    A = vines.rows(w)
+    A = A[np.hypot(A[:, 1], A[:, 2]) < vines.STRUNG]
+    rng = np.random.default_rng(61)
+    for line in vines.lines(A):
+        if len(F.members) > MOST:
+            return
+        F.wear.setdefault("vine post", (K.WOOD, "#75685a", .16))
+        on = np.diff(line, axis=0)
+        line = np.vstack([line[0] - on[0] / np.hypot(*on[0]) * .5, line[1:-1], line[-1] + on[-1] / np.hypot(*on[-1]) * .5])
+        p = posts(line, vines.POST)
+        y, top = w.height(p[:, 0], p[:, 1]), vines.WIRES[-1]
+        for i in range(len(p)):
+            end, lean = i in (0, len(p) - 1), rng.normal(0, .02, 2)
+            F.bar((p[i, 0], y[i] - .3, p[i, 1]), (p[i, 0] + lean[0], y[i] + top + rng.uniform(.04, .14), p[i, 1] + lean[1]), rng.uniform(.052, .068) * (1.35 if end else 1), sort=K.HEWN, kind="vine post")
+        for up in vines.WIRES:
+            _wires(F, p, y, up, .0026, "wire")

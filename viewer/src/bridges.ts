@@ -20,7 +20,9 @@ import { soiled } from './soiled';
 import { boulders, crusted, faced, hewn, oldBrick, onFace } from './oldstone';
 import { tileSheet, tiled } from './tiles';
 import { LINE, STRIPS, writing } from './writing';
-import { indoors, lampLight } from './lamplight';
+import { flood, floodlit } from './floodlight';
+import type { Lit } from './floodlight';
+import { indoors, lampLight, overStreet } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
 import { Shine, away } from './shine';
@@ -89,6 +91,8 @@ export interface BridgesDoc {
   mesh?: { vertices: number; position: string; normal: string; stuff: string; colour: string; size: string; water: string; arc?: string; index: string; spans: string; fronts?: number[][] };
   /** 12 numbers a member (kit.py), and the groups they are drawn in */
   members?: { count: number; file: string; groups: string };
+  /** monuments that are lit up after dark */
+  lit?: Lit[];
   /** fences the map has (fences.py), as members too */
   fences?: { count: number; file: string; groups: string };
   /** the face of its stones, out of the library: rock-faced ones, then dressed ones */
@@ -101,8 +105,9 @@ const h1 = (n: N): N => fract(sin(n.mul(127.1)).mul(43758.5453));
 const h2 = (a: N, b: N): N => fract(sin(a.mul(127.1).add(b.mul(311.7))).mul(43758.5453));
 /** The light in an office after dark: on some floors nearly everybody is still in, on others the cleaners. */
 const lateIn = (floor_: N, room: N, tower: N): N => {
-  const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.7).add(0.1), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
-  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.22).add(0.12))).mul(indoors);
+  // (a firm has two or three floors, and goes home together: with every floor half lit alike a tower was one tan sheet from across the street)
+  const busy = h2(floor_.mul(3.7), tower.add(3)).mul(0.35).add(h2(floor(floor_.div(2.6)).mul(5.3), tower.add(11)).mul(0.65)).pow(2.4).mul(1.05).add(0.03), on = step(h2(room.add(31), floor_.mul(1.3)), busy);
+  return mix(vec3(1.0, 0.80, 0.56), vec3(0.88, 0.95, 1.0), h1(floor_.mul(7.1).add(tower))).mul(on.mul(h2(floor_, room).mul(0.30).add(0.22))).mul(indoors);
 };
 /** Share of a pixel of width w that lies within h of zero. */
 const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(w), 0, 1);
@@ -128,6 +133,8 @@ function squares(n: number, x: (i: number) => number, z: (i: number) => number):
 
 const TAKEN = new URLSearchParams(location.search).has('take');
 
+interface Plain { mat: THREE.MeshStandardNodeMaterial; tide: N; blind: THREE.Mesh }
+
 export class Bridges {
   readonly group = new THREE.Group();
   /** members of each group from the thickest, to leave off those too thin to matter from where one stands */
@@ -140,10 +147,24 @@ export class Bridges {
   /** what polished steel mirrors, if the place has any */
   shine: Shine | null = null;
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky): Promise<Bridges> {
+  /** What a town's plain bridges, walls and stairs are drawn with hangs on nothing in it: made before it is told of any (App.dawn), with one triangle of nothing that asks for the shaders. */
+  static ahead(layers: Layers, sky: Sky): Plain {
+    const tide = uniform(0) as N, mat = solidMaterial(layers, tide, null, sky, [], null, null, null), g = new THREE.BufferGeometry(), blind = new THREE.Mesh(g, mat);
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    g.setAttribute('nk', new THREE.BufferAttribute(new Int8Array(12), 4, true));
+    g.setAttribute('cz', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+    g.setAttribute('foot', new THREE.BufferAttribute(new Float32Array(3), 1));
+    g.setAttribute('arc', new THREE.BufferAttribute(new Float32Array(3), 1));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1));
+    blind.receiveShadow = true; blind.frustumCulled = false; blind.renderOrder = -999;
+    return { mat, tide, blind };
+  }
+
+  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, plain: Plain | null = null): Promise<Bridges> {
     const out = new Bridges(), B = doc.bridges;
+    floodlit(B?.lit ?? []);
     if (!B) return out;
-    if (B.mesh) await out.solid(src, B, layers, sky);
+    if (B.mesh) await out.solid(src, B, layers, sky, plain);
     if (B.members) await out.frame(src, B.members, layers);
     // where a photo shows posts and rails they stand as it has them (sticks.ts), and the map's fence is not put up a second time
     const own = (doc.photos ?? []).flatMap((p) => p.unfold?.sticks?.each ?? []);
@@ -151,7 +172,7 @@ export class Bridges {
     return out;
   }
 
-  private async solid(src: Source, B: BridgesDoc, layers: Layers, sky: Sky): Promise<void> {
+  private async solid(src: Source, B: BridgesDoc, layers: Layers, sky: Sky, plain: Plain | null): Promise<void> {
     const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f))), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
     const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), arc = m.arc ? new Float32Array(await src.bin(m.arc)) : new Float32Array(n).fill(-1e6), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
@@ -159,7 +180,9 @@ export class Bridges {
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
     this.shine = polished(new Float32Array(pos), s8);
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine, writing(s8.some((t, i) => t === INLAY && z8[i] < 100)), tileSheet(s8.includes(FAIENCE)));
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), letters = writing(s8.some((t, i) => t === INLAY && z8[i] < 100)), tiles = tileSheet(s8.includes(FAIENCE)), own = !plain || faces || m.fronts?.length || this.shine || letters || tiles;
+    if (!own) plain!.tide.value = B.tide;
+    const mat = own ? solidMaterial(layers, uniform(B.tide), faces, sky, m.fronts ?? [], this.shine, letters, tiles) : plain!.mat;
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -330,7 +353,7 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), paint.mul(vec3(0.60, 0.56, 0.53)).add(vec3(0.004, 0.003, 0.002)), dirt.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture | null, tiles: THREE.DataArrayTexture | null): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: N, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture | null, tiles: THREE.DataArrayTexture | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE'), pS = property('float', 'gS'), table = fronts.length ? frontTable(fronts) : null;
@@ -754,7 +777,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     }).ElseIf(stuff.equal(SLATE), () => {
       const row = floor(v.div(0.19)), x = u.div(0.27).add(mod(row, 2).mul(0.5)), id = h2(floor(x), row), s1 = smoothstep(0.2, 0.03, px), low = fract(v.div(0.19));
       col.mulAssign(id.sub(0.5).mul(0.5).mul(s1).add(1)).mulAssign(oneMinus(max(line(off(x.sub(0.5), 1).mul(0.27), 0.004, px), smoothstep(0.16, 0.0, low)).mul(s1).mul(0.5)));
-      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.45, 0.85, run.mul(0.5).add(blot.mul(0.5))).mul(0.45))); // moss where the wet runs
+      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.52, 0.86, run.mul(0.35).add(blot.mul(0.25)).add(texture(noiseTexture(), vec2(u, v).div(31)).g.mul(0.4))).mul(0.45))); // moss where the wet runs, on some stretches and not on others (one spot every three metres made the Louvre's domes dotted)
       tilt.assign(vec2(id.sub(0.5).mul(0.1), id.mul(0.1)).mul(s1));
       rough.assign(0.68);
     }).ElseIf(stuff.equal(PANE), () => { // leaded glass: small panes that each lean their own way
@@ -1007,8 +1030,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     if (tiles) If(stuff.equal(FAIENCE), () => tiled(tiles, { s: select(abs(arc).lessThan(1e-4), dot(p, T), arc), y: above, px, tone, size, run, cloud }, { col, tilt, ao, rough }));
 
     // what stands in water: black and wet as far as the tide comes, thin dark weed and barnacles above that, then a pale line of salt and silt
-    If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)).and(stuff.notEqual(INLAY)).and(stuff.notEqual(FAIENCE)), () => {
-      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), wav = slow.mul(0.7).add(blot.sub(0.5).mul(0.25)).add(patch.mul(0.18)), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar(); // (a line drawn by the water: with fingers in it, it was a row of grass)
+    If(above.lessThan(tide.add(4)).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)).and(stuff.notEqual(INLAY)).and(stuff.notEqual(FAIENCE)), () => {
+      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), wav = slow.mul(0.7).add(blot.sub(0.5).mul(0.25)).add(patch.mul(0.18)), top = tide.add(0.35).toVar(), h = above.add(wav).toVar(); // (a line drawn by the water: with fingers in it, it was a row of grass)
       const band = min(top.mul(0.24), 0.85).toVar(), wet = smoothstep(top.sub(band.mul(0.75)), top.sub(band.mul(1.5)), h).toVar(), damp = smoothstep(top.add(0.14), top.sub(0.10), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, damp)));
       // it covers half the stones there, holds best along the joints, and thins out upwards
       const grown = texture(noiseTexture(), vec2(u.div(7.3), v.div(3.7))).g.mul(0.55).add(texture(noiseTexture(), vec2(u.div(1.7).add(0.4), v.div(1.1))).b.mul(0.30)).add(texture(noiseTexture(), vec2(u.div(0.47), v.div(0.39).add(0.7))).b.mul(0.15)).add(seam.mul(0.22)).toVar(), weed = smoothstep(0.34, 0.72, grown.sub(smoothstep(top.sub(band.mul(0.6)), top.add(0.1), h).mul(0.16))).mul(damp).toVar();
@@ -1020,7 +1043,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     });
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao); pS.assign(sunny);
-    pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), float(9)))));
+    pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), max(overStreet(p, n), 9) /* (the street's lamps had shone on the ninetieth floor as on the second) */))).add(col.mul(flood(p, n, pN)).mul(ao).mul(oneMinus(max(flag(stuff, GLAZING), step(FRONTS - 0.5, stuff))))));
     // a painted tower stands among its own sunlit steel and over a sunlit deck, and what they throw on its shaded side is as red as they are: without it, shade had only the blue of the sky
     // (what looks straight away from the sun looks at what is lit; and what looks down sees the deck and the water in the sun, as a ceiling over a sunlit walk does)
     const steel = step(PLATE - 0.5, stuff).mul(step(stuff, PLATE + 0.5)).toVar(), painted = max(steel, flag(stuff, PLASTER)), away1 = oneMinus(dot(n, sky.sunDir).clamp(-1, 1)).mul(0.5).toVar(), open1 = oneMinus(sky.cover.mul(0.8)).toVar(), down1 = max(n.y.negate(), 0).toVar();
@@ -1243,7 +1266,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
     }
     if (shape !== 1) If(alpha.lessThan(0.999), () => { Discard(dice(5).greaterThanEqual(alpha)); });
     pN.assign(N0); pR.assign(rough); pA.assign(ao);
-    pE.assign(col.mul(lampLight(p.add(n.mul(0.6)), float(9))));
+    pE.assign(col.mul(lampLight(p.add(n.mul(0.6)), float(9)).add(flood(p, N0, N0).mul(ao))));
     return vec4(max(col, vec3(0)), shape === 1 ? alpha : 1);
   })();
   mat.normalNode = transformNormalToView(pN);

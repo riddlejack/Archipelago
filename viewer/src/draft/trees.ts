@@ -17,7 +17,9 @@ const SHRUB = 4;
 /** Countries whose towns in the wet tropics have grown solid: few yards are left for a palm. */
 const DENSE = /^(SG|HK|MO|TW|JP|CN|US)$/;
 
-export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
+/** What it asks of the ground. */
+export type Soil = Pick<Grounds, 'classes' | 'low' | 'built'>;
+export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: number[][][] = []): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
   const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
@@ -198,6 +200,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
   for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // (nor does one stand in the curb: its trunk is most of a meter behind it, or as far as there is room. In Levittown one grew out of the stone)
+  if (plot.living !== 'country') for (const t of T) if (t.d < 260 * 260) {
+    let u = 0, v = 0;
+    for (let i = 0; i < 12; i++) { const a = Math.cos(i * 0.5236), b = Math.sin(i * 0.5236); if (tar(t.x + a * 1.05, t.z + b * 1.05)) { u -= a; v -= b; } }
+    const l = Math.hypot(u, v);
+    if (l > 0.4) for (const o of [0.75, 0.5, 0.25]) { const x = t.x + (u / l) * o, z = t.z + (v / l) * o; if (!tar(x, z) && !tar(x + (u / l) * 0.5, z + (v / l) * 0.5) && clear(x, z, 1.2)) { t.x = x; t.z = z; break; } }
+  }
   // Nobody builds a wall round a trunk: a tree whose foot is in one stands a step to the side it was on, or does not stand.
   const files = new Files<number[]>(8);
   for (const p of barred) for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; files.put([a, b, c, d], Math.min(a, c) - 1, Math.min(b, d) - 1, Math.max(a, c) + 1, Math.max(b, d) + 1); }
@@ -222,7 +231,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[], barred: nu
     for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));
     f.setUint8(o + 19, Math.min(127, Math.round(t.s)));
   }
-  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, trunks: T.filter((t) => t.d < 420 * 420).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
+  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, trunks: T.filter((t) => t.d < 570 * 570).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
 }
 
 /** How much of a town's ground lies under trees, by the satellite's colours: learnt from 16 towns on six continents, set against a map of crowns
@@ -237,7 +246,7 @@ function crowns(s: Seen, x: number, z: number, park = false): number {
 }
 
 /** Whether houses stand round a spot: the share of a ring of points that are built on. */
-function around(on: Grounds, x: number, z: number): number {
+function around(on: Soil, x: number, z: number): number {
   const H = RINGS[0].half;
   if (Math.max(Math.abs(x), Math.abs(z)) > H - 26) return on.built;
   let s = 0;

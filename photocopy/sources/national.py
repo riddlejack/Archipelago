@@ -194,12 +194,17 @@ def america(frame: Frame, grid: Grid) -> np.ndarray | None:
     return out if np.isfinite(out).mean() > .005 else None
 
 
+_LATE: dict[str, float] = {}  # until when an archive that kept us waiting is left alone
+
+
 def _ask(ring: list[tuple[float, float]], patience: float) -> list[Path]:
     """Italy's archive takes an order, cuts it while you wait, and hands it over."""
     wkt = "POLYGON((" + ",".join(f"{lo:.5f} {la:.5f}" for lo, la in [*ring, ring[0]]) + "))"
     box = net.CACHE / "italy" / hashlib.sha1(wkt.encode()).hexdigest()[:16]
     if (box / "done").is_file():
         return sorted(box.glob("*.tif*"))
+    if time.time() < _LATE.get("italy", 0):
+        raise net.Unavailable("Italy's archive is taking too long today")
     s = net.session()
     try:
         cart = s.post(f"{ITALY}/cart", json=[dict(layer="pst:qu_lidar_1x1", polygon=wkt)], timeout=60)
@@ -220,6 +225,7 @@ def _ask(ring: list[tuple[float, float]], patience: float) -> list[Path]:
                 else:
                     want = 0
         if want is None or len(ready) < want:
+            _LATE["italy"] = time.time() + 1800  # (the next ring's order would wait as long, for the same answer)
             raise net.Unavailable("Italy's archive is taking too long")
         box.mkdir(parents=True, exist_ok=True)
         for i in ready:

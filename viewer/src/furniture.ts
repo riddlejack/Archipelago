@@ -303,16 +303,19 @@ export class Furniture {
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
     const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
       // what stands on two wheels and a prop is not left on a slope
-      const y = this.ground.height(x, z);
-      if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
-      if (this.before(x, z)) return;
+      // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
+      const y = this.ground.height(x, z), rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
+      if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
+      if (this.before(x, z)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
+      return true;
     };
     this.squat = true;
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
+    rows.lanes(put, (x, z) => this.clear(x, z, 0.35) && this.open(x, z));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
     this.squat = false;
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)

@@ -206,7 +206,7 @@ TOWNS = (
     O("gb-old-edinburgh", ((55.9490, -3.1920, 1.5), (55.9545, -3.2080, 1.3), (55.9390, -3.2000, 1.6), (55.9400, -3.1800, 1.2), (56.1200, -3.9400, .8), (56.3400, -2.7950, .4)), "city", "Edinburgh and Stirling", "craigleith tenement 5; new town terrace 3", "craigleith tenement 5; new town terrace 4", 7.0, 6),
     O("gb-glasgow", ((55.8620, -4.2600, 5.0),), "city", "Glasgow", "glasgow tenement 6; harled house 1", "glasgow tenement 8; modern infill 1", 7.0, 6, True),
     O("gb-aberdeen", ((57.1470, -2.1000, 4.0),), "city", "Aberdeen", "granite terrace 7; harled house 1", "granite terrace 8", 7.0, 5),
-    O("gb-york", ((53.9590, -1.0820, 1.8), (53.1910, -2.8910, 1.2), (52.2020, .1190, 1.2), (52.7075, -2.7540, .6), (52.6290, 1.2960, .6), (53.2320, -.5380, .4), (54.7760, -1.5750, .4), (54.4880, -.6120, .3)), "town", "the walled towns of England", "village villa 4; half timbered 2; harled house 1", "village villa 5; half timbered 2.5; harled house 1", 6.0),
+    O("gb-york", ((53.9590, -1.0820, 1.8), (53.1910, -2.8910, 1.2), (52.2020, .1190, 1.2), (52.7075, -2.7540, .6), (52.6290, 1.2960, .6), (53.2320, -.5380, .4), (54.7760, -1.5750, .4), (54.4880, -.6120, .3), (52.1925, -1.7075, .5), (52.3675, -2.7190, .4), (52.1080, .7960, .4), (52.2815, -1.5870, .4), (51.9920, -2.1590, .4)), "town", "the walled towns of England", "village villa 4; half timbered 2; harled house 1", "village villa 5; half timbered 2.5; harled house 1", 6.0),
     # --- the north
     O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7), (59.4370, 24.7450, .6)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
     O("de-luebeck", ((53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.8910, 11.4650, .8), (53.2490, 10.4090, 1.0), (51.9620, 7.6270, .6), (53.0750, 8.8070, .5), (55.3290, 8.7640, .5)), "city", "the brick towns of the Hanse", "hanse brick house 6; hanse house 2", "hanse brick house 6; hanse house 1.6; modern infill .4", 7.0, 5),
@@ -215,7 +215,7 @@ TOWNS = (
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2), (63.4280, 10.4040, .3), (58.9720, 5.7280, .4)), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
     # --- the middle of Europe
-    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
+    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6), (50.5545, 6.2410, .4), (49.7035, 9.2530, .5), (49.9162, 7.0760, .4), (50.8975, 7.8730, .3), (50.3885, 8.0660, .5), (52.1035, 9.3570, .5), (50.7515, 9.2710, .4), (51.1310, 9.2745, .4)), "town", "the half timbered old towns", "half timbered 5; franconian town house 2; german house 1", "half timbered 5; franconian town house 4.5", 8.0),
     # (Vienna inside its ring, Pest and the old middle of Bucharest: five floors of the emperor's time, no slabs)
     O("at-vienna-innere", ((48.2085, 16.3720, 1.0), (47.4985, 19.0580, 1.2), (44.4320, 26.1010, .5)), "city", "the middle of Vienna, Pest and Bucharest", "gruenderzeit 3; town of the middle 1", "gruenderzeit 5; town of the middle 1", 14.0, 6),
     O("at-salzburg", ((47.8000, 13.0450, 2.2), (47.2680, 11.3930, 1.5), (47.0710, 15.4380, 1.5), (50.0870, 14.4150, 1.5), (48.8110, 14.3150, .7), (49.5940, 17.2510, .6), (48.1435, 17.1080, .5), (46.0490, 14.5070, .6), (47.0520, 8.3070, .5), (47.3720, 8.5420, .5), (46.9480, 7.4500, .7), (49.0190, 12.0970, .7), (49.4120, 8.7100, .6), (47.9960, 7.8520, .5), (51.1550, 14.9900, .7), (48.5740, 13.4640, .6), (54.6800, 25.2870, .8), (48.4590, 18.8930, .5), (47.6860, 16.5910, .4), (45.8155, 15.9735, .4), (49.8420, 24.0310, .7), (49.1940, 16.6080, .6), (47.5020, 19.0340, .5), (47.6690, 19.0760, .5), (47.5570, 7.5890, .7), (46.8060, 7.1610, .6), (49.4550, 11.0770, .7), (58.3800, 26.7220, .4), (48.2910, 25.9350, .6)), "city", "Salzburg", "town of the middle 1", "town of the middle 5; gruenderzeit 1", 10.0, 5),
@@ -235,7 +235,12 @@ TOWNS = (
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
     # (old centers whose houses the kit of their city or region has already: they lend it, and only the rules for old towns are new to them. Rome's lends to
     # Verona and to the pastel fronts under tiles of Nafplio and Corfu, which are nothing like the concrete round them)
-    O("gr-athens", ((37.9738, 23.7285, .45), (37.3500, 23.4660, .5)), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
+    # the valley towns of the Bernese Oberland: hotels and rendered town houses, among them a chalet here and there. Interlaken, Thun, Spiez, Meiringen
+    O("ch-interlaken", ((46.6863, 7.8590, 2.2), (46.7560, 7.6260, 1.9), (46.6880, 7.6790, 1.1), (46.7275, 8.1860, .9)), "town", "the valley towns of the Bernese Oberland", "swiss town house 6; oberland hotel 1.5; oberland chalet on stone 1.5",
+      "swiss town house 6; oberland hotel 4.5; modern infill .4", 0.0, 5, True),
+    O("gr-saronic", ((37.3500, 23.4660, .5),), "town"),  # Hydra: captains' houses of two and three floors, not the flats of Athens
+    O("gr-athens", ((37.9738, 23.7285, .45),), "city"),  # Plaka and Monastiraki: cream and white under tiles, not the ochers of Rome
+    O("gr-athens", ((37.0389, 22.1142, 2.5), (37.5089, 22.3794, 1.6)), "city", core=True),  # Kalamata and Tripoli are towns of flats, though the villages round them are built as Hydra is
     O("it-lazio", ((41.8965, 12.4745, 2.0), (45.4420, 10.9980, 1.0), (37.5660, 22.8000, .5), (39.6240, 19.9240, .6), (35.5170, 24.0170, .4)), "city"),
     O("it-venezia", ((45.4375, 12.3350, 3.0), (45.4080, 11.8760, .8), (45.5470, 11.5460, .7), (45.1590, 10.7940, .7), (45.6660, 12.2450, .6), (45.5280, 13.5680, .4), (45.0820, 13.6340, .4)), "city"),
     O("it-napoli", ((40.8495, 14.2575, 1.2),), "city"),
@@ -247,14 +252,18 @@ TOWNS = (
     O("es-barcelona", ((41.3830, 2.1770, .9), (41.9870, 2.8250, .6), (39.4750, -.3770, .7), (43.3240, -1.9850, .3), (43.2570, -2.9240, .3), (41.6550, -.8790, .6)), "city"),
     O("es-andalucia", ((37.1810, -3.5920, .9), (36.5310, -6.2980, .8), (36.7400, -5.1650, .8), (36.7210, -4.4210, .6), (38.9070, 1.4370, .4)), "town"),
     O("es-mallorca", ((39.5690, 2.6500, .8),), "city"),
-    O("fr-loire", ((47.7930, 1.0660, .6), (47.3950, .6870, .8), (47.5860, 1.3340, .6), (47.9020, 1.9060, .8), (48.4470, 1.4880, .6), (47.0820, 2.3980, .7), (47.4700, -.5540, .7), (48.0090, .1970, .6), (46.5800, .3410, .8), (46.1590, -1.1520, .7), (45.6490, .1560, .5), (44.8400, -.5720, 1.2),
-        (47.2160, -1.5530, .6), (45.8290, 1.2620, .6), (48.2975, 4.0750, .7), (47.7980, 3.5680, .5), (48.9600, 4.3600, .5), (48.7360, -.0020, .4), (48.5120, 2.6600, .5), (48.6930, 6.1830, .6)), "city"),
+    O("fr-loire", ((47.7930, 1.0660, .6), (47.5860, 1.3340, .6), (47.9020, 1.9060, .8), (48.4470, 1.4880, .6), (46.5800, .3410, .8), (46.1590, -1.1520, .7), (45.6490, .1560, .5), (44.8400, -.5720, 1.2),
+        (47.2160, -1.5530, .6), (45.8290, 1.2620, .6), (48.9600, 4.3600, .5), (48.7360, -.0020, .4), (48.5120, 2.6600, .5), (48.6930, 6.1830, .6)), "city"),
     O("de-frankfurt", ((49.8920, 10.8860, .8),), "city"),
     O("gb-norfolk", ((51.2790, 1.0800, .6), (50.9500, .7340, .5)), "town"),
-    O("fr-alsace", ((48.0770, 7.3580, .6), (48.5810, 7.7490, .8), (49.4410, 1.0930, .7), (49.4190, .2330, .4), (48.1110, -1.6800, .6)), "town"),
+    O("fr-alsace", ((48.0770, 7.3580, .6), (48.5810, 7.7490, .8), (48.0430, 7.3060, .3), (48.1669, 7.2975, .35), (48.1387, 7.2635, .4), (48.1950, 7.3190, .5), (48.4622, 7.4815, .4)), "town"),  # Colmar, Strasbourg, Eguisheim, Riquewihr, Kaysersberg, Ribeauville, Obernai
+    O("fr-rouen", ((49.4410, 1.0930, .7), (49.4190, .2330, .4), (48.1110, -1.6800, .6), (48.2975, 4.0750, .7)), "town"),  # and Honfleur, Rennes, Troyes
+    # (timbered houses beside granite ones in Brittany, beside plastered ones along the Loire and in Burgundy: without these rows Dinan was all gray stone and Troyes all plaster)
+    O("fr-dinan", ((48.4545, -2.0450, .6), (47.6570, -2.7565, .5), (47.9955, -4.1020, .5), (48.1240, -1.2130, .4), (48.5785, -3.8280, .4), (47.6650, -2.9790, .4), (47.6990, -2.3365, .3), (48.0075, -2.0900, .3)), "town", "the timbered towns of Brittany", "half timbered 4; breton granite 4; harled house 1", "half timbered 5; breton granite 3.5; harled house 1", 6.5, 5),  # Dinan, Vannes, Quimper, Vitre, Morlaix, Auray, Rochefort
+    O("fr-tours", ((47.3950, .6830, .8), (47.0820, 2.3980, .7), (47.4700, -.5540, .7), (48.0090, .1970, .6), (47.7980, 3.5680, .5), (47.3220, 5.0410, .7), (47.9540, 3.3950, .3)), "town", "the old towns of the Loire and Burgundy", "half timbered 4; french town house 5; stone village 1", "half timbered 6; french town house 6; old french town .4", 6.5, 5),  # Tours, Bourges, Angers, Le Mans, Auxerre, Dijon, Joigny
     O("fr-provence", ((43.9490, 4.8070, .8), (43.5290, 5.4490, .6), (43.6965, 7.2760, .5), (43.6770, 4.6290, .6), (43.6110, 3.8770, .6), (43.6010, 1.4430, 1.0), (43.9280, 2.1420, .5), (42.6990, 2.8950, .5)), "town"),
-    O("fr-lyon", ((45.7625, 4.8275, .7), (45.8990, 6.1270, .5), (47.3220, 5.0410, .7), (49.6110, 6.1310, .5)), "city"),
-    O("fr-brittany", ((48.6490, -2.0260, .5), (48.4550, -2.0440, .6), (47.6560, -2.7570, .4)), "country"),
+    O("fr-lyon", ((45.7625, 4.8275, .7), (45.8990, 6.1270, .5), (49.6110, 6.1310, .5)), "city"),
+    O("fr-brittany", ((48.6490, -2.0260, .5),), "country"),
     O("be-ghent", ((51.0540, 3.7230, .8), (51.2090, 3.2240, 1.4), (51.2205, 4.4010, .7), (50.8790, 4.7010, .6), (51.0280, 4.4800, .6), (50.8490, 5.6890, .7), (50.6390, 3.0640, .7), (50.2900, 2.7770, .5)), "town"),
     O("al-berat", ((40.7050, 19.9470, .7), (40.0740, 20.1390, .7), (41.1130, 20.7960, .6), (43.8595, 18.4310, .5), (42.1480, 24.7520, .4), (41.2440, 32.6930, .8), (43.0840, 25.6440, .5), (42.6590, 27.7350, .4), (42.2090, 20.7410, .4), (42.0010, 21.4370, .4), (36.8850, 30.7050, .4)), "town"),
     O("cu-havana", ((23.1380, -82.3520, .9), (21.8020, -79.9840, .6)), "city"),
@@ -262,6 +271,8 @@ TOWNS = (
     O("mx-yucatan", ((20.9670, -89.6240, .8), (20.6890, -88.2020, .6), (19.8450, -90.5370, .5)), "town"),
     # (the medinas and bazaars from Tunis to Lahore: the kit of the city has their houses, and without a row they were laid out like its new quarters)
     O("sy-damascus", ((33.5110, 36.3070, .9), (36.1990, 37.1580, .9), (34.4360, 35.8450, .5)), "town"),
+    # (plastered white, on three and four floors with long balconies: the stone is Jaffa's and Jerusalem's)
+    O("il-tel-aviv", ((32.0800, 34.7800, 2.9), (32.0830, 34.8120, 1.4)), "city", "Tel Aviv", "aegean block 1", "aegean block 1", 6.0, 5, True),
     O("ye-sanaa", ((15.3550, 44.2140, .9),), "town"),
     O("ge-tbilisi", ((41.6905, 44.8075, .6),), "city"),
     O("ir-yazd", ((31.9000, 54.3680, .9),), "town"),

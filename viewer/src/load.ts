@@ -66,7 +66,7 @@ export interface PlantsDoc {
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
+  bushes: { form: string; latin?: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; /** metres above a sheltered sea's tide */ salt?: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   /** `top`: a cattail's brown head, or a plume */
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb; top?: 'head' | 'plume' } | null;
@@ -121,6 +121,8 @@ export interface WorldDoc {
   era?: number;
   /** a draft of a famous old center (photocopy/oldtowns.py) */
   old?: boolean;
+  /** a draft in a land where every sill is full of geraniums: Alsace, the Alps */
+  flowers?: boolean;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
@@ -154,7 +156,7 @@ export interface WorldDoc {
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
   /** `turned`: how far along autumn was, 0 to 1, in the woods a photo of this very season shows, and how many metres above the sea they stand */
-  trees?: { file: string; count: number; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
+  trees?: { file: string; count: number; /** what lies on the near ground, for trees that are put up before `rings` can tell */ on?: string; turned?: [number, number]; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
@@ -231,7 +233,10 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
-  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string };
+  /** the hour and the weather it will have, near enough: the sky and the lens are made with them while the maps are on their way (App.dawn) */ eve?: Eve }
+export type Eve = Pick<WorldDoc, 'anchor' | 'place' | 'weather' | 'time' | 'sun' | 'moon'> & { /** the kinds of its trees and bushes, by number: none that stands there is another */ grows: number[]; /** the squares its ground lies on, but for the innermost */ lies: { cx: number; cz: number; half: number }[];
+  /** how it is laid out, and what lies on it wherever nobody built (App.dawn) */ ground?: Pick<WorldDoc, 'rings' | 'cliffs' | 'floor' | 'plants'> };
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 /** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
@@ -269,6 +274,8 @@ export class Source {
     for (const n of Object.keys(files)) this.slot(n).tell();
     for (const [k, v] of Object.entries(doc)) this.slot(`its ${k}`).tell(v);
   }
+  /** whether a file is still on its way from whoever makes it (`lies`) */
+  missing(name: string): boolean { return this.awaited.has(name) && !packed[name]; }
   private async here(name: string): Promise<void> { if (this.awaited.has(name) && !packed[name]) await Promise.race([this.slot(name).is, this.rest]); }
   /** a part of the papers that a world came without */
   part<K extends keyof WorldDoc>(k: K): Promise<WorldDoc[K]> { return Promise.race([this.slot(`its ${k}`).is as Promise<WorldDoc[K]>, this.rest!.then((all) => all[k])]); }
@@ -350,12 +357,17 @@ export class Source {
   }
   async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
-  async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
-    const t = new THREE.Texture(await this.bitmap(name));
+  async texture(name: string, srgb: boolean, into?: THREE.Texture): Promise<THREE.Texture> { const { is, there } = this.blank(name, srgb, into); await there; return is; }
+  /** The same at once, with nothing on it yet: a material can be made with it, and its shader, but nobody may see it before it is `there`. */
+  blank(name: string, srgb: boolean, t = Source.empty(srgb)): { is: THREE.Texture; there: Promise<void> } {
+    return { is: t, there: this.bitmap(name).then((b) => { t.image = b; t.needsUpdate = true; }) };
+  }
+
+  static empty(srgb: boolean): THREE.Texture {
+    const t = new THREE.Texture();
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.flipY = false;
     t.anisotropy = 8;
-    t.needsUpdate = true;
     return t;
   }
 

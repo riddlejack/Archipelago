@@ -409,6 +409,7 @@ class Checks {
       const k = `${kind},${Math.floor(x / 4)},${Math.floor(z / 4)}`, q = spots.get(k);
       if (!q) spots.set(k, { kind, x, y, z, worst: much, area, hill, lo, hi }); else { q.area += area; q.lo = Math.min(q.lo, lo); q.hi = Math.max(q.hi, hi); if (much > q.worst) Object.assign(q, { x, y, z, worst: much, hill }); }
     };
+    const lidded = (x: number, y: number, z: number): boolean => { let lid = false; this.soup.plumb(x, z, (q) => { if (q > y && q < y + 1.2) lid = true; }); return lid; };
     for (const m of a.paving.group.children as unknown as M[]) {
       const G = m.geometry.attributes, P = G.position.array, ix = m.geometry.index.array, what = G.who ? 'road' : G.grid ? 'pavement' : 'paint';
       if (what === 'paint') continue;
@@ -425,7 +426,7 @@ class Checks {
         if (up > 0.5) note(`${what} in the air`, x, y, z, up, flat);
         const through = this.shown(x, z) - y;
         if (through > 0.02) note('ground comes through', x, y, z, through, flat);
-        if (tilt > 0.3) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
+        if (tilt > 0.3 && !a.street.plan?.solid(x, z) && !lidded(x, y, z) /* (what runs on under a house, or under the shelf of a wall, nobody sees) */) { const hill = Math.hypot(this.ground(x + 4, z) - this.ground(x - 4, z), this.ground(x, z + 4) - this.ground(x, z - 4)) / 8; if (tilt > hill + 0.6) note(`${what} tilts`, x, y, z, tilt, flat, hill, Math.min(P[o + 1], P[p + 1], P[q + 1]), Math.max(P[o + 1], P[p + 1], P[q + 1])); }
       }
     }
     // (what leans no farther up than a kerb is high is one more kerb to whoever walks there)
@@ -495,7 +496,7 @@ class Checks {
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
         if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) || (off < 0 && act === 'sitDangle') /* (its soles hang that far over where it is reckoned from) */ ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
-        if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
+        if (d > 0.3 && p.y > -1000 /* (who is put away for a while) */ && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
         if (act !== 'pillion' && r && r.road.rank > 1 && r.d < r.road.w / 2 - 0.9 && !r.road.deck && r.road.c !== 'living_street' && this.driven(p.x, p.z)) this.add('person stands in the road', p.x, p.y, p.z, r.road.w / 2 - r.d, `somebody (${act}) stands ${r2(r.road.w / 2 - r.d)} m inside ${r.road.c} ${r.road.name ?? ''}`);
@@ -540,6 +541,59 @@ class Checks {
     });
   }
 
+  /** Scraps of tar that lie by themselves in the stones of a square or a lane: a black patch no street leads to. */
+  scraps(): void {
+    const { a } = this, plan = a.street.roads?.built, C = 0.5, n = Math.round((2 * REACH) / C), of = new Uint8Array(n * n), at = (i: number): number => (i + 0.5) * C - REACH, lot: number[] = [];
+    // 1 tar, 2 stones, 0 whatever else; 3 tar that has been looked at
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = a.terrain.classAt(at(i), at(j)); of[j * n + i] = c === 3 ? 1 : c === 4 || c === 12 ? 2 : 0; }
+    for (let q = 0; q < of.length; q++) if (of[q] === 1) {
+      lot.length = 0; lot.push(q); of[q] = 3;
+      let edge = 0, stones = 0, x = 0, z = 0;
+      for (let k = 0; k < lot.length; k++) {
+        const o = lot[k], i = o % n, j = (o - i) / n;
+        x += at(i); z += at(j);
+        for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (i + u < 0 || j + v < 0 || i + u >= n || j + v >= n) { edge += 1e6; continue; } // (it goes on where nobody looks)
+          const w = (j + v) * n + i + u;
+          if (of[w] === 1) { of[w] = 3; lot.push(w); } else if (of[w] !== 3) { edge++; if (of[w] === 2) stones++; }
+        }
+      }
+      const m2 = lot.length * C * C;
+      x /= lot.length; z /= lot.length;
+      if (m2 >= 1.5 && m2 < 40 && stones > 0.85 * edge && !plan?.solid(x, z) && a.paving.lift(x, z) <= 0) this.add('scrap of tar', x, this.floor(x, z), z, m2, `${r2(m2)} m2 of tar lie alone among paving stones`);
+    }
+  }
+
+  /** Teeth of ground at the foot of a wall. The land is told metre by metre, so a bank behind a wall that runs across its squares comes down in points: where the wall stands too near, they come out in front of it. */
+  teeth(): void {
+    const { P, n, whose } = this.soup, by = new Map<string, Map<number, { x: number; y: number; z: number; at: number; top: number }>>();
+    for (let t = 0; t < n; t++) {
+      if (whose[t] >= 0) continue;
+      const o = t * 9, ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by_ = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2];
+      const nx = ay * bz - az * by_, ny = az * bx - ax * bz, nz = ax * by_ - ay * bx, flat = Math.hypot(nx, nz);
+      if (Math.abs(ny) > 0.8 * flat || flat < 0.5) continue;
+      // where the ground comes out through it: the highest spot of each hand's breadth of it that lies in the ground
+      const long = Math.max(Math.hypot(ax, ay, az), Math.hypot(bx, by_, bz), Math.hypot(ax - bx, ay - by_, az - bz)), m = Math.max(3, Math.ceil(long / 0.2)), u = nx / flat, v = nz / flat, turn = Math.round(Math.atan2(v, u) * 2.55) / 2.55, cu = Math.cos(turn), cv = Math.sin(turn);
+      for (let e = 0; e <= m; e++) for (let f = 0; f <= m - e; f++) {
+        const x = P[o] + (ax * e + bx * f) / m, y = P[o + 1] + (ay * e + by_ * f) / m, z = P[o + 2] + (az * e + bz * f) / m, room = `${Math.floor(x / 10)},${Math.floor(z / 10)},${turn.toFixed(1)},${Math.round((x * cu + z * cv) / 1.6)}`, at = x * cv - z * cu, slot = Math.round(at / 0.4);
+        const l = by.get(room) ?? new Map(), q = l.get(slot), g = Math.max(this.shown(x + u * 0.06, z + v * 0.06), this.top(x, z) ?? -1e9) >= y ? y : -1e9;
+        if (!l.size) by.set(room, l);
+        if (!q) l.set(slot, { x, y: g, z, at, top: y }); else { if (g > q.y) { q.y = g; q.x = x; q.z = z; } if (y > q.top) q.top = y; }
+      }
+    }
+    // how often it goes up and down again along ten metres, beside what the wall's foot climbs: a bank that leans against one does not
+    for (const slots of by.values()) {
+      const l = [...slots.values()].filter((q) => q.y > -1e8 && q.top - q.y > 0.3).sort((a, b) => a.at - b.at);
+      if (l.length < 10) continue;
+      const m = l.length, ma = l.reduce((a, q) => a + q.at, 0) / m, my = l.reduce((a, q) => a + q.y, 0) / m, k = l.reduce((a, q) => a + (q.at - ma) * (q.y - my), 0) / (l.reduce((a, q) => a + (q.at - ma) ** 2, 0) || 1), r = l.map((q) => q.y - my - k * (q.at - ma));
+      let turns = 0, dir = 0, last = r[0], high = -1, sum = 0;
+      for (let i = 1; i < m; i++) {
+        if (dir >= 0 && r[i] > last || dir <= 0 && r[i] < last) { if (dir) { last = r[i]; if (dir > 0 && (high < 0 || r[i] > r[high])) high = i; } else if (Math.abs(r[i] - last) > 0.3) { dir = Math.sign(r[i] - last); last = r[i]; if (dir > 0) high = i; } } else if (Math.abs(r[i] - last) > 0.3) { sum += Math.abs(r[i] - last); turns++; dir = -dir; last = r[i]; }
+      }
+      if (turns >= 5 && high >= 0) this.add('teeth before a wall', l[high].x, l[high].y, l[high].z, sum / turns, `along ${r2(l[m - 1].at - l[0].at)} m of a wall the ground before its foot goes up and down ${turns} times, ${r2(sum / turns)} m each`);
+    }
+  }
+
   /** The land itself: spikes, pits, and steps where two sheets of it meet. */
   land(): void {
     const { a } = this, r = a.terrain.rings[0], h = r.h, n = r.ring.height.n, c = r.ring.cell, x0 = r.ring.cx - r.ring.half + c / 2, z0 = r.ring.cz - r.ring.half + c / 2, k = Math.max(1, Math.round(2 / c));
@@ -553,7 +607,10 @@ class Checks {
       // (and all the way round: a brook three steps wide between its walls slips between eight looks)
       if (y > high + 2.2 || y < low - 2.2) for (let e = -k; e <= k; e++) for (const [u, v] of [[e, k], [e, -k], [k, e], [-k, e]]) { const q = h[(j + v) * n + i + u]; low = Math.min(low, q); high = Math.max(high, q); }
       const off = y > high ? y - high : y < low ? y - low : 0;
-      if (Math.abs(off) > 2.2) { const q = `${Math.round(x / 6)},${Math.round(z / 6)}`; if (!sinks.has(q)) { sinks.add(q); this.add(off > 0 ? 'spike in the land' : 'pit in the land', x, y, z, Math.abs(off), `the ground stands ${r2(off)} m from all that is two metres round it`); } }
+      // (under the slabs of a quay nobody sees one)
+      let lid = false;
+      if (off < -2.2) this.soup.plumb(x, z, (q) => { if (q > y - off - 1 && q < y - off + 1.5) lid = true; });
+      if (Math.abs(off) > 2.2 && !lid) { const q = `${Math.round(x / 6)},${Math.round(z / 6)}`; if (!sinks.has(q)) { sinks.add(q); this.add(off > 0 ? 'spike in the land' : 'pit in the land', x, y, z, Math.abs(off), `the ground stands ${r2(off)} m from all that is two metres round it`); } }
     }
     const next = a.terrain.rings[1], beyond = (x: number, z: number): number => (a.terrain.all.find((m) => (m as unknown) !== r && m.holds(x, z)) ?? next).height(x, z), half = r.ring.half - c * 1.5;
     if (next) for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -589,7 +646,7 @@ function gathered(all: Fault[], within = 6): Fault[] {
 export async function check(a: App, only: string[] = []): Promise<Report> {
   const took: Record<string, number> = {}, trouble: string[] = [], b = a.doc.buildings, w = a.doc.water as { index?: string } | undefined;
   const c = new Checks(a, { house: b?.rows ? new Uint32Array(await a.src.bin(b.index)) : null, water: w?.index ? new Uint32Array(await a.src.bin(w.index)) : null });
-  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'land', 'views', 'goers'] as const) {
+  for (const k of ['gather', 'hanging', 'houses', 'brims', 'trees', 'roads', 'breaks', 'paving', 'scraps', 'teeth', 'land', 'views', 'goers'] as const) {
     if (only.length && k !== 'gather' && !only.includes(k)) continue;
     const t = performance.now();
     try { await c[k](); } catch (e) { trouble.push(`${k}: ${e instanceof Error ? e.stack?.slice(0, 400) : e}`); }

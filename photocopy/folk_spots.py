@@ -19,7 +19,7 @@ import shapely.ops
 from . import nd as ndimage
 
 from . import folk_tables as T
-from . import crush, garden, gatherings, geysers, surface, things
+from . import crush, garden, gatherings, geysers, marvels, surface, things
 from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -59,6 +59,8 @@ class Ground:
         self.wet = (wet if wet is not None else np.zeros((n, n), bool)) | (k == BED)
         pools = [(f.geom, 1) for f in self.map.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") not in ("dock",) and not (wet is not None and f.props.get("subtype") == "ocean")]  # (the sea ends where the ground says it does: the map's coast may run behind the beach)
         fine = surface.rasterize(pools, g) > 0
+        for q in marvels.basins(w):  # (the Trevi's)
+            fine |= surface.rasterize([(q.buffer(1.2), 1)], g) > 0
         self.wet |= fine
         ice = (w.data.get("ice") or [None])[0]
         self.ice = np.zeros((n, n), bool) if ice is None else ice
@@ -1257,7 +1259,7 @@ def audience(L, S, p, a, P):
     inside = ahead > .8 * far  # in the picture
     room = v.get("clear", 25)
     small = room < 9  # a platform: there they stand close, and beside whoever looks
-    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < 95) & ~(inside & (far < room + 1.5))
+    free = L.open & (L.off * L.g.cell >= .9) & (far > min(9, room + 1)) & (far < (32 if small else 95)) & ~(inside & (far < room + 1.5))
     if p.town > .3:  # among houses they keep to the pavement and to paths, not to people's gardens
         free &= np.isin(L.k, (surface.PAVING, surface.COBBLE)) | (ndimage.distance_transform_edt(~L.way) * L.g.cell < 2.5)
     # as far on as the ground is not seen from above, by the brink where there is one, and rather in the picture than beside it

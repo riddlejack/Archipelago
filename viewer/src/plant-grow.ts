@@ -7,12 +7,14 @@ import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
 import { hydrangea } from './plant-hydrangea';
 import { fountain, mum } from './plant-mum';
-import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
+import { LOOKS, bladed, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
 import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
+import { bamboo, herb, sapling } from './plant-shoot';
+import { stock } from './plant-stock';
 import { flax } from './plant-flax';
 import { treefern } from './plant-treefern';
-import { bamboo, barrel, bracken, cholla, fanpalm, hedgehog, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
+import { barrel, bracken, cholla, fanpalm, hedgehog, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
 /** A knee-high clump of thin stems from one root, leaning apart: young willow; or, with no leaf, dwarf birch in winter. */
 function wands(seed: number, leaf: C3, bare: boolean): Plant {
@@ -30,24 +32,6 @@ function wands(seed: number, leaf: C3, bare: boolean): Plant {
     }
   }
   if (!bare) g.shell(L, scale(leaf, 0.9), r);
-  return g;
-}
-
-/** A young tree: one thin stem and a few open tiers. */
-function sapling(seed: number, leaf: C3): Plant {
-  const r = mulberry(seed), g = new Plant(), top = new V((r() - 0.5) * 0.16, 1, (r() - 0.5) * 0.16), path = bend(r, new V(0, -0.03, 0), top, 5, 0.02);
-  g.group(0, new V());
-  g.tube(path, 0.009, 0.003, 5, [.075, .062, .046], -0.7);
-  for (let i = 0; i < 15; i++) {
-    const t = 0.24 + (i / 15) * 0.72, a = i * GOLDEN + r() * 0.5, from = path[Math.floor(t * 5)].clone().lerp(path[Math.floor(t * 5) + 1] ?? top, (t * 5) % 1), out = (0.34 - 0.26 * t) * (0.8 + r() * 0.4), end = from.clone().add(new V(Math.cos(a) * out, out * (0.35 + r() * 0.3), Math.sin(a) * out));
-    g.group(0.05 + r() * 0.3, from);
-    g.tube([from, end], 0.0032, 0.0014, 3, [.07, .058, .042], -0.7);
-    for (let k = 0; k < 6; k++) {
-      const s = from.clone().lerp(end, 0.35 + (k / 6) * 0.65), len = 0.085 + r() * 0.05, ax = new V(Math.cos(a), 0.25, Math.sin(a)).add(dirOn(r).multiplyScalar(0.8)).normalize(), wd = new V(-ax.z, (r() - 0.5) * 0.6, ax.x).normalize().multiplyScalar(len * 0.5);
-      g.group(r(), s);
-      g.card(s, ax.multiplyScalar(len), wd, r() < 0.5 ? BROAD : SMALL, new V(ax.x * 0.3, 1, ax.z * 0.3).normalize(), scale(leaf, 0.8 + r() * 0.5, (r() - 0.4) * 0.12), 0.7 + 0.3 * t);
-    }
-  }
   return g;
 }
 
@@ -158,10 +142,11 @@ interface Fern { many: number; half: number; out: [number, number]; up: [number,
 
 function fern(seed: number, leaf: C3, o: Fern = { many: 15, half: 0.15, out: [0.55, 1.10], up: [0.72, 1.02] }, cells: readonly number[] = [FROND]): Plant {
   const r = mulberry(seed), g = new Plant(), n = o.many;
+  g.trim = true; // (three fronds grown broad enough to stand for a dozen are a tuft of straps)
   for (let i = 0; i < n; i++) {
     const a = i * GOLDEN + r() * 0.4, out = o.out[0] + r() * (o.out[1] - o.out[0]), up = o.up[0] + r() * (o.up[1] - o.up[0]) - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5, warm = r() * 0.10; // the tip is the youngest part, and the palest
     const path = [0, 0.22, 0.45, 0.7, 1].map((t) => new V(d.x * out * t, (1.85 * t - 1.22 * t * t) * up * 1.05, d.z * out * t));
-    g.group((i + 0.2) / n * 0.95, new V());
+    g.group((i + 0.2) / n * 0.6, new V());
     g.strap(path, () => o.half, w, (t) => scale(leaf, k * (0.70 + 0.75 * t), warm + 0.10 * t), (t) => 0.3 + 0.7 * t, cells[i % cells.length]);
   }
   return g;
@@ -367,13 +352,16 @@ function bloom(b0: Bloom, seed: number): Plant {
       }
     } else if (b.form === 'umbel') {
       leaves(path, 6, 0.24, 0.20, 0.4);
-      for (let k = 0; k < 13; k++) {
-        const q = Math.sqrt(k / 13), w = k * GOLDEN, c = top.clone().add(new V(Math.cos(w) * q * S, (0.35 - q * q * 0.22) * S, Math.sin(w) * q * S));
-        g.group(rk + (k / 13) * 0.3, top);
-        g.tube([top.clone().addScaledVector(up, -S * 0.25), c], 0.0012, 0.001, 3, stem, 0.8);
-        for (let j = 0; j < 9; j++) {
-          const w2 = j * GOLDEN, d = c.clone().add(new V(Math.cos(w2), 0, Math.sin(w2)).multiplyScalar(Math.sqrt(j / 9) * S * 0.2)), e = S * 0.062, v = (x: number, z: number) => g.vert(d.x + x * e, d.y + r() * e, d.z + z * e, UP, ...FLAT(), scale(b.colour, 0.75 + r() * 0.35), 1);
-          const p = [v(-1, -1), v(1, -1), v(1, 1), v(-1, 1)];
+      // rays out of one point, each with its own small dome of flowers, and all of them together a wider one
+      const [x, z] = face(top, up), rays = 11 + Math.floor(r() * 4), hub = top.clone().addScaledVector(up, -S * 0.55);
+      for (let k = 0; k < rays; k++) {
+        const q = Math.sqrt((k + 0.4) / rays), w = k * GOLDEN + a, d = x.clone().multiplyScalar(Math.cos(w)).addScaledVector(z, Math.sin(w)), out = d.clone().multiplyScalar(q * 1.05).addScaledVector(up, 1).normalize(), c = hub.clone().addScaledVector(d, q * S * 0.98).addScaledVector(up, S * (0.62 - 0.30 * q * q + (r() - 0.5) * 0.10)), e = S * (0.26 - 0.06 * q), tone = 0.72 + r() * 0.22;
+        g.group(rk + (k / rays) * 0.25, hub);
+        g.tube([hub, c.clone().addScaledVector(out, -e * 0.5)], 0.0010 / Math.max(H, 0.4), 0.0008 / Math.max(H, 0.4), 3, stem, 0.7);
+        const [u, v] = face(c, out);
+        for (let j = 0; j < 12; j++) { // (each turned out over its own dome, so that one side of a head is in the shade)
+          const f = Math.sqrt((j + 0.3) / 12), y = j * GOLDEN + k, o = u.clone().multiplyScalar(Math.cos(y)).addScaledVector(v, Math.sin(y)), n = out.clone().addScaledVector(o, f * 1.1).normalize(), at = c.clone().addScaledVector(o, f * e * 0.86).addScaledVector(out, -f * f * e * 0.45), l = e * (0.20 + r() * 0.06), s1 = n.clone().cross(o).normalize().multiplyScalar(l), s2 = s1.clone().cross(n);
+          const hue = scale(b.colour, tone * (0.80 + r() * 0.30) * (1 - 0.18 * f), (r() - 0.3) * 0.05), p = [[-1, 0], [0, -1], [1, 0], [0, 1]].map(([i1, i2]) => g.vert(at.x + s1.x * i1 + s2.x * i2, at.y + s1.y * i1 + s2.y * i2, at.z + s1.z * i1 + s2.z * i2, n, ...FLAT(), hue, 0.55 + 0.45 * (1 - f * 0.6)));
           g.tri(p[0], p[1], p[2], p[0], p[2], p[3]);
         }
       }
@@ -389,10 +377,10 @@ function bloom(b0: Bloom, seed: number): Plant {
 }
 
 /** One form, to be grown a few ways, each when it is called for (one alone can take a tenth of a second): `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
-export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): (() => Grown)[] {
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face, latin?: string): (() => Grown)[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): (() => Grown)[] => Array.from({ length: n }, (_, i) => () => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => () => hedge(seed + i * 7, leaf, extra, h[1], box, face));
-  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => () => hydrangea(seed + i * 7, leaf, i < 3 ? extra : null, at(t), [.70, .62, .66, .64][i])); // (and one bush in four has no heads yet)
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => () => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66, .64][i], i < 3 ? 0.62 : 0.22)); // (and one bush in four has only its first heads)
   if (form === 'mum') return [0, 1, 2].map((i) => () => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
   if (form === 'fountain') return [0, 1].map((i) => () => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => () => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
@@ -420,7 +408,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => () => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });
   if (form === 'broad' || form === 'great') return ways(2, (s) => broad(s, leaf), 0.6);
   if (form === 'stems') return ways(2, (s) => stems(s, leaf), 0.4);
-  if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
+  if (form === 'herb') return [0, 1, 2, 0].map((k, i) => () => herb(seed + i * 7, leaf, at([0.35, 0.5, 0.7, 0.9][i]), k));
+  if (form === 'sapling') return [0.1, 0.4, 0.7, 0.95].map((t, i) => () => sapling(seed + i * 7, leaf, at(t), latin === 'Fagus' ? i === 3 : i !== 2)); // (most like the trees they come up under: with points, or plain)
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'duff') return ways(3, (s) => litter(s, true), 0.7);
   if (form === 'chips') return ways(3, (s) => chipped(s), 0.45);
@@ -428,7 +417,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => () => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
+  if (form === 'stock') return [0.2, 0.35, 0.5, 0.65, 0.8].map((t, i) => () => ({ plant: stock(seed + i * 7, at(t)), radius: 0.6, tall: at(t) }));
   if (form === 'vine') return [0.2, 0.5, 0.8].map((t, i) => () => shrubby(form, seed + i * 7, leaf, null, at(t), [0.50, 0.42, 0.46][i]));
   const o = LOOKS[form] ? form : 'shrub';
-  return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own && dressed(o, own.doc, own.cells, at(t))));
+  return [0.2, 0.75].map((t, i) => () => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own ? dressed(o, own.doc, own.cells, at(t)) : bladed(o, latin)));
 }
