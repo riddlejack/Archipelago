@@ -539,6 +539,7 @@ COVERS = (
     ("DE", (51.75, 51.95, 10.25, 10.75), .5),  # Goslar and the Harz
     ("DE", (50.25, 50.75, 10.6, 11.8), .85),  # the forest of Thuringia
     ("DE", (47.3, 49.9, 8.35, 13.9), .03),  # Swabia, Franconia, Bavaria
+    ("GB", (50.6, 54.9, -3.0, 1.8), .12),  # England: small flat tiles of clay (its ribbed ones, by the North Sea, are no rule for York, Stratford and Lavenham)
     ("LU", (49.4, 50.2, 5.7, 6.6), .93),
     ("BE", (49.4, 50.45, 4.3, 6.5), .9),
 )
