@@ -174,16 +174,17 @@ export function contours(g: Float32Array, half: number, n: number): number[][] {
   return out;
 }
 
-/** What `fill` writes on, kept from one area to the next: a town has fifty thousand. */
-let slate: { first: Int32Array; at: number[]; next: number[]; cuts: number[] } | null = null;
+/** What `fill` writes on, kept from one area to the next: a town has fifty thousand. (Lists that are emptied and filled again would be laid out anew each time.) */
+interface Slate { first: Int32Array; at: Float64Array; next: Int32Array; cuts: Float64Array }
+const slates: Slate[] = [];
 /** Whether the spots of a sheet lie in an area: even and odd crossings, row by row. Calls back with each run of cells. */
 export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (row: number, from: number, to: number) => void): void {
-  const cell = (2 * half) / n, own = slate && slate.first.length >= n ? slate : { first: new Int32Array(Math.max(n, 2048)).fill(-1), at: [], next: [], cuts: [] };
-  slate = null; // (whoever is called back may fill as well)
-  let top = n, end = -1;
+  // (whoever is called back may fill as well, on a slate of its own)
+  const cell = (2 * half) / n, own = slates.pop() ?? { first: new Int32Array(2048).fill(-1), at: new Float64Array(256), next: new Int32Array(256), cuts: new Float64Array(64) };
+  if (own.first.length < n) own.first = new Int32Array(n).fill(-1);
+  const first = own.first;
+  let { at, next, cuts } = own, many = 0, top = n, end = -1;
   // each side tells the rows it crosses where it does: `next` strings together those of one row, and `first` says where that begins
-  const { first, at, next, cuts } = own;
-  at.length = next.length = 0;
   for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) {
     const a = p[i + 1], b = p[k + 1], lo = a < b ? a : b, hi = a < b ? b : a;
     if (lo === hi) continue;
@@ -191,20 +192,27 @@ export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (
     for (let j = Math.max(0, Math.floor((lo + half) / cell - 0.5)), to = Math.min(n - 1, Math.ceil((hi + half) / cell - 0.5)); j <= to; j++) {
       const z = (j + 0.5) * cell - half;
       if (a > z === b > z) continue;
-      next.push(first[j]); first[j] = at.length;
-      at.push(((p[k] - p[i]) * (z - a)) / (b - a) + p[i]);
+      if (many === at.length) { const w = new Float64Array(many * 4), v = new Int32Array(many * 4); w.set(at); v.set(next); own.at = at = w; own.next = next = v; }
+      next[many] = first[j]; first[j] = many;
+      at[many++] = ((p[k] - p[i]) * (z - a)) / (b - a) + p[i];
       if (j < top) top = j;
       if (j > end) end = j;
     }
   }
   for (let j = top; j <= end; j++) {
-    cuts.length = 0;
-    for (let q = first[j]; q >= 0; q = next[q]) cuts.push(at[q]);
+    let c = 0;
+    // (in their order along the row)
+    for (let q = first[j]; q >= 0; q = next[q]) {
+      if (c === cuts.length) { const w = new Float64Array(c * 4); w.set(cuts); own.cuts = cuts = w; }
+      const v = at[q];
+      let k = c++;
+      for (; k > 0 && cuts[k - 1] > v; k--) cuts[k] = cuts[k - 1];
+      cuts[k] = v;
+    }
     first[j] = -1;
-    if (cuts.length === 2) { if (cuts[0] > cuts[1]) { const c = cuts[0]; cuts[0] = cuts[1]; cuts[1] = c; } } else if (cuts.length > 2) cuts.sort((a, b) => a - b);
-    for (let c = 0; c + 1 < cuts.length; c += 2) { const a = Math.max(0, Math.ceil((cuts[c] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[c + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
+    for (let k = 0; k + 1 < c; k += 2) { const a = Math.max(0, Math.ceil((cuts[k] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[k + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
   }
-  slate = own;
+  slates.push(own);
 }
 
 /** The part of a triangle where f is more than nothing, f lying straight between its corners. Corners are rows of numbers. */

@@ -64,7 +64,10 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
       for (const up of [true, false]) {
         let run: number[] = [];
         const done = (): void => {
-          const all = run.map((i) => got[i]!), tall = all.filter((g) => Math.abs(g.far - g.road) > least).length;
+          // (on the inner side of a sharp bend its line would double back on itself, and what lies beside the fold sank to the height of its corner)
+          const all: NonNullable<(typeof got)[number]>[] = [];
+          for (const i of run) { const g = got[i]!, a = all[all.length - 1]; if (!a || ((g.x - a.x) * (g.oz + a.oz) - (g.z - a.z) * (g.ox + a.ox)) * side > 0.8 * STEP) all.push(g); }
+          const tall = all.filter((g) => Math.abs(g.far - g.road) > least).length;
           run = [];
           if (all.length < 4 || tall < 3 || tall < all.length * 0.4) return;
           const soft = (v: number[], k: number): number[] => v.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) if (v[i + d] !== undefined) { const f = k + 1 - Math.abs(d); a += v[i + d] * f; b += f; } return a / b; });
