@@ -235,7 +235,8 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
   /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string };
   /** the hour and the weather it will have, near enough: the sky and the lens are made with them while the maps are on their way (App.dawn) */ eve?: Eve }
-export type Eve = Pick<WorldDoc, 'anchor' | 'place' | 'weather' | 'time' | 'sun' | 'moon'> & { /** the kinds of its trees and bushes, by number: none that stands there is another */ grows: number[]; /** the squares its ground lies on, but for the innermost */ lies: { cx: number; cz: number; half: number }[] };
+export type Eve = Pick<WorldDoc, 'anchor' | 'place' | 'weather' | 'time' | 'sun' | 'moon'> & { /** the kinds of its trees and bushes, by number: none that stands there is another */ grows: number[]; /** the squares its ground lies on, but for the innermost */ lies: { cx: number; cz: number; half: number }[];
+  /** how it is laid out, and what lies on it wherever nobody built (App.dawn) */ ground?: Pick<WorldDoc, 'rings' | 'cliffs' | 'floor' | 'plants'> };
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 /** The files of a draft, for a frame that was opened before they were made. */
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
@@ -356,14 +357,18 @@ export class Source {
   }
   async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
-  async texture(name: string, srgb: boolean): Promise<THREE.Texture> { const { is, there } = this.blank(name, srgb); await there; return is; }
+  async texture(name: string, srgb: boolean, into?: THREE.Texture): Promise<THREE.Texture> { const { is, there } = this.blank(name, srgb, into); await there; return is; }
   /** The same at once, with nothing on it yet: a material can be made with it, and its shader, but nobody may see it before it is `there`. */
-  blank(name: string, srgb: boolean): { is: THREE.Texture; there: Promise<void> } {
+  blank(name: string, srgb: boolean, t = Source.empty(srgb)): { is: THREE.Texture; there: Promise<void> } {
+    return { is: t, there: this.bitmap(name).then((b) => { t.image = b; t.needsUpdate = true; }) };
+  }
+
+  static empty(srgb: boolean): THREE.Texture {
     const t = new THREE.Texture();
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.flipY = false;
     t.anisotropy = 8;
-    return { is: t, there: this.bitmap(name).then((b) => { t.image = b; t.needsUpdate = true; }) };
+    return t;
   }
 
   /** heights read before, by file */
