@@ -103,12 +103,13 @@ function look(world) {
     for (let i = first; i < first + count; i++) {
       const o = i * C, [x, z, nx, nz] = P.subarray(o, o + 4);
       if (P[o + 10] < 0.05 || !here(x, z)) continue;
-      const y = [0.06, 0.15, 0.3, 0.6].map((t) => bed.height(x - nx * t, z - nz * t)).find((v) => v !== null);
+      const ys = [0.06, 0.15, 0.3, 0.6].map((t) => bed.height(x - nx * t, z - nz * t)), y = ys.find((v) => v !== null);
       if (y == null) continue;
       const was = q.at(-1), step = was ? Math.hypot(x - was.x, z - was.z) : 0;
       s += step;
-      if (was && step < 1.5 && Math.abs(y - was.y) > 0.15 + 0.2 * step) jumps.push({ x, z, much: Math.abs(y - was.y) });
-      q.push({ s, x, z, y });
+      const much = was ? Math.min(Infinity, ...ys.flatMap((v, k) => (v === null || was.ys[k] === null ? [] : [Math.abs(v - was.ys[k])]))) : 0; // (as far in from the one as from the other)
+      if (was && step < 1.5 && much < 1e9 && much > 0.15 + 0.35 * step) jumps.push({ x, z, much });
+      q.push({ s, x, z, y, ys });
     }
     for (const a of q) {
       let n = 0, u = 0, v = 0, uu = 0, uv = 0;
