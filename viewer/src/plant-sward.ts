@@ -174,7 +174,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
     if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.34, 0.245, 0.16), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), molten ? vec3(0.37, 0.36, 0.35) : vec3(0.34, 0.245, 0.16), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.92), float(0.34), wet);
@@ -201,8 +201,8 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee. A flood sorts what it
     // carries: here the great ones lie together, there it is all shingle, and the sand buries the small ones and leaves the great ones' heads out
     if (packed) {
-      const sand = smoothstep(S.molten ? 0.74 : 0.80, S.molten ? 0.86 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
-      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(0.12), float(1), coarse), great));
+      const sand = smoothstep(S.molten ? 0.62 : 0.80, S.molten ? 0.78 : 0.92, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.3))).toVar(), great = smoothstep(0.075, 0.13, small).toVar(), coarse = smoothstep(0.52, 0.66, n1.b.mul(0.6).add(n2.b.mul(0.4)));
+      const lies = mix(float(1.08), mix(float(0.05), float(0.55), great), sand).mul(mix(float(1), mix(float(S.molten ? 0.05 : 0.12), float(S.molten ? 0.45 : 1), coarse), great));
       dens.assign(mix(dens, lies.mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     }
     const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();

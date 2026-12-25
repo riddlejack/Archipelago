@@ -240,6 +240,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/clip.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/layers.mjs
+      - run: node --experimental-strip-types --no-warnings tests/alike.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: node --experimental-strip-types --no-warnings tests/slabs.mjs
