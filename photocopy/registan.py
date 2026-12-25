@@ -121,11 +121,12 @@ def _opening(W: Wall, mid: float, y: float, wide: float, tall: float, tone: str,
         W.plate(shapely.box(mid - .05, y, mid + .05, y + tall - rise), -deep + .05, (K.WOOD, _tint(WOOD, .7), 0), -deep)
     else:
         W.plate(hole, -deep, (K.JALI, "#c4b79c", .12))
+        W.plate(hole, -deep - .06, (K.SOIL, "#2b231c", 0))  # (and it is dark in there)
     return hole
 
 
-def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: float, arch: tuple[float, float] | None = None, field: int = FLOWERS, down: float = DOWN, behind: float = 0.0) -> None:
-    """The high wall with the niche. `way` is where it looks; `thick` how far it goes back, `deep` its niche, `behind` how high the wing at its back hides it."""
+def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: float, arch: tuple[float, float] | None = None, field: int = FLOWERS, down: float = DOWN, behind: float = 0.0, glazed: bool = False) -> None:
+    """The high wall with the niche. `way` is where it looks; `thick` how far it goes back, `deep` its niche, `behind` how high the wing at its back hides it; `glazed`, that its vault is tiled like its walls."""
     W = Wall(M, a, b, foot, 1.0)
     if float(W.n @ np.asarray(way, float)) < 0:
         W.n = -W.n
@@ -217,10 +218,10 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
             continue
         if 0 < i < 4 and l > 1.6:
             wide = min(.42 * l, 3.6 if i == 2 else 1.6)
-            holes.append(_opening(F, l / 2, 0, wide, min(1.75 * wide, .62 * springs) if i == 2 else min(2.2 * wide, .45 * springs), tone, .7))
+            holes.append(_opening(F, l / 2, 0, wide, min(1.75 * wide, .62 * springs) if i == 2 else min(2.2 * wide, .45 * springs), tone, float(np.clip(thick - deep - .06, .12, .7))))
             if springs > 7:
                 wide = min(.34 * l, 2.4)
-                holes.append(_opening(F, l / 2, .60 * springs, wide, min(1.5 * wide, .30 * springs), tone, .5, door=False))
+                holes.append(_opening(F, l / 2, .60 * springs, wide, min(1.5 * wide, .30 * springs), tone, float(np.clip(thick - deep - .12, .12, .5)), door=False))
         belt = snap(min(.075 * springs, .8))
         cut = shapely.union_all(holes) if holes else shapely.Polygon()
         lay(F, shapely.box(0, base, l, .55 * springs).difference(cut), 0, tone, STARS, 1.7 if w > 8 else 1.2, x0=l / 2)
@@ -229,7 +230,7 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
         F.plate(shapely.box(0, 0, l, base).difference(cut), .05, (K.STONE, PLINTH, .6), 0)
     body = brick(_tint(tone, 1.04))
     if w > 5:
-        _net(W, mid, half, rise, springs, deep, plan, body, brick(tone))
+        _net(W, mid, half, rise, springs, deep, plan, look(tone, FLOWERS, 1.3) if glazed else body, look(tone, SKIN, .5) if glazed else brick(tone))
     else:
         W.wear(body)
         rows = [(1.0, springs), *((x / half, springs + y) for x, y in arch_line(half, rise, 7)[1:])]
@@ -378,7 +379,7 @@ def minaret(M, c, r: float, H: float, foot: float, tone: str, tiles: bool = True
             turned(M, c, line(marks[0], marks[1]), tone, LATTICE, 1.35)
         else:
             turned(M, c, line(marks[0], marks[1]), tone, STARS, 1.4)
-            turned(M, c, line(marks[1], marks[2]), tone, MAZE if r > 1.4 else LATTICE, 2 * math.pi * r / 4)
+            turned(M, c, line(marks[1], marks[2]), tone, MAZE if r > 1.4 or tone == TONES["IR"] else LATTICE, 2 * math.pi * r / 4)
         for a, b, p in ((marks[-3], marks[-2], ANGULAR), (marks[-2], marks[-1], SCRIPT))[1 if domed else 0:]:
             tall = (b - a) * H
             turned(M, c, line(a, b), tone, p, tall)
@@ -818,7 +819,7 @@ def build(M, q: dict, foot: float) -> None:
         c, d = p["a"] + p["way"] * .3, p["b"] + p["way"] * .3
         back = max(inner + 1.1, p["thick"] + .1)
         hollow.append((shapely.Polygon([c, d, d - p["way"] * back, c - p["way"] * back]), p["top"]))
-        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5))
+        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5), glazed=tone == TONES["IR"])  # (Persia's vaults over a portal are tiled, Samarkand's of plain brick)
     blocks = shapely.union_all([p["poly"].buffer(.35, join_style="mitre") for p in portals] + [shapely.Point(m[0], m[1]).buffer(m[2] * .8) for m in plan["minarets"]])
     face = next((p["way"] for p in portals if not hull.contains(shapely.Point(*((p["a"] + p["b"]) / 2 + p["way"] * 3)))), None)
     if small := [m[2] for m in plan["minarets"] if m[5] < 1]:  # the map draws a corner round where a tower stands on it: the tower is a thing of its own, and the corner sharp
