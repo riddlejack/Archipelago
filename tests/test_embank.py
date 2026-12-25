@@ -928,6 +928,10 @@ def test_no_strip_of_bare_rock_lies_between_a_sea_wall_and_its_square():
     w = SimpleNamespace(grids=[g], data={"fine": Grid(32, 128), "embanked": [(np.column_stack([along, along * 0]), along * 0, along * 0 - 5, True, False)]})
     out = embank.behind(w, k)
     assert (out[(z < 0) & (x < 11)] == surface.PAVING).all() and (out[z > .5] == surface.ROCK).all() and (out[:, 96:] == surface.ROCK).all()
+    x, z = g.centres()
+    steep = np.where((z < -4.5) & (x < 10), .02, 2.0)  # (the ground is dug down to the wall's foot)
+    calm = embank.no_crag(w, g, steep)
+    assert calm[(abs(z) < 4) & (abs(x) < 9) & (z < 2)].all() and not calm[(z < -5) | (z > 3)].any() and not calm[(z < -2.5) & (x > 13)].any()
 
 
 def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
