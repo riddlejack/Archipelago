@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -636,6 +636,8 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
+            if r == 0 and (told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "sand"]):  # somebody has seen that this beach is none of sand
+                sand = sand & ~(surface.rasterize(told, g) > 0)
             bare = coast.rocky(w, r, sand)
             stones = coast.stony(w, r, sand) & ~bare
             for m, kind in ((sand & ~stones & ~bare, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL), (bare, surface.ROCK)):
@@ -1267,6 +1269,7 @@ def _trees(w: World):
     for q in w.data.get("minster") or []:  # a trunk behind a porch pushes tufts of leaves through its stone
         P[shapely.contains_xy(q, P[:, 0], P[:, 1]), 3] = 0
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
+    P, i = outskirts.lined(w, P, i)
     if foot:  # past the near ring the houses lie on squares of eight metres, and a tree set down beside one of those came up through a roof
         off = np.flatnonzero(~g0.contains(P[:, 0], P[:, 1]))
         off = off[np.unique(shapely.STRtree([p for p, _ in foot]).query(shapely.points(P[off, 0], P[off, 1]), predicate="dwithin", distance=.8)[0])]
@@ -1345,7 +1348,7 @@ def restand(w: World) -> None:
     lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
     lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
-    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away", "tall buildings farther off"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
     stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
@@ -1832,6 +1835,7 @@ def build(w: World, log=None) -> World:
     bridges.find(w)
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
+    outskirts.fit(w, lands)
     geysers.find(w)
     lakeside.settle(w)
     water.fill(w)
