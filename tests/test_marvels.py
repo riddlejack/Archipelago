@@ -64,3 +64,13 @@ def test_steps_lead_down_to_the_trevi_where_the_square_is_higher_and_nobody_stan
     assert len(found) > 3
     assert all(p[:, 0].mean() > q.centroid.x for p, _ in found[2:]), "only on the side where the land is higher"
     assert [q.equals(b) for b in marvels.basins(w)] == [True]
+
+
+def test_a_spot_in_the_houses_round_st_marks_means_the_square():
+    from types import SimpleNamespace
+
+    from photocopy import marvels
+    from photocopy.geo import Frame
+    for (lat, lon), first in (((45.4345, 12.3380), "St Mark's Basilica"), ((45.4340, 12.3390), "St Mark's Campanile")):
+        w = SimpleNamespace(frame=Frame(lat, lon), height=lambda x, z, *a: np.zeros(np.shape(x)))
+        assert marvels.views(w)[0]["name"] == first
