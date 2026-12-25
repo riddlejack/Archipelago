@@ -102,7 +102,7 @@ PART = {"US-NY": replace(US, tint=((.262, .256, .245), (.214, .211, .207), (.286
 
 # the middles of towns that keep to a stone of their own: latitude, longitude, kilometres round it
 YORK = replace(UK, walk=((STONE, 6), (SLABS, 1)), tint=((.222, .207, .177), (.186, .176, .156), (.24, .224, .193)), kerb=(.27, .265, .26), foot=((STONE, 4), (SETTS, 1)))
-OLD_AMERICA = replace(US, walk=((BLOCKS, 3), (CONCRETE, 1)), tint=((.20, .108, .082), (.172, .102, .086), (.215, .125, .095)), kerb=(.236, .233, .227))  # brick laid flat, and worn
+OLD_AMERICA = replace(US, walk=((BLOCKS, 3), (CONCRETE, 1)), tint=((.155, .094, .077), (.14, .092, .08), (.17, .107, .086)), kerb=(.236, .233, .227))  # brick laid flat, and worn
 BLUESTONE = replace(PART["US-NY"], walk=((STONE, 1), (CONCRETE, 1)), tint=((.172, .18, .186), (.20, .202, .203), (.238, .234, .226)))
 MIDDLE = (
     (51.5115, -.1330, 2.6, YORK), (51.5140, -.0880, 1.5, YORK), (51.4960, -.1650, 2.2, YORK),  # London: sawn York stone in three widths, laid in courses across the pavement, the kerb of granite
