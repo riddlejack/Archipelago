@@ -165,7 +165,7 @@ def _cascade(f, houses: np.ndarray, steep: np.ndarray) -> np.ndarray:
     full = within @ size
     mean = within @ (size * under) / np.maximum(full, 1e-6)
     piled = np.sqrt(np.maximum(within @ (size * under ** 2) / np.maximum(full, 1e-6) - mean ** 2, 0))  # degrees that they reach up and down: a row along the foot of the picture is no cascade
-    return (1 - np.exp(-full / 250)) * np.clip((piled - 1.5) / 4, 0, 1)
+    return (1 - np.exp(-full / 250)) * np.clip((piled - 1.5) / 2, 0, 1)
 
 
 DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
@@ -1705,7 +1705,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
         over = _village(f, houses) * np.clip(wet, 0, 1) * (1 - .8 * known * (1 - np.clip(cascade / max(.6 * crest, .1), 0, 1)))  # (there a plain of roofs over the sea is the back of the town)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
-        v = v + CASCADE * cascade * (1.4 if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10 else 1)  # (and where it is best somebody has marked the spot on the map)
+        v = v + CASCADE * cascade * (1 + .7 * _depth(f, houses, wet)) * (1.4 if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10 else 1)  # (best with something behind it; and often somebody has marked the spot on the map)
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
@@ -1772,7 +1772,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if not road and not fall and w.look is None:
             yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
             if name.startswith("Over ") and (low := _down(f, houses, yaw)) < 0:  # the town lies in the picture, and not under its lower edge
-                pitch = max(min(pitch, low + 16), -14.0)
+                pitch = max(min(pitch, low + (6 if known > .5 else 16)), -14.0)  # (on a slope they go on far below the middle one)
             if name == getattr(castle, "name", None):  # what people come for stands in the middle half, on its own feet
                 off = (k[1] - yaw + 180) % 360 - 180
                 yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
