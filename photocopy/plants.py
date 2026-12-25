@@ -703,6 +703,21 @@ def by_hand(put: list[tuple], season: int) -> dict:
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
 
+def _before_the_lens(w, low: np.ndarray, long: float = 8.0) -> None:
+    """A step aside from a bush, which anybody takes before the picture: in the first few metres of a view that was found (none that somebody told) grows grass and no shrub.
+    Portree's harbor and the Cuillin stood behind one beech."""
+    g = w.grids[0]
+    for v in w.data.get("views") or ():
+        if v.get("told"):
+            continue
+        k, (i, j) = int(np.ceil(long / g.cell)), (int(np.round(q)) for q in g.rc(v["x"], v["z"]))
+        box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
+        X, Z = (q[box] for q in g.centres())
+        a, dx, dz = np.radians(v["yaw"]), X - v["x"], Z - v["z"]
+        ahead, aside = dx * np.sin(a) - dz * np.cos(a), np.abs(dx * np.cos(a) + dz * np.sin(a))
+        low[box] = np.where((low[box] > 0) & (low[box] <= 250) & (ahead > -1.5) & (ahead < long) & (aside < 1.5 + .9 * np.maximum(ahead, 0)), 251, low[box])
+
+
 def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
     """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
     n = low.shape[0]
@@ -750,6 +765,7 @@ def pack(w, out) -> dict:
         k = int(np.ceil(r / w.grids[0].cell))
         box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
         low[box] = np.where((low[box] <= 250) & (np.hypot(*(q[box] - v for q, v in zip(middles, (x, z)))) <= r), 0, low[box])
+    _before_the_lens(w, low)
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
         clear_of_wood(low, w.grids[0], low_ones)

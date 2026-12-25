@@ -124,15 +124,15 @@ def lay(M: K.Kit, since: int = 0) -> int:
     return _lay(M, stone, stone)
 
 
-def house(M, walls: tuple, trim: int, clean: bool = False) -> int:
+def house(M, walls: tuple, trim: int, clean: bool = False, ground: float = -math.inf) -> int:
     """The same for a church or a castle that is built as houses are (buildings.Mesh): there a wall's second number across it is free, and says it as `SAYS` and the metres.
-    `clean`: where there was never much smoke, a hundred more."""
+    `clean`: where there was never much smoke, a hundred more. `ground`: what juts out less than a man's height above it is a plinth, and rain splashes that clean."""
     if not M.T:
         return 0
     kind = np.asarray(M.K)
     own = np.isin(kind, walls)
     M.F = [0.0] * len(M.P)
-    cuts = _lay(M, own, own | (kind == trim))
+    cuts = _lay(M, own, (own | (kind == trim)) & (np.asarray(M.P, float)[:, 1] > ground + 2.4))
     for i, (f, k) in enumerate(zip(M.F, M.K)):
         if f and k in walls:
             M.U[i] = (M.U[i][0], SAYS + (100 if clean else 0) + CODE - f)

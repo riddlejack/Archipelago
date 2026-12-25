@@ -505,7 +505,7 @@ def candi(p: dict) -> _Heap:
     tiers = 6 if grand else 4
     left = tall - y
     share = np.array([1.0, .88, .77, .67, .58, .50][:tiers])
-    share *= .80 / share.sum()
+    share *= .77 / share.sum()
     for i in range(tiers):
         s = 1 - .90 * (i / tiers) ** .94
         h, wi, di = float(share[i]) * left, .84 * w * s, .84 * d * s
@@ -517,9 +517,10 @@ def candi(p: dict) -> _Heap:
         H.set(rib, [(x, y + .14 * h, z) for x, z, _ in n], n[:, 2])
         out = lambda V, e: [(x + math.sin(a) * e, 0, z + math.cos(a) * e) for x, z, a in V]
         big = min(1.02 * h / 1.6, 2.5 * f)
-        c = [j for j in range(len(plan[0])) if np.prod(plan[1][j] * np.sign(plan[0][j])) > .5]
-        H.set(knob, [(q[0] - .25 * f * g[0], y + .84 * h, q[1] - .25 * f * g[1]) for q, g in ((plan[0][j], plan[1][j]) for j in c)], [0] * len(c), [big] * len(c))
-        H.set(knob, [(x, y + .84 * h, z) for x, _, z in out(n, -.3 * f)], n[:, 2], [.78 * big] * len(n))
+        if i < tiers - 1:  # the last carries nothing but the one great knob that ends the tower
+            c = [j for j in range(len(plan[0])) if np.prod(plan[1][j] * np.sign(plan[0][j])) > .5]
+            H.set(knob, [(q[0] - .25 * f * g[0], y + .84 * h, q[1] - .25 * f * g[1]) for q, g in ((plan[0][j], plan[1][j]) for j in c)], [0] * len(c), [big] * len(c))
+            H.set(knob, [(x, y + .84 * h, z) for x, _, z in out(n, -.3 * f)], n[:, 2], [.78 * big] * len(n))
         for name, (dx, dz) in SIDES.items():
             r = wi if dx else di
             deep, broad, e = 1.0 * f, max(.42 * (d if dx else w) * s, .5 * f), r + .32 * f  # the middle of each side stands out all the way up, a small shrine on every ledge
@@ -530,8 +531,8 @@ def candi(p: dict) -> _Heap:
                 H.quad([(dx * q + dz * u * .24 * broad, v, dz * q - dx * u * .24 * broad) for u, v in ((-1, y + .18 * h), (1, y + .18 * h), (1, y + .62 * h), (-1, y + .62 * h))], (dx, 0, dz), 5)
             H.set(knob, [(dx * e + dz * u * .32 * broad, y + .94 * h, dz * e - dx * u * .32 * broad) for u in ((-1, 0, 1) if grand and s > .5 else (0,))], [math.atan2(dx, dz)] * (3 if grand and s > .5 else 1), [big * (1.0 if grand and s > .5 else 1.2)] * (3 if grand and s > .5 else 1))
         y += h
-    z = left * .20 / 1.55
-    H.set(knob, [(0, y - .08 * z, 0)], [0.0], [z * 1.05])
+    z = left * .25 / 1.55
+    H.set(knob, [(0, y - .10 * z, 0)], [0.0], [z * 1.05])
     for name in stairs:
         dx, dz = SIDES[name]
         r = W if dx else D
@@ -648,7 +649,7 @@ def lay(w) -> None:
             far = q["rings"][0][0] + 48
             walk += [shapely.LineString([c, c + np.array(_turned(dx * far, dz * far, turn))]).buffer(2.6, cap_style="flat") for dx, dz in SIDES.values()]
     near = shapely.union_all([g.buffer(40) for g in lawns])
-    walk += [f.geom.buffer(max(surface.width_of(f), 2.2) / 2, cap_style="flat").intersection(near) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("footway", "path", "pedestrian") and f.geom.intersects(near)]
+    walk += [f.geom.buffer(max(surface.width_of(f), 2.2) / 2, cap_style="flat").intersection(near) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("footway", "path", "pedestrian", "steps") and f.geom.intersects(near)]
     walk = shapely.union_all(walk).buffer(2.5, join_style="mitre").buffer(-2.5, join_style="mitre") if walk else shapely.Polygon()
     ways = [f.geom.buffer(surface.width_of(f) / 2 + .3, cap_style="flat") for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") not in ("footway", "path", "steps", "pedestrian")]
     whole = lambda g: [q for q in shapely.get_parts(shapely.make_valid(g)) if q.geom_type == "Polygon" and q.area > 2]

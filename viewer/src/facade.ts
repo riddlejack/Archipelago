@@ -255,7 +255,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const lifts1 = step(abs(f0.w.sub(23)), 0.5).mul(step(3.55, rowAt(rowId, 1).x)).mul(step(4.5, rowAt(rowId, 1).y)).mul(oneMinus(plain)).toVar();
       // an old church or a castle knows how far under a ledge each place on its walls lies (soot.py)
       If(wallA.y.greaterThan(99.5), () => {
-        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y))); col.mulAssign(dirt.tint);
+        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.62), float(0.3), step(199.5, wallA.y)).mul(oneMinus(step(abs(f0.w.sub(18)), 0.5).mul(0.72)))); col.mulAssign(dirt.tint); // (plaster is painted over every thirty years: on it the tongues are a shade, or a yellow hall looks like planks)
       });
       // what was built since the war and stands three floors high is as often hung with slabs of stone or concrete as rendered: a hand's breadth of shade between them, and no two of one tone
       const young1 = oneMinus(step(0.1, rec(12).x)).toVar();
@@ -660,9 +660,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         fres.mulAssign(oneMinus(burn.mul(0.8)));
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
-        const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
-        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky
-        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.93), jamb));
+        const stuff = mix(wall, trimC, framed.mul(0.7));
+        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky (a lintel and a sill alone lend it no color: seen along the street, pale slabs stood where windows were)
+        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), framed)).mul(0.93), jamb));
         col.assign(mix(col, vec3(0.235, 0.225, 0.21).mul(mix(float(0.88), float(1.04), grime)), jamb.mul(bareSill).mul(step(qy, v0)))); // the slab under it goes in as deep as the window
         N0.assign(mix(N0, n, win));
         ao.assign(mix(ao, smooth, win));
