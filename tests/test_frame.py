@@ -137,3 +137,14 @@ def test_a_garden_wall_or_a_beached_boat_close_by_counts():
     w._fences = []
     w.data["boats"] = [dict(at=(0.5, 0.0, -4.0), way=(1.0, 0.0), long=5.0, ashore=True), dict(at=(0.5, 0.0, -9.0), way=(1.0, 0.0), long=5.0, ashore=False)]
     assert .15 < frame.Look(w, (0, 1.65, 0), 0).seen(0, 2).near < .5
+
+
+def test_one_looks_over_a_wire_fence_and_not_through_it():
+    w = _world()
+    fence = lambda sort, z, high: dict(sort=sort, line=np.array([[-20.0, z], [20.0, z]]), foot=np.zeros(2), top=np.full(2, high), high=high)
+    w._fences = [fence("wire", -4.0, 1.2)]
+    v = frame.over_the_fence(w, V)
+    assert -3.65 < v["z"] < -3.3 and v["x"] == 0 and v["y"] == V["y"]
+    for other in (fence("boards", -4.0, 1.8), fence("concrete", -4.0, 1.1), fence("wire", -14.0, 1.2), fence("wire", 3.0, 1.2)):  # too high to see over, a wall, too far off, behind one
+        w._fences = [other]
+        assert frame.over_the_fence(w, V) == V

@@ -1454,7 +1454,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             if fall and (x, z) in tops:  # (another look from the same spot, over the lake, keeps its lens)
                 one = frame.whole(one, *tops[x, z])
                 fronts[one["x"], one["z"]] = tops[x, z]
-            one = _to_rail(w, one)
+            one = frame.over_the_fence(w, _to_rail(w, one))
             if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())
