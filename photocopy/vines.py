@@ -26,13 +26,19 @@ BETWEEN, STEEP, SEEN = 2.1, .14, 230.0  # metres from row to row in a vineyard; 
 KEPT, MOST = .68, 20_000  # of all terraces, those still worked; plants at most
 
 
+BARE = {**KIND, "form": "stock", "leaf": (.115, .092, .072)}  # from November to March: an old stem and its canes
+
+
+def kind(w) -> dict:
+    """The plant as it stands in this month: in leaf, or pruned."""
+    month = w.when.month if w.frame.lat > 0 else (w.when.month + 5) % 12 + 1
+    return dict(KIND if 4 <= month <= 10 else BARE)
+
+
 def grown(w) -> tuple[bool, list]:
-    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of. In months without leaves, neither."""
+    """Whether people here grow wine on terraces: a country that does, and warm enough there. And the vineyards the map tells of."""
     near = (w.data.get("near") or {}).get("land_use", []) + (w.data.get("mid") or {}).get("land_use", [])
     lat = w.frame.lat
-    month = w.when.month if lat > 0 else (w.when.month + 5) % 12 + 1
-    if not 4 <= month <= 10:
-        return False, []
     here = bool(w.data.get("drywalls")) and (w.place.get("cc") or "").upper() in LAND and 36 < lat < 51 and float(months(lat, w.frame.lon, w.origin_elevation)["warm"][3:10].mean()) >= RIPENS
     return here, [f.geom for f in near if f.props.get("class") == "vineyard"]
 
@@ -61,9 +67,13 @@ def fields(w, yards: list) -> list[np.ndarray]:
     g, k, out = w.grids[0], w.data["classes"][0], []
     n, rng, round_ = k.shape[0], np.random.default_rng(47), shapely.Point(0, 0).buffer(SEEN)
     leaf = (w.data.get("canopy") or [None])[0]
-    for yard in yards:
-        for f in getattr(yard, "geoms", [yard]):
-            if f.geom_type != "Polygon" or not (f := f.buffer(-1.5)).intersects(round_) or f.is_empty:
+    # a map may have a vineyard and each of its fields, one over the other: the fields come first, and the vineyard has what they leave
+    near = sorted((f for yard in yards for f in getattr(yard, "geoms", [yard]) if f.geom_type == "Polygon" and f.intersects(round_)), key=lambda f: f.area)
+    taken = shapely.Polygon()
+    for whole in near:
+        free, taken = shapely.difference(whole, taken), shapely.union(taken, whole)
+        for f in getattr(free, "geoms", [free]):
+            if f.geom_type != "Polygon" or (f := f.buffer(-1.5)).area < 40 or not f.intersects(round_):
                 continue
             q = shapely.get_coordinates(f.minimum_rotated_rectangle)
             along = max(q[1] - q[0], q[2] - q[1], key=lambda v: np.hypot(*v))

@@ -59,7 +59,7 @@ export class Stage {
   /** files for the frame that is being opened, taken by load.ts in there */
   giving: Files | null = null;
   /** a frame that is open already and waits to be told its world (`early`) */
-  private spare: { frame: HTMLIFrameElement; world: Promise<string | Files>; tell: (w: string | Files) => void } | null = null;
+  private spare: { frame: HTMLIFrameElement; app: Next['app']; world: Promise<string | Files>; tell: (w: string | Files) => void } | null = null;
   next: Next | null = null;
   /** the frame that is seen, once it is not the page itself */
   shown: HTMLIFrameElement | null = null;
@@ -122,9 +122,10 @@ export class Stage {
     const spare = this.spare;
     if (w && spare) {
       this.spare = null;
-      this.trouble = '';
       spare.tell(w);
-      return this.awaited(spare.frame, w, at);
+      // (THE VERY PROMISE THE FRAME WAS OPENED WITH: it began with the ground alone and may stand before the last of its files is here. A new one was never kept then, and the page waited
+      // for good: the suburb on Jack's MacBook, four times of four, 2026-12-25)
+      return { frame: spare.frame, at, files: typeof w === 'string' ? null : w, ready: null, app: spare.app };
     }
     const doc = this.root.document, frame = doc.createElement('iframe'), here = new URL(this.root.location.href), u = new URL(this.page ?? here.href, here);
     u.search = here.search;
@@ -154,7 +155,8 @@ export class Stage {
     if (this.spare || this.q.get('early') === 'off' || matchMedia('(pointer: coarse)').matches) return;
     let tell!: (w: string | Files) => void;
     const world = new Promise<string | Files>((f) => { tell = f; });
-    this.spare = { frame: this.frame(null, '').frame, world, tell };
+    const { frame, app } = this.frame(null, '');
+    this.spare = { frame, app, world, tell };
     let soon!: (c: Coming) => void;
     this.sooner = { is: new Promise((f) => { soon = f; }), tell: soon };
     let ground!: (f: Files) => void;

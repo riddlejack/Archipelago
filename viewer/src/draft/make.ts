@@ -176,7 +176,7 @@ function living(buildings: Shape[], cc: string): Living {
 const DITCH = /estero|\bcanal|\bkali\b|nal(l)?ah?\b|nullah|drain|khal\b/i;
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
-function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: Plot, { walls, sight, flank, closes }: ReturnType<typeof framing>, busy: CrushDoc[]): (signs: readonly number[]) => { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
+function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: Plot, { walls, sight, flank, closes, stuck }: ReturnType<typeof framing>, busy: CrushDoc[]): (signs: readonly number[]) => { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
   const lanes = (plot.map.segment ?? []).filter((q) => q.kind === 2 && /^(trunk|primary|secondary|tertiary|residential|unclassified)/.test(String(q.props.class))).flatMap((q) => q.p);
   const stand = (v: (typeof views)[0]) => {
@@ -212,10 +212,10 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
       const by = leaves(s);
       if (by + Math.abs(s) * 0.004 >= least - 0.02) continue; // (no wall makes it better)
       const q = spoilt(s, by) + Math.abs(s) * 0.004;
-      if (q < least - 0.02) { least = q; best = s; }
+      if (q < least - 0.02 && !stuck(v, s)) { least = q; best = s; }
     }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
-    return { v: at(best), least, on: (s: number) => (drowned(best + s) || strayed(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
+    return { v: at(best), least, on: (s: number) => (drowned(best + s) || strayed(best + s) || stuck(v, best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
   };
   // (and nobody starts in the bed of a river that runs beside a street)
   const S = plot.shore, sunk = (v: { x: number; z: number; y: number }): boolean => { const o = Math.floor(v.z + 512) * 1024 + Math.floor(v.x + 512); return !!S?.wet[o] && v.y - 1.62 < S.level[o]; }, dry = views.filter((v) => !sunk(v));
@@ -331,6 +331,8 @@ function trodden(kit: Kit, how: Living, built: number): NonNullable<Kit['doc']['
     const beach = <T extends { per: Record<string, number> }>(l: T[]): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '5')) }));
     p = { ...p, bushes: beach(p.bushes), flowers: beach(p.flowers) };
   }
+  // and the grass between a village's houses is cut for hay or grazed: heather, bilberry and juniper stand on the heath above, not in it
+  if (how !== 'country' || built > 0.02) p = { ...p, bushes: p.bushes.map((s) => (/^(heather|dwarf|krummholz|gorse)$/.test(s.form) && s.per['1'] ? { ...s, per: { ...s.per, 1: s.per['1'] * 0.05 } } : s)) };
   // nor does what is wild outside: no cactus stands between a street and its shops
   const tame = <T extends { per: Record<string, number> }>(l: T[], lawn: number): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '0' && c !== '7').map(([c, v]) => [c, c === '1' ? v * lawn : v])) }));
   return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * (EARTHEN.test(kit.cc) ? 0.06 : 0.2), ...r.slice(2)] : r)) } : p;

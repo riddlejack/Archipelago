@@ -400,15 +400,19 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
     Object.assign(next.frame.style, { opacity: '1', zIndex: '0', transition: 'transform .34s cubic-bezier(.2,.8,.2,1)' });
+    let stops!: (e: Error) => void, was = '', same = 0;
+    const stands = new Promise<never>((_, no) => { stops = no; });
     const watch = setInterval(() => {
       const a = (next.frame.contentWindow as unknown as { photocopy?: App & { /** how much of it is put up, 0 to 1 */ raised?: number } } | null)?.photocopy, src = a?.src, from = me.world ? 0 : 0.72;
       if (!src?.total) return;
+      // (nothing more has come, and nothing more was put up, for forty seconds in which the page had its hands free: it won't get any further. Counted, so that a computer that is busy is not cut short)
+      const is = `${src.done} ${src.total} ${a?.raised}`;
+      if (is !== was) { was = is; same = 0; } else if (!document.hidden && ++same > 80) stops(new Error('it came to a stop'));
       const got = src.done / Math.max(src.total, 30), up = a?.raised ?? 0;
       along_(from + (0.97 - from) * (0.6 * got + 0.4 * up));
       if (me.world) state.textContent = src.done < src.total ? `${src.done} of ${src.total} parts are here, ${(src.bytes / 1e6).toFixed(0)} MB` : 'All of it is here. Your computer is putting it up';
     }, 500); // (each change of the page waits for a card that is busy with the place)
-    const a = await next.app;
-    clearInterval(watch);
+    const a = await Promise.race([next.app, stands]).finally(() => clearInterval(watch));
     if (gone()) return;
     if (!a?.show) throw new Error(stage.trouble || 'The place did not open.');
     app = a;
@@ -457,7 +461,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
   } catch (e) {
-    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me))) trouble(e, me);
+    if (!gone() && !(/graphics card was lost/.test(String(e)) && lighter(me)) && !(/came to a stop/.test(String(e)) && afresh(me))) trouble(e, me);
   }
 }
 
@@ -471,19 +475,23 @@ async function onPaper(me: Going): Promise<void> {
 async function making(me: Going, rise: Rise | null): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making it now';
-  return draft(me.spot.lat, me.spot.lon, {
+  // (a maker of which nothing at all is heard for two minutes won't be done any more: begun once more, as a place that comes to a stop while it is put up, and counted like that)
+  let quiet = 0, stops!: (e: Error) => void;
+  const silent = new Promise<never>((_, no) => { stops = no; }), watch = setInterval(() => { if (!document.hidden && !stopped && ++quiet > 240) stops(new Error('it came to a stop')); }, 500);
+  return Promise.race([silent, draft(me.spot.lat, me.spot.lon, {
     ...told(me.spot), signal: me.stop.signal,
-    onKit: (c) => { if (now === me) stage.soon(c); },
-    onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    ...(stage.waits && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
+    onKit: (c) => { quiet = 0; if (now === me) stage.soon(c); },
+    onPaper: me.reveal || rise ? (p) => { quiet = 0; if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
+    ...(stage.waits && !stopped && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { quiet = 0; if (now === me) stage.lies(f); }, onPiece: (f, doc) => { quiet = 0; if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
+      quiet = 0;
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
       along_(0.7 * ([...did.values()].reduce((a, b) => a + b, 0) / all));
       if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
       if (s.say) row(s.part, s.say, s.done >= 1);
     },
-  });
+  })]).finally(() => clearInterval(watch));
 }
 stage.draft = async (lat, lon) => {
   const s = { lat: at5(lat), lon: at5(lon) };
@@ -512,6 +520,16 @@ function lighter(me: Going): boolean {
   gaveUp = stage.less = true;
   console.warn('the graphics card was lost: the place is opened again with less on it');
   void open(me.spot, me.where, location.hash, me.shot, me.when, 'Your graphics card gave up on it. Opening it again, with less to draw');
+  return true;
+}
+
+/** Open a place that came to a stop once more, all of it at once and not piece by piece. */
+let stopped = false;
+function afresh(me: Going): boolean {
+  if (stopped) return false;
+  stopped = true;
+  console.warn('the place came to a stop: it is begun once more');
+  void open(me.spot, me.where, location.hash, me.shot, me.when, 'It got stuck. Starting over');
   return true;
 }
 
