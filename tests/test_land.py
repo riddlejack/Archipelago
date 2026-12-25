@@ -787,6 +787,23 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert (w.ground[0][82:] == was[82:]).all()
     apron.even(w)
     assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
+    slant = w.height(np.full(20, drywall.OUT), np.linspace(-24, -6, 20))
+    assert slant.max() < .3  # and nothing of the ground stands out through its face
+
+
+def test_a_squares_paving_goes_on_over_ground_that_was_laid_anew():
+    from photocopy import squares
+    u = lambda p: p @ np.array([[.8, -.6], [.6, .8]])  # courses on the slant
+    v = np.array([[0., 0], [8, 0], [8, 8], [0, 8]])
+    P = np.column_stack([v, np.full(4, .012), u(v), np.full(4, 3), np.tile([.1, .1, .1], (4, 1))]).astype(np.float32)
+    w = SimpleNamespace(data={"squares": (P, np.array([0, 2, 1, 0, 3, 2], np.uint32))})
+    assert squares.mend(w, shapely.box(7, 1, 11, 7)) == pytest.approx(18, abs=.6)  # what lay there already stays
+    Q, I = w.data["squares"]
+    t = Q[I.reshape(-1, 3)][2:]
+    assert np.allclose(t[..., 3:5], u(t[..., :2].astype(float)), atol=.01) and (t[..., 5] == 3).all()
+    a, b = (t[:, i, :2] - t[:, 0, :2] for i in (1, 2))
+    assert (a[:, 0] * b[:, 1] <= a[:, 1] * b[:, 0]).all()  # the right way up
+    assert squares.mend(w, shapely.box(40, 1, 44, 7)) == 0
 
 
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
