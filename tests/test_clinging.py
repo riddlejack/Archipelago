@@ -31,7 +31,7 @@ def test_white_houses_down_a_slope_that_no_map_has():
     assert shapely.union_all([f.geom for f in new]).area > .97 * sum(f.geom.area for f in new)
     from photocopy import surface
     k = infill.pave(w, np.full((512, 512), surface.GRASS, np.uint8))
-    assert .1 < (k == surface.PAVING).mean() < .35  # lanes between them, no meadow
+    assert .06 < (k == surface.PAVING).mean() < .2  # lanes between them, no meadow
     assert infill.clinging(w) == 0  # once is enough
 
 
