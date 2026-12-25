@@ -1846,12 +1846,13 @@ def _leave(w, face: dict, land: Grid) -> None:
     q, (j, i, k) = np.concatenate(sums), at[1]
     gone = np.zeros(len(q), bool)
     reach = land.half * .93 - side / 2  # (at its own rim it settles into the ring under it)
-    far = (q[:, 0] == 0) & (q[:, 5] < 2.8) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
+    pillars_ = bool(w.data.get("pillars"))  # (their own heights are known to two metres, for a rule set them there: a skin that goes in greater steps than half a pillar's side makes a cone of each, and the ground looks out at its head)
+    far = (q[:, 0] == 0) & ((q[:, 5] < 2.8) | pillars_) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
         v[on] = _steps(w, *(q[on, a] if a else q[on, 0] > 0 for a in range(6)))
-        if not (more := on & far & (v > 1.6 * land.cell)).any():
+        if not (more := on & far & (v > (2.2 if pillars_ else 1.6) * land.cell)).any():
             break
         worst = np.sort(v[more])[len(v[more]) // 2]
         gone |= more & (v >= worst)
@@ -1996,6 +1997,8 @@ def skin(w, log=None) -> None:
         shown = w.data["under"]["near"] = _behind(q["grid"], shown, ndimage.binary_dilation(w.data["cliff_steep"][WIDE] > .4, iterations=2), jobs, v)
         bare = uncovered()
     tint = _tint(w, 0 if face[0].any() else 1, b)
+    if w.data.get("pillars"):  # quartz sand held by a little iron: rose and buff in every photograph of it, where a picture from above has the green and blue of the gorges on it
+        tint = tint * np.array([1.10, .99, .80]) ** np.interp(tint[0] / max(tint[2], 1e-3), [1.1, 1.5], [1, 0])
     w.data["tint"] = tint
     looks[WIDE]["bare"] = bare.astype(np.float32)
     q = grid(w, WIDE)
