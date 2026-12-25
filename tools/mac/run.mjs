@@ -15,8 +15,6 @@
 // trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
 // stop longer than a quarter of a second, how sharp it was drawn and how many new pictures of the world a second there were behind the camera's (pieces.ts), how far one got, whether one was ever under the ground; and a picture every dozen seconds.
 // With "whose": true besides, whose work the page does while riding ("rides"), and NAME-riding-profile.json for Chrome's own tools.
-// "film": true (a world): every picture the screen was given over some seconds of walking along the fronts, riding and flying, NAME-film-riding/01234.jpg, to be looked at one by one: what
-// comes apart for a few frames no still shows. A visit of its own, as filming costs frames.
 // --web may be the packed site itself ("Photocopy/site"): its places are then opened in its own view.html, the page a visitor gets.
 // "from": where the world lies below --worlds, if that is not its name: a pack's place, "worlds/n41w088/chicago-river/5dfd9033aed5" with --worlds "Finished places".
 // "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
@@ -741,36 +739,6 @@ function burden() {
   requestAnimationFrame(go);
 }
 
-/** Every picture the screen was given while somebody walks along the fronts, rides and flies, to be looked at one after the other: what comes apart for a few frames only, a person twice behind a
- *  post, a shop window smeared along the way, no single still shows (MacBook, 2026-12-25). A visit of its own, as filming costs frames. NAME-film-WHAT/MS.jpg, MS since it began. */
-async function film(world, engine) {
-  const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine), sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), many = {}, W = LAPTOP.viewport.width, H = LAPTOP.viewport.height;
-  try {
-    await page.goto(`${home}/${door}?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
-    const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
-    while (!(await is(() => !!window.photocopy?.ready && !!window.photocopy.show && !(document.getElementById('cover') && !('gone' in document.getElementById('cover').dataset))))) { if (sec(t1) > 300) throw new Error('not open after five minutes'); await sleep(0.3); }
-    await sleep(10);
-    const cdp = await page.context().newCDPSession(page), m = page.mouse, k = page.keyboard, way = (w) => page.locator(`[data-way="${w}"]`).first().click({ timeout: 15000 });
-    const filmed = async (what, f) => {
-      const dir = join(out, `${world.name}-film-${what}`), writes = [];
-      let first;
-      const on = ({ data, metadata, sessionId }) => { first ??= metadata.timestamp; writes.push(writeFile(join(dir, `${String(Math.round((metadata.timestamp - first) * 1000)).padStart(5, '0')}.jpg`), Buffer.from(data, 'base64'))); cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); };
-      await mkdir(dir, { recursive: true }); cdp.on('Page.screencastFrame', on);
-      await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 }); await f(); await cdp.send('Page.stopScreencast');
-      cdp.off('Page.screencastFrame', on); await Promise.all(writes); many[what] = writes.length;
-    };
-    const press = async (key, s) => { await k.down(key); await sleep(s); await k.up(key); };
-    const drag = async (dx) => { await m.move(W / 2, H / 2); await m.down(); for (let i = 1; i <= 30; i++) { await m.move(W / 2 + (dx * i) / 30, H / 2); await sleep(0.025); } await m.up(); await sleep(0.5); };
-    await way('walk'); await sleep(3); await press('KeyW', 4); await drag(420);
-    await filmed('walking', () => press('KeyD', 6)); // (sideways, with the fronts passing before one's eyes)
-    await drag(-420); await way('ride'); await sleep(8);
-    await filmed('riding', () => press('KeyW', 8));
-    await way('fly'); await sleep(5);
-    await filmed('flying', () => press('KeyW', 5));
-    return { filmed: many, card: await card(page), trouble };
-  } catch (e) { return { failed: String(e).slice(0, 400), filmed: many, trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
-}
-
 async function stay(world, engine) {
   const since = Date.now();
   const t0 = performance.now(), sleep = (s) => new Promise((ok) => setTimeout(ok, s * 1000)), nap = (ms) => sleep(ms / 1000), W = LAPTOP.viewport.width, H = LAPTOP.viewport.height;
@@ -853,7 +821,6 @@ for (const its of mine) for (const query of its.queries ?? [its.query]) {
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
   if (place.stay) for (const e of engines) await tell(place, 'stay', e, await stay(place, e));
-  if (place.film) await tell(place, 'film', 'chrome', await film(place, 'chrome'));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 // "tests": ["whereabouts-card.mjs --many 40000"]: tests of the repository's own that need a real card
