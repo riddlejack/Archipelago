@@ -3,7 +3,7 @@
 // skin with bone and muscle under it (viewer/tools/life), some ten thousand points each, and come only when somebody walks up to
 // one. They stand, graze and walk by the very same numbers, so one takes the other's place without a step out of time.
 // The file holds the skin, how far each point goes with its leg, and what is where on it; hair is grown here.
-import { ask } from './ask';
+import { ask, blob } from './ask';
 import { packed } from './load';
 import { arc, EAR, ease, EYE, HEAD, LEG, mix, TAIL, tone, TORSO, type C3, type Dress } from './life-shape';
 
@@ -23,7 +23,7 @@ const coming = new Map<string, Promise<Skin>>();
 export const loadSkin = (form: string): Promise<Skin> => {
   let p = coming.get(form);
   if (!p) coming.set(form, (p = (async () => {
-    const name = `life/${form}.bin`, r = await ask(packed[name] ?? name, (q) => q.blob()), raw = await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
+    const name = `life/${form}.bin`, r = await ask(packed[name] ?? name, blob), raw = await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
     const d = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { n: number; t: number; ch: number; lo: number[]; hi: number[]; cut: number[]; soft: number; eye: number[]; ear: number[] };
     const { n } = d, P = new Uint16Array(raw, from, n * 3), idx = new Uint16Array(raw, from + n * 6, d.t * 3), N = new Int8Array(raw, from + n * 6 + d.t * 6, n * 3), C = new Uint8Array(raw, from + n * 9 + d.t * 6, n * d.ch), at = new Float32Array(n * 3), nor = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { at[i * 3 + k] = d.lo[k] + (P[k * n + i] / 65535) * (d.hi[k] - d.lo[k]); nor[i * 3 + k] = N[k * n + i] / 127; }
