@@ -21,6 +21,19 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [33.41499, -111.83329, 90], // West Main Street, Mesa
   [41.75251, -88.16025, 282], // Appomattox Circle, Naperville
   [-34.58795, -58.42938, 130], // El Salvador at Jorge Luis Borges, Buenos Aires (chosen by eye: Thames is walls and trees)
+  [48.85374, 2.33797, 284], // Rue de Buci, Paris
+  [6.50903, 3.36968, 246], // Popo Street, Lagos
+  [40.72728, -73.51424, 3], // Jerusalem Avenue, Levittown
+  [14.58839, 120.98470, 156], // San Marcelino Street, Manila
+  [53.48878, -10.02160, 56], // Main Street, Clifden
+  [33.04799, -96.75553, 180], // Cassidy Drive, Plano
+  [40.62947, 14.48516, 45], // Looking northeast, Positano
+  [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
+  [19.99693, 73.78749, 331], // Tilak Road, Nashik
+  [16.56398, 104.74756, 264], // ຖະໜົນອຸດົມສິນ, Savannakhet
+  [26.92093, 75.82201, 14], // Chaura Rasta, Jaipur
+  [51.53889, -0.14290, 230], // Britannia Junction, London
+  [-33.89576, 151.17797, 153], // Australia Street, Sydney
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */

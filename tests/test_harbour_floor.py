@@ -5,7 +5,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from photocopy import apron, coast, embank, surface
+from photocopy import apron, coast, embank, quays, surface
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -184,3 +184,19 @@ def test_a_quay_does_not_sag_towards_the_paved_floor_below_it():
     w.data["embanked"] = [(np.array([[-64.0, 10.0], [64.0, 10.0]]), np.full(2, -1.0), np.full(2, -6.0), True, False)]
     apron.even(w)
     assert np.abs(w.ground[0][z < 9] + 1).max() < .2 and np.abs(w.ground[0][z > 11] + 6).max() < .2
+
+
+def test_a_gravel_street_runs_on_through_a_paved_harbour_yard():
+    n = 128
+    x, z = Grid(n / 2, n).centres()
+    k = np.full((2 * n, 2 * n), surface.SOIL, np.uint8)
+    street = lambda at, said: Feature(shapely.LineString([(-60, at), (60, at)]), {"subtype": "road", "class": "residential", "road_surface": said})
+    near = {"segment": [street(-20, [{"value": "gravel", "between": None}]), street(20, [{"value": "gravel", "between": None, "guessed": True}])]}
+    w = world(np.full((n, n), 2.0), k, near)
+    w.data["fine"] = Grid(n / 2, 2 * n)
+    w.data["made_ground"] = {0: np.ones((n, n), bool)}
+    lane = lambda at: np.kron(abs(z - at) < 1.5, np.ones((2, 2), bool)) & np.kron(abs(x) < 50, np.ones((2, 2), bool))
+    k[lane(-20) | lane(20)] = surface.GRAVEL
+    out = quays.pave(w, 0, k)
+    assert (out[lane(-20)] == surface.GRAVEL).all()  # the map says so
+    assert (out[lane(20)] == surface.PAVING).all() and (out[lane(0)] == surface.PAVING).all()

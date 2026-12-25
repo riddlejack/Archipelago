@@ -211,7 +211,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0 && yard && !dry && !earthen) {
       // (an old suburb is all crowns from above, and the coarse cover calls it a forest; under them lie lawns, and the trees stand as many as the satellite sees leaves, none of them on a sidewalk)
       const road = plot.living === 'suburb' && laid ? distance((o) => laid.of[(o >> 10) * 4096 + (o & 1023) * 2] !== 255, 1024, 1, 16) : null;
-      for (let o = 0; o < k.length; o++) if ((k[o] === SCRUB || k[o] === FOREST) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
+      for (let o = 0; o < k.length; o++) if (k[o] === SCRUB || k[o] === FOREST) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (told[o] ? k[o] === SCRUB && road && road[q] < 3 /* (bushes the map tells of do not lean over the walk) */ : yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
     }
     if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
 

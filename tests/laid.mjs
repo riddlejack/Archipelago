@@ -58,7 +58,7 @@ function look(world) {
   execFileSync('python3', ['-c', READ, world, tmp, root], { stdio: ['ignore', 'inherit', 'inherit'] });
   const { doc, sheets: told, runs, squares } = JSON.parse(readFileSync(join(tmp, 'd'))), sheets = told.map((s, i) => ({ ...s, h: new Float32Array(buf(`h${i}`)) })), ring = told.at(-1), wrong = [];
   const got = S.paved({
-    sheets, sink: sheets.map((_, i) => i), ring, n: 2048, road: doc ? { points: buf('carriage'), index: buf('carriage_i'), doc } : null, kerbs: runs ? { points: buf('kerbs'), runs, mats: [] } : null,
+    sheets, sink: sheets.map((_, i) => i), ring, n: 2048, road: doc ? { points: buf('carriage'), index: buf('carriage_i'), doc } : null, kerbs: runs?.length ? { points: buf('kerbs'), runs, mats: [] } : null,
     squares: squares ? { points: buf('squares'), index: buf('squares_i') } : null, paint: null,
   });
   const ground = new S.Lie(sheets), low = new S.Lie(sheets.map((s, i) => ({ ...s, h: got.sunk[i] })));
@@ -94,7 +94,7 @@ function look(world) {
     for (const c of [...cells.values()].sort((p, q) => q.much - p.much).slice(0, tell)) if (c.much > 0.3) console.log(`      ${c.x.toFixed(1)}, ${c.z.toFixed(1)}: ${c.much.toFixed(1)} m², up to ${(c.top * 100).toFixed(0)} cm`);
     if (part > most.through) wrong.push(`${kind} under the ground`);
   }
-  if (!runs || !doc) return wrong;
+  if (!runs?.length || !doc) return wrong;
   const { bed } = S.layRoad(new Float32Array(buf('carriage')), new Uint32Array(buf('carriage_i')), doc, ground), P = new Float32Array(buf('kerbs')), C = P.length / Math.max(...runs.map((r) => r[0] + r[1])), out = [], jumps = [];
   let all = 0, off = 0;
   for (const [first, count] of runs) {
