@@ -228,11 +228,12 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
     heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
     // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
-    // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
+    // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain. (By a little: toward a low sun
+    // two bright rails ran up every lane, brighter than its paint)
     const rubbed = track.mul(mix(float(1), noise(vec2(s.div(7.3), t.div(0.83)).add(seed)).g.mul(0.7).add(noise(vec2(s.div(1.9), t.div(0.31)).add(seed)).b.mul(0.3)).mul(2), 0.4)).toVar(); // not evenly, as the lorries' tyres left it
     // what shines is the road's own skin, and that is broken everywhere: worn smooth here and rough a hand further on, ravelled, patched, strewn with grit
     const skin = noise(vec2(s.div(6.1), t.div(2.7)).add(seed.mul(3))).b.mul(0.45).add(noise(vec2(p.x.mul(0.8).sub(p.z.mul(0.6)), p.x.mul(0.6).add(p.z.mul(0.8))).div(3.7)).b.mul(0.33)).add(noise(p.xz.div(1.31)).a.mul(0.22)), uneven = smoothstep(0.30, 0.70, skin).mul(1.5).add(0.2).mul(smoothstep(0.66, 0.44, noise(vec2(s.div(13), t.div(4.1)).add(seed)).r).mul(0.5).add(0.5)).mul(dull).toVar();
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.1).add(0.5)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.35).add(oil.mul(0.3)).add(0.4))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)).mul(uneven));
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.12))).mul(rubbed.mul(0.3).add(0.5)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.12).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.05).add(oil.mul(0.2)).add(0.4))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)).mul(uneven));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
