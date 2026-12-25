@@ -162,6 +162,12 @@ def curtains(w, raw: list) -> list:
         return raw
     tree, out, things = shapely.STRtree(towers), [], w.data["near"].setdefault("infrastructure", [])
     known, n = {f.props.get("id") for f in things}, 0
+    for f in things:
+        if f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type.endswith("Polygon"):
+            f.props = _over_its_rock(f.props, f.geom)
+    raw = [(_over_its_rock(p, poly), poly, *rest) if poly.area < 120 and any(f.geom.intersects(poly) for f in things if f.props.get("class") in ("defensive", "watchtower")) else (p, poly, *rest)
+           for p, poly, *rest in raw]
+    towers = [poly for p, poly, *_ in raw if poly.area < 120 and (p.get("height") or 0) > 1.8 * math.sqrt(poly.area)]
     for r in raw:
         p, poly, near = r[:3]
         thin = near and poly.exterior.length > 60 and 2 * poly.area / poly.exterior.length < 6.5 and not poly.interiors
@@ -182,6 +188,13 @@ RUIN = re.compile(r"\b(castell[oa]?|rocca|fortezza|castillo|castelo|castell?u|ka
 SOUTH = {"IT", "ES", "PT", "GR", "HR", "ME", "AL", "TR", "MT", "CY"}  # where the coast's watch was kept from a wall and a tower
 
 
+def _over_its_rock(p: dict, g) -> dict:
+    """No watch tower is twelve times as high as it is broad (Bologna's tallest is eleven times): such a number tells how high it stands over the sea.
+    Vernazza's, four metres broad, stood sixty metres high over the harbour like a chimney."""
+    side = math.sqrt(g.area)
+    return {**p, "height": round(4.6 * side, 1)} if (p.get("height") or 0) > max(20, 12 * side) else p
+
+
 def yards(w, raw: list) -> list:
     """A small castle drawn as one outline, of which nobody says how high it is or what roof it has, is a wall round a yard with a tower in it, and not a house:
     Vernazza's stood over its harbour like a silo, forty metres broad and plastered to the edge."""
@@ -190,6 +203,12 @@ def yards(w, raw: list) -> list:
         return raw
     out, things = [], w.data["near"].setdefault("infrastructure", [])
     known, n = {f.props.get("id") for f in things}, 0
+    for f in things:
+        if f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type.endswith("Polygon"):
+            f.props = _over_its_rock(f.props, f.geom)
+    raw = [(_over_its_rock(p, poly), poly, *rest) if poly.area < 120 and any(f.geom.intersects(poly) for f in things if f.props.get("class") in ("defensive", "watchtower")) else (p, poly, *rest)
+           for p, poly, *rest in raw]
+    towers = [poly for p, poly, *_ in raw if poly.area < 120 and (p.get("height") or 0) > 1.8 * math.sqrt(poly.area)]
     for r in raw:
         p, poly, near = r[:3]
         said = any(p.get(k) for k in ("height", "num_floors", "class", "roof_shape", "parts")) or poly.interiors
@@ -204,7 +223,8 @@ def yards(w, raw: list) -> list:
         if f"wall of {p.get('id')}" not in known:
             things.append(Feature(shapely.LineString(wall.exterior.coords), {"id": f"wall of {p.get('id')}", "class": "castle_wall", "height": 5.5, "thick": .7}))
         own = {k: v for k, v in p.items() if k in ("id", "name", *COAT)}
-        out.append(({**own, "class": "tower", "castle": True, "height": 15.0, "roof_shape": "flat", "untoothed": True}, shapely.Point(*top).buffer(3.6, 8), *r[2:]))
+        if not any(t.distance(poly) < 3 for t in towers):  # (unless the map has the tower by itself)
+            out.append(({**own, "class": "tower", "castle": True, "height": 15.0, "roof_shape": "flat", "untoothed": True}, shapely.Point(*top).buffer(3.6, 8), *r[2:]))
         n += 1
     if n:
         w.note("castle", "inferred", "Overture buildings", "drawn as one outline without a height: a wall round a yard, and one bare round tower on the highest of its rock")
