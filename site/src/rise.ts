@@ -47,7 +47,7 @@ export class Rise {
       worker.postMessage({ canvas: off, as: this.setting }, [off]);
     } catch { this.here(); }
   }
-  private get setting(): Setting { return { metres: this.metres, calm, small: matchMedia('(pointer: coarse)').matches, w: innerWidth, h: innerHeight, dots: devicePixelRatio }; }
+  private get setting(): Setting { return { metres: this.metres, calm, small: matchMedia('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency || 4, w: innerWidth, h: innerHeight, dots: devicePixelRatio }; }
   /** The page draws it, for want of a worker that can. */
   private here(): void {
     if (this.tell || this.ended) return;

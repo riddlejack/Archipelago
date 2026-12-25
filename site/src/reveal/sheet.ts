@@ -412,7 +412,17 @@ export class Sheet {
     gl.disable(gl.DEPTH_TEST);
   }
 
-  draw(l: Look): void {
+  private sync: WebGLSync | null = null;
+  /** Is the card still at the picture before? (Of one that was drawn with `mark`.) */
+  busy(): boolean {
+    if (!this.sync || this.gone) return false;
+    if (this.gl.getSyncParameter(this.sync, this.gl.SYNC_STATUS) !== this.gl.SIGNALED) return true;
+    this.gl.deleteSync(this.sync);
+    this.sync = null;
+    return false;
+  }
+
+  draw(l: Look, mark = false): void {
     if (this.gone) return;
     const { gl, dpr, canvas: { width: W, height: H } } = this, { rect: r } = l, key = JSON.stringify([l.camera, r, W, H, this.grow, this.sun]);
     if (this.stale || key !== this.was) { this.survey(l.camera, r); this.was = key; this.stale = false; }
@@ -429,6 +439,7 @@ export class Sheet {
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
+    if (mark) { gl.deleteSync(this.sync); this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
   }
 
   /** How far ahead (along the way the camera looks) lies what is seen in a pixel of the page; Infinity for the sky. As it was drawn last. */

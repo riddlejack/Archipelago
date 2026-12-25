@@ -9,7 +9,7 @@ const D = Math.PI / 180, FLAT = 30, LENS = 46, TILT = 27;
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t, ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 interface Land { half: number; cell: number; n: number; h: Float32Array }
 
-export interface Setting { /** so much ground the plan shows across the shorter side of the window */ metres: number; /** without motion */ calm: boolean; /** a phone */ small: boolean; w: number; h: number; dots: number }
+export interface Setting { /** so much ground the plan shows across the shorter side of the window */ metres: number; /** without motion */ calm: boolean; /** a phone */ small: boolean; /** how many threads the computer runs at once */ cores: number; w: number; h: number; dots: number }
 export type PaperWord = { add: Paper } | { size: [w: number, h: number, dots: number] } | { turn: [yaw: number, tilt: number] } | { nearer: number } | { hold: true } | { quit: true };
 /** how it went: pictures drawn, the longest time between two, and how many came more than 40 ms after the one before */
 export interface Pace { frames: number; longest: number; late: number }
@@ -28,6 +28,8 @@ export class PaperModel {
   private slow = 0;
   private late = 0;
   private stood = false;
+  /** how often of late the card was still at one picture when the next was due */
+  private heavy = 0;
   private held = false;
   private still = false;
   private ended = false;
@@ -107,7 +109,11 @@ export class PaperModel {
   private readonly step = (now: number): void => {
     this.asked = 0;
     if (this.ended) return;
-    const { calm } = this.o, gap = this.last ? now - this.last : 16, dt = Math.min(gap, 50) / 1000;
+    // (sixty a second are enough, also where the screen has twice as many: the copy is being made meanwhile, and all else is for that)
+    if (this.last && now - this.last < 12) return this.ask();
+    if (this.sheet.busy() && now - this.last < 400) { if (now - this.last > 14) this.heavy++; return this.ask(); }
+    this.heavy = Math.max(0, this.heavy - 0.25);
+    const { calm, cores } = this.o, gap = this.last ? now - this.last : 16, dt = Math.min(gap, 50) / 1000;
     this.last = now;
     this.pace.frames++;
     this.pace.longest = Math.max(this.pace.longest, Math.round(gap));
@@ -119,7 +125,9 @@ export class PaperModel {
     if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
     if (performance.now() - this.begun > 300) { const quick = this.still ? 3 : 1; this.up = Math.min(1, this.up + (dt * quick) / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + (dt * quick) / 3.2); }
     if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.fit(); } // (the shadows stay from now on, so there is more to spare)
-    const drifts = !this.held && !this.still && !calm && this.slow <= 6;
+    // Once it stands it turns by itself, but only where that costs the copy nothing: in a worker it went on evenly for two thousand pictures on GitHub's Mac, with three cores and a
+    // weak card, and the copy took 102 s instead of 59 (2026-12-25)
+    const drifts = !this.held && !this.still && !calm && this.slow <= 6 && this.heavy <= 6 && cores >= 6;
     if (this.up >= 1 && drifts) this.yaw += dt * 1.6;
     this.paint();
     if (this.up < 1 || this.sheet.grow < 1 || drifts) this.ask();
@@ -127,7 +135,7 @@ export class PaperModel {
   };
   private paint(): void {
     const { w, h } = this.o;
-    if (this.sheet.there) this.sheet.draw({ camera: this.camera, rect: { x: 0, y: 0, w, h }, split: 0, photo: 0, over: 0, paper: 1, lamp: 0, ring: null });
+    if (this.sheet.there) this.sheet.draw({ camera: this.camera, rect: { x: 0, y: 0, w, h }, split: 0, photo: 0, over: 0, paper: 1, lamp: 0, ring: null }, true);
   }
 
   /** No hand turns it from now on, and it says from where it will be seen: the copy is put up behind it for just that view, while it still folds up, quicker now. */
