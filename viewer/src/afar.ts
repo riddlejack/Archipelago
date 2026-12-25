@@ -38,6 +38,9 @@ export class Afar {
   clings = false;
   private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean, readonly whole = false) {}
 
+  /** Another town of its region has other bushes between its houses: the same shader, with their numbers. */
+  grown(bushes: PlantsDoc['bushes'] | undefined): this { live(this.brush, brushOf(this.climate, bushes)); return this; }
+
   static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1, whole = false): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
@@ -50,7 +53,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole && climate === 'desert' }, sun, snow ?? null, !column && bedded < 0.5, whole);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...living(brushOf(climate, bushes)), bare: whole && climate === 'desert' }, sun, snow ?? null, !column && bedded < 0.5, whole);
   }
 
   /** What a full byte of `lay` is, in metres (ground-sums.ts). */
@@ -421,8 +424,20 @@ const STANDS: Record<string, readonly [number, number, readonly [number, number,
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
-export interface Brush { bare?: boolean; /** the share of the bushes grass has elsewhere that this place's grass has: next to none where it is grazed or cut */ grazed?: number; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
-export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
+interface Looks { /** the share of the bushes grass has elsewhere that this place's grass has: next to none where it is grazed or cut */ grazed?: number; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+/** `now`: the same as numbers a shader reads, which may still change. */
+export interface Brush extends Looks { bare?: boolean; now: Record<'square' | 'broad' | 'cover' | 'grazed', { value: number } & N> & { colour: N } }
+function living(b: Looks): Brush {
+  const now = { square: uniform(0), broad: uniform(0), cover: uniform(0), grazed: uniform(0), colour: uniform(new THREE.Vector3()) };
+  return live({ ...b, now }, b);
+}
+function live(b: Brush, { square, broad, cover, grazed = 1, colour }: Looks): Brush {
+  Object.assign(b, { square, broad, cover, grazed, colour });
+  for (const [k, v] of Object.entries({ square, broad, cover, grazed })) b.now[k as 'square'].value = v;
+  b.now.colour.value.set(...colour);
+  return b;
+}
+export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Looks {
   const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
   let all = 0, wide = 0, much = 0, meadow = 0, rough = 0;
   for (const b of bushes) {
@@ -445,7 +460,7 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
 export function scrub(climate: string, brush: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   // (told, not written into the shader, which would be another one in each place: lets.ts `counted`)
-  const [bush, soil, rock, grass, SQUARE, broad, cover, grazed] = [...(SCRUBBY[climate] ?? SCRUBBY.temperate), brush.square, brush.broad, brush.cover, brush.grazed ?? 1].map((v) => uniform(v) as N), bare = brush.bare, is = (k: number) => step(abs(kind.sub(k)), 0.5);
+  const [bush, soil, rock, grass] = (SCRUBBY[climate] ?? SCRUBBY.temperate).map((v) => uniform(v) as N), { square: SQUARE, broad, cover, grazed } = brush.now, bare = brush.bare, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)

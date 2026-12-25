@@ -55,6 +55,8 @@ export function warmth(lat: number, month: number, elevation: number): number {
   return year + swing * Math.cos(((month - peak) / 12) * 2 * Math.PI) - 0.0065 * Math.max(elevation, 0);
 }
 
+/** The rings of every rough copy, before anything is known of how the ground lies there. (No files: whoever hears of one goes and fetches it.) */
+export const bareRings = (): Ring[] => RINGS.map(({ half, n }, r) => ({ half, cx: 0, cz: 0, cell: (2 * half) / n, height: { file: '', min: 0, max: 0, n }, colour: '', classes: { file: '', n: r === 0 ? 2048 : n }, sky: null }));
 export interface Grounds { /** the rock's beds, for the near square's picture */ beds: Beds | null; files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
