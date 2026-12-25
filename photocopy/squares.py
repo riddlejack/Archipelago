@@ -349,6 +349,30 @@ def goes_on(g, manners: list, least: float = 8.0):
     return by
 
 
+def _unstepped(g, most: float = 4.5):
+    """An outline traced from cells climbs in steps where the true one runs askew or round, and slabs that end so end in teeth. Steps no longer than `most` metres, one after
+    another and each the other way about, are cut across from the middle of one to the middle of the next; a straight side stays, and so does a corner."""
+    def ring(q) -> np.ndarray:
+        c = np.asarray(q.simplify(0).coords)[:-1, :2]
+        if len(c) < 6:
+            return c
+        d = np.roll(c, -1, 0) - c  # from each corner to the next
+        short = np.abs(d).max(1) <= most
+        turn = np.sign(np.roll(d, 1, 0)[:, 0] * d[:, 1] - np.roll(d, 1, 0)[:, 1] * d[:, 0])  # at each corner
+        stair = short & (turn * np.roll(turn, -1) < 0)  # this side is a step: the line turns one way before it and the other way after it
+        out = []
+        for i in range(len(c)):
+            before, after = stair[i - 1], stair[i]
+            if not (before or after):
+                out.append(c[i])
+            if after:
+                out.append(c[i] + d[i] / 2)
+        return np.array(out) if len(out) > 3 else c
+    if g.geom_type != "Polygon":
+        return g
+    return shapely.make_valid(shapely.Polygon(ring(g.exterior), [ring(q) for q in g.interiors]))
+
+
 def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     """Yards, forecourts and terraces the map has no name for, but where the ground was found to be paved: their outlines, traced from the
     classes `k` of the ground. And `k` again, without the specks of green in them that nobody planted."""
@@ -377,7 +401,7 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
         return k, []
     t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
     out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
-    out = [shapely.make_valid(g.simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    out = [shapely.make_valid(_unstepped(g).simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
     if known := [g for g in w.data.get("paved") or [] if not g.is_empty]:  # up to what is laid already, and along its own edge: traced from cells, two pavings met in teeth
         tree = shapely.STRtree(known)
         for i, g in enumerate(out):
