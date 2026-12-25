@@ -6,11 +6,13 @@ reached, USGS 3DEP 10 m in the United States and Terrarium and Copernicus everyw
 
 from __future__ import annotations
 
+import ast
 import io
 import math
 import os
 import sys
 import time
+import zlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -45,10 +47,39 @@ def cog_env():
     return rasterio.Env(**env)
 
 
+def _shelve(p, a: np.ndarray) -> None:
+    """A picture's or a survey's numbers are mostly whole and small: two bytes each before packing, 65535 where there is nothing."""
+    none = np.isnan(a)
+    whole = np.where(none, 65535, a)
+    flat = whole.astype(np.uint16) if whole.min() >= 0 and whole.max() <= 65535 and not (a == 65535).any() else None
+    if flat is None or not (flat == whole).all():
+        flat = a
+    net._keep(p, repr((flat.dtype.str, a.shape)).encode() + b"\n" + zlib.compress(flat.tobytes(), 1))
+
+
+def _shelved(p) -> np.ndarray:
+    head, raw = p.read_bytes().split(b"\n", 1)
+    kind, shape = ast.literal_eval(head.decode())
+    a = np.frombuffer(zlib.decompress(raw), kind).reshape(shape)
+    return a.copy() if kind != "<u2" else np.where(a == 65535, np.float32(np.nan), a.astype(np.float32))
+
+
 def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="bilinear", nodata=None, coarse: float = 1.01) -> np.ndarray | None:
     """Warp remote GeoTIFFs onto a world grid. Returns bands x n x n float32 with NaN where nothing covers.
 
-    `coarse` is how many grid cells one sample of the file may span; more is quicker."""
+    `coarse` is how many grid cells one sample of the file may span; more is quicker. What was read whole is kept: a place is made many times over
+    while somebody works on it."""
+    p = net.cache_path(repr((urls, frame.crs, grid, bands, resampling, nodata, coarse)), ".cut")
+    if p.is_file():
+        return _shelved(p)
+    a, whole = _read_cog(urls, frame, grid, bands, resampling, nodata, coarse)
+    if a is not None and whole:
+        _shelve(p, a)
+    return a
+
+
+def _read_cog(urls, frame, grid, bands, resampling, nodata, coarse) -> tuple[np.ndarray | None, bool]:
+    """And whether every file asked for was there."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import from_origin
@@ -56,7 +87,7 @@ def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="
 
     out = np.full((len(bands), grid.n, grid.n), np.nan, np.float32)
     tf = from_origin(grid.cx - grid.half, -(grid.cz - grid.half), grid.cell, grid.cell)
-    hit = False
+    hit, whole = False, True
     with cog_env():
         for u in urls:
             try:
@@ -71,13 +102,14 @@ def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="
                         a = v.read(list(bands), masked=True).astype(np.float32).filled(np.nan)
             except rasterio.errors.RasterioIOError as e:
                 if "404" in str(e) or "403" in str(e) or "not recognized" in str(e) or "does not exist" in str(e):
+                    whole = False
                     continue
                 raise net.Unavailable(str(e)) from e
             out = np.where(np.isfinite(out), out, a)
             hit = True
             if np.isfinite(out).all():
                 break
-    return out if hit else None
+    return out if hit else None, whole
 
 
 def terrarium(frame: Frame, grid: Grid, max_zoom: int = 15) -> np.ndarray:

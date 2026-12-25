@@ -1023,3 +1023,22 @@ def test_a_finer_sheet_meets_the_near_square_too():
     assert at(64.5, 0.) < -2.8 and at(-64.5, 0.) < -2.8  # no step along the edge
     assert at(110., 0.) == 0  # and well past it the survey is as it was
     assert now[land < -5].max() <= -8.5  # under water it stays there
+
+
+def test_past_the_last_flight_the_ground_is_the_next_surveys():
+    """The corner that no flight covered was a level field a hundred metres over the canyon's floor."""
+    n = 200
+    r, c = np.mgrid[:n, :n]
+    true = np.where(c < 90, 0, -100.0).astype(np.float32) - .1 * r
+    beyond, house = (c > 80) & (r < 120), (abs(r - 160) < 20) & (abs(c - 40) < 20)
+    seen = ~beyond & ~house
+    ground = np.where(beyond, -5, np.where(house, true + 1, true + 2)).astype(np.float32)  # (the scan stands two metres over the other survey)
+    make = lambda: SimpleNamespace(measured=seen, ground=ground.copy(), surface=ground + 3, low=np.where(seen | house, ground, np.nan))
+    s = make()
+    relief.unflown(s, true, np.ones((n, n)), 1.0)
+    deep = (c > 125) & (r < 80)
+    assert abs(s.ground - true - 2)[deep].max() < .3 and s.surface - s.ground == pytest.approx(3, abs=1e-3)
+    assert (s.ground == ground)[seen | house].all()
+    s = make()
+    relief.unflown(s, true, np.full((n, n), 30.0), 1.0)  # a survey from orbit knows less
+    assert (s.ground == ground).all()

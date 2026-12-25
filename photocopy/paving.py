@@ -1215,15 +1215,18 @@ def _true(w, on: np.ndarray, mine: np.ndarray, far: float = 4.0, step: float = .
     walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
     held, by = (surface.rasterize([(q.buffer(b), 1) for q in walls], g) > 0 if walls else np.zeros_like(on) for b in (4.5, 6.5))
     if (by & on).any():  # the walk along a quay is laid out to the wall that holds it, whatever the map leaves out: the drop there is no roughness of its own
-        beside = lambda q, r, c: ndimage.shift(q, (r, c), order=0, mode="nearest")
+        rows, cols = (np.arange(k) for k in y.shape)
+        beside = lambda q, r, c: q[np.clip(rows - r, 0, len(rows) - 1)[:, None], np.clip(cols - c, 0, len(cols) - 1)]
         for _ in range(round(4 / g.cell)):
             on = on | by & np.any([beside(on, *o) & (np.abs(beside(y, *o) - y) < step) for o in ((0, 1), (1, 0), (0, -1), (-1, 0))], axis=0)
-        high, low = np.zeros_like(y), np.zeros_like(y)
+        i, j = np.nonzero(held)
+        here = y[i, j]
+        high, low = np.zeros_like(here), np.zeros_like(here)
         for r, c in np.ndindex(n, n):
-            d = beside(y, r - n // 2, c - n // 2) - y
+            d = y[np.clip(i + r - n // 2, 0, y.shape[0] - 1), np.clip(j + c - n // 2, 0, y.shape[1] - 1)] - here
             d[np.abs(d) > DROP] = 0
             high, low = np.maximum(high, d), np.minimum(low, d)
-        uneven = np.where(held, high - low, uneven)
+        uneven[held] = high - low
     calm = np.clip((step + .2 - (uneven - n * g.cell * slope)) / .2, 0, 1) * on
     off = apron.lies(y, calm > .5, s, step)[0] - y
     count = np.where(held, calm, 1.0)  # it ends at its wall, and does not fade out towards it
