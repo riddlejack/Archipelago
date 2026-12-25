@@ -827,3 +827,25 @@ def test_a_bank_in_wide_cells_meets_the_water_along_a_line_and_not_in_teeth():
     assert shore(G) > .4 and shore(embank._shored(G, level, wet)) < .3 and shore(now) < .1
     far = np.abs(off) > 4
     assert np.array_equal(now[far], G[far])  # beyond it all stays as it was
+
+
+def test_a_steep_side_between_the_streets_of_a_city_is_masonry(monkeypatch):
+    from photocopy import embank, folk, surface
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["held"] = True
+    away = ndimage.distance_transform_edt(~w.data["wet"][0]) > 24
+    k = np.full((2 * g.n, 2 * g.n), surface.ROCK, np.uint8)
+    cover = np.full((g.n, g.n), 50, np.uint8)
+    cover[:g.n // 2] = 10  # a wood
+    w.data["covers"] = [cover]
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    new = embank.dressed(w, k)[::2, ::2]
+    assert (new[away & (cover == 50)] == surface.PAVING).all() and (new[away & (cover == 10)] == surface.ROCK).all()
+    crag = np.zeros((g.n, g.n), bool)  # a city on a crag keeps it: Edinburgh
+    i, j = np.argwhere(away & (cover == 50))[-1]
+    crag[i, j] = True
+    w.data["cliff"] = {0: crag}
+    assert embank.dressed(w, k)[2 * i, 2 * j] == surface.ROCK
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
+    assert (embank.dressed(w, k)[::2, ::2][away] == surface.ROCK).all()
