@@ -31,12 +31,13 @@ function material(): THREE.MeshStandardNodeMaterial {
   })();
   const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1), lie = property('vec3', 'gearLie') as N, col = property('vec3', 'gearOwn') as N, rough = property('float', 'gearRough') as N;
   m.normalNode = transformNormalToView(normalize(lie)).mul(faceDirection);
-  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5).add(step(3.5, stuff.z)), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
-  const dye = mix(one.mul(one), two.mul(two), second) as N, flat = varying(n) as N;
+  // (its color is worked out at its corners: a card hands sixteen things on from there to a pixel and no more)
+  const kind = attribute('stuff', 'vec3').z as N, one = unpack(more.x), two = unpack(more.y), own = step(kind, 0.5).add(step(3.5, kind)), second = step(1.5, kind).mul(step(kind, 2.5)), alight = step(2.5, stuff.z);
+  const coat = varying(vec3(attribute('paint', 'vec3')).mul(mix(mix(one.mul(one), two.mul(two), second), vec3(1), own))) as N, flat = varying(vec4(n, at.x.mul(0.31).add(at.z.mul(0.17)))) as N;
   m.colorNode = Fn(() => {
-    col.assign(paint.mul(mix(dye, vec3(1), own))); rough.assign(stuff.x); lie.assign(normalize(flat));
+    col.assign(coat); rough.assign(stuff.x); lie.assign(normalize(flat.xyz));
     // (boards, awnings and iron out in the street are worn as the street's own things are; nothing else says what it is of)
-    If(skin.greaterThan(0.5), () => { const o = normalize(nO).toVar(); lie.addAssign(turn(worn(pO, o, varying(at.x.mul(0.31).add(at.z.mul(0.17))), skin, positionWorld.sub(cameraPosition).length(), col, rough).sub(o))); });
+    If(skin.greaterThan(0.5), () => { const o = normalize(nO).toVar(); lie.addAssign(turn(worn(pO, o, flat.w, skin, positionWorld.sub(cameraPosition).length(), col, rough).sub(o))); });
     return vec4(col, 1);
   })();
   m.roughnessNode = rough;

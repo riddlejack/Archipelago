@@ -532,7 +532,7 @@ export const letters = (cc: string): Prop => {
   if (cc === 'US') return both((k, near) => {
     const blue = 0x14386e, coat = () => k.paint(blue, 0.38, 0.06).made('paint');
     coat().box(0.52, 0.88, 0.5, 0, 0.60, 0).drum(0.25, 0.52, 1.04, near ? 22 : 8);
-    k.made('iron'); for (const x of [-0.215, 0.215]) for (const z of [-0.205, 0.205]) k.box(0.055, 0.17, 0.055, x, 0.085, z);
+    k.made('iron'); for (const x of [-0.215, 0.215]) for (const z of [-0.205, 0.205]) k.box(0.055, 0.17, 0.055, x, 0.085, z); k.made('paint');
     if (!near) return;
     for (const x of [-0.264, 0.264]) k.bar([[x, 0.17, 0.252], [x, 1.04, 0.252], ...arc(12, (t): V3 => [x, 1.04 + Math.sin(t * Math.PI) * 0.252, Math.cos(t * Math.PI) * 0.252]), [x, 0.17, -0.252]], 0.0065, 0.0065, 6);
     for (const x of [-0.215, 0.215]) for (const z of [-0.205, 0.205]) k.box(0.085, 0.012, 0.085, x, 0.012, z);
