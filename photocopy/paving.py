@@ -339,7 +339,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 continue
             s = _bent(ring)
             n = len(s)
-            at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+            at = _spots(ring, s)
             t = np.roll(at, -1, 0) - np.roll(at, 1, 0)
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
@@ -476,12 +476,19 @@ def _eased(area):
     return shapely.make_valid(shapely.multipolygons(parts).simplify(.002))
 
 
+def _spots(ring, s: np.ndarray) -> np.ndarray:
+    """The points `s` metres along a line, in one walk along it. (Shapely starts from the first corner for every one of them: a minute for an old town's kerbs.)"""
+    c = shapely.get_coordinates(ring)
+    far = np.r_[0, np.hypot(*np.diff(c, axis=0).T).cumsum()]
+    return np.stack([np.interp(s, far, c[:, 0]), np.interp(s, far, c[:, 1])], 1)
+
+
 def _bent(ring) -> np.ndarray:
     """How far along a ring its points are: a step apart where it runs straight, three or six to a step round a corner, that no kerb is seen
     to be made of pieces."""
     n = max(8, round(ring.length / STEP)) * 6
     s = np.arange(n) * ring.length / n
-    at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+    at = _spots(ring, s)
     way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
     turn = np.abs(np.roll(way, -4) - np.roll(way, 4))
     turn = np.minimum(turn, np.abs(2 * np.pi - turn))
@@ -1532,7 +1539,7 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
     on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
     reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
     for g in left:
-        rim = shapely.line_interpolate_point(g.exterior, np.arange(0, g.exterior.length, .5))
+        rim = shapely.points(_spots(g.exterior, np.arange(0, g.exterior.length, .5)))
         x, z = shapely.get_coordinates(rim).T
         loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
         hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
