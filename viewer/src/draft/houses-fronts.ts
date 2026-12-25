@@ -19,7 +19,7 @@ export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'alsatian
 /** The frame of a half-timbered wall, as carpentry.py has it: a sill along every floor, heavy posts at the corners, a post on either side of each window with a rail
  *  under and over it, no more than an arm's span from one post to the next, and braces that run from a sill to a post, where no shutter covers them. No two timbers are
  *  of one tone or quite straight. `top`: the wall's height along it; `peak`: its highest; `shops`: the frame begins over the ground floor. */
-export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, sketch: boolean): void {
+export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, /** the bay its door is in, or -1 */ door: number, sketch: boolean): void {
   const L = e.L, nx = -e.dz, nz = e.dx, OFF = 0.02;
   let count = 0;
   const bar = (u0: number, y0: number, u1: number, y1: number, wide: number, off = OFF): void => {
@@ -41,7 +41,9 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
     for (let i = 0; i <= m; i++) { const a = i ? (i - 0.5) * bw + half : end, b = i < m ? (i + 0.5) * bw - half : L - end, k = Math.ceil((b - a) / 1.35); for (let j = 1; j < k; j++) posts.push(a + ((b - a) * j) / k); }
   } else for (let i = 1, k = Math.round(L / 1.2); i < k; i++) posts.push((L * i) / k);
   posts.sort((a, b) => a - b);
-  for (const y of levels) bar(0, y, L, y, 0.23);
+  // (nobody steps over a beam to his own door)
+  const gate = !shops && door >= 0 && levels[0] === foot ? [(door + 0.5) * bw - 0.6, (door + 0.5) * bw + 0.6] : null;
+  for (const y of levels) if (gate && y === foot) { if (gate[0] > 0.1) bar(0, y, gate[0], y, 0.23); if (gate[1] < L - 0.1) bar(gate[1], y, L, y, 0.23); } else bar(0, y, L, y, 0.23);
   if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.18);
   for (let k = 0; k + 1 < levels.length && !sketch; k++) {
     const y0 = levels[k], y1 = levels[k + 1], own = roll(seed, 80 + k);
@@ -50,7 +52,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
     const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21], panes = (a: number, b: number): boolean => glazed && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
     for (let i = 0; i + 1 < posts.length; i++) {
       const a = posts[i], b = posts[i + 1], W = b - a;
-      if (W < 0.34) continue;
+      if (W < 0.34 || (gate && k === 0 && b > gate[0] + 0.12 && a < gate[1] - 0.12)) continue;
       if (panes(a, b)) {
         if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.15);
         if (y1 - head > 0.2) bar(a, head, b, head, 0.15);

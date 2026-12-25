@@ -1256,7 +1256,7 @@ def _trees(w: World):
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     T = suburb.in_strips(w, T[~(falls.struck(w, T[:, 0], T[:, 1], T[:, 3]) | geysers.struck(w, T[:, 0], T[:, 1]))])
-    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]) | _in_the_stream(w, T))]
+    T = T[~(_through_floor(w, T) | plants.salted(w, T[:, 0], T[:, 1]) | _in_the_stream(w, T) | ghats.covers(w, T[:, 0], T[:, 1]))]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return

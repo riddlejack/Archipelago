@@ -354,8 +354,13 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     # how green the open ground looked from above in this month: straw where red beats green
     c = w.data["colours"][0]
     open_ = np.isin(k, (GRASS, SCRUB, FIELD))
-    r, g = (np.median(c[open_][:, :2], 0) if open_.sum() > 400 else (.07, .11))
-    straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1)) if straw is None else straw
+    if straw is None:
+        clear = open_ & (built(k, 2 * w.grids[0].half) < .06)  # (a square of grass among streets is seen mixed with them, and all of Havana's were straw)
+        q = clear if clear.sum() > 4000 else open_
+        r, g = np.median(c[q][:, :2], 0) if q.sum() > 400 else (.07, .11)
+        straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1))
+        if q is open_ and share(50) > .3:  # then the months' heat and rain know better
+            straw = min(straw, withering(lat, lon, elev)["wild"][w.when.month - 1] * .8 + .1)
 
     T = {q: list(v) for q, v in SWARD.items()}
     turf = flora.grass(z, season, here)
@@ -434,6 +439,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if snow:
         tall = next((b for b in bushes if b["form"] == "twigs" and b["h"][1] > .8), {})
         bushes += [TWIGS | {q: tall[q] for q in ("name", "latin") if tall}, STEMS]
+    if share(50) > .25:  # under the trees of a park or a campus it is mown and raked, and what comes up by itself is a fern here and there
+        bushes = [b | dict(per=b["per"] | {str(FOREST): round(b["per"][str(FOREST)] * .2, 5)}) if b["form"] in ("fern", "bracken") and str(FOREST) in b["per"] else b for b in bushes]
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
@@ -726,24 +733,36 @@ def bared(w) -> None:
         c[..., i] *= 1 + rust * part
 
 
+def built(k: np.ndarray, wide: float) -> np.ndarray:
+    """How much of the 240 metres round each square of a map of classes, so many metres wide, is street, paving or a pool."""
+    return ndimage.uniform_filter(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH)).astype(np.float32), max(3, int(240 * k.shape[0] / wide)))
+
+
 def lawned(w) -> None:
     """Lawns are as green as the lawns round them. In a town's picture from the air a square of grass is mixed with the walls, shadows and asphalt at its side,
     or the picture is of a spring before the leaves: what is mown then came out gray, brown or purple, with a few green tufts standing on it like weeds. In a green
     country and season grass whose picture is not green gets the colour of what is, and keeps some of its own light and dark."""
     p = w.data["plants"]
-    if p["kind"] in ("steppe", "desert", "alpine", "polar") or p["straw"] > .45 or "low" not in p or (p["low"] == 254).mean() < .004:
+    if p["kind"] in ("steppe", "desert", "alpine", "polar") or p["straw"] > .45 and withering(w.frame.lat, w.frame.lon, w.origin_elevation)["lawn"][w.when.month - 1] > .30 or "low" not in p or (p["low"] == 254).mean() < .004:
         return
     for r_, (c, k) in enumerate(list(zip(w.data["colours"], w.data["classes"]))[:2]):
         at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
         k = k[np.ix_(at, at)]
-        town = ndimage.uniform_filter(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH)).astype(np.float32), max(3, int(240 * c.shape[0] / (2 * w.grids[r_].half))))
-        on = np.isin(k, (GRASS, MOWN)) & (town > .06)  # (hills behind the town are as dry as they are)
+        town = built(k, 2 * w.grids[r_].half)
+        on = (k == GRASS) & (town > .06)
+        if p["straw"] > .45:
+            if r_ or not np.ndim(p["low"]):
+                break
+            by = np.arange(c.shape[0]) * p["low"].shape[0] // c.shape[0]
+            on &= p["low"][np.ix_(by, by)] == 254  # (hills behind the town are as dry as they are; and where the country is brown only what is watered is green)
         if on.sum() < 50:
             continue
         r, g, b = c[on].T
         green = (r < .92 * g) & (b < .80 * g) & (g > .03)
         own = np.median(c[on][green], 0) if green.sum() > 400 else np.array([.075, .100, .045])
-        gone = np.clip(np.maximum((r / np.maximum(g, 1e-3) - .86) / .10, (b / np.maximum(g, 1e-3) - .72) / .12), 0, 1)[:, None] * np.clip((town[on] - .06) / .06, 0, 1)[:, None]
+        own = own * min(1, .125 / (own @ (.3, .6, .1)))  # (in a town of pale stone even the greenest of a coarse picture is half street: no lawn is as light as that)
+        own[2] = min(own[2], .5 * own[1])
+        gone = np.clip(np.max([(r / np.maximum(g, 1e-3) - .86) / .10, (b / np.maximum(g, 1e-3) - .56) / .14, (r * .3 + g * .6 + b * .1 - .13) / .04], 0), 0, 1)[:, None] * np.clip((town[on] - .06) / .06, 0, 1)[:, None]
         light = np.clip((r * .3 + g * .6 + b * .1) / (own @ (.3, .6, .1)), .5, 1.6)[:, None] ** .4
         c[on] = (c[on] * (1 - gone) + own * light * gone).astype(c.dtype)
 

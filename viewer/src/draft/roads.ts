@@ -3,7 +3,7 @@
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
 import { bared, cuts, hold, offCut, middle, parting, shelves, terraces, type Hold } from './hold';
-import { stairs } from './stairs';
+import { flights, ramped, stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
 import type { RoadLook, TrafficLook } from '../road-doc';
@@ -172,6 +172,9 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
   const held = [...parting(plot, low, field, houses), ...shelves(plot, low, field, houses, was, true, afoot), ...shelves(plot, [...onFoot, ...paths.filter((q) => q.town)], field, houses, was, false, afoot)];
+  const closed = (x: number, z: number): boolean => inside(x, z) || (plot.shore?.wet[Math.floor(z + HALF) * 2 * HALF + Math.floor(x + HALF)] ?? 0) === 1;
+  ramped(low, plot, (x, z, q) => field.read(x, z, q, false) < 2.8 || closed(x, z));
+  flights(all, plot, (x, z) => field.read(x, z) < 2.8 || closed(x, z));
   // (no pavement runs on past such a wall: the kerbs of all lines that come near one are drawn once more)
   if (houses.edges.many !== ends) {
     const again = edge.flatMap((p, l) => { let near = false; for (let i = 0; i < p.length && !near; i += 12) houses.edges.each(p[i], p[i + 1], 30, () => { near = true; }); return near ? [l] : []; }), now: Kerbs = { p: [], runs: [], mats: [] };
@@ -361,7 +364,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     ...(laid.length || sq.index.length ? [{ part: 'squares and lanes', how: 'inferred' as const, source: 'Overture Maps', detail: `${laid.length} lanes paved from wall to wall and ${open.length} squares with an outline on the map; the stone is what such places are laid with there unless the map says` }] : []),
     ...(rows.length ? [{ part: 'road markings', how: 'inferred' as const, source: 'Overture Maps', detail: `${cross.length} crossings, ${crossings.length} of them mapped; lanes and lines as such roads have them in this country` }] : []),
     ...(stood.length ? [{ part: 'bins, benches and bicycle stands', how: 'invented' as const, source: 'Photocopy', detail: `${stood.length} on broad pavements before shops, where the map has none, as often as the country has them` }] : []),
-    ...(climbs > 1 ? [{ part: 'steps', how: 'inferred' as const, source: 'Overture Maps', detail: `${Math.round(climbs)} m of climbing on streets that the map says are stairs` }] : []),
+    ...(climbs > 1 ? [{ part: 'steps', how: 'inferred' as const, source: 'Overture Maps', detail: `${Math.round(climbs)} m of climbing on streets that the map says are stairs, and where a path meets a bank too steep to walk` }] : []),
     ...(walls > 20 ? [{ part: 'walls along the streets', how: 'inferred' as const, source: 'Overture Maps, Mapterhorn', detail: `${Math.round(walls)} m where a street crosses a slope too steep to lie on without them` }] : []),
     ...(gardens && gardens.told > 20 ? [{ part: 'hedges, fences and garden walls', how: 'mapped' as const, source: 'Overture Maps', detail: `${Math.round(gardens.told)} m where the map draws them; what the map does not say they are made of is as the country has it` }] : []),
     ...(gardens && gardens.made > 20 ? [{ part: 'front gardens', how: 'invented' as const, source: 'Photocopy', detail: `${Math.round(gardens.made)} m of low walls, hedges and fences between the houses and their streets, as is the custom there` }] : []),

@@ -11,8 +11,8 @@ RUN = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/levels-');
-buildSync({ stdin: { contents: "export { parting, cuts, offCut } from './draft/hold'; export { cutOut } from './draft/roads-tar'; export { without, POINT } from './draft/roads-kerbs'; export { climbable } from './draft/roads-decks'; export { Field } from './draft/roads-field'; export { Files, Line } from './draft/roads-net';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
-const { parting, cuts, offCut, cutOut, without, POINT, climbable, Field, Files, Line } = await import(dir + '/b.mjs');
+buildSync({ stdin: { contents: "export { parting, cuts, offCut } from './draft/hold'; export { cutOut } from './draft/roads-tar'; export { without, POINT } from './draft/roads-kerbs'; export { climbable } from './draft/roads-decks'; export { flights, ramped } from './draft/stairs'; export { Field } from './draft/roads-field'; export { Files, Line } from './draft/roads-net';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { parting, cuts, offCut, cutOut, without, POINT, climbable, flights, ramped, Field, Files, Line } = await import(dir + '/b.mjs');
 // two streets seven metres apart, each eight broad; the ground north of z = 0 lies four metres higher
 const way = (z) => ({ line: new Line([-40, z, 40, z]), half: 4, cls: 'residential', out: [0, 0], knots: [], kerbed: true, town: true }), ways = [way(-3.5), way(3.5)];
 const n = 128, h = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = j + 0.5 - 64 < 0 ? 4 : 0;
@@ -31,6 +31,13 @@ out.kerbs = without({ p, runs: [[0, 21, 7]], mats: [] }, (x, z) => offCut(cut, x
 // a path over a cliff of thirty metres, and one up a steep slope
 const road = (cls) => ({ cls, sub: '', p: [0, -40, 0, 40], up: false, deep: false, rail: false, country: true, joins: [{ id: 'a', at: 0 }, { id: 'b', at: 80 }] }), cliff = (x, z) => (z < 0 ? 30 : 0), slope = (x, z) => z * 0.7;
 out.paths = climbable([road('path')], cliff).map((r) => [r.p.length, r.joins.length]); out.slope = climbable([road('path')], slope).length; out.street = climbable([road('residential')], cliff).length;
+// a footpath over the same bank of four metres gets a flight of steps there, dug to one slope; a street does not, nor a path where nothing may be dug
+const bank = () => { const g = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g[j * n + i] = j + 0.5 - 64 < 0 ? 4 : 0; const at = (x, z) => { const a = Math.min(n - 1.001, Math.max(0, x + 63.5)), b = Math.min(n - 1.001, Math.max(0, z + 63.5)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * n + i; return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + n] * (1 - u) + g[k + n + 1] * u) * v; }; return { lands: [{ h: g, n, cell: 1, half: 64 }], ground: at }; };
+const climb = (cls, shut = () => false) => { const plot = bank(), all = [{ ...road(cls), w: 2 }]; flights(all, plot, shut); let most = 0; for (let z = -39; z < 39; z += 0.5) most = Math.max(most, Math.abs(plot.ground(0, z + 1) - plot.ground(0, z))); return { cls: all.map((r) => r.cls), most, aside: plot.ground(8, -3), joins: all.flatMap((r) => r.joins.map((q) => q.id)) }; };
+out.flight = climb('footway'); out.main = climb('residential'); out.kept = climb('footway', () => true);
+// a drive over that bank gets a ramp, and the ground beside it goes back to what it was; not where a greater street's pavement lies
+const ramp = (cls, shut = () => false) => { const plot = bank(); ramped([{ ...way(0), line: new Line([0, -40, 0, 40]), half: 2, cls, kerbed: false, roads: [{ r: road(cls), at: 0 }] }], plot, shut); let most = 0; for (let z = -39; z < 39; z += 0.5) most = Math.max(most, Math.abs(plot.ground(0, z + 1) - plot.ground(0, z))); return [most, plot.ground(8, -3)]; };
+out.drives = [ramp('service'), ramp('residential'), ramp('service', () => true)];
 console.log(JSON.stringify(out));
 """
 
@@ -42,3 +49,7 @@ def test_two_levels():
     assert 70 < out["gone"] < 130 and out["inside"] == 0
     assert len(out["kerbs"]) == 2 and all(run[2] == 7 for run in out["kerbs"])
     assert out["paths"] == [[4, 1], [4, 1]] and out["slope"] == 1 and out["street"] == 1
+    flight = out["flight"]
+    assert flight["cls"] == ["footway", "steps", "footway"] and flight["most"] < 0.8 and flight["aside"] == 4 and flight["joins"] == ["a", "b"]
+    assert out["main"]["cls"] == ["residential"] and out["main"]["most"] > 3.9 and out["kept"]["cls"] == ["footway"]
+    assert out["drives"][0][0] < 0.4 and out["drives"][0][1] == 4 and out["drives"][1][0] > 3.9 and out["drives"][2][0] > 3.9
