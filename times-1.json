@@ -1,0 +1,2963 @@
+[
+ {
+  "name": "tower-bridge",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   39.1
+  ],
+  "pictures": [
+   122.8,
+   137.6
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "tower-bridge",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 38.5,
+  "there": 91,
+  "steps": "papers 1.0, card 1.1, ground 7.8, water 9.2, houses 10.6, plants 17.3, rocks 17.6, life 18.4, streets 23.8, trimmings 23.9, things 23.9, sky 25.4, ready 25.4, whole 86.8",
+  "stops": [
+   [
+    1529,
+    607
+   ],
+   [
+    2136,
+    315
+   ],
+   [
+    4600,
+    913
+   ],
+   [
+    5514,
+    395
+   ],
+   [
+    7065,
+    1564
+   ],
+   [
+    9978,
+    1594,
+    "writeTexture 25 187",
+    "createTexture 17 45"
+   ],
+   [
+    12039,
+    464
+   ],
+   [
+    17107,
+    341
+   ],
+   [
+    17448,
+    353
+   ],
+   [
+    18533,
+    404
+   ],
+   [
+    20031,
+    267
+   ],
+   [
+    20306,
+    666
+   ],
+   [
+    25230,
+    9225,
+    "writeTexture 46 485",
+    "submit 322 172"
+   ],
+   [
+    34456,
+    3715,
+    "writeTexture 38 1650",
+    "createBuffer 531 100"
+   ],
+   [
+    38170,
+    1216,
+    "writeTexture 45 138",
+    "submit 200 47"
+   ],
+   [
+    39386,
+    1401,
+    "writeTexture 10 90",
+    "createBuffer 352 21"
+   ],
+   [
+    40787,
+    988,
+    "writeTexture 1 259",
+    "createShaderModule 8 22"
+   ],
+   [
+    41775,
+    1051,
+    "writeTexture 3 37"
+   ],
+   [
+    42826,
+    5301,
+    "submit 375 430",
+    "writeTexture 41 323"
+   ],
+   [
+    48127,
+    1308,
+    "submit 177 112",
+    "writeTexture 3 67"
+   ],
+   [
+    50258,
+    2518,
+    "writeTexture 78 1629",
+    "submit 84 231"
+   ],
+   [
+    52776,
+    1213,
+    "copyExternalImageToTexture 2 1183",
+    "writeTexture 1 11"
+   ],
+   [
+    53989,
+    282,
+    "writeTexture 14 226"
+   ],
+   [
+    54410,
+    350,
+    "copyExternalImageToTexture 1 349"
+   ],
+   [
+    55340,
+    547,
+    "writeBuffer 164 36",
+    "submit 88 18"
+   ],
+   [
+    57069,
+    256,
+    "submit 88 17"
+   ],
+   [
+    81009,
+    381,
+    "submit 124 13"
+   ],
+   [
+    84108,
+    1079,
+    "submit 61 23"
+   ],
+   [
+    89606,
+    632,
+    "copyExternalImageToTexture 1 25"
+   ],
+   [
+    91490,
+    362,
+    "submit 76 23"
+   ],
+   [
+    105956,
+    356
+   ],
+   [
+    106383,
+    278
+   ],
+   [
+    106864,
+    257,
+    "submit 70 52"
+   ]
+  ],
+  "made": {
+   "whole": 134,
+   "moving": 7,
+   "frames": 21,
+   "uses": 30,
+   "page": 1994.4000000000233,
+   "card": 23352.600000000035
+  },
+  "card": {
+   "textures": 619,
+   "buffers": 325,
+   "most": 1611,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2138,
+    "at": 57153,
+    "sure": 2254,
+    "ms": 2263,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 2642,
+    "at": 69562,
+    "sure": 2244,
+    "ms": 2262,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 2581,
+    "at": 66172,
+    "sure": 2202,
+    "ms": 2221,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 2703,
+    "at": 74869,
+    "sure": 1953,
+    "ms": 1964,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 2955,
+    "at": 81117,
+    "sure": 1882,
+    "ms": 1900,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2669,
+    "at": 71895,
+    "sure": 1843,
+    "ms": 1857,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2730,
+    "at": 76909,
+    "sure": 1513,
+    "ms": 1528,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 872,
+    "at": 40169,
+    "sure": 1500,
+    "ms": 2545,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 2486,
+    "at": 62729,
+    "sure": 1357,
+    "ms": 1372,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3347,
+    "at": 86856,
+    "sure": 1127,
+    "ms": 1290,
+    "what": "renderContext_12:   1024x1024 r8unorm (1)"
+   },
+   {
+    "n": 2690,
+    "at": 73818,
+    "sure": 967,
+    "ms": 982,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2829,
+    "at": 79759,
+    "sure": 848,
+    "ms": 858,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4809,
+    "at": 93907,
+    "sure": 754,
+    "ms": 865,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2427,
+    "at": 61160,
+    "sure": 544,
+    "ms": 554,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "tower-bridge",
+  "query": "",
+  "what": "open",
+  "engine": "webkit",
+  "opened": 66.8,
+  "there": 209.2,
+  "steps": "papers 1.8, card 1.9, ground 14.6, water 18.9, houses 18.9, plants 27.6, rocks 28.1, life 28.4, streets 39.1, trimmings 39.2, things 39.3, sky 41.3, ready 41.3, whole 203.1",
+  "stops": [
+   [
+    283,
+    1009
+   ],
+   [
+    3832,
+    1827
+   ],
+   [
+    6586,
+    333
+   ],
+   [
+    10913,
+    845,
+    "writeTexture 25 372"
+   ],
+   [
+    12165,
+    1429
+   ],
+   [
+    13594,
+    624
+   ],
+   [
+    14764,
+    1492
+   ],
+   [
+    17458,
+    562
+   ],
+   [
+    18849,
+    275
+   ],
+   [
+    19124,
+    1405
+   ],
+   [
+    20774,
+    1074
+   ],
+   [
+    21848,
+    630
+   ],
+   [
+    24204,
+    263
+   ],
+   [
+    26134,
+    1431
+   ],
+   [
+    28641,
+    710
+   ],
+   [
+    30383,
+    340
+   ],
+   [
+    30831,
+    301
+   ],
+   [
+    31132,
+    656
+   ],
+   [
+    36830,
+    541
+   ],
+   [
+    38020,
+    399
+   ],
+   [
+    39503,
+    428,
+    "writeTexture 66 10"
+   ],
+   [
+    41129,
+    41758,
+    "writeTexture 118 1084",
+    "writeBuffer 1352 1016"
+   ],
+   [
+    82887,
+    12782,
+    "writeTexture 5 156",
+    "createBuffer 181 130"
+   ],
+   [
+    95669,
+    4574,
+    "writeTexture 1 42"
+   ],
+   [
+    100243,
+    7548,
+    "writeBuffer 36 47",
+    "writeTexture 17 46"
+   ],
+   [
+    107791,
+    2572,
+    "writeTexture 2 57"
+   ],
+   [
+    110382,
+    7677,
+    "createBuffer 174 932",
+    "writeTexture 4 68"
+   ],
+   [
+    118059,
+    6536,
+    "writeTexture 17 147",
+    "createBuffer 546 51"
+   ],
+   [
+    124595,
+    12210,
+    "copyExternalImageToTexture 2 136",
+    "writeTexture 2 20"
+   ],
+   [
+    136805,
+    7759,
+    "writeTexture 33 40"
+   ],
+   [
+    144564,
+    12428,
+    "writeTexture 17 338"
+   ],
+   [
+    156992,
+    9112,
+    "writeTexture 66 1241"
+   ],
+   [
+    166104,
+    449,
+    "writeTexture 14 385"
+   ],
+   [
+    166553,
+    359,
+    "writeTexture 1 156",
+    "copyExternalImageToTexture 1 147"
+   ],
+   [
+    166912,
+    875,
+    "copyExternalImageToTexture 1 481",
+    "writeTexture 1 334"
+   ],
+   [
+    168003,
+    304,
+    "copyExternalImageToTexture 2 200"
+   ],
+   [
+    168434,
+    449,
+    "writeTexture 2 410"
+   ],
+   [
+    168926,
+    395,
+    "copyExternalImageToTexture 2 351"
+   ],
+   [
+    169321,
+    652,
+    "writeTexture 2 616"
+   ],
+   [
+    170243,
+    1659
+   ],
+   [
+    172027,
+    2288
+   ],
+   [
+    174366,
+    256
+   ],
+   [
+    174717,
+    462
+   ],
+   [
+    176558,
+    2862
+   ],
+   [
+    180590,
+    642
+   ],
+   [
+    184897,
+    286
+   ],
+   [
+    186328,
+    425
+   ],
+   [
+    188538,
+    579
+   ],
+   [
+    191620,
+    411
+   ],
+   [
+    193871,
+    318
+   ],
+   [
+    199170,
+    1920
+   ],
+   [
+    201314,
+    1008
+   ],
+   [
+    202322,
+    266,
+    "getMappedRange 2 128"
+   ],
+   [
+    202809,
+    882
+   ],
+   [
+    204265,
+    2270
+   ],
+   [
+    206535,
+    400
+   ],
+   [
+    206935,
+    1062
+   ],
+   [
+    208231,
+    4833,
+    "copyExternalImageToTexture 1 51"
+   ],
+   [
+    213318,
+    2216
+   ],
+   [
+    215781,
+    640
+   ],
+   [
+    216421,
+    252
+   ],
+   [
+    216673,
+    258
+   ],
+   [
+    216931,
+    860
+   ],
+   [
+    218099,
+    497
+   ],
+   [
+    218596,
+    306
+   ],
+   [
+    223912,
+    357
+   ]
+  ],
+  "made": {
+   "whole": 134,
+   "moving": 5,
+   "frames": 30,
+   "uses": 25,
+   "page": 2642,
+   "card": 26045
+  },
+  "card": {
+   "textures": 626,
+   "buffers": 325,
+   "most": 1592,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 11,
+    "at": 10938,
+    "sure": 3815,
+    "ms": 5079,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 3509,
+    "at": 193897,
+    "sure": 2572,
+    "ms": 2585,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3448,
+    "at": 188590,
+    "sure": 2474,
+    "ms": 2492,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3433,
+    "at": 186371,
+    "sure": 1744,
+    "ms": 1763,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3570,
+    "at": 197313,
+    "sure": 1150,
+    "ms": 1171,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3254,
+    "at": 179281,
+    "sure": 1137,
+    "ms": 1157,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 27,
+    "at": 11531,
+    "sure": 1117,
+    "ms": 1785,
+    "what": ": compute, to texture 256x256 bc7-rgba-unorm (18)"
+   },
+   {
+    "n": 3414,
+    "at": 184942,
+    "sure": 1106,
+    "ms": 1128,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 96,
+    "at": 39929,
+    "sure": 1073,
+    "ms": 1089,
+    "what": "renderContext_0:   256x256 rgba8unorm (1)"
+   },
+   {
+    "n": 3475,
+    "at": 191695,
+    "sure": 1043,
+    "ms": 1056,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3267,
+    "at": 180725,
+    "sure": 853,
+    "ms": 876,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3374,
+    "at": 183370,
+    "sure": 841,
+    "ms": 862,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3193,
+    "at": 174839,
+    "sure": 727,
+    "ms": 747,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3496,
+    "at": 193166,
+    "sure": 578,
+    "ms": 595,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   }
+  ],
+  "trouble": []
+ },
+ {
+  "name": "tower-bridge",
+  "query": "&alike=off",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 39.7,
+  "there": 93.1,
+  "steps": "papers 0.9, card 1.1, ground 6.9, water 8.5, houses 9.3, plants 17.0, rocks 17.2, life 17.5, streets 23.3, trimmings 23.4, things 23.4, sky 24.3, ready 24.4, whole 84.0",
+  "stops": [
+   [
+    1277,
+    317
+   ],
+   [
+    1593,
+    661
+   ],
+   [
+    2254,
+    803
+   ],
+   [
+    3057,
+    269
+   ],
+   [
+    3757,
+    326
+   ],
+   [
+    5213,
+    1090
+   ],
+   [
+    7020,
+    886
+   ],
+   [
+    8052,
+    365
+   ],
+   [
+    8936,
+    836,
+    "writeTexture 25 125"
+   ],
+   [
+    10106,
+    778
+   ],
+   [
+    10954,
+    423
+   ],
+   [
+    14721,
+    307
+   ],
+   [
+    15028,
+    293
+   ],
+   [
+    15986,
+    330
+   ],
+   [
+    17096,
+    294
+   ],
+   [
+    18569,
+    342
+   ],
+   [
+    19798,
+    435
+   ],
+   [
+    24249,
+    6859,
+    "writeTexture 42 440",
+    "submit 236 397"
+   ],
+   [
+    31108,
+    2760,
+    "writeTexture 42 393",
+    "submit 214 84"
+   ],
+   [
+    33868,
+    1363,
+    "writeTexture 54 532",
+    "createBindGroup 284 17"
+   ],
+   [
+    35231,
+    1711,
+    "writeTexture 3 203",
+    "submit 177 29"
+   ],
+   [
+    36942,
+    2236,
+    "writeTexture 20 266",
+    "createBuffer 30 52"
+   ],
+   [
+    39177,
+    310,
+    "writeTexture 6 44"
+   ],
+   [
+    40485,
+    3442,
+    "writeTexture 10 41",
+    "submit 189 13"
+   ],
+   [
+    43927,
+    1184,
+    "writeTexture 15 72",
+    "submit 195 30"
+   ],
+   [
+    45111,
+    581,
+    "writeTexture 1 63",
+    "submit 86 42"
+   ],
+   [
+    45692,
+    1134,
+    "writeTexture 12 145"
+   ],
+   [
+    46825,
+    837,
+    "writeTexture 12 153"
+   ],
+   [
+    47662,
+    1539,
+    "writeTexture 54 1293"
+   ],
+   [
+    49201,
+    1612,
+    "writeTexture 14 126"
+   ],
+   [
+    50813,
+    292,
+    "submit 89 33",
+    "writeTexture 1 21"
+   ],
+   [
+    51105,
+    384,
+    "copyExternalImageToTexture 1 49"
+   ],
+   [
+    51489,
+    1181,
+    "copyExternalImageToTexture 1 442",
+    "submit 93 39"
+   ],
+   [
+    52669,
+    1405,
+    "writeTexture 1 177",
+    "submit 91 124"
+   ],
+   [
+    54074,
+    2201,
+    "submit 180 205",
+    "writeTexture 4 77"
+   ],
+   [
+    56373,
+    406,
+    "writeTexture 2 317",
+    "submit 5 77"
+   ],
+   [
+    57259,
+    288,
+    "writeTexture 4 126",
+    "submit 9 100"
+   ],
+   [
+    79682,
+    568,
+    "submit 126 36"
+   ],
+   [
+    80685,
+    319
+   ],
+   [
+    81656,
+    273
+   ],
+   [
+    83557,
+    763
+   ],
+   [
+    85839,
+    374,
+    "copyExternalImageToTexture 1 19"
+   ],
+   [
+    86835,
+    255
+   ],
+   [
+    92811,
+    380
+   ],
+   [
+    93191,
+    368,
+    "submit 64 16"
+   ],
+   [
+    100182,
+    416
+   ],
+   [
+    100816,
+    611,
+    "submit 40 21"
+   ]
+  ],
+  "made": {
+   "whole": 133,
+   "moving": 6,
+   "frames": 32,
+   "uses": 26,
+   "page": 1426.4000000003725,
+   "card": 20130.600000000326
+  },
+  "card": {
+   "textures": 651,
+   "buffers": 325,
+   "most": 1387,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 1129,
+    "at": 39049,
+    "sure": 2584,
+    "ms": 3698,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3613,
+    "at": 68536,
+    "sure": 2409,
+    "ms": 2425,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3172,
+    "at": 59083,
+    "sure": 2113,
+    "ms": 2130,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3674,
+    "at": 73608,
+    "sure": 2072,
+    "ms": 2092,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3661,
+    "at": 71889,
+    "sure": 1653,
+    "ms": 1673,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1030,
+    "at": 38051,
+    "sure": 1400,
+    "ms": 1411,
+    "what": "renderContext_11:  output 288x162 rgba16float (1)"
+   },
+   {
+    "n": 3928,
+    "at": 80173,
+    "sure": 1381,
+    "ms": 1408,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3461,
+    "at": 63970,
+    "sure": 1225,
+    "ms": 1236,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3419,
+    "at": 61565,
+    "sure": 1217,
+    "ms": 1235,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 358,
+    "at": 31314,
+    "sure": 1110,
+    "ms": 2553,
+    "what": "renderContext_12:   1024x1024 r8unorm (1)"
+   },
+   {
+    "n": 3853,
+    "at": 79713,
+    "sure": 973,
+    "ms": 1290,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 3701,
+    "at": 75798,
+    "sure": 878,
+    "ms": 896,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 3640,
+    "at": 71025,
+    "sure": 799,
+    "ms": 812,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 5539,
+    "at": 89359,
+    "sure": 788,
+    "ms": 877,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "tower-bridge",
+  "query": "&alike=off",
+  "what": "open",
+  "engine": "webkit",
+  "opened": 44,
+  "there": 153.5,
+  "steps": "papers 1.7, card 1.7, ground 12.5, water 14.3, houses 14.3, plants 20.3, rocks 21.1, life 21.4, streets 28.2, trimmings 28.3, things 28.3, sky 29.2, ready 29.3, whole 147.7",
+  "stops": [
+   [
+    290,
+    995
+   ],
+   [
+    3216,
+    493
+   ],
+   [
+    8294,
+    654,
+    "writeTexture 25 65"
+   ],
+   [
+    9154,
+    887
+   ],
+   [
+    10779,
+    1266
+   ],
+   [
+    12074,
+    1443
+   ],
+   [
+    14416,
+    1196
+   ],
+   [
+    15837,
+    381
+   ],
+   [
+    16218,
+    316
+   ],
+   [
+    19233,
+    1102
+   ],
+   [
+    21626,
+    529
+   ],
+   [
+    22240,
+    341
+   ],
+   [
+    26563,
+    266
+   ],
+   [
+    27326,
+    301
+   ],
+   [
+    28457,
+    309
+   ],
+   [
+    29002,
+    19563,
+    "writeTexture 108 658",
+    "writeBuffer 1338 172"
+   ],
+   [
+    48565,
+    2498,
+    "writeTexture 31 96"
+   ],
+   [
+    51063,
+    1226,
+    "writeTexture 1 32",
+    "createBindGroup 213 10"
+   ],
+   [
+    52289,
+    1522,
+    "writeTexture 19 95"
+   ],
+   [
+    54035,
+    2430,
+    "writeTexture 15 117"
+   ],
+   [
+    56465,
+    3689,
+    "copyExternalImageToTexture 2 51",
+    "writeTexture 10 24"
+   ],
+   [
+    60154,
+    3216,
+    "writeTexture 15 27",
+    "createBuffer 152 15"
+   ],
+   [
+    63370,
+    1952
+   ],
+   [
+    65322,
+    6504,
+    "writeBuffer 27 204",
+    "writeTexture 3 84"
+   ],
+   [
+    71826,
+    3552,
+    "writeTexture 24 315"
+   ],
+   [
+    75378,
+    7559,
+    "writeTexture 54 559"
+   ],
+   [
+    82937,
+    5488,
+    "writeTexture 15 258",
+    "writeBuffer 542 134"
+   ],
+   [
+    88425,
+    2732,
+    "copyExternalImageToTexture 2 547"
+   ],
+   [
+    91157,
+    6473,
+    "copyExternalImageToTexture 2 133",
+    "writeTexture 2 89"
+   ],
+   [
+    97630,
+    5748,
+    "writeTexture 3 196",
+    "copyExternalImageToTexture 1 11"
+   ],
+   [
+    103378,
+    3330,
+    "copyExternalImageToTexture 2 207",
+    "writeTexture 1 19"
+   ],
+   [
+    106708,
+    557,
+    "writeTexture 1 61"
+   ],
+   [
+    107265,
+    3033,
+    "copyExternalImageToTexture 1 203",
+    "writeTexture 4 50"
+   ],
+   [
+    110298,
+    5580,
+    "writeTexture 3 41"
+   ],
+   [
+    116006,
+    1489,
+    "writeTexture 9 11"
+   ],
+   [
+    117495,
+    1372
+   ],
+   [
+    118867,
+    1745
+   ],
+   [
+    120612,
+    655
+   ],
+   [
+    121361,
+    536
+   ],
+   [
+    122389,
+    347
+   ],
+   [
+    126598,
+    344
+   ],
+   [
+    130697,
+    313
+   ],
+   [
+    133664,
+    465
+   ],
+   [
+    134898,
+    805
+   ],
+   [
+    138345,
+    1498
+   ],
+   [
+    140162,
+    671
+   ],
+   [
+    140833,
+    333
+   ],
+   [
+    141176,
+    2884
+   ],
+   [
+    144113,
+    742
+   ],
+   [
+    144880,
+    2461
+   ],
+   [
+    147493,
+    315
+   ],
+   [
+    147820,
+    843
+   ],
+   [
+    148762,
+    1241
+   ],
+   [
+    150003,
+    1140
+   ],
+   [
+    151388,
+    418
+   ],
+   [
+    151806,
+    2655,
+    "copyExternalImageToTexture 1 51"
+   ],
+   [
+    154461,
+    2337
+   ],
+   [
+    156798,
+    262
+   ],
+   [
+    157327,
+    447
+   ],
+   [
+    158192,
+    677
+   ],
+   [
+    159455,
+    346
+   ],
+   [
+    160230,
+    326
+   ],
+   [
+    166307,
+    905
+   ],
+   [
+    169874,
+    3084
+   ],
+   [
+    172958,
+    1803
+   ]
+  ],
+  "made": {
+   "whole": 132,
+   "moving": 9,
+   "frames": 55,
+   "uses": 21,
+   "page": 1924,
+   "card": 15737
+  },
+  "card": {
+   "textures": 619,
+   "buffers": 326,
+   "most": 1206,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 5189,
+    "at": 133682,
+    "sure": 3684,
+    "ms": 3702,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 13,
+    "at": 8334,
+    "sure": 2082,
+    "ms": 2102,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 5049,
+    "at": 128104,
+    "sure": 1793,
+    "ms": 1816,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4876,
+    "at": 122563,
+    "sure": 1361,
+    "ms": 1384,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 5111,
+    "at": 131859,
+    "sure": 940,
+    "ms": 958,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4905,
+    "at": 124082,
+    "sure": 912,
+    "ms": 933,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 5027,
+    "at": 127010,
+    "sure": 858,
+    "ms": 878,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 5091,
+    "at": 130739,
+    "sure": 774,
+    "ms": 789,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4863,
+    "at": 121529,
+    "sure": 462,
+    "ms": 480,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 5063,
+    "at": 130211,
+    "sure": 360,
+    "ms": 377,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 4924,
+    "at": 125085,
+    "sure": 337,
+    "ms": 356,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 4937,
+    "at": 125532,
+    "sure": 321,
+    "ms": 339,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   },
+   {
+    "n": 4964,
+    "at": 125927,
+    "sure": 315,
+    "ms": 335,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 5127,
+    "at": 132882,
+    "sure": 290,
+    "ms": 310,
+    "what": "renderContext_5:   1458x486 rgba16float (1)"
+   }
+  ],
+  "trouble": []
+ },
+ {
+  "name": "times-square",
+  "what": "draw",
+  "engine": "chrome",
+  "opened": [
+   30.6
+  ],
+  "pictures": [
+   75.1,
+   80
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 34.5,
+  "there": 76.5,
+  "steps": "papers 1.3, card 1.4, ground 5.1, water 7.2, houses 10.4, plants 13.9, rocks 16.8, life 16.9, streets 23.0, trimmings 23.1, things 23.5, sky 25.3, ready 25.3, whole 72.6",
+  "stops": [
+   [
+    70,
+    341
+   ],
+   [
+    1909,
+    439
+   ],
+   [
+    2348,
+    464
+   ],
+   [
+    3942,
+    622
+   ],
+   [
+    4563,
+    286
+   ],
+   [
+    5374,
+    797
+   ],
+   [
+    7761,
+    830
+   ],
+   [
+    9946,
+    1158,
+    "writeTexture 25 134"
+   ],
+   [
+    11506,
+    603
+   ],
+   [
+    16911,
+    463
+   ],
+   [
+    18099,
+    318
+   ],
+   [
+    18417,
+    277
+   ],
+   [
+    20925,
+    256
+   ],
+   [
+    22126,
+    267
+   ],
+   [
+    22494,
+    283
+   ],
+   [
+    23017,
+    493
+   ],
+   [
+    23537,
+    623
+   ],
+   [
+    24159,
+    276
+   ],
+   [
+    25143,
+    9903,
+    "writeTexture 90 1141",
+    "submit 475 364"
+   ],
+   [
+    35046,
+    6221,
+    "writeTexture 26 136",
+    "createBuffer 458 115"
+   ],
+   [
+    41267,
+    1981,
+    "writeTexture 29 252",
+    "submit 103 76"
+   ],
+   [
+    43248,
+    1011,
+    "copyExternalImageToTexture 1 392",
+    "writeTexture 6 76"
+   ],
+   [
+    44259,
+    624,
+    "writeTexture 13 69",
+    "copyExternalImageToTexture 1 25"
+   ],
+   [
+    44883,
+    959,
+    "writeTexture 3 269"
+   ],
+   [
+    45842,
+    824,
+    "writeTexture 225 480"
+   ],
+   [
+    46666,
+    1583,
+    "writeTexture 69 870"
+   ],
+   [
+    48248,
+    1045,
+    "writeTexture 10 56"
+   ],
+   [
+    49293,
+    716,
+    "copyExternalImageToTexture 2 103",
+    "writeTexture 2 35"
+   ],
+   [
+    50010,
+    369,
+    "copyExternalImageToTexture 2 120",
+    "writeTexture 1 17"
+   ],
+   [
+    50379,
+    265,
+    "writeTexture 4 80"
+   ],
+   [
+    51422,
+    762,
+    "writeBuffer 165 42",
+    "writeTexture 2 17"
+   ],
+   [
+    52184,
+    835
+   ],
+   [
+    53425,
+    3452
+   ],
+   [
+    56877,
+    624
+   ],
+   [
+    57501,
+    373
+   ],
+   [
+    57874,
+    374
+   ],
+   [
+    58289,
+    284
+   ],
+   [
+    58573,
+    505
+   ],
+   [
+    59077,
+    1009
+   ],
+   [
+    60110,
+    1269
+   ],
+   [
+    65438,
+    4749,
+    "writeTexture 79 4617"
+   ],
+   [
+    70197,
+    1404,
+    "submit 80 32"
+   ],
+   [
+    72517,
+    258
+   ]
+  ],
+  "made": {
+   "whole": 106,
+   "moving": 24,
+   "frames": 14,
+   "uses": 21,
+   "page": 2597.9999999993015,
+   "card": 12413.499999999884
+  },
+  "card": {
+   "textures": 656,
+   "buffers": 345,
+   "most": 1687,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2428,
+    "at": 76147,
+    "sure": 1310,
+    "ms": 1346,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2130,
+    "at": 72750,
+    "sure": 1046,
+    "ms": 1056,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 1588,
+    "at": 62587,
+    "sure": 960,
+    "ms": 965,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2524,
+    "at": 78152,
+    "sure": 610,
+    "ms": 635,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 1562,
+    "at": 61419,
+    "sure": 589,
+    "ms": 610,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 1655,
+    "at": 64724,
+    "sure": 566,
+    "ms": 572,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2492,
+    "at": 77831,
+    "sure": 516,
+    "ms": 543,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 1575,
+    "at": 62064,
+    "sure": 493,
+    "ms": 496,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3,
+    "at": 10202,
+    "sure": 407,
+    "ms": 1001,
+    "what": ": texture to texture 2560x2048 rgba8unorm (12)"
+   },
+   {
+    "n": 1601,
+    "at": 63596,
+    "sure": 351,
+    "ms": 377,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2588,
+    "at": 78728,
+    "sure": 274,
+    "ms": 308,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 1627,
+    "at": 64316,
+    "sure": 265,
+    "ms": 280,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2460,
+    "at": 76441,
+    "sure": 265,
+    "ms": 297,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2186,
+    "at": 74221,
+    "sure": 257,
+    "ms": 353,
+    "what": "renderContext_11:   1536x1024 rgba16float (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "",
+  "what": "open",
+  "engine": "webkit",
+  "opened": 37.6,
+  "there": 136.8,
+  "steps": "papers 1.5, card 1.6, ground 6.0, water 7.8, houses 9.8, plants 13.8, rocks 17.4, life 17.6, streets 25.1, trimmings 25.2, things 25.4, sky 27.5, ready 27.6, whole 131.5",
+  "stops": [
+   [
+    203,
+    934
+   ],
+   [
+    2218,
+    401
+   ],
+   [
+    2619,
+    1332
+   ],
+   [
+    5201,
+    644
+   ],
+   [
+    5890,
+    885
+   ],
+   [
+    8486,
+    303
+   ],
+   [
+    9254,
+    631,
+    "writeTexture 25 49"
+   ],
+   [
+    9885,
+    614
+   ],
+   [
+    11123,
+    421
+   ],
+   [
+    13781,
+    317
+   ],
+   [
+    17644,
+    422
+   ],
+   [
+    18066,
+    343
+   ],
+   [
+    19117,
+    523
+   ],
+   [
+    20167,
+    314
+   ],
+   [
+    23503,
+    345
+   ],
+   [
+    24114,
+    259
+   ],
+   [
+    24422,
+    268
+   ],
+   [
+    25175,
+    333
+   ],
+   [
+    25508,
+    845
+   ],
+   [
+    26353,
+    300
+   ],
+   [
+    27498,
+    6622,
+    "writeTexture 27 330",
+    "copyExternalImageToTexture 1 44"
+   ],
+   [
+    34120,
+    12394,
+    "writeBuffer 971 313",
+    "createBuffer 929 254"
+   ],
+   [
+    46514,
+    5399,
+    "writeTexture 30 68",
+    "copyExternalImageToTexture 1 30"
+   ],
+   [
+    51913,
+    3330,
+    "writeTexture 25 134",
+    "copyExternalImageToTexture 1 31"
+   ],
+   [
+    55243,
+    3660,
+    "writeTexture 218 98",
+    "writeBuffer 214 12"
+   ],
+   [
+    58903,
+    2217,
+    "writeBuffer 62 62"
+   ],
+   [
+    61120,
+    10321,
+    "writeBuffer 193 333",
+    "writeTexture 15 161"
+   ],
+   [
+    71441,
+    8416,
+    "writeTexture 76 921",
+    "createBuffer 958 652"
+   ],
+   [
+    79857,
+    9518,
+    "copyExternalImageToTexture 2 654",
+    "writeTexture 7 78"
+   ],
+   [
+    89375,
+    5940,
+    "writeTexture 3 99"
+   ],
+   [
+    95315,
+    5906,
+    "copyExternalImageToTexture 3 259",
+    "writeTexture 6 50"
+   ],
+   [
+    101221,
+    759,
+    "copyExternalImageToTexture 1 296",
+    "writeTexture 3 207"
+   ],
+   [
+    101980,
+    749,
+    "copyExternalImageToTexture 1 93"
+   ],
+   [
+    103132,
+    392,
+    "writeTexture 1 375"
+   ],
+   [
+    103871,
+    3997,
+    "writeBuffer 157 22"
+   ],
+   [
+    107914,
+    766
+   ],
+   [
+    108793,
+    560
+   ],
+   [
+    115218,
+    329
+   ],
+   [
+    118050,
+    4137
+   ],
+   [
+    122224,
+    251
+   ],
+   [
+    122971,
+    5809,
+    "writeTexture 79 938"
+   ],
+   [
+    128790,
+    359
+   ],
+   [
+    129149,
+    496,
+    "writeBuffer 218 28"
+   ],
+   [
+    129645,
+    311
+   ],
+   [
+    130149,
+    626
+   ],
+   [
+    130784,
+    355
+   ],
+   [
+    131337,
+    1809
+   ],
+   [
+    133463,
+    306
+   ],
+   [
+    133832,
+    849
+   ],
+   [
+    134681,
+    4425
+   ],
+   [
+    139106,
+    2459
+   ],
+   [
+    141565,
+    1292
+   ],
+   [
+    142930,
+    2629
+   ],
+   [
+    145559,
+    1381
+   ],
+   [
+    146940,
+    724
+   ],
+   [
+    147728,
+    625
+   ],
+   [
+    148353,
+    740
+   ],
+   [
+    149093,
+    907
+   ],
+   [
+    150247,
+    601
+   ],
+   [
+    151527,
+    292
+   ],
+   [
+    153725,
+    290
+   ],
+   [
+    154107,
+    309
+   ]
+  ],
+  "made": {
+   "whole": 117,
+   "moving": 18,
+   "frames": 36,
+   "uses": 18,
+   "page": 4304,
+   "card": 14871
+  },
+  "card": {
+   "textures": 653,
+   "buffers": 346,
+   "most": 1215,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 3269,
+    "at": 108944,
+    "sure": 2224,
+    "ms": 2237,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 13,
+    "at": 9339,
+    "sure": 1589,
+    "ms": 1609,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 3349,
+    "at": 115259,
+    "sure": 1142,
+    "ms": 1164,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3336,
+    "at": 114265,
+    "sure": 926,
+    "ms": 943,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 30,
+    "at": 9702,
+    "sure": 857,
+    "ms": 869,
+    "what": ": compute, to texture 256x256 bc7-rgba-unorm (18)"
+   },
+   {
+    "n": 2958,
+    "at": 102727,
+    "sure": 823,
+    "ms": 855,
+    "what": ": compute, to texture 1024x1024 bc7-rgba-unorm-srgb (22)"
+   },
+   {
+    "n": 3282,
+    "at": 111662,
+    "sure": 776,
+    "ms": 787,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3323,
+    "at": 113563,
+    "sure": 643,
+    "ms": 661,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3473,
+    "at": 121895,
+    "sure": 575,
+    "ms": 593,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3362,
+    "at": 116461,
+    "sure": 567,
+    "ms": 590,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3310,
+    "at": 113051,
+    "sure": 439,
+    "ms": 456,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3390,
+    "at": 117418,
+    "sure": 390,
+    "ms": 413,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3297,
+    "at": 112521,
+    "sure": 389,
+    "ms": 401,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3377,
+    "at": 117094,
+    "sure": 261,
+    "ms": 274,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   }
+  ],
+  "trouble": []
+ },
+ {
+  "name": "times-square",
+  "query": "&alike=off",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 37,
+  "there": 70.7,
+  "steps": "papers 0.6, card 0.7, ground 4.6, water 6.6, houses 7.8, plants 13.1, rocks 15.1, life 15.2, streets 21.4, trimmings 21.4, things 21.8, sky 23.3, ready 23.3, whole 65.2",
+  "stops": [
+   [
+    1261,
+    546
+   ],
+   [
+    3617,
+    765
+   ],
+   [
+    4875,
+    897
+   ],
+   [
+    7123,
+    1233,
+    "writeTexture 25 180"
+   ],
+   [
+    8744,
+    491
+   ],
+   [
+    15225,
+    458
+   ],
+   [
+    16475,
+    358
+   ],
+   [
+    16860,
+    386
+   ],
+   [
+    20383,
+    283
+   ],
+   [
+    20897,
+    279
+   ],
+   [
+    21328,
+    462
+   ],
+   [
+    21819,
+    602
+   ],
+   [
+    22421,
+    324
+   ],
+   [
+    23199,
+    7007,
+    "writeTexture 62 864",
+    "submit 290 108"
+   ],
+   [
+    30206,
+    2753,
+    "writeTexture 35 419",
+    "createBuffer 415 14"
+   ],
+   [
+    32958,
+    2514,
+    "writeTexture 23 340",
+    "createBuffer 274 17"
+   ],
+   [
+    35472,
+    1113,
+    "writeTexture 37 77",
+    "submit 248 20"
+   ],
+   [
+    36585,
+    1431,
+    "writeTexture 220 82",
+    "submit 245 14"
+   ],
+   [
+    38016,
+    977,
+    "writeTexture 16 145",
+    "submit 172 12"
+   ],
+   [
+    38993,
+    2950,
+    "writeTexture 81 1477"
+   ],
+   [
+    42157,
+    438,
+    "writeTexture 1 244"
+   ],
+   [
+    42594,
+    494,
+    "copyExternalImageToTexture 3 121",
+    "writeTexture 3 41"
+   ],
+   [
+    43826,
+    1097,
+    "submit 80 26",
+    "writeBuffer 165 13"
+   ],
+   [
+    45097,
+    256
+   ],
+   [
+    45353,
+    3913
+   ],
+   [
+    49266,
+    594
+   ],
+   [
+    49860,
+    441
+   ],
+   [
+    50363,
+    356
+   ],
+   [
+    50766,
+    369
+   ],
+   [
+    51135,
+    565
+   ],
+   [
+    51749,
+    1283
+   ],
+   [
+    53032,
+    459
+   ],
+   [
+    53491,
+    429
+   ],
+   [
+    53941,
+    616
+   ],
+   [
+    54557,
+    1364
+   ],
+   [
+    59037,
+    3977,
+    "writeTexture 79 3815"
+   ],
+   [
+    63041,
+    312
+   ],
+   [
+    68086,
+    711
+   ],
+   [
+    68931,
+    777
+   ],
+   [
+    69788,
+    540
+   ],
+   [
+    71588,
+    261,
+    "submit 77 18"
+   ],
+   [
+    71849,
+    258,
+    "submit 32 27"
+   ],
+   [
+    74603,
+    264
+   ],
+   [
+    74867,
+    269,
+    "submit 28 12"
+   ],
+   [
+    75214,
+    339
+   ]
+  ],
+  "made": {
+   "whole": 108,
+   "moving": 23,
+   "frames": 21,
+   "uses": 21,
+   "page": 1478.8999999994412,
+   "card": 14712.200000000652
+  },
+  "card": {
+   "textures": 655,
+   "buffers": 345,
+   "most": 1636,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 3337,
+    "at": 72730,
+    "sure": 1426,
+    "ms": 1588,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2597,
+    "at": 65316,
+    "sure": 1132,
+    "ms": 1133,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2071,
+    "at": 55944,
+    "sure": 963,
+    "ms": 982,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 4681,
+    "at": 79089,
+    "sure": 895,
+    "ms": 1007,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 4715,
+    "at": 79274,
+    "sure": 797,
+    "ms": 884,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 1,
+    "at": 7291,
+    "sure": 665,
+    "ms": 1068,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 2138,
+    "at": 58290,
+    "sure": 592,
+    "ms": 619,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2084,
+    "at": 56958,
+    "sure": 484,
+    "ms": 494,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 4751,
+    "at": 80139,
+    "sure": 428,
+    "ms": 471,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 3,
+    "at": 7594,
+    "sure": 391,
+    "ms": 931,
+    "what": ": texture to texture 2560x2048 rgba8unorm (12)"
+   },
+   {
+    "n": 2889,
+    "at": 70300,
+    "sure": 358,
+    "ms": 528,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   },
+   {
+    "n": 2097,
+    "at": 57480,
+    "sure": 300,
+    "ms": 306,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2110,
+    "at": 57826,
+    "sure": 275,
+    "ms": 290,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2953,
+    "at": 70842,
+    "sure": 268,
+    "ms": 321,
+    "what": "renderContext_5:   1536x1024 rgba16float (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "times-square",
+  "query": "&alike=off",
+  "what": "open",
+  "engine": "webkit",
+  "opened": 40,
+  "there": 104,
+  "steps": "papers 1.7, card 1.7, ground 7.0, water 8.7, houses 12.2, plants 16.3, rocks 19.1, life 19.2, streets 26.2, trimmings 26.3, things 26.5, sky 28.5, ready 28.6, whole 99.1",
+  "stops": [
+   [
+    324,
+    954
+   ],
+   [
+    2596,
+    1687
+   ],
+   [
+    5589,
+    677
+   ],
+   [
+    6373,
+    912
+   ],
+   [
+    9465,
+    479
+   ],
+   [
+    11782,
+    1178,
+    "writeTexture 25 99"
+   ],
+   [
+    13588,
+    414
+   ],
+   [
+    14002,
+    305
+   ],
+   [
+    19219,
+    342
+   ],
+   [
+    19561,
+    386
+   ],
+   [
+    20593,
+    447
+   ],
+   [
+    21287,
+    321
+   ],
+   [
+    24562,
+    276
+   ],
+   [
+    25112,
+    288
+   ],
+   [
+    25546,
+    274
+   ],
+   [
+    26190,
+    355
+   ],
+   [
+    26545,
+    369
+   ],
+   [
+    26914,
+    712
+   ],
+   [
+    27626,
+    289
+   ],
+   [
+    28583,
+    13758,
+    "writeTexture 101 312",
+    "writeBuffer 1018 114"
+   ],
+   [
+    42341,
+    3438,
+    "writeTexture 32 258"
+   ],
+   [
+    45779,
+    1824,
+    "writeTexture 18 70",
+    "copyExternalImageToTexture 2 38"
+   ],
+   [
+    47603,
+    1886,
+    "writeTexture 15 127",
+    "writeBuffer 191 28"
+   ],
+   [
+    49489,
+    5706,
+    "writeTexture 215 305",
+    "writeBuffer 55 113"
+   ],
+   [
+    55195,
+    8165,
+    "writeTexture 82 1416",
+    "writeBuffer 1055 21"
+   ],
+   [
+    63360,
+    3765,
+    "copyExternalImageToTexture 1 199",
+    "writeTexture 13 177"
+   ],
+   [
+    67125,
+    2751,
+    "copyExternalImageToTexture 1 447",
+    "writeTexture 3 90"
+   ],
+   [
+    69876,
+    2707,
+    "copyExternalImageToTexture 3 242",
+    "writeTexture 5 20"
+   ],
+   [
+    72583,
+    1046,
+    "writeTexture 4 227"
+   ],
+   [
+    73629,
+    1876,
+    "copyExternalImageToTexture 2 190",
+    "writeTexture 1 17"
+   ],
+   [
+    75562,
+    274
+   ],
+   [
+    76139,
+    2408,
+    "writeBuffer 159 12"
+   ],
+   [
+    86412,
+    1489
+   ],
+   [
+    88503,
+    5197,
+    "writeTexture 79 446"
+   ],
+   [
+    93700,
+    490
+   ],
+   [
+    94202,
+    3162,
+    "writeBuffer 283 10"
+   ],
+   [
+    98026,
+    675
+   ],
+   [
+    99035,
+    949
+   ],
+   [
+    100441,
+    264
+   ],
+   [
+    100830,
+    718
+   ],
+   [
+    101591,
+    940
+   ],
+   [
+    102531,
+    881
+   ],
+   [
+    103412,
+    442
+   ],
+   [
+    103854,
+    470
+   ],
+   [
+    104464,
+    854
+   ],
+   [
+    105464,
+    2484
+   ],
+   [
+    107948,
+    487
+   ],
+   [
+    108491,
+    1878
+   ],
+   [
+    110369,
+    888
+   ],
+   [
+    111257,
+    303
+   ],
+   [
+    111560,
+    275
+   ],
+   [
+    111835,
+    261
+   ],
+   [
+    112363,
+    3261,
+    "createBindGroup 41 17"
+   ],
+   [
+    115624,
+    2598
+   ],
+   [
+    118222,
+    4230
+   ],
+   [
+    122452,
+    5572
+   ],
+   [
+    128024,
+    1903
+   ],
+   [
+    129927,
+    329
+   ]
+  ],
+  "made": {
+   "whole": 102,
+   "moving": 24,
+   "frames": 38,
+   "uses": 16,
+   "page": 2167,
+   "card": 10530
+  },
+  "card": {
+   "textures": 637,
+   "buffers": 345,
+   "most": 1213,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 2962,
+    "at": 79230,
+    "sure": 2431,
+    "ms": 2448,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 13,
+    "at": 11810,
+    "sure": 1763,
+    "ms": 2141,
+    "what": "clear: draw  3456x8192 rgba8unorm (1)"
+   },
+   {
+    "n": 3491,
+    "at": 97095,
+    "sure": 922,
+    "ms": 935,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3029,
+    "at": 84073,
+    "sure": 841,
+    "ms": 855,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3042,
+    "at": 84960,
+    "sure": 717,
+    "ms": 734,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3016,
+    "at": 83424,
+    "sure": 594,
+    "ms": 610,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2988,
+    "at": 82300,
+    "sure": 578,
+    "ms": 590,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2975,
+    "at": 81754,
+    "sure": 473,
+    "ms": 489,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3003,
+    "at": 82942,
+    "sure": 393,
+    "ms": 412,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3055,
+    "at": 85746,
+    "sure": 329,
+    "ms": 344,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3150,
+    "at": 88203,
+    "sure": 271,
+    "ms": 290,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 3068,
+    "at": 86118,
+    "sure": 267,
+    "ms": 280,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 depth32float, texture to texture 288x162 rgba16float (6)"
+   },
+   {
+    "n": 2717,
+    "at": 75872,
+    "sure": 181,
+    "ms": 226,
+    "what": "mipmaps: draw  2048x2048 rgba8unorm (11)"
+   },
+   {
+    "n": 2886,
+    "at": 78904,
+    "sure": 144,
+    "ms": 165,
+    "what": "renderContext_12:   4096x2048 r8unorm (1)"
+   }
+  ],
+  "trouble": []
+ }
+]
