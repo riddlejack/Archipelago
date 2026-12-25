@@ -61,7 +61,7 @@ def pack(p: dict) -> tuple[np.ndarray, np.ndarray]:
 
 class Index:
     def __init__(self, folder: str | Path):
-        f = Path(folder)
+        self.folder = f = Path(folder)
         self.photos = json.loads((f / "photos.json").read_text())
         self.place = np.array([[p["lat"], p["lon"]] for p in self.photos])
         self.prints = np.load(f / "prints.npy").astype("f4")
@@ -110,7 +110,7 @@ def save(folder: str | Path, photos: list[dict], prints: np.ndarray, points: lis
         new = {k: np.concatenate([np.asarray(getattr(old, k))[keep].astype(a.dtype), a]) for k, a in new.items()}
         if (Path(onto) / "space.npz").exists():  # the new photos wait for the next `python -m locate.solve`
             z = dict(np.load(Path(onto) / "space.npz"))
-            solved = z | {k: np.concatenate([z[k][keep], np.full((n, *z[k].shape[1:]), none, z[k].dtype)]) for k, none in (("of", -1), ("at", np.nan), ("model", -1))}
+            solved = z | {k: np.concatenate([z[k][keep], np.full((n, *z[k].shape[1:]), none, z[k].dtype)]) for k, none in (("of", -1), ("at", np.nan), ("model", -1), ("look", np.nan)) if k in z}
     f.mkdir(parents=True, exist_ok=True)
     np.savez(f / "basis.npz", mean=mean.astype("f4"), v=v.astype("f4"))
     for k, a in new.items():

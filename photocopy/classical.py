@@ -786,12 +786,16 @@ def raise_masses(j, M, A, look, rng, measured=False):
         solid = [m for m in A if m.role not in ("column", "pole")] or A
     main = max(solid, key=lambda m: m.poly.area * max(m.eave - max(m.foot, g), 0.1))
     top = main.eave - g
-    colonnade = len(cols) > 24
-    reach = [m.eave - g for m in cols if m.foot < g + 2]
+    low = [m for m in cols if m.foot < g + 5]
+    M.__dict__["columns"] = len(cols)  # (nine carved leaf by leaf had left nothing for the Pantheon's other forty)
+    colonnade = len(low) > 24 or len(cols) > 24 and not look.grand  # (those round a drum are no colonnade: the Pantheon's porch had bare posts for columns)
+    if len(low) > 3 and look.grand:
+        spots = np.array([(m.poly.centroid.x, m.poly.centroid.y) for m in low])
+    reach = [m.eave - g for m in cols if m.foot < g + 5]
     order = float(np.median(reach)) if reach and not colonnade else None
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
-    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
+    figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade and not (order and order > .75 * top) else 0.0
     saints = j.tags.get("saints") or ()
     if j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does; those the map knows (landmarks.things) stand there already, and the row goes on
         figure = 3.2
@@ -835,6 +839,12 @@ def raise_masses(j, M, A, look, rng, measured=False):
             under = [x.eave for x in A if x is not m and x.role in ("body", "deck") and x.eave < m.foot + .3 and x.poly.intersection(m.poly).area > .6 * m.poly.area]
             if under and .3 < m.foot - max(under) < 9:
                 m.foot = max(under) - .1
+    # behind a ring of columns under a dome stands the wall of its drum, though the map leaves it out: one saw the sky through the Pantheon's
+    for m in [m for m in A if m.role == "drum" and m.cap]:
+        r = math.sqrt(m.poly.area / math.pi)
+        ring = [x for x in cols if x.foot > g + 10 and x.eave < m.eave and r * .9 < x.poly.centroid.distance(m.poly.centroid) < 1.7 * r]
+        if len(ring) > 7:
+            m.foot = min(m.foot, min(x.foot for x in ring))
     # a porch belongs before the dome, or else in the middle of the front
     middle = next((m.poly.centroid for m in sorted(A, key=lambda m: -m.poly.area) if m.role == "drum" and m.cap), main.poly.centroid)
     along = np.array([-front[1], front[0]])
@@ -856,7 +866,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
             H = m.eave - max(m.foot, g)
             r = max(math.sqrt(m.poly.area / math.pi), H / 20.5)
             foot = m.foot if m.foot > g + 1 or colonnade else g
-            if colonnade:
+            if colonnade and (look.what != "church" or not j.near):
                 pier(M, c, foot, m.eave, r)
             else:
                 o.column(M, c, foot, m.eave, r, look.columns, (front[1], -front[0]))
@@ -913,7 +923,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 u, off = rel @ np.array(s.d), rel @ np.array(o.out(s.d))
                 on = (u > -1.0) & (u < s.L + 1.0) & (np.abs(off) < 2.2)
                 axes = sorted(float(np.clip(x, 0, s.L)) for x in u[on]) or None
-            if m.foot > g + 2.5 and f:
+            deep = axes and len(axes) > 3 and m.eave - m.foot < 4 and min((x.poly.distance(shapely.Point(*o.at(s.a, s.d, s.L * k))) for k in (.3, .5, .7) for x in A if x.role == "body" and x.foot < g + 1 and x.eave > g + 8), default=0) > 2.5  # only a beam lies on them and the nearest wall stands well behind: a porch one walks into (not St Peter's, whose attic is a wall)
+            if m.foot > g + 2.5 and f and not deep:
                 if order and order > 18 and axes or m.foot - g < 0.45 * top and not axes:
                     # nothing that high stands free: there is a wall behind the columns, or an arch under the wing
                     k = -max(order or 0, 10) / 20.5 * 0.55 if axes else 0.0

@@ -33,8 +33,9 @@ function opened(v: number[], ring: boolean): number[] {
 
 /** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
  *  `malls`: streets for people on foot; one that runs down the middle between two carriageways is one pavement with those beside it.
- *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): void {
+ *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside.
+ *  Hands back at which point and with which run each line's begin: no line asks after another. */
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): [points: number, runs: number][] {
   const mall = new Files<Way>(16);
   for (const q of malls) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); mall.put(q, x - 14, z - 14, x + 14, z + 14); }
   const axis = (x: number, z: number, ox: number, oz: number): number => {
@@ -60,7 +61,9 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     }
     return false;
   };
+  const from: [number, number][] = [];
   for (const line of lines) {
+    from.push([out.p.length / POINT, out.runs.length]);
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
     const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
@@ -148,6 +151,17 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       out.runs.push([first, b - a, stone, ...dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]), ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
     }
   }
+  return from;
+}
+/** The kerbs of all `lines`, those drawn `again` in place of what there was. `from` and `fresh` say where each line's begin (`kerbs`). */
+export function mended(was: Kerbs, from: [number, number][], again: number[], now: Kerbs, fresh: [number, number][]): Kerbs {
+  const out: Kerbs = { p: [], runs: [], mats: [] }, nth = new Map(again.map((l, i) => [l, i]));
+  from.forEach((_, l) => {
+    const i = nth.get(l), [k, at, j] = i === undefined ? [was, from, l] as const : [now, fresh, i] as const, [p, r] = at[j], [q, e] = at[j + 1] ?? [k.p.length / POINT, k.runs.length], base = out.p.length / POINT - p;
+    for (let o = p * POINT; o < q * POINT; o++) out.p.push(k.p[o]);
+    for (let o = r; o < e; o++) out.runs.push([k.runs[o][0] + base, ...k.runs[o].slice(1)]);
+  });
+  return out;
 }
 
 /** Where the lanes between the houses are of tar like any street. */
@@ -228,7 +242,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
 function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
   const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
   if (all < 2.6 || all > 17) return;
-  const pale = (tint[0] + tint[1] + tint[2]) / 3 > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325], lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
+  const shade = (tint[0] + tint[1] + tint[2]) / 3, pale = shade > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325].map((v) => Math.min(v, v * 0.62 + shade * 0.1 + (shade > 0.16 ? 1 : 0))) /* (among Rome's black setts so pale a line looks like a driver's dash) */, lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
   // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter)
   const walks = all > 7.4 ? lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: stone === flag ? SETTS : flag, hue: tint.map((v) => Math.min(0.46, v * (stone === flag ? 0.8 : 1.22) + 0.015)) }; }).filter((q) => q.W > 0.9) : [];
   for (const { t, W, laid, hue } of [...walks, ...lines.map((t) => ({ t, W: w, laid: flag, hue: walks.length ? [0.2, 0.197, 0.19] : pale }))]) for (let i = a; i < b;) {

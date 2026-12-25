@@ -3,7 +3,7 @@
 
 export interface Known { /** tiles to a degree */ tile: number; /** numbers in a fingerprint */ print: number; /** points kept of a photo, and numbers for the looks of each */ points: number; looks: number; /** photos in one file of points */ together: number; reach: number; photos: number; /** how many photos each tile holds */ tiles: Record<string, number> }
 export interface Place { lat: number; lon: number; /** kilometres */ radius: number }
-export interface Points { n: number; /** x, y on a long side of 640 */ xy: Float32Array; looks: Float32Array }
+export interface Points { n: number; /** x, y on a long side of 640 */ xy: Float32Array; looks: Float32Array; /** how wide the photo is, by the same measure */ wide?: number }
 export interface Find { tile: string; row: number; lat: number; lon: number; alike: number }
 export interface Spot { lat: number; lon: number; /** how many points speak for it, beyond what chance gives */ weight: number; members: number[]; spread: number }
 
@@ -66,13 +66,17 @@ function roots(a: number, b: number, c: number, d: number): number[] {
 const det = (m: ArrayLike<number>): number => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
 
 /** How many of the pairs one camera moved and turned into the other could explain, within `near` pixels: seven pairs at a time are asked for the geometry between
- *  the two photos (its fundamental matrix), and the answer most others agree with counts. */
-export function agree(a: Points, b: Points, pairs: Uint16Array, near = 2.5, most = 1500): number {
+ *  the two photos (its fundamental matrix), and the answer most others agree with counts. Gives the pairs that do. */
+export function agree(a: Points, b: Points, pairs: Uint16Array, near = 2.5, most = 1500): Uint16Array {
   const n = pairs.length / 2;
-  if (n < 8) return 0;
-  const p = new Float64Array(n * 4), A = new Float64Array(63), F = new Float64Array(9), U = new Float64Array(9), V = new Float64Array(9), pick = new Int32Array(7), t = near * near;
+  if (n < 8) return new Uint16Array(0);
+  const p = new Float64Array(n * 4), off = (F: Float64Array, i: number): number => {
+    const o = i * 4, X = p[o], Y = p[o + 1], u = p[o + 2], v = p[o + 3], l = F[0] * X + F[1] * Y + F[2], m = F[3] * X + F[4] * Y + F[5], k = F[6] * X + F[7] * Y + F[8], q = F[0] * u + F[3] * v + F[6], r = F[1] * u + F[4] * v + F[7], e = u * l + v * m + k;
+    return ((e * e) / (l * l + m * m + q * q + r * r)) * 102400;
+  };
+  const A = new Float64Array(63), F = new Float64Array(9), U = new Float64Array(9), V = new Float64Array(9), G = new Float64Array(9), pick = new Int32Array(7), t = near * near;
   for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { p[4 * i + k] = (a.xy[2 * pairs[2 * i] + k] - 320) / 320; p[4 * i + 2 + k] = (b.xy[2 * pairs[2 * i + 1] + k] - 320) / 320; }
-  let seed = 7, tries = most, best = 0, least = Infinity;
+  let seed = 7, tries = most, least = Infinity;
   const some = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let turn = 0; turn < tries; turn++) {
     for (let i = 0; i < 7; i++) { do pick[i] = Math.floor(some() * n); while (pick.subarray(0, i).includes(pick[i])); }
@@ -99,13 +103,23 @@ export function agree(a: Points, b: Points, pairs: Uint16Array, near = 2.5, most
       for (let i = 0; i < 9; i++) F[i] = x * U[i] + V[i];
       let cost = 0, good = 0;
       for (let i = 0; i < n && cost < least; i++) {
-        const o = i * 4, X = p[o], Y = p[o + 1], u = p[o + 2], v = p[o + 3];
-        const l = F[0] * X + F[1] * Y + F[2], m = F[3] * X + F[4] * Y + F[5], k = F[6] * X + F[7] * Y + F[8], q = F[0] * u + F[3] * v + F[6], r = F[1] * u + F[4] * v + F[7], e = u * l + v * m + k;
-        const d = ((e * e) / (l * l + m * m + q * q + r * r)) * 102400;
+        const d = off(F, i);
         if (d < t) { good++; cost += d / t; } else cost++;
       }
-      if (cost < least) { least = cost; best = good; tries = Math.min(most, Math.max(60, Math.ceil(Math.log(0.001) / Math.log(1 - Math.min(0.999, (good / n) ** 7) + 1e-12)))); }
+      if (cost < least) { least = cost; G.set(F); tries = Math.min(most, Math.max(60, Math.ceil(Math.log(0.001) / Math.log(1 - Math.min(0.999, (good / n) ** 7) + 1e-12)))); }
     }
+  }
+  return least === Infinity ? new Uint16Array(0) : pairs.filter((_, i) => off(G, i >> 1) < t);
+}
+
+/** Which way a photo looks and how long its lens is (by its long side), from the pairs it shares with one whose own are known: far things lie the same way for both.
+ *  `loose` is how many degrees they differ in the middle. */
+export function facing(a: Points, b: Points, pairs: Uint16Array, bearing: number, focal: number): { bearing: number; focal: number; loose: number } {
+  const deg = 180 / Math.PI, n = pairs.length / 2, middle = (v: number[]): number => v.sort((x, y) => x - y)[v.length >> 1], x = Float64Array.from({ length: n }, (_, i) => (a.xy[2 * pairs[2 * i]] - a.wide! / 2) / 640), to = Float64Array.from({ length: n }, (_, i) => Math.atan((b.xy[2 * pairs[2 * i + 1]] - b.wide! / 2) / 640 / focal) * deg);
+  let best = { bearing, focal, loose: Infinity }, least = Infinity;
+  for (let f = 0.5; f < 6; f *= 1.06) {
+    const d = Array.from(to, (v, i) => v - Math.atan(x[i] / f) * deg), m = middle(d.slice()), loose = middle(d.map((v) => Math.abs(v - m))), cost = loose * f; // (a long lens makes everything small)
+    if (cost < least) { least = cost; best = { bearing: (bearing + m + 360) % 360, focal: f, loose }; }
   }
   return best;
 }
