@@ -166,7 +166,7 @@ export class Traffic {
       // (nor does anybody drive up to the eye of who stands in a lane without a pavement, and wait there with the picture full of its bonnet)
       const mine = on > -30 && on < 70 && off < 8 && nearestOn(c.lane, ex, ez).d < 2.6;
       // (nor does one stand at an arm's length waiting for a light, or roll by in those first seconds: it cannot stop short of a street that was shut before its nose)
-      const held = this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 4.5 : 7);
+      const held = this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 6 : 7);
       if (wall || mine || held) { this.away(c); continue; }
       if (!this.thronged && !c.two) continue;
       if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
@@ -176,13 +176,17 @@ export class Traffic {
     }
   }
   /** Whether something going that way comes within `near` metres of whoever looks, from the moment they do until the spot is let go: seen from the last breath before. */
-  private brushes(o: Opening, x: number, z: number, vx: number, vz: number, len: number, near: number): boolean {
+  private brushes(o: Opening, x: number, z: number, vx: number, vz: number, len: number, near: number, from = CLEAR - 0.5, till = CLEAR + ARRIVE): boolean {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
-    for (let t = CLEAR - 0.5; t <= CLEAR + ARRIVE; t += 0.5) { const u = x + vx * t - ex, v = z + vz * t - ez, on = u * o.dx + v * o.dz; if (on > -2 - len / 2 && Math.hypot(Math.max(0, Math.abs(on) - len / 2), u * o.dz - v * o.dx) < near) return true; }
+    for (let t = from; t <= till; t += 0.5) { const u = x + vx * t - ex, v = z + vz * t - ez, on = u * o.dx + v * o.dz; if (on > -2 - len / 2 && Math.hypot(Math.max(0, Math.abs(on) - len / 2), u * o.dz - v * o.dx) < near) return true; }
     return false;
   }
+  /** And whoever turned a corner into the picture since, or changed lanes, or went faster than was thought, is gone when the first look falls on the street. */
+  private sweep(o: Opening): void {
+    for (const c of [...this.riders, ...this.cars]) if (c.s > -1e5 && this.brushes(o, c.x, c.z, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v, c.len, c.two ? 6 : 6.5, 0, 1.5)) this.away(c);
+  }
   private away(c: Car): void {
-    this.out(c);
+    if (c.turn) { this.pending[c.turn.to.id] -= this.size(c); c.lane = c.turn.to; c.turn = null; } else { this.out(c); this.whole(c); }
     while (c.held.length) this.clear(c);
     c.s = -1e6; c.plan = []; c.prev = [];
     this.outside.push({ car: c, till: 12 + 40 * this.roll() });
@@ -206,7 +210,7 @@ export class Traffic {
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : this.thronged ? 14 : 60) && s < z[1] + len) continue;
-      if (salt >= 1500000 && this.opening) { along(l, s, this.f); const v = 5; if (this.brushes(this.opening, this.f.x, this.f.z, this.f.dx * v, this.f.dz * v, len, two ? 4.5 : 7)) continue; }
+      if (salt >= 1500000 && this.opening) { along(l, s, this.f); const v = 5; if (this.brushes(this.opening, this.f.x, this.f.z, this.f.dx * v, this.f.dz * v, len, two ? 6 : 7)) continue; }
       if (this.opening && (along(l, s, this.f), Math.min(Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z), this.wary ? Math.hypot(this.f.x - this.wary.x, this.f.z - this.wary.z) - 1 : 99) < 7 + len / 2)) continue; // (none stands right before the eye, or beside it)
       // (on two wheels they go two and three abreast, and past the cars: kept in one file, a street of Hanoi had room for four)
       const bias = (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), lat = two ? this.rest({ kind: k.kind, two, bias, wid } as Car, l) : 0;
@@ -275,6 +279,7 @@ export class Traffic {
   private readonly liked = new Map<Lane['road'], number>();
   private wary: Eye | null = null;
   private cleared = false;
+  private swept = false;
   private refill: (() => void) | null = null;
   /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
   private empty(o: Opening): void {
@@ -543,6 +548,7 @@ export class Traffic {
   step(time: number): void {
     const here = time - this.since;
     if (this.opening && !this.cleared && here > -CLEAR) { this.cleared = true; this.hush(this.quiet); this.refill?.(); this.refill = null; }
+    if (this.opening && !this.swept && here > -DT * 1.5) { this.swept = true; this.sweep(this.opening); }
     if (this.opening && here > ARRIVE) { this.opening = null; this.hush(this.quiet); }
     if (this.wary && here > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }

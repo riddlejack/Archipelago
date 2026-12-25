@@ -146,6 +146,20 @@ def hard(w) -> bool:
     return bool(kind) and kind.value in ("granite", "gneiss")
 
 
+def washed(w, r: int, k: np.ndarray) -> np.ndarray:
+    """A ring's classes with the hem of a hard coast bare: the winter's seas leave no turf within some steps of the water, and a skerry is hardly anything else. In cells of eight metres the map of land
+    cover had grass down to the waterline, and Reine's islets lay on the sea like pancakes."""
+    sea, g = (w.data.get("sea") or {}).get(r), w.grids[r]
+    if not r or g.cell > 12 or sea is None or not sea.any() or not hard(w):
+        return k
+    off = ndimage.distance_transform_edt(~sea) * g.cell
+    lab, n = ndimage.label(~sea)
+    small = (np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2 < 2e4)[lab]
+    roofs = [(f.geom.buffer(12), 1) for f in (w.data.get("mid") or {}).get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    wild = ~(surface.rasterize(roofs, g) > 0) if roofs else True
+    return np.where((off <= g.cell * (1 + small)) & ~sea & wild & np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
+
+
 BESIDE, FREE, STRIP = 90.0, 12.0, 45.0  # metres: from the bare rock that makes a shore stony, from a mapped beach, and across the strip
 
 
