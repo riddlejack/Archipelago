@@ -182,6 +182,9 @@ jobs:
       - name: No shader asks for the root of what is below nought
         if: matrix.world == 'valley'
         run: node tests/held.mjs
+      - name: Far cliffs keep their shape and their rim with fewer corners
+        if: matrix.world == 'valley'
+        run: node tests/coarser.mjs
 
   islands:
     name: The six islands
