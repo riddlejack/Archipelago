@@ -15,6 +15,8 @@ import { solve, type Pin, type Trust } from './solve';
 import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } from './view';
 
 const D = Math.PI / 180, EYE = 1.6;
+/** So far from where a photo says it was taken its camera is looked for at least, meters. */
+const ROUND = 15;
 /** So long is a camera looked for, milliseconds: a laptop's card takes two or three seconds, and the network has to come first. (?patient: as long as it takes, and also without a graphics card.) */
 const patient = new URLSearchParams(location.search).has('patient'), PATIENCE = patient ? 6e5 : 20000;
 export interface Spot { lat: number; lon: number }
@@ -158,7 +160,7 @@ export class Reveal {
   paper(p: Paper): void {
     if (this.stop.signal.aborted) return;
     try { this.sheet ??= this.unfold(); } catch (e) { console.warn('no paper', e); return; }
-    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
+    if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.parts.floor(60, 3, (x, z) => { const g = this.ground(x, z); return this.deck(x, z, g) ? this.ground(0, 0) : NaN; }); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.parts.add(p);
     void this.search();
@@ -166,7 +168,7 @@ export class Reveal {
     if (p.houses) {
       this.houses = p.houses;
       // (what a phone says of its spot is some meters off, and often lies in a house)
-      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + this.eye }; this.first = { ...this.camera }; }
+      if (!this.touched && !this.pins.length) { const [x, z] = this.outside(this.camera.x, this.camera.z); this.camera = { ...this.camera, x, z, y: this.ground(x, z) + this.eye }; this.first = { ...this.camera }; if (this.start) this.start = { ...this.camera }; }
     }
     // (the houses come a moment after the ground, and are what one looks for)
     if (this.sheet.there && this.doing === 'wait' && !this.app) { if (p.houses) this.begin(); else setTimeout(() => this.begin(), 3000); }
@@ -185,6 +187,10 @@ export class Reveal {
   private readonly parts = new Known();
   /** it is looking for the camera by itself: not yet, just now, or done with it */
   private missed = false;
+  /** what it found it is not sure of itself */
+  private unsure = false;
+  /** where the photo says it was taken, facing north where it doesn't say which way: how one starts by hand */
+  private start: Camera | null = null;
   private seeking: 'soon' | 'now' | 'done' = 'soon';
   /** other cameras that may be the right one */
   private others: Camera[] = [];
@@ -192,6 +198,7 @@ export class Reveal {
   private async search(): Promise<void> {
     if (this.seeking !== 'soon' || !this.image || !this.parts.ready || this.touched) return;
     // (without a graphics card it takes minutes, and stops the whole page meanwhile)
+    this.start = { ...this.first };
     if (!patient && this.sheet?.slow) { this.seeking = 'done'; if (this.doing === 'line') this.does('line'); return; }
     this.seeking = 'now';
     // (a slow card takes minutes: whoever has one gets the best guess so far, and the rest is done by hand)
@@ -201,20 +208,44 @@ export class Reveal {
     if (this.doing === 'line') this.does('line');
     const { shot } = this.ask, c = this.first, stop = AbortSignal.any([this.stop.signal, this.hand.signal, late.signal]);
     try {
-      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
+      const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? Math.min(60, Math.max(ROUND, 1.5 * (shot.near ?? 0))) : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: this.eye }, stop, (g) => { best = g; void this.glide(g); });
       this.seeking = 'done';
-      this.missed = r.sure === 'no';
-      this.others = r.sure === 'no' ? [] : r.others.map(camera);
-      // (the best of nothing helps nobody: back to where the photo says it was)
-      // (how sure it may call itself has not been measured yet: until then the last word is the visitor's)
-      await this.found(r.sure === 'no' ? c : camera(r.pose), r.sure === 'yes' ? 'maybe' : r.sure);
+      // (also what it calls the best of nothing is shown: of the first three such, two looked the right way. How sure it may call itself has not been measured
+      // on enough photos yet: until then the last word is the visitor's)
+      this.unsure = r.sure === 'no';
+      this.others = r.others.map(camera);
+      await this.found(camera(r.pose), 'maybe');
     } catch (e) {
       if (!stop.aborted) console.warn('no camera', e);
+      this.missed = !best && !this.touched;
       this.seeking = 'done';
       if (late.signal.aborted && best) await this.found(best, 'maybe'); else if (this.doing === 'line') this.does('line');
     } finally { clearTimeout(clock); }
   }
-  private readonly hand = new AbortController();
+  private hand = new AbortController();
+  /** The same from where somebody has turned the view to by hand: only what is close to that is looked at. */
+  private async snap(): Promise<void> {
+    if (!this.image || this.seeking === 'now') return;
+    this.free = true;
+    this.remember();
+    const c = this.camera, hand = (this.hand = new AbortController()), late = new AbortController(), clock = window.setTimeout(() => late.abort(), PATIENCE), stop = AbortSignal.any([this.stop.signal, hand.signal, late.signal]);
+    this.seeking = 'now';
+    this.pins = [];
+    this.does('line');
+    try {
+      const r = await look(this.image, this.parts, { x: c.x, z: c.z, error: 12, bearing: ((c.yaw % 360) + 360) % 360, bearingError: 12, vfov: this.trust.lens < 0.1 ? c.vfov : null, eye: this.eye }, stop, (g) => { if (!stop.aborted) void this.glide(g, true); });
+      this.seeking = 'done';
+      this.unsure = r.sure === 'no';
+      this.others = r.others.map(camera);
+      await this.glide(camera(r.pose), true);
+      if (stop.aborted) return;
+      this.maybe = 1 + this.others.length;
+      this.settle();
+    } catch (e) { if (!stop.aborted) console.warn('no camera', e); this.seeking = 'done'; } finally { clearTimeout(clock); this.free = true; }
+    if (this.doing === 'line') this.does('line');
+  }
+  /** Back to the map's own word for it, and on by hand. */
+  private restart(): void { this.quiet(); this.free = true; this.remember(); this.faced = this.ask.shot.bearing !== null; this.pins = []; this.camera = { ...this.start! }; this.first = { ...this.start! }; this.does('line'); }
   private unfold(): Sheet {
     const s = new Sheet();
     s.canvas.className = 'sheet';
@@ -255,12 +286,14 @@ export class Reveal {
       this.says('Folding it out of paper first');
     } else if (d === 'line') {
       const { seeking, maybe } = this;
-      this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? 'Is this the spot?' : 'Make the lines meet';
-      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
+      this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? (this.unsure ? 'This is as close as it came' : 'Is this the spot?') : 'Make the lines meet';
+      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe && this.unsure ? `It isn\u2019t sure of this one${this.ask.shot.old ? '' : ', and never will be for a photo taken indoors'}. ${touch ? 'Drag' : 'Drag the sky or pull a corner'} until the lines lie on your photo.` : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
+      if (maybe && this.unsure && this.start) this.more.append(word('Start from the map', () => this.restart()));
       const high = word('I was up high', () => this.climb());
+      if (seeking === 'done' && !maybe && this.touched && this.back.length && this.parts.ready && (patient || !this.sheet?.slow)) this.more.append(word('Find it from here', () => void this.snap()));
       if (this.back.length) this.more.append(word('Undo', () => this.undo()), word('Start over', () => this.over()), ...(this.trust.height < 1 ? [high] : []));
       else if (this.ask.elsewhere) this.more.append(word('It wasn\u2019t taken here', this.ask.elsewhere), high); else this.more.append(high);
       this.sweep({ split: 1, over: 1, lamp: 0 }, 350);
@@ -303,6 +336,10 @@ export class Reveal {
     }
     return 0;
   }
+  /** Whether the street or the bridge one stands on probably runs on over a drop here: the map's ground knows nothing of quays and decks. A slope one could walk down is none. */
+  private deck(x: number, z: number, g = this.ground(x, z)): boolean { const far = Math.hypot(x, z), deep = this.ground(0, 0) - g; return far < 60 && deep > 3 && deep > far * 0.3; }
+  /** What one stands on there, for eyes at that height. */
+  private stands(x: number, z: number, y: number): number { const g = this.ground(x, z), top = this.ground(0, 0); return this.deck(x, z, g) && y - this.eye > (g + top) / 2 ? top : g; }
   /** The nearest spot that is in no house, or over its roof. */
   private outside(x: number, z: number): [number, number] {
     const b = this.houses;
@@ -339,7 +376,7 @@ export class Reveal {
   private undo(): void { const b = this.back.pop(); if (b) { this.camera = b.camera; this.pins = b.pins; } this.does('line'); }
   private over(): void { this.back = []; this.pins = []; this.camera = { ...this.first }; this.does('line'); }
   /** Whoever stands elsewhere now still sees what is pinned where it was pinned. */
-  private hold(): void { if (this.pins.length) this.camera = solve(this.camera, this.camera, this.pins, { ...this.trust, ground: 0.02, yaw: 60 }, (x, z) => this.ground(x, z)); }
+  private hold(): void { if (this.pins.length) this.camera = solve(this.camera, this.camera, this.pins, { ...this.trust, ground: 0.02, yaw: 60 }, (x, z) => this.stands(x, z, this.camera.y)); }
 
   private hands(c: HTMLCanvasElement): void {
     const down = new Map<number, { x: number; y: number }>();
@@ -376,7 +413,7 @@ export class Reveal {
         const pin: Pin = { p: pull.p, u: (x - r.x - r.w / 2) / r.h, v: (y - r.y - r.h / 2) / r.h }, others = this.pins.filter((q) => q !== this.pulled && Math.hypot(q.p[0] - pin.p[0], q.p[1] - pin.p[1], q.p[2] - pin.p[2]) > 0.05);
         this.pulled = pin;
         this.pins = [...others, pin];
-        this.camera = solve(this.camera, this.first, this.pins, this.trust, (a, b) => this.ground(a, b));
+        this.camera = solve(this.camera, this.first, this.pins, this.trust, (a, b) => this.stands(a, b, this.first.y));
         this.ring = [x, y];
       } else { // the sky, or nothing that could be held: the view turns with the hand
         const a = way(pull.from, r, pull.x, pull.y), b = way(pull.from, r, e.clientX, e.clientY), yaw = (d: number[]) => Math.atan2(d[0], -d[2]) / D, up = (d: number[]) => Math.asin(d[1]) / D;
