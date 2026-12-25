@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import type { CarAt, CarKind } from './cars';
 import type { Source, WorldDoc } from './load';
-import type { StreetsDoc } from './outskirt-sums';
+import { WALK, type StreetsDoc } from './outskirt-sums';
 import type { Terrain } from './terrain';
 import type { Pick as Choose } from './parking';
 import { layPaint } from './paving-sums';
@@ -33,6 +33,7 @@ export function outerLines(d: StreetsDoc, runs: Uint16Array, corners: Int16Array
       x[i] = cx + corners[2 * (at + i)] * d.step; z[i] = cz + corners[2 * (at + i) + 1] * d.step;
       if (i) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
     }
+    if (use === WALK) continue;
     // (a number of its own that does not hang on what else is on the map)
     out.push({ id: Math.floor(hash(corners[2 * at] * 7919 + corners[2 * at + 1], corners[2 * (at + n) - 2] * 7919 + corners[2 * (at + n) - 1]) * 1e6), x, z, s, wide: runs[r + 1] * d.step, oneway: use & 3, busy: use >> 2 });
   }
