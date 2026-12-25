@@ -203,3 +203,12 @@ def test_no_teeth_where_an_outline_was_traced_from_cells():
         assert round_.length > 1.2 * 2 * np.pi * 40 and got.length < 1.03 * 2 * np.pi * 40 and got.area == pytest.approx(round_.area, rel=.02)
     box = trace((abs(x - 60) < 20) & (abs(y - 60) < 3))
     assert squares._unstepped(box).equals(box)  # a house's own corners stay
+
+
+def test_a_planted_bank_in_the_midst_of_paving_stays_one():
+    k, grid = np.full((128, 128), surface.PAVING, np.uint8), Grid(32, 128)
+    k[60:72, 60:72] = k[20:32, 20:32] = surface.SCRUB
+    bank = shapely.box(-2, -2, 4, 4)
+    k, left = squares.rest(SimpleNamespace(data={"near": {}, "paved": [], "banked": [bank]}), k, grid)
+    assert (k[60:72, 60:72] == surface.SCRUB).all() and (k[20:32, 20:32] == surface.PAVING).all()  # what nobody planted is a speck
+    assert shapely.union_all(left).intersection(bank.buffer(-1)).area < .1

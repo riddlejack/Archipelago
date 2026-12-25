@@ -58,10 +58,19 @@ export function warmth(lat: number, month: number, elevation: number): number {
 export interface Grounds { /** the rock's beds, for the near square's picture */ beds: Beds | null; files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
-/** The classes as the viewer gets them: what lies under a house is a roof's, a step inside its walls, so that nothing that is strewn or set by class comes up through its floor. */
+/** The classes as the viewer gets them: what lies under a house is a roof's, a step inside its walls, so that nothing that is strewn or set by class comes up through its floor. A shed or a kiosk has
+ *  no ground a step inside its walls, and trees of the wood beside it stood in there: all of it is roof. */
 export function floored(k: Uint8Array<ArrayBuffer>, roof: Uint8Array): Uint8Array<ArrayBuffer> {
-  const out = k.slice();
-  for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) { const q = j * 1024 + i; if (roof[q] && roof[q - 1] && roof[q + 1] && roof[q - 1024] && roof[q + 1024]) for (const o of [0, 1, 2048, 2049]) if (!BUILT.has(k[j * 4096 + i * 2 + o])) out[j * 4096 + i * 2 + o] = ROOFTOP; }
+  const out = k.slice(), deep = new Uint8Array(1024 * 1024);
+  const lay = (j: number, i: number): void => { for (const o of [0, 1, 2048, 2049]) if (!BUILT.has(k[j * 4096 + i * 2 + o])) out[j * 4096 + i * 2 + o] = ROOFTOP; };
+  for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) { const q = j * 1024 + i; if (roof[q] && roof[q - 1] && roof[q + 1] && roof[q - 1024] && roof[q + 1024]) { deep[q] = 1; lay(j, i); } }
+  for (let j = 2; j < 1022; j++) for (let i = 2; i < 1022; i++) {
+    const q = j * 1024 + i;
+    if (!roof[q] || deep[q]) continue;
+    let by = false;
+    for (let v = -2; v <= 2 && !by; v++) for (let u = -2; u <= 2 && !by; u++) by = deep[q + v * 1024 + u] === 1;
+    if (!by) lay(j, i);
+  }
   return out;
 }
 export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
@@ -202,7 +211,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0 && yard && !dry && !earthen) {
       // (an old suburb is all crowns from above, and the coarse cover calls it a forest; under them lie lawns, and the trees stand as many as the satellite sees leaves, none of them on a sidewalk)
       const road = plot.living === 'suburb' && laid ? distance((o) => laid.of[(o >> 10) * 4096 + (o & 1023) * 2] !== 255, 1024, 1, 16) : null;
-      for (let o = 0; o < k.length; o++) if ((k[o] === SCRUB || k[o] === FOREST) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
+      for (let o = 0; o < k.length; o++) if (k[o] === SCRUB || k[o] === FOREST) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (told[o] ? k[o] === SCRUB && road && road[q] < 3 /* (bushes the map tells of do not lean over the walk) */ : yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
     }
     if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
 
@@ -269,9 +278,9 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
         if (!told[o] && Math.min(wall[q], way[q]) < 40 && (!s || green(s, (i + 0.5) * cell - l.half, (j + 0.5) * cell - l.half) < 0.6)) { k[o] = SOIL; low[q] = 0; }
       }
     }
-    // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving
+    // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving (and in an old town without lawns so is a plot in the middle of a square: Marrakech)
     if (r === 0 && city) {
-      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o], heap: number[] = [];
+      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && (!told[o] || (earthen && plot.old && k[o] === SOIL)), heap: number[] = [];
       for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
         heap.length = 0; heap.push(o); seen[o] = 1;
         let rim = 0, hard = 0;
@@ -279,7 +288,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
           if (q < 0 || q >= n * n || seen[q]) continue;
           if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
         }
-        if (heap.length < (earthen ? 260 : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
+        if (heap.length < (earthen ? (plot.old ? 3600 : 260) : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
       }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it

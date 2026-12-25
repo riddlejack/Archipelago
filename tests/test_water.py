@@ -614,4 +614,37 @@ def test_no_ditch_full_of_water_lies_behind_a_basins_stone():
     G[z > 40] = .5  # farther off a lawn lies as low as it likes
     H = water._edged(SimpleNamespace(data={"masoned": [pool]}), g, G, L, both)
     by = ~both & (shapely.distance(pool, shapely.points(x, z)) < 5)
-    assert H[by].min() == pytest.approx(1.42) and H[by & (x > 14)].min() == pytest.approx(1.7) and np.array_equal(H[both], G[both]) and np.array_equal(H[z > 40], G[z > 40])
+    assert H[by].min() == pytest.approx(1.3 + water.BRIM) and H[by & (x > 14)].min() == pytest.approx(1.7) and np.array_equal(H[both], G[both]) and np.array_equal(H[z > 40], G[z > 40])
+
+
+def test_a_sunken_pool_lies_at_its_own_face_and_not_at_its_walls_foot():
+    """The lower basin of the Trocadero, three metres down between walls: cells at its edges had the wall in them, and the water stood two metres too high."""
+    h = np.concatenate([np.full(70, 1.4), np.linspace(1.5, 5.6, 40)])
+    assert water._flat(h) and not water._flat(np.linspace(0, 4, 80))
+
+
+def test_a_nameless_pool_beside_a_basin_in_a_town_is_of_the_same_works():
+    of = lambda x, side, cls="water", name=None: dict(poly=shapely.box(x, 0, x + side, side), cls=cls, kind="water", name=name, id="a")
+    great, by, off, pond = of(0, 50, "basin"), of(55, 15), of(200, 15), of(-20, 15, "pond")
+    water._waterworks([great, by, off, pond])
+    assert water._masoned(by, town=True) and not water._masoned(off, town=True) and not water._masoned(pond, town=True)
+
+
+def test_no_sheet_reaches_over_a_neighbours_stone(monkeypatch):
+    """The canal before the Taj Mahal is told, with walls; the map's tank stands a step higher right behind it, and its sheet lay over the canal's last metres."""
+    monkeypatch.setattr(water, "_wind", lambda w: (3.0, 0.0))
+    monkeypatch.setattr(water, "_seen", lambda *a: None)
+    monkeypatch.setattr(water, "_air", lambda *a: 1.0)
+    g = Grid(64, 256)
+    x, z = g.centres()
+    canal, tank = shapely.box(-3, -40, 3, 14.2), shapely.box(-18, 14.3, 18, 50)
+    has = [shapely.contains_xy(p, x, z) for p in (canal, tank)]
+    of = lambda p, i, level, **k: dict(poly=p, kind="pond", cls="pond", name=None, id=i, level=level, runs=False, **k)
+    w = SimpleNamespace(grids=[g] * 3, data=dict(water=[of(canal, "told/a", -.97, stone=True), of(tank, "b", -.75)], masoned=[canal], water_wet=[has[0] | has[1], None, None],
+                                                 water_level=[np.where(has[1], -.75, -.97).astype(np.float32), None, None], water_sea=[None] * 3, wet={}))
+    kept = {}
+    water.pack(w, SimpleNamespace(bin=lambda name, v, *a, **k: kept.update({name: v}) or name))
+    P, T, B = kept["w_pos"], kept["w_idx"], kept["w_body"]
+    sheets = [shapely.union_all([shapely.Polygon(P[t][:, [0, 2]]) for t in T.reshape(-1, 3) if B[t[0]] == i]) for i in (0, 1)]
+    high, low = sorted(sheets, key=lambda p: -p.area)
+    assert high.intersection(canal).area < .1 and low.intersection(canal).area > .97 * canal.area and high.contains(tank.buffer(-.5))

@@ -17,6 +17,7 @@ import hashlib
 import math
 import re
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -380,7 +381,7 @@ LOCALS = (
     L("Afghanistan", "AF", (), "arid earth 6; punjab house 2", "punjab house 4; tiled front 2", "arid earth 1", 0, 0, 6),
     L("old Tbilisi", "GE", (41.66, 41.72, 44.76, 44.84), "tbilisi yard house 5; old tbilisi 3", "old tbilisi 4; tbilisi yard house 3; stalinka 1; modern infill .3", "tbilisi yard house 1", 0, 0, 6),
     # --- North Africa and the Near East
-    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 6; medina blue foot 4", "medina blue 5; medina blue foot 4", "", 0, 6.0, 4),
+    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 6; medina blue foot 4", "medina blue 5; medina blue foot 4", "", 0, 6.0, 3),
     L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1; rose walk-up 1.2", "rose walk-up 5; medina rose 1.5", "medina rose 1", 0, 8.0, 5),
     L("the new towns of Morocco", "MA", (), "maroc walk-up 3; medina white 1", "maroc walk-up 7; tropical concrete .7", "arid earth 1", 0, 8.0, 6),
     L("the Maghreb's coast", "DZ TN LY", (), "medina white 3; maroc walk-up 1.5; arid earth .5", "medina white 2; maroc walk-up 3; tropical concrete 1", "arid earth 1", 0, 8.0, 6),
@@ -424,7 +425,9 @@ LOCALS = (
     # --- North America
     L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
     # (small houses of a floor and a half on their own lawns, thousands to one plan)
-    L("Long Island and the Levittowns", "US", ((40.55, 41.05, -73.73, -71.8), (40.10, 40.21, -74.97, -74.78)), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
+    # (one builder, 1947 to 1958: small houses of boards or shingles painted pale, the long side to the street, rooms under the roof, and three generations of owners who built on)
+    L("the Levittowns", "US", ((40.695, 40.765, -73.555, -73.475), (40.10, 40.21, -74.97, -74.78)), "us house 6; new england house 2.5", "rowhouse brick 2; postwar brick 1", "us house 1", .6, 0, 3),
+    L("Long Island", "US", ((40.55, 41.05, -73.73, -71.8),), "us house 5; shingle cottage 2.5; new england house 2", "rowhouse brick 2; postwar brick 1; modern infill 1", "us house 1; shingle cottage 1", .5, 0, 3),
     L("Philadelphia, Baltimore and Washington", "US", ((39.86, 40.09, -75.27, -75.02), (39.23, 39.36, -76.69, -76.53), (38.84, 38.96, -77.08, -76.95)), "rowhouse brick 8; us house 1", "rowhouse brick 5; prewar apartments 1.5; modern infill 1", "us house 1", 0, 5.0, 4),
     L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", 0.2, 0, 4),
     L("New Orleans", "US", (29.85, 30.1, -90.2, -89.9), "southern porch house 5; creole house 2", "creole house 1", "southern porch house 1", 0, 0, 4),
@@ -436,6 +439,8 @@ LOCALS = (
     L("Texas and Oklahoma", "US", ((25.8, 36.6, -100.5, -95.0), (36.6, 37.0, -100.0, -94.6)), "texas brick 7; us house 1.5; ranch stucco .5", "rowhouse brick 2; postwar brick 2; modern infill 1", "us house 2; texas brick 1", 0, 0, 4),
     L("the desert cities", "US", ((31.3, 35.2, -115.0, -109.1), (35.0, 37.0, -115.9, -114.0)), "ranch stucco 9; adobe 1", "modern infill 2; postwar brick 1", "ranch stucco 3; us house 1", 0, 0, 4),
     L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4, work="adobe 5; ranch stucco 1"),
+    # (the fields west of Chicago that were built over since 1975: two floors of pale siding with bricks on some fronts, not the bungalows of the city)
+    L("the new suburbs west of Chicago", "US", ((41.45, 42.40, -88.60, -88.02),), "suburb house 5; suburb brick 3", "rowhouse brick 3; modern infill 1", "us house 1", 0.1, 0, 3),
     L("Chicago, Milwaukee and Detroit", "US", ((41.3, 42.55, -88.6, -87.0), (42.55, 43.35, -88.4, -87.7), (41.95, 42.85, -83.7, -82.4)), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
     L("the towns between the Appalachians and the Lakes", "US", ((38.4, 40.4, -82.4, -73.4), (40.4, 41.0, -82.4, -74.3), (41.0, 45.1, -82.4, -73.4)), "us house 5; new england house 2; prairie brick 1.5; rowhouse brick .6", "rowhouse brick 4; tenement 1; postwar brick 1", "us house 1", .3, 0, 4),
     L("the Midwest", "US", (36.6, 49.1, -104.0, -82.4), "us house 5; craftsman bungalow 2; prairie brick 1.5", "rowhouse brick 3; postwar brick 1; modern infill 1", "us house 1", .3, 0, 4),
@@ -565,6 +570,16 @@ STUFF = {"tiles": (TILE, "#8a4f3a #9a6044 #7a4838 #a56a4c #83604e"), "slate": (S
 SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asphalt shingles
 
 
+UNSAID = 6  # to each flat roof that a mapper wrote down where all are flat, so many went without a word
+
+
+def _unsaid(shares: dict) -> dict:
+    """Where a region builds flat roofs a mapper notes the one that slopes: round Agra eight of ten that anybody had written down were gabled, and the town
+    beside the Taj Mahal stood under pitched roofs."""
+    more = {k: v * (UNSAID if k == "flat" else 1) for k, v in shares.items()}
+    return {k: v / sum(more.values()) for k, v in more.items()}
+
+
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
     count, that is right for 58 houses of 100, and the country's own mix of families for 37. Where somebody has told what the
@@ -576,6 +591,8 @@ def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     u = rng.random(4)
     of_told = lambda t: next((t[k] for k in (kind, "house") if getattr(t[k], "how", "") == "told"), None)
     form, stuff = (of_told(t) if known.roofs else t[kind] for t in (known.shape, known.roof))
+    if form and f.pitched < .3 and getattr(form, "how", "") != "told":
+        form = None if form.sure < .7 else SimpleNamespace(sure=form.sure, shares=_unsaid(form.shares))
     if form and u[0] < min(.95, form.sure * 1.6):
         k = draw(form, u[1])
         f = replace(f, pitched=0.0) if k == "flat" else replace(f, pitched=1.0, kind={"pyramidal": "hipped", "round": "gabled"}.get(k, k), pitch=f.pitch if f.pitched > .5 else .5, eaves=max(f.eaves, .3), cornice=(0, 0))
@@ -656,7 +673,7 @@ def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     joined = np.bincount(pairs[0], minlength=len(raw)) > 1
     for (p, poly, near, xy), touches in zip(raw, joined):
         c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
-        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
+        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding", "entertainment", "military", "transportation") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
         if whole or p.get("castle") or p.get("works") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
             out.append((p, poly, near, xy))
             continue

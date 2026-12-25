@@ -12,8 +12,10 @@ import * as THREE from 'three/webgpu';
 const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') === 'off';
 /** `on`: shapes can be drawn jointly here */
 export const joint = { on: false };
-/** Meshes whose shader the card has not drawn with yet, for whoever has something else to show until then (cars.ts); taken out by side-by-side.ts. */
-export const waited = { on: false, for: new Set<THREE.Object3D>() };
+/** Meshes whose shader the card has not drawn with yet, for whoever has something else to show until then (cars.ts); taken out by side-by-side.ts. `in`: the world's own picture.
+ *  (A river's mirror has shaders of its own. By the Thames the cars had been in that, and so counted as there, long before the street could show them: shadows in the road, and then
+ *  bodies with neither wheels nor windows; London on GitHub's Mac, 2026-12-25.) */
+export const waited = { on: false, for: new Set<THREE.Object3D>(), in: null as THREE.RenderTarget | null };
 
 /** Where a shape lies: on which page, and its triangles there. */
 export interface Lot { page: Page; start: number; count: number }
@@ -73,21 +75,21 @@ const known = new WeakMap<THREE.BufferGeometry, Calls>();
 
 /** One of a herd: whose triangles, and their records (`n` of them at the head of `data`). */
 export interface Member { lot: Lot; clear: Lot | null; data: Float32Array; n: number }
-interface Part { page: Page; mesh: THREE.Mesh; over: THREE.Mesh | null; data: Float32Array; buffer: THREE.InstancedInterleavedBuffer; calls: Calls; clear: Calls }
+interface Part { page: Page; mesh: THREE.Mesh; over: THREE.Mesh[]; data: Float32Array; buffer: THREE.InstancedInterleavedBuffer; calls: Calls; clear: Calls }
 
-/** Everything that wears one material, seen by one kind of camera (a layer): a mesh for each page, and one for the glass. */
+/** Everything that wears one material, seen by one kind of camera (a layer): a mesh for each page, and one for each thing that is drawn over its glass. */
 export class Herd {
   readonly members: Member[] = [];
   private readonly parts: Part[] = [];
   changed = false;
   /** `names`: the records' attributes, four numbers each. `made` hands over each new mesh. */
-  constructor(private readonly names: string[], readonly material: THREE.Material, private readonly glass: THREE.Material | null, private readonly made: (m: THREE.Mesh, glass: boolean) => void) {}
+  constructor(private readonly names: string[], readonly material: THREE.Material, private readonly glass: THREE.Material[], private readonly made: (m: THREE.Mesh, glass: boolean) => void) {}
 
   private part(page: Page): Part {
     let p = this.parts.find((q) => q.page === page);
     if (!p) {
       const mesh = (m: THREE.Material, glass: boolean): THREE.Mesh => { const o = new THREE.Mesh(new THREE.BufferGeometry(), m); o.frustumCulled = o.visible = false; this.made(o, glass); return o; };
-      p = { page, mesh: mesh(this.material, false), over: this.glass && mesh(this.glass, true), data: new Float32Array(0), buffer: null!, calls: { n: 0, list: [] }, clear: { n: 0, list: [] } };
+      p = { page, mesh: mesh(this.material, false), over: this.glass.map((m) => mesh(m, true)), data: new Float32Array(0), buffer: null!, calls: { n: 0, list: [] }, clear: { n: 0, list: [] } };
       this.parts.push(p);
     }
     return p;
@@ -98,7 +100,7 @@ export class Herd {
     p.data = new Float32Array(Math.ceil((floats * 1.5) / f / 32) * 32 * f);
     p.buffer = new THREE.InstancedInterleavedBuffer(p.data, f, 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
     const own = this.names.map((_, i) => new THREE.InterleavedBufferAttribute(p.buffer, 4, i * 4));
-    for (const [m, calls] of [[p.mesh, p.calls], [p.over, p.clear]] as const) if (m) {
+    for (const [m, calls] of [[p.mesh, p.calls] as const, ...p.over.map((o) => [o, p.clear] as const)]) {
       const g = new THREE.InstancedBufferGeometry();
       g.index = p.page.index;
       for (const [k, a] of Object.entries(p.page.attributes)) g.setAttribute(k, a);
@@ -128,7 +130,7 @@ export class Herd {
         }
         at += n;
       }
-      for (const [m, to] of [[p.mesh, calls], [p.over, clear]] as const) if (m) {
+      for (const [m, to] of [[p.mesh, calls] as const, ...p.over.map((o) => [o, clear] as const)]) {
         m.visible = to.n > 0;
         if (to.n) (m.geometry as THREE.InstancedBufferGeometry).instanceCount = at;
       }

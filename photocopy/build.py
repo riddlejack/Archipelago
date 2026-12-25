@@ -22,6 +22,7 @@ from scipy import special
 from . import nd as ndimage
 
 from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
+from . import marvels
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -244,6 +245,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except (net.Unavailable, OSError):
         dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
+    horns = marvels.under(fr, horns)
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
         d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
@@ -322,6 +324,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             log(f"no laser sheets ({e})")
     if flat:  # (their ground is what the rings stand on already)
+        w.data["thin"] = flat in sheets.THIN
         w.credits["lidar"] = sheets.CREDIT[flat]
         w.note("roofs and trees", "surveyed", sheets.NAME[flat], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
         log(f"laser sheets: {sheets.NAME[flat]}")
@@ -388,6 +391,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
+    w.ground = [marvels.terrace(fr, a, g, horns, e0) for a, g in zip(w.ground, w.grids)]  # (last: woods taken off the ground take a summit's statue for a tree)
+    w.data["sheet"]["ground"] = marvels.terrace(fr, w.data["sheet"]["ground"], wide, horns, e0)
 
     # --- the map
     try:
@@ -405,6 +410,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         if flat:
             sheets.afloat(scans, w.grids, [f.geom for f in w.data["mid"]["water"] if f.geom.geom_type.endswith("Polygon")], [f.geom for f in w.data["mid"]["segment"] if surface.raised(f)])
+            sheets.wooded(flat, scans, w.grids, [f.geom for f in w.data["mid"]["building"]])
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
@@ -696,7 +702,7 @@ def _classes(w: World):
                 tall = ndimage.maximum_filter(ground, m // 2 + 1) - ndimage.minimum_filter(ground, m // 2 + 1)
                 k[houses & (k == surface.ROCK) & (np.kron(tall, np.ones((2, 2), np.float32)) < 7)] = surface.SCRUB
                 if (planted := stairs.banks(w, grid)) is not None:
-                    k[planted & (np.isin(k, (surface.ROCK, surface.SOIL)) | (k == surface.PAVING) & (slope > .35))] = surface.SCRUB  # (nor lays anybody slabs there on a slope one would slide down)
+                    k[planted & (np.isin(k, (surface.ROCK, surface.SOIL)) | (k == surface.PAVING) & (slope > .2))] = surface.SCRUB  # (nor lays anybody slabs there on a slope one would slide down)
                     w.data["banked"] = stairs.whole(w, planted & np.isin(k, (surface.SCRUB, surface.GRASS, surface.GRAVEL)), grid)
             k = plants.openings(w, k)
             was, k = k, _under_walls(w, _tufts(w, k, slope))
@@ -747,6 +753,7 @@ def _classes(w: World):
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = water.turfed(w, k)
+            k = embank.behind(w, k)
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
@@ -838,7 +845,7 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
             i, j = ndimage.distance_transform_edt(~wild, return_distances=False, return_indices=True)
             k = np.where(lost, np.where(rough > .3, surface.ROCK if (k == surface.ROCK).mean() > .002 else k[i, j], k[i, j]), k).astype(k.dtype)
     slips = [(q.geom.buffer(surface.width_of(q) / 2), 1) for q in roads if q.props.get("class") == "service" and q.geom.length < 160
-             and min(float(g.sample(far.astype(np.float32), *p[:2])) for p in (q.geom.coords[0], q.geom.coords[-1])) < 22]
+             and any(float(g.sample(far.astype(np.float32), *p[:2])) < 16 and float(g.sample(high.astype(np.float32), *p[:2])) < 1.5 for p in (q.geom.coords[0], q.geom.coords[-1]))]  # (it comes down to the water: a lane that only passes near the sea is tar)
     if slips:
         k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
     return k
@@ -1883,11 +1890,13 @@ def build(w: World, log=None) -> World:
     lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
     surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)
+    embank.aground(w)
     causeway.fill(w)
     ironarch.dig(w, w.data.get("bridges") or [])
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), lands)
     outskirts.fit(w, lands)
     outskirts.even(w)
+    downtown.calm(w)
     geysers.find(w)
     lakeside.settle(w)
     water.fill(w)
@@ -1898,6 +1907,7 @@ def build(w: World, log=None) -> World:
     ishigaki.lay(w)
     embank.inland(w)
     embank.afar(w)
+    embank.shores(w)
     bridges.lay(w)
     elevated.lay(w)
     cliffs.find(w)
@@ -1914,6 +1924,7 @@ def build(w: World, log=None) -> World:
     things.faced(w)
     water.stumps(w)
     things.floors(w)
+    embank.trued(w)
     greatwall.raised(w)
     stairs.fronts(w)
     _classes(w)
@@ -1929,6 +1940,7 @@ def build(w: World, log=None) -> World:
     embank.eased(w, was, True)
     kerbline.parted(w)
     drywall.settled(w)
+    embank.returned(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

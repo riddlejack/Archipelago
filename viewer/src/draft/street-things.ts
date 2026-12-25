@@ -64,17 +64,17 @@ export function streetThings(k: Kerbs, runs: number, field: Field, plot: Plot, t
 
 /** What lies nearest to whoever arrives is a pavement, and a bare one fills a third of the picture: a bin and a few posts stand at its kerb there, as they do farther on. */
 export function nearby(k: Kerbs, runs: number, plot: Plot, views: readonly { x: number; z: number; yaw: number }[], keep: (x: number, z: number, u: number, v: number) => boolean, had: readonly Thing[]): Thing[] {
-  const cc = plot.kit.cc, bins = OFTEN.find(([c]) => c.test(cc))?.[1] ?? 0, posts = POSTS.some(([c]) => c.test(cc)), out: Thing[] = [], P = k.p;
+  const cc = plot.kit.cc, [, bins, benches, racks] = OFTEN.find(([c]) => c.test(cc)) ?? [null, 0, 0, 0], posts = POSTS.some(([c]) => c.test(cc)), out: Thing[] = [], P = k.p;
   if ((!bins && !posts) || plot.living === 'country') return out;
   for (const v of views.slice(0, 3)) {
-    const a = (v.yaw * Math.PI) / 180, p = Math.sin(a), q = -Math.cos(a), spots: { on: number; off: number; x: number; z: number; u: number; w: number }[] = [];
+    const a = (v.yaw * Math.PI) / 180, p = Math.sin(a), q = -Math.cos(a), spots: { on: number; off: number; x: number; z: number; u: number; w: number; wide: number }[] = [];
     for (const [first, n] of k.runs.slice(0, runs)) for (let i = 1; i < n; i++) {
       const o = (first + i) * POINT, b = o - POINT, long = Math.hypot(P[o] - P[b], P[o + 1] - P[b + 1]);
       if (Math.hypot(P[o] - v.x, P[o + 1] - v.z) > 24 + long) continue;
       for (let s = 0.2; s < long; s += 0.4) {
         const t = s / long, at = (e: number): number => P[b + e] * (1 - t) + P[o + e] * t, u = at(2), w = at(3), x = at(0) + u * OUT.bollard, z = at(1) + w * OUT.bollard, on = (x - v.x) * p + (z - v.z) * q, off = (z - v.z) * p - (x - v.x) * q;
         // (the kerb whose pavement the eye stands over, alongside and not across)
-        if (on > 5.5 && on < 19 && Math.abs(off) > 0.95 && Math.abs(off) < 5 && at(4) > 2.2 && at(5) > 0.08 && Math.abs(u * p + w * q) < 0.4 && (v.x - at(0)) * u + (v.z - at(1)) * w > -0.8) spots.push({ on, off, x, z, u, w });
+        if (on > 5.5 && on < 19 && Math.abs(off) > 0.95 && Math.abs(off) < 5 && at(4) > 2.2 && at(5) > 0.08 && Math.abs(u * p + w * q) < 0.4 && (v.x - at(0)) * u + (v.z - at(1)) * w > -0.8) spots.push({ on, off, x, z, u, w, wide: at(4) });
       }
     }
     spots.sort((c, d) => c.on - d.on);
@@ -82,7 +82,17 @@ export function nearby(k: Kerbs, runs: number, plot: Plot, views: readonly { x: 
     const put = (kind: string, c: (typeof spots)[0], more = 0): void => { const x = c.x + c.u * more, z = c.z + c.w * more; out.push([kind, +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]); };
     const open = (c: (typeof spots)[0], r: number): boolean => ![-r, 0, r].some((e) => keep(c.x - c.w * e, c.z + c.u * e, c.u, c.w));
     let from = 6.5 + 2 * dice(Math.round(v.x * 3), Math.round(v.z * 3), 'near');
-    if (bins) { const c = spots.find((c) => c.on > from && open(c, 1)); if (c && !near(c.x, c.z, 14, 'bin')) { put('bin', c, OUT.bin - OUT.bollard); from = c.on + 1.6; } }
+    // (a bin no nearer than nine steps and not in every town: the same one stood before the eye in thirteen of forty)
+    if (bins && dice(Math.round(v.x * 3), Math.round(v.z * 3), 'bin') < 0.5) { const c = spots.find((c) => c.on > from + 3.5 && open(c, 1)); if (c && !near(c.x, c.z, 14, 'bin')) { put('bin', c, OUT.bin - OUT.bollard); from = c.on + 1.6; } } // (posts go on behind it)
+    // (and a rack with its bicycles or a bench, whichever the country has: with a bin alone the first ten steps were an empty stage)
+    const rest = racks && (!benches || dice(Math.round(v.x * 3), Math.round(v.z * 3), 'rack') < 0.6) ? 'racks' : benches ? 'bench' : null;
+    if (rest) for (const more of [OUT[rest] - OUT.bollard, 3]) { // (on a broad pavement it may stand out in the middle, between those who walk by the shops and those by the kerb)
+      const c = spots.find((c) => c.on > Math.max(from, 7.5) + 0.8 && c.wide > more + 2.4 && Math.abs(c.off + more * (c.w * p - c.u * q)) > 1.3 && open(c, 1.5) && !near(c.x + c.u * more, c.z + c.w * more, 2.4));
+      if (!c || near(c.x, c.z, 9, rest)) continue;
+      put(rest, c, more);
+      if (more < 1) from = Math.max(from, c.on + 2.2);
+      break;
+    }
     if (posts && !spots.some((c) => near(c.x, c.z, 1.5, 'bollard'))) for (let i = 0; i < 6; i++) { const c = spots.find((c) => c.on >= from); if (!c) break; if (open(c, 0.6) && !near(c.x, c.z, 1.2)) put('bollard', c); from = c.on + ROW; }
   }
   return out;

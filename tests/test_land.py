@@ -718,6 +718,16 @@ def test_steps_in_a_wild_american_hillside_are_no_terraces():
     assert 0 < cliffs._tilled(world("US", vines), g).mean() < .5
 
 
+def test_no_terrace_wall_is_laid_on_the_brink_of_a_cliff():
+    g = Grid(128, 256)
+    x, _ = g.centres()
+    steps = np.floor(x / 5) * 3.5 + np.clip((x % 5) - 3.4, 0, 1.6) / 1.6 * 3.5  # a hillside in walls of 3.5 m, steep as they come
+    assert not cliffs._brinks(steps, g.cell).any()
+    coast = np.where(x < 0, -60, steps)
+    near = cliffs._brinks(coast, g.cell)
+    assert near[(x > 0) & (x < 6)].all() and not near[x > 25].any()
+
+
 def test_nobody_has_made_fields_at_the_height_of_seceda():
     assert surface.tillage(46.6) < 2100 < 2480
     assert surface.tillage(-13.2) > 3800  # and the Inca have, over the Sacred Valley
@@ -773,7 +783,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     x, z = g.centres()
     n = 41
     v = np.column_stack([np.zeros(n), np.linspace(-30, 30, n), np.ones(n), np.zeros(n), np.full(n, .2), np.full(n, 1.2), np.ones(n)])
-    h = np.interp(x, [-3.2, -.2, .5], [2.2, .8, .2])  # behind the wall a bank goes on up to the square
+    h = np.interp(x, [-3.2, -.2, .5, 2.2, 3.4, 5.5], [2.2, .8, .2, .2, .5, .2])  # behind the wall a bank goes on up to the square, and before it the survey smeared a swell over the paving
 
     def world(back):
         k = np.full((g.n * 2, g.n * 2), surface.PAVING, np.uint8)
@@ -792,6 +802,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert (w.data["classes"][0][80:-80, g.n - 6:g.n - 1] == surface.COBBLE).mean() > .9
     apron.even(w)  # evens paving elsewhere, and leaves a wall its step
     assert abs(np.array([w.height(np.full(30, -t), a) for t in (1.5, 2, 3)]) - 2.2).max() < .12 and w.height(np.full(30, 1.3), a).max() < .35
+    assert max(w.height(np.full(30, t), a).max() for t in (2.5, 3.4, 4.5)) < .3
     assert drywall.settled(w) == 0
     w = world(surface.GRASS)
     assert drywall.squared(w) == 0 and (w.ground[0] == h.astype(np.float32)).all()  # a hillside's terraces keep their earth
@@ -809,6 +820,21 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
     slant = w.height(np.full(20, drywall.OUT), np.linspace(-24, -6, 20))
     assert slant.max() < .3  # and nothing of the ground stands out through its face
+
+
+def test_a_walls_flagstones_end_over_the_square_behind_it_on_uneven_ground():
+    from photocopy import drywall
+    n = 21
+    v = np.column_stack([np.zeros(n), np.linspace(-15, 15, n), np.ones(n), np.zeros(n), np.zeros(n), np.full(n, 2.), np.ones(n)])
+    ground = lambda x, z: np.where(np.asarray(x) < 0, 2 + .08 * np.sin(np.asarray(z) * 2.1), 0.)  # with humps between the wall's own points
+    faces = []
+    M = SimpleNamespace(face=lambda q, *more: faces.append(np.array(q)))
+    j = SimpleNamespace(tags={"line": v, "paved": True, "behind": drywall._behind(SimpleNamespace(height=ground), v)})
+    drywall.raise_wall(j, M, None, np.random.default_rng(1))
+    edge = np.array([p for q in faces for p in q if abs(p[0] + 1.7) < .01])
+    edge = edge[np.argsort(edge[:, 2])]
+    z = np.linspace(-14, 14, 200)
+    assert (np.interp(z, edge[:, 2], edge[:, 1]) > ground(np.full(200, -1.7), z) + .012).all() and edge[:, 1].max() < 2.2
 
 
 def test_a_squares_paving_goes_on_over_ground_that_was_laid_anew():
@@ -964,3 +990,22 @@ def test_a_clifftop_lies_as_high_as_it_was_measured_behind_its_brink():
     assert (under[(x > -3) & (x < -1) & (np.abs(z) < 18)] < 19).all()  # behind the brink itself the ground stays away
     here = lambda lo, hi: skin[(skin[:, 0] > lo) & (skin[:, 0] < hi) & (np.abs(np.abs(skin[:, 2]) - 11) < 6), 1]
     assert (here(-9, -4) > 19.9).all() and np.allclose(here(-11.9, -11), 19.4)  # it lies where the ground did, and under it where the ground shows
+
+
+def test_the_near_squares_colours_go_over_into_the_ring_round_it():
+    g, o = Grid(512, 1024, 20.0, -36.0), Grid(4096, 1024)
+    rng = np.random.default_rng(2)
+    fine = np.exp(rng.normal(0, .2, (1024, 1024, 1))).astype(np.float32)
+    near, ring = np.float32([.06, .13, .04]) * fine, np.broadcast_to(np.float32([.11, .10, .05]), (1024, 1024, 3))
+    k = np.full((2048, 2048), surface.GRASS, np.uint8)
+    k[:, :300] = surface.BED
+    c = relief.hued(near, k, g, [(ring, o)])
+    rim = c[-6:, 200:].mean((0, 1)) / ring[0, 0]
+    assert np.abs(rim - 1).max() < .06, "no ruled edge from the air"
+    assert np.array_equal(c[200:800, 200:800], near[200:800, 200:800]), "the middle keeps its own"
+    assert np.array_equal(c[:, :150], near[:, :150]), "and so does the water"
+    grain = lambda a: np.std(np.log(a[-40:, 200:, 1]))
+    assert abs(grain(c) / grain(near) - 1) < .1, "what is fine stays as it was seen"
+    sheet = Grid(1024, 1024, 700.0, 0.0)  # a finer sheet lies over the ring east of -324 and is what one sees there
+    c = relief.hued(near, k, g, [(np.broadcast_to(np.float32([.05, .05, .03]), (1024, 1024, 3)), sheet), (ring, o)])
+    assert np.abs(c[300:700, -6:].mean((0, 1)) / [.05, .05, .03] - 1).max() < .06

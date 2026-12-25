@@ -197,3 +197,10 @@ def test_nothing_grows_out_of_the_side_of_a_clipped_hedge():
     p = np.array([[0, 0], [.3, 0], [.6, 0], [0, .8], [.2, .3]], float)
     assert garden._within(boxes, p, np.full(len(p), .1)).tolist() == [True, True, False, False, True]
     assert not garden._within(np.zeros((0, 5)), p, np.full(len(p), .1)).any()
+
+
+def test_nobody_can_stand_where_a_full_bed_or_a_hedge_is():
+    ring = shapely.box(-6, -4, 6, 4)
+    w = _place({"land_use": [Feature(ring, {"class": "flowerbed"})], "infrastructure": [_hedge([(-20, 15), (20, 15)])]})
+    shut = shapely.union_all(garden.planted(w))
+    assert shut.contains(shapely.Point(0, 0)) and shut.contains(shapely.Point(3, 15.4)) and not shut.contains(shapely.Point(0, 8))

@@ -81,6 +81,7 @@ export class Furniture {
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
   glow!: Glow;
   private halo: THREE.Mesh | null = null;
+  private beyond: THREE.Mesh | null = null;
   private maps: Maps | null = null;
   private readonly posts: Post[] = [];
   private last = new THREE.Vector3(1e9, 0, 0);
@@ -215,8 +216,8 @@ export class Furniture {
   }
   /** only what stands low is being set down */
   private squat = false;
-  /** and stands no broader than a bin */
-  private small = false;
+  /** and stands no broader than a bin: from how many meters on it may */
+  private small = 0;
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
@@ -224,8 +225,9 @@ export class Furniture {
       // (what stands low and to one side, as a row of motorcycles does, hides nothing: without them the first steps of a street in Hanoi were swept bare)
       if (this.squat && d * ahead > 5.5 && d * d * (1 - ahead * ahead) > 2.4 ** 2) continue;
       // (a bin or a post at the kerb, a few steps on, is what a street has there: bare paving is what it hasn't)
-      if (this.small && d * ahead > 5 && d * d * (1 - ahead * ahead) > 0.8) continue;
-      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
+      if (this.small && d * ahead > this.small && d * d * (1 - ahead * ahead) > 0.8) continue;
+      // (a bicycle right beside one shows half a wheel in the corner of the picture)
+      if (d < (this.squat ? 3.2 : 1.2) || (d < 16 && ahead > (d < 6 ? 0.5 : d < 12 ? 0.68 : 0.78))) return true;
     }
     return false;
   }
@@ -275,9 +277,9 @@ export class Furniture {
       if (k === 'signal' || k === 'docks') return;
       if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
-      this.small = k === 'bin' || k === 'bollard' || k === 'hydrant';
+      this.small = k === 'bin' ? 9 : k === 'racks' || k === 'bench' ? 7.5 : k === 'bollard' || k === 'hydrant' ? 5 : 0;
       const free = this.open(at.x, at.z, b?.road ?? null), q = free ? at : k === 'bollard' && kerbside ? null : this.aside(at.x, at.z, 3); // (one of a row does not step out of it)
-      this.small = false;
+      this.small = 0;
       if (!q) return;
       at.x = q.x; at.z = q.z;
       if (k === 'lamp') { this.lamp(this.style(at, kerbside ? b!.road : null), at, i); this.count.lamps++; return; }
@@ -318,6 +320,7 @@ export class Furniture {
 
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(at: Spot, y: number, i: number): void {
+    if (this.doc.views?.some((v) => Math.hypot(at.x - v.x, at.z - v.z) < 4.2)) return; // (half a wheel in the corner of the first picture)
     this.stock('racks', P.racks).add(at.x, y, at.z, at.yaw);
     const c = Math.cos(at.yaw), s = Math.sin(at.yaw), town = Math.min(1, this.built.density(at.x, at.z) / 0.3);
     for (const u of [-0.9, 0.9]) this.take(at.x + c * u, at.z - s * u, 0.8);
@@ -421,6 +424,15 @@ export class Furniture {
     this.take(at.x, at.z, 0.35, true);
   }
   private readonly shapes: Record<string, P.LampShape> = {};
+
+  /** The lamps of the streets past these (outskirt-street.ts), as the lights they are from the air: x, y, z of each foot. In the colours of those that stand here. */
+  afar(at: Float32Array): void {
+    const own = this.glows.filter((h) => h.glow === P.GLOW.lamp), n = at.length / 3;
+    if (!own.length || !n) return;
+    this.beyond = halos(Array.from({ length: n }, (_, i) => { const like = own[Math.floor(hash(i, 71) * own.length)]; return { ...like, x: at[i * 3], y: at[i * 3 + 1] + 8.2, z: at[i * 3 + 2] }; }), this.glow, 70);
+    this.beyond.visible = this.sky.darkness.value > 0.01;
+    this.group.add(this.beyond);
+  }
 
   private lampNear(x: number, z: number, r: number): boolean {
     let near = false;
@@ -971,6 +983,7 @@ export class Furniture {
     g.pixel.value = (2 * tan) / height;
     lampPower(this.sky);
     this.scraps.update(camera.position);
+    if (this.beyond) this.beyond.visible = this.sky.darkness.value > 0.01;
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
     const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;

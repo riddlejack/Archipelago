@@ -309,6 +309,15 @@ export class Finder {
     }
     return best;
   }
+  /** The same picture from `by` meters further on, back, right and left, as well as turn, tilt and lens can make up for it; only where one can stand. */
+  aside(v: View, by: number): View[] {
+    const [far] = this.reaches([v]), a = v[3] * RAD, out: View[] = [];
+    for (const [go, side] of [[by, 0], [-by, 0], [0, by], [0, -by]]) {
+      const k = Math.max(0.3, 1 - go / far), x = v[0] + go * Math.sin(a) + side * Math.cos(a), z = v[2] - go * Math.cos(a) + side * Math.sin(a), y = this.nearest(x, z, v[1]);
+      if (!Number.isNaN(y)) out.push([x, y, z, v[3] - Math.atan(side / far) / RAD, Math.atan(Math.tan(v[4] * RAD) / k) / RAD, v[5], v[6] * k]);
+    }
+    return out;
+  }
   vfov(v: View): number { return vfov(this.photo.h, v[6]); }
 }
 

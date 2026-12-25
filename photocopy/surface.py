@@ -293,6 +293,14 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
                 off = shapely.distance(s.geom, shapely.points([q.interpolate(d).coords[0][:2] for q in getattr(along, "geoms", [along]) if q.length > 1 for d in np.arange(.5, q.length, 3)]))
                 p["tracks"], wide = True, max(wide, 2 * float(np.quantile(off, .9)) + 2.8) if len(off) else wide
         p["fits"] = round(float(wide), 2)
+    ends = {}  # a road that parts round an island and meets again has half its lanes on either side: at its whole width each, both lay under the pavements (the way up to Tower Bridge)
+    for s in roads:
+        if one_way(s) and not raised(s) and s.geom.geom_type == "LineString" and s.geom.length < 120:
+            ends.setdefault((s.props["class"], *sorted((round(x), round(z)) for x, z in (s.geom.coords[0][:2], s.geom.coords[-1][:2]))), []).append(s)
+    for pair in ends.values():
+        if len(pair) == 2:
+            for s in pair:
+                s.props["fits"] = min(s.props["fits"], max(5.5, round(.6 * s.props["fits"], 2)))
 
 
 def one_way(seg) -> int:

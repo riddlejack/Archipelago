@@ -245,7 +245,7 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- the roof
   let peak = top;
-  if (roof) peak = roof.lay(M);
+  if (roof) { peak = roof.lay(M); if (close && GABLETS[k.family]) gablets(M, h, roof, top); }
   else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
   else if (shape === 'skillion') peak = lean(M, h, top);
   else {
@@ -272,7 +272,7 @@ export function raise(M: Mesh, h: House): boolean {
 
 // ------------------------------------------------------------------------------------------------------------ slopes
 
-interface Slopes extends Roofed { /** what the gables on its fronts end in */ ends: Map<number, NonNullable<ReturnType<typeof gable>>>; lift(i: number): number; lay(M: Mesh): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
+interface Slopes extends Roofed { /** what the gables on its fronts end in */ ends: Map<number, NonNullable<ReturnType<typeof gable>>>; lift(i: number): number; lay(M: Mesh): number; /** how steep it is, and how deep the slope over an edge runs back at a spot along it before it meets another */ steep: number; back(i: number, u: number): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
 
 /** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
 function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
@@ -383,7 +383,12 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     }
     return high;
   };
-  return { peak, over, ends, lift, lay, at };
+  const back = (i: number, u: number): number => {
+    let d = 0;
+    for (const j of sk.faces[i]) d = Math.max(d, N[j * 3 + 2]);
+    return Math.min(d, peak.has(prev[i]) ? Infinity : u, peak.has(next[i]) ? Infinity : edges[i].L - u);
+  };
+  return { peak, over, ends, lift, lay, at, steep, back };
 }
 
 export function inside(p: ArrayLike<number>, x: number, z: number): boolean {
@@ -591,7 +596,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
-  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 3.4 : 1.1)]], 4, PITCHED, t);
+  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4.6 + 1.4 * roll(h.seed, 53) : 1.1)]], 4, PITCHED, t);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
 function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {
@@ -613,6 +618,39 @@ function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number,
   const c = Math.max(0.5, r * 0.14), [dx, dz] = h.way;
   M.box(h.x, h.z, dx, dz, 0.07, 0.07, tip - 0.1, tip + c * 2.2, GILT);
   M.box(h.x, h.z, dx, dz, c * 0.7, 0.07, tip + c * 1.35, tip + c * 1.35 + 0.14, GILT);
+}
+/** Kinds of house with a small gable or two on the slope over the front, of a hundred: over the garage, over the room that stands out, over the door. American suburbs since
+ *  the fifties are full of them, and a roof without one is a tent over a box. */
+const GABLETS: Record<string, number> = { 'suburb house': 0.85, 'suburb brick': 0.8, 'texas brick': 0.85, 'prairie brick': 0.6, 'us house': 0.55, 'new england house': 0.3, 'shingle cottage': 0.4, 'ranch stucco': 0.6, 'florida block': 0.6 };
+function gablets(M: Mesh, h: House, roof: Slopes, top: number): void {
+  if (roll(h.seed, 81) > GABLETS[h.kit.family] || h.eave > 9 || h.hung) return;
+  const G = h.garage;
+  h.edges.forEach((e, i) => {
+    if (e.face !== FRONT || roof.peak.has(i) || e.L < 5.4 || e.beside > top - 2.2) return;
+    const inX = e.dz, inZ = -e.dx, oi = roof.over(i), spans: [number, number][] = [];
+    const gu = G && Math.abs((G.x - e.x) * -e.dz + (G.z - e.z) * e.dx) < 0.7 ? (G.x - e.x) * e.dx + (G.z - e.z) * e.dz : -1, garaged = !!G && gu > G.half && gu < e.L - G.half;
+    if (garaged && roll(h.seed, 82) < 0.7) spans.push([Math.max(0, gu + G!.a), Math.min(e.L, gu + G!.b)]);
+    const w = Math.min(e.L * 0.42, 3.4 + 2.6 * roll(h.seed, 83)), left = garaged ? gu > e.L / 2 : roll(h.seed, 84) < 0.5, u0 = left ? 0.25 + 0.12 * e.L * roll(h.seed, 85) : e.L - w - 0.25 - 0.12 * e.L * roll(h.seed, 85);
+    if (!spans.length || (e.L > 13 && roll(h.seed, 86) < 0.6)) if (!spans.some(([a, b]) => u0 < b + 0.6 && u0 + w > a - 0.6)) spans.push([u0, u0 + w]);
+    for (const [a, b] of spans) {
+      const half = (b - a) / 2, mid = (a + b) / 2, s = Math.min(1.1, Math.max(roof.steep, 0.55), (roof.steep * roof.back(i, mid) * 0.96) / half), up = s * half, far = up / roof.steep;
+      if (half < 1.2 || up < 0.75 || s < 0.38) continue;
+      const at = (u: number, o: number): Pt => [e.x + e.dx * u - inX * o, e.z + e.dz * u - inZ * o], out = Math.max(oi, 0.12), low = roof.steep * oi, reach = low / s, thick = 0.14;
+      const F = [at(a, 0.02), at(mid, 0.02), at(b, 0.02)];
+      M.upright(F[0][0], F[0][1], F[1][0], F[1][1], top - 0.05, top - 0.05, top + up, BLANK); M.upright(F[1][0], F[1][1], F[2][0], F[2][1], top - 0.05, top + up, top - 0.05, BLANK);
+      // its two slopes, from the edge of the big roof's eaves up to its ridge, and back to where that runs into the big roof
+      const R = at(mid, -far), P = at(mid, out);
+      for (const t of [-1, 1]) {
+        const E = at(t < 0 ? a - reach : b + reach, oi), A = -t * s * e.dx, B = -t * s * e.dz, C = top + up - A * P[0] - B * P[1], E1 = at(t < 0 ? a - reach : b + reach, out), y0 = top - low;
+        M.slope([...E, ...E1, ...P, ...R], A, B, C);
+        const [p, q, yp, yq] = t < 0 ? [E1, P, y0, top + up] : [P, E1, top + up, y0];
+        M.upright(p[0], p[1], q[0], q[1], yp - thick, yp + 0.01, yq + 0.01, TRIM, 0, 80, yq - thick);
+        const K = at(t < 0 ? a : b, 0), Q = at(mid, 0);
+        M.flat4([[E1[0], y0 - thick, E1[1]], [P[0], top + up - thick, P[1]], [Q[0], top + up - thick, Q[1]], [K[0], top - thick, K[1]]], 0, -1, 0, TRIM);
+      }
+      if (up > 1.3) { const c = at(mid, 0.04); M.box(c[0], c[1], e.dx, e.dz, 0.26, 0.03, top + up * 0.34, top + up * 0.34 + 0.55, TRIM); const l = at(mid - 0.2, 0.08), r = at(mid + 0.2, 0.08); M.upright(l[0], l[1], r[0], r[1], top + up * 0.34 + 0.06, top + up * 0.34 + 0.49, top + up * 0.34 + 0.49, LOUVRE); }
+    }
+  });
 }
 /** Steep where the snow is and roofs are; low where they are laid with round tiles. */
 const k0 = (h: House): boolean => h.kit.pitch > 0.62 || h.facts[7] !== 20;

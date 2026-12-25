@@ -194,6 +194,15 @@ void places.ready.then(() => {
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
+// (what a rough copy of that spot asks first is asked while the mouse rests there, and all of it from the click on, though the globe still waits for a second one)
+earth.onAim = (s, sure) => {
+  clearTimeout(resting);
+  if (!s || now) return;
+  const p = { lat: at5(s.lat), lon: at5(s.lon) }, w = places.world(p);
+  if (w) { early(); if (w.picture) new Image().src = w.picture; return; }
+  void ready(p, sure);
+  if (!sure && guesses < 4) resting = window.setTimeout(() => { if (!now && guesses < 4) { guesses++; void ready(p, true); } }, 500);
+};
 
 /** What is finished, and then everything people have begun to make better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */
 async function roll(): Promise<void> {
@@ -460,7 +469,7 @@ async function making(me: Going, rise: Rise | null): Promise<Record<string, stri
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
     onPaper: me.reveal || rise ? (p) => { if (now === me) (me.reveal ? me.reveal.paper(p) : rise!.add(p)); } : undefined,
-    onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
+    ...(stage.waits && !new URLSearchParams(location.search).has('whole') ? { onLies: (f) => { if (now === me) stage.lies(f); }, onPiece: (f, doc) => { if (now === me) stage.piece(f, doc); } } : {}),
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));

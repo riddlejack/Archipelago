@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, windowrock
+from . import bridges, castles, dzong, eastern, exposed, fallpeak, fountains, frame, geo, geysers, greatwall, islet, landmarks, marvels, megaliths, mosques, necropolis, oldman, pulpit, registan, sight, spine, surface, underneath, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -191,11 +191,14 @@ def _city(f, walls: np.ndarray) -> np.ndarray:
 def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     """The middles of the bridges that people walk over high above the ground: x, z and how high the deck lies. Many a place is looked at from one."""
     out = []
+    towers = [f.geom for f in w.data["near"].get("building", []) if f.props.get("class") == "bridge_structure"]
     for b in w.data.get("bridges") or []:
         if b.road is not None or b.rail or b.length < 25:
             continue
         s = np.array([b.length / 2])
         (x, z), y = b.at(s)[0], float(b.deck(s)[0])
+        if any(q.distance(shapely.Point(x, z)) < 2 for q in towers):  # the walk along Tower Bridge goes through its tower: a view there opened in a wall
+            continue
         if math.hypot(x, z) < reach and w.grids[0].contains(x, z, 30) and y - float(w.height(x, z)[0]) > 5:
             out.append((float(x), float(z), y))
     return out
@@ -719,6 +722,8 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
+        if not b.name and b.kind == "boardwalk":  # nobody comes for the planks along a quay (Copenhagen's first view was called "The bridge" and had none in it)
+            continue
         high = float(np.median(b.y) - np.min(b.low))  # Ronda's bridge is 59 m long and stands 98 over the river
         if max(b.length, 1.5 * high) < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or max(b.length, 1.5 * high) < 140 and not b.name:
             continue
@@ -1563,6 +1568,15 @@ def told(w) -> tuple[list[dict], list[dict]]:
             here.append(one)
         elif r < 380:
             by.append(one)
+    if not here and w.look is None:
+        for v in marvels.views(w):
+            for x, z in v["spots"]:
+                if w.grids[0].contains(x, z, 10) and _open(w, np.array([x]), np.array([z]), by=1).all():
+                    x, z, y = _stand(w, x, z)
+                    foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
+                    here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
+                                     pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
+                    break
     return here, by
 
 

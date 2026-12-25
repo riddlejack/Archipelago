@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73, LEATHER = 74;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71, FLAX = 72, FLAXFAN = 73, LEATHER = 74, LOBED = 75, VINE = 76;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -14,7 +14,7 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB, FLAX];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
-const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT], CROWD = 100;
+const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT, VINE], CROWD = 100;
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
@@ -130,13 +130,15 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     // what is all needles stays needles: fewer of them on each smaller copy, every one still a dot wide, where halving would have run them together into straps
     const wire = slots.get(SPIKES);
     if (wire !== undefined && n <= CELL / 4 && n >= 4) {
-      const x0 = (wire % COLS) * n, y0 = Math.floor(wire / COLS) * n, many = Math.max(2, Math.round(n / 5.2)), lie = mulberry(n * 7 + 3), at = (x: number, y: number) => ((y0 + y) * w + x0 + x) * 4 + 3;
+      const x0 = (wire % COLS) * n, y0 = Math.floor(wire / COLS) * n, many = Math.max(2, Math.round(n / 4)), lie = mulberry(n * 7 + 3), at = (x: number, y: number) => ((y0 + y) * w + x0 + x) * 4 + 3;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d[at(x, y)] = 0;
       for (let q = 0; q < many; q++) {
-        const u = (q + 0.2 + lie() * 0.6) / many - 0.5, foot = (0.5 + u * 0.55) * n, tall = n * (0.62 + lie() * 0.34) * (1 - u * u * 1.4), lean = (u * 0.75 + (lie() - 0.5) * 0.5) * n, lit = 0.72 + lie() * 0.62;
+        const u = (q + 0.2 + lie() * 0.6) / many - 0.5, foot = (0.5 + u * 0.55) * n, tall = n * (0.62 + lie() * 0.34) * (1 - u * u * 1.4), lean = (u * 0.42 + (lie() - 0.5) * 0.24) * n, lit = 0.72 + lie() * 0.62;
         for (let y = 0; y < tall; y++) {
-          const p = foot + (lean * y) / n - 0.5, a = Math.floor(p), part = p - a, row = n - 1 - y;
-          for (const [x, much] of [[a, 1 - part], [a + 1, part]]) if (x >= 0 && x < n && much > 0.3) { const i = at(x, row); d[i] = Math.max(d[i], Math.min(255, much * 300)); for (let c = 1; c < 4; c++) d[i - c] = Math.min(255, d[i - c] * (much > 0.5 ? lit : 1)); }
+          const x = Math.round(foot + (lean * y) / n - 0.5), i = at(x, n - 1 - y); // (one dot, never two half ones side by side: those are a blade)
+          if (x < 0 || x >= n) continue;
+          d[i] = 255;
+          for (let c = 1; c < 4; c++) d[i - c] = Math.min(255, d[i - c] * lit);
         }
       }
     }
@@ -244,6 +246,32 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
     g.beginPath(); g.moveTo(0, 0);
     g.bezierCurveTo(-wid * 0.9, -len * 0.3, -wid, -len * blunt, 0, -len);
     g.bezierCurveTo(wid, -len * blunt, wid * 0.9, -len * 0.3, 0, 0); g.fill();
+    g.restore();
+  };
+  /** A grapevine's leaf, its stalk's end at (x, y) and as long as `s`: five toothed lobes round the place where its veins part, open at the stalk. */
+  const grape = (x: number, y: number, a: number, s: number, v: number, warm = 0.02) => {
+    const lobes = [[0, 1], [1.10, 0.90], [2.18, 0.66]], reach = (w: number) => { // how far its edge is that way, from the tip round
+      const q = Math.abs(w);
+      let far = 0;
+      for (const [at, l] of lobes) far = Math.max(far, l * Math.cos(Math.min(1.3, Math.abs(q - at) * 1.75)) ** 0.58);
+      return Math.max(0.16, far * (q > 2.62 ? 1 - (q - 2.62) * 1.75 : 1)) * (1 + 0.075 * (Math.abs(((q * 3.9) % 1) - 0.5) * 2 - 0.5));
+    };
+    g.save(); g.translate(x, y); g.rotate(a); g.scale(s / 250, s / 250);
+    const q = g.createLinearGradient(-118, 0, 118, 0);
+    q.addColorStop(0, grey(v * 0.92, warm)); q.addColorStop(0.49, grey(v * 1.06, warm)); q.addColorStop(0.51, grey(v * 0.86, warm)); q.addColorStop(1, grey(v * 1.10, warm));
+    g.fillStyle = q; g.beginPath();
+    for (let i = 0; i <= 96; i++) { const w = (i / 96 - 0.5) * 6.283, l = 146 * reach(w), px = Math.sin(w) * l * 0.92, py = -100 - Math.cos(w) * l; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+    g.fill();
+    g.globalCompositeOperation = 'source-atop';
+    for (const w of [0, 1.10, -1.10, 2.18, -2.18]) { // a vein to each lobe, the leaf sunk along it, and side veins off that
+      const l = 140 * reach(w), ux = Math.sin(w) * 0.92, uy = -Math.cos(w);
+      g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 13; g.beginPath(); g.moveTo(0, -100); g.lineTo(ux * l * 0.85, -100 + uy * l * 0.85); g.stroke();
+      g.strokeStyle = 'rgba(255,255,215,0.34)'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(0, -100); g.lineTo(ux * l * 0.95, -100 + uy * l * 0.95); g.stroke();
+      g.lineWidth = 1.7;
+      for (let k = 1; k < 4; k++) for (const e of [-0.75, 0.75]) { const t = k * 0.24 * l, bx = Math.sin(w + e) * 0.92, by = -Math.cos(w + e); g.beginPath(); g.moveTo(ux * t, -100 + uy * t); g.lineTo(ux * t + bx * l * 0.30, -100 + uy * t + by * l * 0.30); g.stroke(); }
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = grey(v * 0.98, 0.16); g.lineWidth = 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -100); g.stroke();
     g.restore();
   };
   /** one slender shoot in leaf: small narrow leaves close along it, those of its tip upright and pale */
@@ -460,10 +488,10 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case SPIKES: // stiff round needles, straight as wire, from a broad foot, each its own length: spinifex
-      for (let k = 0; k < 36; k++) { // (few and firm: many finer than a dot run together into blades as wide as a finger)
-        const q = k / 36, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
+      for (let k = 0; k < 40; k++) { // (few and firm, and their ends spread evenly: wherever several lie side by side they run together into one blade as wide as a finger)
+        const q = k / 40, u = ((k * 0.618034 + 0.2) % 1) * 2 - 1, L = (184 + r() * 62) * (1 - 0.30 * u * u) * (r() < 0.2 ? 0.7 : 1), ex = u * 120 + (r() - 0.5) * 6, ey = -L, x0 = u * 62 + (r() - 0.5) * 74, v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10;
         const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.62, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.4), old + 0.04));
-        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
+        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0, 0); g.lineTo(ex, ey); g.stroke();
       }
       break;
     case SHEAF: // half a clump of the same from afar: needles by the hundred out of one foot, dark between, and the longest of them a fringe along its edge
@@ -829,6 +857,17 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.restore();
       }
       g.fillStyle = 'rgb(176,182,138)'; g.beginPath(); g.moveTo(-7, -2); g.lineTo(7, -2); g.lineTo(1, -246); g.lineTo(-1, -246); g.fill();
+      break;
+    }
+    case LOBED: grape(0, 0, 0, 250, 122); break;
+    case VINE: { // a shoot of the year: a leaf at every joint, to one side and the other, the largest near its foot, and thin green tips
+      const arms: [number, number, number, number][] = [[0, 0, 0.05, 196], [0, -30, -0.80, 120], [0, -50, 0.80, 116]];
+      for (const [x, y, a, L] of arms) twig(x, y, a, L, 4.4, 92, 0.12);
+      for (let k = 0; k < 19; k++) {
+        const [x, y, a, L] = arms[k % 3], t = 0.12 + ((k * 0.618) % 1) * 0.86, side = k & 1 ? 1 : -1, b = a + side * (1.15 - t * 0.55 + (r() - 0.5) * 0.7), l = (84 - 30 * t) * (0.85 + r() * 0.3), px = x + Math.sin(a) * L * t, py = y - Math.cos(a) * L * t;
+        over(px + Math.sin(b) * l * 0.55, py - Math.cos(b) * l * 0.55 + 9, l * 0.62, 0.5);
+        grape(px, py, b, l, 70 + 64 * (k / 19) + r() * 36, (r() - 0.5) * 0.08);
+      }
       break;
     }
     case PETAL: { // one petal, as wide as the cell is: fine veins fanning out from its foot, a soft fold or two, and a rim that is thin and a little ragged

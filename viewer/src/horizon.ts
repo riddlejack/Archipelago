@@ -84,7 +84,7 @@ export class Horizon {
     const { row } = this, most = roofs.most - this.y - this.move;
     houses.fill(-Infinity);
     best.fill(-Infinity);
-    // whoever is inside a house (one can fly into it) sees out through its walls, which are drawn from outside alone: its roof hides nothing until a ray has left it
+    // (what the eye itself is under, an arcade or a house told wrong, hides nothing until a ray has left it)
     within.fill(roofs.at(this.x, this.z) > this.y ? 1 : 0);
     for (let s = 0, t = 4, to = FROM; t < OUT; ) {
       const at = s * RAYS, from = t, w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart)), enough = Math.min(STEEP, most / from);

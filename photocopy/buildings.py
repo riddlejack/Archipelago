@@ -1456,7 +1456,7 @@ def _twice(parts: dict, whole: list) -> set:
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
     from . import skyline
-    g0, parts, seen, jobs, far = w.grids[0], {}, set(), [], []
+    g0, parts, seen, apart, jobs, far = w.grids[0], {}, set(), set(), [], []
     told = set()
     beyond = w.data.get("giants") or {}
     for p in w.data["near"].get("building_part", []) + w.data["mid"].get("building_part", []) + beyond.get("building_part", []):
@@ -1466,7 +1466,14 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
 
     twice = _twice(parts, w.data["near"].get("building", []) + w.data["mid"].get("building", []))
 
-    def split(p):
+    def split(p, poly=None, all_of=None):
+        """Its parts; of a building in several pieces those of this piece, or each of them would stand once for every piece."""
+        sub = _split(p)
+        if not sub or len(getattr(all_of, "geoms", ())) < 2:
+            return sub
+        return [(q, g) for q, g in sub if poly.distance(c := g.representative_point()) <= all_of.distance(c) + 1e-6]
+
+    def _split(p):
         use = {k: p[k] for k in ("subtype", "class") if p.get("subtype") == "commercial" and p.get(k)}  # a part does not say itself that it is of a block of shops
         return [(use | q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
@@ -1480,21 +1487,24 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             if not bool(g0.contains(c.x, c.y, 6)):
                 # keep what covers the most of the view: height times width over distance
                 d, h = max(math.hypot(c.x, c.y), 60), p.get("height") or (p.get("num_floors") or 0) * 3.2 or p.get("seen_height") or 7
-                far.append((h * math.sqrt(poly.area) / d**1.45, p, poly))
+                if (one := (p["id"], round(c.x), round(c.y))) not in apart:  # (both lists may hold it)
+                    apart.add(one)
+                    far.append((h * math.sqrt(poly.area) / d**1.45, p, poly, f.geom))
                 continue
             seen.add(p["id"])
             tags = p | {"names": p.get("names"), "name": f.name}
-            if sub := split(p):
+            if sub := split(p, poly, f.geom):
                 tags["parts"] = sub
             jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
-    far[9000:] = [(1.0, f.props, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area)) for f in beyond.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
-    for _, p, poly in far:
-        if p["id"] not in seen:
+    w.data["unraised"] = [q[1:3] for q in far[9000:]]  # (farhouses.py)
+    far[9000:] = [(1.0, f.props, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area), None) for f in beyond.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    for _, p, poly, all_of in far:  # every wing of a building in several pieces: of the Palais de Chaillot, a kilometre behind the Eiffel Tower, one of the two had stood alone
+        if all_of is not None or p["id"] not in seen:
             seen.add(p["id"])
             if p.get("names") and not p.get("name"):  # (Lucerne's nine towers on the hill had been nobody's, and flat on top)
                 p = p | {"name": Feature(poly, p).name}
-            jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p, poly, all_of)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
 

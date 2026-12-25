@@ -42,6 +42,9 @@ export class Glow {
   }
 }
 
+/** `?slim=off`: posts are as thin as they are */
+const SLIM = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('slim') === 'off');
+
 const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
 
 export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMaterial {
@@ -49,7 +52,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
   // at: place and yaw. more: clock, stretch of an arm, a colour, how strong its lamp is
   const at = attribute('at', 'vec4') as N, more = attribute('more', 'vec4') as N, paint = varying(attribute('paint', 'vec3')) as N, stuff = varying(attribute('stuff', 'vec3')) as N;
   const cs = cos(at.w), sn = sin(at.w), turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
-  m.positionNode = Fn(() => {
+  const stands = (eye: boolean): N => Fn(() => {
     const p = vec3(positionGeometry).toVar();
     p.z.assign(select(p.z.greaterThan(0.4).and(more.y.greaterThan(0)), p.z.sub(0.4).mul(more.y).add(0.4), p.z));
     // feet go down into sloping ground
@@ -58,8 +61,15 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     p.y.assign(select(p.y.greaterThan(1.2).and(more.y.lessThan(0)), max(p.y.add(more.y), 1.2), p.y));
     // what one lamp shows in several shapes, one over another: those that are out lie behind the panel
     if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
-    return turn(p).add(at.xyz);
+    const w = turn(p).add(at.xyz).toVar();
+    // A post thinner than a drawn pixel falls between them: drawn at 0.4 of the screen's sharpness, a bridge's lamps hung in the air with no middle to their
+    // posts. The eye has it three quarters of a pixel wide at least, and never more than three times as thick as it is. (To the sides alone: made thicker toward the eye, it came through
+    // the sign it carries. Its shade is as thick as the thing itself.)
+    if (eye && !glass) { const r = fract(attribute('stuff', 'vec3').z as N), least = min(length(w.sub(cameraPosition)).mul(g.pixel).mul(0.375), r.mul(3)), n = turn(attribute('normal', 'vec3')), to = normalize(w.sub(cameraPosition)); w.addAssign(n.sub(to.mul(dot(n, to))).mul(max(least.sub(r), 0)).mul(step(0.002, r))); }
+    return w;
   })();
+  m.positionNode = stands(SLIM);
+  if (SLIM && !glass) (m as N).castShadowPositionNode = stands(false);
   const nO = varying(attribute('normal', 'vec3')) as N, pO = varying(vec3(positionGeometry)) as N, skin = floor(stuff.y.add(0.02)).toVar(), metal = clamp(stuff.y.sub(skin), 0, 1);
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
   const own = property('vec3', 'propOwn') as N, rough = property('float', 'propRough') as N, nW = property('vec3', 'propLie') as N;
@@ -157,19 +167,20 @@ export const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh =>
 
 export interface Halo { x: number; y: number; z: number; r: number; power: number; tone: V3; /** where it shines, and how much of it shows from behind */ face: V3; back: number; glow: number; clock: number }
 
-/** Light spread in the eye and the air round a lamp. Far off it is all that is left of one: never smaller than a pixel or two. */
-export function halos(list: Halo[], g: Glow): THREE.Mesh {
+/** Light spread in the eye and the air round a lamp. Far off it is all that is left of one: never smaller than a pixel or two. `beyond`: none within so many metres of the eye, where no post stands under it. */
+export function halos(list: Halo[], g: Glow, beyond = 0): THREE.Mesh {
   const geo = quad(list.length, {
     at: [list.flatMap((h) => [h.x, h.y, h.z, h.r]), 4], tone: [list.flatMap((h) => [...h.tone, h.power]), 4], face: [list.flatMap((h) => [...h.face, h.back]), 4], code: [list.flatMap((h) => [h.glow, h.clock]), 2],
   });
   const m = adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
   const at = attribute('at', 'vec4') as N, tone = attribute('tone', 'vec4') as N, face = attribute('face', 'vec4') as N, code = attribute('code', 'vec2') as N;
   const to = cameraPosition.sub(at.xyz), d = length(to).toVar(), u = to.div(max(d, 0.01)), least = g.pixel.mul(d).mul(1.7), size = max(at.w, least);
-  const on = select(code.x.lessThan(1.5), float(1), g.lit(code.x, code.y));
+  const on = select(code.x.lessThan(1.5), beyond ? smoothstep(beyond, beyond * 2, d) : float(1), g.lit(code.x, code.y));
   m.positionNode = at.xyz.add(u.mul(min(0.45, d.mul(0.3)))).add(cameraWorldMatrix[0].xyz.mul(positionGeometry.x).add(cameraWorldMatrix[1].xyz.mul(positionGeometry.y)).mul(size).mul(on));
   const shown = mix(face.w, float(1), smoothstep(-0.12, 0.3, dot(face.xyz, u)));
   // what is smaller than its pixel is dimmer for it, but less than it ought to be: that is how lamps look down a long street
-  const thin = sqrt(clamp(at.w.div(size), 0, 1)).mul(smoothstep(4500, 1500, d));
+  // (ten thousand of them over a town at that rate are a carpet of white balls: there each is nearer to what it is, and the streets are strings of small warm lights)
+  const own = clamp(at.w.div(size), 0, 1), thin = (beyond ? own.pow(1.2).mul(0.85) : sqrt(own)).mul(smoothstep(4500, 1500, d));
   const light = varying(select(code.x.lessThan(1.5), tone.rgb, g.hue(code.x)).mul(tone.w).mul(shown).mul(thin).mul(on)).mul(g.sky.darkness).mul(g.screen);
   const far = varying(smoothstep(1, 2.5, least.div(at.w))), r = length(varying(positionGeometry.xy)), v = clamp(oneMinus(r), 0, 1);
   m.colorNode = vec4(light.mul(mix(v.mul(v).mul(v).mul(0.9).add(v.pow(12).mul(9)), v.mul(5), far)), 1);
