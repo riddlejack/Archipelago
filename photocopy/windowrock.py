@@ -15,7 +15,7 @@ import re
 import numpy as np
 from scipy import ndimage
 
-from . import cliffs, geo, net
+from . import cliffs, geo, net, seaarches
 from .raster import Grid
 from .sources import lidar
 
@@ -169,6 +169,8 @@ def _profile(q: dict) -> tuple:
     a, b = q["open"]
     n, past = len(q["top"]), PAST + .06 * (b - a)
     lo, hi = a - past, b + past
+    if q.get("until"):  # (known to its last metre, which its own top closes)
+        return q.get("since", lo), q["until"], (False, False)
     ends = lo < 6, hi > n - 7  # (a leg that is nearly all of what is left goes with it)
     return (-2 if ends[0] else lo), (n + 1 if ends[1] else hi), ends
 
@@ -178,6 +180,20 @@ def find(w, log=lambda _: None) -> None:
     w.data["arches"] = []
     ring = w.grids[0]
     had = np.zeros((ring.n, ring.n), bool)
+    known = []
+    for e, x0, z0 in seaarches.about(w, 60):
+        T = w.ground[0]
+        if w.data.get("scans", [None])[0] is not None:  # (what the ground's sheet has lost, the sheet of tops may still have)
+            x, z = ring.centres()
+            T = np.maximum(T, np.nan_to_num(w.data["scans"][0].surface, nan=-1e3) - w.origin_elevation - geo.drop(x * x + z * z))
+        if (q := seaarches.rock(T, ring, e, x0, z0)) is None:
+            continue
+        q.update(middle=_mid(q), measured=False)
+        had |= _take_out(w, q)
+        known.append((e.name, x0, z0))
+        w.data["arches"].append(q)
+        w.note("natural arch", "surveyed", "", f"{e.name}: its outline is the survey's; its opening, {e.wide:.0f} m wide and {e.high:.0f} m high, was measured in photographs")
+        log(f"natural arch: {e.name}, {e.wide:.0f} m wide and {e.high:.0f} m high, measured before")
     for name, x0, z0 in named(w):
         if not ring.contains(x0, z0, REACH + 40) or any(np.hypot(*(q["middle"] - (x0, z0))) < 25 for q in w.data["arches"]):
             continue
@@ -186,7 +202,7 @@ def find(w, log=lambda _: None) -> None:
             P = _returns(w, g)
         except net.Unavailable:
             P = None
-        if P is None and np.median(w.data["native"][0]) > 2.1:
+        if P is None and (np.median(w.data["native"][0]) > 2.1 or seaarches.same(name, x0, z0, known)):
             continue
         T = _top(*P, g) if P else ring.sample(w.ground[0], *np.broadcast_arrays(*g.centres()))
         lab = slabs(T, g.cell)
@@ -316,7 +332,14 @@ def body(q: dict, floor, v: float) -> tuple:
     across = np.abs(d[None] - mid[:, None])[:, None, :] - wide[:, :, None]
     over = y[None, :, None] - top[:, None, None]
     # the crest is no roof: it falls away to both its sides
-    f = _smax(over + .32 * (np.abs(d[None] - mid[:, None]) / half[:, None]).clip(0, 1.5)[:, None, :] ** 2 * np.minimum(half, 3)[:, None, None], across, 1.4)
+    if q.get("crest"):  # (its whole top is known, and it is no ridge)
+        cs, cd, H = q["crest"]
+        fell = np.stack(np.gradient(ndimage.gaussian_filter(H, 1), cs[1] - cs[0]))
+        at = [(np.broadcast_to(v, (len(s), len(d))) - v0) / (cs[1] - cs[0]) for v, v0 in ((s[:, None], cs[0]), (d[None], cd[0]))]
+        H, steep = (ndimage.map_coordinates(a, at, order=1, mode="nearest") for a in (ndimage.gaussian_filter(H, .8), np.hypot(*fell)))
+        f = (y[None, :, None] - H[:, None]) / np.hypot(1, np.minimum(steep, 8))[:, None]
+    else:
+        f = _smax(over + .32 * (np.abs(d[None] - mid[:, None]) / half[:, None]).clip(0, 1.5)[:, None, :] ** 2 * np.minimum(half, 3)[:, None, None], across, 1.4)
     # the air under it, in the plane of its line
     fine = .25
     ss, yy = np.arange(lo - 1, hi + 1, fine), np.arange(y[0] - 6, y[-1] + 2, fine)
@@ -366,7 +389,7 @@ def tiles(w, rock, tint, look: dict) -> list:
     ring = w.grids[0]
     for q in w.data.get("arches") or []:
         lo, hi, _ = _profile(q)
-        v = max(FINEST, (hi - lo) / MOST)
+        v = max(FINEST, (hi - lo) / MOST, ((hi - lo + 6) * (np.ptp(q["side"]) + 10) * (np.ptp([q["top"].max(), q["low"].min()]) + 8) / 1.4e7) ** (1 / 3))
         f, s, y, d = body(q, lambda x, z: ring.sample(w.ground[0], x, z), v)
         I = np.nonzero(np.abs(f) < 1.6 + v)
         x, z = _world(q, s[I[0]], d[I[2]])

@@ -79,6 +79,27 @@ def find(lat: float, lon: float) -> dict | None:
     return dict(name=name, top=(top[0] - x, top[1] - z, H), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(top[0] - x, z - top[1])) % 360, 1), off=round(math.hypot(top[0] - x, top[1] - z)), viewpoint=viewpoint)
 
 
+LOT = re.compile(r"\b(car ?park|parking( lot| area)?|lot|trail ?head|trail|park ?& ?ride|parkplatz|wanderparkplatz|parcheggio|aparcamiento|estacionamiento|estacionamento|parkeringsplass|parkering|bus stop|shuttle stop|stop)\b", re.I)
+WALK = 1300.0  # metres that people go from their car to the view it is named for
+
+
+def lot(lat: float, lon: float) -> tuple[str, float, float] | None:
+    """The lookout that a car park or the start of a trail is named for, with its position: whoever types in Zion's Canyon Overlook gets the parking lot, under a wall, and the view is half a kilometre on."""
+    fr, words = Frame(lat, lon), lambda t: set(re.findall(r"\w{3,}", t.lower())) - {"the", "and", "view", "point", "viewpoint", "upper", "lower"}
+    index = overture.index()
+    lots = [f for f in overture.query("infrastructure", fr, 60, index) if f.name and LOT.search(f.name) and f.props.get("class") != "viewpoint" and math.hypot(f.geom.centroid.x, f.geom.centroid.y) < 60]
+    if not lots:  # most places on Earth, and nothing more is fetched for them
+        return None
+    near = lambda f: math.hypot(f.geom.centroid.x, f.geom.centroid.y)
+    its = set().union(*(words(LOT.sub(" ", f.name)) for f in lots))
+    signs = [f for f in overture.query("infrastructure", fr, WALK, index, ("viewpoint",)) if f.name and words(f.name) and words(f.name) <= its and near(f) < WALK]
+    if not signs:
+        return None
+    f = min(signs, key=near)
+    la, lo = fr.latlon(f.geom.centroid.x, f.geom.centroid.y)
+    return f.name, round(float(la), 6), round(float(lo), 6)
+
+
 LONG = 350.0  # metres: a shorter bridge is seen from its own quays (views.py)
 
 

@@ -26,6 +26,8 @@ export interface ColumnDoc {
 export interface SnowDoc {
   /** the height from which snow lies, the colour of the ground it lies on, its own, and how bright a cell was seen that was all snow */
   low: number; bare: [number, number, number]; white: [number, number, number]; full: number;
+  /** how many times as red as blue the rock is, where it is warm enough for its hue to tell it from snow */
+  warm?: number;
 }
 
 const LEAST = 40; // metres a square of the stone covers at the least: smaller is for whoever stands closer (grain.ts)
@@ -347,6 +349,8 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
   const grey = vec3(...doc.bare), dark = grey.dot(vec3(0.3, 0.6, 0.1)), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
   // (what is bright and has a hue is pale rock or straw)
   const hue = max(max(seen.r, seen.g), seen.b).sub(min(min(seen.r, seen.g), seen.b)).div(max(light, 0.01)), here = on.mul(smoothstep(doc.low, doc.low + 160, p.y)).mul(smoothstep(0.42, 0.22, hue)).toVar();
+  // a face with snow in it is bluer than its rock by as much as there is snow, and one that is merely pale is not
+  if (doc.warm) here.mulAssign(smoothstep(0.015, 0.075, seen.b.mul(doc.warm).sub(seen.r).div(doc.white[2] * doc.warm - doc.white[0])));
   // (on a wall over some 55 degrees none stays but in the gullies and on the ledges, half of it at the most, however white the cells there run together)
   const sheer = smoothstep(0.68, 0.52, stands).toVar(), share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).mul(sheer.mul(-0.45).add(1)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
