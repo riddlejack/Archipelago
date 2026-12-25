@@ -120,6 +120,7 @@ import shapely
 from . import nd as ndimage
 
 from . import arena
+from . import fountains
 from . import hellas
 from . import standing
 from . import ironwork
@@ -1773,6 +1774,28 @@ def flags(w) -> list[list]:
     return out
 
 
+def jets(w) -> list[dict]:
+    """The water that things throw: a fountain of the page's (fountains.ts) for each thing with a `jet`, as fountains.py has those of the map."""
+    out = []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not w.grids[0].contains(x, z, 0) or not any(p["is"] == "jet" for p in t["parts"]):
+                continue
+            turn, y, thrown = float(t.get("turn", 0)), _base(w, x, z), []
+            for p in check(t["parts"]):
+                if p["is"] != "jet":
+                    continue
+                (a, u, b), (c, v, d) = ([float(q) for q in p[k]] for k in ("from", "to"))
+                (a, b), (c, d), up = _turned(a, b, turn), _turned(c, d, turn), max(u, v) + float(p["tall"]) - u
+                thrown.append(fountains._arch((x + a, y + u, z + b), (x + c, y + v, z + d), up, float(p.get("wide", .05))))
+            far = max(math.hypot(q[0] - x, q[2] - z) for q in thrown)
+            out.append(dict(at=[round(x, 2), round(y, 2), round(z, 2)], r=round(max(far, 1.0), 2), jets=[[round(float(v), 3) for v in q] for q in thrown[:fountains.MOST]], veils=[], pools=[]))
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
 def bulbs(w) -> np.ndarray | None:
     """The lamps on strings among the things: the middle of each, its radius, and the colour of its light."""
     out = []
@@ -1976,7 +1999,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [p for p in parts if not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
+            told = [p for p in parts if p["is"] != "jet" and not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
             if w.grids[0].contains(x, z, 0):

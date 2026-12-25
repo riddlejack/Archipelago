@@ -444,8 +444,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bulbs"] = dict(count=len(strung), file=W.bin("bulbs", strung))
     if up := [*flags.flown(w), *things.flags(w)]:
         doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
-    if w.data.get("fountains"):
-        doc["fountains"] = w.data["fountains"]
+    if up := [*(w.data.get("fountains") or []), *things.jets(w)]:
+        doc["fountains"] = up
     if up := geysers.pack(w):
         doc["springs"] = up
     doc["photos"] = photos or []
