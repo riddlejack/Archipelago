@@ -1,7 +1,8 @@
 // Motor scooters and motorcycles, parked: what they look like, how many a country has, and where they are left.
 import { crushAt } from './crush';
 import { ASPHALT, along, hash, stony, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
-import { GLOW, both, type Kit, type Prop } from './props';
+import { GLOW, both, type Prop } from './props';
+import { twoWheeler, type Model } from './two-wheels';
 
 /** How much of what stands at a kerb goes on two wheels, and how much of that is a motorcycle and no scooter. */
 const SHARE: [string, number, number][] = [
@@ -14,70 +15,24 @@ export const TINTS = [0xd9d9d5, 0x1b1c1e, 0x7d1c1a, 0x22365c, 0x83888c, 0xd9d9d5
 /** what bicycles are painted: most are black where everybody has one to get about on */
 export const FRAMES = [0x17181a, 0x17181a, 0x1c1d1f, 0x2b2d30, 0x7d8386, 0x2b4f86, 0x9b2420, 0xd9d9d4, 0x2f5b4a, 0x5d3a2a, 0xc79a3a, 0x3c4a6a];
 
-/** Draws one with whatever kit it is handed: `tint` is that kit's word for the colour of the one drawn, `lamp` for what is lit after dark. */
-export type Draw = (k: Kit, near: boolean, tint?: number, lamp?: number) => void;
+/** Of a hundred scooters, how many are of the old round kind and how many are the light motorcycle with a low back that most of South East Asia rides. */
+const KIND: [string, number, number][] = [
+  ['VN', 6, 52], ['TH LA KH MM MY', 5, 70], ['ID PH', 7, 45], ['TW', 5, 4], ['JP', 5, 34], ['IN LK NP BD PK', 14, 3], ['GR CY', 9, 38], ['IT SM VA', 34, 1], ['FR MC ES PT', 14, 3], ['GB IE US CA AU NZ', 34, 5], ['DE AT CH NL BE', 30, 2], ['BJ TG BF UG RW TZ KE NG CM ML', 2, 60],
+];
+const mix = (cc: string): [number, number] => { const r = KIND.find(([c]) => c.split(' ').includes(cc.toUpperCase())); return r ? [r[1] / 100, r[2] / 100] : [0.12, 0.08]; };
+/** Which model one of them is, `r` from 0 to 1. The angular kind came in the nineteen eighties. */
+export const modelOf = (cc: string, r: number, year = 2020): Model => { const [old, cub] = mix(cc); if (year < 1985) r *= old + cub; return r < old ? 'classic' : r < old + cub ? 'cub' : 'scooter'; };
+/** The models that are worth having ready in a country. */
+export const modelsOf = (cc: string, year = 2020): Model[] => { const [old, cub] = mix(cc); return [...(year < 1985 ? [] : ['scooter' as const]), ...(old > 0.04 ? ['classic' as const] : []), ...(cub > 0.04 ? ['cub' as const] : [])]; };
 
-/** A step-through scooter, nose toward +z. Its panels take the instance's colour. */
-export const scooterOn: Draw = (k, near, tint = GLOW.tint, lamp = 0) => {
-  const n = near ? 20 : 8, s = near ? 12 : 6;
-  k.paint(0x121314, 0.85);
-  for (const z of [-0.62, 0.64]) k.turns(0.245, z, 1 / 0.24).ring(0.19, 0.05, 0, 0.245, z, n, Math.PI * 2, Math.PI / 2, near ? 8 : 4);
-  k.paint(0xa4a8aa, 0.35, 0.8);
-  for (const z of [-0.62, 0.64]) {
-    k.turns(0.245, z, 1 / 0.24).loft([[0.245, z - 0.001, 0.045, 0.14], [0.245, z, 0.045, 0.14]], s, 2).ring(0.13, 0.02, 0, 0.245, z, n, Math.PI * 2, Math.PI / 2, 4);
-    if (near) for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; k.bar([[0, 0.245, z], [0, 0.245 + Math.cos(a) * 0.135, z + Math.sin(a) * 0.135]], 0.02, 0.014, 5); }
-  }
-  k.turns();
-  k.paint(0x26282a, 0.6, 0.3).loft([[0.29, -0.16, 0.07, 0.07], [0.27, -0.35, 0.1, 0.09], [0.25, -0.62, 0.085, 0.06]], s); // engine and swing arm
-  if (near) k.paint(0x8a8d8f, 0.3, 0.9).loft([[0.27, -0.42, 0.03, 0.03], [0.29, -0.6, 0.055, 0.055], [0.33, -0.95, 0.05, 0.05]], 8).paint(0x55585a, 0.4, 0.8).bar([[0.1, 0.02, -0.28], [0.1, 0.24, -0.22]], 0.012, 0.012, 5).bar([[-0.1, 0.02, -0.28], [-0.1, 0.24, -0.22]], 0.012, 0.012, 5);
-  k.paint(0xffffff, 0.22, 0.05, tint);
-  k.loft([[0.44, 0.0, 0.1, 0.13], [0.5, -0.12, 0.15, 0.18], [0.56, -0.36, 0.185, 0.18], [0.61, -0.62, 0.17, 0.14], [0.67, -0.84, 0.11, 0.08], [0.7, -0.93, 0.05, 0.035]], near ? 16 : 6); // tail
-  k.paint(0x1c1d1f, 0.7).loft([[0.36, 0.02, 0.11, 0.07], [0.41, -0.15, 0.155, 0.1], [0.46, -0.4, 0.175, 0.1], [0.54, -0.66, 0.15, 0.09]], near ? 14 : 6).box(0.05, 0.3, 0.02, 0, 0.68, 0.468, -0.02).paint(0xffffff, 0.22, 0.05, tint);
-  k.loft([[0.3, 0.33, 0.13, 0.03], [0.4, 0.4, 0.2, 0.035], [0.62, 0.43, 0.215, 0.045], [0.84, 0.4, 0.17, 0.06], [0.95, 0.36, 0.1, 0.05]], near ? 16 : 6); // leg shield
-  k.loft([[0.4, 0.42, 0.055, 0.03], [0.47, 0.52, 0.075, 0.03], [0.5, 0.64, 0.08, 0.03], [0.46, 0.8, 0.07, 0.025], [0.38, 0.89, 0.05, 0.02]], near ? 12 : 5); // mudguard
-  k.loft([[0.97, 0.26, 0.09, 0.045], [1.0, 0.34, 0.14, 0.065], [0.98, 0.43, 0.12, 0.06], [0.96, 0.47, 0.07, 0.04]], near ? 14 : 6); // headset
-  k.paint(0x2a2c2e, 0.45, 0.5).bar([[0.05, 0.245, 0.64], [0.055, 0.44, 0.52], [0, 0.62, 0.44]], 0.022, 0.026, near ? 7 : 3).bar([[-0.05, 0.245, 0.64], [-0.055, 0.44, 0.52], [0, 0.62, 0.44]], 0.022, 0.026, near ? 7 : 3);
-  k.paint(0x303234, 0.75).loft([[0.3, 0.34, 0.14, 0.03], [0.29, 0.18, 0.16, 0.035], [0.31, 0.0, 0.15, 0.04]], s).paint(0x17181a, 0.55).loft([[0.73, 0.0, 0.08, 0.03], [0.775, -0.1, 0.13, 0.045], [0.775, -0.34, 0.145, 0.05], [0.81, -0.46, 0.15, 0.05], [0.81, -0.7, 0.12, 0.045], [0.78, -0.82, 0.06, 0.03]], near ? 14 : 6);
-  k.paint(0x141516, 0.7).bar([[-0.34, 1.0, 0.2], [-0.2, 1.01, 0.32], [0.2, 1.01, 0.32], [0.34, 1.0, 0.2]], 0.016, 0.016, near ? 7 : 3);
-  if (!near) return;
-  for (const x of [-1, 1]) k.bar([[x * 0.22, 1.02, 0.31], [x * 0.27, 1.13, 0.27]], 0.005, 0.005, 4).ball(0.05, 0.034, 0.012, x * 0.28, 1.155, 0.265, 10);
-  k.paint(0xdfe5e6, 0.08, 0.2, lamp).ball(0.062, 0.045, 0.03, 0, 0.97, 0.485, 12).paint(0x9c1712, 0.2, 0, lamp).ball(0.07, 0.03, 0.02, 0, 0.68, -0.935, 10).paint(0xeceeec, 0.5).box(0.18, 0.12, 0.006, 0, 0.5, -0.93, 0.25).paint(0x1a1b1c, 0.7).box(0.1, 0.16, 0.01, 0, 0.55, -0.91, 0.25);
-};
-export const scooter = (): Prop => both((k, near) => scooterOn(k, near), 45, 150, 0.6, 1.1);
-
-/** A small motorcycle, upright. */
-export const motorcycleOn: Draw = (k, near, tint = GLOW.tint, lamp = 0) => {
-  const n = near ? 24 : 9, s = near ? 12 : 6;
-  k.paint(0x121314, 0.85);
-  for (const z of [-0.64, 0.66]) k.turns(0.3, z, 1 / 0.295).ring(0.255, 0.04, 0, 0.3, z, n, Math.PI * 2, Math.PI / 2, near ? 8 : 4);
-  k.paint(0x8f9395, 0.35, 0.8);
-  for (const z of [-0.64, 0.66]) {
-    k.turns(0.3, z, 1 / 0.295).ring(0.205, 0.012, 0, 0.3, z, n, Math.PI * 2, Math.PI / 2, 4).loft([[0.3, z - 0.001, 0.06, 0.05], [0.3, z, 0.06, 0.05]], 8, 2);
-    if (near) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI; k.box(0.005, 0.4, 0.006, 0, 0.3, z, a, 0, 0); }
-  }
-  k.turns().paint(0x303335, 0.45, 0.6).loft([[0.36, 0.2, 0.09, 0.1], [0.36, 0.02, 0.13, 0.14], [0.37, -0.2, 0.11, 0.12]], s).paint(0x8c9092, 0.4, 0.7).loft([[0.44, 0.12, 0.08, 0.07], [0.62, 0.2, 0.085, 0.075]], s); // crankcase, cylinder
-  if (near) for (let i = 0; i < 5; i++) k.box(0.2, 0.008, 0.17, 0, 0.47 + i * 0.03, 0.14 + i * 0.012, 0.4);
-  k.paint(0x1b1c1e, 0.5, 0.4);
-  for (const x of [-0.085, 0.085]) k.bar([[x, 0.3, 0.66], [x, 0.86, 0.4]], 0.02, 0.022, near ? 7 : 3).bar([[x, 0.3, -0.64], [x * 0.9, 0.36, -0.2]], 0.016, 0.016, 4).bar([[x * 1.3, 0.34, -0.6], [x * 1.2, 0.7, -0.44]], 0.022, 0.016, near ? 7 : 3);
-  k.bar([[0, 0.84, 0.4], [0, 0.42, 0.24]], 0.024, 0.024, 5).bar([[0, 0.8, 0.36], [0, 0.72, -0.5]], 0.022, 0.022, 5);
-  k.paint(0x9b9ea0, 0.22, 0.95).bar([[0.09, 0.52, 0.24], [0.11, 0.24, 0.26], [0.13, 0.2, 0.0], [0.14, 0.26, -0.3]], 0.018, 0.02, near ? 7 : 3).loft([[0.26, -0.28, 0.03, 0.03], [0.29, -0.4, 0.045, 0.045], [0.33, -0.86, 0.04, 0.04]], 8);
-  k.paint(0xffffff, 0.18, 0.1, tint).loft([[0.8, 0.4, 0.05, 0.05], [0.83, 0.32, 0.12, 0.11], [0.84, 0.12, 0.14, 0.12], [0.78, -0.06, 0.08, 0.07]], near ? 16 : 6).loft([[0.52, 0.42, 0.05, 0.015], [0.63, 0.54, 0.06, 0.015], [0.66, 0.68, 0.06, 0.015], [0.6, 0.84, 0.05, 0.015]], near ? 10 : 4)
-    .loft([[0.62, -0.3, 0.09, 0.09], [0.66, -0.52, 0.09, 0.08], [0.71, -0.78, 0.06, 0.05], [0.72, -0.92, 0.04, 0.02]], near ? 12 : 5);
-  k.paint(0x151617, 0.6).loft([[0.79, -0.02, 0.08, 0.03], [0.79, -0.2, 0.13, 0.045], [0.81, -0.5, 0.125, 0.045], [0.83, -0.76, 0.07, 0.03]], near ? 14 : 6).bar([[-0.36, 0.98, 0.16], [-0.24, 1.02, 0.32], [0.24, 1.02, 0.32], [0.36, 0.98, 0.16]], 0.014, 0.014, near ? 7 : 3);
-  k.ball(0.09, 0.09, 0.08, 0, 0.89, 0.5, near ? 14 : 6);
-  if (near) {
-    for (const x of [-1, 1]) k.bar([[x * 0.24, 1.02, 0.3], [x * 0.29, 1.13, 0.27]], 0.005, 0.005, 4).ball(0.048, 0.034, 0.012, x * 0.3, 1.155, 0.265, 10).ball(0.02, 0.02, 0.03, x * 0.15, 0.86, 0.44, 6);
-    k.paint(0xdfe5e6, 0.08, 0.2, lamp).plate(0.078, 16, 0.02, 0, 0.89, 0.575).paint(0x9c1712, 0.2, 0, lamp).ball(0.05, 0.035, 0.02, 0, 0.72, -0.93, 8).paint(0xeceeec, 0.5).box(0.18, 0.13, 0.006, 0, 0.55, -0.93, 0.2);
-  }
-};
-/** Leaning on its stand. */
-export const motorcycle = (): Prop => both((k, near) => { motorcycleOn(k, near); k.lean(-0.15); }, 45, 150, 0.6, 1.1);
+const parked = (model: Model, lean = 0) => (): Prop => both((k, near) => { twoWheeler(k, model, { near, tint: GLOW.tint, lamp: 0, stood: true }); if (lean) k.lean(lean); }, 17, 150, 0.6, 1.1);
+export const PARKED: Record<Model, () => Prop> = { scooter: parked('scooter'), classic: parked('classic'), cub: parked('cub', -0.06), motorcycle: parked('motorcycle', -0.1) };
 
 /** How many bicycles stand about in a town, where people get about on them: against walls, along the water, by the kerb. After counts of what share of the
  * ways people go is ridden (ITDP, Eurostat). */
 const PEDALS: [string, number][] = [['NL', 1], ['DK', 0.7], ['BE', 0.3], ['DE CH JP', 0.27], ['SE FI', 0.22], ['AT CN', 0.15], ['HU SI IT FR NO', 0.09], ['GB IE PL CZ EE LV LT', 0.05]];
 export const pedalled = (cc: string): number => PEDALS.find(([c]) => c.split(' ').includes(cc.toUpperCase()))?.[1] ?? 0;
-export type Put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number) => void;
+export type Put = (kind: Model | 'bicycle', x: number, z: number, yaw: number, tint: number) => void;
 
 /** Rows of them: some instead of a parked car, some wherever a street has a strip to spare between its traffic and its walls. */
 export class Rows {
@@ -86,7 +41,7 @@ export class Rows {
   private n = 0;
   /** where few have one, one or two stand by themselves in a town's streets, and nobody has ever seen a row */
   private readonly few: boolean;
-  constructor(cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) {
+  constructor(private readonly cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) {
     [this.share, this.heavy] = twoWheeled(cc);
     this.few = this.share < 0.1;
     this.share *= roads.doc.traffic?.ridden ?? 1;
@@ -108,7 +63,7 @@ export class Rows {
 
   private one(put: Put, x: number, z: number, yaw: number): void {
     const i = this.n++;
-    put(hash(i, 402) < this.heavy ? 'motorcycle' : 'scooter', x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)]);
+    put(hash(i, 402) < this.heavy ? 'motorcycle' : modelOf(this.cc, hash(i, 404), this.roads.doc.traffic?.year), x, z, yaw + (hash(i, 403) - 0.5) * (this.share > 0.6 ? 0.18 : 0.36) /* (packed in where everybody rides; elsewhere no two stand quite alike) */, TINTS[Math.floor(hash(i, 404) * TINTS.length)]);
   }
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {
