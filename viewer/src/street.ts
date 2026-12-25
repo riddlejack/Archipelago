@@ -175,6 +175,8 @@ export class Street {
   plan: Plan | null = null;
   /** Does no lamp, bench or sign stand within `r` of a spot? */
   clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
+  /** Does a table, a bench or a party of people have its place here? */
+  set(x: number, z: number, r: number): boolean { return !(this.site?.empty(x, z, r) ?? true); }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;

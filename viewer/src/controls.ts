@@ -96,6 +96,10 @@ export class Rig {
   taken: (x: number, z: number, y: number) => boolean = () => false;
   /** How many metres farther one would go rather than stand here, with a post or a wall in one's face. */
   tight: (x: number, z: number) => number = () => 0;
+  /** How many metres farther one would go rather than come down here: nothing on a path, a little on a road or a lawn, as good as anything rather than in a wood or among bushes. */
+  rough: (x: number, z: number) => number = () => 0;
+  /** The ground one sees from above here, where one street lies over another the upper one. */
+  top: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
   /** How high the house or the tower is that stands here. One flies over it, not into it. */
   over: (x: number, z: number) => number = () => -Infinity;
   /** What stands in the way here is a hedge or a low wall, which one goes round, and no house. */
@@ -265,10 +269,13 @@ export class Rig {
   }
 
   /** Out of the air to a spot on the ground, by itself the one ahead; or the nearest one to it that is dry and not inside a house. */
-  comeDown(at: THREE.Vector3 = this.ahead()): void {
+  comeDown(asked?: THREE.Vector3): void {
+    let at = asked ?? this.ahead();
     const q = this.yard;
     if (q) at = new THREE.Vector3(clamp(at.x, q.cx - q.half + 12, q.cx + q.half - 12), at.y, clamp(at.z, q.cz - q.half + 12, q.cz + q.half - 12));
-    const y = this.floor(at.x, at.z, at.y), no = this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
+    at.y = this.top(at.x, at.z, at.y);
+    // (nobody pointed at a spot: then a path or a street close by, rather than the bushes beside it)
+    const y = this.floor(at.x, at.z, at.y), no = (!asked && this.rough(at.x, at.z) > 1) || this.depth(at.x, at.z, y) > WADE || !this.room(at.x, at.z) || this.steep(at.x, at.z) || this.taken(at.x, at.z, y);
     const to = no ? this.ashore(at.x, at.z, at.y) : new THREE.Vector3(at.x, y, at.z);
     if (to) return this.settle(to);
     // nothing but water, or walls: low over it, and still flying
@@ -294,7 +301,7 @@ export class Rig {
     for (let r = from; r <= to && r < least; r += step) for (let i = 0, n = Math.max(1, Math.round((r * 4.5) / step)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by);
       let cost = r + 1.5 * Math.abs(y - by);
-      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.tight(u, v)) >= least) continue;
+      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05 || (cost += this.rough(u, v)) >= least || (cost += this.tight(u, v)) >= least) continue;
       const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
       if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5 || this.taken(u, v, y)) continue;
       least = cost;
