@@ -303,7 +303,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   const next: number[] = [], prev: number[] = [];
   let o = 0;
   for (const r of h.rings) { const m = r.length / 2; for (let i = 0; i < m; i++) { next[o + i] = o + (i + 1) % m; prev[o + (i + 1) % m] = o + i; } o += m; }
-  const eaves = near && shape !== 'mansard' ? Math.max(k.eaves, 0) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), over = (i: number): number => (ends.has(i) || edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? 0 : Math.min(eaves, edges[i].room - 0.25));
+  // (no roof hangs farther over than 1.1 m, nor so low that somebody on the ground under it would have to stoop: in Wengen one came down to a walker's head)
+  const clear = (e: Edge): number => Math.max(0.15, (top - Math.max(e.ga, e.gb) - 2.5) / steep);
+  const eaves = near && shape !== 'mansard' ? Math.min(Math.max(k.eaves, 0), 1.1) : 0, ends = new Map<number, NonNullable<ReturnType<typeof gable>>>(), over = (i: number): number => (ends.has(i) || edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? 0 : Math.min(eaves, edges[i].room - 0.25, peak.has(i) ? Infinity : clear(edges[i])));
   // gables: an edge whose slope runs up to a single point can stand up straight to it instead
   const peak = new Map<number, [number, number]>(), apex = new Map<number, [number, number, number]>();
   if (shape === 'gabled') {
@@ -345,7 +347,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
       const past = (x: number, z: number, m: Edge, om: number): [number, number] => {
         const mx = -m.dz, mz = m.dx, det = nx * mz - nz * mx;
         if (Math.abs(det) < 0.15) return [x + nx * oi, z + nz * oi];
-        return [x + (oi * mz - om * nz) / det, z + (om * nx - oi * mx) / det];
+        // (at a keen corner the two edges meet far out, and what hung there stood in the sky like a blade)
+        const px = (oi * mz - om * nz) / det, pz = (om * nx - oi * mx) / det, s = Math.min(1, (1.5 * Math.max(oi, om)) / (Math.hypot(px, pz) || 1));
+        return [x + px * s, z + pz * s];
       };
       const A = past(e.x, e.z, edges[p], over(p)), B = past(ex, ez, edges[q], over(q));
       const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
