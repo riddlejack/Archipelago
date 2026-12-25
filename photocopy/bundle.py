@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,19 +20,54 @@ from .photo import zone
 from .raster import Grid
 
 
+HANDS = 4  # how many work side by side: numpy, OpenCV and the packers let go of Python while they do
+
+
 class Writer:
     def __init__(self, out: Path):
         self.out = Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.bytes = 0
-        self.round: np.ndarray | None = None  # the first ring's colours, between two calls of _colour
-        self.sheet: np.ndarray | None | bool = False  # and those of the finer sheet in it, until relief.paint puts them out
+        self.ahead: dict[str, Future] = {}  # what is being worked out before it is asked for
+        self.hands: ThreadPoolExecutor | None = None  # those who do that, and put files away, between __enter__ and __exit__
+        self.late: list[Future] = []
+
+    def __enter__(self) -> "Writer":
+        self.hands = ThreadPoolExecutor(HANDS)
+        return self
+
+    def __exit__(self, wrong, *_) -> None:
+        self.hands.shutdown(cancel_futures=wrong is not None)
+        self.hands = None
+        if wrong is None:
+            self.bytes += sum(f.result() for f in self.late)
+        self.late, self.ahead = [], {}
+
+    def start(self, name: str, make, *a) -> None:
+        if self.hands:
+            self.ahead[name] = self.hands.submit(make, *a)
+
+    def get(self, name: str, make, *a):
+        """What `start` was told to make, or made now. Two may ask for it; `drop` it after the last."""
+        if name not in self.ahead:
+            self.ahead[name] = Future()
+            self.ahead[name].set_result(make(*a))
+        return self.ahead[name].result()
+
+    def drop(self, name: str) -> None:
+        self.ahead.pop(name, None)
+
+    def put(self, save, *a) -> None:
+        """Pack something and write it down, which takes longer than most of what is packed took to work out. `save` says how many bytes it came to."""
+        if self.hands:
+            self.late.append(self.hands.submit(save, *a))
+        else:
+            self.bytes += save(*a)
 
     def bin(self, name: str, a: np.ndarray, land: int = 0) -> str:
-        raw = squeeze.pack(a, land)
-        (self.out / f"{name}.gzb").write_bytes(raw)
-        self.bytes += len(raw)
-        return f"{name}.gzb"
+        f = self.out / f"{name}.gzb"
+        self.put(lambda a: f.write_bytes(squeeze.pack(a, land)), np.array(a) if self.hands else a)
+        return f.name
 
     def u16(self, name: str, a: np.ndarray, step: float = 0) -> dict:
         """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which squeeze.py then packs."""
@@ -45,8 +81,11 @@ class Writer:
 
     def image(self, name: str, a: np.ndarray, quality=88) -> str:
         f = self.out / f"{name}.webp"
-        Image.fromarray(a).save(f, quality=quality, method=4)
-        self.bytes += f.stat().st_size
+
+        def save(im: Image.Image) -> int:
+            im.save(f, quality=quality, method=4)
+            return f.stat().st_size
+        self.put(save, Image.fromarray(a))
         return f.name
 
 
@@ -79,13 +118,22 @@ def _dyed(w: World, r: int) -> np.ndarray:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    c = W.round if r == 1 and W.round is not None else _dyed(w, r)
-    W.round = None
-    if r == 0 and len(w.grids) > 1:  # (what goes out next is kept for its turn)
-        W.round, W.sheet = _dyed(w, 1), relief.sheet(w)
-        over = [(W.sheet, w.data["sheet"]["grid"])] if W.sheet is not None else []
-        c = relief.hued(c, w.data["classes"][0], w.grids[0], [*over, (W.round, w.grids[1])])
+    c = W.get(f"colour{r}", _dyed, w, r)
+    if r == 0 and len(w.grids) > 1:
+        sheet = W.get("near", relief.sheet, w)
+        over = [(sheet, w.data["sheet"]["grid"])] if sheet is not None else []
+        c = relief.hued(c, w.data["classes"][0], w.grids[0], [*over, (W.get("colour1", _dyed, w, 1), w.grids[1])])
+    W.drop(f"colour{r}")
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
+
+
+def _begun(w: World, W: Writer) -> None:
+    """The ground's colours take longest, and none waits for another: all are begun at once."""
+    weathered.sheets(w)  # (which they share)
+    for r in (1, 0, *range(2, len(w.grids))):
+        W.start(f"colour{r}", _dyed, w, r)
+    W.start("near", relief.sheet, w)
+    W.start("far", relief.distance, w)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
@@ -142,11 +190,13 @@ def growing(w: World, W: Writer, doc: dict) -> None:
 
 def repaint(w: World, W: Writer) -> None:
     """The ground again, once a photo has had its say."""
-    for r in range(len(w.grids)):
-        _colour(w, W, r)
-    relief.paint(w, W, "near")
-    relief.paint(w, W, "far")
-    cliffs.paint(w, W)
+    with W:
+        _begun(w, W)
+        for r in range(len(w.grids)):
+            _colour(w, W, r)
+        relief.paint(w, W, "near")
+        relief.paint(w, W, "far")
+        cliffs.paint(w, W)
 
 
 def srgb8(lin: np.ndarray) -> np.ndarray:
@@ -398,8 +448,14 @@ def _housed(w: World, k: np.ndarray) -> np.ndarray:
 
 
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
-    W = Writer(out)
-    fine: Grid = w.data["fine"]
+    with Writer(out) as W:
+        doc = _told(w, W, title, ident, photos, precise)
+    doc["bytes"] = W.bytes
+    return doc
+
+
+def _told(w: World, W: Writer, title: str | None, ident: str | None, photos: list | None, precise: bool) -> dict:
+    _begun(w, W)
     rings = []
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
@@ -412,7 +468,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if streets := outskirts.told(w, W):
         rings[1]["streets"] = streets
     w.data.setdefault("peaks", [])
-    doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or Path(out).name, title=title, place=w.place)
+    doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or W.out.name, title=title, place=w.place)
     t = w.when.astimezone(timezone.utc)
     alt, az = geo.sun(w.frame.lat, w.frame.lon, t)
     ma, mz, lit = geo.moon(w.frame.lat, w.frame.lon, t)
@@ -519,5 +575,4 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
     W.bytes += (W.out / "world.json").stat().st_size
-    doc["bytes"] = W.bytes
     return doc
