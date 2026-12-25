@@ -54,6 +54,8 @@ const WARM = 150;
 const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, FOOT_CRUSH = 1300, RIDE_REACH = 240, RIDERS = 160, FEW_REACH = 160, FEW = 64;
 /** everybody nearer than this is drawn; of those farther off, fewer the farther, when there are too many */
 const ALL = 45;
+/** from higher up than this nobody more is called to where one is */
+const CALL_UP = 150;
 /** walkers take their steps in two halves, one after the other */
 const HALF = DT / 2;
 
@@ -163,6 +165,7 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** has the cars at the kerbs past the near ring chosen for where one is */
   private outer: ((eye: THREE.Vector3) => void) | null = null;
+  private farther: OuterStreets | null = null;
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
   /** where that is in the world being drawn, if it is drawn from elsewhere than where one is now (app.ts, foresee) */
@@ -305,6 +308,7 @@ export class Street {
       let kerbs = 0;
       for (const r of roads.roads) if (r.rank > 0) kerbs += 2 * r.line.len;
       const room = slots.length - bikes.size, full = Math.min(0.97, kerbside / (room || 1)) * Math.min(1, (room * 6.5) / (kerbs * 0.35 || 1));
+      s.farther = outer;
       s.outer = outer && ((eye) => { const more = outer.standing(eye, pick, full, (c) => s.settle(c)); if (more) { cars.setAround(more); s.parked = [...standing, ...more]; } });
       await cars.ready([...standing, ...s.traffic.cars as { kind: CarKind; seed: number }[]]);
       if (kerbside) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${kerbside} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
@@ -652,7 +656,7 @@ export class Street {
         this.halted ??= time;
         camera.updateMatrixWorld();
         // (bodies and clothes may still be on their way for a while after the eye has come to rest)
-        if (!this.stayed(camera) || !this.dressed) this.quietly = 0; else this.quietly++;
+        if (!this.stayed(camera) || !this.dressed || this.walkers.waiting) this.quietly = 0; else this.quietly++;
         if (this.quietly < 2) { this.crowd(camera, this.halted); this.placed = l.length; }
         l.length = this.placed;
       }
@@ -774,6 +778,10 @@ export class Street {
     };
     for (const w of this.walkers.list) see(w, w.size, w.luck);
     for (const w of this.walkers.standing) see(w, 1, w.luck);
+    if (e.y - this.terrain.height(e.x, e.z) < CALL_UP) {
+      for (const w of this.walkers.around(e.x, e.z)) see(w, 1, w.luck);
+      for (const w of this.farther?.folk(e, this.walkers.rim) ?? []) see(w, 1, w.luck);
+    }
     let line = 0;
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
     line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
