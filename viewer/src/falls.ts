@@ -42,7 +42,10 @@ export class Falls {
   private damp: THREE.Object3D | null = null;
   private full = 1;
 
-  constructor(private readonly sky: Sky, private readonly viewZ: (at: N) => N, private readonly weave: Weave) {}
+  constructor(private readonly sky: Sky, private readonly away: (at: N) => N, private readonly weave: Weave) {}
+
+  /** How far what stands at a spot of the picture is. In the mirror that would be the frame's own depth read through the mirror's lens: any number, or none. */
+  private viewZ(at: N): N { return select(this.mirrored.greaterThan(0.5), float(1e6), this.away(at)); }
 
   static async load(src: Source, d: FallsDoc, sky: Sky, viewZ: (at: N) => N): Promise<Falls> {
     const [v, i, w] = await Promise.all([src.bin(d.verts), src.bin(d.index), Weave.load(new Source(''))]), f = new Falls(sky, viewZ, w);
@@ -268,7 +271,7 @@ export class Falls {
       const ray = looking().toVar(), o = local(cameraPosition.sub(a.xyz)).toVar(), r = local(ray).toVar();
       // in and out of the box, and no further than what stands there
       const inv = vec3(1).div(select(r.abs().lessThan(1e-5), vec3(1e-5), r)).toVar(), t0 = C.sub(E).sub(o).mul(inv).toVar(), t1 = C.add(E).sub(o).mul(inv).toVar(), lo = min(t0, t1), hi = max(t0, t1);
-      const z = this.viewZ(screenUV).add(this.mirrored.mul(1e6)).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
+      const z = this.viewZ(screenUV).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
       // nor into the pool: what can be read is how far the bed is, and a boulder under water would stand in the cloud as a dome
       const pool = select(r.y.lessThan(-1e-4).and(o.y.greaterThan(0)), o.y.add(0.3).div(r.y.negate()), float(1e6));
       const from = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), out0 = min(min(hi.x, hi.y), min(hi.z, pool)).toVar(), own = z.div(ahead).toVar();
@@ -276,7 +279,7 @@ export class Falls {
       // So a few places round about are asked how far they are, and each step counts as many of them as it lies before. What stands clear of the cloud keeps its edge.
       const grain = dot(screenCoordinate.xy.floor(), vec2(12.9898, 78.233)).mod(6.2831853).toVar(), turn = fract(sin(grain).mul(43758.5453)).add(this.phase).mul(Math.PI * 2).toVar(), apart = H.mul(0.09).clamp(0.4, 4).div(max(from.max(own.min(out0)), 1)).mul(cameraProjectionMatrix[1].y).mul(0.5).min(0.06).toVar();
       const inside = smoothstep(-3, 1, own.sub(from)).mul(oneMinus(this.mirrored)).toVar();
-      const ask = (k: number) => { const a1 = turn.add(k * 2.4), w = apart.mul(Math.sqrt((k + 0.7) / 6)), d1 = this.viewZ(screenUV.add(vec2(cos(a1).mul(w).mul(cameraProjectionMatrix[0].x).div(cameraProjectionMatrix[1].y), sin(a1).mul(w)))).div(ahead).toVar(); return mix(own, select(d1.lessThan(from.sub(1)), own, d1), inside).toVar(); };
+      const ask = (k: number) => { const a1 = turn.add(k * 2.4), w = apart.mul(Math.sqrt((k + 0.7) / 6)), d1 = this.viewZ(screenUV.add(vec2(cos(a1).mul(w).mul(cameraProjectionMatrix[0].x).div(cameraProjectionMatrix[1].y), sin(a1).mul(w)))).div(ahead).toVar(); return select(this.mirrored.greaterThan(0.5), own, mix(own, select(d1.lessThan(from.sub(1)), own, d1), inside)).toVar(); };
       const near1 = vec3(ask(0), ask(1), ask(2)).toVar(), near2 = vec3(ask(3), ask(4), ask(5)).toVar(), soft = H.mul(0.03).clamp(0.2, 2).toVar();
       const till = min(out0, max(own, max(max(near1.x, near1.y), max(near1.z, max(near2.x, max(near2.y, near2.z)))))).toVar();
       const before = (s: N) => dot(smoothstep(vec3(0), vec3(soft), near1.sub(s)), vec3(1)).add(dot(smoothstep(vec3(0), vec3(soft), near2.sub(s)), vec3(1))).div(6);
