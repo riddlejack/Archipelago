@@ -76,7 +76,7 @@ const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
     el('p', { class: 'say' }, 'Your browser makes a rough 3D copy from maps and satellites, and you can walk around in it.'),
     finished,
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
-    el('p', { class: 'say' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
+    el('p', { class: 'say daily' }, 'Add a day, and it has that day\u2019s real weather: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
     el('p', { class: 'say' }, 'Anyone can make a copy better, for everyone. ', el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'), others)),
   pick, tabs);
 
