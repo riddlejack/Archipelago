@@ -33,7 +33,7 @@ SEEN = {
     "United States Capitol": (-105, 40, 40, 0, 34, 56), "White House": (-70, 10, 10, 0, 9, 46), "Lincoln Memorial": (-62, 14, 15, 0, 6, 52), "Washington Monument": (-160, 20, 8, 0, 80, 62),
     "Procuratie Vecchie": (-24, 20, 0, 2, 7, 60), "Procuratie Nuove": (-36, 30, 0, -8, 10, 60), "Ala Napoleonica": (-48, 10, 0, 0, 9, 56), "Biblioteca Marciana": (-24, -34, 0, -2, 8, 64), "Torre dell'Orologio": (-32, 6, 0, 0, 14, 50),
     "Loggetta del Sansovino": (-17, 8, 5, 0, 4.5, 50), "Column of Saint Mark": (14, -10, 0, 0, 9.5, 64), "Column of Saint Theodore": (-13, 5, 0, 0, 10, 64),
-    "Empire State Building": (-24, -170, 40, 0, 143, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
+    "Empire State Building": (-24, -170, 40, 0, 143, 78), "Chrysler Building": (333, 52, 33, 47, 124, 60),
     "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
     "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
     "Arc de Triomphe": (-44, -22, 8, -2, 23, 72), "Palais Garnier": (-58, -18, 4, 0, 18, 60), "Louvre Pyramid": (-36, 14, 14, 0, 7, 58),
