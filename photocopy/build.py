@@ -1664,7 +1664,11 @@ def _hour(w: World, log):
             return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
-    if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
+    if w.data.get("any_hour") and views.skyline(w, w.data["views"][0]) and (t := daylight.dusk(w, cloud)) is not None:
+        w.when = t
+        _skies(w, t, True)
+        log(f"towers across the water: shown as their lights come on, {t:%H:%M} UTC (--when gives any other hour)")
+    elif w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
         w.when = t
         _skies(w, t, True)
         log(f"the sun stands better for that view at {t:%H:%M} UTC")
