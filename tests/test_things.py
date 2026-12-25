@@ -150,6 +150,22 @@ def test_the_floor_inside_a_house_does_not_come_out_through_the_foot_of_its_wall
     assert g.sample(w.ground[0], P[:, 0], P[:, 1]).max() < .33
 
 
+@pytest.mark.parametrize("deep", [0.0, .4, .8])
+def test_a_street_above_a_told_walk_by_the_river_keeps_its_sidewalk(deep):
+    """The top of the wall between them, as broad as a tread, was taken for a stair of the walk nine metres below."""
+    g = Grid(80, 160)
+    x, z = g.centres()
+    stone = {"is": "block", "of": "stone", "colour": "#cfc4a8"}
+    parts = [{**stone, "size": [60, .3, 12], "at": [0, -.3, 6]}, {**stone, "size": [60, 9, .7], "at": [0, 0, -.35]}, {**stone, "size": [60, .2, .9], "at": [0, 9, -deep]}]
+    w = SimpleNamespace(data={"touches": [{"thing": "River walk", "at": "0,0", "turn": 30, "parts": parts}]}, grids=[g], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)))
+    a, b = things._turned(x, z, -30)
+    w.ground = [np.where(b < 0, 9.05, .1).astype(np.float32)]
+    w.height = lambda x, z, what="ground": np.zeros(np.size(x))
+    things.floors(w)
+    street, walk = (abs(a) < 24) & (b < -1), (abs(a) < 24) & (b > 1) & (b < 11)
+    assert w.ground[0][street].min() > 8.8 and w.ground[0][walk].max() < 0
+
+
 @pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
 def test_the_ground_comes_through_none_of_the_steps_of_a_stack_of_slabs(shift):
     g = Grid(80, 160)
