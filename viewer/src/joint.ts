@@ -5,11 +5,11 @@
 // in one list (`Herd`). three.js prepares that once, and what follows is one plain call to the card for each shape: where its triangles begin, where
 // its corners begin, and which of the list are its own.
 //
-// WebGPU only: WebGL2 has no first instance. Switch: ?joint=off, every shape a mesh of its own, as before. (The islands' people have the same,
+// WebGPU only: WebGL2 has no first instance. Switch: ?joint=on. Off by default: on a real card (GitHub's Mac, 2026-12-25) cars came out in shards. (The islands' people have the same,
 // personal-website site/src/islands/joint.ts.)
 import * as THREE from 'three/webgpu';
 
-const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') === 'off';
+const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('joint') !== 'on';
 /** `on`: shapes can be drawn jointly here */
 export const joint = { on: false };
 

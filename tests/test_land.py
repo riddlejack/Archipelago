@@ -726,6 +726,9 @@ def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     street = Feature(shapely.LineString([(8, -40), (8, 40)]), {"class": "residential", "subtype": "road"})
     w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [line((6, 30), (6, -30))], "segment": [street]}}, note=lambda *a: None)
     assert drywall.mapped(w) == 0  # a street's own wall is not the hill's
+    wall = line((6, 30), (6, -30))
+    w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [wall]}, "told_land": [shapely.box(-20, -40, 20, 40)]}, note=lambda *a: None)
+    assert drywall.mapped(w) == 0 and wall.props["class"] == "terraced"  # nor is one built twice where a place file tells the terrace itself
 
 
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
