@@ -698,6 +698,12 @@ def test_steps_in_a_wild_american_hillside_are_no_terraces():
     assert 0 < cliffs._tilled(world("US", vines), g).mean() < .5
 
 
+def test_nobody_has_made_fields_at_the_height_of_seceda():
+    assert surface.tillage(46.6) < 2100 < 2480
+    assert surface.tillage(-13.2) > 3800  # and the Inca have, over the Sacred Valley
+    assert surface.tillage(44.1) > 1500
+
+
 def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     from photocopy import drywall
     from photocopy.sources.overture import Feature
