@@ -9,6 +9,7 @@
  * Street addresses are not in the files: `address` asks a free public service, so call it on Enter only.
  */
 import { json } from "../../viewer/src/ask";
+import { moved } from "../../viewer/src/sources";
 
 export interface Place {
   name: string;
@@ -527,7 +528,7 @@ async function photon(q: string): Promise<Place[]> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 7000);
   try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`, { signal: stop.signal, credentials: "omit", referrerPolicy: "strict-origin-when-cross-origin" });
+    const r = await fetch(await moved(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`), { signal: stop.signal, credentials: "omit", referrerPolicy: "strict-origin-when-cross-origin" });
     if (!r.ok) throw new Error(String(r.status));
     return photonPlaces(await r.json());
   } finally {

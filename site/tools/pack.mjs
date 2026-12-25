@@ -15,6 +15,8 @@ if (apart && (!basename(resolve(apart)).startsWith('Finished places') || (await 
 await mkdir(site, { recursive: true });
 await cp(join(here, 'dist'), site, { recursive: true });
 await cp(join(here, 'host/_headers'), join(site, '_headers'));
+await mkdir(join(site, 'data'), { recursive: true });
+await cp(fileURLToPath(new URL('../host/sources.json', import.meta.url)), join(site, 'data', 'sources.json')); // where the open maps are read (viewer/src/sources.ts)
 for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(site, 'data', d), { recursive: true });
 if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('data'), 'half'), join(site, 'data', 'half'), { recursive: true }); // the library's pictures for phones and slow lines
 if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts

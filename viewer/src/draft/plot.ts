@@ -5,6 +5,7 @@ import type { WorldDoc } from '../load';
 import { Frame, merc } from './frame';
 import { read, type Props } from './mvt';
 import { ask } from '../ask';
+import { sources } from '../sources';
 import { PMTiles } from './pmtiles';
 
 export type Rgb = [number, number, number];
@@ -126,8 +127,8 @@ const OVERTURE = 'https://overturemaps-extras-us-west-2.s3.amazonaws.com/tiles/'
 /** The newest release of the map; the one this was written with if the list can't be had. */
 let newest: Promise<string> | null = null;
 export function release(): Promise<string> {
-  return (newest ??= ask(`${OVERTURE.replace(/tiles\/$/, '')}?list-type=2&delimiter=/&prefix=tiles/`, (r) => r.text())
-    .then((t) => [...t.matchAll(/<Prefix>tiles\/(\d{4}-\d\d-\d\d\.\d+)\/<\/Prefix>/g)].map((m) => m[1]).sort().pop() ?? '2026-12-16.0').catch(() => '2026-12-16.0'));
+  return (newest ??= sources().then((s) => s.release ?? ask(`${OVERTURE.replace(/tiles\/$/, '')}?list-type=2&delimiter=/&prefix=tiles/`, (r) => r.text())
+    .then((t) => [...t.matchAll(/<Prefix>tiles\/(\d{4}-\d\d-\d\d\.\d+)\/<\/Prefix>/g)].map((m) => m[1]).sort().pop() ?? '2026-12-16.0')).catch(() => '2026-12-16.0'));
 }
 
 const open = new Map<string, PMTiles>();
