@@ -1092,20 +1092,55 @@ def afar(w) -> None:
     w.ground[1] = np.where(by, top, np.where(front, np.minimum(G, L - 1.4), G)).astype(np.float32)
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 1: by | (w.data.get("made_ground") or {}).get(1, False)}
     total, reach = 0.0, .42 * g.cell
+    ends = _at_the_rim(w)
     for c in lines:
         ln = shapely.LineString(c)
         ln = ln.offset_curve(reach).simplify(.6)  # (the high ground is on its left seen from above, which is shapely's right: z runs south)
-        for ln in getattr(ln, "geoms", [ln]):
+        for ln, held in [_led_on(ln, ends, n0) for ln in getattr(ln, "geoms", [ln])]:
             many = max(1, math.ceil(ln.length / 60))
             for k in range(many) if ln.length > 12 else ():
                 q = np.asarray(shapely.ops.substring(ln, k / many, (k + 1) / many, normalized=True).coords)[:, :2]
                 if len(q) > 1:
                     y = g.sample(top, *q.T)
+                    for (x0, z0), high in held.items():
+                        y = np.where(np.hypot(q[:, 0] - x0, q[:, 1] - z0) < .05, high, y)
                     w.data["embanked"].append((q, y, g.sample(L, *q.T) - 1.2, True, True, 2 * reach + .6))
             total += ln.length
-            _to_the_rim(w, ln, g, top)
+            _to_the_rim(w, ln, g, top, list(held))
     if total:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
+
+
+def _at_the_rim(w) -> list[tuple[np.ndarray, float]]:
+    """Where the near square's own river walls end at its edge, and how high they stand there."""
+    n, out = w.grids[0], []
+    for line, top, _, under, *_ in w.data["embanked"]:
+        for e in (0, -1) if under else ():
+            p = np.asarray(line[e], float)[:2]
+            if max(abs(p[0] - n.cx), abs(p[1] - n.cz)) > n.half - 8:
+                out.append((p, float(top[e])))
+    return out
+
+
+def _led_on(ln, ends: list, n, most: float = 28.0) -> tuple:
+    """The near square's wall goes on as this one past its edge. By eight metre cells it lay a road's width farther out over the river and ran on inside the square, before the wall that already
+    stands there, to end in the water as a stump (Paris, by the Pont de Bir-Hakeim). Gives the line, and the heights of the points it has from the other wall."""
+    box, held = shapely.box(n.cx - n.half, n.cz - n.half, n.cx + n.half, n.cz + n.half), {}
+    for _ in (0, 1) if ends else ():
+        ln = ln.reverse()  # (each end in its turn, and at last it runs as it did)
+        if ln.length < 30 or box.distance(shapely.Point(ln.coords[0])) > 14:
+            continue
+        cut = ln.intersection(box.exterior)
+        at = min((ln.project(q) for q in getattr(cut, "geoms", [cut]) if q.geom_type == "Point"), default=0.0)
+        if at > 120 or ln.length < at + 24:
+            continue
+        p = np.array(ln.interpolate(at).coords[0])[:2]
+        q, high = min(ends, key=lambda t: np.hypot(*(t[0] - p)))
+        if np.hypot(*(q - p)) > most:
+            continue
+        held[tuple(q)] = high
+        ln = shapely.LineString([q, *np.asarray(shapely.ops.substring(ln, at + 12, ln.length).coords)[:, :2]])
+    return ln, held
 
 
 def _as_inside(w, g, top: np.ndarray) -> np.ndarray:
@@ -1132,7 +1167,7 @@ def _as_inside(w, g, top: np.ndarray) -> np.ndarray:
     return out
 
 
-def _to_the_rim(w, ln, g, top: np.ndarray) -> None:
+def _to_the_rim(w, ln, g, top: np.ndarray, held: list = ()) -> None:
     """Such a wall runs a few metres into the near square, whose own walls stop short of its edge. The fine ground there still went down to the river as the survey smeared the wall, and the walk
     behind the parapet fell into a paved trough (Tower Bridge's south bank)."""
     n = w.grids[0]
@@ -1141,6 +1176,8 @@ def _to_the_rim(w, ln, g, top: np.ndarray) -> None:
     behind = surface.rasterize([(ln.buffer(-16, single_sided=True, cap_style="flat"), 1)], n) > 0  # (land lies on shapely's right)
     x, z = n.centres()
     rim = np.clip((np.maximum(np.abs(x - n.cx), np.abs(z - n.cz)) - n.half + 20) / 6, 0, 1)
+    for a, b in held:  # (there the square has a wall of its own out to the edge, and the river before it)
+        rim = np.where(np.hypot(x - a, z - b) < 40, 0, rim)
     j, i = np.nonzero(behind & (rim > 0))
     G = w.ground[0]
     G[j, i] += (np.maximum(g.sample(top, x[j, i], z[j, i]) - G[j, i], 0) * rim[j, i]).astype(G.dtype)
