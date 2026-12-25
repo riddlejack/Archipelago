@@ -304,3 +304,12 @@ def test_the_street_comes_to_the_deck_without_a_step():
     x = np.array([-30.5, -33, -60])
     y = w.height(x, np.zeros(3))
     assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
+
+
+def test_no_wires_hang_in_the_middle_of_a_european_town():
+    houses = [shapely.box(x, z, x + 14, z + 12) for x in range(-90, 80, 15) for z in (-20, 8)]
+    for cc, some, buried in (("PL", houses, True), ("PL", houses[:2], False), ("US", houses, False)):
+        w = valley([road([(-100, 0), (100, 0)])])
+        w.place = {"cc": cc}
+        w.data["near"]["building"] = [Feature(g, {}) for g in some]
+        assert all(("u" in s) == buried for s in bundle._streets(w)), (cc, len(some))
