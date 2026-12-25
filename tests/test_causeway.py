@@ -48,3 +48,16 @@ def test_a_street_below_keeps_its_way_and_a_slope_stays_a_slope():
     before = w.ground[0].copy()
     causeway.fill(w)
     assert np.array_equal(w.ground[0], before)
+
+
+def test_a_pavement_that_parts_from_the_road_before_the_bridge_is_carried_along():
+    walk = ([(20, 13), (64, 8), (120, 8)], "footway")
+    street = ([(20, 24), (120, 24)], "residential")
+    w = town([ROAD, walk, street], lambda x: np.where(x < 60, 0.0, 5.0))
+    z = np.broadcast_arrays(*w.grids[0].centres())[1]
+    w.ground[0][z > 11] = 0  # the street below, along the foot of the bank
+    w.data["survey"] = w.ground[0].copy()
+    causeway.fill(w)
+    s = np.arange(24, 115.0)
+    assert np.abs(w.height(s, np.interp(s, [20, 64, 120], [13, 8, 8])) - 5).max() < .3
+    assert np.abs(w.height(s, 0 * s + 24)).max() < .3
