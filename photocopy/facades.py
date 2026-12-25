@@ -388,7 +388,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
                 break
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
-    if f.name == "half timbered" and (area > 420 or height > 17) and p.get("facade_material") != "timber_framing" and not (p.get("class") in SHED or p.get("roof_shape") in SLOPED):
+    if f.name in ("half timbered", "alsatian house") and (area > 420 or height > 17) and p.get("facade_material") != "timber_framing" and not (p.get("class") in SHED or p.get("roof_shape") in SLOPED):
         # carpenters built a town house, not a block: five floors of beams under a flat roof stood in Strasbourg
         rest = [q for q in home.high if q[0] != f.name] if home else []
         f = FAMILIES[pick(rest or MIX[where + "+"], float(rng.random()))]
