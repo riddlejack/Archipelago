@@ -14,7 +14,7 @@ import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paint
 import { HATS, handPoint } from './person-gear';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
-import { ARM_SPREAD, LAID } from './person-form';
+import { ARM_SPREAD, LAID, WAIST } from './person-form';
 import { ABREAST, HIP_X } from './person-gait';
 import { BONE, BONES } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
@@ -185,7 +185,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       extra.w.assign(bend);
     }).ElseIf(isV(Part.TOP).or(isV(Part.DRAPE)), () => { extra.assign(vec4(2, 0, 0, 0)); });
     // high on a top it is something else: how near the arm hole is
-    If(isV(Part.TOP).or(isV(Part.DRAPE).and(loose.greaterThan(0.001))).and(y0.greaterThan(0.98)), () => {
+    If(isV(Part.TOP).or(isV(Part.DRAPE).and(loose.greaterThan(0.001))).and(y0.greaterThan(WAIST)), () => {
       if (level === 1) p.subAssign(n.mul(smoothstep(1.0, 0.6, loose)).mul(step(0.001, loose)).mul(0.022)); // so few points cut corners, and the chest would come through the sleeve
       extra.assign(vec4(loose, extra.yzw)); loose.assign(0);
     });

@@ -250,8 +250,8 @@ BOOT = """(()=>{const P={},M=%s;for(const e of document.querySelectorAll('script
 Object.defineProperty(P,n,{enumerable:true,get(){if(u)return u;const t=e.textContent;let b;if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(t);
 else{const s=atob(t);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i)}e.remove();
 return u=URL.createObjectURL(new Blob([b],{type:M[n]||'application/octet-stream'}))}})}globalThis.__PHOTOCOPY__=P})()"""
-# nothing in the file may call out: whoever opens it is not telling anybody
-POLICY = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; font-src blob: data:; connect-src blob: data:; worker-src blob:"
+# nothing in the file may call out: whoever opens it is not telling anybody ('wasm-unsafe-eval' lets it make its own WebAssembly, and nothing else: far cliffs are thinned out by one)
+POLICY = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; font-src blob: data:; connect-src blob: data:; worker-src blob:"
 
 
 NOTICE = """Made with Photocopy (MIT, (c) 2026 Jack Riddle). Contains three.js (MIT, (c) 2010-2026 three.js authors).

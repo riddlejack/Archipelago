@@ -18,7 +18,7 @@ from scipy import sparse
 from . import nd as ndimage
 from scipy.sparse.linalg import splu
 
-from . import lanes, surface
+from . import lanes, refuges, surface
 
 STEP = 2.0  # metres from one station of a deck to the next
 KERB = .15
@@ -544,6 +544,7 @@ def lay(w) -> None:
         b.ends = ((i, 0) not in free, (i, 1) not in free)
         if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and o.length > b.length and not o.more.get("rest") for o in B):
             b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
+        refuges.tell(w, b)
         b.kind, b.more = _kind(b, where, b.more)
         b.more.pop("leads", None)
         _stand(w, b)
@@ -663,6 +664,7 @@ def lay(w) -> None:
     ronda.settle(w, B)
     ironarch.settle(w, B)
     bastei.settle(w, B)
+    refuges.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
             galata.profile(b)
@@ -1383,6 +1385,8 @@ def _kind(b, where, had) -> tuple[str, dict]:
         return "through", more | dict(spans=1)
     if "movable" in s or "swing" in s or "lift" in s:
         return "beam", more
+    if t.get("material") in refuges.MASONRY and not b.rail and L < 400 and s.strip() in ("yes", "bridge", "yes bridge", "bridge yes", "", "arch", "yes viaduct", "viaduct"):
+        return "arch", more  # what is built of stone stands on arches
     old = where in OLD
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
@@ -1410,6 +1414,8 @@ def _wide_open(b) -> float:
 def depth(b) -> float:
     """From the deck down to the underside in the middle of a span."""
     L = b.length
+    if b.kind == "arch" and "thick" in b.more:
+        return b.more["thick"]
     if b.kind == "arch":
         return .75 + .02 * min(L, 40)
     if b.kind == "ribs":
