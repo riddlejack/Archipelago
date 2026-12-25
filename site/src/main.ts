@@ -533,7 +533,7 @@ function trouble(e: unknown, me: Going): void {
 
 /** The glass is lifted from the bottom upward behind the lamp, and what lay on it as a drawing stands there. */
 async function cross(): Promise<void> {
-  const ms = calm ? 1 : 1400, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
+  const ms = calm ? 1 : 1000, how: KeyframeAnimationOptions = { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' };
   document.body.setAttribute('data-crossing', '');
   // the glass goes up and what lies on it goes down as much, so that only its edge is seen to move. All three are layers the browser moves by itself,
   // however busy the page is with the place, and on one clock: the edge never leaves the lamp
