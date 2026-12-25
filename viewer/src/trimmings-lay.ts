@@ -47,6 +47,8 @@ const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES P
 const TOWERS = set('JP KR CN TW HK MO');
 /** and where whoever is upstairs has a board across the wall under the windows */
 const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX PE EC BO CO GT PY DO TR IQ JO');
+/** where most shops of a trading street hang a second sign out over the pavement, balconies above it or not */
+const JUT = set('VN TH KH LA MM MY SG ID PH IN BD LK NP EG MA');
 /** where a roof hung from the front runs over the pavement from shop to shop */
 const ROOFED = set('AU NZ');
 /** Where nearly every shop has a printed sheet lit from behind for a board. */
@@ -1023,7 +1025,7 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < (this.square(u) || w.escape >= 0 || w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.square(u) || w.escape >= 0 ? 0.08 : JUT.has(this.cc) ? (w.balcony ? 0.4 : 0.62) : w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
         // (nor beside a house that stands farther out, which hides half of it)
