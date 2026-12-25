@@ -261,6 +261,23 @@ def test_a_path_across_a_steep_hillside_is_a_shelf():
         assert lean < less if less else lean > 2
 
 
+def test_a_hole_the_survey_has_in_a_sidewalk_is_filled_and_steps_down_are_not():
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "secondary", "width": 8})
+    steps = N(geom=shapely.LineString([(20, 7), (30, 7)]), props={"class": "steps"})
+    up = np.full(x.shape, 9.0)
+    up[(abs(x) < 4) & (z > 5) & (z < 8)] = 2  # it fell through the deck there
+    up[(x > 20) & (x < 30) & (z > 6) & (z < 8)] = 5
+    up[z > 20] = 0  # the river
+    w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, steps]}}, note=lambda *a: None)
+    paving._pits(w, N(kerbed=[street]))
+    now = w.ground[0]
+    assert now[(abs(x) < 4) & (z > 5) & (z < 8)].min() > 8.9
+    assert (now[(x > 20) & (x < 30) & (z > 6) & (z < 8)] == 5).all() and (now[z > 20] == 0).all()
+
+
 def test_a_walk_on_the_bank_beside_a_street_keeps_the_height_it_had(monkeypatch):
     N = SimpleNamespace
     g = Grid(48, 96)

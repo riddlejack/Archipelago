@@ -1078,6 +1078,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
 def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
     walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
+    _pits(w, plan)
     _paths(w)
     _squares(w)
     # a road through open country is laid by a paver too, and takes a rise in one long curve
@@ -1148,6 +1149,43 @@ def _spans(on: np.ndarray) -> list[tuple[int, int]]:
     """Where runs of true begin and end."""
     e = np.flatnonzero(np.diff(np.concatenate([[0], np.asarray(on).astype(int), [0]])))
     return list(zip(e[::2], e[1::2]))
+
+
+def _pits(w, plan: Plan, across: float = 7.0, deep: float = 1.2, most: float = 150.0) -> None:
+    """Holes in a street's own sidewalk that nobody could walk round: where a street is carried on arches or lies on a cellar's roof, a survey of the bare ground falls through in places, and the
+    kerb broke off there with the tar's edge hanging down into the hole (Wacker Drive, over the river). They are filled to the height of what is round them. Steps down, a way that
+    passes underneath, a yard before a cellar's windows and water stay."""
+    near, g, y = w.data["near"], w.grids[0], w.ground[0]
+    if not plan.kerbed:
+        return
+    on = surface.rasterize([(q.geom.buffer(surface.width_of(q) / 2 + 6), 1) for q in plan.kerbed], g) > 0
+    if on.shape != y.shape:
+        return
+    n = max(3, round(across / g.cell) | 1)
+    # (what is round it is the lower of its two sides: over a river's wall no ground is made)
+    full = ndimage.grey_closing(y, size=(n, n))
+    hole = full - y > deep
+    if not (hole & on).any():
+        return
+    walked = {id(q) for q in plan.kerbed}
+    keep = [(q.geom.buffer(max(surface.width_of(q) / 2, 1.3) + 1.5), 1) for q in near.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q) and
+            (q.props.get("class") == "steps" or q.props.get("class") in surface.CARRIAGE and id(q) not in walked)]
+    keep += [(q.geom.buffer(2), 1) for q in near.get("building", []) if not q.props.get("is_underground")] + [(q.geom.buffer(3), 1) for q in near.get("water", [])]
+    held = surface.rasterize(keep, g) > 0 if keep else np.zeros(y.shape, bool)
+    wet = (w.data.get("wet") or {}).get(0)
+    if wet is not None:
+        held |= wet > 0
+    at, count = ndimage.label(hole, np.ones((3, 3)))
+    each = np.arange(count + 1)
+    size, street, bad = (np.bincount(at.ravel(), weights=v.ravel().astype(float), minlength=count + 1) for v in (np.ones(y.shape), on, held))
+    fill = (size * g.cell**2 < most) & (street > .5 * size) & (bad < .1 * size) & (each > 0)
+    if not fill.any():
+        return
+    mask = ndimage.binary_dilation(fill[at], np.ones((3, 3)))  # and its rim, which the survey rounded off
+    w.ground[0] = np.where(mask, np.maximum(y, ndimage.gaussian_filter(full, 1 / g.cell)), y).astype(y.dtype)
+    if fine := w.data.get("close"):
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(mask.astype(np.float32), *fine["grid"].centres()), 0, 1))
+    w.note("holes in sidewalks", "inferred", "", f"{fill.sum()} where the survey fell through a street's deck, {(fill[at]).sum() * g.cell**2:,.0f} m² filled")
 
 
 DROP = 1.2  # metres: more than this between one cell and the next, by a wall that is known, is that wall
