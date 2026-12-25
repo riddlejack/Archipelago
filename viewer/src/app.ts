@@ -709,6 +709,8 @@ export class App {
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
    *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
+    // (whoever rides or walks has people and railings at their elbow, also on a bridge, where the ground is forty metres down: a ride over the one at Dumbo took heads and legs off who stood there)
+    if (this.street.rider || this.show?.rig.mode === 'walk') return 3;
     const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs, { v } = this.going;
     if (up < 3) return 3;
     let near = up;
