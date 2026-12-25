@@ -491,7 +491,8 @@ def about(world, image: np.ndarray, *, near: np.ndarray, likely, at: tuple[float
         tried = sorted(tried + eased(some, dict(loose, yaw=2.0, pitch=2.0, x=step / 2, z=step / 2, y=0.5), 4, 6), key=lambda b: -b["worth"])
     b = tried[0]
     c = b["camera"]
-    fit = Fit(c, "about", explained=b["agree"], horizon=b["horizon"], cover_px=2 * b["cover"], agreed=agreed if b["depth"] > 0.75 and (said is None or b["kinds"] > 0.5) else 0.0, moved_m=math.hypot(c.x - at[0], c.z - at[1]), survey_m=spacing(world, c.x, c.z))
+    # (depth and kinds alone fit many a field with a few trees in it: some of the lines of the picture itself have to lie on the world's)
+    fit = Fit(c, "about", explained=b["agree"], horizon=b["horizon"], cover_px=2 * b["cover"], agreed=agreed if b["depth"] > 0.75 and (said is None or b["kinds"] > 0.5) and b["agree"] + b["horizon"] > 0.15 else 0.0, moved_m=math.hypot(c.x - at[0], c.z - at[1]), survey_m=spacing(world, c.x, c.z))
     L = lambda c: _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 4, 0.05)
     fit.camera, info = refine(seen, c, L, dict(yaw=0.6, pitch=0.6, roll=0.6, f=0.02), c.position, 8, sky_only=False, rounds=3)
     r = np.abs(info["residual"])
