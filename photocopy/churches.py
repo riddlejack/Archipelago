@@ -790,11 +790,13 @@ def dress(j, M, A, look, rng):
             elif m.role == "porch" and not look.known.get("vaulted") and ahead > .9 and s.low < ground + 2 and s.L > 2.6 and s.eave - s.low > 3:  # one goes in there
                 w = min(s.L * .5, (s.eave - s.low) * .42, 3.6)
                 o.door(M, s.a, s.d, s.L / 2, w, max(s.low, ground) + .3, min(w * 1.8, (s.eave - s.low) * .8), look.arch, steps=2, hood=False, y_ground=j.base)
+            elif look.known.get("vaulted") and ahead > .9 and s.L < 7 and m.role in ("porch", "nave", "body") and m.foot < ground + 2:
+                pass  # a strip of that front has its light and its door already
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
                 if ahead > .9 and (up := getattr(M, "gable", None)) and s.low < up < s.peak - 1:  # its foot is built already, with doors and window and all (westfront.bays)
                     s = replace(s, low=min(up, s.eave - .5))
                 westfront.end(j, M, A, m, s, look, False)
-            elif not (look.known.get("vaulted") and ahead > .9 and s.L < 7 and done_front):  # (a strip of that front has its light already)
+            else:
                 flank(j, M, m, s, look, gabled, A)
         if m.role == "deck" and look.arch == 2 and not look.order and m.eave - m.foot > 1.5 and ground + 4 < m.foot < ground + 16:
             _porch_arches(M, A, m, S, ground)
