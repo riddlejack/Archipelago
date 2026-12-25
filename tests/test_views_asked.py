@@ -202,3 +202,16 @@ def test_an_old_towns_steeples_count_one_a_church():
     towers |= {k: [(x, 0., 8., 0., 40., 60.)] for k, x in (("nicholas", 100.), ("dome", -80.))}
     assert [tuple(round(v) for v in q) for q in views._steeples(w)] == [(400, 130, -390, 120), (100, 60, 0, 50), (-80, 60, 0, 50)]
     assert not len(views._steeples(SimpleNamespace(data={}, height=w.height)))
+
+
+def test_the_town_hall_with_its_great_tower_goes_before_a_loggia(square):
+    """Siena: from the middle of its Campo one had looked at a roof on posts, with the back to the Torre del Mangia."""
+    X, Z = square.grids[0].centres()
+    hall, tower, roof = (np.abs(X) < 30) & (np.abs(Z + 70) < 12), (np.abs(X - 24) < 4) & (np.abs(Z + 70) < 4), (np.abs(X) < 9) & (np.abs(Z - 90) < 6)
+    square.top = [np.where(tower, 90, np.where(hall, 25, np.where(roof, 29, 0))).astype(np.float32)]
+    square.data["near"] = {"building": [feature("public", shapely.box(-30, -82, 30, -58), "Palazzo Pubblico", subtype="civic"),
+                                        feature("roof", shapely.box(-9, 84, 9, 96), "Loggia", subtype="outbuilding", height=29.0)],
+                           "building_part": [feature(None, shapely.box(20, -74, 28, -66), "", height=90.0)],
+                           "place": [feature(None, shapely.Point(0, 90), "Loggia", basic_category="monument", confidence=.95)]}
+    stood = [(*p, views._score(square, *p)[2]) for p in ((0.0, 20.0), (0.0, 40.0))]
+    assert [r[-1] for r in views._sights(square, stood, 380)] == ["Palazzo Pubblico"]

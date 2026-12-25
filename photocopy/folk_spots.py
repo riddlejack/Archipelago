@@ -306,7 +306,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.locals_away = p.crowd
     p.clock = clock
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, terraces, parapets, rails, served, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, terraces, parapets, rails, served, stalls, fields, slopes, camps, herds, audience):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1236,6 +1236,49 @@ def sights(L, S, p, a, P):
             yaw = math.radians(180 - v["yaw"])
             pair = [(q[0], q[1], yaw), (q[0] + 1.3, q[1] + .5, yaw + .15), (q[0] - 1.5, q[1] + .2, yaw - .2)]
             S.put("photo", min((.1 + (.2 + 1.2 * p.fame) * p.strangers) * p.out * p.sights, 2), "view", 1.5, at=[t for t in pair if L.ok(t[0], t[1])], name=v["name"])
+
+
+AUDIENCE = 28  # who has come to see a famous sight and is within sight of its first view, at its busiest hour
+FALLS = 320.0
+
+
+def audience(L, S, p, a, P):
+    """Where the shared world has a view chosen by hand, people have come to see the same: along the way to it and on the ground before it, or where that is a chasm or
+    a lake, on the brink to either side. A path on the map is not asked for: the gravel before Skogafoss has none, nor has the block of Lombard Street that everybody photographs."""
+    v = next((q for q in L.w.data.get("views") or [] if q.get("told")), None)
+    n = AUDIENCE * p.out * min(p.sights, 1.4) * (1.2 if p.rest else 1) * (1 if p.part != "north-america" or p.month not in (12, 1, 2) else .6)
+    if v is None or n < 1:
+        return
+    rng, yaw = np.random.default_rng(int(abs(v["x"]) * 100) * 31 + int(abs(v["z"]) * 100)), math.radians(v["yaw"])
+    dx, dz = math.sin(yaw), -math.cos(yaw)
+    x, z = L.x - v["x"], L.z - v["z"]
+    far, ahead, side = np.hypot(x, z), x * dx + z * dz, x * dz - z * dx
+    inside = ahead > .8 * far  # in the picture
+    free = L.open & (L.off * L.g.cell >= .9) & (far > 9) & (far < 95) & ~(inside & (far < v.get("clear", 25) + 1.5))
+    if p.town > .3:  # among houses they keep to the pavement and to paths, not to people's gardens
+        free &= np.isin(L.k, (surface.PAVING, surface.COBBLE)) | (ndimage.distance_transform_edt(~L.way) * L.g.cell < 2.5)
+    # as far on as the ground is not seen from above, by the brink where there is one, and rather in the picture than beside it
+    brink = ndimage.distance_transform_edt(~((L.slope > .9) & ~L.built)) * L.g.cell
+    wish = np.exp(-((far - 42) / 24) ** 2) * np.where(inside, 1, .16) * (1 + (0 if p.town > .3 else 2.5) * np.exp(-brink / 5))
+    # what falls or stands right ahead is looked at itself; else they look out as the view does
+    aim = min((f.geom.representative_point() for f in P.get("waterfall", [])), key=lambda g: math.hypot(g.x - v["x"] - dx * 90, g.y - v["z"] - dz * 90), default=None)
+    if aim is None or math.hypot(aim.x - v["x"], aim.y - v["z"]) > FALLS:
+        aim = shapely.Point(v["x"] + dx * 220, v["z"] + dz * 220)
+    r, c = np.nonzero(free)
+    at: list = []
+    if len(r):
+        w = wish[r, c]
+        for i in rng.choice(len(r), min(len(r), 900), replace=False, p=w / w.sum()):
+            q = (float(L.x[r[i], c[i]]), float(L.z[r[i], c[i]]))
+            if all(math.hypot(q[0] - s[0], q[1] - s[1]) > 3.2 for s in at):
+                at.append((*q, _yaw(aim.x - q[0], aim.y - q[1]) + rng.normal(0, .22)))
+            if len(at) == 34:
+                break
+    if len(at) < 3:
+        return
+    k = len(at) // 3
+    for do, share, some in (("photo", .4, at[:k]), ("look", .45, at[k:2 * k]), ("talk", .15, at[2 * k:])):
+        S.put(do, n * share, "famous", 6, at=some, name=v["name"])
 
 
 def in_the_road(L, S, p, a, P):
