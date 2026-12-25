@@ -162,6 +162,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** where that is in the world being drawn, if it is drawn from elsewhere than where one is now (app.ts, foresee) */
+  ridden: CarAt | null = null;
   /** somebody who waits at a kerb for the visitor (errands.ts) */
   guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
@@ -175,6 +177,8 @@ export class Street {
   plan: Plan | null = null;
   /** Does no lamp, bench or sign stand within `r` of a spot? */
   clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
+  /** Does a table, a bench or a party of people have its place here? */
+  set(x: number, z: number, r: number): boolean { return !(this.site?.empty(x, z, r) ?? true); }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;
@@ -645,7 +649,7 @@ export class Street {
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.ridden ?? this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
     if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }

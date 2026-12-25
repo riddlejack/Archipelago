@@ -142,3 +142,18 @@ def test_a_photo_from_the_top_of_a_tower(world):
     true = place.shot(world, width=1200, height=800, x=-20, z=-24.5, yaw=14, pitch=0, eye=47.6)  # over its parapet
     fit = solve.solve(high, place.photograph(high, true), vfov=50, fov_known=True, bearing=20, accuracy=5, at=(-20, -20), **QUIET)
     assert abs(fit.camera.y - true.y) < 6 and out_by(high, true, fit.camera) < 8
+
+
+def test_nobody_photographs_from_the_top_of_a_tree(world):
+    """Tall things near the spot count as towers only where no wood stands: a line of cottonwoods once put Ansel Adams 14 m over a street that was never there."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import box
+
+    from photocopy import surface
+    g = world.grids[0]
+    cover = np.full((g.n, g.n), surface.GRASS)
+    X, Z = g.centres()
+    cover[(np.abs(X) < 10) & (np.abs(Z) < 10)] = surface.FOREST
+    w = SimpleNamespace(grids=world.grids, data={"classes": [cover], "near": {"building": [SimpleNamespace(geom=box(4, 4, 8, 8))]}})
+    assert solve._leafy(w, np.array([0., 6., 30.]), np.array([0., 6., 30.])).tolist() == [True, False, False]  # a wood, a tower in it, and the open

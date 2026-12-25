@@ -69,6 +69,8 @@ def test_missing_houses_are_put_between_the_drawn_ones():
     assert min(g.distance(street.geom) for g in all_) > 2.5
     assert all(b.buffer(.01).contains(a) for a, b in zip(was, (f.geom for f in drawn)))
     assert infill.plots(m, [box(0, z, 200, 60, str(z)) for z in (-40, 40)], [street], [], 128) == []  # a town that is mapped is left alone
+    near, mid = dict(building=list(drawn), segment=[street]), dict(building=[], segment=[])
+    assert infill.fill([m, None], near, mid, [shapely.box(-300, -300, 300, 300)]) == 0  # nor is one that somebody has told of
 
 
 def test_every_country_has_streets():

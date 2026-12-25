@@ -241,11 +241,17 @@ export function flush(k: Kerbs, of: Uint8Array, n: number, land: Land): void {
     const o = i * POINT, q = o + POINT, L = Math.hypot(k.p[q] - k.p[o], k.p[q + 1] - k.p[o + 1]), steps = Math.max(1, Math.ceil(L / (cell * 0.7)));
     if (L > 40) continue;
     for (let s = 0; s < steps; s++) {
-      const t = (s + 0.5) / steps, at = (e: number): number => k.p[o + e] * (1 - t) + k.p[q + e] * t, x = at(0), z = at(1), u = at(2), v = at(3), wide = at(4), lift = k.p[o + 7] > 0.5 || k.p[q + 7] > 0.5 ? 0 : at(10), low = Math.min(lift, at(5));
+      const t = (s + 0.5) / steps, at = (e: number): number => k.p[o + e] * (1 - t) + k.p[q + e] * t, x = at(0), z = at(1), u = at(2), v = at(3), wide = at(4), lift = k.p[o + 7] > 0.5 || k.p[q + 7] > 0.5 ? 0 : at(10), low = Math.min(lift, at(5)), grass = wide < 0.25 && k.p[o + 7] < 0.5 && k.p[q + 7] < 0.5 && low > 0.06;
       for (let d = 0; d < wide + (lift > 0.02 ? OUT : 0); d += cell * 0.7) {
         const a = Math.floor((x + u * d + half) / cell), b = Math.floor((z + v * d + half) / cell);
         if (a < 0 || b < 0 || a >= m || b >= m) break;
         const c = b * m + a, off = ((a + 0.5) * cell - half - x) * u + ((b + 0.5) * cell - half - z) * v - wide;
+        // (a kerb with grass behind it is a hand wide, and its gutter a foot: the ground may begin to climb under them, as far as they cover it. Climbing behind it only, the lawn stood a hand's breadth below the stone)
+        if (grass && off < 0.95) {
+          if (off < -0.52) { if (lift > 0.05) under[c] = 1; continue; }
+          up[c] = Math.max(up[c], off < 0 ? Math.min(lift, 0.03 / (0.48 - off)) : lift + 0.04 * (1 - off));
+          continue;
+        }
         if (off < -0.2) { if (at(10) > 0.05 && k.p[o + 7] < 0.5) under[c] = 1; continue; }
         const e = off < FLAT ? 1 : Math.max(0, 1 - (off - FLAT) / (OUT - FLAT));
         // (where the kerb is let down it begins as low as that)

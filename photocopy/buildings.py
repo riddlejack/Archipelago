@@ -1867,7 +1867,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None), where)
-    from . import landmarks, pueblo, skyline, things
+    from . import landmarks, pueblo, skyline, things, tiers
     raw = []
     said, year = fronts.merge(w), era(w)
     towers = _bridges_own(w)
@@ -1890,7 +1890,9 @@ def raise_all(w, log) -> None:
     dzong.mark(w, found)
     cloister.mark(w, found)
     bagan.mark(w, found)
-    for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
+    marks = told_of.held(found, landmarks.know(w, found), said)
+    tiers.measure(w, found, marks)
+    for p, poly, near in _apart(w, *skyline.sort(w, found, marks)):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
         poly = things.cut(w, poly)
