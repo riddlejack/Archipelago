@@ -30,7 +30,8 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = Fals
         return "red-earth"
     if kind in ("steppe", "heath"):  # wind-laid silt under sagebrush, bleached sand under heather: both fine, with what the shrubs let fall in every hollow
         return "steppe-earth"
-    return "dry-earth" if kind == "mediterranean" else "dust" if kind == "desert" or kind == "tropic" and dry else "loam"
+    # (a desert's too: the wind has long taken what is fine, and chips of the rock below lie on what is left)
+    return "dry-earth" if kind in ("mediterranean", "desert") else "dust" if kind == "tropic" and dry else "loam"
 
 
 RAINFOREST = re.compile(r"Pacific Northwest|Pacific Alaskan|Fiordland|Westland|temperate rain ?forest|Valdivian|Magellanic|Celtic", re.I)
@@ -108,7 +109,7 @@ def lay(w) -> dict:
         FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
         GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["thin-turf", earth, .15, .15] if bald else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["moss-and-leaves" if kind == "heath" and not bald else "thin-turf", earth, .35, .15],
-        SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
+        SOIL: [earth, "desert-ground" if kind == "desert" else "dry-earth" if kind == "steppe" else "straw" if dry else "thin-turf", .25, 0.],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
     black = earth == "dark-grit"
