@@ -132,6 +132,9 @@ WALLED = re.compile(r"\b(alhambra|krem\w+|кремль|citad\w+|cittadella|cit[�
 BEFORE = 140.0, 640.0  # metres from the walls of a stronghold: further off the program knows only half of it
 
 
+MINSTER = 2500.0  # square metres: whoever gives a spot beside one of the great cathedrals means the cathedral, though the town's walls stand round both (York)
+
+
 def stronghold(lat: float, lon: float) -> dict | None:
     """The same for whoever gives the middle of a walled hill with a town's worth of courts in it (the Alhambra, Carcassonne, the Kremlin): from inside one sees a garden or a wall, and people know it from across the valley."""
     import shapely
@@ -142,6 +145,8 @@ def stronghold(lat: float, lon: float) -> dict | None:
     own = [f for f in overture.query("building", fr, 450, index) if f.name and TOWER.search(f.name) or f.props.get("class") in ("castle", "fort", "city_gate")]
     whole = shapely.convex_hull(shapely.MultiPoint([f.geom.centroid for f in own]))
     if len(own) < 6 or whole.geom_type != "Polygon" or whole.distance(here) > 40:
+        return None
+    if any(f.geom.area > MINSTER and "religious" in (f.props.get("subtype"), f.props.get("class")) for f in overture.query("building", fr, 150, index)):
         return None
     c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(whole))
     if max(np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))) < 250:  # one sees a small one from its own foot (views.py)

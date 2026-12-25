@@ -27,6 +27,7 @@ from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
 from .sources import heights
+from .sources.overture import Feature
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # 15 to 18 are a bridge's deck (bridges.py), 19 the dark of an opening (ornament.HOLE); from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
@@ -377,7 +378,13 @@ def build_one(j: Job):
     M = Mesh()
     M.lie, M.hour = lie, j.hour
     from . import landmarks
-    done = landmarks.build(j, M, rng)
+    try:
+        done = landmarks.build(j, M, rng)
+    except Exception as e:  # one strange outline on the map must not cost anybody a whole world: a plain house stands there, and the log says so
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            raise
+        print(f"  a landmark could not be raised, a plain house stands in its place: {j.tags.get('name') or j.tags.get('id')} ({type(e).__name__}: {e})", flush=True)
+        done, M = None, Mesh()
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
@@ -393,7 +400,7 @@ def build_one(j: Job):
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
         from . import soot
-        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia")
+        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia", j.ground)
     if not M.T:
         return None
     return *M.arrays(), *done, M.items, j.tags.get("towers")
@@ -1401,6 +1408,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far:
         if p["id"] not in seen:
             seen.add(p["id"])
+            if p.get("names") and not p.get("name"):  # (Lucerne's nine towers on the hill had been nobody's, and flat on top)
+                p = p | {"name": Feature(poly, p).name}
             jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 

@@ -187,6 +187,18 @@ export function awning(): THREE.BufferGeometry {
   return s.done();
 }
 
+/** Cloth rolled out of a box over a shop window on two folding arms, its sides open: what hangs over shops where it is taken in at night. */
+export function blind(): THREE.BufferGeometry {
+  const s = new Shape(), o: V3 = [0, 0, 0], v: V3 = [0, 0.2, 0];
+  s.face([[[-0.5, 0, 1], v], [[0.5, 0, 1], v], [[0.5, 1, 0], o], [[-0.5, 1, 0], o]]);
+  s.look(0.92).face([[[-0.5, 0, 1], [0, 0.02, 0]], [[0.5, 0, 1], [0, 0.02, 0]], [[0.5, 0, 1], v], [[-0.5, 0, 1], v]], [0, 0, 1]);
+  s.look(0.8, GLOW.metal).box([-0.5, 0, 1], [0.5, 0, 1], [0, 0.16, -0.05], [0, 0.215, 0.012]).box([-0.5, 1, 0], [0.5, 1, 0], [0, -0.05, 0], [0, 0.07, 0.13]);
+  // (an arm folds at its elbow, halfway along and under the cloth)
+  for (const e of [-1, 1]) for (const [u0, y0, z0, u1, y1, z1, a, b] of [[0.42, 1, 0, 0.3, 0.5, 0.5, -0.12, 0.0], [0.3, 0.5, 0.5, 0.42, 0, 1, 0.0, 0.18]])
+    s.look(0.6, GLOW.metal).face([[[e * u0, y0, z0], [0, a - 0.05, 0]], [[e * u1, y1, z1], [0, b - 0.05, 0]], [[e * u1, y1, z1], [0, b, 0]], [[e * u0, y0, z0], [0, a, 0]]], [e, 0, 0]);
+  return s.done();
+}
+
 /** A dish on a bent arm, looking up and out; on a roof it stands on a post. */
 export function dish(post = 0): THREE.BufferGeometry {
   const s = new Shape(), ax = new THREE.Vector3(0.1, 0.55, 0.82).normalize(), c = new THREE.Vector3(0, 0.25, 0.32), rings = [0, 0.14, 0.26, 0.34], on = (d: number): V3 => c.clone().addScaledVector(ax, d).toArray() as V3;

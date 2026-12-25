@@ -660,9 +660,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         fres.mulAssign(oneMinus(burn.mul(0.8)));
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
-        const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
-        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky
-        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.93), jamb));
+        const stuff = mix(wall, trimC, framed.mul(0.7));
+        // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky (a lintel and a sill alone lend it no color: seen along the street, pale slabs stood where windows were)
+        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), framed)).mul(0.93), jamb));
         col.assign(mix(col, vec3(0.235, 0.225, 0.21).mul(mix(float(0.88), float(1.04), grime)), jamb.mul(bareSill).mul(step(qy, v0)))); // the slab under it goes in as deep as the window
         N0.assign(mix(N0, n, win));
         ao.assign(mix(ao, smooth, win));
@@ -1356,6 +1356,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  mat.userData.faced = true;
   mat.roughnessNode = pR;
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;

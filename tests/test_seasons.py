@@ -68,3 +68,15 @@ console.log(JSON.stringify([t(green, {surface.GRASS}, false, by({{ wild: .8 }}))
     assert fresh[1] > fresh[0] * 1.3
     assert mown == street == [.05, .08, .03]  # a lawn goes by its own number, and a street by none
     assert bare[0] > bare[1] and rust[0] > 1.35 * rust[1]
+
+
+@pytest.mark.skipif(not shutil.which("node") or not (VIEWER / "node_modules/esbuild").is_dir(), reason="needs node and the viewer's packages")
+def test_autumn_comes_late_to_europe(tmp_path):
+    out = tmp_path / "grow.mjs"
+    subprocess.run([str(VIEWER / "node_modules/.bin/esbuild"), "src/tree-grow.ts", "--bundle", "--format=esm", "--platform=node", f"--outfile={out}", "--log-level=error"], cwd=VIEWER, check=True)
+    (tmp_path / "ask.mjs").write_text(f"""import {{ season as s }} from {json.dumps(str(out))};
+console.log(JSON.stringify([s(47.67, 1090, 301, 11.9), s(47.67, 1090, 330, 11.9), s(44.0, 500, 301, -71.5), s(51.5, 20, 310, 0), s(68.3, 400, 262, 18.8), s(55.75, 150, 300, 37.6)]));""")
+    alps, november, hampshire, london, lapland, moscow = json.loads(subprocess.run(["node", str(tmp_path / "ask.mjs")], capture_output=True, text=True, check=True).stdout)
+    assert alps["autumn"] > .9 and alps["bare"] < .1  # the Spitzingsee stood in gold on 28 October 2023, and had been drawn in bare twigs
+    assert november["bare"] == 1 and london["bare"] < .2 < london["autumn"]
+    assert hampshire["bare"] > alps["bare"] and lapland["autumn"] > .5 and moscow["bare"] > .5

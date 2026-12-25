@@ -431,6 +431,11 @@ def _spouts(w, found: list[Thing]) -> None:
                     t.props["pool"] = float(level[r, k])
 
 
+def _tallest(p: dict) -> float:
+    """How high the highest of a building's own parts stands."""
+    return max(float(q.get("height") or 0) for q in (p, *(q for q, _ in p.get("parts") or ())))
+
+
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
@@ -474,6 +479,8 @@ def things(w, raw) -> list[Thing]:
             hit = tree.query(f.geom if not spot else f.geom.buffer(0.5), predicate="intersects")
             if what != "city wall" and any(spot or raw[q][1].intersection(f.geom).area > 0.3 * f.geom.area for q in hit):
                 continue
+        if low >= 1 and tree is not None and what.endswith("tower") and any(_tallest(raw[q][0]) > .8 * (high or 0) for q in tree.query(c, predicate="intersects")):
+            continue  # the top of a tower that its building's own parts tell already (Ulm's stood in a white lighthouse)
         if what == "statue" and low < 1 and tree is not None and len(tree.query(f.geom, predicate="intersects")):
             continue  # indoors, or in a court nobody mapped
         if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):
@@ -592,7 +599,18 @@ def _turreted(p, poly) -> bool:
     return len(turrets) >= 3
 
 
-def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0) -> tuple[Look, fa.Family]:
+def _weathered(c: str, most: float = 1.2) -> str:
+    """A church's pale stone after centuries outdoors: hardly warmer than gray (photos have it at 1.09 to 1.2 of red to blue), whatever yellow the map was told. Red sandstone stays red."""
+    r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+    if r > 1.25 * g and (y := .3 * r + .59 * g + .11 * b) > 135:  # "salmon", says the map of Strasbourg: sandstone of that hue is far darker, and half gray
+        return "#" + "".join(f"{round((.72 * v + .28 * y) * 126 / y):02x}" for v in (r, g, b))
+    if r <= most * b or r > 1.17 * g or r < 90:
+        return c
+    y, k = .3 * r + .59 * g + .11 * b, (r - most * b) / (r - most * b + (most - 1) * (.3 * r + .59 * g + .11 * b))
+    return "#" + "".join(f"{round(v + (y - v) * k):02x}" for v in (r, g, b))
+
+
+def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0, lon: float | None = None) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
     name = p.get("name") or ""
@@ -610,6 +628,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             own = p.get("facade_material") in ("brick", "plaster")
             f = f if own or f.skin == fa.ASHLAR else replace(f, walls=("#b5a78c", "#bcae93", "#aa9d84"), skin=fa.ASHLAR, trim=("#c6baa0", "#c0b399"))
             l = replace(l, arch=3, buttress=True, pins=True, strips=False, order=False, lace=not own, tower="front", cap="broach", pitch=max(l.pitch, 1.2), aisles=True, rose=True)
+        if f.skin == fa.ASHLAR and where not in ("italy", "iberia", "greece", "levant", "arid", "latin"):  # (the south's is golden)
+            if not p.get("facade_color") and 47.5 < lat < 50.1 and lon is not None and 7.3 < lon < 9.4:  # the red sandstone of the upper Rhine, the Palatinate and the Main (Freiburg, Speyer, Worms, Basel over the river)
+                f = replace(f, walls=("#92705f", "#876456", "#9d7b69"), trim=("#a48473", "#97766a"))
+            f = replace(f, walls=tuple(map(_weathered, f.walls)), trim=tuple(map(_weathered, f.trim)))
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f
