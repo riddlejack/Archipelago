@@ -397,11 +397,11 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   // (a city's own cabs, livery and share of motorbikes end with the city: Nashik has its kit from Mumbai, and not a black taxi)
   const quiet = carless(lat, lon), known = (k: Kit): Kit => (k.beyond && Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180)) > (how === 'suburb' && /^(US|CA)$/.test(k.cc) ? 0.12 /* (no yellow cab before the lawns of Levittown) */ : 0.45) ? { ...k, doc: { ...k.doc, traffic: { ...k.doc.traffic!, ...k.beyond } } } : k);
   // (nor does a cab cruise past lawns in America: one is called for, and two in a row before Levittown's houses were New York)
-  // (and the family car of South Asia is a small hatchback: the long van of an American family, dark as most are, stood for a hearse in Nashik. Whose rickshaws are yellow and black: Maharashtra, Goa, Kerala)
+  // (and the family car of South Asia is a small hatchback: the long van of an American family, dark as most are, stood for a hearse in Nashik; and what carries goods there is a van the size of a car, no American pickup. Whose rickshaws are yellow and black: Maharashtra, Goa, Kerala)
   const called = (k: Kit): Kit => {
     const t = k.doc.traffic, us = how === 'suburb' && /^(US|CA)$/.test(k.cc), south = /^(IN|PK|BD|NP|LK)$/.test(k.cc);
     if (!t?.bodies || (!us && !south)) return k;
-    const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan }) as typeof t.bodies; };
+    const less = (b: typeof t.bodies): typeof t.bodies => { const { taxi = 0, minivan = 0, pickup = 0, ...rest } = b as Record<string, number>; return (us ? { ...rest, minivan, pickup } : { ...rest, taxi, hatch: (rest.hatch ?? 0) + minivan, keivan: (rest.keivan ?? 0) + pickup }) as typeof t.bodies; };
     return { ...k, doc: { ...k.doc, traffic: { ...t, bodies: less(t.bodies), bodies_open: less(t.bodies_open), ...(/^IN-(MH|GA|KL)$/.test(k.rc) && t.livery ? { livery: { ...t.livery, rickshaw: [[1, 'black', 'yellow']] } } : {}) } } };
   };
   const afield = (k: Kit): Kit => { const o = called(known(k)); return quiet ? { ...o, doc: { ...o.doc, traffic: { ...o.doc.traffic!, ...quiet } } } : o; };

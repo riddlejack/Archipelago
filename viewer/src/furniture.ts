@@ -303,11 +303,13 @@ export class Furniture {
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
     const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint) => {
       // what stands on two wheels and a prop is not left on a slope
-      const y = this.ground.height(x, z);
-      if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
-      if (this.before(x, z)) return;
+      // (the step of a kerb beside it is no slope: on two sides of every street none ever stood for that)
+      const y = this.ground.height(x, z), rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
+      if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
+      if (this.before(x, z)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
+      return true;
     };
     this.squat = true;
     rows.bays(slots, bikes, put);
