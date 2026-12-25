@@ -5,7 +5,7 @@ of the blocks do. So the hill is cut along joints, and so many of its blocks are
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 from scipy.spatial import cKDTree
 
 from .blocks import chaos
@@ -46,9 +46,9 @@ def stand(h: np.ndarray, x: np.ndarray, z: np.ndarray, land: tuple, cell: float,
     own = i * 7919 + j * 104729
     a, b = i + .5 + .8 * (chaos(own, 1) - .5), j + .5 + .8 * (chaos(own, 2) - .5)
     on = much > 0
-    # joints are drawn a little crooked, and blocks have corners: nearer to squares than to circles
+    # joints are drawn a little crooked, and blocks have corners: squares, not circles
     bend = .05 * np.sin(v[on] * 5.1) + .03 * np.sin(v[on] * 13.7 + 1), .05 * np.sin(u[on] * 4.7) + .03 * np.sin(u[on] * 12.1 + 2)
-    far, near = cKDTree(np.column_stack([a, b])).query(np.column_stack([u[on] + bend[0], v[on] + bend[1]]), k=2, p=4)
+    far, near = cKDTree(np.column_stack([a, b])).query(np.column_stack([u[on] + bend[0], v[on] + bend[1]]), k=2, p=np.inf)
     edge = np.full(h.shape, 99., np.float32)
     edge[on] = (far[:, 1] - far[:, 0]) / 2 * BLOCK
     mine, other = np.zeros((2, *h.shape), np.int64)
@@ -66,7 +66,7 @@ def stand(h: np.ndarray, x: np.ndarray, z: np.ndarray, land: tuple, cell: float,
     joined = up[mine] & up[other] & ((chaos(pair, 5) < .35) | (whole[mine] & whole[other]))
     gap = np.where(joined, 0, np.where(up[other], 2.5, 1.5 + 3 * chaos(own, 6)[mine]))
     rise = np.clip((edge - gap) / 5, 0, 1)  # (its walls lean by a few degrees)
-    head = a_top - 9 * np.clip(1 - (edge - gap - 3) / 11, 0, 1) ** 2  # and its top is rounded off, with earth and pines on it
+    head = a_top - 5 * np.clip(1 - (edge - gap - 3) / 8, 0, 1) ** 2  # and its top is rounded off, with earth and pines on it
     tall = np.where(up[mine], floor + (np.maximum(head, floor) - floor) * rise ** .7, floor)
     # where the land is one plateau or one valley floor it stays what it was
     tall = np.where(up[mine] & (share[mine] > .9), np.maximum(tall, np.where(rise > .5, h, tall)), tall)

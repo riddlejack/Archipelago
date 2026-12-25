@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import geo
 from .raster import Grid, closed

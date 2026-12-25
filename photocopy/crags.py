@@ -9,7 +9,8 @@ changes nothing, and no height is made up but that of towers too slender for it 
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage, sparse
+from scipy import sparse
+from . import nd as ndimage
 from scipy.sparse import linalg
 from shapely.geometry import Point
 from shapely.ops import unary_union

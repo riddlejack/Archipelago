@@ -15,7 +15,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import cracks, rockface, stereo, together
 from .together import Rig, Shot

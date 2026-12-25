@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 import shapely.affinity
 import shapely.ops
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import folk_tables as T
 from . import crush, gatherings, geysers, surface, things

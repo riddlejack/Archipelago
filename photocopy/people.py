@@ -65,7 +65,7 @@ def find(image: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
 
 def _lots(v: np.ndarray, least: int = 150) -> list[float]:
     """Where to cut people's distances, given as logarithms, into lots of them: where fewest lie, as long as each lot is somebody's size."""
-    from scipy import ndimage
+    from . import nd as ndimage
     lo, hi = np.percentile(v, [1, 99])
     if hi - lo < .3:
         return []
@@ -142,7 +142,7 @@ def apart(who: np.ndarray, free: np.ndarray, cam, height, usual: float) -> tuple
 
     `free` is one over the distance the network read, whose scale is unsure this close; `cam` the photo's camera, `height(x, z)` the ground there
     and `usual` what `distance` makes of them all. Whoever shows their feet stands where those are, and settles the scale for the rest."""
-    from scipy import ndimage
+    from . import nd as ndimage
     h, w = free.shape
     m = cv2.resize(who.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) > .5
     if m.sum() < 400:

@@ -4,7 +4,7 @@ of land cover knows it for a wood and the satellite sees it green. There the tre
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 WET = (.36, .46)  # share of wet days from which on, and at which wholly
 CLING = 3.2  # as steep as trees stand where they were met, by a laser or in a picture (Milford Sound: on half of what lies at 50 degrees, on nine tenths of what lies at 68)

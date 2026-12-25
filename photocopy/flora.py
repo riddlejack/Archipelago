@@ -458,8 +458,9 @@ def _mix(a: tuple, b: tuple, t: float) -> tuple:
     return tuple(round(x + (y - x) * t, 4) for x, y in zip(a, b))
 
 
-def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
-    """A bush's leaf colour this month, and its flowers' if it is in bloom. cold: 0 to 1, how early its autumn comes and how late its spring."""
+def dressed(q: Plant, season: int, cold: float, turned: float | None = None) -> tuple[tuple, tuple | None]:
+    """A bush's leaf colour this month, and its flowers' if it is in bloom. cold: 0 to 1, how early its autumn comes and how late its spring. `turned`: how far along
+    autumn is in a photo of the very day, 0 to 1, which is better than the calendar."""
     k, leaf = q.known, q.leaf
     aut = k.get("aut", _rgb(OCHRE))
     aut = tuple(.60 * v + .08 * sum(aut) / 3 for v in aut)  # the colour told is a leaf's own; a whole bush of them, some gone and some in shade, is no lamp
@@ -468,10 +469,10 @@ def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
         leaf = _mix(leaf, k["dry"], {7: .5, 8: .9, 9: 1, 10: .7}[season])
     if q.form == "bracken" and (season > turn or season < bud):  # it lies there all winter, brown
         leaf = _mix(leaf, k.get("aut", _rgb(OCHRE)), .9)
-    elif k.get("bare") and (season >= fall or season < bud):
+    elif k.get("bare") and (season >= fall and (turned is None or turned > .85) or season < bud):
         leaf = TWIG
-    elif season in (turn, fall) and ("aut" in k or k.get("bare")):
-        leaf = _mix(leaf, aut, .6 if season == turn else .85)
+    elif (season in (turn, fall) or turned is not None and season > 7) and ("aut" in k or k.get("bare")):
+        leaf = _mix(leaf, aut, .1 + .75 * turned if turned is not None else .6 if season == turn else .85)
     return leaf, k["bloom"][0] if "bloom" in k and within(season, k["bloom"][1]) else None
 
 

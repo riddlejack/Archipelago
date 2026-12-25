@@ -124,9 +124,10 @@ function parasol(): THREE.BufferGeometry {
     s.look(0.7, STUFF.timber).block(0.44, 0.05, 0.44, x, 0.42, z - 0.22).block(x ? 0.04 : 0.42, 0.42, x ? 0.42 : 0.04, x + bx, 0.46, z + bz - (x ? 0.21 : 0.02));
     for (const [u, v] of [[-0.18, -0.18], [0.18, -0.18], [0.18, 0.18], [-0.18, 0.18]]) s.look(0.4, STUFF.metal).block(0.03, 0.42, 0.03, x + u, 0, z + v - 0.015);
   }
-  s.look(1, STUFF.metal).box([0, 0, 0], [0, 2.55, 0], [-0.02, 0, -0.02], [0.02, 0, 0.02]);
-  s.look(1, STUFF.cloth).turned([[1.38, 2.0, 0], [1.40, 2.14, 0], [0.0, 2.66, 0]], 8);
-  s.look(0.55, STUFF.cloth).turned([[0.0, 2.62, 0], [1.38, 2.12, 0]], 8);
+  s.look(1, STUFF.metal).box([0, 0, 0], [0, 3.05, 0], [-0.025, 0, -0.025], [0.025, 0, 0.025]);
+  // (from the street one sees it from below over the edge of a roof: a flat one is a flying saucer)
+  s.look(1, STUFF.cloth).turned([[1.38, 1.98, 0], [1.40, 2.14, 0], [0.0, 2.98, 0]], 8);
+  s.look(0.55, STUFF.cloth).turned([[0.0, 2.94, 0], [1.38, 2.12, 0]], 8);
   return s.done();
 }
 /** Posts and two lines hung with washing. */

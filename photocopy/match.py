@@ -11,7 +11,7 @@ import math
 
 import cv2
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import parts, sight, surface
 from .camera import Camera

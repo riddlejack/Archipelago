@@ -7,7 +7,7 @@ itself says how far out the lip stood: whatever reaches up from the lower edge o
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 BRUSH = .7  # metres that stand on a lip on average: its sagebrush and grass
 FAR, MOST = 14.0, 3.0  # metres from the lens, and how far out a lip is ever put

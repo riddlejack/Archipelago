@@ -63,6 +63,19 @@ def test_a_coarse_survey_gets_its_cliff_back():
     assert any(r["part"].startswith("cliff") for r in w.receipt)
 
 
+def test_ground_told_level_keeps_its_height_beside_a_cliff():
+    w = world()
+    shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
+    coast.shape(w)
+    for grid, h in ((w.grids[0], w.ground[0]), (w.data["sheet"]["grid"], w.data["sheet"]["ground"])):
+        h[surface.rasterize([(shelf, 1)], grid) > 0] = -20
+    w.data["told_level"] = [shelf]
+    cliffs.sharpen(w)
+    x, z = w.grids[0].centres()
+    on = (x > -48) & (x < -27) & (z > 32) & (z < 58)
+    assert np.abs(w.ground[0][on] + 20).max() < 1  # (it was lifted by 17 m)
+
+
 def test_dry_sand_in_front_of_the_mapped_coast():
     w = world()
     w.ground = [np.where(g.centres()[0] < -40, -3 - w.origin_elevation, a).astype(np.float32) for g, a in zip(w.grids, w.ground)]

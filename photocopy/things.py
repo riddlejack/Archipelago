@@ -113,7 +113,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import arena
 from . import hellas
@@ -1116,6 +1116,8 @@ def lands(w) -> None:
                         _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i, rough=float(p.get("rough", 0)), within=first if p.get("within") else None)
                         first = first or line
                         w.data.setdefault("told_land", []).append(line.buffer(float(p.get("soft", 3))))  # (known by whoever looked: no rule may lay it anew)
+                        if float(p.get("soft", 3)) <= 3 and float(p.get("wild", 0)) <= 2:
+                            w.data.setdefault("told_level", []).append(line)  # a floor or a top with its edge: no guess about cliffs lifts it
                         if float(p.get("soft", 3)) <= 1 and not p.get("wild"):
                             w.data.setdefault("cut", []).append(line)  # no edge of nature's: the rock beside it was cut too
                         shaped.append(str(t["thing"]))
@@ -1900,7 +1902,7 @@ def _roofed(M: K.Kit, hole: np.ndarray, x0: float, z0: float, cell: float) -> fl
 def in_the_way(M: K.Kit, height, most: float = 130, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
     the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court and open to the sky. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
-    from scipy import ndimage
+    from . import nd as ndimage
     if not M.P and not M.members and not beds:
         return []
     ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members), *(np.insert(shapely.get_coordinates(b), 1, 0, 1) for b in beds)])

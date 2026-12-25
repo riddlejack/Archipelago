@@ -11,8 +11,10 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
 export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
+/** who writes this into a shop's own name has found it shut for good */
+export const GONE = /\b(closed|closed down|cerrado|fermé|geschlossen|chiuso|vacant|relocated|moved to|coming soon)\b/i;
 export function windowed(s: Shape): boolean {
-  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
+  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && !GONE.test(String(s.props['@name'])) && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
 /** The streets everybody comes through, as spots every 8 m, by squares of 24 m. */

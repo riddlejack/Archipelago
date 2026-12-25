@@ -2643,4 +2643,9 @@ def _ronda(M, b, where, rng):
     ronda(M, b, where, rng)
 
 
-MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda}
+def _ironarch(M, b, where, rng):
+    from .ironarch import ironarch
+    ironarch(M, b, where, rng)
+
+
+MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda, "ironarch": _ironarch, "ironlower": lambda M, b, where, rng: None}  # (the lower deck of Luís I hangs from what the upper one stands on)

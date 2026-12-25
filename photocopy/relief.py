@@ -6,7 +6,7 @@ ground faces and how much sky it sees, so that light falls on gullies and ledges
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from . import nd as ndimage
 
 from . import column, dress, geo, knolls, rills, surface
 from .raster import Grid
@@ -266,7 +266,7 @@ def settle(w) -> None:
     w.data["lands"] = {}
     for name, (r, key) in OVER.items():
         a, was = w.data.get(key), (w.data.get("lay") or {}).get(r)
-        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell:
+        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell and not (name == "near" and w.data.get("pillars")):  # (what stands on pillars and between them is lost on the ring)
             continue
         g, ring = a["grid"], w.grids[r]
         x, z = g.centres()

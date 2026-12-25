@@ -187,6 +187,15 @@ def hemmed(f, yaw: float) -> float:
     return float(np.clip(((up.max(1) > 20).mean() - .08) / .22, 0, 1)) if up.size else 0.0
 
 
+def walled(f, yaw: float, ends: tuple[float, float]) -> float:
+    """How much of a wide picture beside its subject, which lies between `ends` in degrees from `yaw`, is a high wall across the street, 0 to 1 (a third of Cologne Cathedral's was a hotel)."""
+    off = (f.az - yaw + 180) % 360 - 180
+    wide = np.abs(off) < 38
+    m = wide & ((off < ends[0] - 2) | (off > ends[1] + 2))
+    up = f.elev[np.ix_(m, (f.d > 1.5) & (f.d < 45))]
+    return float(np.clip((up.max(1) - 24) / 25, 0, 1).sum() / max(wide.sum(), 1)) if up.size else 0.0
+
+
 def better(w, v: dict, stand=None, walk: bool = True, beside: float = 0.0) -> tuple[dict, float]:
     """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on; `beside`: what a house right next to the eye costs."""
     y0 = float(w.height(v["x"], v["z"])[0])
@@ -296,6 +305,27 @@ def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
     if not near.any() or n == 0 or np.abs(np.diff(y[:n + 1])).max() > .12 or abs(y[n] - y0) > 1.2:  # (a step or a ditch before it)
         return v
     return dict(v, x=round(float(P[n, 0]), 2), z=round(float(P[n, 1]), 2), y=round(v["y"] + float(y[n]) - y0, 2))
+
+
+def past_the_post(w, v: dict, posts: np.ndarray, stand, far: float = 22.0, clear: float = 2.0) -> dict:
+    """A step or two aside, until no lamp or pole that the map knows stands in the middle of the picture (Krakow's cathedral had one through it)."""
+    if not len(posts) or abs(v["y"] - float(w.height(v["x"], v["z"])[0])) > 3:
+        return v
+    a = math.radians(v["yaw"])
+    way, over = np.array([math.sin(a), -math.cos(a)]), np.array([math.cos(a), math.sin(a)])
+    off = posts - (v["x"], v["z"])
+    side = (off @ over)[(off @ way > -.5) & (off @ way < far)]
+    steps = np.array(sorted(np.arange(-4, 4.01, .25), key=abs))
+    free = [d for d in steps if not (np.abs(side - d) < clear).any()]
+    if not free or free[0] == 0:
+        return v
+    x, z = (v[k] + np.array(free) * o for k, o in zip("xz", over))
+    y, y0 = w.height(x, z), float(w.height(v["x"], v["z"])[0])
+    ok = np.asarray(stand(x, z)) & (np.abs(y - y0) < .6)
+    if not ok.any():
+        return v
+    i = int(ok.argmax())
+    return dict(v, x=round(float(x[i]), 2), z=round(float(z[i]), 2), y=round(v["y"] + float(y[i]) - y0, 2))
 
 
 def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:

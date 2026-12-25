@@ -13,7 +13,8 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from shapely import ops
-from scipy import ndimage, spatial
+from scipy import spatial
+from . import nd as ndimage
 
 from . import facades as fa
 from . import apron, bridges, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface

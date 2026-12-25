@@ -33,7 +33,7 @@ def _laid(c, P: np.ndarray, cell: float, land: np.ndarray, slack: float) -> np.n
 
 def _cells(w, r: int):
     """Of the ring `r`: today's water, the low ground beside it, and every cell's place at the height of that water."""
-    from scipy import ndimage
+    from . import nd as ndimage
     wet, level = w.data["water_wet"][r], w.data["water_level"][r]
     if wet is None or not np.any(wet):
         return None
@@ -126,7 +126,7 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     """What a photo shows of the river: its pixels (`seen`), and the cells of the near ring that were water then and are land today
     (`wet`), or the other way round (`dry`). None if there is no river in it."""
     import cv2
-    from scipy import ndimage
+    from . import nd as ndimage
     seen = water(w, u, image)
     if seen is None:
         return None
@@ -181,7 +181,7 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
 def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     """The river of one ring as the photo has it: what is wet, the cells that have become so, and the ground, with a flat of stones where the
     water has gone."""
-    from scipy import ndimage
+    from . import nd as ndimage
     q = w.data.get("channel")
     if not q or not wet.any():
         return None

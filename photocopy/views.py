@@ -7,9 +7,9 @@ import re
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from . import nd as ndimage
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, pulpit, sight, surface, windowrock
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -501,6 +501,8 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
         if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
             continue  # a gully's trickle, which may be dry the day one comes
         marked = q.get("known") or q.get("name")  # (one that no map has marked is no reason to turn one's back on the view)
+        if not marked and sum(f.geom.distance(shapely.Point(foot[0], foot[2])) < 200 for f in (w.data.get("near") or {}).get("building", [])) > 60:
+            continue  # (nor to turn it on a town: whoever comes to Ouro Preto comes for its churches, and not for a brook between the back gardens)
         grand = marked and high > 20
         if high < 4 or math.hypot(foot[0], foot[2]) > ((2.5 if grand else 1.6) * reach + 2 * high):
             continue
@@ -745,6 +747,17 @@ def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
     return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=4000)) for x, z in q]
 
 
+def _about(w, g, h: float) -> list[tuple]:
+    """Spots all round the great church that was asked for, a few steps apart: the streets walked for the town's own views gave Leiden's Pieterskerk five, and none before its doors."""
+    rings = [g.convex_hull.buffer(max(h * k, 14)).exterior for k in (.5, .75, 1, 1.4)]
+    q = np.array([r.interpolate(t, normalized=True).coords[0][:2] for r in rings for t in np.arange(0, 1, 1 / min(max(r.length / 11, 20), 36))])
+    q = q[w.grids[0].contains(*q.T, 8)]
+    q = q[_open(w, *q.T, by=2.0)] if len(q) else q
+    wet = (w.data.get("wet") or {}).get(0)
+    q = q[w.grids[0].sample(wet.astype(np.float32), *q.T) < .01] if wet is not None and len(q) else q
+    return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=1500)) for x, z in q]
+
+
 def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
     """How much of the way ahead is water, 0 to 1."""
     d, wet = np.linspace(8, max(far, 9), 24), w.data.get("wet") or {}
@@ -805,10 +818,14 @@ def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((
     return [best] if best else []
 
 
+LANDS = {"island", "archipelago", "peninsula", "land"}  # too large to be what one looks at
+
+
 def _ledge(w, reach: float) -> list[tuple]:
     """The rock over a drop that somebody typed in, from beside it."""
     here = shapely.Point(0, 0)
-    known = [(q.geom.distance(here), q.name) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.geom.distance(here) < 160]
+    near = [(q.geom.distance(here), q) for kind in ("land", "place", "infrastructure") for q in w.data["near"].get(kind, []) if q.name and q.props.get("class") not in LANDS]
+    known = [(d - 500 * (q.props.get("class") == "cliff"), q.name) for d, q in near if d < (600 if q.props.get("class") == "cliff" else 160)]  # (a wall with a name of its own before whatever stands on it)
     return [(*r[:6], min(known, default=(0, "The edge"))[1], *r[7:]) for r in pulpit.views(w, reach, lambda x, z: _open(w, x, z, by=1.5))]
 
 
@@ -908,7 +925,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     minster = max((f.geom for f in near if f.props.get("subtype") == "religious" and f.geom.area > 1500 and f.geom.distance(Point(0, 0)) < (100 if f.geom.area > 4000 else 60)), key=lambda g: g.area, default=None)
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
-        asked = f.geom.distance(Point(0, 0)) < (2 if minster and minster.area > f.geom.area else 12)  # (on a cathedral's square one stands beside the bishop's house, and came for the cathedral: Barcelona)
+        asked = f.geom.distance(Point(0, 0)) < (40 if minster is f.geom else 2 if minster and minster.area > f.geom.area else 12)  # (and beside its walls one has asked for the church itself: Leiden; on a cathedral's square one stands beside the bishop's house, and came for the cathedral: Barcelona)
         if court is not None and i in halls:  # whoever gives the middle of a palace has not asked for the queen's bedroom, which happens to stand there
             asked = "chief" in halls[i]
         grand = mill or i in halls and (asked or halls[i]["great"]) or f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it
@@ -928,7 +945,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         front = _front(w, f, c, h, long)
         meant = f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < (200 if f.geom.area > 4000 else 90 if f.geom.area > 1500 else 0)  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
-        for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
+        for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else []), *(_about(w, f.geom, h) if meant else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + (.42 if asked or meant else .7) * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
@@ -951,6 +968,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
             v -= (.2 if meant else .5) * frame.hemmed(q, math.degrees(math.atan2(to[0], -to[1])))
+            v -= frame.walled(q, math.degrees(math.atan2(to[0], -to[1])), (float(turn.min()), float(turn.max())))
+            v -= 1.2 * float(np.clip((up - 52) / 14, 0, 1))  # (no lens takes in what stands right overhead without bending it: Antwerp's tower)
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
@@ -1462,7 +1481,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             if fall and (x, z) in tops:  # (another look from the same spot, over the lake, keeps its lens)
                 one = frame.whole(one, *tops[x, z])
                 fronts[one["x"], one["z"]] = tops[x, z]
-            one = frame.over_the_fence(w, _to_rail(w, one))
+            one = frame.past_the_post(w, frame.over_the_fence(w, _to_rail(w, one)), posts, lambda X, Z: _open(w, X, Z, 1.0))
             if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky
                 q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
                 up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())

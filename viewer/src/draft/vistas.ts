@@ -21,7 +21,7 @@ export function hidden(plot: Plot, trees: number[][], x0: number, z0: number, ya
   return cut.reduce((n, q) => n + q, 0) / 56;
 }
 /** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands; `walls`: how badly what stands near by spoils a view. */
-export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>) => number): { view: ViewDoc; sea: number } | null {
+export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>, lookout?: boolean) => number): { view: ViewDoc; sea: number } | null {
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = { wild: 500, country: 450, town: 260, city: 160 }[kind];
   const n0 = Math.round(Math.sqrt(on.classes[0].length)), n1 = Math.round(Math.sqrt(on.classes[1].length)), tall = kind === 'city' ? 15 : 8;
@@ -54,7 +54,7 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
     for (let k = 0; k < TURNS; k += skip) {
       let s = 0, p = 0, w = 0, b = 0;
       for (let q = -4; q <= 4; q++) { const o = (k + q + TURNS) % TURNS, t = 1 - Math.abs(q) * 0.13; s += worth[o] * t; p += mid[o] * t; b += sea[o] * t; w += t; }
-      const yaw = (k / TURNS) * 360, off = Math.abs(((yaw - sun + 540) % 360) - 180), score = s / w - (off < 28 ? 2 : 0);
+      const yaw = (k / TURNS) * 360, off = Math.abs(((yaw - sun + 540) % 360) - 180), score = s / w - (off < 28 ? 2 : 0) + 5 * Math.min(1, Math.max(0, (b / w) * 6 - 0.4)) * Math.min(1, Math.max(0, 4 - (b / w) * 5)); // (a coast is land and sea in one picture, neither alone)
       if (score > best.score) best = { score, yaw, pitch: Math.max(-13, Math.min(15, p / w)), sea: b / w };
     }
     return best;
@@ -79,12 +79,12 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
   // the best few again, more closely, and a step or two about them
   all.sort((a, b) => b.score - a.score);
   // (over the roofs and the garden walls one may look only as far as the next of them: those count here as they stand)
-  for (const q of all.slice(0, 60)) q.score -= 22 * Math.min(1.5, walls(q));
+  for (const q of all.slice(0, 60)) q.score -= 22 * Math.min(1.5, walls(q, true));
   all.sort((a, b) => b.score - a.score);
   const top = all.slice(0, 8);
   all.length = 0;
   for (const t of top) for (const [dx, dz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) look(t.x + dx, t.z + dz, t.name, (t.name !== null ? 5 : 1) - (dx || dz ? 0.3 : 0), false);
-  for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2) + 22 * Math.min(1.5, walls(q));
+  for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2) + 22 * Math.min(1.5, walls(q, true));
   const b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
   return { sea: b.sea, view: { name: b.name ? `From ${b.name}` : `Looking ${NAMES[Math.round(b.yaw / 45) % 8]}`, x: +b.x.toFixed(2), z: +b.z.toFixed(2), y: +(plot.ground(b.x, b.z) + EYE).toFixed(2), yaw: +b.yaw.toFixed(1), pitch: +b.pitch.toFixed(1), score: +b.score.toFixed(2) } };
