@@ -20,8 +20,10 @@ def _square(lump, more=(), slope=.03):
     for kind, geom in more:
         near["segment" if kind == "steps" else "building" if kind == "house" else "infrastructure"].append(f(kind, geom))
     said = []
-    w = SimpleNamespace(data={"near": near}, grids=[g], ground=[(flat + lump(x, z)).astype(np.float32)], note=lambda *a: said.append(a))
+    y = (flat + lump(x, z)).astype(np.float32)
+    w = SimpleNamespace(data={"near": near, "survey": y.copy()}, grids=[g], ground=[y], note=lambda *a: said.append(a))
     strewn.clear(w)
+    assert (w.data["survey"] == w.ground[0]).all()  # the walls are looked for in this one
     return x, z, flat, w.ground[0] - flat, said
 
 

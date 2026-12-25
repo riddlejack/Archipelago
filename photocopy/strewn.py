@@ -88,6 +88,8 @@ def clear(w) -> None:
     r, c = np.nonzero(gone)
     s = np.s_[max(r.min() - 40, 0):r.max() + 40, max(c.min() - 40, 0):c.max() + 40]
     h[s] = np.where(gone[s], np.minimum(fill(np.where(gone[s], np.nan, h[s])), h[s] + .1), h[s]).astype(h.dtype)
+    if (raw := w.data.get("survey")) is not None:  # else its sides come back as walls that hold up nothing
+        raw[gone] = h[gone]
     if fine := w.data.get("close"):
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(gone.astype(np.float32), *fine["grid"].centres()) * 2, 0, 1))
     w.note("what stood on the squares", "inferred", "", f"{many} heaps on open squares, up to {REACH * 2:.0f} m broad, taken off: grandstands, huts and stages that the survey took for ground")
