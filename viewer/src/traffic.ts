@@ -141,6 +141,7 @@ export class Traffic {
     }
     // and once the spot itself is clear, a breath before anybody looks, whoever has left that street by then is made up for: what one arrives to is the street as it is, not its tail
     if (opening) this.refill = () => {
+      this.behind(opening);
       const o = opening, near = lanes.map((l) => { if (!this.liked.has(l.road) || l.road.deck) return 0; let m = 0; for (let s = 2; s < l.len; s += 4) { along(l, s, this.f); const x = this.f.x - o.x, z = this.f.z - o.z, ahead = x * o.dx + z * o.dz; if (ahead > 8 && ahead < 90 && Math.abs(x * o.dz - z * o.dx) < 0.5 * (ahead + 12)) m += 4; } return m / 100; });
       const full = Math.min(1, h), there = (list: Car[]): number => list.reduce((n, c) => { const x = c.x - o.x, z = c.z - o.z, ahead = x * o.dx + z * o.dz; return n + (ahead > 8 && ahead < 90 && Math.abs(x * o.dz - z * o.dx) < 0.5 * (ahead + 12) ? 1 : 0); }, 0);
       const sum = (f: (l: Lane) => boolean): [number[], number] => { const w = near.map((v, i) => (f(lanes[i]) ? v : 0)); return [w, w.reduce((a, b) => a + b, 0)]; };
@@ -150,6 +151,22 @@ export class Traffic {
     };
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : (1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) * thick(l) * (this.thronged && opening ? 1 + 4 * Math.exp(-((Math.hypot(l.x[l.n >> 1] - opening.x, l.z[l.n >> 1] - opening.z) / 190) ** 2)) : 1)) : 0)), Math.round(Math.min(most * (this.thronged ? 2.4 : 1), all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
+  }
+
+  /** Who would come from behind and pass at an arm's length in the first ten seconds goes off by another street, and is met again farther on. */
+  private behind(o: Opening): void {
+    const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
+    for (const c of [...this.riders, ...this.cars]) {
+      if (c.s < -1e5 || c.turn || c.tail || !this.thronged && !c.two) continue;
+      const x = c.x - ex, z = c.z - ez, on = x * o.dx + z * o.dz, off = Math.abs(x * o.dz - z * o.dx);
+      if (on > 9 || on < -75 || Math.sin(c.yaw) * o.dx + Math.cos(c.yaw) * o.dz < 0.6 || off > 5 + 0.06 * Math.abs(on)) continue;
+      const l = c.lane, eye = nearestOn(l, ex, ez);
+      if (on > -30 && eye.d > 5.5) continue;
+      this.out(c);
+      while (c.held.length) this.clear(c);
+      c.s = -1e6; c.plan = []; c.prev = [];
+      this.outside.push({ car: c, till: 12 + 40 * this.roll() });
+    }
   }
 
   private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0, local: string[] = []): void {
