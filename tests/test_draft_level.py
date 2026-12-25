@@ -11,9 +11,9 @@ RUN = """
 import { buildSync } from 'esbuild';
 import { mkdtempSync } from 'fs';
 const [viewer] = process.argv.slice(-1), dir = mkdtempSync('/tmp/level-');
-buildSync({ stdin: { contents: "export { levelAsk, levelOf } from './draft/roads-ground'; export { Line } from './draft/roads-net';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
-const { levelAsk, levelOf, Line } = await import(dir + '/b.mjs'), n = 128;
-const way = (p, half) => ({ line: new Line(p), half, cls: half > 4 ? 'secondary' : 'residential', kerbed: true, town: true });
+buildSync({ stdin: { contents: "export { levelAsk, levelOf } from './draft/roads-ground'; export { Files, Line } from './draft/roads-net'; export { hold, shelves } from './draft/hold'; export { Field } from './draft/roads-field';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { levelAsk, levelOf, Line, Files, hold, shelves, Field } = await import(dir + '/b.mjs'), n = 128;
+const way = (p, half) => ({ line: new Line(p), half, cls: half > 4 ? 'secondary' : 'residential', kerbed: true, town: true, out: [0, 0], knots: [] });
 const lay = async (ways, y, houses) => {
   const land = (cell) => { const h = new Float32Array(n * n), half = n * cell / 2; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = y((i + 0.5) * cell - half, (j + 0.5) * cell - half); return { h, n, cell, half }; };
   const { h } = await levelOf(levelAsk(ways, [], [land(1), land(4)], houses, [], 1));
@@ -30,6 +30,22 @@ out.heap = most((x) => both(x, 0.5));
 // two broad ones side by side on an even slope go over into one another; on a bank they don't
 const pair = [way([-60, -6, 60, -6], 6.5), way([-60, 6, 60, 6], 6.5)], step = (at) => Math.max(...Array.from({ length: 16 }, (_, i) => at(0.5, i - 7.5) - at(0.5, i - 8.5)));
 out.even = step(await lay(pair, (x, z) => z * 0.18, [])); out.bank = step(await lay(pair, (x, z) => (z > 0 ? 4 : 0), []));
+// a street slantwise across a steep slope, on a wall: how far the ground, told in squares, comes out before that wall's face above where it ends
+const slant = [way([-45, -28, 45, 28], 4)], steep = (x, z) => (x * 0.53 - z * 0.85) * 0.8, raw = { h: new Float32Array(n * n), n, cell: 1, half: 64 };
+for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) raw.h[j * n + i] = steep(i - 63.5, j - 63.5);
+const on = { ...raw, h: Float32Array.from((await levelOf(levelAsk(slant, [], [raw, { ...raw, cell: 4, half: 256 }], [], [], 1))).h) }, quads = [];
+const walls = shelves({ lands: [on], map: {} }, slant, new Field(slant, []), { edges: new Files(16), ray: () => Infinity }, raw.h, true, []).filter((w) => !w.up);
+hold(walls, 'FR', (q) => quads.push(q));
+const height = (x, z) => { const u = x + 63.5, v = z + 63.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, H = on.h, o = j * n + i; return (H[o] * (1 - f) + H[o + 1] * f) * (1 - g) + (H[o + n] * (1 - f) + H[o + n + 1] * f) * g; };
+out.walls = walls.length; out.teeth = 0;
+const w = walls[0], mid = w.p.length >> 1;
+for (let i = mid - 3; i < mid + 3; i++) for (let t = 0; t < 4; t += 0.05) {
+  const [x, z] = [w.p[i][0] + w.out[i][0] * t, w.p[i][1] + w.out[i][1] * t];
+  // the highest stone over this spot, or none: there the ground is to lie no higher than the hill below the wall
+  let stone = -1e9;
+  for (const q of quads) for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) { const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-6) continue; const e = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, f = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (e > -1e-6 && f > -1e-6 && e + f < 1 + 1e-6) stone = Math.max(stone, e * a[1] + f * b[1] + (1 - e - f) * c[1]); }
+  if (t > 1.3) out.teeth = Math.max(out.teeth, height(x, z) - Math.max(stone, w.far[i]));
+}
 console.log(JSON.stringify(out));
 """
 
@@ -40,4 +56,5 @@ def test_level():
     print(out)
     assert out["under"] < 0.02 and out["against"] < 1 and out["shelf"] < 0.8 < out["was"]
     assert out["heap"] < 0.4
+    assert out["walls"] == 1 and out["teeth"] < 0.25
     assert out["even"] < 0.7 and out["bank"] > 3

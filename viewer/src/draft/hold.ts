@@ -182,13 +182,22 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
   let long = 0;
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e4;
+    // one that carries a street stands on a broad foot, as they do: behind it the ground comes down from the last cell that is level to the next, slantwise across the
+    // squares it is told in, and before a face straight up and down it came out in a row of teeth half as high as the wall
+    const wide = w.out.map(([x, z], i) => (w.up ? 0 : Math.max(0.1, (w.cut ? CUT - 0.55 : LEVEL) + (Math.abs(x) + Math.abs(z)) * 1.02 - BELOW[0]) * Math.min(1, Math.max(0, w.road[i] - w.far[i]) / 1.2)));
     // its ends step down to the ground
     const top = w.road.map((r, i) => (w.steps ? w.far[i] + 0.09 : w.up ? Math.max(r + 0.35, w.far[i] + 0.12) : r + 0.8)), [a, b] = !w.up ? BELOW : w.steps ? TERRACE : ABOVE, foot = w.road.map((r, i) => (w.up ? r - 0.6 : w.far[i] - 1.2));
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, out = [w.out[i][0], 0, w.out[i][1]], back = out.map((v) => -v);
       long += Math.hypot(w.p[j][0] - w.p[i][0], w.p[j][1] - w.p[i][1]);
       // the face one sees: from the street where it holds the hill, from below where it carries the street
-      quad(w.up ? back : out, [at(i, a, foot[i]), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, foot[j])], water, stuff, face, course);
+      if (w.up) quad(back, [at(i, a, foot[i]), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, foot[j])], water, stuff, face, course);
+      else {
+        const tall = Math.max(0.5, (w.road[i] - w.far[i] + w.road[j] - w.far[j]) / 2);
+        quad(out, [at(i, a, w.road[i] - 0.1), at(i, a, top[i] - 0.12), at(j, a, top[j] - 0.12), at(j, a, w.road[j] - 0.1)], water, stuff, face, course);
+        quad([out[0], (wide[i] + wide[j]) / 2 / tall, out[2]], [at(i, a + wide[i], w.far[i]), at(i, a, w.road[i] - 0.1), at(j, a, w.road[j] - 0.1), at(j, a + wide[j], w.far[j])], water, stuff, face, course);
+        quad(out, [at(i, a + wide[i], foot[i]), at(i, a + wide[i], w.far[i]), at(j, a + wide[j], w.far[j]), at(j, a + wide[j], foot[j])], water, stuff, face, course);
+      }
       if (!w.up) quad(back, [at(i, b, w.road[i] - 0.4), at(i, b, top[i] - 0.12), at(j, b, top[j] - 0.12), at(j, b, w.road[j] - 0.4)], water, stuff, face, course);
       else if (!w.steps) quad(out, [at(i, b, w.far[i] - 0.6), at(i, b, top[i] - 0.12), at(j, b, top[j] - 0.12), at(j, b, w.far[j] - 0.6)], water, stuff, face, course);
       const p = a + (w.up ? -0.05 : 0.05), q = w.steps ? DEEP : b + (w.up ? 0.03 : -0.05); // (a terrace has a row of slabs along its edge)
@@ -213,7 +222,7 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
         for (const [f, s] of [[0.04, -1], [0.96, 1]]) quad(along.map((v) => v * s), [spot(f, t0, low - 0.4), spot(f, t0, y), spot(f, t1, y), spot(f, t1, low - 0.4)], water, STONE, cap, 0);
       }
     }
-    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) quad([w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]], [at(i, a, foot[i]), at(i, a, top[i]), at(i, b, top[i]), at(i, b, foot[i])], water, stuff, face, course);
+    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) quad([w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]], [at(i, a + wide[i], foot[i]), at(i, a, top[i]), at(i, b, top[i]), at(i, b, foot[i])], water, stuff, face, course);
   }
   return long;
 }
