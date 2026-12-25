@@ -471,12 +471,23 @@ def flight(j, M, look, rng):
     return float(y[-1]), False, True
 
 
-def banks(w, g, reach: float = 4.5) -> np.ndarray | None:
+def _street(w, room: float) -> list:
+    """The streets and the pavements along them, and `room` round about."""
+    near, k = w.data["near"], w.data.get("kerbs")
+    out = [f.geom.buffer(surface.width_of(f) / 2 + room) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE and f.geom.geom_type == "LineString" and not surface.raised(f)]
+    for first, count, *_ in w.data.get("kerb_runs") or [] if k is not None else []:
+        q = k[int(first):int(first + count)].astype(float)
+        if len(q) > 1 and q[:, 10].max() > .05:
+            out += [p.buffer(room) for p in shapely.polygons(np.stack([np.array([a[:2], b[:2], b[:2] + b[2:4] * b[4], a[:2] + a[2:4] * a[4]]) for a, b in zip(q[:-1], q[1:])]))]
+    return out
+
+
+def banks(w, g, reach: float = 4.5, room: float = 0) -> np.ndarray | None:
     """The ground between a public flight of steps and the houses beside it, in a town: somebody's planted bank, however steep the hill is there, and never a bare crag."""
     steps = [f for f in w.data["near"].get("segment", []) if f.props.get("class") == "steps" and f.geom.geom_type == "LineString"]
     if not steps or (w.place or {}).get("cc") not in ("US", "CA", "AU", "NZ") or folk.where(w).town < .55:
         return None
-    walked = [(f.geom.buffer(_wide(f)[0] / 2 + .2, cap_style="flat"), 1) for f in steps] + [(q, 1) for q in w.data.get("sidewalks") or []]
+    walked = [(f.geom.buffer(_wide(f)[0] / 2 + .2, cap_style="flat"), 1) for f in steps] + [(q, 1) for q in [*(w.data.get("sidewalks") or []), *_street(w, room)]]
     return (surface.rasterize([(f.geom.buffer(reach), 1) for f in steps], g) > 0) & (surface.rasterize(walked, g) == 0) & (
         surface.rasterize([(f.geom.buffer(6), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], g) > 0)
 
@@ -498,7 +509,7 @@ def fronts(w) -> int:
     """Between steps that are a street's pavement and the houses along them the ground lies as high as the steps. A survey smears the step a house stands behind out over its front wall, and that
     lay before the door as a wrinkled sheet of slabs (Lombard Street). Gives how many square metres were cut away."""
     g, h = w.grids[0], w.ground[0]
-    if (on := banks(w, g, 7)) is None:
+    if (on := banks(w, g, 7, 1.)) is None:  # (a street that passes the head of the steps keeps its height, and what holds it up)
         return 0
     lines = [f for f in w.data["near"]["segment"] if f.props.get("pavement")]
     if not lines:
