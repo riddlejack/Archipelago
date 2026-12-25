@@ -1263,3 +1263,12 @@ def test_what_is_left_of_the_old_bank_before_a_wall_goes_under_water():
     now = w.data["wet"][0]
     assert now[heap(-15, 5, 0)].all() and w.ground[0][heap(-15, 5, 0)].max() < -1
     assert not now[heap(10, 24, 0)].any() and not now[heap(12, 5, 0)].any() and not now[z < 0].any()  # an island far out stays, and a rock that stands high out of it
+
+
+def test_bluestone_lies_on_a_wall_of_brick():
+    """Half of the bricks' red in it, the quays of Bruges were edged in pink."""
+    from photocopy import embank, facades as fa
+    f = embank.stone("low", next(iter(fa.FAMILIES.values())))
+    for c in f.trim:
+        r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+        assert max(r, g, b) - min(r, g, b) < 14 and r > 110

@@ -178,6 +178,34 @@ def beneath(p: dict, bell: dict | None) -> dict:
 TOWN_HALL = re.compile(r"^(oud |het )?stadhuis\b|^(altes? |neues )?rathaus\b|^(ancien )?h[oô]tel de ville\b|\b(old )?town hall$|^(stará |staré )?radnice\b|^ratusz\b|^(stari )?(rotovž|magistrat)\b", re.I)
 
 
+def signed_halls(w) -> int:
+    """The map knows Delft's town hall as "civic", with no name, and has its name on a pin inside it: whoever asked for the market place was never shown it. The outline takes the name.
+    Brussels' has not even a pin; but a civic house of an old town under a slender belfry is its town hall."""
+    near, n, cc = w.data.get("near") or {}, 0, (getattr(w, "place", None) or {}).get("cc") or ""
+    pins = [f for f in near.get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in (None, "government_office", "city_hall", "town_hall") and TOWN_HALL.search(f.name or "")]
+    high = {}
+    for q in near.get("building_part", []) if cc and cc not in NEW else []:
+        if (q.props.get("height") or 0) > 45 and q.geom.area < 260 and q.props.get("roof_shape") in ("pyramidal", "cone", "dome", "onion", "hipped") and "glass" not in (q.props.get("facade_material"), q.props.get("roof_material")):
+            high[q.props.get("building_id")] = True
+    for f in near.get("building", []):
+        if f.name or f.props.get("class") not in ("civic", "townhall", "government") or not 250 < f.geom.area < 9000:
+            continue
+        pin = next((q for q in pins if f.geom.contains(q.geom)), None)
+        if pin is None and f.props.get("id") not in high:
+            continue
+        f.props |= {"names": pin.props["names"] if pin else {"primary": "Town hall"}, "class": "townhall", "subtype": "civic"}
+        n += 1
+    return n
+
+
+def under_the_bell(p: dict, sub: list, cc: str) -> list:
+    """The parts of a hall with a belfry: the great one of which nobody wrote down a height is the hall itself, tall floors under a steep roof (Brussels' was a flat box)."""
+    if (bell := next((q for q, g in sub if clocked(p, q, g, cc)), None)) is None or cc in NEW:
+        return sub
+    bare = lambda q, g: g.area > 200 and not (q.get("height") or q.get("num_floors") or q.get("min_height") or q.get("roof_shape"))
+    return [({**q, **beneath(dict(q, subtype=None, **{"class": None}), bell)} if bare(q, g) else q, g) for q, g in sub]
+
+
 def town_halls(w, raw) -> int:
     """A town hall that only its name gives away is one all the same: Bruges' was a brick house of seven floors. In the Low Countries one that stands by the old church is
     older than any brick house round it: a few tall floors of pale stone under a steep roof."""
