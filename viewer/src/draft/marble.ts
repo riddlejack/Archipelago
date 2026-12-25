@@ -15,8 +15,8 @@ const FACED: readonly (readonly [number, number, number, Marble, number, readonl
   [43.882, 11.0977, 45, 'striped', 1.1, GREEN], [43.9334, 10.9177, 45, 'striped', 0.9, GREEN], [44.4077, 8.9313, 50, 'striped', 0.8, BLACK], [43.8406, 10.5059, 45, 'arcaded', 0, GREEN],
 ];
 
-/** Towers that lean, and are known for it: where, which way (east, south), how far to a metre of height. */
-const LEANING: readonly (readonly [number, number, number, number])[] = [[43.72295, 10.39662, 0.006, 0.069]];
+/** Towers that lean, and are known for it: where, which way (east, south), how far to a metre of height; and how broad it is over its steps. */
+const LEANING: readonly (readonly [number, number, number, number, number])[] = [[43.72295, 10.39662, 0.006, 0.069, 15.5]];
 
 /** Tells the churches that are faced so, and lets them be white. */
 export function marbled(all: House[], lat: number, lon: number): void {
@@ -34,7 +34,13 @@ export function marbled(all: House[], lat: number, lon: number): void {
       if (h.use !== 'church') { h.facts[15] = 3; h.use = 'church'; }
       h.belfry = undefined;
       const lean = LEANING.find(([p, q]) => Math.hypot((q - lon) * k - h.x, (lat - p) * 111195 - h.z) < 12);
-      if (lean && round) h.lean = [lean[2], lean[3]];
+      if (lean && round) {
+        h.lean = [lean[2], lean[3]];
+        const q = Math.min(1, lean[4] / 2 / Math.sqrt(h.area / Math.PI)); // (its outline on the map is that of its steps)
+        for (const p of h.rings) for (let i = 0; i < p.length; i += 2) { p[i] = h.x + (p[i] - h.x) * q; p[i + 1] = h.z + (p[i + 1] - h.z) * q; }
+        for (const e of h.edges) { e.x = h.x + (e.x - h.x) * q; e.z = h.z + (e.z - h.z) * q; e.L *= q; }
+        h.area *= q * q;
+      }
       h.marble = { how, course };
       h.towered = true;
       const f = h.facts;
