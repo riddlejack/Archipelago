@@ -354,6 +354,10 @@ def _solve(w, path: Path, a):
         if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, apart):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
+        from . import retrace
+        if fit.confidence not in ("low", "none") and not a.old and retrace.lay(w, ident, up["camera"], pixels, named, apart):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         chart = dress.learn(w, up, pixels, apart, named, geo.sun(w.frame.lat, w.frame.lon, then))
     chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
