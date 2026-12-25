@@ -36,6 +36,8 @@ import { SPELL, breath, inSpells } from './breath';
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
 const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
 const SLICE = 26, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
+/** milliseconds of a slice while the page has something else to show, the globe or the paper */
+const SPARED = 9;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
 /** on the move: milliseconds of a frame that make new things ready (or that share of the frame, up to so many, where frames are long: five in each were one square of houses to a
@@ -161,6 +163,9 @@ export class SideBySide {
   private waited(o: THREE.Object3D): void { const n = turnOf(o); if (n >= 0) this.lacking.any = true; if (n > 0) this.lacking.first = true; }
   private behind(o: THREE.Object3D): boolean { const n = turnOf(o); return n < 0 ? this.lacks.any : n === 0 && this.lacks.first; }
 
+  private drawing = false;
+  /** what the card is at while the page itself has nothing to do: how many shaders it still makes, and how many times it has drawn with new ones; null: nothing */
+  get atWork(): string | null { return this.waits.size || this.drawing ? `${this.waits.size} ${this.made.uses}` : null; }
   /** how many shaders new to the card go into one frame now */
   private pace = FIRST;
   /** Draw with every shader once, a few to a frame that is never shown. */
@@ -172,7 +177,8 @@ export class SideBySide {
       const begun = performance.now();
       try { this.as('whole', frame); } finally { this.room = null; }
       const from = performance.now();
-      await this.done();
+      this.drawing = true;
+      await this.done().finally(() => { this.drawing = false; });
       const ms = performance.now() - from;
       this.made.uses++; this.made.page += from - begun; this.made.card += ms;
       // (every map of shadows drawn anew each time was most of what this took)
@@ -270,6 +276,22 @@ export class SideBySide {
     if (!this.missed || this.left || this.waits.size) return;
     this.missed = false;
     this.came();
+  }
+
+  /** Before all is there that the first picture shows: make ready what is, a slice to each of the screen's frames, until that is done or `enough` says so. */
+  async begin(frame: () => void, enough: () => boolean): Promise<void> {
+    const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, SPARED))); // (what is waited for comes in by steps, a file, then its picture: with nothing between two frames each step took one)
+    for (let k = 0; this.on && k < 200 && !enough(); k++) {
+      this.left = false; this.fresh = this.making = 0; this.gather = true; this.made.frames++; this.slice_ = SPARED;
+      const from = performance.now();
+      this.as('whole', () => this.again(frame));
+      this.spent.frames += performance.now() - from;
+      this.sending(SENDING);
+      this.spoilt();
+      await next();
+      if (!this.left && !this.unsent.size) break;
+    }
+    this.gather = false; this.slice_ = SLICE;
   }
 
   async whole(frame: () => void): Promise<void> {
