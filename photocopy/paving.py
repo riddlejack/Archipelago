@@ -307,6 +307,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
+    if (past := _past_walls(w, plan, asphalt)) is not None:
+        asphalt = shapely.union_all([q for q in shapely.get_parts(asphalt.difference(past)) if q.geom_type == "Polygon" and q.area > 12])
     asphalt = plan.asphalt = _eased(asphalt.simplify(.012))
     if not plan.kerbed:
         return empty
@@ -454,6 +456,30 @@ def _mouth(ways: list) -> float:
     """How far from where streets meet their corners are round."""
     a, b = sorted((surface.width_of(s) / 2 for s in ways), reverse=True)[:2]
     return math.hypot(a + 4.7, b) + 2
+
+
+def _past_walls(w, plan, asphalt):
+    """What of the tar lies beyond the wall that holds its street. A map draws a street by its middle and gives it a round breadth, and where that is a few
+    feet too much beside a quay, a strip of it with its kerb lay in the river. A street that runs down there, or goes over the wall, keeps its own."""
+    walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1 and np.median(np.asarray(q[1]) - np.asarray(q[2])) > .8]
+    if not walls or not plan.roads:
+        return None
+    walls = shapely.segmentize(walls, 2.0)
+    c = [shapely.get_coordinates(q) for q in walls]
+    a, b = np.concatenate([q[:-1] for q in c]), np.concatenate([q[1:] for q in c])
+    own = [s.geom.buffer(surface.width_of(s) / 2) for s in plan.roads]
+    lines, tree, past = np.array([s.geom for s in plan.roads], object), shapely.STRtree(own), []
+    for k, on in zip(*tree.query(shapely.linestrings(np.stack([a, b], 1)), predicate="intersects")):
+        away = [q - shapely.get_coordinates(lines[on].interpolate(lines[on].project(shapely.Point(q))))[0] for q in (a[k], b[k])]
+        far = [float(np.hypot(*q)) for q in away]
+        if min(far) > 1:  # nearer than that the street goes over the wall, or through it
+            past.append((shapely.Polygon([a[k], b[k], b[k] + away[1] / far[1] * 9, a[k] + away[0] / far[0] * 9]).buffer(.01).intersection(own[on]), on))
+    if not past:
+        return None
+    for on in {on for _, on in past}:
+        own[on] = own[on].difference(shapely.union_all([q for q, k in past if k == on]))
+    past = shapely.union_all([q for q, _ in past])
+    return past.difference(shapely.union_all([own[k] for k in tree.query(past)]))
 
 
 def _eased(area):

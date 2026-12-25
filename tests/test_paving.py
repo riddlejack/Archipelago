@@ -570,3 +570,21 @@ def test_no_street_is_left_out():
     stones = [q for q, r in zip(laid, w.data["kerb_runs"]) if r[2] in (paving.SETTS, paving.ROWS)]
     assert shapely.union_all(tar + laid).buffer(.1).intersection(lone.geom).length > .9 * lone.geom.length
     assert shapely.union_all(stones).intersection(lone.geom).length > .9 * lone.geom.length
+
+
+def quayside(under=True, z=33.0):
+    """A town whose first street runs along the wall of a quay that comes a metre and a half before the end of its tar."""
+    w = town("FR", [road([(-100, 30), (100, 30)], "primary")] + ([road([(-100, 38), (100, 38)], "service")] if under else []))
+    line = np.array([(100.0, z), (-100.0, z)])
+    w.data["embanked"] = [(line, np.full(2, 0.0), np.full(2, -5.0), True, True)]
+    return w
+
+
+def test_a_street_ends_at_the_wall_of_its_quay():
+    w = quayside()
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = shapely.union_all([t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6]).buffer(.01)
+    assert tar.covers(shapely.LineString([(-60, 32.7), (-20, 32.7)]))
+    assert not tar.intersects(shapely.LineString([(-60, 33.4), (-20, 33.4)]))  # what the map gives it too much, over the river
+    assert tar.covers(shapely.LineString([(-60, 38), (-20, 38)]))  # the lane at the water's edge has its own
