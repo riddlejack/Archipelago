@@ -636,15 +636,15 @@ def make(a):
         from . import earth
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
-            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
+            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t.day} {t:%B %Y, %H:%M}")
     if t is None and s and (t := _winter(Path(a.photo), at[0])):
-        print(f"  the photo has lost its date, and snow lies in it: {t:%-d %B %Y} (say --when if you know it)")
+        print(f"  the photo has lost its date, and snow lies in it: {t.day} {t:%B %Y} (say --when if you know it)")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather
         if day := weather.fair(*at, when):
             when, chosen = day, True
-            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+            print(f"  no hour was asked for: a fair day it really had, {when.day} {when:%B %Y}")
     stand = getattr(a, "stand", None)
     kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []], *([list(stand)] if stand else [])]
     if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:

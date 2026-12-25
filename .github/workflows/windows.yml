@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   worlds:
     name: Two worlds, each in one file
@@ -59,7 +55,7 @@ jobs:
           ls -la try
       - name: The tests
         if: ${{ !cancelled() }}
-        run: python -X utf8 -m pytest -q -n 4 --maxfail=60 2>&1 | tail -70
+        run: python -X utf8 -m pytest -q -n 4 --maxfail=200 2>&1 | tail -70
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-stranger, path: drawn, retention-days: 3, if-no-files-found: ignore }
