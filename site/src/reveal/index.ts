@@ -17,6 +17,11 @@ import { angle, axes, focal, laid, posed, seen, way, type Camera, type Rect } fr
 
 const D = Math.PI / 180, EYE = 1.6;
 const ROUND = Number(new URLSearchParams(location.search).get('round'));
+/** The year a photo was taken, where the picture says so. A print was copied long after, and a camera whose clock was never set says the first of January. */
+const year = (s: Shot): number | null => {
+  const day = s.old ? null : s.clock ?? (s.ms === null ? null : new Date(s.ms).toISOString()), y = Number(day?.slice(0, 4));
+  return day && y > 1990 && y <= new Date().getFullYear() && day.slice(5, 10) !== '01-01' ? y : null;
+};
 /** So far from where a photo is said to be taken its camera is looked for, meters (?round=60). A phone writes how sure it is of its spot, or at least a height;
  *  where there is only a place, somebody put it on a map, and of eleven such photos of Chicago half were 30 to 90 m off. */
 const round = (s: Shot): number => ROUND || (!s.placed ? 30 : s.near ? Math.min(60, Math.max(15, 10 + 1.5 * s.near)) : typeof s.high === 'number' ? 30 : 60);
@@ -103,7 +108,8 @@ export class Reveal {
 
   constructor(private readonly ask: Ask) {
     this.spotted = new Promise((f, no) => { this.tell = f; this.stop.signal.addEventListener('abort', () => no(new DOMException('', 'AbortError')), { once: true }); });
-    this.spotted.catch(() => undefined);
+    const taken = year(ask.shot);
+    this.spotted.then((s) => (taken ? this.parts.since(taken, s).then(() => { this.fade(); this.draw(); }) : undefined)).catch((e) => { if (!this.stop.signal.aborted) console.warn('no years', e); });
     this.plan = new Plan({
       move: (x, z) => { this.quiet(); this.remember(); const c = this.camera, high = c.y - this.ground(c.x, c.z); this.camera = { ...c, x, z, y: this.ground(x, z) + high }; this.hold(); this.draw(); },
       turn: (yaw) => { this.quiet(); this.remember(); this.pins = []; this.faced = true; this.camera = { ...this.camera, yaw }; this.draw(); },
@@ -197,6 +203,7 @@ export class Reveal {
     if (p.ground && !this.lands.length) { this.lands = p.ground.lands.slice(0, 2); this.parts.floor(60, 3, (x, z) => { const g = this.ground(x, z); return this.deck(x, z, g) ? this.ground(0, 0) : NaN; }); this.up(p.ground.up); this.camera.y = this.ground(this.camera.x, this.camera.z) + this.eye; this.first = { ...this.camera }; }
     this.sheet.add(p);
     this.parts.add(p);
+    if (p.houses || p.far) this.fade();
     void this.search();
     this.plan.add(p);
     if (p.houses) {
@@ -209,6 +216,12 @@ export class Reveal {
     this.draw();
   }
   private houses: Blocks | null = null;
+  /** some houses close by were built after the photo */
+  private newer = false;
+  /** What is younger than the photo comes off the paper. */
+  private fade(): void {
+    this.sheet?.without((b) => { const out = this.parts.young(b); this.newer ||= !!out?.some((v, i) => v && Math.hypot(b.ring[2 * b.start[i]], b.ring[2 * b.start[i] + 1]) < 400); return out; });
+  }
   /** how high over the ground the camera was, meters */
   private eye = EYE;
   /** `sea`: how high the spot lies. Where the photo says it was taken well above that, it was taken from a roof, a window or the air. */
@@ -353,7 +366,7 @@ export class Reveal {
     if (this.doing !== 'slide') return;
     this.tags[1].textContent = this.app ? (this.ask.finished() ? 'The place' : 'Rough copy') : 'Paper';
     this.head.textContent = this.app ? 'There it is' : this.ask.name() || 'Only paper so far';
-    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : 'The same view as a 3D copy, made from maps just now. Step in and walk around.') : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
+    this.says(this.app ? (this.ask.own ? 'The same view in 3D. Now try one of yours.' : this.ask.finished() ? 'The same view in 3D. Step in and walk around.' : `The same view as a 3D copy, made from maps just now${this.newer ? ', with houses that are newer than your photo' : ''}. Step in and walk around.`) : `This is only paper. The real copy is coming${this.part ? `: ${this.part}` : ''}.`);
   }
   private part = '';
   /** How far along the copy is, 0 to 1, and what is being made just now. */
