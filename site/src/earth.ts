@@ -45,6 +45,11 @@ export class Earth extends Atlas {
   private late = 0;
   private bound = false;
   private bare = false;
+  /** how much of the picture of the Earth is gone under paper */
+  private wash = 0;
+  private washed = 0;
+  /** the map was last drawn for something that moved */
+  private coarse = false;
   /** a spot is being chosen by moving the map under a mark in the middle of the window: a tap brings what was tapped there */
   private pinned = false;
   /** nothing of it is seen, or nothing of it need move */
@@ -55,7 +60,7 @@ export class Earth extends Atlas {
     into.append(this.root);
     this.cv.setAttribute('aria-label', 'The globe. Drag to turn it, scroll to come closer, click a street to go there. The search does the same from the keyboard.');
     // (on the way to a place, what comes in one after another is drawn together)
-    this.streets = new Streets(() => { if (!this.bound) this.dirty = true; else this.late ||= window.setTimeout(() => { this.late = 0; this.dirty = true; }, 350); });
+    this.streets = new Streets(() => { if (!this.bound) this.dirty = true; else this.late ||= window.setTimeout(() => { this.late = 0; this.dirty = true; }, 350); }, () => { this.dirty = true; });
     this.lat = 24;
     // the visitor's own side of the Earth, as near as the clock says
     this.lon = -new Date().getTimezoneOffset() / 4;
@@ -103,9 +108,13 @@ export class Earth extends Atlas {
   protected override size(): void { super.size(); this.fine = 1; if (this.rest) this.lay(); }
 
   private live(dt: number, now: number): void {
+    this.roll(dt);
+    if (this.coarse && !this.busy) this.dirty = true;
     // it turns in steps, as if copied anew each time
     if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500 && this.pace < 0.034) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
     if (this.mark && !calm && now - this.mark.since < 600) this.dirty = true;
+    // left lying with a pole in front, it rolls back upright, once the whole of it is seen again
+    if (!this.bound && !this.flight && !this.grip && this.R < this.whole * 1.05 && Math.abs(this.lat) > 50 && now - this.held > 600) { this.lat += (Math.sign(this.lat) * 49.9 - this.lat) * (1 - Math.exp(-dt * 3)); this.dirty = true; }
     if (this.pass >= 0) {
       this.pass += dt / 1.5;
       const r = this.cv.width / this.w, x = this.w / 2 + this.shift[0] + this.R * 1.25 * (this.pass * 2 - 1);
@@ -138,28 +147,57 @@ export class Earth extends Atlas {
     });
     super.draw();
   }
-  protected override get covered(): boolean { return this.px > 0.0016; }
+  protected override get covered(): boolean { return this.px > 0.02 || this.px > 0.0016 && (this.wash > 0.985 || this.bound); }
 
   /** Closer or farther by so many times, about the middle. */
   nearer(by: number): void { this.held = performance.now(); const [lat, lon, z] = this.flight?.b ?? [this.lat, this.lon, Math.log(this.R)]; void this.fly(lat, lon, clamp(Math.exp(z) * by, this.whole, this.scale(300)), 0.35); }
   protected override zoom(by: number, x: number, y: number): void {
-    const at = (): [number, number] => { const a = (x - this.w / 2 - this.shift[0]) / this.R, b = (y - this.h / 2 - this.shift[1]) / this.R; return Math.hypot(a, b) < 0.95 ? [a, b] : [0, 0]; }, a = at();
+    const now = performance.now(), was = this.aimed;
+    // the spot that somebody points at stays the same all the way down, though the globe moves over from beside the words meanwhile
+    const p = was && now - was.t < 1500 && Math.hypot(x - was.x, y - was.y) < 4 ? was.p : by > 1 && this.near ? { lat: this.near.lat, lon: this.near.lon } : this.place(x, y); // (a finished place that is pointed at is meant exactly: from the whole Earth one point is fifteen kilometers)
+    this.aimed = { p, x, y, t: now };
     this.R = clamp(this.R * by, this.whole, this.scale(300));
     this.settle();
-    const b = at();
-    this.lon += (a[0] - b[0]) / D / Math.max(0.2, Math.cos(this.lat * D));
-    this.lat = clamp(this.lat - (a[1] - b[1]) / D, -88, 88);
-    this.stirred = performance.now();
+    if (p) this.hold(p, x, y);
+    this.stirred = now;
     this.dirty = true;
   }
-  /** Two fingers turn it, as a drag does; a pinch, and the wheel of a mouse, come closer. */
+  private aimed: { p: { lat: number; lon: number } | null; x: number; y: number; t: number } | null = null;
+  /** Turn it so that a spot of the Earth lies under a spot of the window. Solved, not stepped towards: with small steps a town that somebody pointed at was 160 km away by the time its streets showed. */
+  private hold(p: { lat: number; lon: number }, x: number, y: number): void {
+    const a = (x - this.w / 2 - this.shift[0]) / this.R, b = (y - this.h / 2 - this.shift[1]) / this.R, s = Math.sin(p.lat * D), c = Math.cos(p.lat * D);
+    if (Math.abs(a) >= c) return; // (so near a pole no turn brings it there)
+    const o = Math.asin(a / c), t = c * Math.cos(o), r = Math.hypot(s, t);
+    if (Math.abs(b) >= r) return;
+    this.lat = clamp((Math.atan2(s, t) + Math.asin(b / r)) / D, -88, 88);
+    this.lon = p.lon - o / D;
+  }
+  /** What is left of the wheel's last notches, as the logarithm of a scale: a mouse's wheel comes in jumps, the Earth comes closer in one go. */
+  private pull = { left: 0, x: 0, y: 0 };
+  private roll(dt: number): void {
+    if (this.bound || this.flight) { this.pull.left = 0; this.aimed = null; } // (somebody is off to a place)
+    const { left, x, y } = this.pull;
+    if (!left) return;
+    const go = Math.abs(left) < 0.004 || calm ? left : left * (1 - Math.exp(-dt * 13));
+    this.pull.left -= go;
+    this.zoom(Math.exp(go), x, y);
+    this.held = this.stirred;
+  }
+  /** The wheel, a pinch and two fingers up and down come closer or go farther, as on every map of the web; two fingers sideways turn it. */
   protected override wheel(e: WheelEvent): void {
     if (this.bound) return;
     this.held = this.stirred = performance.now();
-    if (e.ctrlKey) return this.zoom(Math.exp(-clamp(e.deltaY, -60, 60) * (fingers(e) ? 0.011 : 0.0032)), e.clientX, e.clientY);
-    if (!fingers(e)) return super.wheel(e);
+    const mine = fingers(e);
+    if (e.ctrlKey) return this.zoom(Math.exp(-clamp(e.deltaY, -60, 60) * (mine ? 0.011 : 0.0032)), e.clientX, e.clientY);
+    if (!mine) {
+      // (a Mac sends a slow notch as 4, Windows every one as 100)
+      const by = clamp(e.deltaY * (e.deltaMode ? 16 : 1), -240, 240), least = by && Math.sign(by) * Math.max(Math.abs(by), 45);
+      this.pull = { left: clamp(this.pull.left - least * 0.0032, -2.4, 2.4), x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return this.zoom(Math.exp(-clamp(e.deltaY, -80, 80) * 0.005), e.clientX, e.clientY);
+    this.aimed = null;
     this.lon += e.deltaX / this.R / D / Math.max(0.2, Math.cos(this.lat * D));
-    this.lat = clamp(this.lat - e.deltaY / this.R / D, -88, 88);
     this.dirty = true;
   }
 
@@ -167,7 +205,11 @@ export class Earth extends Atlas {
   span(m: number): number { return this.scale(m); }
   /** pixels a metre */
   get px(): number { return this.R / EARTH; }
-  get view(): View { return { lat: this.lat, lon: this.lon, px: this.px, w: this.w, h: this.h }; }
+  get view(): View { return { lat: this.lat, lon: this.lon, px: this.px, w: this.w, h: this.h, sx: this.shift[0], sy: this.shift[1] }; }
+  /** Nobody has a hand on it. */
+  get quiet(): boolean { return !this.busy && performance.now() - this.held > 500; }
+  /** Something of it moves just now. */
+  private get busy(): boolean { return !!this.flight || this.grip || !!this.pull.left || Math.abs(this.spin) > 1e-4 || performance.now() - this.stirred < 220; }
 
   /** Turn to a place without leaving the whole Earth: what is under the finger in the list of the search. */
   look(p: { lat: number; lon: number } | null): void {
@@ -225,6 +267,8 @@ export class Earth extends Atlas {
     this.mark = on ? null : { lat: this.lat, lon: this.lon, since: 0 };
     this.dirty = true;
   }
+  /** While the plan is let go: its middle glides there. */
+  glide(p: { lat: number; lon: number }): void { if (this.pinned) void this.fly(p.lat, p.lon, this.R, 1.6); }
   /** Back out to the whole Earth. */
   async up(): Promise<void> {
     this.mark = null;
@@ -246,10 +290,11 @@ export class Earth extends Atlas {
     c.addEventListener('gesturestart', (e) => { e.preventDefault(); was = 1; });
     c.addEventListener('gesturechange', (e) => { e.preventDefault(); const g = e as unknown as { scale: number; clientX: number; clientY: number }; if (!this.bound) this.zoom(g.scale / was, g.clientX, g.clientY); was = g.scale; });
     for (const k of ['pointerup', 'pointercancel'] as const) c.addEventListener(k, () => { this.grip = false; });
-    c.addEventListener('pointerdown', (e) => { this.grip = true; down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.held = performance.now(); this.onTouch(); });
+    c.addEventListener('pointerdown', (e) => { this.grip = true; this.pull.left = 0; this.aimed = null; down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.held = performance.now(); this.onTouch(); });
     c.addEventListener('pointermove', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down.moved = true; this.held = performance.now(); }
       this.pointer = e.pointerType === 'mouse' && !down ? [e.clientX, e.clientY] : null;
+      if (this.pointer && Math.hypot(e.clientX - this.w / 2 - this.shift[0], e.clientY - this.h / 2 - this.shift[1]) < this.R) this.held = performance.now(); // (it waits for somebody who takes aim)
       const n = this.pointer ? this.under(...this.pointer) : null;
       if (n !== this.near) { this.near = n; this.dirty = true; }
       c.style.cursor = this.near || (this.close && this.pointer) ? 'pointer' : '';
@@ -267,7 +312,7 @@ export class Earth extends Atlas {
     this.cv.addEventListener('keydown', (e) => {
       const turn = ({ ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0] } as Record<string, number[]>)[e.key];
       if (this.bound || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (turn) { e.preventDefault(); this.stop(); this.held = performance.now(); const far = (60 / this.R) / D; this.lat = clamp(this.lat + turn[0] * far, -88, 88); this.lon += (turn[1] * far) / Math.max(0.2, Math.cos(this.lat * D)); this.dirty = true; }
+      if (turn) { e.preventDefault(); this.stop(); this.pull.left = 0; this.aimed = null; this.held = performance.now(); const far = (60 / this.R) / D; this.lat = clamp(this.lat + turn[0] * far, -88, 88); this.lon += (turn[1] * far) / Math.max(0.2, Math.cos(this.lat * D)); this.dirty = true; }
       else if (e.key === '+' || e.key === '=') this.nearer(1.8);
       else if (e.key === '-') this.nearer(1 / 1.8);
     });
@@ -303,11 +348,17 @@ export class Earth extends Atlas {
     if (!this.streets) return;
     const { g } = this, r = this.cv.width / this.w, v = this.view, px = v.px;
     // the picture of the Earth is coarse from near by, and makes way for the drawing
-    if (px > 0.0003) { g.globalAlpha = clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
+    const wash = Math.min(clamp((Math.log(px) + 8.1) / 1.6, 0, 1), px < 0.0012 || px > 0.02 || this.streets.whole || this.bound ? 1 : 0.62), t = performance.now();
+    this.wash = px < 0.0012 || this.bound ? wash : wash - (wash - this.wash) * Math.exp(-Math.min(100, t - this.washed) / 120);
+    this.washed = t;
+    if (Math.abs(this.wash - wash) > 0.01) this.dirty = true;
+    if (px > 0.0003) { g.globalAlpha = this.wash; g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
     document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
     if (px > 0.0012 && !this.bare) {
-      if (!this.flight) this.streets.want(v);
-      if (this.streets.draw(g, r, v, (a, b) => this.project(a, b), calm || this.bound)) this.dirty = true;
+      if (!this.flight) this.streets.want(Math.abs(this.pull.left) > 0.5 ? { ...v, px: Math.min(v.px * Math.exp(this.pull.left), this.scale(300) / EARTH) } : v); // (while the wheel still pulls: what it is pulling towards)
+      const busy = !this.bound && this.busy, f = this.flight, wider = f ? Math.exp(f.a[2] - f.b[2]) : Math.exp(-this.pull.left);
+      if (this.streets.draw(g, r, v, calm || this.bound, busy, busy ? clamp(wider, 1, clamp(px / 0.0012, 1, 6)) : 1)) this.dirty = true;
+      this.coarse = busy;
       g.setTransform(r, 0, 0, r, 0, 0);
     }
     this.names(px);

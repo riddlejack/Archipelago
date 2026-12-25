@@ -15,6 +15,7 @@ import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { Slabs } from './slabs';
+import { ASPHALT, BED, FOREST, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SNOW, SOIL } from './plant-ground';
 import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 import { kept, type Tunable } from './quality-sheet';
@@ -23,6 +24,11 @@ const HOUR = 3600000;
 /** how far the place's colours lean to the photo's */
 const MATCH = 0.7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** How many metres farther one goes rather than come down in a wood, a bed or among bushes. */
+const WILD = 150;
+/** The same for the other kinds of ground: none on a path or a square, which is best. */
+const FEET: Record<number, number> = { [ASPHALT]: 4, [MOWN]: 3, [SAND]: 4, [GRAVEL]: 4, [SNOW]: 6, [GRASS]: 12, [SOIL]: 25, [ROCK]: 25, [SCRUB]: WILD, [FOREST]: WILD, [BED]: WILD };
 
 export class Show {
   readonly rig: Rig;
@@ -56,6 +62,23 @@ export class Show {
     this.rig.depth = app.street.deep;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z) && !app.street.slabs?.low(x, z, app.street.footing(x, z, this.rig.pos.y - 1.65)) && inside(app.doc.rings[0], x, z) > 1;
     this.rig.low = (x, z) => this.ride.wood(x, z) || (app.street.plan?.top(x, z) ?? 1e9) < this.rig.pos.y + 1;
+    // (what grows higher than a knee within two steps, or a young tree's leaves, would fill the picture)
+    let young: Map<number, number[]> | null = null;
+    const square = (x: number, z: number): number => Math.floor(x / 8) * 65536 + Math.floor(z / 8), saplings = (tree: ArrayLike<number>, young = new Map<number, number[]>()): Map<number, number[]> => {
+      for (let i = 0; i < tree.length; i += 12) if (tree[i + 3] < 7) { const k = square(tree[i], tree[i + 2]), l = young.get(k), t = [tree[i], tree[i + 2], Math.abs(tree[i + 4]) + 1.2]; if (l) l.push(...t); else young.set(k, t); }
+      return young;
+    };
+    const rails = new Set<number>();
+    for (const { line } of doc.elevated?.tracks ?? []) for (const [x, , z] of line) for (const i of [-8, 0, 8]) for (const j of [-8, 0, 8]) rails.add(square(x + i, z + j));
+    this.rig.rough = (x, z) => {
+      const c = app.terrain.classAt(x, z), cost = (app.street.isPaved(c) ? 0 : FEET[c] ?? 12) + (rails.has(square(x, z)) ? 45 : 0); // (it is dark between the posts of an elevated railway)
+      if (cost >= WILD) return cost;
+      if (app.trees?.data) young ??= saplings(app.trees.data);
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = young?.get(square(x + i * 8, z + j * 8)); if (l) for (let k = 0; k < l.length; k += 3) if (Math.hypot(l[k] - x, l[k + 1] - z) < l[k + 2]) return WILD; }
+      if (this.ride.wood(x, z, 1.5) || app.street.set(x, z, 1.2)) return WILD;
+      return app.plants?.thickets?.(x, z, 4).some(([u, v, , half, high]) => high > 0.4 && Math.hypot(u - x, v - z) < 2 + half) ? WILD : cost;
+    };
+    this.rig.top = (x, z) => app.street.upper(x, z);
     this.rig.taken = (x, z, y) => this.ride.car(x, z, y);
     this.rig.yard = app.doc.rings[0];
     // a wall beside one, and a lamp close by or in the middle of the view ahead
@@ -70,6 +93,8 @@ export class Show {
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say(this.rig.mode === 'air' ? 'This is as far as the place goes. Turn round' : 'That\u2019s the edge. Fly goes on from here', 3200); } };
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
+    const see = app.inSight;
+    this.marks.drawn = (at) => { if (see.lost) { this.marks.drawn = null; return null; } return see.ask(app.renderer, app.camera, at, innerWidth, innerHeight); };
     this.sound = new Sound(app);
     this.ride = new Ride(app, this.rig);
     this.ride.hour = () => this.localHour();
@@ -249,6 +274,7 @@ export class Show {
 
   private readonly stage = Stage.of(new URLSearchParams(location.search));
   private looked = 0;
+  private last = { x: 1e9, z: 1e9 };
   private leaving = false;
   private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
     const { rig, app, ride } = this, a = app.doc.anchor;
@@ -259,8 +285,10 @@ export class Show {
     const { stage, rig, app, ride } = this;
     if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value || this.hop) return;
     if ((this.looked += dt) < 0.4) return;
+    const { x, z } = rig.pos, pace = Math.hypot(x - this.last.x, z - this.last.z) / this.looked;
     this.looked = 0;
-    const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
+    this.last = { x, z };
+    const r = app.doc.rings[0], way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
     const n = stage.next?.ready;
     if (n) {
       const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
@@ -275,7 +303,9 @@ export class Show {
     }
     // metres to the edge the way one goes
     const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
-    if (off > 460 && here > 200) return;
+    // (another whole place beside this one is work for the page and room on the card, so only for somebody who is on the way there: a minute and more before
+    // they come to the edge, and never for one who stands and looks, however near it is, nor for the leap of an arrival)
+    if (pace < 0.5 || pace > 60 || off > Math.min(460, Math.max(170, pace * 75))) return;
     const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
     // (the one that is ready stays, unless one has turned towards another edge)
     if (n) { const p = plan(n.doc.anchor, a.lat, a.lon); if (inside(n.doc.rings[0], p.x, p.z) > 60) return; }
