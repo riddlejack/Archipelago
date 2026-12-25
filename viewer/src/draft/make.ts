@@ -9,7 +9,7 @@ import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { drivesLeft } from '../left';
 import { Frame } from './frame';
-import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, SOIL, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { centre } from './centre';
@@ -237,7 +237,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     const s = sight(v);
     // (a shop or two on the main road are not what an American suburb is; a whole street of them may be)
     return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life > 1.2 && s.street > 0.5 && !cars(v) ? 0 /* (a street of shops that belongs to people on foot) */ : life ? 3.5 * Math.max(0, s.bare - 0.5) : 2.5 * Math.max(0, s.bare - 0.55))
-      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0);
+      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - 6 * Math.max(0, s.most - 0.13) /* (one long front is a wall, however many shops are in it) */ - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - 2.5 * crest(v) - (crossed(v) ? 1.5 : 0) - (named && v.name === 'Along the road' ? 1 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -3 : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
@@ -497,7 +497,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   let s = sun(lat, lon, ms);
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
-  const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
+  const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE || (c === SOIL && plot.living === 'city'); /* (trodden earth before one's feet is as empty as slabs) */ };
   const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, rest.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.falls ?? undefined, frame_.walls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)

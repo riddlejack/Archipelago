@@ -43,6 +43,8 @@ const RED: Rgb = [0.30, 0.148, 0.08] /* (dusty and trodden, as in a town) */, IR
   [-26, -20, -54, -46.8], [-20, -12.5, -53, -44], [-28, -24, -57.4, -53.5], [2, 7.5, 95.2, 99.5]];
 const iron = (lat: number, lon: number): boolean => IRON.some(([a, b, c, d]) => lat > a && lat < b && lon > c && lon < d);
 /** what shows the beds under it on a slope */
+/** what grows close together, in towns between things that do not */
+const LEAFY = new Set([GRASS, FOREST, SCRUB, PITCH]);
 const OPEN_LAND = new Set([SOIL, GRASS, FOREST, ROCK, GRAVEL, SCRUB]);
 
 /** The month's usual temperature inland at a latitude, less 6.5 degrees a kilometre (surface.py). */
@@ -321,6 +323,7 @@ function stony(c: number[], rock: ArrayLike<number>, least = 0): void {
 /** sRGB bytes with a fourth of nothing, ready for a canvas. */
 function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, [ex, ez]: readonly [number, number], pile: Beds | null, h: Float32Array): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(n * n * 4), mean = ALBEDO.map((a, c): Rgb => kit[c] ?? a), light = new Float32Array(16).fill(0.1);
+  let built = 0;
   if (s) {
     // what each kind of ground was seen as: the middle of the picture's points that are wholly of it
     const c = (2 * s.half) / s.n, lots: number[][][] = ALBEDO.map(() => [[], [], [], []]), inn = Math.min(half, s.half) - c, step = Math.max(1, Math.round((inn * 2) / c / 300));
@@ -333,11 +336,26 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       for (let a = 0; a < 3; a++) L[a].push(s.rgb[q + a]);
       L[3].push(s.rgb[q] * LUM[0] + s.rgb[q + 1] * LUM[1] + s.rgb[q + 2] * LUM[2]);
     }
+    let laid = 0;
+    for (let i = 0; i < k.length; i += 97) if (BUILT.has(k[i])) laid++;
+    built = laid / (k.length / 97);
+    // what streets, roofs and yards are together, as it saw them
+    const hard = [...BUILT].map((v) => lots[v]).filter((L) => L[3].length > 11), many = hard.reduce((n, L) => n + L[3].length, 0), street = many ? [0, 1, 2].map((a) => hard.reduce((q, L) => q + L[a].reduce((p, w) => p + w, 0), 0) / many) : null;
     for (let v = 0; v < 16; v++) {
       const L = lots[v];
       if (L[3].length < 12) { light[v] = 0; continue; }
       // (what is built on is seen by its own colour near by; from a mile off a cell of it is street, kerb, car and shade together, as the satellite sees it)
+      // (ten meters across, a dot over a lawn in town holds the drive, the roof and the car beside it too: there only the purest say what color grass is, or every garden comes out gray)
+      if (LEAFY.has(v) && built > 0.08) {
+        const pure = L[1].map((g, i) => [(g - L[2][i]) / (g + L[2][i] + 1e-4), i]).sort((p, q) => q[0] - p[0]).slice(0, Math.max(8, Math.round(L[1].length * Math.max(0.2, 1 - built * 2.5))));
+        for (let a = 0; a < 4; a++) L[a] = pure.map(([, i]) => L[a][i]);
+      }
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? (cell < 4 ? 0.35 : 0.75) : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
+      // (and even those hold some of what is built round them: take that share out again, and give back the light it took)
+      if (LEAFY.has(v) && built > 0.08 && street) {
+        const share = Math.min(0.28, built), own = mid.slice(0, 3).map((a, i) => Math.max(0.2 * a, a - share * street[i])), up = mid[3] / Math.max(1e-3, own[0] * 0.3 + own[1] * 0.6 + own[2] * 0.1);
+        for (let a = 0; a < 3; a++) mid[a] = Math.max(own[a] * up, a === 1 ? 0 : own[1] * up * (a ? 0.33 : 0.5));
+      }
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
       light[v] = mid[3];
@@ -359,6 +377,8 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
         let R = mix(0), G = mix(1), B = mix(2);
         if (v === SOIL && kit.trodden) { face[0] = R; face[1] = G; face[2] = B; stony(face, kit.trodden, 0.7); [R, G, B] = face; }
         if (v === ROCK) { face[0] = R; face[1] = G; face[2] = B; stony(face, m); [R, G, B] = face; }
+        // (and of what is seen of each lawn there, how light it is, but its color only as far as that is a lawn's)
+        if (built > 0.08 && LEAFY.has(v)) { const own = Math.min(1, Math.max(0, (G - B) / (G + B + 1e-4) / Math.max(0.02, (m[1] - m[2]) / (m[1] + m[2])))) ** 2, q2 = L / (m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1); R += (m[0] * q2 - R) * (1 - own); G += (m[1] * q2 - G) * (1 - own); B += (m[2] * q2 - B) * (1 - own); }
         if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.24)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
         else {
           const rel = L / light[v], lift = rel < 0.62 ? (0.62 - (0.62 - rel) * 0.3) / rel : rel > 1.7 ? (1.7 + (rel - 1.7) * 0.3) / rel : 1, ml = m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1, own = BUILT.has(v) ? 0.5 : fine ? 0.62 : 0.78, f = (lift / light[v]) * ml;

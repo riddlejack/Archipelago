@@ -253,7 +253,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
   if (!doors.length && !plot.old && !lively) return all;
   for (const l of all) {
     const o = l.rings[0];
-    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 19) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > (plot.old || lively ? 7000 : 3000) || (lively && l.told > 25) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (!l.use && (lively || plot.old || (plot.living === 'city' && l.told < 17)))) || l.told > (lively ? 25 : 21) || l.floors > (lively ? 7 : 6) || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
@@ -265,7 +265,7 @@ function plots(all: Lot[], plot: Plot): Lot[] {
       for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }
       if (n < (long > 40 && l.use !== 'flats' ? 1 : 2)) { out.push(l); continue; }
     }
-    const m = Math.max(2, Math.round(long / (8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
+    const m = Math.max(2, Math.round(long / (Math.max(l.told, 3.2 * l.floors) > 14 && lively ? 13 + 8 * dice(l.group, 'plot') : 8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
     // (a whole block drawn as one: houses back to back, as deep as each has light for)
     const low = (q: number): boolean => dice(l.group, 'low', q) < 0.28;
     const rows = block ? Math.max(2, Math.round(deep / 17)) : 1;
@@ -362,8 +362,10 @@ function company(all: Lot[]): Company[] {
 const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
 const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
+/** the shops of the streetcar streets out West: boards behind a false front, painted, a floor or two */
+const STORE = /^west storefront$/;
 /** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
-const FAMED = /^(brownstone|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
+const FAMED = /^(brownstone|west storefront|hanse brick house|brussels house|brussels brick|tenement|painted tenement|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -374,7 +376,7 @@ function chooser(plot: Plot) {
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const known = plot.old ? own(plot.kit) : null;
   // (an American Main Street is of brick, but for the hot Southwest's, which its kit shows plastered)
-  const flats = K.filter((k) => k.use === 'shop' && k.roof === 'flat'), bricky = flats.filter((k) => k.facts[3] === BRICK).length >= 0.5 * flats.length ? -1.2 : 0;
+  const flats = K.filter((k) => k.use === 'shop' && k.roof === 'flat'), bricky = flats.filter((k) => k.facts[3] === BRICK).length >= 0.5 * flats.length ? -1.2 : 0, wooden = K.some((k) => STORE.test(k.family));
   // (among the shops of a town's middle walls get their render and paint: bare brick is for the streets where people build their own)
   const raw = K.some((k) => RAW.test(k.family)) && plot.living === 'city' ? (plot.map.place ?? []).filter((q) => q.kind === 1).map((q) => q.p[0]) : [];
   const most = new Map<string, number>();
@@ -410,7 +412,7 @@ function chooser(plot: Plot) {
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
-      if (l.main) s += (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? bricky : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
+      if (l.main) s += STORE.test(k.family) ? -1.1 : (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? (wooden ? 0.5 : bricky) : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
       if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;

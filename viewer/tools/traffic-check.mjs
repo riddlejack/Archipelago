@@ -107,7 +107,7 @@ for (const s of slots) {
 let ms = 0, worst = 0, off = 0, samples = 0, walked = 0, strays = 0, onRoad = 0;
 const all = [...T.cars, ...T.riders], tally = new Map(all.map((c) => [c, { way: 0, n: 0, still: 0, quiet: 0, most: 0, why: {}, top: 0 }]));
 for (let k = 0; k < seconds / M.DT; k++) {
-  const t = k * M.DT, a = performance.now();
+  const t = k * M.DT - 15, a = performance.now(); // (as the page does, which lets a street go on for a while before anybody looks)
   W.step(t, 0); T.step(t); W.step(t + M.DT / 2, 1);
   const d = performance.now() - a; ms += d; worst = Math.max(worst, d);
   const cells = new M.Cells(16), boxes = new Map();
