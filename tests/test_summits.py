@@ -113,3 +113,22 @@ def test_a_wall_askew_to_the_surveys_rows_has_no_row_of_knobs():
     face = (np.abs(out) < 40) & (np.abs(x) < 800) & (np.abs(z) < 800)
     even = cliffs.plumb(knobs, g.cell, 24, 12.0)
     assert (even - wall)[face].std() < .45 * (knobs - wall)[face].std()
+
+
+def test_a_tower_of_rock_has_plane_sides_and_is_pale():
+    from types import SimpleNamespace
+    from photocopy import cliffs, surface
+    from photocopy.raster import Grid
+    q = summits.Horn(0, 0, 3100, 500, 300, 7, "Torre Central", 3.6, True)
+    falls = summits._block(X, Z, q)
+    lean = np.hypot(*np.gradient(falls, G.cell))
+    assert (lean > 4).sum() * G.cell**2 > 60 * 60 and falls[np.hypot(X, Z) < 25].max() < 90  # walls, and a roof
+    g = Grid(512, 256)
+    x, z = g.centres()
+    ground = (600 - summits._block(x, z, q)).astype(np.float32)
+    colour = np.full((256, 256, 3), .08, np.float32)
+    kinds = np.full((256, 256), surface.GRASS, np.uint8)
+    w = SimpleNamespace(grids=[g], ground=[ground], origin_elevation=2500., data={"towers_of_rock": [(0., 0., 300., 3100.)], "colours": [colour], "classes": [kinds]})
+    cliffs._towers(w)
+    assert colour[128, 128].min() > .19 and kinds[128, 128] == surface.ROCK
+    assert np.allclose(colour[3, 3], .08) and kinds[3, 3] == surface.GRASS

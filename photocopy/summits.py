@@ -7,7 +7,6 @@ no farther out than it takes. A ground surveyed from the air is never touched.""
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass
 
@@ -71,6 +70,20 @@ def missing(feats, rings: list[tuple]) -> list[Horn]:
     return out
 
 
+def _block(dx: np.ndarray, dz: np.ndarray, q: Horn) -> np.ndarray:
+    """How far the ground lies under the roof of a tower of rock, for spots so far from its middle: cut by joints on five or six sides, each as plane as a wall and at its own distance, so that
+    it has edges and stands sheer; with a roof of two slopes and a step in it, on a foot of what fell off it."""
+    rng = np.random.default_rng(q.seed)
+    n, wide, foot = int(rng.integers(5, 7)), 34 + .075 * q.lift, .74 * q.lift
+    turn = rng.uniform(0, 2 * np.pi) + (np.arange(n) + rng.uniform(-.22, .22, n)) * 2 * np.pi / n
+    out = np.max([(dx * np.cos(t) + dz * np.sin(t) - wide * k) * lean for t, k, lean in zip(turn, rng.uniform(.8, 1.2, n), rng.uniform(5.2, 8.5, n))], 0)
+    out = np.minimum(out, foot + (out - foot) * .22)  # (where the walls end the rubble begins, at an angle that it lies at)
+    t = rng.uniform(0, 2 * np.pi)
+    u, v = dx * np.cos(t) + dz * np.sin(t), dz * np.cos(t) - dx * np.sin(t)
+    roof = np.maximum(.75 * np.clip(u, -.4 * wide, 1.3 * wide), -.35 * np.clip(u, -1.3 * wide, 1.3 * wide)) + .18 * np.clip(v, -wide, wide) + .3 * wide * (v > .45 * wide)
+    return roof + np.maximum(out, 0)
+
+
 def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.ndarray:
     """The heights of a ring (metres over the sea) with the horns on it."""
     if not horns or not (native >= COARSE).any():
@@ -87,12 +100,8 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         p = np.random.default_rng(q.seed).random(6) * 2 * np.pi
         lean = q.lean + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
         falls = lean * (np.hypot(r, 32) - 32)
-        if q.tower:  # a block with four sides and a slanting roof, sheer for most of its height, on a foot of what fell off it
-            c, s = np.cos(p[3]), np.sin(p[3])
-            u, v = (dx * c + dz * s) * (1 + .12 * np.sin(dz / 70 + p[4])), (dz * c - dx * s) * 1.3
-            wide, side = 26 + .055 * q.lift, (u**4 + v**4) ** .25
-            wall = np.maximum(side - wide, 0)
-            falls = .55 * np.minimum(side, wide) + .3 * np.clip(u, -wide, wide) + .3 * wide + np.minimum(5.5 * wall, .72 * q.lift + 1.5 * np.maximum(wall - .72 * q.lift / 5.5, 0))
+        if q.tower:
+            falls = _block(dx, dz, q)
             falls -= falls[np.unravel_index(r.argmin(), r.shape)]
         up, old = q.top - falls, h[sl]
         soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
