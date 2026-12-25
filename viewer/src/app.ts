@@ -5,7 +5,7 @@ import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { asKin, together } from './kin';
-import { jointly } from './joint';
+import { jointly, waited } from './joint';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -38,6 +38,7 @@ import { FarHouses } from './far-houses';
 import { Paving } from './paving';
 import { People, posesAhead } from './people';
 import { Cars } from './cars';
+import { panesNear } from './cars-material';
 import { loadKit } from './person-kit';
 import { blind } from './person-look';
 import { Rain } from './rain';
@@ -66,7 +67,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
-import { Pacer, Whole, cardTime, type Look } from './pacing';
+import { Pacer, Tardy, Whole, cardTime, type Look } from './pacing';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -84,10 +85,10 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
-/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (App.tardy); `auto`, from the start; a number, over so many frames always. */
-const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
-/** pictures a second under which a card is too slow for the whole world in each */
-const TARDY = 40;
+/** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'when';
+/** `?rides=own`, being tried: whoever rides has the camera go at its own pace too, where `whole` draws the whole world in every frame for a rider, however long that takes. */
+const RIDES = new URLSearchParams(location.search).get('rides') === 'own';
 /** The frames before the first picture, which nobody sees: drawn so small, pixels a CSS pixel, a side. A dozen of them at full size kept a weak or a busy card for a second or two each. */
 const UNSEEN = 0.2;
 /** What a frame may take when a place opens, milliseconds: over the first the pixels are cut until it takes the second, before anybody looks (App.fit). */
@@ -209,23 +210,25 @@ export class App {
 
   async start(): Promise<void> {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
+    for (const n of doc.lies?.late ?? []) this.src.awaited.add(n);
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     App.come = true;
     this.up.done('papers');
     const late = this.q.get('late'), above = late === 'on' || (late !== 'off' && this.q.has('joined') && !unseen() && !doc.photos.length); // (see `furnish` below)
     firstThings(above);
     this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
-    // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
-    // or who is about, and `later` is there before anything that does)
-    const more = !!doc.more, later = !more ? Promise.resolve() : this.src.rest!.then((all) => {
-      const was = doc as unknown as Record<string, unknown>;
-      for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v;
-      delete doc.more;
+    // (a draft hands over its ground while all that stands on it is still being made. What does is waited for where it is read, `told`; its first views, the hour and who is about
+    // before anything asks for those; and what follows with the plants, `later`)
+    const { lies } = doc, takes = (all: Partial<WorldDoc>): void => { const was = doc as unknown as Record<string, unknown>; for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v; };
+    const later = !lies ? Promise.resolve() : this.src.rest!.then((all) => {
+      takes(all);
+      delete doc.lies;
       document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
       this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
     });
     later.catch(() => undefined); // (whoever awaits it below hears of it)
-    const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
+    const told = <K extends keyof WorldDoc>(...keys: K[]): Promise<void> => (!lies ? Promise.resolve() : Promise.all(keys.map((k) => this.src.part(k))).then((v) => takes(Object.fromEntries(keys.map((k, i) => [k, v[i]])) as Partial<WorldDoc>)));
+    const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? told('buildings').then(() => Weather.load(doc, this.src, then)).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
     this.renderer = await App.begin(this.q);
@@ -265,10 +268,10 @@ export class App {
     // what sways in the shaders goes by the same clock as all else, so it holds still while a picture is taken
     time.onRenderUpdate(() => this.clock);
     // each asks at once for its work to be done aside (aside.ts), and what needs it waits; the longest wait, the trees, comes last
-    const lent = doc.facing && doc.buildings?.rows ? Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
+    const lent = doc.facing && (doc.buildings?.rows || lies?.houses) ? Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
     if (lent) lent.footing = doc.facing!.foot;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie, doc.cliffs.nature, this.sky.sunDir) : null;
-    const trees = Trees.load(this.src, doc, this.sky, this.renderer);
+    const trees = told('trees').then(() => Trees.load(this.src, doc, this.sky, this.renderer));
     trees.catch(() => undefined);
     const tiles = Cliffs.tiles(this.src, doc, !!grain, column);
     tiles.catch(() => undefined);
@@ -277,7 +280,7 @@ export class App {
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
     if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
+    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent); }), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
@@ -301,7 +304,7 @@ export class App {
     this.street = Street.bare(doc, this.terrain, this.sky, lift, crown);
     this.life = new Life();
     this.furnish = async (): Promise<void> => {
-      const begun = more && (doc.streets.length || doc.things.length) ? await Street.begin(doc, this.terrain, this.buildings) : null, add = (...g: { group: THREE.Object3D }[]): void => { this.scene.add(...g.map((q) => q.group)); this.was.frames = 0; };
+      const begun = lies && (doc.streets.length || doc.things.length) ? await Street.begin(doc, this.terrain, this.buildings) : null, add = (...g: { group: THREE.Object3D }[]): void => { this.scene.add(...g.map((q) => q.group)); this.was.frames = 0; };
       await later;
       const rising = this.cliffs.rise?.().then(() => { this.was.frames = 0; this.seen.land = -1; });
       rising?.catch(() => undefined);
@@ -330,7 +333,7 @@ export class App {
       this.far = await FarHouses.load(this.src, doc.far_houses);
       add(this.far);
       this.outer = await OuterStreets.load(this.src, doc, this.terrain);
-      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer);
+      const street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, lift, crown, begun, this.outer, this.plants?.planted);
       street.hard = () => Math.max(this.rain?.falling.value ?? 0, this.snow?.falling.value ?? 0);
       street.awnings = (x, z, r, each) => this.trimmings?.awnings(x, z, r, each);
       if (this.ms) street.hour(this.ms);
@@ -365,7 +368,8 @@ export class App {
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
-    if (above) await later; else await (this.furnished = this.furnish());
+    await told('views', 'stands', 'folk', 'time', 'sun', 'moon');
+    if (!above) await (this.furnished = this.furnish());
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     together(this.buildings.group, this.buildings.casters, this.bridges.group);
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
@@ -406,6 +410,7 @@ export class App {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
+    waited.in = p.renderTarget;
     if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
@@ -619,11 +624,12 @@ export class App {
       this.anew = false;
       this.show?.update(dt);
       if (this.pieces) this.follow(dt);
+      panesNear.value = this.apace && RIDES ? 10 : 0;
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
-      this.card?.ask(!this.anew);
+      if (this.odd) this.odd = false; else this.card?.ask(!this.anew);
       this.work = performance.now() - from;
     });
   }
@@ -631,6 +637,8 @@ export class App {
   private work = 0;
   /** something of the world was drawn in this frame, and not only shown */
   private anew = false;
+  /** the world was drawn whole between two that are drawn in pieces */
+  private odd = false;
   /** tells the pacer how long the card was at each frame */
   private card: { ask(shown: boolean): void } | null = null;
 
@@ -640,18 +648,7 @@ export class App {
   private even: Whole | null = null;
   /** Is it used? `?pieces=when`: only once the card has shown itself too slow to draw the whole world in every frame, and from then on. Where it is not, all stays as it is without. */
   private apace = false;
-  /** seconds in a row that this has been so, and the frames of the one under way: how many, how long, and what the page did in them, ms */
-  private readonly lag = { for: 0, n: 0, s: 0, work: 0 };
-  /** The world has as few pixels as it may, or nearly, and still comes less than forty times a second (TARDY), and it isn't the page that takes so long. */
-  private tardy(dt: number): void {
-    const l = this.lag, sharp = this.asked_.look === 'sharp';
-    if (dt > 0.5) return;
-    l.n++; l.s += dt; l.work += this.work;
-    if (l.s < 1) return;
-    const slow = l.n / l.s < (sharp ? TARDY / 2 : TARDY) && this.ratio <= 0.66 && l.work < l.s * 600;
-    l.for = slow ? l.for + 1 : 0; l.n = l.s = l.work = 0;
-    if (l.for >= 2) { this.apace = true; this.rest.worlds = 0; }
-  }
+  private readonly tardy = new Tardy();
   private get apart(): boolean { return !!this.pieces && this.apace && !this.fast && (this.pieces.every > 1 || !!this.pacer?.listening || !this.moves) && !this.exposing && !this.posing && !this.drawn && !this.q.has('hold') && !this.q.has('still') && this.shutter.open.value <= 0; }
   /** Show the last picture of the world from where the camera is now, and go on with the next. */
   private onward(dt: number): void {
@@ -665,14 +662,21 @@ export class App {
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);
-    if (off.turn > 0.9 || off.metres > 0.6 * this.clear(c.position)) this.last = null;
-    if (!this.last) this.shaders.moving(() => this.draw());
-    if (this.last) {
-      this.photo.shifted(this.camera);
-      t.held = true;
-      t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
-      try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
+    // (and after the page stood still for a while the camera has gone on without a world: half the screen was a blur in a flight over Dumbo, where one more whole picture would not be noticed)
+    const held = dt > 0.2 ? 0.3 : 1;
+    if (off.turn > 0.9 * held || off.metres > (RIDES && this.street.rider ? 1.2 : 0.6) * held * this.clear(c.position)) this.last = null;
+    if (!this.last) {
+      // (that is this frame's work, and no measure of what a piece costs)
+      this.shaders.moving(() => this.draw());
+      this.beats.screen--;
+      this.anew = this.odd = true;
+      r.worlds++; r.since = now; r.shown = false;
+      return;
     }
+    this.photo.shifted(this.camera);
+    t.held = true;
+    t.late(this.camera, this.last.dt > 0 ? Math.min(3, Math.max(0, now - this.last.clock) / this.last.dt) : 0);
+    try { this.pipeline.render(); } finally { t.held = false; t.late(null); }
     r.shown = r.worlds > t.settle;
     if (this.pacer && (this.pacer.listening || (!p.on && this.pacer.hush()))) return;
     this.anew = true;
@@ -709,7 +713,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? 0.06 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / this.clear(e), most = rider ? (RIDES ? 1.2 : 0.06) : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
@@ -738,7 +742,7 @@ export class App {
 
   // ---------------------------------------------------------------- how much is asked of the computer
 
-  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement, then the people */
+  /** as somebody set it, and what has been taken out since because the computer cannot carry it: the people's walking, then all movement */
   private asked_: Quality = { people: 'still', motion: true, look: 'auto' };
   private shed = 0;
   /** what somebody set by hand: that is not taken away again */
@@ -756,7 +760,7 @@ export class App {
       this.strain = { since: 0, ease: 0, wait: 20 };
       this.settleOn('you');
     }
-    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 3 ? 'none' : n >= 1 && a.people === 'all' ? 'still' : a.people;
+    const a = this.asked_, n = this.shed, people = this.chosen.has('people') ? a.people : n >= 1 && a.people === 'all' ? 'still' : a.people;
     return { people, motion: this.moves, look: a.look };
   }
   private get moves(): boolean { return this.asked_.motion && (this.shed < 2 || this.chosen.has('motion')); }
@@ -774,7 +778,8 @@ export class App {
     const p = this.pacer, s = this.strain;
     if (!p || this.asked_.look !== 'auto' || !this.open || (this.awake += dt) < 6) return; // (while a place is still coming in, everything is slow)
     if (p.short > 1.6) { s.ease = 0; s.since += dt; } else { s.since = 0; s.ease += p.short <= 1 && p.ratio > 0.7 ? dt : 0; }
-    if (s.since > 1.5 && this.shed < 3) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
+    // (never the people themselves: standing still they cost a card little, and of all who had come to Skógafoss nobody was there any more)
+    if (s.since > 1.5 && this.shed < 2) { this.shed++; s.since = 0; s.wait = Math.min(300, s.wait * 1.5); this.settleOn('busy'); }
     else if (s.ease > s.wait && this.shed > 0) { this.shed--; s.ease = 0; this.settleOn('busy'); }
   }
 
@@ -803,7 +808,7 @@ export class App {
       const g = (this.even ??= new Whole(this.ratio, lo, hi));
       this.card ??= cardTime(queue, (ms, shown) => (this.pacer ? this.pacer.card(ms, shown) : this.even?.card(ms)));
       g.look = this.asked_.look;
-      if (this.pieces && this.open) this.tardy(dt);
+      if (this.pieces && this.open && this.tardy.frame(dt, this.work, this.ratio, this.asked_.look === 'sharp')) { this.apace = true; this.rest.worlds = 0; }
       if (g.frame(dt, this.work)) { this.ratio = g.ratio; this.resize(); }
       return;
     }

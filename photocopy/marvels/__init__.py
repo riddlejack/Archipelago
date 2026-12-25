@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib
 import math
 import pkgutil
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -31,9 +32,13 @@ SEEN = {
     "United States Capitol": (-105, 40, 40, 0, 34, 56), "White House": (-70, 10, 10, 0, 9, 46), "Lincoln Memorial": (-62, 14, 15, 0, 6, 52), "Washington Monument": (-160, 20, 8, 0, 80, 62),
     "Procuratie Vecchie": (-24, 20, 0, 2, 7, 60), "Procuratie Nuove": (-36, 30, 0, -8, 10, 60), "Ala Napoleonica": (-48, 10, 0, 0, 9, 56), "Biblioteca Marciana": (-24, -34, 0, -2, 8, 64), "Torre dell'Orologio": (-32, 6, 0, 0, 14, 50),
     "Loggetta del Sansovino": (-17, 8, 5, 0, 4.5, 50), "Column of Saint Mark": (14, -10, 0, 0, 9.5, 64), "Column of Saint Theodore": (-13, 5, 0, 0, 10, 64),
-    "Empire State Building": (-30, -40, 14, 0, 27, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
+    "Empire State Building": (-24, -170, 40, 0, 143, 78), "Chrysler Building": (-26, 16, 2, 0, 13, 70),
     "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
     "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
+    "Arc de Triomphe": (-44, -22, 8, -2, 23, 72), "Palais Garnier": (-58, -18, 4, 0, 18, 60), "Louvre Pyramid": (-36, 14, 14, 0, 7, 58),
+    "Christ the Redeemer": (-27, 5, 4, 0, 20, 72), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
+    "Burj Khalifa": (-230, 398, 0, 0, 325, 74), "Petronas Towers": (296, 352, 0, 0, 185, 58), "Shanghai Tower": (230, -398, 0, 0, 245, 68), "Shanghai World Financial Center": (-230, -398, 0, 0, 200, 60),
+    "Jin Mao Tower": (-130, -357, 0, 0, 170, 62), "Taipei 101": (357, 130, 0, 0, 205, 66), "One World Trade Center": (-192, 526, 0, 0, 235, 58),
 }
 
 
@@ -86,19 +91,69 @@ def gone(w, poly) -> bool:
     return any(poly.buffer(.5).contains(shapely.Point(*map(float, w.frame.xz(*q)))) for m in AT if abs(m["at"][0] - lat) < .004 and abs(m["at"][1] - lon) < .005 for q in m.get("gone", ()))
 
 
+def alone(w, reach: float = 9000.0) -> list[tuple[dict, object, bool]]:
+    """Those that the map draws no building for (a statue on its mountain), as buildings."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return []
+    out = []
+    for m in AT:
+        if m.get("alone") and (r := math.hypot(*map(float, w.frame.xz(*m["at"])))) < reach:
+            S = scheme(w, m, 0.0)
+            out.append(({"id": m["name"], "height": 30.0}, shapely.Polygon([S.w(*q) for q in S.style["outline"]]), r < 1500))
+    return out
+
+
+def under(fr, horns: list) -> list:
+    """The summits that the survey from orbit cut short (summits.py), each under the statue that stands on it and not beside: such a survey has a mountain's top a street's width off."""
+    out = []
+    for q in horns:
+        for m in AT:
+            x, z = map(float, fr.xz(*m["at"]))
+            if m.get("alone") and math.hypot(q.x - x, q.z - z) < 150:
+                q = replace(q, x=x, z=z, lift=q.lift + 60, reach=max(q.reach, 240.0))
+        out.append(q)
+    return out
+
+
+def terrace(fr, h: np.ndarray, grid, horns: list, e0: float = 0.0, wide: float = 27.0) -> np.ndarray:
+    """The ground round such a statue made level, as its builders made it."""
+    for m in AT:
+        if not m.get("alone"):
+            continue
+        x, z = map(float, fr.xz(*m["at"]))
+        top = next((q.top for q in horns if (q.x, q.z) == (x, z)), None)
+        if top is None or not grid.contains(x, z):
+            continue
+        X, Z = grid.centres()
+        out = np.clip((np.hypot(X - x, Z - z) - wide) / 9, 0, 1)
+        h = np.where(out < 1, (top - e0 - 1.5) * (1 - out) + h * out, h).astype(h.dtype)
+    return h
+
+
+def yard(w, p: dict, poly) -> dict:
+    """A house of its precinct that the map knows by its outline alone: `yard` in a row tells how far that reaches, how high they stand, and of what, and round which spot (they were blocks of flats)."""
+    if p.get("height") and not p.get("seen_height") or p.get("num_floors") or p.get("parts") or getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return p
+    c = poly.centroid
+    for m in AT:
+        if "yard" in m and math.hypot(*(a - b for a, b in zip((c.x, c.y), map(float, w.frame.xz(*(m["yard"][4] if len(m["yard"]) > 4 else m["at"])))))) < m["yard"][0]:
+            high, colour, of = m["yard"][1:4]
+            return {**p, "height": high, "facade_color": colour, "facade_material": of, "roof_shape": "flat", "class": "civic" if p.get("class") in (None, "house", "residential", "apartments") else p["class"]}
+    return p
+
+
+def grounds(w) -> list:
+    """What ground those near by stand on."""
+    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
+        return []
+    if w.data.get("marvels") is None:
+        w.data["marvels"] = [shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(1.5) for m in AT if math.hypot(*map(float, w.frame.xz(*m["at"]))) < 3000 for S in [scheme(w, m, 0.0)]]
+    return w.data["marvels"]
+
+
 def holds(w, spot) -> bool:
     """Does one of them stand there? What the map's own dots tell of it, its statues and lions, it has already."""
-    if getattr(w, "frame", None) is None or not hasattr(w.frame, "xz"):
-        return False
-    grounds = w.data.get("marvels")
-    if grounds is None:
-        grounds = w.data["marvels"] = []
-        for m in AT:
-            x, z = map(float, w.frame.xz(*m["at"]))
-            if math.hypot(x, z) < 3000:
-                S = scheme(w, m, 0.0)
-                grounds.append(shapely.Polygon([S.w(*q) for q in S.style["outline"]]).buffer(1.5))
-    return any(g.contains(spot) for g in grounds)
+    return any(g.contains(spot) for g in grounds(w))
 
 
 def scheme(w, m: dict, at: float):

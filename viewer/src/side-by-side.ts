@@ -135,7 +135,7 @@ export class SideBySide {
         mine.room--;
       }
       if (p) mine.used.add(p);
-      if (p && wanted.for.size && o.scene === scene) wanted.for.delete(o.object);
+      if (p && wanted.for.size && o.scene === scene && (!wanted.in || o.context?.renderTarget === wanted.in)) wanted.for.delete(o.object);
       draw.call(this, o, info);
     };
   }

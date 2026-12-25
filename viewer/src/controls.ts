@@ -680,7 +680,7 @@ export class Rig {
       if ((v.x || v.z) && !at(px, pz) && at(px + v.x * dt, pz + v.z * dt)) { if (!at(px + v.x * dt, pz)) v.z = 0; else if (!at(px, pz + v.z * dt)) v.x = 0; else v.set(0, 0, 0); }
       // (nobody stays with their face to a cliff, nor for long to a wall: the head turns the shorter way to where one can see, and one goes on there)
       const f = this.faced;
-      if (this.down.size || this.walkTo || this.trail.length || (wish > 0.3 && push.dot(F) < wish * 0.8)) this.faced = { for: 0, to: null };
+      if (this.down.size || this.walkTo || (this.trail.length && Math.hypot(v.x, v.z) > 0.5) || (wish > 0.3 && push.dot(F) < wish * 0.8)) this.faced = { for: 0, to: null };
       else if (wish < 0.3) { if (f.to === null) f.for = Math.max(0, f.for - dt * 0.5); } // (between two swipes)
       else if (f.to !== null) {
         const d = f.to - this.yaw;
@@ -727,6 +727,7 @@ export class Rig {
     const high = new Float32Array(W * W), line = [first];
     from[first] = first; high[first] = this.floor(o.x, o.z, o.y - EYE);
     let best = -1, top = 3;
+    const among = this.leafy(o.x, o.z, high[first]);
     for (let i = 0; i < line.length; i++) {
       const k = line[i], u = k % W, v = Math.floor(k / W);
       const ahead = (u - R) * S * f.x + (v - R) * S * f.z, aside = Math.abs((u - R) * S * f.z - (v - R) * S * f.x);
@@ -735,7 +736,7 @@ export class Rig {
         const n = k + a + b * W;
         if (u + a < 0 || u + a >= W || v + b < 0 || v + b >= W || from[n] >= 0) continue;
         const [x, z] = at(n), y = this.floor(x, z, high[k]);
-        if (Math.abs(y - high[k]) > 0.45 || !this.room(x, z) || this.depth(x, z, y) > 0.3) continue;
+        if (Math.abs(y - high[k]) > 0.45 || !this.room(x, z) || (!among && this.leafy(x, z, y)) || this.depth(x, z, y) > 0.3) continue;
         from[n] = k; high[n] = y;
         line.push(n);
       }
