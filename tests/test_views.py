@@ -117,8 +117,13 @@ def test_nobody_comes_for_a_footbridge(world):
         world.data["bridges"][0].name = "Basteibrücke"
         got["famous"] = views._bridges(world, stood, 380)[0][0]
         near = float(np.hypot(*c.T).min())
+        planks = deck("boardwalk")
+        planks.name, planks.s = None, s * 2.4  # a walk of planks along a quay, 190 m of it
+        world.data["bridges"] = [planks]
+        got["planks"] = views._bridges(world, stood, 380)
     finally:
         del world.data["bridges"]
+    assert not got["planks"]
     assert got["arch"] - got["covered"] > .9
     assert got["famous"] > got["arch"] + (.4 if near < 180 else -1e-9), "what the world comes to see is what one sees"
 

@@ -719,6 +719,8 @@ def _bridges(w, stood: list[tuple], reach: float, framed: dict | None = None) ->
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
+        if not b.name and b.kind == "boardwalk":  # nobody comes for the planks along a quay (Copenhagen's first view was called "The bridge" and had none in it)
+            continue
         high = float(np.median(b.y) - np.min(b.low))  # Ronda's bridge is 59 m long and stands 98 over the river
         if max(b.length, 1.5 * high) < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or max(b.length, 1.5 * high) < 140 and not b.name:
             continue
