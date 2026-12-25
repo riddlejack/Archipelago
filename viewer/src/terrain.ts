@@ -56,13 +56,15 @@ export class Streets {
   readonly both: THREE.DataTexture;
   private readonly n: number;
   private laid = false;
+  /** when it is laid, or never will be */
+  readonly there: Promise<void>;
   get here(): boolean { return this.laid; }
   constructor(private readonly ring: Ring, classes: Uint8Array, readonly tar: readonly number[], sheet: Promise<Uint8Array>) {
     const cn = ring.classes.n, all = new Uint8Array(cn * cn * (1 + TIMES * TIMES)).fill(255);
     this.n = cn * TIMES;
     all.set(classes.subarray(0, cn * cn));
     this.both = new THREE.DataTexture(all, this.n, this.n + cn / TIMES, THREE.RedFormat, THREE.UnsignedByteType);
-    sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
+    this.there = sheet.then((s) => { all.set(s, cn * cn); this.both.needsUpdate = true; this.laid = true; }, () => undefined);
   }
   static lay(src: Source, ring: Ring, classes: Uint8Array, tar: readonly number[]): Streets | null {
     const s = ring.streets;
