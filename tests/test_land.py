@@ -814,3 +814,25 @@ def test_the_two_rings_about_the_middle_meet_and_no_quay_runs_out_into_the_water
     assert at(66., 0.) > 4.5  # just past the near ground's edge
     assert at(150., 0.) == 0  # and well past it nothing has moved
     assert w.ground[1][wet].max() <= -1.5  # under water it stays there
+
+
+def test_the_ground_is_kept_behind_a_wall_that_stands_back_from_it():
+    from types import SimpleNamespace
+
+    from photocopy import cliffs
+    from photocopy.raster import Grid
+
+    g = Grid(32, 64)
+    x, z = g.centres()
+    ground = np.interp(x, [-8, 8], [60, 0]).astype(np.float32)  # a slope, and the wall that was made of it lies in four metres deeper
+    u, y = np.meshgrid(np.arange(-31, 32.), np.arange(0, 61, 2.))
+    at = np.column_stack([np.interp(y.ravel(), [0, 60], [4, -12]), y.ravel(), u.ravel()])
+    n = u.shape[1]
+    first = (np.arange(u.shape[0] - 1)[:, None] * n + np.arange(n - 1)).ravel()
+    quads = np.column_stack([first, first + 1, first + n + 1, first + n])
+    w = SimpleNamespace(grids=[g, Grid(128, 64)], ground=[ground], data={"cliffs": [(at, at, at, at[:, :2], quads)], "under": {0: ground.copy()}})
+    cliffs._drawn_back(w)
+    wall = np.interp(x, [-12, 4], [60, 0])
+    under, mid = w.data["under"][0], np.abs(z) < 28
+    assert (under < wall)[mid & (x > -8) & (x < 0)].all()
+    assert (under == ground)[(x < -14) | (x > 6)].all()  # the brink and the foot stay

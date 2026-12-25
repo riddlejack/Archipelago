@@ -59,6 +59,8 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"southwark bridge", "GB", dict(kind="ribs", spans=5, paint="#5c8a75")),
     (r"vauxhall bridge", "GB", dict(kind="ribs", spans=5, paint="#a0472f")),
     (r"millennium (foot)?bridge", "GB", dict(kind="ribbon", spans=3, paint="#a9aeb0")),
+    (r"hungerford bridge|charing cross (railway )?bridge", "GB", dict(kind="truss", build="hungerford", paint="#46584f")),
+    (r"golden jubilee (foot)?bridges?", "GB", dict(kind="stayed", build="jubilee", paint="#e3e6e5")),
     (r"albert bridge", "GB", dict(kind="suspension", tower=20, main=122, side=45, paint="#d9c7c2")),
     (r"clifton suspension", "GB", dict(kind="suspension", tower=26, main=214, side=60, towers="stone", paint="#b9b5a8", stone="#9b8f7c")),
     (r"pont neuf", "FR", dict(kind="arch", span=17.5, rail="parapet")),
@@ -138,7 +140,7 @@ class Bridge:
 def _flags(seg):
     """(kind, from, to) of each stretch of a segment that is off the ground."""
     out = []
-    for r in seg.props.get("road_flags") or seg.props.get("rail_flags") or []:
+    for r in seg.props.get("road_flags") or []:
         v = set(r.get("values") or [])
         k = "bridge" if "is_bridge" in v else "tunnel" if v & {"is_tunnel", "is_covered"} and "is_tunnel" in v else None
         if k:
@@ -665,7 +667,9 @@ def lay(w) -> None:
     _beside(B)
     _once(B)
     _grounded(w, B)
-    from . import bascule, bastei, galata, greats, ironarch, joins, meets, rialto, ronda
+    from . import bascule, bastei, galata, grades, greats, hungerford, ironarch, joins, meets, rialto, ronda
+    grades.settle(w, B)
+    hungerford.settle(w, B)
     bascule.settle(w, B)
     rialto.settle(w, B)
     ronda.settle(w, B)

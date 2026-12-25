@@ -48,6 +48,11 @@ def test_a_pond_behind_the_beach_and_a_pool_are_not_sea():
     assert water._tidal(w, out, SEA) is SEA and len(out) == 2
 
 
+def test_a_reservoir_behind_a_barrage_is_not_sea():
+    w, out = Coast(lambda up: -.5 + 0 * up), [dict(poly=shapely.box(-900, -900, 100, -5), kind="reservoir", cls="reservoir", name="Marina Reservoir")]
+    assert water._tidal(w, out, SEA) is SEA and len(out) == 1
+
+
 def test_the_foot_of_a_bridge_has_no_beach():
     g = Grid(256, 512, 0, 0)
     x, z = np.broadcast_arrays(*g.centres())
@@ -527,3 +532,18 @@ def test_a_river_one_cell_wide_from_corner_to_corner_still_runs_to_its_mouth():
     y = np.linspace(80, 60, 90)[None, :].repeat(90, 0)
     lev, _, _ = water._run(wet, y, 2.0)
     assert lev[8, 6] > 77 and lev[38, 82] < 63 and lev[8, 6] > lev[8, 36] > lev[38, 64] > lev[38, 82]
+
+
+def test_a_ship_on_its_mooring_is_no_island_in_the_river():
+    from types import SimpleNamespace as S
+
+    from photocopy import ships
+    hull = lambda x, z: shapely.Polygon([(x, z - 6), (x + 70, z - 6), (x + 95, z), (x + 70, z + 6), (x, z + 6), (x - 8, z)])
+    named, nameless, eyot, pier = hull(0, 0), hull(200, 10), hull(400, 0), shapely.box(600, -8, 625, 8)
+    river = shapely.box(-500, -60, 900, 60).difference(shapely.union_all([named, nameless, eyot, pier]))
+    of = lambda geom, **p: S(geom=geom, props=p, name=p.get("name"))
+    w = S(data=dict(near=dict(building=[of(named, name="HMS Belfast")], land=[of(eyot, **{"class": "islet"})]), mid={}))
+    got = ships.moored(w, river, True)
+    assert got.contains(named.centroid) and got.contains(nameless.centroid)
+    assert not got.intersects(eyot.buffer(-1)) and not got.intersects(pier.buffer(-1))
+    assert not ships.moored(w, river, False).intersects(nameless.buffer(-1))  # out in the country it may well be a bar

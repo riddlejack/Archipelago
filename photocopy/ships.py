@@ -40,6 +40,30 @@ def afloat(p: dict, poly) -> bool:
     return long > 24 and long > 3.4 * wide and poly.area < .92 * long * wide  # a street's end house of that name fills its box
 
 
+def moored(w, poly, town: bool):
+    """The outline of some water without the holes that the ships lying in it have on the map: each came out as an island with walls of its own (the Thames). A ship is told by a building of
+    such a name, and in a town by the shape of a hull with no island, street or tree of the map upon it."""
+    rings = [shapely.Polygon(r) for p in getattr(poly, "geoms", [poly]) if p.geom_type == "Polygon" for r in p.interiors]
+    rings = [r for r in rings if 40 < r.area < 12000]
+    if not rings:
+        return poly
+    near, gone = shapely.STRtree(rings), set()
+    of = lambda *kinds: [f for scope in ("near", "mid") for kind in kinds for f in (w.data.get(scope) or {}).get(kind, [])]
+    for f in of("building"):
+        if f.geom.geom_type == "Polygon" and afloat(f.props, f.geom):
+            gone |= {i for i in near.query(f.geom, predicate="intersects") if f.geom.intersection(rings[i]).area > .5 * rings[i].area}
+    if town:
+        land = set()
+        for f in of("land", "land_use", "segment", "place"):
+            if f.geom.length < 5000:
+                land |= set(near.query(f.geom, predicate="intersects"))
+        for i, r in enumerate(rings):
+            _, long, wide = _sides(r)
+            if i not in land and long > 14 and 3.4 * wide < long < 340 and wide < 45 and .55 < r.area / (long * wide) < .92:
+                gone.add(i)
+    return shapely.union_all([poly, *(rings[i].buffer(.05) for i in gone)]) if gone else poly
+
+
 def water_at(w, poly) -> float:
     """The height of the water a hull lies in, or of the ground it was drawn up on."""
     c = poly.centroid

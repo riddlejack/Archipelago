@@ -795,8 +795,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
             way_in = way_in if isinstance(way_in, dict) else {way_in: door}
             door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
-        if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
+        if (j.floor is not None or j.tags.get("monastic")) and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
+        if j.tags.get("monastic") and cloister.sheer(j, p, q):
+            door = -1
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
@@ -1127,6 +1129,8 @@ def _above(j, M, blocks, main, rng):
                 M.box(e, way_, (w[0] + .06, w[1] + .06), y + up - .15, y + up + .02, BRICKS if thin else TRIM)
                 for t in [0.0] if thin else np.linspace(-w[0] * .6, w[0] * .6, 2 if w[0] < .8 else 3):
                     M.turned((e[0] + way_[0] * t, e[1] + way_[1] * t), [(0.12, y + up), (0.09, y + up + .35), (0, y + up + .35)], 6, BRICKS)
+    if j.tags.get("monastic"):
+        cloister.adorn(j, M, main, np.random.default_rng(j.seed + 5), _slope)
     if j.edges is not None:
         for b in main:
             if b.kind == roofs.MANSARD:
@@ -1298,6 +1302,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall[1] = min(wall[1], wall[2] + (.8 if p.get("facade_material") == "plaster" else .6) * (wall[0] - wall[2]))
     if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
         wall = wall * .6 * np.array([1.05, 1.0, .92])
+    if wall is not None and p.get("facade_material") in ("stone", "limestone", "sandstone", "granite", "travertine") and wall.min() > .74:  # "white" on a chart: the palest limestone, out of doors, is cream and gray (Burgos stood there as if of plaster of Paris)
+        wall = np.array(linear("#d6cfbf"))
     told_wall = wall is not None
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
@@ -1566,7 +1572,18 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             if near and landmarks.GATE.search(p.get("name") or "") and p.get("subtype") in (None, "civic") and p.get("class") in (None, "civic", "gatehouse", "tower") and any(q.get("roof_shape") in SLOPING for q, _ in sub):
                 own["castle"] = True  # the gate of a town's old wall: slits and small pointed windows, and no pilasters
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
-            out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
+            # what is drawn one over another counts its heights from one ground: with each on its own the top of Krakow's town hall tower hung a metre over the rest
+            level = {}
+            if any((q.get("min_height") or 0) > 1 for q, _ in sub):
+                from . import skyline
+                foot = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
+                shaft = poly.difference(shapely.union_all(foot)) if foot else poly  # (of which often nobody drew a part: Prague's town hall)
+                if all(q.get("height") for q, _ in sub):
+                    sub = skyline._upheld([*sub, *([({"height": p.get("height") or 99.0}, shaft)] if shaft.area > .25 * poly.area else [])])[:len(sub)]
+                at = skyline._level(w, poly)
+                p = {**p, "level": at}
+                level = {id(g): {"level": y} for (_, g), y in zip(sub, skyline._levels(w, sub, at))}
+            out += [({**q, **own, **clock(q, g), **level.get(id(g), {})}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
             low = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
             rest = poly.difference(shapely.union_all(low)) if low else poly
@@ -1970,6 +1987,8 @@ def raise_all(w, log) -> None:
         what = p.get("what")
         if what in ("lighthouse", "castle", "castle tower", "observation") and mean - base > 1.5:
             mean = float(np.quantile(g, 0.8))  # these stand on the top of the rock, on a wall where it falls away
+        if p.get("level") is not None:  # (_apart)
+            mean = p["level"]
         if p.get("thing"):
             if (p.get("min_height") or 0) > 1:  # it stands on something: its height counts from that building's ground
                 on = tree.query_nearest(c, max_distance=4, all_matches=False)
@@ -2017,7 +2036,7 @@ def raise_all(w, log) -> None:
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             town = bool(what == "church" and houses) and float(sizes[about.query_ball_point((c.x, c.y), 150)].sum()) > 14000  # a fifth of the ground about it is under roofs
-            kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            kin, fam = landmarks.look(what, {**p, "town": town}, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", *map(float, w.frame.latlon(c.x, c.y)))
             fam = landmarks.glazed(kin, fam, p, poly.area, w.place.get("cc") or "", lat, lon)
             fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:

@@ -354,6 +354,43 @@ def test_a_wrong_name_is_answered_with_the_nearest_one():
     assert earth._short(["house.wall", "flats.wall", "beds", "rock.beds"]) == "house|flats.wall, rock.beds, beds"
 
 
+def test_one_wrong_touch_costs_a_merged_place_that_touch_and_no_more(tmp_path):
+    """What somebody sends has to be right in every word; what stands in the shared world is built from, with a loud word on what was left out."""
+    q = good()
+    q["touches"].insert(1, {"house": "35.16905,-5.26130", "wall": "blue", "why": "blue"})
+    f = tmp_path / "n35w006/chefchaouen/place.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps(q), encoding="utf-8")
+    assert "touch 2" in bad(q)
+    touches, used = earth.laid(35.169, -5.2612, home=tmp_path)
+    assert len(touches) == 4 and len(used[0]["lost"]) == 1 and used[0]["lost"][0].startswith("touch 2: wall")
+    f.write_text(json.dumps(dict(q, touches=[q["touches"][1]])), encoding="utf-8")
+    assert earth.laid(35.169, -5.2612, home=tmp_path) == ([], [])  # nothing right is left of it
+    with pytest.raises(earth.Refused):
+        earth.kept(json.dumps(q).encode())  # the review still holds a file against every rule
+
+
+def test_bushes_and_flowers_may_be_planted_by_name():
+    put = lambda name: good(touches=[{"plant": name, "at": "35.1689,-5.2611", "height": .4, "why": "by the wall"}])
+    assert earth.read(json.dumps(put("Purshia tridentata")).encode())["touches"]
+    assert earth.read(json.dumps(put("antelope bitterbrush")).encode())["touches"]
+    assert "bush or flower" in bad(put("Nothing nowhere"))
+
+
+def test_the_word_for_the_lens_says_which_angle_it_is():
+    assert "degrees the picture is high" in bad(good(view={"at": [35.169, -5.2612], "lens": 90}))
+
+
+def test_of_two_patches_the_smaller_lies_on_top_in_any_order():
+    import shapely
+    from photocopy import touches
+    lawn, path = dict(geom=shapely.box(0, 0, 100, 60), laid="grass"), dict(geom=shapely.box(40, -5, 43, 65), laid="stone")
+    for some in ([lawn, path], [path, lawn]):
+        out = touches.apart(some)
+        at = lambda x, z: [q["laid"] for q in out if q["geom"].contains(shapely.Point(x, z))]
+        assert at(41, 30) == ["stone"] and at(10, 30) == at(90, 30) == ["grass"] and at(41, 62) == ["stone"]
+
+
 def test_a_spot_south_of_the_equator_is_no_flag(monkeypatch):
     from photocopy import __main__ as command
     heard = []

@@ -47,10 +47,12 @@ import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
+/** metres a second at which feet are half a stride apart: whoever has stopped on their way stands so, and goes nowhere */
+const STANCE = 0.24;
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, FOOT_CRUSH = 1300, RIDE_REACH = 240, RIDERS = 160;
+const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, FOOT_CRUSH = 1300, RIDE_REACH = 240, RIDERS = 160, FEW_REACH = 160, FEW = 64;
 /** everybody nearer than this is drawn; of those farther off, fewer the farther, when there are too many */
 const ALL = 45;
 /** walkers take their steps in two halves, one after the other */
@@ -99,7 +101,7 @@ export class Street {
   private coming: Weather | null = null;
   private traffic!: Traffic;
   /** What the people do (walkers.ts, `Life`); cars, trams and boats go on. It can be changed at any time, and `?life=move` begins with it.
-   *  At first nobody goes anywhere: they stand, sit, talk, wait and lean, which costs nothing on the page while the eye keeps where it is, and nobody is on a bicycle.
+   *  At first nobody goes anywhere: they stand, sit, talk, wait and lean, which costs nothing on the page while the eye keeps where it is. Whoever is on two wheels goes on with the cars.
    *  In `none` only whoever rides with the visitor is drawn. */
   get life(): Life { return this.living; }
   set life(to: Life) {
@@ -117,7 +119,7 @@ export class Street {
     if (this.doings) { this.doings.life = l; this.doings.hour(this.now); }
     if (this.throng) { this.throng.still = !Street.goes(l); this.throng.group.visible = l !== 'none'; }
     // (no car should wait behind a bicycle nobody sees)
-    if (this.mounts && this.riding !== Street.goes(l)) { this.riding = !this.riding; this.stale = this.again = true; }
+    if (this.mounts && this.riding !== (l !== 'none')) { this.riding = !this.riding; this.stale = this.again = true; }
   }
   private living: Life = (/[?&]life=(busy|move|none)\b/.exec(location.search)?.[1] as Life | undefined) ?? 'still';
   /** the moment at which they came to a stand */
@@ -162,6 +164,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** where that is in the world being drawn, if it is drawn from elsewhere than where one is now (app.ts, foresee) */
+  ridden: CarAt | null = null;
   /** somebody who waits at a kerb for the visitor (errands.ts) */
   guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
@@ -175,6 +179,8 @@ export class Street {
   plan: Plan | null = null;
   /** Does no lamp, bench or sign stand within `r` of a spot? */
   clear(x: number, z: number, r: number): boolean { return this.furniture?.clear(x, z, r) ?? true; }
+  /** Does a table, a bench or a party of people have its place here? */
+  set(x: number, z: number, r: number): boolean { return !(this.site?.empty(x, z, r) ?? true); }
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;
@@ -385,6 +391,11 @@ export class Street {
     const g = this.terrain.height(x, z) + this.stand(x, z, true), d = this.decks?.any ? this.decks.height(x, z, true, by) : null;
     const y = d !== null && d > g - 0.3 && (d < by + 0.9 || d - g < STEP_ON) ? d : g;
     return Math.max(y, this.slabs?.top(x, z, y + 0.06, by + 0.5) ?? y);
+  }
+  /** Whether feet or wheels have a road, a path or a paved place here, and be it one that only its picture knows of. */
+  laid(x: number, z: number): boolean {
+    const c = this.terrain.classAt(x, z), y = this.terrain.height(x, z);
+    return this.isRoad(c) || stony(c) || (this.slabs?.top(x, z, y - 0.05, y + 1.2) ?? null) !== null;
   }
   /** The street one sees here from above: where one lies over another the upper one, and not what somebody could only be under. */
   upper(x: number, z: number): number {
@@ -627,7 +638,9 @@ export class Street {
       this.ride(camera, time);
       this.boats?.update(camera, time, none ? null : l);
       this.trams?.update(camera, this.back(time, 1), none ? null : l);
-      if (!still || was || l.length > this.placed || this.quietly < 90 || !this.people.ready) { this.people.set(l); this.people.update(camera, this.halted ?? time, time); }
+      if (!still || this.quietly < 90 || !this.people.ready) { this.people.set(l); this.people.update(camera, this.halted ?? time, time, still ? this.placed : 0); }
+      // (while all else is at a stand only whoever is on two wheels, in a boat or in a tram is seen to)
+      else if (was || l.length > this.placed) { this.people.set(l); this.people.update(camera, this.halted ?? time, time, this.placed, true); }
       else this.people.look(time);
     } else this.trams?.update(camera, this.back(time, 1), null);
   }
@@ -637,15 +650,15 @@ export class Street {
   /** Those on two wheels, after everybody on foot: nobody on the pavement steps aside for them. */
   private ride(camera: THREE.PerspectiveCamera, time: number): void {
     if (!this.mounts) return;
-    const e = camera.position, a = 1 - this.back(time, 1);
+    const e = camera.position, a = 1 - this.back(time, 1), few = !Street.goes(this.life); // (where people stand, riders are nearly all there is to do in a frame)
     this.mounts.begin(camera);
-    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, RIDE_REACH, RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
+    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 0.7 : 2)), e.x, e.z, few ? FEW_REACH : RIDE_REACH, few ? FEW : RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
       this.between(c, o, a);
       o.kind = c.kind as CarKind;
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.ridden ?? this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
     if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }
@@ -752,7 +765,7 @@ export class Street {
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false, name: number | object = seed, rests = false): PersonAt => {
       this.high[used] = up; this.names[used] = name; this.rests[used] = rests;
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
-      o.act = undefined; o.over = 0;
+      o.act = undefined; o.turn = undefined; o.over = 0;
       o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female; o.brolly = undefined;
       out.push(o);
       return o;
@@ -819,6 +832,7 @@ export class Street {
   /** How somebody stands who has stopped on their way: as they were told, or in a ring in which one after another has the word. */
   private stop(o: PersonAt, s: Stander, time: number): void {
     o.act = s.act; o.nth = s.of! > 1 ? s.nth : undefined;
+    if (s.go !== undefined) { o.turn = s.go; o.speed = STANCE; return; }
     if (!(s.of! > 1) || s.act) return;
     const t = time / 7 + hash(s.clan!, 68) * 40, u = t % 1;
     if (Math.floor(t) % s.of! === s.nth) { o.next = 'talk'; o.nextTurn = time / this.people!.round('talk') + s.nth! * 0.31; o.over = smooth(0, 0.1, u) * (1 - smooth(0.9, 1, u)); }

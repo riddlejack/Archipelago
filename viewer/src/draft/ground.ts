@@ -61,7 +61,7 @@ export interface Grounds { /** the rock's beds, for the near square's picture */
 /** The classes as the viewer gets them: what lies under a house is a roof's, a step inside its walls, so that nothing that is strewn or set by class comes up through its floor. */
 function roofed(k: Uint8Array<ArrayBuffer>, roof: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = k.slice();
-  for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) { const q = j * 1024 + i; if (roof[q] && roof[q - 1] && roof[q + 1] && roof[q - 1024] && roof[q + 1024]) { const o = j * 4096 + i * 2; out[o] = out[o + 1] = out[o + 2048] = out[o + 2049] = ROOFTOP; } }
+  for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) { const q = j * 1024 + i; if (roof[q] && roof[q - 1] && roof[q + 1] && roof[q - 1024] && roof[q + 1024]) for (const o of [0, 1, 2048, 2049]) if (!BUILT.has(k[j * 4096 + i * 2 + o])) out[j * 4096 + i * 2 + o] = ROOFTOP; }
   return out;
 }
 export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
@@ -455,9 +455,9 @@ function sky(h: Float32Array, n: number, cell: number, roof: Uint8Array | null, 
 export type GroundDoc = Pick<WorldDoc, 'rings'>;
 
 /** Every square runs out on the next coarser one's surface: on a cliff the two lie tens of metres apart, and one saw the sky between them. */
-export function join(lands: Plot['lands']): void {
-  for (let r = lands.length - 2; r >= 0; r--) {
-    const { h, n, half, cell } = lands[r], o = lands[r + 1], band = Math.min(n >> 2, Math.ceil((2.5 * o.cell) / cell));
+export function join(lands: Plot['lands'], from = lands.length - 2, wide = 2.5): void {
+  for (let r = from; r >= 0; r--) {
+    const { h, n, half, cell } = lands[r], o = lands[r + 1], band = Math.min(n >> 2, Math.ceil((wide * o.cell) / cell));
     const under = (x: number, z: number): number => {
       const u = Math.min(o.n - 1.001, Math.max(0, (x + o.half) / o.cell - 0.5)), v = Math.min(o.n - 1.001, Math.max(0, (z + o.half) / o.cell - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * o.n + i;
       return (o.h[q] * (1 - a) + o.h[q + 1] * a) * (1 - b) + (o.h[q + o.n] * (1 - a) + o.h[q + o.n + 1] * a) * b;
