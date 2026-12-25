@@ -2,7 +2,7 @@
 import { blur } from './raster';
 import { fill, type Field } from './roads-field';
 import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
-import type { Land, Plot } from './plot';
+import { overland, type Land, type Plot } from './plot';
 
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 /** How far beside a broad street, in metres, a narrow one that comes into it still leans as that climbs. */
@@ -13,8 +13,9 @@ export const might = (q: Way): number => (CARRIAGE.has(q.cls) ? q.half : Math.mi
 
 /** Where an alley comes into a street that climbs, the street keeps its slope and the alley's mouth is twisted to meet it: what is narrower has no say in
  *  the tar of a broader street, and little beside it. (Each lying level across itself, they met in a step as high as the street climbs in the alley's
- *  breadth.) Tells how much say something of such `might` has in a cell, from 0 to 1. */
-export function yields(ways: Way[], land: Land): (o: number, half: number) => number {
+ *  breadth.) `beside` how far from a street half as broad as `broadest` each cell lies. */
+export interface Sway { broadest: Float32Array<ArrayBuffer>; beside: Float32Array<ArrayBuffer> }
+function sway(ways: Way[], land: Land): Sway {
   const { n, cell, half } = land, broadest = new Float32Array(n * n), beside = new Float32Array(n * n).fill(MOUTH);
   for (const q of ways) if (CARRIAGE.has(q.cls) && q.half > (q.cls === 'service' ? 2 : 1.7)) {
     const m = Math.max(2, Math.ceil(q.line.length / 6) + 1), far = q.half + MOUTH;
@@ -29,11 +30,13 @@ export function yields(ways: Way[], land: Land): (o: number, half: number) => nu
       }
     }
   }
-  return (o, h) => (h < broadest[o] - 0.8 ? Math.max(0, (beside[o] - WALKED) / (MOUTH - WALKED)) ** 2 : 1);
+  return { broadest, beside };
 }
+/** ... and how much say something of such `might` has in a cell, from 0 to 1. */
+export const yields = ({ broadest, beside }: Sway) => (o: number, h: number): number => (h < broadest[o] - 0.8 ? Math.max(0, (beside[o] - WALKED) / (MOUTH - WALKED)) ** 2 : 1);
 
 /** Hands back where a square was laid. Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = [], squares: ArrayLike<number>[][] = [], say: ReturnType<typeof yields> = yields(ways, land)): Uint8Array {
+function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][], say: ReturnType<typeof yields>): Uint8Array<ArrayBuffer> {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   const roof = new Float32Array(houses.length ? n * n : 0);
   for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
@@ -111,6 +114,18 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
     }
   }
   return mark;
+}
+
+/** All that hangs on, fit to be sent to another worker (helper.ts), for the kerbs are drawn meanwhile. `ways`: first the `low` carriageways, then who goes on foot; `lands`: the near square and the one round it. */
+export interface LevelAsk { ways: (Pick<Way, 'cls' | 'half' | 'kerbed' | 'town'> & { p: Float64Array })[]; low: number; lands: Land[]; houses: ArrayLike<number>[][]; squares: ArrayLike<number>[][] }
+/** ... and what comes back: the near square's heights, and the cells in which a square was laid. */
+export interface Level extends Sway { h: Float32Array<ArrayBuffer>; laid: Uint8Array<ArrayBuffer> }
+export const levelAsk = (low: Way[], onFoot: Way[], lands: Land[], houses: ArrayLike<number>[][], squares: ArrayLike<number>[][]): LevelAsk =>
+  ({ ways: [...low, ...onFoot].map(({ line, cls, half, kerbed, town }) => ({ p: line.points(), cls, half, kerbed, town })), low: low.length, lands: lands.slice(0, 2), houses, squares });
+export async function levelOf({ ways, low, lands, houses, squares }: LevelAsk): Promise<Level> {
+  // (done by the maker itself, it is not to alter the ground before that is asked for)
+  const near = { ...lands[0], h: Float32Array.from(lands[0].h) }, all = ways.map(({ p, ...q }) => ({ ...q, line: new Line(p) }) as unknown as Way), s = sway(all.slice(0, low), near), laid = level(all, near, overland([near, ...lands.slice(1)]), houses, squares, yields(s));
+  return { ...s, h: near.h, laid };
 }
 
 /** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.
