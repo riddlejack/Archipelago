@@ -583,6 +583,7 @@ def _classes(w: World):
         if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
             dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
             k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
+        k = cliffs.bald(w, r, k, slope, grid.cell) if r < 2 else k
         if (held := (w.data.get("steepwood") or {}).get(r)) is not None:  # whatever the map calls it, a wood is where the trees are
             k[(np.kron(held, np.ones((2, 2), bool)) if r == 0 else held) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.ROCK, surface.GRAVEL))] = surface.FOREST
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock

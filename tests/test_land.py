@@ -250,6 +250,30 @@ def test_the_pile_of_beds_is_read_off_the_land():
     assert ratio(cliff, known & (at < .08)) > 2.4 and ratio(slope, known & (at > .4)) < 1.6
 
 
+def test_a_red_wall_without_beds_is_no_gray_basement():
+    """Horseshoe Bend: three hundred metres of dune sand have no beds that a height would tell, and came out gray below a line."""
+    g = Grid(1024, 256)
+    x, z = g.centres()
+    h = (np.clip(np.hypot(x, z) - 200, 0, 350) * 1.).astype(np.float32)
+    n = int(h.max() / column.BIN) + 2
+    s = (np.arange(n) + .5) * column.BIN
+    old = (s < 180).astype(np.float32)
+    light = column._light(h, g.cell, 60, 2.2)[0][..., None]
+    for low, gray in (([.31, .19, .13], 0), ([.24, .19, .15], 1)):
+        c = dict(hard=np.zeros(n, np.float32), low=0., on=(h > 2) & (h < 345), y=h, old=old.copy(), told=1.)
+        sat = np.where((h < 180)[..., None], np.array(low), np.array([.36, .19, .11])) * light
+        out = column.colours(c, h, g.cell, sat.astype(np.float32), 60, 2.2)
+        foot, top = (out[0][(s > a) & (s < b)].mean(0) for a, b in ((40, 140), (220, 320)))
+        assert c["gay"] > .3 and c["grey"].max() == gray
+        assert (foot[0] / foot[1] > 1.6) == (gray == 0) and top[0] / top[1] > 1.8
+    # in a desert the slopes are as red as the sand on them, and where it rains they are what was seen
+    seen = np.tile(np.array([.31, .19, .13], np.float32), (2, 5, 1))
+    red = column._ruddy(seen)
+    assert np.allclose(column._of_iron(red, seen, 0.), red, atol=1e-5)
+    dry = column._of_iron(np.stack([red[0] * [1.8, 1, .8], red[1]]).astype(np.float32), seen, 1.)
+    assert (dry[1][:, 0] / dry[1][:, 1] > 2.1).all() and (dry[0][:, 0] / dry[0][:, 1] < 3.05).all()
+
+
 def test_a_road_changes_its_surface_where_the_map_says():
     seg = overture.Feature(shapely.LineString([(0, 0), (100, 0)]), {"class": "residential", "subtype": "road", "road_surface": [dict(value="paved", between=[0.0, .6])]})
     (a, first), (b, rest) = surface._surfaces(seg)

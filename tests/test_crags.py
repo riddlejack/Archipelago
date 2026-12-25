@@ -158,6 +158,21 @@ def test_a_wall_of_cemented_rubble_opens_into_fingers_but_not_under_a_house():
     assert np.array_equal(crags.fingers(gentle, cell, x, z), gentle)  # a wooded slope
 
 
+def test_a_great_wall_of_level_beds_has_slots_from_brink_to_foot_and_flat_faces_between():
+    n, cell = 256, 2.0
+    z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
+    h = (np.clip((x + 9) / 18, 0, 1) * 110).astype(np.float32)
+    cut = h - crags.fingers(h, cell, x, z, level=True)
+    top, low = (cut[:, np.argmin(np.abs(x[0] - at))] for at in (8, -3))  # just under the brink, and near the foot
+    open_ = top > 6.1 * 3.6  # (the wall leans 6 to 1: so much lower is 3.6 m farther back)
+    slots = (np.diff(open_.astype(int)) == 1).sum()
+    assert 6 <= slots <= 30 and .05 < open_.mean() < .45  # one every 20 to 60 m, and most of the wall as it was
+    assert np.corrcoef(top, low)[0, 1] > .4  # the same ones, all the way down
+    assert np.abs(cut[np.abs(x) > 60]).max() < 1
+    step = (np.clip((x + 9) / 18, 0, 1) * 35).astype(np.float32)
+    assert np.array_equal(crags.fingers(step, cell, x, z, level=True), step)  # a ledge of the canyon is no great wall
+
+
 def test_a_horn_of_cemented_rubble_is_a_loaf():
     n, cell = 200, 2.0
     z, x = (np.mgrid[:n, :n] - n / 2 + .5) * cell
