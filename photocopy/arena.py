@@ -1061,7 +1061,7 @@ class Arena:
             return -(least + most * v)
         def worn(plan, h0, h1):  # a length of wall in pieces of a metre, each broken off at its own course, the one or the other of its faces lower
             a, b, c, d = (np.array(v, float) for v in plan)
-            many = max(int(round(math.hypot(*(b - a)) / 1.3)), 1)
+            many = max(int(round(math.hypot(*(b - a)) / 1.5)), 1)
             for i in range(many):
                 u, v, e = i / many, (i + 1) / many, h0 + (h1 - h0) * (i + .5) / many
                 e = min(e + (rng.uniform(-.42, -.08) if rng.random() < .55 else rng.uniform(-.05, .16)), -.1)
