@@ -4,6 +4,7 @@ import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER,
 import { skeleton, type Skeleton } from './houses-skeleton';
 import { FRAMED, PORCH, SKIRT, crowned, gable, jetty, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { arcade, pier, type Span } from './houses-spans';
+import { HOOD, belfry, type Belfry } from './belfries';
 import { GALLERIES, type Garage, type KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
@@ -26,6 +27,12 @@ export interface House {
   walk?: { deep: number; arched: boolean };
   /** part of a bridge that the map draws as a building (houses-spans.ts) */
   span?: { of: Span; body: boolean; first: boolean };
+  /** a tower of a Gothic church (belfries.ts) */
+  belfry?: Belfry;
+  /** its tower, where the map draws none, wears a curved hood of slate */
+  hooded?: boolean;
+  /** the map draws its towers: it gets none that nobody recorded */
+  towered?: boolean;
   /** no walls: a roof on posts */
   open: boolean;
   /** a roof out on the water stands on a pontoon: the water's level there */
@@ -73,7 +80,7 @@ function tiers(ground: number, top: number): Grid {
 }
 
 /** A ring with each of its edges moved its own distance outward; the corners where they meet again. */
-function offset(p: number[], out: (i: number) => number): number[] {
+export function offset(p: number[], out: (i: number) => number): number[] {
   const n = p.length / 2, q: number[] = [];
   const nor = (i: number): [number, number] => { const j = (i + 1) % n, dx = p[j * 2] - p[i * 2], dz = p[j * 2 + 1] - p[i * 2 + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
   let a = nor(n - 1);
@@ -98,6 +105,7 @@ export function raise(M: Mesh, h: House): boolean {
   M.begin();
   M.lie = [h.x, h.z, h.way[0], h.way[1]];
   if (h.span?.body) { pier(M, h.span.of, rings[0], edges, h.span.first); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.span.of.water - 1.5, top + 1); }
+  if (h.belfry) { belfry(M, h, h.belfry); f[33] = top; f[37] = 1; f[28] = 0; return M.end(f, h.base, top); }
   if (h.open) {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
@@ -687,7 +695,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
     return;
   }
   if (h.dome && inside(h.rings[0], h.x, h.z)) cupola(M, h, h.dome, top, peak);
-  if (front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
+  if (h.towered || front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
   const y = Math.max(peak + w * 2.2, h.ground + h.eave * 1.45), bell = y - w * 1.9;
   M.box(x, z, front.dx, front.dz, w, w, h.foot, bell, BLANK, TRIM);
   M.box(x, z, front.dx, front.dz, w + 0.15, w + 0.15, bell, bell + 0.25, TRIM);
@@ -698,6 +706,7 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   }
   M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
   const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
+  if (h.hooded) { const q = (w + 0.15) * Math.SQRT2, up = w * (3.4 + 1.2 * roll(h.seed, 53)); M.turned(x, z, HOOD.map(([r, v]) => [r * q, y + 0.3 + v * up] as Pt), 4, PITCHED, t); M.box(x, z, front.dx, front.dz, 0.05, 0.05, y + up, y + up + 1.7, IRON); M.box(x, z, front.dx, front.dz, 0.4, 0.05, y + up + 1.05, y + up + 1.15, IRON); return; }
   M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 4.6 + 1.4 * roll(h.seed, 53) : 1.1)]], 4, PITCHED, t);
 }
 /** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
