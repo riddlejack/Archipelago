@@ -954,12 +954,20 @@ export class Terrain {
   private maps: SunMaps | null = null;
   private shape = -1;
 
+  /** when that was last gone over, ms */
+  private since = 0;
   /** `slip` is how far off, in radians, ground may be drawn: a pixel's worth behind a photo, a little more on the move. */
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
     const step = this.last.distanceTo(eye), H = this.horizon;
-    if (step < MOVE && !turned && H.move === MOVE && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
+    // Whoever rides comes past that every third frame, and each look over the land and the houses is a tenth of all the page does in one (GitHub's Mac, Dumbo, 2026-12-25).
+    // So a look is made to last them for half a second of the way, and the last one, when they have stopped, is as close as ever
+    const now = performance.now(), going = step < 120 ? Math.min(5, (step / Math.max(1, now - this.since)) * 500) : 0, on = H.move > MOVE && H.move <= 5 && now - this.since < 400;
+    // (how coarse the ground may be goes by the speed, so it is another number in every frame of a ride: that is no reason to look again, and a tenth of it none to choose anew)
+    const other = this.shape !== (this.maps?.shape ?? -1);
+    if (step < MOVE && !turned && (H.move === MOVE || on) && (slip === this.slip || (slip > 0.0009 && Math.abs(slip - this.slip) <= this.slip * 0.1)) && !other && H.within(eye)) return;
+    this.since = now;
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
@@ -974,8 +982,8 @@ export class Terrain {
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     // (what the land hides is looked over with room for the next frames where the eye flies, and once more when it has come to rest)
-    const move = Horizon.ahead(step, MOVE);
-    if (move === MOVE || !H.holds(wide, move)) {
+    const move = Math.max(Horizon.ahead(step, MOVE), step < MOVE * 0.7 ? 0 : going);
+    if (other || !H.holds(wide, move) || (move === MOVE && H.move > MOVE && !on)) {
       H.move = move;
       this.looks++;
       if (this.hiding) H.look(wide, (x, z) => this.height(x, z));

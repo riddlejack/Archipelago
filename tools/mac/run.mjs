@@ -700,7 +700,7 @@ function pace() {
     if (was && !p.off) {
       const g = t - was, a = window.photocopy;
       (p.by[p.now] ??= []).push(g);
-      if (g > 250 && p.stops.length < 200) p.stops.push([p.now, Math.round(t), Math.round(g)]);
+      if (g > 250 && p.stops.length < 200) p.stops.push([p.now, Math.round(t), Math.round(g), ...(window.__news ? [window.__news.since(t - g - 700)] : [])]);
       if (a?.show && (!p.rows.length || t - p.rows.at(-1)[1] > 1000)) {
         const r = a.show.rig, q = r.pos, f = r.floor(q.x, q.z, q.y - 1.65);
         p.rows.push([p.now, Math.round(t), r.mode, +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), Math.round(r.yaw), Math.round(r.pitch), +(q.y - 1.65 - f).toFixed(1), +r.depth(q.x, q.z, f).toFixed(1), +(a.ratio ?? 0).toFixed(2), a.pace?.world ?? 0, a.pieces?.every ?? 1, Math.round(a.pacer?.cost ?? 0), +(a.pacer?.show ?? 0).toFixed(1), Math.round(a.pieces?.busy ?? 0)]);
@@ -710,6 +710,19 @@ function pace() {
     requestAnimationFrame(each);
   };
   requestAnimationFrame(each);
+}
+
+/** Runs in the page, before all of it: what the card was given that it had not had before, for whoever asks what a stop was for ("whose" with "stay"). */
+function news() {
+  const all = [], had = new WeakSet(), of = (d) => `${d.size?.width ?? d.size?.[0] ?? d.width ?? d[0] ?? 0}x${d.size?.height ?? d.size?.[1] ?? d.height ?? d[1] ?? 1}x${d.size?.depthOrArrayLayers ?? d.size?.[2] ?? d.depthOrArrayLayers ?? d[2] ?? 1}`;
+  const say = (what, size = 0) => { all.push([performance.now(), what, size]); if (all.length > 6000) all.splice(0, 3000); };
+  const on = (o, f, tell) => { const was = o?.prototype?.[f]; if (was) o.prototype[f] = function (...x) { tell(...x); return was.apply(this, x); }; };
+  if (!window.GPUDevice) return;
+  on(GPURenderPassEncoder, 'setPipeline', (q) => { if (!had.has(q)) { had.add(q); say(`first drawn with ${q.label}`); } });
+  on(GPUDevice, 'createRenderPipelineAsync', (d) => say(`asked for ${d.label}`)); on(GPUDevice, 'createRenderPipeline', (d) => say(`waited for ${d.label}`)); on(GPUDevice, 'createComputePipeline', (d) => say(`compute ${d.label}`));
+  on(GPUDevice, 'createTexture', (d) => say(`picture ${of(d)} ${d.format}`)); on(GPUDevice, 'createBuffer', (d) => { if (d.size > 1 << 18) say('buffer', d.size); });
+  on(GPUQueue, 'writeTexture', (a, d, l, z) => say(`into a picture ${of(z)}`, d.byteLength)); on(GPUQueue, 'copyExternalImageToTexture', (a, b, z) => say(`image ${of(z)}`)); on(GPUQueue, 'writeBuffer', (b, o, d, x, n) => { const k = n ?? d.byteLength; if (k > 1 << 18) say('into a buffer', k); });
+  window.__news = { since: (t) => all.filter((e) => e[0] > t).slice(-30).map(([at, what, size]) => `${Math.round(at)} ${what}${size ? ` ${(size / 1048576).toFixed(1)} MB` : ''}`) };
 }
 
 /** A window that keeps the graphics card at work for as long as it is open: `long` milliseconds of every twenty or so. */
@@ -731,6 +744,7 @@ async function stay(world, engine) {
   if (other) { const q = await other.newPage({ viewport: { width: 300, height: 300 } }); await q.goto('about:blank'); await q.evaluate(burden); }
   const { browser, page, trouble } = await open('about:blank', true, LAPTOP, engine, !!world.stops), shots = [], names = [];
   try {
+    if (world.whose) await page.addInitScript(news);
     await page.addInitScript(pace);
     await page.goto(`${home}/?world=/worlds/${world.from ?? world.name}/&join=off${world.query ?? ''}`, { waitUntil: 'commit' });
     const t1 = performance.now(), is = async (f) => within(60, page.evaluate(f)).catch(() => false);
@@ -782,7 +796,7 @@ async function stay(world, engine) {
       parts_[what] = { fps: +((1000 * q.length) / sum).toFixed(1), p95: Math.round(q[Math.floor(q.length * 0.95)]), worst: Math.round(q.at(-1)), stops: q.filter((x) => x > 250).length, worlds: rows.length ? rows.map((r) => r[11]).sort((x, y) => x - y)[rows.length >> 1] : undefined, sharp: rows.length ? rows.map((r) => r[10]).sort((x, y) => x - y)[rows.length >> 1] : undefined, metres: Math.round(way_), modes: [...new Set(rows.map((r) => r[2]))].join(' ') };
     }
     const under = got.rows.filter((r) => r[8] < -0.4).slice(0, 8), wet = got.rows.filter((r) => r[2] === 'walk' && r[9] > 1.2 && r[8] < 1).slice(0, 8);
-    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, rides, under, wet, stops: got.stops.slice(0, 60), rows: got.rows, shots, names, card: c, trouble, fell: c?.lost || trouble.some((l) => l.startsWith('THE CARD WAS LOST')) /* (a page that came back by itself has a card again) */ ? await fell(since) : undefined };
+    return { opened, there, says: got.says /* a card that gave up: the numbers are then those of an empty page */, parts: parts_, rides, under, wet, stops: got.stops.slice(world.whose ? -90 : 0, world.whose ? undefined : 60), rows: got.rows, shots, names, card: c, trouble, fell: c?.lost || trouble.some((l) => l.startsWith('THE CARD WAS LOST')) /* (a page that came back by itself has a card again) */ ? await fell(since) : undefined };
   } catch (e) {
     return { failed: String(e).slice(0, 400), shots, card: await card(page), trouble, fell: await fell(since) };
   } finally { await within(20, browser.close()).catch(() => {}); if (other) await within(20, other.close()).catch(() => {}); }
