@@ -7,7 +7,7 @@ export const DATA: string = new URL((import.meta.env.VITE_DATA as string | undef
 export interface Story { title: string; text: string; lat: number; lon: number }
 export interface Spot { name: string; lat: number; lon: number }
 /** A world built in full, out of worlds/index.json. */
-export interface World { id: string; name: string; at: [number, number]; within: number; path: string; picture?: string; /** how many pictures before and after lie beside it */ pairs?: number; version?: string; built?: string }
+export interface World { id: string; name: string; at: [number, number]; within: number; path: string; picture?: string; /** how many pictures before and after lie beside it */ pairs?: number; version?: string; built?: string; /** it is built in full, but doesn't count as finished yet */ begun?: boolean }
 /** A place people have worked on, out of earth/index.json. */
 export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number; /** degrees above the level */ tilt?: number; /** metres above the ground, where one doesn't stand on it */ up?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
 
@@ -30,13 +30,16 @@ export class Places {
   constructor() {
     this.ready = Promise.all([list<World>('./worlds/index.json'), list<Improved>('./earth/index.json')]).then(([w, e]) => { this.worlds = w; this.improved = e; });
   }
-  /** The finished world that has a spot in it, the one whose middle is nearest first. */
+  /** The world built in full that has a spot in it, the one whose middle is nearest first. */
   world(at: { lat: number; lon: number }): World | null {
     return this.best(this.worlds, at);
   }
+  /** The worlds that count as finished. */
+  get finished(): World[] { return this.worlds.filter((w) => !w.begun); }
+  done(at: { lat: number; lon: number }): boolean { const w = this.world(at); return !!w && !w.begun; }
   /** The finished worlds, the closest first. */
   near(at: { lat: number; lon: number }, many: number): World[] {
-    return this.worlds.map((w) => ({ w, m: metres({ lat: w.at[0], lon: w.at[1] }, at) })).sort((a, b) => a.m - b.m).slice(0, many).map((q) => q.w);
+    return this.finished.map((w) => ({ w, m: metres({ lat: w.at[0], lon: w.at[1] }, at) })).sort((a, b) => a.m - b.m).slice(0, many).map((q) => q.w);
   }
   /** What people have told of spots round here, for a draft to tell on. */
   stories(at: { lat: number; lon: number }): Story[] {
@@ -68,8 +71,8 @@ const BEST: Spot[] = ([
 ] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
 /** The strips to hang: finished places and nothing else, so that a strip is never a surprise. Only where none is finished yet (somebody's own copy of this site) do places hang that are copied on the spot. */
 export function row(places: Places): Spot[] {
-  const best = BEST.filter((s) => places.world(s)), had = new Set(best.map((s) => places.world(s)));
-  const rest = places.worlds.filter((w) => !had.has(w)).map((w) => ({ name: plain(w.name).split(/, | at /)[0], lat: w.at[0], lon: w.at[1] }));
+  const best = BEST.filter((s) => places.done(s)), had = new Set(best.map((s) => places.world(s)));
+  const rest = places.finished.filter((w) => !had.has(w)).map((w) => ({ name: plain(w.name).split(/, | at /)[0], lat: w.at[0], lon: w.at[1] }));
   const done = [...best, ...rest].slice(0, STRIPS.length);
   return done.length ? done : STRIPS;
 }
