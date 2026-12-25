@@ -33,7 +33,7 @@ const words = (s: Shape): Record<string, string> => told<Record<string, string>>
 /** How far apart the rails lie, metres, where it is not four feet eight and a half inches. */
 const GAUGES: [RegExp, number][] = [[/^(IN|PK|BD|LK|AR|CL)$/, 1.676], [/^(ES|PT)$/, 1.668], [/^(IE|BR)$/, 1.6], [/^(RU|UA|BY|MD|GE|AM|AZ|KZ|UZ|KG|TJ|TM|LT|LV|EE|FI|MN)$/, 1.52], [/^(JP|TW|ID|PH|NZ|ZA|NA|ZW|ZM|BW|MZ|AO|GH|NG|SD|EC)$/, 1.067], [/^(TH|MY|MM|VN|KH|LA|UG|TZ|TN|SN|ML|BF|CI|CM|MG|BO)$/, 1]];
 /** What it takes to lay the yards between the pavements and the houses (roads-rest.ts), all of it fit to be sent to another worker. */
-export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint'>; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
+export interface YardsAsk { p: Float64Array; runs: number[][]; lanes: Lane[]; habit: Pick<Habit, 'rough' | 'foot' | 'one' | 'tint' | 'setts'>; base: number; yard: Yard; squares: Pick<Square, 'stone' | 'area' | 'tint' | 'way'>[] }
 export const yardsOf = async (plot: Plot, { lanes, habit, base, yard, squares, ...k }: YardsAsk, told?: (t: Trim) => void): Promise<{ at: Float32Array; index: Uint32Array } | null> =>
   rest(k as Parameters<typeof rest>[0], lanes, habit, base, yard, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'), squares, told);
 type LayYards = (o: YardsAsk, told: (t: Trim) => void) => ReturnType<typeof yardsOf>;
@@ -314,7 +314,7 @@ export async function roads(plot: Plot, by: { level: (o: LevelAsk) => Promise<Le
     const yard: Yard = { of: classes, own, solid, wet: plot.shore?.walls.length ? plot.shore.wet : null, tar: tarred, half: HALF, n: N }, { rough, foot, one, tint } = H;
     let told!: (t: Trim) => void;
     const trimmed = new Promise<Trim>((f) => { told = f; });
-    const laying = lay({ p: Float64Array.from(K.p), runs: K.runs, lanes: low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)).map(laneOf), habit: { rough, foot, one, tint }, base: sq.at.length / 9, yard, squares: open.map(({ stone, area, tint, way }) => ({ stone, area, tint, way })) }, told);
+    const laying = lay({ p: Float64Array.from(K.p), runs: K.runs, lanes: low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)).map(laneOf), habit: { rough, foot, one, tint, setts: H.setts }, base: sq.at.length / 9, yard, squares: open.map(({ stone, area, tint, way }) => ({ stone, area, tint, way })) }, told);
     const kerbs = Promise.race([trimmed, laying.then(() => trimmed)]).then(({ level, of }): Files => {
       for (const o of level) K.p[o] = 2;
       classes.set(of);
@@ -506,8 +506,11 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       if (got.some((g) => Math.abs(((a - g.yaw + 540) % 360) - 180) < 50)) continue;
       const u = Math.sin(a / D), v = -Math.cos(a / D);
       let top = -90, up = 0, seen = 0;
+      // (a bank or a slope right before one is no view: nothing but earth stood in the picture)
+      let bank = 0;
+      for (const d of [4, 8, 14, 22]) bank = Math.max(bank, Math.atan2(plot.ground(x0 + u * d, z0 + v * d) - y, d) * D);
       for (let d = 30; d < 28000; d *= 1.16) { const e = Math.atan2(plot.ground(x0 + u * d, z0 + v * d) - y - (d * d) / 14.7e6, d) * D; if (e > top) { if (top > -89) up += (e - top) * Math.min(1, d / 1500); top = e; seen = d; } }
-      const score = top * 0.8 + up * 0.3 + Math.log10(seen) * 1.4 - (clear(x0, z0, u, v) < 25 ? 9 : 0);
+      const score = top * 0.8 + up * 0.3 + Math.log10(seen) * 1.4 - (clear(x0, z0, u, v) < 25 ? 9 : 0) - 2 * Math.max(0, bank + 1) - (seen < 400 ? 1.3 * Math.max(0, top - 4) : 0);
       if (score > best) { best = score; yaw = a; pitch = Math.max(-6, Math.min(14, top * 0.6)); }
     }
     got.push({ x: x0, z: z0, yaw, score: 0, name: `Looking ${'north north-east east south-east south south-west west north-west'.split(' ')[Math.round(yaw / 45) % 8]}`, pitch });
