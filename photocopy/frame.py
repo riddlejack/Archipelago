@@ -292,9 +292,12 @@ def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
     way = np.array([math.sin(a), -math.cos(a)])
     low = [q["line"] for q in fences.plan(w) if q["sort"] not in fences.WALLS and float(np.median(q["top"] - q["foot"])) < 1.4 and np.hypot(*(q["line"] - at).T).min() < 60]
     y0 = float(w.height(*at)[0])
+    # (a wall that holds up a street has a parapet over a deep drop, a foot thick: Porto lay behind one from across its river)
+    low = [shapely.LineString(q) for q in low if len(q) > 1] + [
+        shapely.LineString(q[0]).buffer(.3) for q in w.data.get("embanked") or [] if len(q[0]) > 1 and np.median(q[1] - q[2]) > 1.5 and shapely.LineString(q[0]).distance(shapely.Point(at)) < 20]
     if not low or not abs(v["y"] - y0) < 3:
         return v
-    all_ = shapely.MultiLineString([q for q in low if len(q) > 1])
+    all_ = shapely.GeometryCollection(low)
     if not shapely.LineString([at, at + way * most]).intersects(all_):
         return v
     s = np.arange(0, most, .1)
