@@ -166,6 +166,18 @@ def test_a_yard_the_map_has_no_name_for_meets_the_square_beside_it_along_the_squ
     assert shapely.box(-28, -28, 28, 28).difference(yard).difference(mapped).area < .01  # nor short of it
 
 
+def test_a_strip_between_two_pavings_is_laid_however_narrow_it_is():
+    grid = Grid(32, 256)
+    x, z = grid.centres()
+    lane, floor = shapely.box(-31, -20, 31, 0), shapely.box(-31, 1.25, 31, 20)
+    stone = np.where((z > -20) & (z < 20), surface.PAVING, surface.GRASS).astype(np.uint8)
+    _, left = squares.rest(SimpleNamespace(data={"near": {}, "paved": [lane, floor]}), stone, grid)
+    assert abs(shapely.union_all(left).intersection(shapely.box(-31, 0, 31, 1.25)).area - 62 * 1.25) < 2
+    stone[(z > 1) | (z < -20)] = surface.GRASS  # the same strip with a lawn beyond it is the lane's ragged hem
+    _, left = squares.rest(SimpleNamespace(data={"near": {}, "paved": [lane]}), stone, grid)
+    assert not left
+
+
 def test_one_square_has_two_pavings_at_most():
     side = [shapely.box(x, 0, x + 10, 10) for x in (0, 10, 20, 30)]
     assert [k for _, k in squares.agreed([(g, None) for g in side], lambda g: 5)] == [5] * 4  # nobody says: one town, one stone

@@ -1092,6 +1092,7 @@ def level(w, plan: Plan) -> None:
     on = surface.rasterize(shapes, g).astype(np.float32)
     if on.shape != y.shape:
         return
+    was = y.copy()
     s = 2.4 / g.cell
     even = lambda on: ndimage.gaussian_filter(y * on, s) / np.maximum(ndimage.gaussian_filter(on, s), 1e-3)
     smooth = even(on)
@@ -1103,6 +1104,50 @@ def level(w, plan: Plan) -> None:
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
     _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)], mouths=True)
+    _shelved(w, was, [*plan.kerbed, *(q for q, _ in unkerbed(w, plan))])
+
+
+def _shelved(w, was: np.ndarray, streets: list, near: float = 2.0, far: float = 3.2) -> None:
+    """A paved walk that runs along a street with a strip of green between keeps the height it had: level with itself from one edge to the other. The bank between the two is
+    as steep as it must be. Where a street's own levelling ran out in the middle of such a walk, the walk hung down over the bank, with an edge like a wave. `near`, `far`: metres
+    from the street's edge to the walk's where the one still says how high the other lies, and where it has no more say."""
+    ways = [s for s in w.data["near"].get("segment", []) if s.props.get("class") in ("footway", "cycleway", "pedestrian") and s.props.get("subclass") not in ("sidewalk", "crosswalk", "cycle_crossing") and
+            not s.props.get("country") and s.geom.geom_type == "LineString" and s.geom.length > 6 and not surface.raised(s)]
+    g, y = w.grids[0], w.ground[0]
+    w.data["shelves"] = []
+    if not ways or not streets:
+        return
+    off = ndimage.distance_transform_edt(surface.rasterize([(q.geom.buffer(surface.width_of(q) / 2), 1) for q in streets], g) == 0) * g.cell
+    at, up, reach, say = [], [], [], []
+    for s in ways:
+        n, half = max(5, round(s.geom.length / 1.5) + 1), max(surface.width_of(s) / 2, .7)
+        p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        side = np.stack([-t[:, 1], t[:, 0]], 1) * half
+        k = np.clip((g.sample(off, *p.T) - half - near) / (far - near), 0, 1) * (np.abs(p) < g.half - 12 * g.cell).all(1)
+        if not k.any() or max(np.abs(g.sample(y, *(p + side * o).T) - g.sample(was, *(p + side * o).T))[k > .5].max(initial=0) for o in (-1, 0, 1)) < .12:
+            continue
+        k = ndimage.gaussian_filter1d(ndimage.minimum_filter1d(k, 9, mode="nearest"), 2, mode="nearest")  # (and goes down to a street it comes to as a ramp does)
+        h = np.median([g.sample(was, *(p + side * o).T) for o in (-1, 0, 1)], axis=0)
+        at.append(p), up.append(ndimage.gaussian_filter1d(h, 1.5, mode="nearest")), reach.append(np.full(n, half + .7)), say.append(k)
+        w.data["shelves"] += [shapely.LineString(p[a:b]).buffer(half + .7, cap_style="flat") for a, b in _spans(k > .5) if b - a > 1]
+    if not at:
+        return
+    at, up, reach, say = (np.concatenate(q) for q in (at, up, reach, say))
+    x, z = g.centres()
+    by = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(reach[a:a + 400].max() + 1), 1) for a in range(0, len(at), 400)], g) > 0
+    d, i = spatial.cKDTree(at).query(np.column_stack([x[by], z[by]]), k=4, workers=-1)
+    i = np.minimum(i, len(at) - 1)
+    k = 1 / np.maximum(d, .3) ** 3
+    t = np.clip(((reach[i] * k).sum(1) / k.sum(1) + .9 - d[:, 0]) / .9, 0, 1) * (say[i] * k).sum(1) / k.sum(1)
+    y[by] += (((up[i] * k).sum(1) / k.sum(1) - y[by]) * t).astype(y.dtype)
+
+
+def _spans(on: np.ndarray) -> list[tuple[int, int]]:
+    """Where runs of true begin and end."""
+    e = np.flatnonzero(np.diff(np.concatenate([[0], np.asarray(on).astype(int), [0]])))
+    return list(zip(e[::2], e[1::2]))
 
 
 DROP = 1.2  # metres: more than this between one cell and the next, by a wall that is known, is that wall
@@ -1192,9 +1237,16 @@ def _paths(w) -> None:
         lean = np.abs(w.height(*(p + o).T) - w.height(*(p - o).T)) / 3
         if (steep := float(np.median(lean))) > .45 and not any(r.get("value") for r in s.props.get("width_rules") or []):
             s.props["fits"] = round(min(surface.width_of(s), max(1.6, 2.6 / steep)), 2)  # out of a cliff nobody cuts more than two or three can walk on
+        reach = max(surface.width_of(s) / 2, .7) + (.7 if s.props["class"] in ("footway", "cycleway", "pedestrian", "living_street") and not s.props.get("country") else .3)  # (the ground is told metre by metre: a paved walk level only as far as its edge has an edge that wavers)
         if np.quantile(lean, .8) > .14:
-            out.append((s, max(surface.width_of(s) / 2, .7) + .3))
+            out.append((s, reach))
+        else:  # (a long walk through a park that follows a bank for a stretch of it is a shelf there)
+            at = np.linspace(0, s.geom.length, n)
+            on = ndimage.binary_dilation(ndimage.binary_opening(np.concatenate([[False], lean > .1, [False]]), np.ones(3)), np.ones(5))[1:-1]
+            ends = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]])))
+            out += [(replace(s, geom=ops.substring(s.geom, at[i], at[j - 1])), reach) for i, j in zip(ends[::2], ends[1::2]) if at[j - 1] - at[i] > 6 and lean[i:j].max() > .14]
     if out:
+        _smooth(w, [s.geom.buffer(reach) for s, reach in out if reach - max(surface.width_of(s) / 2, .7) > .5])
         _grade(w, out, 1.3, most=2.8, slopes=True)
     if flights:
         _smooth(w, [s.geom.buffer(reach + BESIDE) for s, reach in flights])

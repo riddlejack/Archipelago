@@ -261,6 +261,29 @@ def test_a_path_across_a_steep_hillside_is_a_shelf():
         assert lean < less if less else lean > 2
 
 
+def test_a_walk_on_the_bank_beside_a_street_keeps_the_height_it_had(monkeypatch):
+    N = SimpleNamespace
+    g = Grid(48, 96)
+    x, z = g.centres()
+    monkeypatch.setattr(paving.surface, "width_of", lambda s: s.props["width"])
+    street = N(geom=shapely.LineString([(-46, 0), (46, 0)]), props={"class": "service", "width": 6})
+    up = np.clip(z - 3, 0, 4) * .45  # a street, a bank and a level park
+    for middle, left in ((9, True), (5.2, False)):  # and a walk in the park, or one that is the street's own pavement
+        walk = N(geom=shapely.LineString([(-30, middle), (30, middle)]), props={"class": "footway", "width": 2})
+        w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [street, walk], "building": []}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        was = w.ground[0].copy()
+        paving._grade(w, [(street, 3 + 5)])
+        now = w.ground[0].copy()
+        assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) > .15 or not left  # hung down over the bank
+        paving._shelved(w, was, [street])
+        assert np.abs(w.ground[0] - now)[np.abs(z) < 4].max() == 0  # nothing of it on the street
+        if left:
+            assert abs(w.height(0, middle + 1) - w.height(0, middle - 1)) < .06 and abs(w.height(0, middle) - 1.8) < .1
+        else:
+            assert not w.data["shelves"] and np.allclose(w.ground[0], now)
+
+
 def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
     line = np.array([[0., 0.], [10., 0.]])
     w = SimpleNamespace(data={"embanked": [(line, np.full(2, 3.), np.zeros(2), False, False)]})

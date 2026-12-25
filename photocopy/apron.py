@@ -57,6 +57,7 @@ def even(w) -> None:
     # a terrace wall's own floor and the paving at its foot are laid already (drywall.squared), and evened they were one slope again with the wall's top hanging over it
     off += [(shapely.Polygon(np.vstack([v[:, :2] - 4.2 * v[:, 2:4], (v[:, :2] + 1.8 * v[:, 2:4])[::-1]])).buffer(0), 1) for v in w.data.get("drywalls") or [] if len(v) > 1]
     off += [(shapely.Polygon(q).buffer(0), 1) for q in w.data.get("squared") or []]
+    off += [(q.buffer(.5), 1) for q in w.data.get("shelves") or []]  # (nor is a walk along a bank a hump in it)
     if off:
         made &= surface.rasterize(off, g) == 0
     if (told := w.data.get("floored")) is not None:  # what lies under a floor of a place's own is out of sight, and evened it would come up through that floor
