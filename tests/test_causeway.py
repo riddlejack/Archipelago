@@ -50,6 +50,20 @@ def test_a_street_below_keeps_its_way_and_a_slope_stays_a_slope():
     assert np.array_equal(w.ground[0], before)
 
 
+def test_the_other_half_of_a_road_round_an_island_is_carried_with_its_pavement():
+    other = ([(30, 0), (36, 10), (52, 10), (58, 0)], "primary")
+    walk = ([(20, 21), (40, 19), (54, 17), (66, 8), (120, 8)], "footway")
+    street = ([(20, 34), (120, 34)], "residential")
+    w = town([ROAD, other, walk, street], lambda x: np.where(x < 60, 0.0, 5.0))
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    w.ground[0][z > 13] = 0
+    w.data["survey"] = w.ground[0].copy()
+    causeway.fill(w)
+    s = np.arange(40, 50.0)
+    assert np.abs(w.height(s, 0 * s + 10) - 5).max() < .3 and np.abs(w.height(s, 0 * s + 19) - 5).max() < .3
+    assert np.abs(w.height(s, 0 * s + 34)).max() < .3
+
+
 def test_a_pavement_that_parts_from_the_road_before_the_bridge_is_carried_along():
     walk = ([(20, 13), (64, 8), (120, 8)], "footway")
     street = ([(20, 24), (120, 24)], "residential")
