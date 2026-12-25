@@ -295,8 +295,8 @@ def plant(w) -> dict | None:
     how wide against how it was grown, how light, and the height of the soil it stands in where that was told (else -1e9). None where the map knows of nothing."""
     from . import things  # (which draws on much that draws on this)
     hedges, beds, told_beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w), things.potted(w)
-    vine = vines.rows(w)
-    if not hedges and not beds and not told_beds and not len(vine):
+    vine, trained = vines.trained(w)
+    if not hedges and not beds and not told_beds and not len(vine) and not len(trained):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -388,9 +388,10 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    if len(vine):
-        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
-        kinds.append(vines.kind(w))
+    for A, sort in ((vine, vines.kind(w)), (trained, dict(vines.TRAINED))):
+        if len(A):
+            rows.append(np.column_stack([A[:, 0] + len(kinds), A[:, 1:]]))
+            kinds.append(sort)
     rows = [np.column_stack([r, np.full(len(r), -1e9)]) for r in rows]
     for q in told_beds:
         how, h, p = things.POTTED[q["kind"]], q["tall"], np.array(q["stand"])

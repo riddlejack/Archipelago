@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { packed } from './load';
 import { ARM_OUT, HIP_X, clamp, lerp, shoulder, smooth } from './person-rig';
-import { ask } from './ask';
+import { ask, blob } from './ask';
 
 export type Frame = 'm' | 'f' | 'c';
 const { PI, sin, cos, floor, hypot, atan2 } = Math;
@@ -149,7 +149,7 @@ function unfold(raw: ArrayBuffer, start: number, [, rows, cols]: number[], pose:
 
 /** Fetches it. `neck` is how thick the modelled heads' necks are where they end, which the trunk grows into. */
 export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number) => number): Promise<void> => (coming ??= (async () => {
-  const r = await ask(packed['people/bodies.bin'] ?? 'people/bodies.bin', (q) => q.blob());
+  const r = await ask(packed['people/bodies.bin'] ?? 'people/bodies.bin', blob);
   const raw = await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[] };
   const pictures = (doc.folds ?? []).map(async (n) => {
@@ -178,7 +178,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
 let robing: Promise<void> | null = null;
 /** The robes laid on those who sit. Few places have anybody who wears them, so they come on their own. Whoever has none wears the robe of one who stands. */
 export const loadRobes = (): Promise<void> => (robing ??= (async () => {
-  const r = await ask(packed['people/robes.bin'] ?? 'people/robes.bin', (q) => q.blob());
+  const r = await ask(packed['people/robes.bin'] ?? 'people/robes.bin', blob);
   const raw = await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { robes: Record<string, [number, number[]]>; poses: Record<string, number[][]> };
   for (const [n, [start, shape]] of Object.entries(doc.robes)) robes.set(n, () => unfold(raw, from + start, shape, doc.poses[n.split('-')[1]]));

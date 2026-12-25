@@ -79,6 +79,8 @@ export interface Plot {
   quayed?: Uint8Array;
   /** metres of the sea's level in this frame, at the spot */
   sea: number;
+  /** the open land here is vineyards: what the coarse cover calls scrub or crops past the near map is more of them (vineyards.ts) */
+  wine?: boolean;
   /** by layer: building, building_part, segment, water, land, land_use, land_cover, infrastructure, place */
   map: Record<string, Shape[]>;
   /** how far out the houses, and how far out the streets, are fetched in full */

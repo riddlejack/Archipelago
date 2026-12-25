@@ -6,7 +6,7 @@ import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
 import type { FarHousesDoc } from './far-houses';
 import type { StreetsDoc } from './outskirt-sums';
-import { ask, Missing } from './ask';
+import { ask, blob, Missing } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -75,7 +75,9 @@ export interface PlantsDoc {
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
     months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
   /** hedges and beds, each plant where it was put (photocopy/garden.py): `row` floats for each, its kind, x, z, height, turn, width, lightness and, since rows have eight, the height of the soil of a raised bed (or -1e9). `box`: how long and how broad a piece of hedge is, metres, how ragged, how long its leaves are and how they are set */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: number[]; /** its clipped face out of the library, and how many metres that picture is across */ face?: { file: string; across: number }; brush?: import('./plant-bush').BrushDoc }[]; file: string; row?: number };
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; /** seen from no farther, metres */ reach?: number; box?: number[]; /** its clipped face out of the library, and how many metres that picture is across */ face?: { file: string; across: number }; brush?: import('./plant-bush').BrushDoc }[]; file: string; row?: number };
+  /** vineyards told by their parcels (draft/vineyards.ts), whose vines are planted where a visitor comes by: which of the garden's `kinds` they are, metres from row to row, along a row, and from a parcel's edge to its first one; of each parcel its outline and holes, which way its rows run, how light it is */
+  vines?: { kind: number; apart: number; along: number; edge: number; parcels: { p: number[][]; way: [number, number]; tone: number }[] };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -317,7 +319,7 @@ export class Source {
   }
   private async get(name: string): Promise<Blob> {
     await this.here(name);
-    const whole = async (r: Response): Promise<Blob> => { const b = await r.blob(); this.bytes += b.size; return b; };
+    const whole = async (r: Response): Promise<Blob> => { const b = await blob(r); this.bytes += b.size; return b; };
     try { return await ask(this.url(name), whole, this.late.has(name) ? { priority: 'low' } : {}); } catch (e) {
       // a picture that is there only at its whole size comes at that, and costs nobody the place
       const at = packed[name];

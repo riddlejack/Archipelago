@@ -27,6 +27,8 @@ const set = (s: string): Set<string> => new Set(s.split(' '));
 /** where outdoor units hang on walls and washing hangs on balconies, where a dish is on every other roof, where boxes of flowers are on every sill */
 const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL PS JO LB EG MA TN DZ LY SA AE QA OM KW BH YE IQ IR PK IN BD LK NP CN TW HK MO JP KR VN TH KH LA MM MY SG ID PH BR MX AR CL CO PE UA RU KZ UZ');
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
+/** where the lower half of a shutter is hinged at the top and pushed out for air: Genoa's way, and the ports it traded with */
+const AJAR = set('IT SM MC MT HR ME AL GR LY TN');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
 /** where little lamps on bent necks lean over a painted board */
 const NECKS = set('GB IE US CA');
@@ -297,8 +299,9 @@ export class Layout {
     const bloom = pick([[0.62, 0.02, 0.03], [0.70, 0.10, 0.22], [0.75, 0.72, 0.66], [0.40, 0.08, 0.42], [0.80, 0.42, 0.03]], this.r(70 + u));
     if (this.doc.flowers) { // geraniums: they fill the sill and hang down before it, more flower than leaf
       const red = pick<Rgb>([[0.56, 0.012, 0.014], [0.50, 0.012, 0.03], [0.62, 0.05, 0.13], [0.66, 0.20, 0.30]], this.r(70 + u) * this.r(71 + u) + 0.3 * this.house(22)), long = 0.42 + 0.3 * this.r(72 + u);
-      this.put('leaves', u, y + 0.13 - long * 0.6, out + 0.02, wide * 1.06, long, 0.34, [0.055, 0.125, 0.03], 0, 75, { extra: pack(red) });
-      for (const e of wide > 0.8 ? [-1, 1] : [0]) this.put('leaves', u + e * wide * (0.2 + 0.08 * this.r(73 + e, y)), y + 0.17 - long * (0.52 + 0.2 * this.r(74 + e, y)), out + 0.075, wide * (e ? 0.52 : 0.9), long * 0.72, 0.29, dim(red, 0.75 + 0.35 * this.r(75 + e, y)), 0, 110, { extra: pack(red) });
+      // (they stand in the box and spill over its front, no farther out than a hand: seen along the wall they hung in the air beside it. Rothenburg)
+      this.put('leaves', u, y + 0.24 - long * 0.5, out - 0.02, wide * 1.02, long, 0.27, [0.055, 0.125, 0.03], 0, 75, { extra: pack(red) });
+      for (const e of wide > 0.8 ? [-1, 1] : [0]) this.put('leaves', u + e * wide * (0.2 + 0.08 * this.r(73 + e, y)), y + 0.25 - long * (0.42 + 0.2 * this.r(74 + e, y)), out + 0.02, wide * (e ? 0.52 : 0.9), long * 0.72, 0.24, dim(red, 0.75 + 0.35 * this.r(75 + e, y)), 0, 110, { extra: pack(red) });
       return;
     }
     this.put('leaves', u, y + 0.06, out - 0.02, wide * 0.95, 0.34, 0.25, [0.055, 0.115, 0.028], 0, 55, { extra: pack(bloom) });
@@ -728,7 +731,7 @@ export class Layout {
     if (sw < 0.22 || bare(w, bay, floor, this.shut)) return;
     const [left, right] = shutLeaves(w, bay, floor, this.shut);
     const c = this.shutterColor(bay, floor), high = wh + 0.06, foot = y - 0.03, reach = 62;
-    const flap = left && right && wh > 1 && this.r(bay + 170, floor) < 0.4 ? 0.35 + this.r(bay + 171, floor) * 0.3 : 0, low = high * 0.44;
+    const flap = AJAR.has(this.cc) && left && right && wh > 1 && this.r(bay + 170, floor) < 0.4 ? 0.35 + this.r(bay + 171, floor) * 0.3 : 0, low = high * 0.44;
     for (const e of [-1, 1]) {
       if (e < 0 ? left : right) {
         const at = u + (e * ww) / 4, wide = ww / 2 - 0.012;

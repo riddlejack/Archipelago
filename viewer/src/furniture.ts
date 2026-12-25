@@ -7,6 +7,7 @@ import { Litter } from './litter';
 import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
 import { PARKED, Rows, type Put } from './scooters';
+import { platesOf } from './bike-plates';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
@@ -134,7 +135,7 @@ export class Furniture {
     this.pits(trunks);
     yield;
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
-    const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
+    const mat = propMaterial(this.glow, false, this.plated), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
     this.scraps.build(mat, this.group);
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
@@ -299,6 +300,7 @@ export class Furniture {
     for (const [i, at] of stops.entries()) this.stop(at, i, stops);
   }
 
+  private plated: THREE.DataTexture | null = null;
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
     const stood: [number, number][] = [], put: Put = (kind, x, z, yaw, tint, road) => {
@@ -319,6 +321,7 @@ export class Furniture {
       return true;
     };
     this.squat = true;
+    this.plated = platesOf(this.doc);
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
     rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));

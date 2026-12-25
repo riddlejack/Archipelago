@@ -136,6 +136,38 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
+def _steep(w, houses: np.ndarray, step: float = 14.0) -> np.ndarray:
+    """How steep the ground is that each house stands on, rise over run."""
+    x, z = houses[:, 0], houses[:, 2]
+    if not len(x):
+        return np.zeros(0)
+    return np.hypot(w.height(x + step, z) - w.height(x - step, z), w.height(x, z + step) - w.height(x, z - step)) / (2 * step)
+
+
+CASCADE = 4.0  # what a look is worth that is full of houses going down a slope into the water
+
+
+def _cascade(f, houses: np.ndarray, steep: np.ndarray) -> np.ndarray:
+    """How much of each look houses on a steep slope fill, one over the other, 0 to 1. Counted by the size they have in the picture: hundreds of flat roofs far off weigh nothing here.
+    Oia had been shown from the road behind it, over a dry field to a plain of roofs, with all its white houses above the crater at one's back."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 35) & (d < 400) & (steep > .15)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    under = np.degrees(np.arctan2(houses[q, 1] - f.eye[1], d[q]))
+    size = np.minimum(np.minimum(np.sqrt(houses[q, 3]), 16) * 5 / d[q] ** 2 * 3283, 40)  # a front of two floors, in square degrees
+    size *= np.clip((steep[q] - .15) / .3, 0, 1) * np.clip((under + 32) / 10, 0, 1)
+    within = _between(to[None], f.az[:, None]) < WIDE * .42
+    full = within @ size
+    mean = within @ (size * under) / np.maximum(full, 1e-6)
+    piled = np.sqrt(np.maximum(within @ (size * under ** 2) / np.maximum(full, 1e-6) - mean ** 2, 0))  # degrees that they reach up and down: a row along the foot of the picture is no cascade
+    return (1 - np.exp(-full / 250)) * np.clip((piled - 1.5) / 2, 0, 1)
+
+
 DEEP = 1.8  # what `_depth` is worth; a town that has none of it loses as much as one that has it all wins
 STEEPLES = 1.2  # the church towers in a look over an old town
 
@@ -1599,8 +1631,34 @@ def _walled(w, spot, to, near: float = 30.0) -> bool:
     return any(sight.intersects(f.geom) and not marvels.gone(w, f.geom) and not marvels.holds(w, f.geom.centroid) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and not f.props.get("is_underground"))
 
 
+def _to_the_walls(w) -> list | None:
+    """The tops with every house out to its own walls. A survey of five metres has a house begin two or three metres behind its front, and at Utrecht one stood with an elbow at
+    the bricks. Only houses that the survey has too: a gate or a hall on columns stays open."""
+    F = [(p, h) for (p, h, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or []) if h > 3 and not k.startswith("embankment/") and p.area > 12]
+    if not F or getattr(w, "top", None) is None or w.top[0] is None or w.ground[0] is None:
+        return None
+    g, top = w.grids[0], w.top[0]
+    which = surface.rasterize([(p, i + 1) for i, (p, _) in enumerate(F)], g, np.int32)
+    on, n = which > 0, len(F) + 1
+    up = top - w.ground[0]
+    seen = np.bincount(which[on], up[on] > 2.5, n) / np.maximum(np.bincount(which[on], minlength=n), 1)
+    high = np.array([0.0] + [h for _, h in F], np.float32)
+    on &= (seen > .5)[which] & (up < 2.5)
+    return [np.where(on, w.ground[0] + high[which], top).astype(top.dtype), *w.top[1:]]
+
+
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike: where people have chosen a view for this very place, that one goes before all we find."""
+    if (tops := _to_the_walls(w)) is None:
+        return _find(w, reach, many)
+    kept, w.top = w.top, tops
+    try:
+        return _find(w, reach, many)
+    finally:
+        w.top = kept
+
+
+def _find(w, reach: float, many: int) -> list[dict]:
     here, by = told(w)
     out = here[:2]
     for v in [*(_off_rail(w, v) for v in _found(w, reach, many)), *by]:
@@ -1614,6 +1672,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
 def _found(w, reach: float, many: int) -> list[dict]:
     P = _candidates(w, reach)
     rows, houses, stood = [], _houses(w, reach), []
+    steep = _steep(w, houses)
     walls, castle = _ruined(w), _castle(w)
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
@@ -1627,7 +1686,11 @@ def _found(w, reach: float, many: int) -> list[dict]:
     asked, lapped = [*map(tuple, P), *decks, *map(tuple, signs)], _lapped(w)
     with ThreadPoolExecutor(4) as hands:
         told = list(hands.map(lambda at: _score(w, *at, houses, decks.get(at), lapped), asked))
-    for (x, z), (v, wet, f) in zip(asked, told):
+    # houses down a slope: with a third of the look water it is as good as with all of it, and without any (Setenil goes down into a gorge) worth half
+    falling = [_cascade(f, houses, steep) * (.4 + .6 * np.sqrt(np.clip(wet / .35, 0, 1))) for _, wet, f in told]
+    crest = max((float(c.max()) for c in falling), default=0.0)
+    known = float(np.clip((crest - .35) / .3, 0, 1))  # 1 in a town that is known for it
+    for (x, z), (v, wet, f), cascade in zip(asked, told, falling):
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
@@ -1640,8 +1703,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             here = math.hypot(x, z) < 15  # (who types in a lookout stands at it, and looks out: not at the rock at its back)
             v = v + (2.4 if here else .6) - 2.0 * here * np.clip((sky - 16) / 12, 0, 1) + (.9 * np.clip([_afar(f, a) / 10 for a in az], 0, 1) if here else 0)
-        over = _village(f, houses) * np.clip(wet, 0, 1)
+        over = _village(f, houses) * np.clip(wet, 0, 1) * (1 - .8 * known * (1 - np.clip(cascade / max(.6 * crest, .1), 0, 1)))  # (there a plain of roofs over the sea is the back of the town)
         v = v + 1.1 * np.sqrt(over) + .7 * np.clip((over - .45) / .25, 0, 1)  # a village over the water: Oia, Positano, Manarola
+        v = v + CASCADE * cascade * (1 + .7 * _depth(f, houses, wet)) * (1.4 if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10 else 1)  # (best with something behind it; and often somebody has marked the spot on the map)
         v = v + DEEP * (_depth(f, houses, wet) - .7 * _village(f, houses))
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
@@ -1708,7 +1772,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if not road and not fall and w.look is None:
             yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
             if name.startswith("Over ") and (low := _down(f, houses, yaw)) < 0:  # the town lies in the picture, and not under its lower edge
-                pitch = max(min(pitch, low + 16), -14.0)
+                pitch = max(min(pitch, low + (6 if known > .5 else 16)), -14.0)  # (on a slope they go on far below the middle one)
             if name == getattr(castle, "name", None):  # what people come for stands in the middle half, on its own feet
                 off = (k[1] - yaw + 180) % 360 - 180
                 yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
@@ -1716,7 +1780,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) in hung and (x, z) in framed and fall:
             one = dict(one, lens=framed[x, z][0], pitch=framed[x, z][1])
         if (x, z) not in hung:
-            stands = (lambda X, Z, yaw=yaw: _open(w, X, Z) & np.array([over_canal(*q, yaw) for q in zip(X, Z)], bool)) if (x, z) in laned else lambda X, Z: _open(w, X, Z)  # (a few steps on, Bourton's river was behind one's back)
+            tight = waterlane.at_elbow(w, x, z, yaw) + .1 if (x, z) in laned else 1.0
+            stands = (lambda X, Z, yaw=yaw, tight=tight: _open(w, X, Z) & np.array([over_canal(*q, yaw) and waterlane.at_elbow(w, *q, yaw) <= tight for q in zip(X, Z)], bool)) if (x, z) in laned else lambda X, Z: _open(w, X, Z)  # (a few steps on, Bourton's river was behind one's back)
             one, against = frame.better(w, one, stands, beside=.4 if fall and (x, z) in tops else .3 if road else 0)
             if (x, z) in laned:  # and the water stays in the picture's lower part
                 one = dict(one, pitch=round(max(min(one["pitch"], one.get("lens", 48) / 2 - 11), pitch), 1))
