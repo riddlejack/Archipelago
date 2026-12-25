@@ -119,6 +119,9 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
             m = wet & ((y - c[0]) ** 2 + (x - c[1]) ** 2 <= 9)
             if not any((m & e).any() for e, _, _ in ends):
                 ends.append((m, float(np.percentile(low[m], 40)), False))
+    least, sure = min((v, known) for _, v, known in ends)  # (where the middle ring knows it to leave, a coarse survey may well have a side arm's end lie a little lower)
+    if cell <= 2 and (m := _bottom(wet, low, [e for e, _, _ in ends], cell, least - (4 if sure else .75))) is not None:
+        ends.append((m, float(np.percentile(low[m], 40)), False))
     least, most = min(v for _, v, _ in ends), max(v for _, v, _ in ends)
     # it leaves where it is lowest, and by any other end as low as that
     mouth = [v <= least + min(2.0, .1 * (most - least)) for _, v, _ in ends]
@@ -134,6 +137,31 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
     y, x = np.gradient(ndimage.gaussian_filter(_spread(lev, wet), 2.0), cell)
     k = np.maximum(np.hypot(x, y), 2e-5) / np.maximum(np.hypot(gx, gz), 1e-12)
     return lev, -gx * k, -gz * k
+
+
+def _bottom(wet: np.ndarray, low: np.ndarray, ends: list, cell: float, under: float) -> np.ndarray | None:
+    """Where running water goes under a bridge or a street and is cut off there, lower than every end it has at the rim: its way out. A hollow halfway along it is a slip of the survey's.
+    Setenil's two arms were taken to run out at the rim, uphill from where they meet, and stood level at that height four metres over their bed."""
+    wide = ndimage.distance_transform_edt(wet) * cell
+    y, x = np.ogrid[:wet.shape[0], :wet.shape[1]]
+    left = wet & (low < under)
+    for e in ends:
+        left &= ~ndimage.binary_dilation(e, iterations=max(1, int(20 / cell)))
+    for _ in range(6):
+        if not left.any():
+            return None
+        c = np.unravel_index(np.argmin(np.where(left, low, np.inf)), wet.shape)
+        far = np.hypot(y - c[0], x - c[1]) * cell
+        broad = 2 * float(wide[(far < 12) & wet].max())
+        round_ = wet & (far < 14 + 2 * broad)
+        lab, k = ndimage.label(round_, np.ones((3, 3)))
+        at = lab == lab[c]
+        # the tip: from here every way on along the water leaves by one side
+        ring = ndimage.label(at & (far > 8 + broad), np.ones((3, 3)))[1]
+        if ring == 1 and (m := at & (far <= max(3 * cell, 3.))).sum() > 2 and np.percentile(low[m], 40) < under:
+            return m
+        left &= ~(at & (far < 14 + 2 * broad))
+    return None
 
 
 def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray, sure: list) -> np.ndarray:
