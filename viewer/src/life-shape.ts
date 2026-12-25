@@ -186,9 +186,9 @@ const DEER: Beast = {
 };
 const slim = (k: number): Pick<Beast, 'fore' | 'hind'> => ({ fore: fore(k, .92), hind: hind(k, .94) });
 const HORSE: Beast = {
-  len: 1.06, neck: { f: .84, y: .795, len: .60, a: [32, 52], deep: [.205, .098], wide: [.100, .054], mane: .04 }, head: { len: .42, jaw: .100, nose: .058, wide: .070, a: -44, crown: .9 },
+  len: 1.06, neck: { f: .84, y: .785, len: .56, a: [32, 50], deep: [.225, .112], wide: [.108, .060], mane: .05 }, head: { len: .42, jaw: .100, nose: .058, wide: .070, a: -44, crown: .9 },
   top: [[0, .78], [.05, .90], [.14, .965], [.26, .985], [.45, .955], [.62, .955], [.76, .995], [.86, .97], [.94, .90], [1, .78]],
-  low: [[0, .72], [.05, .64], [.14, .585], [.28, .545], [.5, .51], [.72, .50], [.84, .515], [.93, .58], [1, .69]],
+  low: [[0, .72], [.05, .63], [.14, .565], [.28, .515], [.5, .475], [.72, .465], [.84, .495], [.93, .57], [1, .69]],
   wide: [[0, .06], [.05, .12], [.15, .165], [.3, .165], [.5, .175], [.66, .168], [.8, .15], [.92, .12], [1, .06]],
   ear: { len: .10, wide: .024, out: 16, up: 62 }, fore: fore(1.16, 1.12), hind: hind(1.16, 1.12), stance: [.085, .095], foreAt: .79, hindAt: .15, tail: { len: .60, r: .036, tip: .066, a: -116, droop: 26 }, hoof: 1.35, stride: .72,
 };
@@ -249,8 +249,8 @@ const FORMS: Record<string, Beast> = {
   monkey: { ...DOG, len: 1.02, top: swell(DOG.top, bump(.35, .3, .04)), low: swell(DOG.low, -.06), wide: DOG.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .90, y: .84, len: .20, a: [30, 44], deep: [.14, .11], wide: [.095, .085], ruff: .05 }, head: { len: .30, jaw: .140, nose: .04, wide: .118, a: -22, snub: 1 },
     ear: { len: .08, wide: .046, out: 84, up: 12 }, tail: { len: .52, r: .030, tip: .022, a: 150, droop: 50 }, graze: .8 },
   // hauled out, it lies: a spindle with two hands at its front and two at its end, that goes nowhere
-  seal: { ...DOG, len: 4.1, top: [[0, .20], [.05, .27], [.15, .42], [.32, .66], [.5, .82], [.66, .88], [.80, .86], [.91, .80], [.97, .74], [1, .66]], low: [[0, .04], [.05, -.01], [.15, -.06], [.32, -.09], [.5, -.10], [.66, -.08], [.80, .02], [.91, .20], [.97, .32], [1, .44]],
-    wide: [[0, .10], [.05, .14], [.15, .24], [.32, .38], [.5, .47], [.66, .48], [.80, .42], [.91, .34], [1, .20]], neck: { f: .94, y: .60, len: .42, a: [24, 34], deep: [.29, .20], wide: [.29, .19], ruff: .02 }, head: { len: .64, jaw: .205, nose: .06, wide: .20, a: -6, snub: 1 }, ear: { len: .03, wide: .02, out: 60, up: 20 },
+  seal: { ...DOG, len: 4.1, top: [[0, .20], [.05, .27], [.15, .46], [.32, .80], [.5, 1.00], [.66, 1.06], [.80, 1.01], [.91, .90], [.97, .80], [1, .70]], low: [[0, .04], [.05, -.01], [.15, -.06], [.32, -.09], [.5, -.10], [.66, -.08], [.80, .02], [.91, .20], [.97, .32], [1, .44]],
+    wide: [[0, .10], [.05, .14], [.15, .24], [.32, .46], [.5, .58], [.66, .60], [.80, .53], [.91, .42], [1, .24]], neck: { f: .92, y: .62, len: .40, a: [20, 26], deep: [.38, .25], wide: [.39, .245], ruff: .02 }, head: { len: .64, jaw: .235, nose: .085, wide: .235, a: -4, snub: 1 }, ear: { len: .008, wide: .006, out: 60, up: 20 },
     fore: { joint: 4, ankle: 6, at: [[0, .34, .10, .05], [.01, .28, .12, .05], [.02, .23, .13, .045], [.02, .18, .13, .04], [.02, .14, .13, .035], [.01, .11, .13, .03], [-.02, .08, .13, .03], [-.08, .055, .12, .03], [-.18, .035, .10, .03], [-.32, .02, .04, .03]] },
     hind: { joint: 4, ankle: 6, at: [[0, .22, .08, .05], [-.02, .20, .08, .05], [-.05, .18, .08, .045], [-.09, .16, .08, .04], [-.14, .14, .08, .04], [-.20, .12, .09, .035], [-.27, .10, .10, .03], [-.35, .08, .11, .03], [-.44, .06, .11, .03], [-.54, .05, .06, .03]] },
     stance: [.40, .10], foreAt: .76, hindAt: .04, tail: { len: .12, r: .04, tip: .02, a: 180, droop: 0 }, stride: 0, graze: 0 },
@@ -297,9 +297,10 @@ const FORMS: Record<string, Beast> = {
   goat: GOAT,
   // a coat a hand deep over a small beast: a round back that falls away behind, a full belly, wool down to the hocks and up to the ears, and thin legs below it
   sheep: { ...GOAT, len: 1.22, top: [[0, .70], [.03, .84], [.09, .93], [.20, .985], [.38, 1.005], [.60, 1.0], [.78, 1.01], [.90, .985], [.96, .91], [1, .78]], low: [[0, .60], [.05, .47], [.14, .39], [.28, .335], [.46, .30], [.64, .305], [.80, .335], [.91, .40], [.97, .50], [1, .60]],
-    wide: [[0, .10], [.04, .19], [.12, .245], [.25, .265], [.45, .285], [.64, .275], [.80, .24], [.92, .185], [1, .10]], box: 1, neck: { f: .84, y: .76, len: .43, a: [26, 50], deep: [.265, .148], wide: [.205, .118], ruff: .03 }, head: { len: .37, jaw: .108, nose: .064, wide: .086, a: -46, crown: .86 },
+    wide: [[0, .10], [.04, .19], [.12, .245], [.25, .265], [.45, .285], [.64, .275], [.80, .24], [.92, .185], [1, .10]], box: 1, neck: { f: .84, y: .76, len: .43, a: [30, 58], deep: [.265, .148], wide: [.205, .118], ruff: .03 }, head: { len: .335, jaw: .100, nose: .060, wide: .082, a: -42, crown: .86 },
     ear: { len: .17, wide: .040, out: 86, up: -14 }, fore: fore(1.02, .95, .62), hind: hind(1.05, 1.05, .70), stance: [.115, .13], tail: { len: .22, r: .046, tip: .034, a: -112, droop: 14 }, stride: .52 },
-  horse: HORSE,
+  // (its neck and head, and the sheep's, lie as those of the modelled ones do: life-near.ts, viewer/tools/life)
+  horse: { ...HORSE, neck: { ...HORSE.neck, len: .58, a: [36, 56] }, head: { ...HORSE.head, len: .405, a: -46 } },
   zebra: { ...HORSE, len: 1.10, low: swell(HORSE.low, -.03), neck: { ...HORSE.neck, len: .50, a: [32, 50], mane: .045 }, ear: { len: .15, wide: .034, out: 24, up: 56 }, tail: { len: .46, r: .018, tip: .030, a: -102, droop: 6 }, head: { ...HORSE.head, len: .40, jaw: .096 } },
   cattle: CATTLE,
   zebu: { ...CATTLE, top: swell(CATTLE.top, bump(.80, .075, .13)), low: swell(CATTLE.low, .04), neck: { ...CATTLE.neck, a: [22, 34], len: .40, ruff: .08 }, ear: { len: .22, wide: .040, out: 78, up: -26 } },

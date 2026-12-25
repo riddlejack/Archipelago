@@ -108,6 +108,12 @@ def test_what_one_knows_a_country_by(name, cc, kind, long, wide, high):
         assert -across[1] - .01 < x < across[0] + .05 and h["zr"] < z < h["zf"]
 
 
+def test_no_triangles_that_say_nothing():
+    """Every design has been through library/make/vehicles_lighter.mjs, which each block then says."""
+    heavy = [f.stem for f in sorted(KIT.glob("*.bin")) if not all(k.get("was") for k in read(f.stem)[0]["blocks"])]
+    assert not heavy, f"node library/make/vehicles_lighter.mjs {' '.join(heavy)}"
+
+
 @pytest.mark.parametrize("name", [f.stem for f in sorted(KIT.glob("w_*.bin"))])
 def test_tyres_are_round(name):
     """No flat on the tread that shows: between two corners it lies less than three millimetres inside the circle."""

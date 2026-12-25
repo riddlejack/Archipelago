@@ -228,3 +228,70 @@ def test_pinnacles_make_no_palace_and_a_concrete_hall_no_temple():
     w = SimpleNamespace(place={"cc": "DE"}, frame=SimpleNamespace(lat=53.9, lon=10.7), data={"near": {}, "far": {}})
     assert not any(q["what"] == "palace" for q in landmarks.know(w, [gate, hall]).values())
     assert fa.choose(hall[0], 30.0, 2800, "britain", np.random.default_rng(1), .5).wall != fa.CLASSICAL
+
+
+def test_a_tall_tower_of_castile_ends_in_a_dome():
+    from photocopy import churches
+    parts = [({"height": 88.0}, shapely.box(0, 0, 16.5, 17)), ({"height": 30.0}, shapely.box(16.5, 0, 90, 50))]
+    got = churches._domed(parts, "iberia")
+    assert len(got) == 3 and churches._domed(parts, "france") == parts
+    shaft, dome = got[0], got[1]
+    assert shaft[0]["height"] == dome[0]["min_height"] and 45 < shaft[0]["height"] < 60
+    assert dome[0]["roof_shape"] == "dome" and dome[0]["height"] < 88 and len(dome[1].exterior.coords) == 9 and dome[1].area < shaft[1].area
+    low = [({"height": 43.0}, shapely.box(0, 0, 16, 17))]
+    assert churches._domed(low, "iberia") == low, "Avila's is a fortress, and flat"
+
+
+def test_a_great_front_of_piers_gets_portals_and_a_rose():
+    """Strasbourg: on the map its west front is a block with four piers and nothing between them."""
+    from types import SimpleNamespace as N
+    from photocopy import buildings as B, roofs, westfront
+    from photocopy.masses import Mass
+    box = lambda *b, h=50.0: Mass(shapely.box(*b), 0.0, h, [(0.0, 0.0, h)], roofs.FLAT)
+    piers = [box(-6, z - 1.5, 0, z + 1.5) for z in (-19, -7, 7, 19)]
+    wall = box(-30, -20, -5, 20)
+    j = N(ground=0.0, base=0.0, where="france", near=True)
+    for A, want in (([wall, *piers], True), ([wall], False), ([box(-30, -20, -5, 20, h=20.0), *piers], False)):
+        M = B.Mesh()
+        assert westfront.bays(j, M, A, np.array([1.0, 0.0]), N(rose=True)) is want
+        if want:
+            P, K = np.asarray(M.P, float), np.asarray(M.K).reshape(len(M.P), -1)[:, 0]
+            glass, wood = P[K == B.GLASS], P[K == B.TIMBER]
+            assert len(M.veiled) == 9 or len(M.veiled) >= 3
+            assert np.abs(glass[:, 2]).min() < 3 and glass[:, 1].max() > 38 and {round(z / 13) for z in wood[:, 2]} == {-1, 0, 1}
+            assert P[:, 0].max() < 1.5 and P[:, 0].min() > -7  # nothing far before the piers or behind the wall
+        else:
+            assert not len(M.P)
+
+
+def test_a_hall_on_open_arches_lets_one_walk_through():
+    """Bergamo's Palazzo della Ragione: the map hangs a hall of five metres' height over a dozen piers, and it had got a blank wall all round."""
+    from photocopy import buildings as B, classical
+    whole = shapely.box(-18, -11, 18, 11)
+    parts = [({"height": 12.0, "min_height": 5.0, "roof_shape": "gabled"}, whole)]
+    parts += [({"height": 5.0}, shapely.box(x - 1, z - 1, x + 1, z + 1)) for x in (-17, -6, 6, 17) for z in (-10, 0, 10)]
+    look, fam = landmarks.look("palace", {"parts": parts}, "italy", whole.area, 5, "IT", 45.7)
+    M, j = B.Mesh(), SimpleNamespace(poly=whole, family=fam, base=0.0, ground=0.0, height=12.0, laser=None, tags={"parts": parts}, near=True, edges=None, where="italy", seed=3)
+    got = classical.raise_palace(j, M, look, np.random.default_rng(3))
+    assert len(got) == 3 and 8 < got[0] < 13, "what the builder wants to be told of a landmark"
+    T, K = np.asarray(M.P)[np.asarray(M.T)], np.asarray([k if np.isscalar(k) else k[0] for k in M.K])[np.asarray(M.T)[:, 0]]
+    front = [shapely.Polygon(t[:, :2]) for t in T if abs(t[:, 2] - 11).max() < .02]  # the long side, looked at straight on
+    wall = shapely.union_all([g for g in front if g.area > 1e-4])
+    assert not any(wall.contains(shapely.Point(x, 1.7)) for x in (-11.5, 0, 11.5)) and all(wall.contains(shapely.Point(x, 1.7)) for x in (-6, 6))
+    assert wall.contains(shapely.Point(3.0, 5.3)) and (K == B.GLASS).any()
+
+
+def test_aisles_of_one_floor_are_one_tall_room():
+    from photocopy.churches import _aisles
+    nave, all_, chapel, cloister = shapely.box(0, 0, 90, 22), shapely.box(-10, -20, 130, 40), shapely.box(100, 0, 110, 9), shapely.box(0, 40, 40, 90)
+    out = _aisles([({"height": 37.0, "num_floors": 1}, nave), ({"num_floors": 1}, all_), ({"num_floors": 1}, chapel), ({"num_floors": 3}, cloister)], 12000)
+    assert [q.get("height") for q, _ in out] == [37.0, 18.5, 11.1, None]
+    assert _aisles([({"num_floors": 1}, chapel)], 300) == [({"num_floors": 1}, chapel)]
+
+
+def test_a_front_that_goes_into_its_doors_is_one_wall():
+    from photocopy.churches import _planed
+    west = [(0, 0), (3, 3), (3, 5), (0, 8), (0, 13), (3.5, 17), (3.5, 21), (0, 25), (0, 30)]
+    T = shapely.Polygon([*west, (70, 30), (80, 22), (84, 15), (80, 8), (70, 0)])
+    out = _planed(T)
+    assert out.contains(shapely.box(.1, 1, 3, 29)) and out.intersection(shapely.box(60, -5, 90, 40)).equals(T.intersection(shapely.box(60, -5, 90, 40)))

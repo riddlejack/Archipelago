@@ -287,6 +287,25 @@ def test_a_harbour_wall_keeps_the_swell_out():
     assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end
 
 
+def test_the_sea_has_the_waves_of_its_hour(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from photocopy.sources import weather
+
+    n = 400
+    sea = np.zeros((n, n), bool)
+    sea[n // 2 + 2:] = True  # open to the south
+    w = N(grids=[None, None, Grid(20000, n)], data={"water_sea": [None, None, sea], "weather": {}}, frame=N(lat=43., lon=-70., latlon=lambda x, z: (43 - z / 111000, -70.)), when=None)
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: None)
+    guess = water._open_sea(w)
+    assert guess["swell"] > 1.5 and abs(guess["toward"]) % 360 < 10 and w.data["waves_then"] is None
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: dict(wave_height=.5, wave_period=6., wave_direction=150))
+    calm = water._open_sea(w)
+    assert .3 < calm["swell"] <= .5 and calm["period"] < 7 and calm["toward"] == 330
+    monkeypatch.setattr(weather, "sea", lambda lat, lon, t: dict(wave_height=.5, wave_period=6., wave_direction=0))
+    assert abs(water._open_sea(w)["toward"]) % 360 < 10  # what runs off the land is not what breaks here
+
+
 def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
     """A river held level by a lock between walls: a grid cell half on the wall is no ground to stand in the water; the quay itself stays."""
     from types import SimpleNamespace as N
@@ -478,3 +497,15 @@ def test_a_pond_on_a_slope_stands_behind_a_dam():
     assert G[rim].min() < -1 and out[rim & (G < 1)].min() > 1 and np.array_equal(out[wet], G[wet])
     assert np.array_equal(out[x < -45], G[x < -45]) and np.hypot(*np.gradient(out, g.cell))[~wet & ~rim].max() < 1.6
     assert np.array_equal(water._dammed(g, G, wet, wet, lev, False), G)  # a river has none
+
+
+def test_a_river_one_cell_wide_from_corner_to_corner_still_runs_to_its_mouth():
+    from photocopy import water
+    wet = np.zeros((90, 90), bool)
+    wet[4:14, 4:40] = True
+    for i in range(20):  # a thread that goes on by the corners alone
+        wet[14 + i, 40 + i] = True
+    wet[34:44, 60:86] = True
+    y = np.linspace(80, 60, 90)[None, :].repeat(90, 0)
+    lev, _, _ = water._run(wet, y, 2.0)
+    assert lev[8, 6] > 77 and lev[38, 82] < 63 and lev[8, 6] > lev[8, 36] > lev[38, 64] > lev[38, 82]

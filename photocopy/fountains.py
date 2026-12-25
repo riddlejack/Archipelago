@@ -67,7 +67,7 @@ def plan(j, cc: str = "", name: str = "") -> Plan:
     elif cc in ("DE", "AT", "CH", "LI", "CZ", "SI") and r < 6.5 and (re.search(r"brunnen|ka.na", name, re.I) or rng.random() < .55):
         style = "pillar"  # the market fountains there: water runs from pipes in a stone post, and a knight or a saint stands on it (Bern, Rothenburg)
         rim, wide = float(np.clip(r * .3, .75, 1.05)), float(np.clip(r * .07, .16, .3))
-    elif r > 3.2 and rng.random() < (0.25 if old else 0.65):
+    elif j.tags.get("peopled") or r > 3.2 and rng.random() < (0.25 if old else 0.65):
         style = "plaza"
         rim, wide = 0.45, 0.5
     else:

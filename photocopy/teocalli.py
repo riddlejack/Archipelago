@@ -15,6 +15,7 @@ import re
 import numpy as np
 import shapely
 
+from . import kit as K
 from .pyramid import into
 from .slot import _shade
 
@@ -36,7 +37,10 @@ def words(number, several, among, colour, size) -> dict:
                      'and "heads": the sides whose rails end below in a serpent\'s head}')
         return {k: may[k](q) for k, q in v.items()}
     return {"teocalli": ({"size": several(size(300), size(300)), "tall": size(120), "top": several(size(200), size(200)), "tiers": number(1, 20, True)},
-                         {"at": several(number(-400, 400), number(-60, 850), number(-400, 400)), "batter": number(0, .8), "panels": number(0, 40, True), "band": number(0, .8), "stairs": stairs, "ruined": shares, "which": number(0, 99, True)})}
+                         {"at": several(number(-400, 400), number(-60, 850), number(-400, 400)), "batter": number(0, .8), "panels": number(0, 40, True), "band": number(0, .8), "stairs": stairs, "ruined": shares, "steps": among("plain", "framed"), "which": number(0, 99, True)})}
+
+
+STAIR = 5.0  # in the place of a size of stones: one row of them to every step (viewer/src/oldstone.ts `crusted`)
 
 
 def build(M, p: dict) -> tuple[float, float]:
@@ -47,15 +51,17 @@ def build(M, p: dict) -> tuple[float, float]:
     at = [float(v) for v in p.get("at", (0, 0, 0))]
     (W, D), (tw, td), tall, n = map(float, p["size"]), map(float, p["top"]), float(p["tall"]), int(p["tiers"])
     batter, count, band = float(p.get("batter", .16)), int(p.get("panels", 0)), float(p.get("band", .3))
+    framed = p.get("steps") == "framed"
     gone, s = p.get("ruined", {}), p.get("stairs") or {}
-    P, N, U, C, G, F, T = [], [], [], [], [], [], []
+    P, N, U, C, G, F, T, S = [], [], [], [], [], [], [], []
     dark, light = (_shade(tone, k) for k in (.32, 1.18))
+    studded = M.water - 200 if -1.65e4 < M.water <= -1.6e4 else M.water  # from a slope of boulders long ones stick out, that held what lay over them
 
-    def quad(q, uv, tone=tone):
+    def quad(q, uv, tone=tone, water=M.water, slab=0.0, each=0.0):
         k = len(P)
         m = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
         m = m / max(float(np.linalg.norm(m)), 1e-9)
-        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([size] * 4); F.extend([M.water] * 4)
+        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([slab or (each if M.water > -1.01e4 else 0) or size] * 4); F.extend([-1e4 if slab else water] * 4); S.extend([K.STONE if slab else K.LICHEN if studded == M.water else K.RUBBLE] * 4)
         T.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)])
     h = tall / n
     sides = [s["sides"]] if isinstance(s.get("sides"), str) else s.get("sides", [])
@@ -67,13 +73,14 @@ def build(M, p: dict) -> tuple[float, float]:
         half = lambda i, w0=(W if far else D) / 2, w1=(tw if far else td) / 2: w0 + (w1 + (w0 - w1) / n - w0) * i / max(n - 1, 1) if n > 1 else w0
         deep = lambda i, w0=(D if far else W) / 2, w1=(td if far else tw) / 2: w0 + (w1 + (w0 - w1) / n - w0) * i / max(n - 1, 1) if n > 1 else w0
         pt = lambda u, y, d: (at[0] + a[0] * u + dx * d, at[1] + y, at[2] + a[1] * u + dz * d)
-        def face(u0, u1, y0, y1, d0, d1, e0=0.0, e1=0.0, tone=tone):
+        def face(u0, u1, y0, y1, d0, d1, e0=0.0, e1=0.0, tone=tone, slab=0.0, each=0.0):
             """A stretch of wall from u0 to u1, its foot d0 and its top d1 from the middle; e0 and e1: how much less far its top reaches to either side"""
-            quad([pt(u0, y0, d0), pt(u1, y0, d0), pt(u1 - e1, y1, d1), pt(u0 + e0, y1, d1)], [(u0, y0), (u1, y0), (u1 - e1, y1), (u0 + e0, y1)], tone)
+            quad([pt(u0, y0, d0), pt(u1, y0, d0), pt(u1 - e1, y1, d1), pt(u0 + e0, y1, d1)], [(u0, y0), (u1, y0), (u1 - e1, y1), (u0 + e0, y1)], tone, studded if abs(d0 - d1) > .3 * (y1 - y0) else M.water, slab, each)
         for i in range(n):
             y, w, d = i * h, half(i), deep(i)
             d2 = deep(i + 1) if i < n - 1 else (td if far else tw) / 2 - .5
-            lean = batter * h
+            foot = .34 * h  # of a step in Teotihuacan's manner: a low slope, and on it an upright panel that hangs out over the slope and has a frame of flat slabs
+            lean = .55 * foot - .22 if framed else batter * h
             nar = (w - lean) / w  # every upright joint leans in with the corners, by its share
             if ruin > .15:  # what fell was left as it lay: short lengths of wall, each worn back by its own measure, with the fill showing
                 m = max(3, round(2 * w / 2.6))
@@ -88,7 +95,24 @@ def build(M, p: dict) -> tuple[float, float]:
                     u0, u1 = (float(v) * nar for v in cut[q:q + 2])
                     quad([pt(u0, y + h - low[q], d - lean - loss[q]), pt(u1, y + h - low[q], d - lean - loss[q]), pt(u1, y + h, d2 - .4), pt(u0, y + h, d2 - .4)], [(cut[q], 0), (cut[q + 1], 0), (cut[q + 1], 1), (cut[q], 1)])
                 continue
-            if not count:
+            if framed:
+                on, sunk, beam, post = d - lean, .13, min(.30, .16 * h), .34
+                slope, w1 = .55 * foot, w - .55 * foot
+                face(-w, w, y - .3 * (i == 0), y + foot, d, d - slope, slope, slope)
+                quad([pt(-w1, y + foot, d - slope), pt(w1, y + foot, d - slope), pt(w - lean, y + foot, on), pt(-w + lean, y + foot, on)], [(-w1, 0), (w1, 0), (w1, .2), (-w1, .2)], dark, slab=.6)
+                edge = w - lean
+                for y0, y1 in ((y + foot, y + foot + beam), (y + h - beam, y + h)):
+                    face(-edge, edge, y0, y1, on, on, tone=_shade(tone, .74), slab=.62)
+                for u0, u1 in ((-edge, -edge + post), (edge - post, edge)):
+                    face(u0, u1, y + foot + beam, y + h - beam, on, on, tone=_shade(tone, .74), slab=.62)
+                a0, a1, b0, b1 = -edge + post, edge - post, y + foot + beam, y + h - beam
+                face(a0, a1, b0, b1, on - sunk, on - sunk)
+                quad([pt(a0, b0, on), pt(a1, b0, on), pt(a1, b0, on - sunk), pt(a0, b0, on - sunk)], [(a0, 0), (a1, 0), (a1, sunk), (a0, sunk)], slab=.62)
+                quad([pt(a1, b1, on), pt(a0, b1, on), pt(a0, b1, on - sunk), pt(a1, b1, on - sunk)], [(a0, 0), (a1, 0), (a1, sunk), (a0, sunk)], dark, slab=.62)
+                for u, flip in ((a0, False), (a1, True)):
+                    q = [pt(u, b0, on - sunk), pt(u, b0, on), pt(u, b1, on), pt(u, b1, on - sunk)]
+                    quad(q if flip else q[::-1], [(0, b0), (sunk, b0), (sunk, b1), (0, b1)], slab=.62)
+            elif not count:
                 m = max(1, round(2 * w / 6))
                 cut = np.linspace(-w, w, m + 1)
                 slip = np.r_[0, rng.normal(0, .02, m - 1), 0]
@@ -125,10 +149,10 @@ def build(M, p: dict) -> tuple[float, float]:
             for i in range(m):
                 y, d = i * r, first - i * g
                 top, lip = y + r + worn[i, 0], min(.05, r * .2)
-                face(-wide / 2, wide / 2, y - (.3 if i == 0 else .05), top - 2 * lip, d + worn[i, 1] - .02, d - .03)
-                face(-wide / 2, wide / 2, top - 2 * lip, top - lip, d - .03, d - .03, tone=dark)  # the shade under the worn lip of each step, by which one counts them from far off
-                face(-wide / 2, wide / 2, top - lip, top, d + worn[i, 1], d - .02, tone=light)
-                quad([pt(-wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r, d - g - .06), pt(-wide / 2, y + r, d - g - .06)], [(-wide / 2, 0), (wide / 2, 0), (wide / 2, g), (-wide / 2, g)])
+                face(-wide / 2, wide / 2, y - (.3 if i == 0 else .05), top - 2 * lip, d + worn[i, 1] - .02, d - .03, each=STAIR)
+                face(-wide / 2, wide / 2, top - 2 * lip, top - lip, d - .03, d - .03, tone=dark, each=STAIR)  # the shade under the worn lip of each step, by which one counts them from far off
+                face(-wide / 2, wide / 2, top - lip, top, d + worn[i, 1], d - .02, tone=light, each=STAIR)
+                quad([pt(-wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r, d - g - .06), pt(-wide / 2, y + r, d - g - .06)], [(-wide / 2, 0), (wide / 2, 0), (wide / 2, g), (-wide / 2, g)], each=STAIR)
             for e in (-1, 1):  # its flanks, and the rails on them
                 u0, u1 = e * wide / 2, e * (wide / 2 + rail)
                 lift = .42 if rail else .02
@@ -150,7 +174,7 @@ def build(M, p: dict) -> tuple[float, float]:
     y = tall - .01
     b, c = tw / 2, td / 2
     quad([(at[0] - b, at[1] + y, at[2] + c), (at[0] + b, at[1] + y, at[2] + c), (at[0] + b, at[1] + y, at[2] - c), (at[0] - b, at[1] + y, at[2] - c)], [(0, 0), (tw, 0), (tw, td), (0, td)])
-    into(M, P, N, U, C, G, F, T)
+    into(M, P, N, U, C, G, F, T, S)
     return at[0], at[2]
 
 
@@ -294,13 +318,19 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
     side = max(SIDES, key=lambda s: float(np.dot(_turned(*SIDES[s], turn), to)))
     tier, run = tall / n, (lb - top) / 2 / n
     walk = min((.45 if steep else .34) * run, 7.0)
-    part = {"is": "teocalli", "of": "weathered", "colour": colour(w), "stones": .34, "size": [round(la, 1), round(lb, 1)], "tall": round(tall, 2), "top": [round(top + la - lb, 1), round(top, 1)], "tiers": n,
+    fire = colour(w) != LIME
+    part = {"is": "teocalli", "of": "lavastone" if fire else "weathered", "colour": colour(w), "stones": .30 if fire else .34, "size": [round(la, 1), round(lb, 1)], "tall": round(tall, 2), "top": [round(top + la - lb, 1), round(top, 1)], "tiers": n,
             "batter": round((run - walk) / tier, 2), "which": int(abs(c[0] * 13 + c[1] * 7)) % 90,
             "stairs": {"sides": [side], "wide": round(float(np.clip(.16 * lb, 2.5, 18)), 1), "rail": round(float(np.clip(.02 * lb, .5, 1.8)), 1), "out": round(walk + .6, 1), "step": .3}}
     if tier < 6:
         part["ruined"] = {s: .3 for s in SIDES if s != side}
+    if not fire and not steep and n > 2:  # the great ones of Yucatan have rows of sunk panels on every terrace
+        part |= {"panels": int(np.clip(round(lb / 4), 4, 20)), "band": .26}
     if q["kind"] == "stage":
         part |= {"top": [round(la - 2 - .5 * tall, 1), round(lb - 2 - .5 * tall, 1)], "tiers": 1 + (tall > 2.5), "batter": .25, "panels": 0, "stairs": {**part["stairs"], "wide": round(float(np.clip(.3 * lb, 2.5, 9)), 1), "out": 2.2}}
+        part.pop("ruined", None)
+    if fire and part["tall"] / part["tiers"] < 4.2:  # what is not one of the giants was built in framed steps there
+        part["steps"] = "framed"
         part.pop("ruined", None)
     parts = [part]
     if steep:

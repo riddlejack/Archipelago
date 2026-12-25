@@ -1,0 +1,75 @@
+// FROM A FEW WIDE PLACES TO ONE SPOT. First every spot of a coarse grid in all the places, then only around what fitted best, the grid half as wide each time;
+// then each of the best is walked to where it fits closest, the last few on the finest heights there are. All places are held against each other to the end:
+// an outline fits somewhere in the wrong country too, so what counts is how far the best spot is ahead of the next, and whether it fits well at all.
+//
+// What does the sums (a graphics card, workers, a test in Node) is handed in as `Hands`.
+import { mercX, mercY, type Fit, type Outline, type Rough } from './fit';
+import type { Settled } from './sums';
+
+export interface Place { lat: number; lon: number; /** kilometres */ radius: number; /** 0 to 1, or any measure of it */ chance?: number }
+export interface Hands {
+  /** metres between the spots of the first grid: 500, or half of it where sums cost little */
+  first: number;
+  sweep(place: number, spots: Float64Array, focals: number[], keep: number, grid: number): Promise<Rough[]>;
+  /** `fine`: on the closest heights, else on the place's own */
+  settle(list: Rough[], spacing: number, how: 'quick' | 'whole' | 'fine', lens?: number): Promise<Settled[]>;
+}
+export interface Spot { lat: number; lon: number; /** metres it may be off, four times in five */ error: number; /** degrees clockwise from north */ bearing: number; /** degrees across the photo's long side */ across: number;
+  /** what is left between photo and land, pixels */ miss: number; score: number; place: number; fit: Fit }
+export interface Found { spots: Spot[]; sure: 'yes' | 'maybe' | 'no'; /** how far the first is ahead of the next, in the score's own measure */ ahead: number }
+
+const ROUND = 40075016.686;
+const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => { const p = Math.PI / 180; return Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * p)) * 111195; };
+/** Lenses to try when nothing is known: from the widest of a phone to a long one, as focal lengths in halves of the long side. */
+export const LENSES = Array.from({ length: 13 }, (_, k) => 1.16 ** k);
+
+/** The best of each neighbourhood, best first. */
+function nests<T extends { lat: number; lon: number; score: number }>(l: T[], room: number): T[] {
+  const out: T[] = [];
+  for (const f of [...l].sort((a, b) => b.score - a.score)) if (!out.some((q) => apart(q, f) < room)) out.push(f);
+  return out;
+}
+
+/** The best `most`, but no more than `each` out of one square of `room` metres: one hillside must not crowd out all the rest. */
+function few(l: Rough[], room: number, each: number, most: number): Rough[] {
+  const seen = new Map<string, number>(), out: Rough[] = [];
+  for (const r of l) {
+    const k = room / (ROUND / Math.cosh(Math.PI * (1 - 2 * r.y))), at = `${r.g},${Math.floor(r.x / k)},${Math.floor(r.y / k)}`, n = seen.get(at) ?? 0;
+    if (n < each) { seen.set(at, n + 1); out.push(r); if (out.length >= most) break; }
+  }
+  return out;
+}
+
+export async function search(places: Place[], o: Outline, hands: Hands, lens?: number, step: (part: number) => void = () => {}): Promise<Found> {
+  const focals = lens ? [lens * 0.97, lens * 1.03] : LENSES;
+  const per = places.map((p) => ROUND * Math.cos((p.lat * Math.PI) / 180));
+  const all = async (lists: number[][], grid: number, keep: number): Promise<Rough[]> => (await Promise.all(lists.map((s, g) => (s.length ? hands.sweep(g, Float64Array.from(s), focals, keep, grid) : [])))).flat().sort((a, b) => b.score - a.score);
+  const wide = 1 + 0.35 * (places.length - 1);
+  const start = places.map((p, g) => {
+    const s: number[] = [], k = hands.first / per[g], n = Math.ceil((p.radius * 1000) / hands.first), x = mercX(p.lon), y = mercY(p.lat);
+    for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (Math.hypot(a, b) * hands.first <= p.radius * 1000 + 1) s.push(x + a * k, y + b * k);
+    return s;
+  });
+  let rough = await all(start, hands.first, Math.round(2000 * wide)), part = 0.5;
+  step(part);
+  for (let grid = hands.first / 2, from = grid > 200 ? 1200 : 600; grid > 100; grid /= 2, from = 500) {
+    const lists = places.map((): number[] => []);
+    for (const r of few(rough, grid * 4, 6, from * wide)) for (const a of [-1, 1]) for (const b of [-1, 1]) lists[r.g].push(r.x + (a * grid) / 2 / per[r.g], r.y + (b * grid) / 2 / per[r.g]);
+    rough = await all(lists, grid, Math.round(2000 * wide));
+    step((part += 0.1));
+  }
+  const again = (l: Settled[]): Rough[] => l.map((f) => ({ g: f.g, x: mercX(f.lon), y: mercY(f.lat), bearing: f.bearing, focal: f.focal, score: f.score }));
+  const quick = nests(await hands.settle(few(rough, 500, 2, 100 * wide), 160, 'quick', lens), 600);
+  step(0.85);
+  const fine = nests(await hands.settle(again(quick.slice(0, 10)), 160, 'fine', lens), 600);
+  step(1);
+  return judge(fine, o);
+}
+
+/** What may be said of it. */
+export function judge(fits: Settled[], o: Outline): Found {
+  const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.max(60, Math.min(2500, 0.04 * f.far)), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score, place: f.g, fit: f }));
+  if (!spots.length) return { spots, sure: 'no', ahead: 0 };
+  const rival = spots.find((s) => apart(s, spots[0]) > 1500), ahead = rival ? spots[0].score - rival.score : 40;
+  return { spots: spots.slice(0, 6), sure: ahead > 6 ? 'yes' : ahead > 2 ? 'maybe' : 'no', ahead };
+}

@@ -1,27 +1,30 @@
 // The worker a draft is made in.
 import '../hypot';
+import type { Close } from './heights';
 import { memory } from './give';
 import type { Done, Task } from './hand';
 import Hand from './hand?worker';
 import { here, type Ask as AskOf, type Got, type Job, type Lend } from './helper';
+import { settle } from '../sources';
 import { make, ready, type Common, type Made, type Step } from './make';
+import type { Paper } from './paper';
 
-export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over before its first views are chosen */ stands?: boolean };
-export type Word = { step: Step } | { kit: Common } | { stands: Omit<Made, 'took'> } | { made: Made } | { error: string };
+export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[]; /** whether to hand it over before its first views are chosen */ stands?: boolean; /** whether to hand over a paper model of it as well, long before it is there */ paper?: boolean };
+export type Word = { step: Step } | { kit: Common } | { stands: Omit<Made, 'took'> } | { paper: Paper } | { made: Made } | { error: string };
 /** Before a place is chosen: have at hand what every draft asks first, and with a spot, what one of that spot does. */
-export interface Ready { ready: string; at: { lat: number; lon: number } | null }
+export interface Ready { ready: string; at: { lat: number; lon: number } | null; /** they have rested on it: fetch its map too (make.ts, `ready`) */ firm?: boolean; half?: boolean }
 const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
 
 // Two or three hands, so that a phone's memory lasts. They are hired before there is anything to do: a worker can't start one of its own while it is busy itself.
 interface Hired { worker: Worker; busy: number }
-const most = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number) => void; done: (d: Done) => void }>();
+const most = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number, close?: Close) => void; done: (d: Done) => void }>();
 let asked = 0;
-function hire(): void {
+function hire(data: string): void {
   let h: Hired;
   try { h = { worker: new Hand(), busy: 0 }; } catch { return; }
   h.worker.onmessage = ({ data }: MessageEvent<Done>) => {
     const w = out.get(data.id);
-    if (data.step !== undefined) return w?.step?.(data.step);
+    if (data.step !== undefined) return w?.step?.(data.step, data.close);
     out.delete(data.id); h.busy--;
     w?.done(data);
   };
@@ -30,12 +33,13 @@ function hire(): void {
     if (k >= 0) hands.splice(k, 1);
     for (const [id, w] of [...out]) if (w.by === h) { out.delete(id); w.done({ id, error: e.message || 'it did not start' }); }
   };
+  h.worker.postMessage({ settle: data });
   hands.push(h);
 }
 /** Who has fetched what lies far off, and will be asked for its ground. */
 let far: Hired | null = null;
 /** One job to whoever has the least to do; done here if nobody can be had, or it failed there. */
-const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number) => void): Promise<Got<J>> => {
+const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number, close?: Close) => void): Promise<Got<J>> => {
   const by = job === 'afar' && far && hands.includes(far) ? far : hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
   if (job === 'beyond') far = by;
   if (by) {
@@ -47,11 +51,13 @@ const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: nu
 };
 
 self.onmessage = (e: MessageEvent<Ask | Ready>) => {
-  if (most > 1 && !hands.length) for (let i = 0; i < most; i++) hire();
+  const from = 'ready' in e.data ? e.data.ready : e.data.data;
+  void settle(from);
+  if (most > 1 && !hands.length) for (let i = 0; i < most; i++) hire(from);
   // (what it could not have now is asked for again when it is needed)
-  if ('ready' in e.data) { const { ready: data, at } = e.data; void Promise.all([ready(data, at), lend('ready', at)]).catch(() => undefined); return; }
-  const { lat, lon, data, half, name, stories, stands } = e.data, had: Record<string, unknown> = {};
-  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(stands ? { stands: (m) => { Object.assign(had, m.files); post({ stands: m }); } } : {}) }, (step) => post({ step })).then((made) => {
+  if ('ready' in e.data) { const { ready: data, at, firm, half } = e.data; void Promise.all([ready(data, at, firm ? lend : null, half), firm ? null : lend('ready', at)]).catch(() => undefined); return; }
+  const { lat, lon, data, half, name, stories, stands, paper } = e.data, had: Record<string, unknown> = {};
+  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }), ...(paper ? { paper: (p: Paper) => post({ paper: p }, memory(p)) } : {}), ...(stands ? { stands: (m) => { Object.assign(had, m.files); post({ stands: m }); } } : {}) }, (step) => post({ step })).then((made) => {
     for (const h of hands) h.worker.terminate();
     for (const [n, f] of Object.entries(had)) if (made.files[n] === f) delete made.files[n]; // (the page has it)
     post({ made }, memory(made.files));

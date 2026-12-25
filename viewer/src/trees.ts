@@ -13,6 +13,7 @@
 //
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
+import { PHONE } from './less';
 import { solid } from './casters';
 import { alsoSeen, type Also } from './mirror';
 import {
@@ -71,7 +72,7 @@ const STOUT = 170;
 /** of its stoutest lengths of limb so many are followed into the trunk (`joined`), and near by have so many sides and steps from ring to ring */
 const JOINED = 28, SIDED = 14, FINE = 1 / 3;
 /** the far pictures: eight from the side, four from above, and one's size */
-const PHONE = matchMedia('(pointer: coarse)').matches, ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
+const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 /** A direction that points up, or level, as two numbers, and back. */
@@ -163,8 +164,9 @@ export class Trees {
     const when = new Date(doc.time.utc);
     t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31); // first, for the world's own trees are kinds only from here on
     const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
+    const on = row !== null ? [] : await Promise.all(doc.rings.slice(0, 2).map(async ({ classes, half, cx, cz }) => ({ classes: new Uint8Array(await src.bin(classes.file)), n: classes.n, half, cx, cz })));
     const at = [performance.now()], lap = () => at.push(performance.now());
-    await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
+    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
@@ -174,7 +176,7 @@ export class Trees {
       const was = t.asNow;
       if (t.month(doc, month) === was) return;
       const old = [t.tex, t.wood, t.leaves, t.sheet.colour, t.sheet.facts, t.atlas], drawn = [...t.group.children] as THREE.Mesh[];
-      await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when });
+      await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when });
       if (t.laid) t.ground(t.laid);
       t.shoot(renderer);
       for (const o of drawn) { t.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }

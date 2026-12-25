@@ -169,6 +169,7 @@ export class Layout {
     if (w.bays > 0) this.windows(facet, taken);
     if (facet) return;
     if (w.face === SIDE && !w.bays && w.b >= this.doc.buildings!.count) this.ghost();
+    if (w.face === SIDE && !w.bays) this.flank();
     this.courses();
     if (w.low === SHOPS && w.face === FRONT && Math.round(w.door) !== -3) this.shops(); // (-3: at the back of a covered walk, and its boards hang at the street)
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
@@ -310,6 +311,34 @@ export class Layout {
     if (panel) this.put('ghost', w.L / 2, from, 0.012, Math.min(long + 0.8, w.L - 0.3), to - from, 1, [pack(ground), pack(ground), 1], 0, 200, { code: 0, extra: -1 });
     this.put('ghost', w.L / 2, y, 0.02, long, h, 1, [pack(ground), pack(ink), 0], 0, 200, { code: h * 0.9, extra: this.painted + 2 * k });
     this.put('ghost', w.L / 2, under ? y - h2 - 0.2 : y + h + 0.25, 0.02, long, h2, 1, [pack(ground), pack(ink), 0], 0, 200, { code: h2 * 0.9, extra: this.painted + 2 * k + 1 });
+  }
+
+  /** The free wall at a house's side is never bare for long: the small windows of its bathrooms with the pipe they share, and where a lower
+   *  house once leaned on it, the line of that one's roof over plaster of another age. */
+  private flank(): void {
+    const { w } = this, f = w.f, top = w.first + w.floors * w.storey, high = top - w.ground;
+    if (this.cc === 'US' || this.cc === 'CA' || f.type || w.L < 4.2 || w.floors < 2 || high < 5.5 || !this.free(0.4, w.L - 0.4, 0.4)) return;
+    const right = this.r(90) < 0.5, from = (u: number): number => (right ? w.L - u : u), leant = this.r(91) < 0.34 && w.floors >= 3;
+    if (leant) {
+      const long = w.L * (0.5 + 0.35 * this.r(92)), y = w.first + w.storey * Math.max(1, Math.round((w.floors - 1.4) * this.r(93))) - 0.4, rise = Math.min(1.5, top - y - 1), old = mix(f.wall, [0.40, 0.37, 0.32], 0.4 + 0.3 * this.r(94));
+      this.put('ghost', from(long / 2 + 0.02), w.ground, 0.012, long, y - w.ground, 1, [pack(old), pack(old), 1], 0, 200, { code: 0, extra: -1 });
+      this.put('ledge', from(long / 2), y + rise / 2, 0, long + 0.12, 0.13, 0.05, dim(f.wall as Rgb, 0.55), SKIN.plain, 130, { shear: ((right ? 1 : -1) * rise) / long });
+    }
+    if (this.r(95) > 0.7) return;
+    const u = from(leant ? w.L * 0.86 : w.L * (0.24 + 0.2 * this.r(96))), warm = SPLIT.has(this.cc) || Math.abs(this.doc.anchor.lat) < 33, wide = 0.5 + 0.14 * this.r(97), tall = 0.62 + 0.3 * this.r(98), gray: Rgb = this.house(25) < 0.5 ? [0.30, 0.30, 0.29] : mix(f.wall, f.trim, 0.5);
+    for (let k = w.low === SHOPS || w.low === LOBBY ? 0 : -1; k < w.floors; k++) {
+      const y = (k < 0 ? w.first - w.storey : w.first + k * w.storey) + 1.25;
+      if (y < w.ground + 1.4 || y + tall > top - 0.25) continue;
+      this.put('ledge', u, y - 0.05, 0, wide + 0.14, tall + 0.1, 0.03, f.trim, SKIN.plain, 90);
+      this.put('ledge', u, y, 0.03, wide, tall, 0.006, [0.035, 0.042, 0.046], SKIN.plain, 90);
+      this.put('ledge', u, y + tall * 0.52, 0.036, wide, 0.035, 0.012, f.sash, SKIN.plain, 50);
+      this.put('ledge', u, y - 0.12, 0, wide + 0.2, 0.06, 0.09, f.trim, SKIN.plain, 60);
+      this.put('ledge', u + 0.36 + wide / 2, y - 0.35, 0.03, 0.44, 0.07, 0.07, gray, SKIN.plain, 55, { shear: -0.25 }); // the branch down to the pipe
+      if (warm && this.r(99, k) < 0.4) this.put('fanUnit', u - wide / 2 - 0.75, y - 0.3, 0, 1, 1, 1, CASING, SKIN.plain, 85);
+    }
+    const pipe = u + wide / 2 + 0.6, foot = this.level(pipe, 0.2) + 0.05;
+    this.put('pole', pipe, foot, 0.09, 0.055, top - foot - 0.1, 0.055, gray, SKIN.plain, 120);
+    for (let y = foot + 1; y < top - 0.6; y += 2.4) this.put('ledge', pipe, y, 0, 0.16, 0.05, 0.15, dim(gray, 0.8), SKIN.plain, 40);
   }
 
   private courses(): void {
@@ -616,7 +645,7 @@ export class Layout {
     const c: Rgb = paint === 1 ? IRON : paint === 2 ? [0.082, 0.032, 0.019] : paint === 3 ? w.f.trim : paint === 4 ? [0.018, 0.038, 0.028] : mix(w.f.wall, w.f.trim, 0.5), run = Math.min(W - 1.0, w.storey * 0.62);
     const last = w.floors - 1;
     for (let k = 0; k <= last; k++) {
-      const y = w.first + k * w.storey + step;
+      const y = w.first + k * w.storey + step, hold = k === 0 && w.low === SHOPS ? Math.max(0.3, Math.min(0.9, step - 0.1)) : 0.9; // (the lowest struts end over the shop's sign)
       mark(k, c0, c1, 2);
       // the platform: slats on a frame, held by two struts
       this.cut(CUT.grating, u, y, 0.02, W, D - 0.04, c, R, { flat: true });
@@ -625,7 +654,7 @@ export class Layout {
       this.put('ledge', u, y - 0.05, 0.66, W, 0.05, 0.03, c, SKIN.iron, 70);
       for (const v of [a + 0.03, b - 0.03]) {
         this.put('box', v, y - 0.07, 0, 0.045, 0.09, D, c, SKIN.iron, R);
-        this.put('ledge', v, y - 0.95, 0.01, 0.04, Math.hypot(0.9, D - 0.12), 0.04, c, SKIN.iron, 110, { pitch: Math.atan2(D - 0.12, 0.9) });
+        this.put('ledge', v, y - hold - 0.05, 0.01, 0.04, Math.hypot(hold, D - 0.12), 0.04, c, SKIN.iron, 110, { pitch: Math.atan2(D - 0.12, hold) });
         this.cut(CUT.bars, v, y, D / 2, D, 0.92, c, R, { side: true });
         this.put('ledge', v, y + 0.9, 0, 0.035, 0.03, D, c, SKIN.iron, 80);
       }
@@ -642,7 +671,7 @@ export class Layout {
       for (let i = 0, n = Math.round(w.storey / 0.26); i < n; i++) { const t = (i + 0.5) / n; this.put('ledge', v + way * (t - 0.5) * run, y + t * w.storey, 0.41, 0.17, 0.022, 0.53, c, SKIN.iron, 70); }
       if (this.r(90, k) < 0.16) this.pot(a + 0.35 + this.r(91, k) * (W - 0.7), y + 0.02, 0.62);
     }
-    const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first - 0.25 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
+    const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first + 0.04 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
     if (shop || y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + (shop ? 1.9 : 0.9) - foot, c, R);
     if (w.f.flat && !w.f.iron && w.f.out < 0.55 && this.house(51) < 0.45) { // from the top one a ladder to the roof, on some; not round a great cornice
       const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
@@ -939,7 +968,7 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < (this.square(u) ? 0.08 : 0.45) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.square(u) || w.escape >= 0 || w.balcony ? 0.08 : 0.3) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
         const v = !again && r(13) >= 0.5 ? u + (along - 0.5) * W - 0.16 : u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;

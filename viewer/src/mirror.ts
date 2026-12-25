@@ -170,8 +170,9 @@ export class Mirror {
 
   /** What the ray from p toward d meets: its colour, and 1; or 0 where that is the sky or out of the picture. `far` is where to look first,
    *  metres, and is left at where it was found. The ray stands for all within `wide` of it, radians across and up and down:
-   *  a wall of windows far behind the water is then one gray, and a pile's foot at the waterline as sharp as it is. */
-  find(p: N, d: N, far: N, wide: N): N {
+   *  a wall of windows far behind the water is then one gray, and a pile's foot at the waterline as sharp as it is. From water far off (`yon`) what stands
+   *  within a few metres of it is less than a pixel away, and fewer looks do. */
+  find(p: N, d: N, far: N, wide: N, yon = false): N {
     const reversed = this.renderer.reversedDepthBuffer, gl = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
     return Fn(() => {
       const at = vec2(0).toVar(), raw = float(0).toVar(), sure = float(0).toVar(), out = vec4(0).toVar();
@@ -180,8 +181,8 @@ export class Mirror {
       // The nearest thing the ray runs into comes first: looked for from the far end alone, the broad foot of a pier is passed over for the sky
       // that stands above it. So a few looks outward, each some twice as far as the last, before it is followed in.
       const met = float(0).toVar();
-      Loop({ start: int(0), end: int(6), type: 'int', name: 'n' }, ({ n }: N) => {
-        const f = float(4).mul(float(2.3).pow(float(n))).toVar(), q = this.way.mul(vec4(p.add(d.mul(f)), 1)).toVar(), s = q.xy.div(q.w).toVar();
+      Loop({ start: int(0), end: int(yon ? 4 : 6), type: 'int', name: 'n' }, ({ n }: N) => {
+        const f = float(yon ? 11 : 4).mul(float(yon ? 3.1 : 2.3).pow(float(n))).toVar(), q = this.way.mul(vec4(p.add(d.mul(f)), 1)).toVar(), s = q.xy.div(q.w).toVar();
         If(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)), () => {
           at.assign(vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5))));
           raw.assign(texture(this.target.depthTexture!, at).r); // (no .level(): three 0.186 takes four numbers from it for one)
@@ -189,12 +190,13 @@ export class Mirror {
           If(none(raw).not().and(met.greaterThan(0.3)).and(met.lessThan(f)), () => { far.assign(met); Break(); });
         });
       });
-      for (let k = 0; k < 3; k++) {
+      const last = yon ? 1 : 2;
+      for (let k = 0; k <= last; k++) {
         const q = this.way.mul(vec4(p.add(d.mul(far)), 1)).toVar(), s = q.xy.div(q.w).toVar();
         at.assign(vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5))));
         sure.assign(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)).select(1, 0));
         raw.assign(texture(this.target.depthTexture!, at).r);
-        if (k === 2) break;
+        if (k === last) break;
         const w = this.back.mul(vec4(s, gl && !reversed ? raw.mul(2).sub(1) : raw, 1)).toVar();
         far.assign(none(raw).select(float(2e4), dot(w.xyz.div(w.w).sub(p), d).max(0.02)));
       }

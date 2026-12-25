@@ -9,6 +9,7 @@ import type { App } from './app';
 import type { AtlasDoc } from './atlas';
 import type { Coming, Pose } from './load';
 import type { Ride } from './ride';
+import { heard, type Sources } from './sources';
 
 type Ring = { half: number; cx: number; cz: number };
 type RideState = Ride['state'];
@@ -39,6 +40,8 @@ type Files = Record<string, string>;
 interface Next { frame: HTMLIFrameElement; at: string; /** what `draft` gave for it */ files: Files | null; app: Promise<App | null>; ready: App | null }
 
 export class Stage {
+  /** Where the open maps are read (sources.ts), for the pages in the frames. */
+  sources: Promise<Sources> | null = null;
   /** Asked for the world around a spot where there is no finished one: its address, or its files by name as in a single-file export, each an address. */
   draft: ((lat: number, lon: number) => Promise<string | Files | null>) | null = null;
   /** The page that shows a world in a frame; this very page where nothing else is said. */
@@ -49,6 +52,8 @@ export class Stage {
   onOver: ((a: App, at: string) => void) | null = null;
   /** Told of a draft's files once no world needs them any more: they are a hundred megabytes. */
   onDone: ((f: Files) => void) | null = null;
+  /** The graphics card has given up on a place: whatever is opened from now on puts less there (less.ts), and never two worlds at once. */
+  less = false;
   /** why a frame did not open */
   trouble = '';
   /** files for the frame that is being opened, taken by load.ts in there */
@@ -68,7 +73,7 @@ export class Stage {
   /** The one of this page: made by the first world, found by those in frames. */
   static of(q: URLSearchParams): Stage | null {
     const w = window as unknown as { photocopyStage?: Stage; parent: { photocopyStage?: Stage } };
-    if (q.has('joined')) return w.parent.photocopyStage ?? null;
+    if (q.has('joined')) { const s = w.parent.photocopyStage ?? null; if (s?.sources) heard(s.sources); return s; }
     if (q.get('join') === 'off' || q.has('still') || (q.get('join') !== 'on' && matchMedia('(pointer: coarse)').matches)) return null;
     return (w.photocopyStage ??= new Stage(window, q));
   }
@@ -93,7 +98,7 @@ export class Stage {
   private asking = false;
   /** Have the world around a spot opened, out of sight; `from` is as things will be there. */
   async ahead(lat: number, lon: number, here: string, from: Baton): Promise<void> {
-    if (this.asking) return;
+    if (this.asking || this.less) return;
     this.asking = true;
     try {
       const w = await this.find(lat, lon, here), at = typeof w === 'string' ? w : w ? `${lat.toFixed(4)},${lon.toFixed(4)}` : '';
@@ -128,6 +133,7 @@ export class Stage {
     u.searchParams.set('world', typeof w === 'string' ? w : './');
     u.searchParams.set('joined', '');
     if (!w) u.searchParams.set('early', '');
+    if (this.less) u.searchParams.set('less', '');
     this.giving = typeof w === 'string' ? null : w;
     this.trouble = '';
     frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';

@@ -292,9 +292,12 @@ def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
     way = np.array([math.sin(a), -math.cos(a)])
     low = [q["line"] for q in fences.plan(w) if q["sort"] not in fences.WALLS and float(np.median(q["top"] - q["foot"])) < 1.4 and np.hypot(*(q["line"] - at).T).min() < 60]
     y0 = float(w.height(*at)[0])
+    # (a wall that holds up a street has a parapet over a deep drop, a foot thick: Porto lay behind one from across its river)
+    low = [shapely.LineString(q) for q in low if len(q) > 1] + [
+        shapely.LineString(q[0]).buffer(.3) for q in w.data.get("embanked") or [] if len(q[0]) > 1 and np.median(q[1] - q[2]) > 1.5 and shapely.LineString(q[0]).distance(shapely.Point(at)) < 20]
     if not low or not abs(v["y"] - y0) < 3:
         return v
-    all_ = shapely.MultiLineString([q for q in low if len(q) > 1])
+    all_ = shapely.GeometryCollection(low)
     if not shapely.LineString([at, at + way * most]).intersects(all_):
         return v
     s = np.arange(0, most, .1)
@@ -302,7 +305,12 @@ def over_the_fence(w, v: dict, most: float = 9.0) -> dict:
     near = shapely.distance(all_, shapely.points(P)) < .45
     y = w.height(P[:, 0], P[:, 1])
     n = int(near.argmax())
-    if not near.any() or n == 0 or np.abs(np.diff(y[:n + 1])).max() > .12 or abs(y[n] - y0) > 1.2:  # (a step or a ditch before it)
+    if not near.any() or n == 0:
+        return v
+    steep = np.flatnonzero(np.abs(np.diff(y[:n + 1])) > .12)
+    if len(steep) and n - steep[0] < 7:  # (under a wall that holds a street up the survey's ground falls away a step before it)
+        n = max(int(steep[0]) - 2, 0)
+    if n == 0 or np.abs(np.diff(y[:n + 1])).max() > .12 or abs(y[n] - y0) > 1.2:  # (a step or a ditch before it)
         return v
     return dict(v, x=round(float(P[n, 0]), 2), z=round(float(P[n, 1]), 2), y=round(v["y"] + float(y[n]) - y0, 2))
 
@@ -326,6 +334,23 @@ def past_the_post(w, v: dict, posts: np.ndarray, stand, far: float = 22.0, clear
         return v
     i = int(ok.argmax())
     return dict(v, x=round(float(x[i]), 2), z=round(float(z[i]), 2), y=round(v["y"] + float(y[i]) - y0, 2))
+
+
+def off_the_wall(w, v: dict, most: float = 12.0) -> dict:
+    """A small turn away from the wall of the house one stands beside, where it takes the edge of a picture that else looks far (Vernazza from its upper path). Only if what comes in at the
+    other edge is no such wall."""
+    f, wide = Look(w, (v["x"], v["y"], v["z"]), v["yaw"]).f, math.degrees(math.atan(math.tan(math.radians((v.get("lens") or LENS) / 2)) * 16 / 9))
+    off = (f.az - v["yaw"] + 180) % 360 - 180
+    d = f.d[(f.d > 1) & (f.d < 14)]
+    e = f.elev[:, (f.d > 1) & (f.d < 14)]
+    up = e.max(1) > 6
+    for side in (1, -1):
+        t = np.sort(off[up & (side * off > 0) & (side * off < wide)] * side)
+        # (the heights know where a wall is to half a pace or so)
+        by = wide - float(t[0]) + .8 + math.degrees(math.atan(.5 / float(d[e[np.abs(off * side - t[0]).argmin()].argmax()]))) if len(t) else 0
+        if .8 < by <= most and not up[(side * off < 0) & (side * off > -wide - by - 1)].any():
+            return dict(v, yaw=round((v["yaw"] - side * by) % 360, 1))
+    return v
 
 
 def over_the_brink(w, v: dict, turn: bool = True) -> dict:
@@ -375,13 +400,14 @@ def to_the_tops(w, v: dict, room: float = 3.5) -> dict:
         d = math.hypot(p["x"] - v["x"], p["z"] - v["z"])
         up, to = math.degrees(math.atan2(p["y"] - v["y"], max(d, 1))), math.degrees(math.atan2(p["x"] - v["x"], v["z"] - p["z"])) % 360
         off = (to - v["yaw"] + 180) % 360 - 180
-        if abs(off) < 45 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
+        if abs(off) < 30 and d > 300 and up > 12 and look.skyline[np.abs((look.az - to + 180) % 360 - 180) <= 1.5].min() < up + 2:  # nothing stands before its top
             tops.append((up, off))
     if not tops or max(u for u, _ in tops) + room <= v["pitch"] + lens / 2:
         return v
     high = max(u for u, _ in tops)
     offs = [o for u, o in tops if u > .72 * high]  # (what is much lower beside them is not what one looks up at)
     mid = (min(offs) + max(offs)) / 2 if max(offs) - min(offs) < 50 else max(tops)[1]
+    mid = float(np.clip(mid, -14, 14))  # (Lake Louise lies under its glacier, and looking up at the wall beside it turned one's back to both)
     lens = float(np.clip((high + room + 6) / .95, lens, 66))  # down to some of what lies at one's feet, if a lens can
     return dict(v, yaw=round((v["yaw"] + mid) % 360, 1), pitch=round(high + room - lens / 2, 1), lens=round(lens, 1))
 

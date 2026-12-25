@@ -101,3 +101,16 @@ def test_a_photo_without_a_date_is_of_the_winter_if_its_ground_is_white(tmp_path
     monkeypatch.setattr(cli, "_likely", lambda arr, close=False: np.eye(14, dtype=np.float32)[kinds])
     assert cli._winter(tmp_path / "a.png", 43).month == 1 and cli._winter(tmp_path / "a.png", -44).month == 7
     assert cli._winter(tmp_path / "a.png", 20) is None  # a white beach
+
+
+def test_a_photo_of_a_mountain_whose_snow_has_gone_says_so():
+    w, cam, image, X, Z, y = _range()
+    changed, say = snowline.settle(w, "august", 1.0, cam, np.where(image == 150, 150, 45 + np.random.default_rng(1).integers(0, 40, image.shape)).astype(np.uint8))
+    assert changed and say["mean"] == 0 and not (w.data["classes"][2] == SNOW).any()
+
+
+def test_pale_warm_rock_is_told_from_snow_by_its_hue():
+    w, *_, y = _range()
+    assert "warm" not in patchy(w)  # grey rock: its hue tells nothing
+    w.data["colours"][2][w.data["classes"][2] == ROCK] = (.15, .13, .11)
+    assert 1.3 < patchy(w)["warm"] < 1.4

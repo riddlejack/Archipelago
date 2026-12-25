@@ -385,6 +385,10 @@ def build_one(j: Job):
             raise
         print(f"  a landmark could not be raised, a plain house stands in its place: {j.tags.get('name') or j.tags.get('id')} ({type(e).__name__}: {e})", flush=True)
         done, M = None, Mesh()
+    if done is not None and j.near and M.T and j.tags.get("look") and not j.tags.get("thing"):
+        from . import floating
+        if mended := floating.mend(M, j.ground):
+            print(f"  hung in the air: {j.tags.get('name') or 'a landmark'}, {', '.join(f'{n} triangles {how}' for how, n in mended[:4])}", flush=True)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
@@ -423,8 +427,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
-        old = j.tags.get("old")
-        kind = f.kind if rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or old and j.height < 45 or j.tags.get("range")) else "flat"
+        old = j.tags.get("old") or j.near and f.pitched >= .85 and j.where in fa.OLD_WORLD and 600 < j.poly.area < 6000 and j.height < 17  # (nor does a convent at the edge of an old center lie under gravel: Bergamo)
+        kind = f.kind if old and f.pitched >= .85 and j.poly.area > 600 and f.kind in ("gabled", "hipped") or rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or old and j.height < 45 or j.tags.get("range")) else "flat"
         if old and not j.tags.get("range") and kind in ("hipped", "gabled") and (j.poly.area > 900 or j.poly.area > 300 and any(shapely.Polygon(h).area > 20 for h in j.poly.interiors)):
             return roofs.ranges(j.poly, j.ground + j.height, f.pitch * (.9 + .2 * rng.random())), False
     if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):
@@ -679,12 +683,12 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
-        oldtowers.corners(M, j, main)
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
     elif not j.tags.get("deck"):
         rooftops.afar(j, M, main)
+        rooftops.summit(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:
@@ -1251,8 +1255,21 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground + (tenshu.stone(j) if (j.tags.get("eastern") or {}).get("keep") else 0.0), top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
-            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
+            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], _years(f, j), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
             *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron + 32768 * (0 if f.blinds is None else 1 + round(6 * f.blinds))]
+
+
+TIDY = {"alps", "germany", "north", "low"}  # where a house front is painted again long before its plaster lets go
+
+
+def _years(f: fa.Family, j: Job) -> float:
+    """How far rain and smoke have got with a house, 0 to 1. An old street is of every age at once: one front was painted last spring, its neighbour's
+    is streaked under each sill, the third has begun to flake. (All of one age, a village was a model of one.)"""
+    old = fa.SINCE.get(f.name, 1900) < 1950
+    if f.told or f.stain or not old or f.skin != fa.STUCCO:
+        return max(f.stain, .16 if old else .08)
+    own = j.seed // 7 % 101 / 100
+    return .11 + .15 * own ** 1.5 if j.where in TIDY else .11 + .34 * own ** 2
 
 
 def weathered(clay, rng):
@@ -1909,7 +1926,7 @@ def raise_all(w, log) -> None:
         raw[i], told_floors[i] = ({**raw[i][0], "num_floors": None}, *raw[i][1:]), np.nan
     like = quarters.neighbours(mid, room, told_floors, told_high, quarter & np.isnan(told_floors) & np.isnan(told_high), [int(hashlib.sha1(r[0]["id"].encode()).hexdigest()[:8], 16) for r in raw])
     grounds: list[float] = []
-    shore = carpentry.shoreline(w) if home else None
+    shore, shores = carpentry.shoreline(w) if home else None, {}
     rails = halls.tracks(w)
     greens = [f.geom for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.props.get("class") in ("park", "garden", "grass", "playground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 1500]
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
@@ -2011,6 +2028,11 @@ def raise_all(w, log) -> None:
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home or as_high == as_high else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base), old=bool(center))
+            if center and fam.pitched < .5 and fam.wall != fa.CURTAIN and where in fa.OLD_WORLD and poly.area > 300 and not p.get("roof_shape") and not laser and p.get("subtype") not in ("commercial", "industrial", "transportation") and (guess or seen or 12) < 26 and (year or 0) < 1920:
+                # a great house among old ones wears the roof they wear (Bergamo's palaces and convents lay under gravel)
+                small = fa.choose({}, 11.0, 220, where, rng, block, False, bool(count > 160), None, home, known.lean, 0.0, old=True)
+                if small.pitched > .5:
+                    fam = replace(fam, pitched=1.0, kind="hipped", pitch=small.pitch, roof=small.roof, roof_skin=small.roof_skin, steps=0)
             if p.get("works"):
                 fam = vernacular.of_works(w.place.get("cc") or "")
             fam = communes.tower_house(p, poly.area, guess or seen or 14, w.place.get("cc") or "", lat, lon) or fam
@@ -2066,6 +2088,8 @@ def raise_all(w, log) -> None:
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
             if stilts := carpentry.afloat(w, poly, fam, base, mean, g, shore, others, np.random.default_rng(seed + 6)):
                 mean = stilts[0]
+        if home and not what and stilts is None and poly.area < 2500:
+            mean = carpentry.dry(w, poly, mean, shores)
         if said_ := (said.get(key) or told_of.kin(said.get(p.get("kin") or ""))).get("told"):
             p = {**p, "told": said_}
             if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys

@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -58,6 +59,8 @@ def at_work(note: Path) -> bool:
     """Whether the program whose number is written there still runs."""
     try:
         pid = int(note.read_text())
+        if os.name == "nt":  # there `os.kill(pid, 0)` presses Ctrl+C
+            return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
         os.kill(pid, 0)
         p = Path(f"/proc/{pid}")  # one that ended and that nobody asked after still has a number
         return (b"photocopy" in (p / "cmdline").read_bytes()) if p.parent.is_dir() else os.waitpid(pid, os.WNOHANG) == (0, 0)
@@ -65,6 +68,15 @@ def at_work(note: Path) -> bool:
         return True  # it runs, and was begun by an earlier one of us
     except (OSError, ValueError):
         return False
+
+
+def end(note: Path) -> None:
+    """End the program whose number is written there. It leads a group of its own: what it began goes with it."""
+    pid = int(note.read_text())
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+    else:
+        os.killpg(pid, signal.SIGTERM)
 
 
 def being_made(out: Path) -> bool:

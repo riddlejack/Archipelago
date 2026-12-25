@@ -405,7 +405,7 @@ def _(t):
     return h, col * (1 - .45 * shaded(t, h, .008, 1.2) - .25 * step(.0075, .0085, s) * step(.0125, .0085, s))[..., None]
 
 
-@material("roof-corrugated", "Corrugated iron, going to rust", 1.824, "#8c8984", .65, dict(skin="seam", regions=["AU", "NZ", "PG", "FJ", "WS", "TO", "VU", "SB", "NC", "PF", "KE", "TZ", "UG", "RW", "BI", "ET", "SO", "SD", "SS", "GH", "NG", "CI", "SN", "ML", "BF", "BJ", "TG", "CM", "CD", "CG", "GA", "AO", "ZM", "ZW", "MW", "MZ", "MG", "ZA", "NA", "BW", "LS", "SZ", "LR", "SL", "GN", "PH", "ID", "MY", "TH", "VN", "KH", "LA", "MM", "LK", "BD", "IN", "NP", "HT", "DO", "JM", "TT", "BB", "GD", "LC", "VC", "DM", "PR", "CU", "NI", "HN", "GT", "SV", "CR", "PA", "BZ", "GY", "SR", "EC", "CO", "VE", "BR", "PE", "BO", "HI"]), grain="down")
+@material("roof-corrugated", "Corrugated iron, going to rust", 1.824, "#8c8984", .65, dict(skin="seam", regions=["AU", "NZ", "PG", "FJ", "WS", "TO", "VU", "SB", "NC", "PF", "KE", "TZ", "UG", "RW", "BI", "ET", "SO", "SD", "SS", "GH", "NG", "CI", "SN", "ML", "BF", "BJ", "TG", "CM", "CD", "CG", "GA", "AO", "ZM", "ZW", "MW", "MZ", "MG", "ZA", "NA", "BW", "LS", "SZ", "LR", "SL", "GN", "PH", "ID", "MY", "TH", "VN", "KH", "LA", "MM", "LK", "BD", "IN", "NP", "HT", "DO", "JM", "TT", "BB", "GD", "LC", "VC", "DM", "PR", "CU", "NI", "HN", "GT", "SV", "CR", "PA", "BZ", "GY", "SR", "EC", "CO", "VE", "BR", "PE", "BO", "HI", "IS", "FO"]), grain="down")
 def _(t):
     r = t.rng()
     wave, sheets = .076, 3

@@ -2,24 +2,42 @@
 // it with a world that is lying about (site/tools/serve.mjs --stub FOLDER).
 import { lean } from '../../viewer/src/lean';
 import type { Coming } from '../../viewer/src/load';
+import { settle, type Sources } from '../../viewer/src/sources';
+import type { Paper } from '../../viewer/src/draft/paper';
 import { DATA, type Story } from './places';
 
 export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
-export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
+export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; /** a paper model of it, piece by piece, long before that */ onPaper?: (p: Paper) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
-const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
+const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null, firm?: boolean, half?: boolean) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
+
+/** Where the open maps are read just now, and whether rough copies are made at all. */
+export const from: Promise<Sources> = settle(DATA);
+/** No copy now, for a reason that passes. */
+export class Rest extends Error { constructor(/** when it may be asked for again; 0: nobody knows */ readonly until: number) { super('resting'); } }
+/** THE MAPS ARE FREE because nobody takes too much of them: so many copies an hour for one visitor. */
+const HOURLY = 60;
+function tally(most: number): void {
+  let l: number[] = [];
+  try { l = (JSON.parse(localStorage.getItem('copies') ?? '[]') as number[]).filter((t) => t > Date.now() - 3.6e6 && t <= Date.now()); } catch { /* kept by nobody: then it isn't counted */ }
+  if (l.length >= most) throw new Rest(l[l.length - most] + 3.6e6);
+  try { localStorage.setItem('copies', JSON.stringify([...l, Date.now()])); } catch { /* as above */ }
+}
 
 export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
+  const { drafts, hourly } = await from;
+  if (drafts === 'resting') throw new Rest(0);
+  tally(hourly ?? HOURLY);
   const load = Object.values(real)[0], ask = { ...o, data: DATA, half: lean() };
   if (load && !new URLSearchParams(location.search).has('stub')) return (await load()).draft(lat, lon, ask);
   return stub(ask);
 }
 
-/** Somebody may soon want a draft, or looks at a place that could be the one: what a draft asks first is asked now. */
-export async function ready(at: { lat: number; lon: number } | null = null): Promise<void> {
+/** Somebody may soon want a draft, or looks at a place that could be the one: what a draft asks first is asked now. `firm`: they have rested on it, so its map is fetched too. */
+export async function ready(at: { lat: number; lon: number } | null = null, firm = false): Promise<void> {
   if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData || new URLSearchParams(location.search).has('stub')) return;
-  (await Object.values(real)[0]?.())?.ready(DATA, at);
+  if ((await from).drafts !== 'resting') (await Object.values(real)[0]?.())?.ready(DATA, at, firm && !lean(), lean());
 }
 
 /** Let go of what a draft was made of. */

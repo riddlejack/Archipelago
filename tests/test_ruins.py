@@ -59,3 +59,11 @@ def test_a_palace_that_nobody_lives_in_keeps_its_roofs():
     sights = [Feature(shapely.Point(10 * k, 0), {"basic_category": "historic_site"}) for k in range(6)]
     near = dict(building=halls, place=sights, segment=[])
     assert len(ruins.fallen(near)) == 5 and not ruins.fallen(near, "CN")
+
+
+def test_walls_that_somebody_drew_are_no_house():
+    """The gladiators' barracks beside the Colosseum are drawn as a comb of walls a metre wide: they stood there in yellow plaster with shutters, and no roof."""
+    comb = shapely.union_all([shapely.box(0, 0, 40, .9), *(shapely.box(x, 0, x + .9, 6) for x in range(0, 40, 5))])
+    ward = Feature(comb, {"id": "comb", "roof_seen": [.2, .16, .12, .6]})
+    assert ruins.fallen({"building": [ward, HOUSE(60)]}, "IT") == [ward]
+    assert ruins.fallen({"building": [Feature(comb, {"id": "a", "class": "greenhouse"}), Feature(shapely.box(0, 0, 30, 1), {"id": "b"})]}, "IT") == []

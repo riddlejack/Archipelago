@@ -67,7 +67,8 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
             a court cut into a hill, a gorge the survey was too coarse to see. Cliffs, roads and water follow the shaped ground
 
     teocalli  a stepped temple pyramid of Mexico or Guatemala: `size` [across, deep] at its foot, `tall` to the platform, `top` [across, deep] of that, so many `tiers`, each with
-            `panels` sunk in its longest face; `stairs` {"sides": ["front", ...], "wide", "rail", "out", "heads"}; `ruined` {"back": .8} for a side nobody rebuilt: teocalli.py
+            `panels` sunk in its longest face; `stairs` {"sides": ["front", ...], "wide", "rail", "out", "heads"}; `ruined` {"back": .8} for a side nobody rebuilt;
+            `steps` "framed" for Teotihuacan's: on each terrace a low slope and over it an upright panel in a frame of slabs: teocalli.py
     theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
     mandala, candi   Java's old temples, which stand by themselves on the map's outlines: Borobudur's kind, `rings` [[half how wide, foot, top], ...], and Prambanan's, `size` [across, deep], `tall`, `stairs` its sides with steps: chandi.py
     altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
@@ -98,7 +99,9 @@ Whole kinds of building that stand in many places have words of their own:
     wheel   an observation wheel, whole, from its `radius` and its number of `capsules`: `tall` to its top, `rim` truss or pair, `legs` back or both, `stance`, `stays`, `cabin`: wheels.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
-cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
+cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat),
+"fieldstone" and "lavastone" (boulders of `stones` metres as the fields gave them, of limestone or of black, brown and red lava, set in pale mortar: pyramids of Mexico, the hearts of
+ruined walls), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
 is that of the earth). A `skin` or a `slot` of "cliff" is no built thing: it joins the cliffs there, and has their stone, blocks and beds (livingrock.py).
 """
 
@@ -135,10 +138,11 @@ from . import towers
 from . import wheels
 from .buildings import BLANK, TRIM, triangles
 
-STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
+STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE, "fieldstone": K.RUBBLE, "lavastone": K.RUBBLE,
          "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT, "cliff": K.ROCK}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
+FIELDS = {"fieldstone": -1.6e4, "lavastone": -1.61e4}  # what the page reads on boulders set in mortar (oldstone.ts): of which rock they are
 UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K.LIT)
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
@@ -427,7 +431,7 @@ def check(parts) -> list[dict]:
 def most(parts: list[dict]) -> int:
     """The triangles a thing may come to: a whole building told in one word may have more."""
     whole = {p["is"] for p in parts}
-    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else wheels.MOST if "wheel" in whole else PIECES
+    return arena.MOST if "amphitheatre" in whole else heaven.MOST if {"altar", "roundhall"} & whole else chandi.MOST if {"mandala", "candi"} & whole else sphinx.MOST if "sphinx" in whole else wheels.MOST if "wheel" in whole else PIECES
 
 
 def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
@@ -866,7 +870,7 @@ def _part(p: dict, plain: int = 0) -> K.Kit:
     if stuff == K.STOREYS and p.get("front"):
         stuff = K.Front(**p["front"])
     look = (stuff, p["colour"], float(p.get("stones", 0 if isinstance(stuff, K.Front) else STONES.get(stuff, 0))))
-    M, s = K.Kit({BLANK: look, TRIM: look}), p["is"]
+    M, s = K.Kit({BLANK: look, TRIM: look}, FIELDS.get(p["of"])), p["is"]
     at = [float(v) for v in p.get("at", (0, 0, 0))]
     own = (at[0], at[-1])
     if s == "block":
@@ -1141,6 +1145,7 @@ def floors(w) -> None:
     g, low, up, pits = w.grids[0], None, None, []
     treads, crests = np.full((g.n, g.n), 1e4, np.float32), np.full((g.n, g.n), -1e4, np.float32)  # the lowest step in each cell, and the highest
     slabs = np.full((g.n, g.n), -1e4, np.float32)  # the broad top that one sees in the middle of each cell
+    borne = np.full((g.n, g.n), -1e4, np.float32)  # the top of what the ground fills from below, whatever terrace carries it: else one walked into it as into a hall
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1153,9 +1158,8 @@ def floors(w) -> None:
             if p["is"] == "prism" and p.get("walked"):  # the ground itself comes up inside it, to carry people: a step in from its edge, or its slope would show outside
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])]).buffer(-1.0 - g.cell)
                 if not line.is_empty:
-                    up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
                     on = _raster([(line, 1)], g)
-                    up[on] = np.maximum(up[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
+                    borne[on] = np.maximum(borne[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
             if p["is"] == "amphitheatre" and (hole := arena.pit(p)):  # the cellars under the sand lie open
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in hole[0])])
                 pits.append((line, _base(w, x, z) - hole[1]))
@@ -1224,6 +1228,8 @@ def floors(w) -> None:
         low[stack] = np.minimum(low[stack], below[stack] - .04)
         if up is not None:
             up[stack] = np.minimum(up[stack], low[stack])
+    if (borne > -1e3).any():
+        up = np.maximum(borne, up if up is not None else -1e4)
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
             up[wet] = -1e4

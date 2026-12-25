@@ -5,6 +5,7 @@ import type { WorldDoc } from '../load';
 import { Frame, merc } from './frame';
 import { read, type Props } from './mvt';
 import { ask } from '../ask';
+import { sources } from '../sources';
 import { PMTiles } from './pmtiles';
 
 export type Rgb = [number, number, number];
@@ -53,7 +54,7 @@ export interface Garage { x: number; z: number; nx: number; nz: number; half: nu
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
 /** Water of the near square, on its cells. `level` counts only where `wet` does. */
-export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[]; /** where boats lie, and how long they are */ moored?: [number, number, number][] }
+export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[]; /** where boats lie, and how long they are */ moored?: [number, number, number][]; /** what of the ground is a pier or a mole that stands in the water */ piers?: Uint8Array }
 /** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
 export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[]; /** how much higher the pavement behind it lies than the ground */ up?: number[]; /** and how far behind it that begins; 0 where it doesn't */ to?: number[] }
 
@@ -126,8 +127,8 @@ const OVERTURE = 'https://overturemaps-extras-us-west-2.s3.amazonaws.com/tiles/'
 /** The newest release of the map; the one this was written with if the list can't be had. */
 let newest: Promise<string> | null = null;
 export function release(): Promise<string> {
-  return (newest ??= ask(`${OVERTURE.replace(/tiles\/$/, '')}?list-type=2&delimiter=/&prefix=tiles/`, (r) => r.text())
-    .then((t) => [...t.matchAll(/<Prefix>tiles\/(\d{4}-\d\d-\d\d\.\d+)\/<\/Prefix>/g)].map((m) => m[1]).sort().pop() ?? '2026-12-16.0').catch(() => '2026-12-16.0'));
+  return (newest ??= sources().then((s) => s.release ?? ask(`${OVERTURE.replace(/tiles\/$/, '')}?list-type=2&delimiter=/&prefix=tiles/`, (r) => r.text())
+    .then((t) => [...t.matchAll(/<Prefix>tiles\/(\d{4}-\d\d-\d\d\.\d+)\/<\/Prefix>/g)].map((m) => m[1]).sort().pop() ?? '2026-12-16.0')).catch(() => '2026-12-16.0'));
 }
 
 const open = new Map<string, PMTiles>();

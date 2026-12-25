@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, lakeside, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, joins, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, wheels, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -248,6 +248,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
+        w.data["old_men"] = [dict(name=q.name, x=q.x, z=q.z, high=q.lift, wide=q.pillar) for q in horns if q.pillar]
+        w.data["towers_of_rock"] = [(q.x, q.z, q.reach, q.top) for q in horns if q.tower]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
         log(f"summits put back: {len(horns)}, {', '.join(named[:3])}")
@@ -510,7 +512,7 @@ def _skies(w: World, when: datetime, chosen: bool):
     try:
         w.data["weather"], w.credits["weather"] = weather.at(*at, when)
         w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+               f"a fair day the place really had: {when.day} {when:%B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(*at, when)
     except net.Unavailable as e:
         w.data["weather"] = None
@@ -970,6 +972,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
+    decks += [(b.outline.buffer(1), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() <= 4]  # and through a low one none grows
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w) + chandi.garden(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
@@ -1153,6 +1156,8 @@ def _trees(w: World):
         invented += len(P)
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
+    if (heads := pillars.crowned(w, out, rng)) is not None:
+        out.append(heads.astype(np.float32))
     if not out:
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1173,6 +1178,8 @@ def _trees(w: World):
     open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    if scans[0] is None:  # and on an ocean's cliffs, of which no laser says so, it is the shadow of a tussock
+        stays &= ~(open_ & exposed.blown(w, T[:, 0], T[:, 1], built, rng))
     T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
@@ -1362,6 +1369,24 @@ def _parted(w: World) -> list[tuple]:
     return sorted(((f.geom, float(f.props["height"])) for f in w.data["near"].get("building_part") or [] if f.props.get("building_id") in low and (f.props.get("height") or 0) > 6), key=lambda q: q[1])
 
 
+def _sheds(rise: np.ndarray, known: np.ndarray, cell: float) -> np.ndarray:
+    """Where the laser met a flat lid some metres up that is on no map: a shed over the pavement, a tent, a stage. Nobody builds it here, and it hides
+    nothing: St. Patrick's was being mended in the year of the flight, and the builder took it that its doors could not be seen from Fifth Avenue."""
+    n = max(int(round(2 / cell)), 1)
+    size, r = 2 * n + 1, np.asarray(rise, np.float64)
+    rough = np.sqrt(np.maximum(ndimage.uniform_filter(r * r, size) - ndimage.uniform_filter(r, size) ** 2, 0))
+    flat = (rise > 2.4) & (rise < 12) & ~known & (rough < .5)  # (no crown is as level)
+    of, many = ndimage.label(ndimage.maximum_filter(flat, 3))
+    if not many:
+        return np.zeros(rise.shape, bool)
+    large = np.concatenate([[False], np.bincount(of.ravel(), flat.ravel(), many + 1)[1:] * cell ** 2 > 40])
+    core = large[of] & flat
+    if not core.any():
+        return core
+    lid = ndimage.maximum_filter(np.where(core, rise, 0), 4 * n + 1)
+    return (lid > 0) & ~known & (rise < lid + .8)
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -1371,6 +1396,9 @@ def _tops(w: World):
             x, z = g.centres()
             top = s.surface - w.origin_elevation - geo.drop(x * x + z * z)
             ok = (s.surface - s.ground > 1.5)
+            if r == 0 and w.data.get("footprints"):
+                deck = bridges.deck_height(w, x, z) if w.data.get("bridges") else np.full(x.shape, np.nan)
+                ok &= ~_sheds(top - w.ground[r], (surface.rasterize([(p, 1) for p, _, _ in w.data["footprints"]], g) > 0) | ndimage.maximum_filter(np.isfinite(deck), 5), g.cell)
             w.top[r] = np.where(ok, np.maximum(top, w.ground[r]), w.ground[r]).astype(np.float32)
         mesh = w.data.get("buildings")
         if mesh:
@@ -1799,6 +1827,7 @@ def build(w: World, log=None) -> World:
     stairs.doorstep(w)
     elevated.find(w)
     bridges.split(w.data["near"])
+    bridges.split(w.data["mid"])  # (a wall is left out where a road runs, and Zion's stood open from top to bottom over the tunnel inside it)
     lands = None if embank.village(w) else w.place.get("cc")  # (a village's streets are as narrow there as anywhere)
     surface.fit_decks(w.data["near"].get("segment", []), lands)
     bridges.find(w)
@@ -1834,6 +1863,7 @@ def build(w: World, log=None) -> World:
     _classes(w)
     greatwall.laid(w)
     apron.even(w)
+    joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)

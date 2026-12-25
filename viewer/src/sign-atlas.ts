@@ -25,6 +25,9 @@ function pack(boxes: Spot[], wide: number, gap: number): number {
 }
 const whole = (n: number): number => Math.ceil(Math.max(64, n) / 64) * 64;
 
+/** The picture in a data URL. */
+const bitmap = (uri: string): Promise<ImageBitmap> => createImageBitmap(new Blob([Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), (c) => c.charCodeAt(0))], { type: uri.slice(5, uri.indexOf(';')) }));
+
 export class SignAtlas {
   private readonly boards = new Map<string, Board & { face: Face }>();
   private readonly words = new Map<string, Word & { text: string; hand: Hand }>();
@@ -39,6 +42,13 @@ export class SignAtlas {
   board(name: string): Board {
     let b = this.boards.get(name);
     if (!b) { const face = faceOf(name, this.side); this.boards.set(name, (b = { face, out: face.out, w: face.w / 100, h: face.h / 100, spot: { x: 0, y: 0, w: Math.round(face.w * face.px), h: Math.round(face.h * face.px) } })); }
+    return b;
+  }
+  /** A board whose face was cut out of a photo, so many metres broad and high. */
+  picture(name: string, uri: string, out: Outline, w: number, h: number, wide: number): Board {
+    const px = wide / (w * 100), face: Face = { out, w: w * 100, h: h * 100, px, ground: '#8a8d90', draw: () => undefined, picture: uri };
+    const b = { face, out, w, h, spot: { x: 0, y: 0, w: Math.round(wide), h: Math.round(h * 100 * px) } };
+    this.boards.set(name, b);
     return b;
   }
   /** Words of one line, kept as distances to their edges: any colour, and sharp from a hand's breadth off. */
@@ -68,6 +78,11 @@ export class SignAtlas {
     const t = (this.faces = new THREE.CanvasTexture(cv as unknown as HTMLCanvasElement));
     t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 16;
     this.size.faces = [W, H];
+    for (const { face, spot } of boards) if (face.picture) later(bitmap(face.picture).then((p) => {
+      g.drawImage(p, spot.x - GAP / 2, spot.y - GAP / 2, spot.w + GAP, spot.h + GAP); // (its edge runs on past the board's, as the others' ground does)
+      g.drawImage(p, spot.x, spot.y, spot.w, spot.h);
+      p.close(); t.needsUpdate = true;
+    }));
     this.bytes = (W * H * 4 * 4) / 3;
 
     // the letters are drawn here, and how far each point lies from their edge is worked out aside: the first picture waits for it
@@ -78,7 +93,7 @@ export class SignAtlas {
       return { rgba: c.getImageData(0, 0, a, b).data, x, y, w: a, h: b };
     });
     const l = (this.letters = new THREE.DataTexture(new Uint8Array(SIDE * h), SIDE, h, THREE.RedFormat));
-    later(aside('letterEdges', { words, side: SIDE, high: h, reach: REACH }).then((px) => { l.image.data = px; l.needsUpdate = true; }));
+    later(aside('letterEdges', { words, side: SIDE, high: h, reach: REACH }).then((px) => { l.image.data = px; l.needsUpdate = true; }), true);
     l.minFilter = THREE.LinearMipmapLinearFilter; l.magFilter = THREE.LinearFilter; l.generateMipmaps = true; l.anisotropy = 8; l.unpackAlignment = 1;
     this.size.letters = [SIDE, h];
     this.bytes += (SIDE * h * 4) / 3;

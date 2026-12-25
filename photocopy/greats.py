@@ -27,6 +27,9 @@ SOCKET = 23  # the collars and sockets on a great cable
 def wearing(M, **kinds):
     """For a while a kind of surface is something else: wearing(M, BLANK=(K.STONE, "#ccc", .4))."""
     names = dict(ACCENT=ACCENT, BLANK=BLANK, GILT=GILT, GLASS=GLASS, IRON=IRON, LEVEL=LEVEL, PITCHED=PITCHED, SHEET=SHEET, TIMBER=TIMBER, TRIM=TRIM)
+    if not hasattr(M, "wear"):  # (a church of the town, not a kit of its own: it has the stuffs of its family)
+        yield
+        return
     was, M.wear = M.wear, M.wear | {names[k]: v for k, v in kinds.items()}
     try:
         yield

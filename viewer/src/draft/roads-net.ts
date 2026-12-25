@@ -168,6 +168,21 @@ export class Files<T> {
     for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) { const k = this.key(i, j), l = this.m.get(k); if (l) l.push(v); else this.m.set(k, [v]); }
   }
   at(x: number, z: number): readonly T[] { return this.m.get(this.key(Math.floor(x / this.size), Math.floor(z / this.size))) ?? NONE as T[]; }
+  /** Of whatever is filed as a spot within r, the one nearest to this one, the first of them if two are as near; no list of them is made. `far` says how far one is, squared. */
+  nearest(x: number, z: number, r: number, far: (v: T) => number): { v: T | null; d: number } {
+    const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
+    let v: T | null = null, d = r * r;
+    for (let j = Math.floor((z - r) / s); j <= j1; j++) {
+      const dz = Math.max(0, j * s - z, z - (j + 1) * s);
+      for (let i = i0; i <= i1; i++) {
+        const dx = Math.max(0, i * s - x, x - (i + 1) * s);
+        if (dx * dx + dz * dz >= d) continue;
+        const l = this.m.get(this.key(i, j));
+        if (l) for (let k = 0; k < l.length; k++) { const e = far(l[k]); if (e < d) { d = e; v = l[k]; } }
+      }
+    }
+    return { v, d };
+  }
   /** whatever is filed within r; some of it twice */
   near(x: number, z: number, r: number): readonly T[] {
     const s = this.size, i1 = Math.floor((x + r) / s), j1 = Math.floor((z + r) / s);
@@ -323,7 +338,22 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
     for (const q of by) { a += q.l; w = q.w; if (a >= 0.45 * all) break; }
     for (const r of l) r.w = Math.min(r.w, w);
   }
+  streetcars(out);
   return out;
+}
+
+/** Light rail that goes down the middle of a street or between its carriageways is a tram there, its rails level with the ground (Mesa's ran on loose sleepers through town). */
+function streetcars(roads: Road[]): void {
+  const rails = roads.filter((r) => r.rail && r.cls === 'light_rail' && !r.up && !r.deep);
+  if (!rails.length) return;
+  const at = new Files<[number, number, number, number]>(24);
+  for (const r of roads) if (!r.rail && !r.up && !r.deep && /^(primary|secondary|tertiary|residential|unclassified|pedestrian|living_street)$/.test(r.cls)) { const l = new Line(r.p); for (let s = 0; s <= l.length; s += 8) { const [x, z] = l.at(s), w = l.way(s, 1); at.put([x, z, w[0], w[1]], x - 4, z - 4, x + 4, z + 4); } }
+  for (const r of rails) {
+    const l = new Line(r.p);
+    let in_ = 0, all = 0;
+    for (let s = 2; s <= l.length || !all; s += 8) { const [x, z] = l.at(Math.min(s, l.length)), w = l.way(Math.min(s, l.length), 1); all++; if (at.near(x, z, 14).some((q) => Math.hypot(q[0] - x, q[1] - z) < 14 && Math.abs(q[2] * w[0] + q[3] * w[1]) > 0.94)) in_++; }
+    if (in_ > 0.6 * all) { r.cls = 'tram'; r.sub = 'median'; }
+  }
 }
 
 /** The two carriageways of one street lie side by side, and neither is wider than the way to the other's middle: drawn over each other they left no lane to drive in. */
