@@ -562,6 +562,7 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
     assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
+    assert embank._deck(Flat, np.array([[3.0, 3], [3, 3]]), np.full(2, 2.2)) is None  # two corners on one spot
 
 
 def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet():
@@ -812,6 +813,11 @@ def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+    tops = np.full(3, 5.0)
+    street = SimpleNamespace(height=lambda x, z, *a: np.where(np.atleast_1d(z) < -2, 4.8, -4.0))  # the river's bed was dug, and the street still lies behind it
+    assert np.allclose(embank._grounded(street, q, feet, tops), -3.4)
+    assert embank._grounded(at(-4.0), q, feet, tops) is None  # nothing is left there to hold up
+    assert embank._grounded(SimpleNamespace(height=lambda x, z, *a: np.where(np.atleast_1d(z) < -2, 4.8, -40.0)), q, feet, tops) is None  # nor does a wall go down a gorge
 
 
 def test_a_broad_river_has_walls_only_where_a_town_stands_at_its_edge():
@@ -1118,9 +1124,66 @@ def test_the_ground_under_a_kerb_close_behind_a_wall_is_not_dug_away_again():
     assert after(shapely.box(-9, -32, -1.6, 32))[behind].min() > 1.9 and np.array_equal(after(shapely.box(-20, -32, -9, 32)), dug)
 
 
+def test_the_ground_beside_a_street_is_filled_up_to_the_wall_again():
+    g = Grid(32, 64)
+    x, z = g.centres()
+    n = 61
+    k = {"p": np.c_[np.zeros(n), np.linspace(-30, 30, n)], "up": np.tile([1., 0.], (n, 1)), "lines": [np.array([[0., -30.], [0., 30.]])],
+         "top": np.full(n, 2.), "foot": np.full(n, -8.), "good": np.ones(n, bool)}
+    ground = np.where(np.broadcast_to(x, (64, 64)) > 1.6, 1.9, -8.).astype(np.float32)
+    w = SimpleNamespace(data={"tar": shapely.box(2.4, -30, 12, 0)})  # a street along half of it
+    made = embank._shored_up(w, g, k, ground, k["good"])
+    at = lambda x_, z_: float(g.sample(made, np.array([x_]), np.array([z_]))[0])
+    assert at(1.5, -15) == pytest.approx(1.9, abs=.02) and at(-.5, -15) == pytest.approx(-8)  # level under its kerb, and nothing stands out before the wall
+    assert at(1.5, 15) == pytest.approx(-8)  # where no street runs it stays as it was
+    assert (embank._shored_up(w, g, k, ground, ~k["good"]) == ground).all()
+
+
 def test_a_wall_that_steps_back_a_pace_and_goes_on_loses_that_corner():
     q = np.array([[325.13, -426.6], [324.66, -425.56], [325.5, -427.44], [326.3, -430.67]])
     line, top = embank._unspurred(q, np.array([2.5, 2.6, 2.7, 2.8]))
     assert np.array_equal(line, q[[0, 2, 3]]) and np.array_equal(top, [2.5, 2.7, 2.8])
     square = np.array([[0., 0.], [8., 0.], [8., 1.], [16., 1.]])
     assert embank._unspurred(square)[0].shape == (4, 2)
+
+
+def test_two_walks_that_meet_are_as_broad_and_as_high_as_each_other_at_the_joint():
+    """Behind Hallstatt's wall one piece was 1.8 m broad, the next 2.8, and the ground had lifted each for itself: a dark crack ran across the way."""
+    g = Grid(32, 64)
+    x, z = g.centres()
+    G = (.08 * z + .1 * np.sin(z / 2) + .9 * np.clip(x - 1.9, 0, 9) * (z < 0)).astype(np.float32)  # on one side of the joint a bank comes near the wall
+    w = SimpleNamespace(data={}, height=lambda a, b: g.sample(G, np.asarray(a), np.asarray(b)))
+    top = lambda q: g.sample(G, q[:, 0], q[:, 1]) + .1
+    one, two = np.array([[0., -14.], [0., -7.], [0., 0.]]), np.array([[0., 0.], [0., 7.], [2., 14.]])
+    walls = [(q, top(q), top(q) - 4, False, False) for q in (one, two)]
+    comes, goes = {(0., 0.): one[1]}, {(0., 0.): two[1]}
+    (a, narrow, _), (b, wide, _) = embank._walks(w, walls, True, comes, goes)
+    assert narrow < wide  # (each as broad as its own ground allows)
+    assert np.abs(a[0][:, -1] - b[0][:, 0]).max() < 1e-6
+    assert np.ptp(b[0][:, -2, 0]) > np.ptp(b[0][:, 0, 0]) + .3  # and farther on the second is as broad as it can be
+    # its rear edge lies close to the paving that goes on there, also where the street climbs
+    rear = b[0][1, 1:-1]
+    assert (rear[:, 1] - w.height(rear[:, 0], rear[:, 2])).max() < .1
+
+
+def test_a_wall_that_only_goes_there_and_back_is_none():
+    spur = np.array([[3.0, 3], [4, 3], [3, 3]])
+    assert embank._unspurred(spur, np.ones(3))[0].shape == (2, 2)
+    from types import SimpleNamespace as NS
+    none = NS(data={"embanked": [(spur, np.full(3, 2.0), np.zeros(3), True, None)], "near": {}, "village": False}, place={}, frame=NS(lat=41.9, lon=-87.6), origin_elevation=180.0)
+    assert not list(embank.things(none))
+
+
+def test_the_walk_behind_a_high_wall_does_not_go_down_into_the_pits_dug_beside_it():
+    """Beside a wall 13 m high the ground was dug away two metres and more in places, and the flagstones went up and down by metres from slab to slab (Hallstatt)."""
+    class Pits:
+        @staticmethod
+        def height(x, z):
+            x, z = np.asarray(x, float), np.asarray(z, float)
+            return np.where(np.abs(z) < 1.6 + .8 * (np.sin(x * 1.7) > .3), -12.0, .05 * x)
+    q = np.array([[0.0, 0], [15, 0]])
+    for broad in (2.0, 2.8):
+        P, s = embank._deck(Pits, q, .05 * q[:, 0], broad=broad)
+        assert np.abs(P[1:, :, 1] - .05 * P[1:, :, 0]).max() < .3
+    empty = SimpleNamespace(height=lambda x, z: np.full(np.shape(x), -12.0))
+    assert embank._deck(empty, q, np.zeros(2))[0][1:, :, 1].min() > -2.5  # and where nothing is behind the wall it is no slide

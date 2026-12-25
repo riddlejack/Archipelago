@@ -226,11 +226,11 @@ function lowered(all: Lot[], plot: Plot): void {
  *  fourteen suburbs (700 houses, 2011 to 2022) say which have two: those of the Middle West and the northeast, over their cellars, far more often than those of the
  *  south and west; those on small ground; and those told as higher. Naperville: 57 of 58 in truth, and 5 by the map; Plano: 8 of 53. It is right three times in four. */
 function twofold(all: Lot[], plot: Plot): void {
-  const { lat, lon } = plot.frame, cold = lat > 38.2 && lon > -97;
+  const { lat, lon } = plot.frame, cold = lat > 38.2 && lon > -97, capes = plot.kit.houses.some((k) => k.family === 'cape cod house') ? 0.35 : 1; // (Levittown's have their upper rooms under the roof)
   if (plot.living === 'city' || plot.old || !/^(US|CA)$/.test(plot.kit.cc)) return;
   for (const l of all) {
     if (l.part || l.floors || l.main || l.from || !l.told || l.told > 6.6 || l.told < 3.6 || l.area < 90 || l.area > 450 || !/^(house|)$/.test(l.use) || l.s.props['@name']) continue;
-    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (l.told < 4.9 && l.area < 190 ? 0.3 : 1) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
+    const odds = (cold ? 1.22 : -0.83) + 0.43 * (l.told - 5) - 0.82 * Math.log(l.area / 200), share = (capes * (l.told < 4.9 && l.area < 190 ? 0.3 : 1)) / (1 + Math.exp(-odds)); // (the last: the small capes of the forties)
     // (a tract was built from a few plans: neighbours are mostly alike)
     const tract = dice('tract', Math.floor(l.x / 130), Math.floor(l.z / 130)), own = dice(l.group, 'two');
     if ((dice(l.group, 'plan') < 0.6 ? tract : own) < share) l.told = 7.1 + 0.7 * dice(l.group, 'top');
@@ -353,15 +353,17 @@ function high(plot: Plot): number {
  *  or two on its own ground, and what the map draws as one long outline there is several houses side by side. */
 function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which way, and how many there are */ how: number[] = []): Lot[] {
   const flat = plot.kit.houses.filter((k) => k.roof === 'flat').length > 0.4 * plot.kit.houses.length, out: Lot[] = [], tall = high(plot);
+  // (in the Alps and the north a house is dug into its hill under one broad roof; only what is very large goes down in steps, and then in large ones. In small ones a barn at Wengen was a heap of fourteen huts)
+  const dug = /^(CH|AT|DE|LI|SI|CZ|SK|PL|NO|SE|FI|IS|DK|EE|LV|LT)$/.test(plot.kit.cc);
   for (const [who, l] of all.entries()) {
-    const o = l.rings[0];
+    const o = l.rings[0], broad = dug || l.use === 'shed';
     if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
     // how the ground falls under it, by all its corners and the middles of its walls
     let lo = Infinity, hi = -Infinity, xx = 0, xz = 0, zz = 0, xy = 0, zy = 0, mean = 0;
     const at: [number, number, number][] = [];
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length; for (const [x, z] of [[o[i], o[i + 1]], [(o[i] + o[j]) / 2, (o[i + 1] + o[j + 1]) / 2]]) { const y = plot.ground(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); mean += y; at.push([x - l.x, z - l.z, y]); } }
     const fall = hi - lo;
-    if (fall < Math.max(flat ? 3.2 : 5.6, 3.2 * tall)) { out.push(l); continue; }
+    if (fall < Math.max(broad ? 7 : flat ? 3.2 : 5.6, 3.2 * tall)) { out.push(l); continue; }
     mean /= at.length;
     for (const [x, z, y] of at) { xx += x * x; xz += x * z; zz += z * z; xy += x * (y - mean); zy += z * (y - mean); }
     const det = xx * zz - xz * xz || 1, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, G = Math.hypot(gx, gz);
@@ -370,8 +372,8 @@ function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which w
     let ux = gx / G, uz = gz / G, best = 0.8;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], L = Math.hypot(dx, dz); if (L > 3) for (const [a, b] of [[dx / L, dz / L], [-dx / L, -dz / L], [-dz / L, dx / L], [dz / L, -dx / L]]) { const c = (a * gx + b * gz) / G; if (c > best) { best = c; ux = a; uz = b; } } }
     const reach = (ax: number, az: number): [number, number] => { let a = Infinity, b = -Infinity; for (let i = 0; i < o.length; i += 2) { const v = o[i] * ax + o[i + 1] * az; a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
-    const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / (3 * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > 13 ? Math.round((b1 - b0) / 8) : 1, got: Lot[] = [];
-    if (a1 - a0 < 6.4) { out.push(l); continue; }
+    const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / ((broad ? 6 : 3) * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > (broad ? 20 : 13) ? Math.round((b1 - b0) / (broad ? 14 : 8)) : 1, got: Lot[] = [];
+    if (a1 - a0 < (broad ? 13 : 6.4)) { out.push(l); continue; }
     how.push(who, ux, uz, n);
     for (let j = 0; j < m; j++) {
       const jog = m > 1 ? (dice(l.group, 'jog', j) - 0.5) * 0.7 * ((a1 - a0) / n) : 0; // neighbours' steps do not line up
@@ -426,7 +428,12 @@ const STEEPLED = /^(AT|BE|CH|CZ|DE|DK|EE|ES|FR|GB|HR|HU|IE|IT|LT|LU|LV|MT|NL|NO|
 /** The kit's own house for a lot. */
 const RAW = /^((unfinished|raw|bare) brick|red brick frame)/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
-const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
+/** where every house is painted another color than those beside it */
+const MOTLEY = /^alsatian/;
+/** Houses of towns that climb a cliff: two and three floors over each other's roofs. */
+const SHEER = /^(amalfi|ligurian)/;
+const TIMBERS = /^(alsatian house|half timbered)$/;
+const OWN = /^(half timbered|alsatian house|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
 /** the shops of the streetcar streets out West: boards behind a false front, painted, a floor or two */
 const STORE = /^west storefront$/;
 /** In the big towns of Africa and Asia the house of one to three floors its owner began with still stands beside the block of six its neighbour has put up since:
@@ -484,6 +491,7 @@ function chooser(plot: Plot) {
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
       if (!h && !low && c.where === 0 && plot.living === 'city' && !l.part && l.area > 45) s += (2.2 * Math.max(0, 0.62 * (guess || usual) - wall[i])) / Math.max(2.5, 0.2 * (guess || usual));
+      if (known?.has(k.family) && TIMBERS.test(k.family) && guess < 15.5 && l.area < 420) s -= 1.2; // (carpenters went up to three and four floors there: the higher half of the houses is not all plaster)
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
@@ -543,6 +551,8 @@ function terraced(plot: Plot): number {
   if (cc === 'IN' && ((lat < 16 && lon < 76.7) || lat > 30.9 || lon > 91)) return 0.35;
   return TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
 }
+/** Lands where a brown house is one of dark boards. */
+const TIMBERED = /^(CH|AT|LI|SI|SK)$/;
 /** Walls that are painted or rendered, and so may have any colour. */
 const PAINTED = new Set([17, 18, 23]), BRICK = 16, RENDER = 18;
 /** Towns of one color: Marrakech is rose by law, Fes the ochre of its lime. */
@@ -554,11 +564,13 @@ function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | nul
   const mid = [0, 1, 2].map((q) => own.reduce((a, c) => a + c[q], 0) / own.length), off = (c: number[]): number => Math.hypot(...c.map((v, q) => v - mid[q])), spread = own.reduce((a, c) => a + off(c), 0) / own.length;
   // where they build in brick, there or not far off, a wall that people called brown or dark red is one, and no paint
   const bricks = kit.houses.filter((k) => k.facts[3] === BRICK).length > 0.2 * kit.houses.length, north = /^(FR|BE|LU|NL|DE|DK|PL|CZ)$/.test(kit.cc), clay = ([r, g, b]: number[]): boolean => (bricks || north) && r > g && g > b && b * b < 0.62 * r * r && 0.3 * r * r + 0.6 * g * g + 0.1 * b * b < (north ? 0.37 : 0.3);
+  // (and where chalets stand, the brown that people wrote down is the wood of their boards: plaster there is white, cream or yellow, seldom dark and never a full blue)
+  const stained = ([r, g, b]: number[]): boolean => TIMBERED.test(kit.cc) && ((r > g && g > b && b * b < 0.62 * r * r && r < 0.72) || Math.max(r, g, b) < 0.68 || b > r + 0.2);
   // (in Japan and Korea a wall that somebody called blue is a grayish tile: full blues and greens are a shop's there, not a house's)
   const loud = ([r, g, b]: number[]): boolean => /^(JP|KR)$/.test(kit.cc) && Math.max(g, b) > r + 0.07;
   // (black is a new villa here and there, which its own entry on the map tells, and no custom)
   // (what is common somewhere in the country need not be so here; and in a street of brick the odd bright front is what people wrote down)
-  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && !loud(q.c) && Math.max(...q.c) > 0.33 && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
+  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && !stained(q.c) && !loud(q.c) && Math.max(...q.c) > 0.33 && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
   return { weight: all ? h.weight * (h.wide && bricks ? 0.4 : 1) * Math.min(1, Math.max(0, (spread - 0.06) / 0.07)) : 0, pick: (u) => { let left = u * all; for (const q of pot) if ((left -= q.w) <= 0) return q.c.map((v) => v * v); return pot[pot.length - 1].c.map((v) => v * v); } };
 }
 /** What towers are faced with, by how high they are: glass above all where they are highest, stone and brick among the lower ones; and each lot its own. */
@@ -571,8 +583,11 @@ const PANES: number[][] = [[0.13, 0.18, 0.23], [0.16, 0.21, 0.21], [0.1, 0.125, 
 const STONES: number[][] = [[0.44, 0.4, 0.33], [0.37, 0.33, 0.27], [0.52, 0.49, 0.43], [0.3, 0.285, 0.27], [0.36, 0.27, 0.2], [0.42, 0.41, 0.39], [0.26, 0.19, 0.145]];
 /** Chimneys: pots, half their length, half their breadth. Four pots in a row are Britain's, a long thin wall of them is Paris's; one square stack of brick with none is America's. */
 const STACKS: [RegExp, [number, number, number]][] = [[/^(US|CA|AU|NZ)$/, [0, 0.42, 0.3]], [/^(GB|IE)$/, [4, 0.58, 0.24]], [/^(FR|BE|LU)$/, [5, 0.72, 0.2]], [/^(IT|ES|PT|GR|HR|MT|CY|TR|MX|AR|CL|UY)$/, [0, 0.32, 0.26]]];
+/** Where every parish church has a dome of glazed tiles, green and yellow round Naples and in Sicily, blue on Valencia's coast, over walls washed white or cream. */
+const glazedDomes = (cc: string, lat: number, lon: number): number[] | null => (cc === 'IT' && lat < 41.35 && lon > 12 && !(lon > 15.9 && lat > 39.9) ? [0.2, 0.25, 0.085] : cc === 'ES' && lat > 37.8 && lat < 40.4 && lon > -1 ? [0.05, 0.11, 0.24] : null);
 /** Where big churches have a dome over the middle, and of what sort. */
-function domed(cc: string, area: number, u: number): House['dome'] {
+function domed(cc: string, area: number, u: number, glazed: boolean): House['dome'] {
+  if (glazed) return area > 170 ? 'dome' : '';
   if (/^(GE|AM)$/.test(cc)) return area > 90 ? 'cone' : '';
   if (/^(RU|UA|BY)$/.test(cc)) return area > 120 ? 'onion' : '';
   if (/^(GR|CY|BG|RS|MK|ME|RO|MD|AL|XK|EG|ET)$/.test(cc)) return area > 90 ? 'dome' : '';
@@ -656,8 +671,8 @@ function beside(p: number[], x: number, z: number): number {
 
 type Built = Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] };
 /** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that; and which of them go down a hillside in steps
- *  is nearly always the same before and after, so all of them are thought out on the ground as it lies, and once more if it was another. */
-export async function houses(plot: Plot, laid?: Promise<void>): Promise<Built> {
+ *  hangs on the ground as it was leveled for the streets (`leveled`), and hardly ever on what is done to it after that: so all of them are thought out then, and once more if it was another. */
+export async function houses(plot: Plot, laid?: Promise<void>, leveled?: Promise<void>): Promise<Built> {
   const said = lots(plot);
   // (a village hall in Bali or Laos is a house of the place: columns and a cornice are what Europe gave its town halls, and only great ones wear them elsewhere)
   if (/^(ID|TH|LA|KH|VN|MM|MY|PH|JP|KR|CN|TW|NP|BT|LK|BD|MA|DZ|TN|EG|TR|IR|YE|OM|SA|GH|NG|KE|UG|TZ|RW|ET|SN|ML|BF|CI|CM|MG|MZ|ZM|MW)$/.test(plot.kit.cc)) for (const l of said) if (l.use === 'civic' && l.area < 900) l.use = '';
@@ -667,6 +682,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Built> {
   main(said, plot, near);
   const apart = plots(said, plot);
   if (laid) {
+    await leveled;
     const before: number[] = [], after: number[] = [];
     let again: Lot[] = [];
     const built = await up(terraces(apart.map((l) => ({ ...l, rings: [...l.rings] })), plot, before), plot, near, laid.then(() => { again = terraces(apart, plot, after); return after.length === before.length && after.every((v, i) => v === before[i]); }));
@@ -720,6 +736,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   const tidy = plot.living !== 'city' && LAWNED.test(kit.cc); // (rain gutters of white tin on every house there)
   const covered = walks(kit.cc, plot.frame.lat, plot.frame.lon), made: House[] = [], owner: Lot[] = [], F = kit.houses[0].facts.length, by: Record<string, KitHouse[]> = { flat: kit.houses.filter((k) => k.roof === 'flat'), sloped: kit.houses.filter((k) => k.roof !== 'flat') }, same = new Map<string, KitHouse[]>();
   const damp = DAMP.test(kit.cc) && !DRY.test(kit.rc);
+  const shiny = glazedDomes(kit.cc, plot.frame.lat, plot.frame.lon);
   for (const k of kit.houses) { const s = `${k.family}/${k.facts[3]}/${k.facts[56]}`; (same.get(s) ?? (same.set(s, []), same.get(s)!)).push(k); }
   const grounds = new Map<string, number>(), paint = paints(kit);
   // a house told in parts is one house: they are all built as the biggest of them is
@@ -738,7 +755,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
   const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
-  const coats = new Cells<number[]>(32);
+  const coats = new Cells<number[]>(32), motleyed = new Cells<number[]>(32), motley: Record<string, number[][]> = {};
   const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 25, near_ = new Cells<{ l: Lot; k: KitHouse }>(32), beside = (i: number): KitHouse[] => {
     if (!mixed || round[i].where > 1) return [];
     const got = new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q)), { x, z, area } = all[i], half = Math.sqrt(area) / 2;
@@ -767,7 +784,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
   // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
   const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && !(plot.old && flats < 0.3) && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
-  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && !told && k.family === 'shingle cottage' ? { ...k, roof: 'gabled' } /* (a Cape Cod house has its gables at the sides; Levittown stood under pyramids) */ : k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
+  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && !told && /^(shingle cottage|cape cod house)$/.test(k.family) ? { ...k, roof: 'gabled' } /* (a Cape Cod house has its gables at the sides; Levittown stood under pyramids) */ : k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   // (Spain's land register draws a house as pieces side by side, by their floors: in an old town each has its own small roof of tiles. All of Granada lay under flat ones)
   const tiled = (l: Lot): boolean => !!plot.old && flats < 0.3 && l.from < 1 && l.area > 24 && l.area < 600 && (l.told || l.floors * 3.2) < 17 && /^(house|flats|shop|)$/.test(l.use);
   const bustling = plot.living === 'city' && BUSTLE.test(plot.kit.cc);
@@ -829,7 +846,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
       if (little && c.sure < 0.6 && !holy && k.use !== 'church') eave = Math.min(eave, gh + (l.area > 420 ? 3 : l.area < 55 ? 1 : roll(l.seed, 19) < 0.4 ? 2 : 1) * k.storey + 0.35);
     }
     if (l.told && off) eave = Math.max(2.2, eave + off); // (its top is told over the floor of the whole)
-    if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
+    if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (SHEER.test(k.family) ? (roll(l.seed, 21) < 0.4 ? 2 : roll(l.seed, 21) < 0.85 ? 1 : 0) : roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
@@ -856,8 +873,9 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
+    if (painted && f[3] === RENDER && TIMBERED.test(kit.cc) && painted[0] > 1.7 * painted[2] && painted[0] >= painted[1] && painted[0] < 0.3) f[3] = BOARDS;
     // (whoever writes "pink" or "yellow" into the map in Marrakech means the ochre of its own walls: a warm word leans to what is warm hereabouts, and far where the law or the mud gives the whole town one color)
-    if (painted && f[3] !== BRICK && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
+    if (painted && f[3] !== BRICK && f[3] !== BOARDS && /[g-z]/i.test(String(l.s.props.facade_color ?? hues.get(l.group))) && painted[0] > painted[2] && f[0] > f[1] && f[1] > f[2]) { const own = ONE_HUE.test(k.family) ? 0.82 : 0.5; for (const q of [0, 1, 2]) painted[q] = (1 - own) * painted[q] + own * f[q]; }
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
     // (a great church the map calls red is of brick: nobody paints one crimson)
@@ -872,8 +890,16 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (PAINTED.has(f[3]) && f[1] > f[0] && f[1] > f[2]) { f[0] = Math.max(f[0], 0.72 * f[1]); f[2] = Math.max(f[2], 0.55 * f[1]); } // (nor is any wall as green as a lawn, whoever chose its paint)
     // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler; but arcades of shops in Kampala or Lagos outdo each other)
     if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - (BUSTLE.test(kit.cc) && !DUSTY.test(kit.cc) && c.where < 2 ? 0.2 : 0.7) * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
-    // (and no two next to each other are of one paint: the later one was done in a lighter or a darker coat)
-    if (!painted && mixed && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
+    // (no two next to each other are of one paint: the later one was done in a lighter or a darker coat; and in Alsace each took another color than the houses beside it, out of all that are painted there)
+    if (!painted && MOTLEY.test(k.family) && l.far < 2) {
+      const near: number[][] = [], from = Math.floor(roll(l.seed, 74) * 97), hues = (motley[k.family] ??= [...new Map(kit.houses.filter((q) => q.family === k.family).map((q) => [q.facts.slice(0, 3).map((v) => v.toFixed(2)).join(), q.facts.slice(0, 3)] as const)).values()]);
+      motleyed.near(l.x, l.z, 30, (q) => { if (Math.hypot(q[0] - l.x, q[1] - l.z) < (Math.sqrt(l.area) + q[2]) / 2 + 14) near.push(q); });
+      let best = -1, pick: ArrayLike<number> = f.slice(0, 3);
+      for (let i = 0; i < hues.length; i++) { const c = hues[(i + from) % hues.length], d = Math.min(0.36, ...near.map((q) => [0, 1, 2].reduce((s, v) => s + Math.abs(Math.sqrt(q[3 + v]) - Math.sqrt(c[v])), 0))); if (d > best + 0.02) { best = d; pick = c; } }
+      const age = 0.9 + 0.16 * roll(l.seed, 75);
+      for (const q of [0, 1, 2]) f[q] = pick[q] * age;
+      motleyed.add(l.x, l.z, [l.x, l.z, Math.sqrt(l.area), pick[0], pick[1], pick[2]]);
+    } else if (!painted && mixed && c.where < 2 && l.far < 2 && !l.part && PAINTED.has(f[3])) {
       let twin = 0;
       coats.near(l.x, l.z, 26, (q) => { if (Math.hypot(q[0] - l.x, q[1] - l.z) < (Math.sqrt(l.area) + q[2]) / 2 + 8 && [0, 1, 2].every((v) => Math.abs(q[3 + v] / Math.max(0.02, f[v]) - 1) < 0.13)) twin = 1; });
       if (twin) { const v = f[1] > 0.3 && roll(l.seed, 27) < 0.7 ? 0.74 : 1.24, w = roll(l.seed, 28) < 0.5 ? 0.9 : 1.07; f[0] = Math.min(0.85, f[0] * v); f[1] = Math.min(0.85, f[1] * v); f[2] = Math.min(0.85, f[2] * v * w); }
@@ -884,13 +910,16 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
     for (const q of [0, 1, 2]) f[4 + q] = roofed ? (roofed[q] * 0.5 + mean * 0.5) * 0.7 : f[4 + q] * old;
+    // (up north a flat roof is of gravel or felt, a middling gray at the most: from its lookout one white roof was the brightest thing in all of Grindelwald)
+    if (roof === 'flat' && Math.abs(plot.frame.lat) > 41 && f[7] !== RENDER) { const most = 0.17 / Math.max(0.17, 0.21 * f[4] + 0.72 * f[5] + 0.07 * f[6]); for (const q of [4, 5, 6]) f[q] *= most; }
     if ((roof === 'dome' || roof === 'onion' || l.use === 'mosque') && !roofed) { f[16] = 0.27; f[17] = 0.29; f[18] = 0.29; } // the lead of its dome
+    if (shiny && l.use === 'church' && !l.part) { if (!roofed) for (const q of [0, 1, 2]) f[16 + q] = shiny[q]; if (!painted && f[3] !== BRICK) { f[3] = RENDER; for (const q of [0, 1, 2]) f[q] = [0.62, 0.57, 0.45][q] * (0.92 + 0.16 * roll(l.seed, 61)); } }
     f[11] = 0; f[32] = ground; f[34] = FIELDSTONE.test(kit.cc) ? lo : Math.max(lo, ground - 0.55); f[35] = l.far < 2 ? 1 : 0; f[36] = l.told ? 0.5 : 0; f[39] = roll(l.seed, 16);
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
     const over = covered(l.x, l.z);
-    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], ...(tidy && l.area < 900 && (!l.use || HOME.test(l.use) || l.use === 'house') && eave < 6.8 ? { most: Math.max(2.3, Math.min(4.4, (eave < 4 ? 6.9 : 9.4) - eave)) } : {}), guttered: tidy && l.far === 0 && !l.open && !l.part && l.area < 420 && Math.hypot(l.x, l.z) < 260, open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : /^(US|CA|AU|NZ)$/.test(kit.cc) ? 0.42 : 0.62, stack: STACKS.find(([c]) => c.test(kit.cc))?.[1] ?? [1, 0.32, 0.27], dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(over && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && (over.share > 0.55 ? dice('walks', Math.floor(l.x / 85), Math.floor(l.z / 85)) : roll(l.seed, 71)) < over.share /* (they run on along a block, or a scrap of one stands by itself) */ ? { walk: over } : {}) });
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], ...(tidy && l.area < 900 && (!l.use || HOME.test(l.use) || l.use === 'house') && eave < 6.8 ? { most: Math.max(2.3, Math.min(4.4, (eave < 4 ? 6.9 : 9.4) - eave)) } : {}), guttered: tidy && l.far === 0 && !l.open && !l.part && l.area < 420 && Math.hypot(l.x, l.z) < 260, open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : /^(US|CA|AU|NZ)$/.test(kit.cc) ? 0.42 : 0.62, stack: STACKS.find(([c]) => c.test(kit.cc))?.[1] ?? [1, 0.32, 0.27], dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19), !!shiny), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(over && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && (over.share > 0.55 ? dice('walks', Math.floor(l.x / 85), Math.floor(l.z / 85)) : roll(l.seed, 71)) < over.share /* (they run on along a block, or a scrap of one stands by itself) */ ? { walk: over } : {}) });
     owner.push(l);
   });
   // ---- which way each wall looks

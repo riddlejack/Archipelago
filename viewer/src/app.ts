@@ -287,7 +287,7 @@ export class App {
   /** THE LAST SECOND OF AN OPENING DONE IN THE SECONDS BEFORE. For as long as a rough copy's maps are on their way the page has nothing to do, and once they were there it wrote the
    *  shaders of the sky, the clouds and the lens, forty of them, while somebody waited (2026-12-25). None of those hangs on the place but for its hour and its weather, which the kit
    *  tells. So they are made as soon as that is there, a slice in each of the screen's frames, until the papers come. Switch: ?dawn=off. */
-  dawn(eve: Eve, { facing, city }: Pick<Coming, 'facing' | 'city'>): void {
+  dawn(eve: Eve, { facing, materials, city }: Pick<Coming, 'facing' | 'materials' | 'city'>): void {
     if (App.come || this.eve || this.q.get('dawn') === 'off' || this.q.has('hold') || this.q.has('still')) return;
     const enough = (): boolean => App.come;
     this.eve = (async () => {
@@ -315,6 +315,11 @@ export class App {
         this.walls = new Walls(await App.shared(), this.sky, this.skins.lent, eve, city);
         this.blind = this.walls.blind();
         this.scene.add(this.blind);
+        await breath();
+        this.plain = Bridges.ahead(await App.shared(), this.sky);
+        this.blind.add(this.plain.blind);
+        this.soil = await this.bare(materials, eve.ground);
+        if (this.soil) this.scene.add(this.soil.land.group);
       }
       await this.shaders.begin(() => this.pipeline.render(), enough);
       Raised.note(`dawn ${this.shaders.told()}`);
@@ -325,6 +330,23 @@ export class App {
   private skins: { as: string; lent: Surfaces } | null = null;
   private walls: Walls | null = null;
   private blind: THREE.Object3D | null = null;
+  private plain: ReturnType<typeof Bridges.ahead> | null = null;
+  /** The ground with nothing known of it but what covers it in that region (Terrain.ahead), and all that hangs on; `as`: what of a place it hangs on. */
+  private soil: { as: string; land: Terrain; surfaces: Surfaces; grain: Grain | null; lying: Floor | null; afar: Afar | null } | null = null;
+  private async bare(of: Coming['materials'], g: Eve['ground']): Promise<App['soil']> {
+    if (!g || !of.list.length || this.q.get('soil') === 'off' || this.q.get('rock') === 'old') return null;
+    const surfaces = Surfaces.load(new Source(''), of.list, of.steep, g.cliffs?.kind), grain = this.grained(surfaces, g.cliffs), lying = g.floor ? new Floor(surfaces, g.floor, this.sky.sunDir, g.plants?.sward) : null;
+    const afar = await this.fromAfar(new Source(''), g, surfaces);
+    return { as: App.soilAs(of, g), surfaces, grain, lying, afar, land: Terrain.ahead(g.rings, await App.shared(), afar, lying, grain) };
+  }
+  private static soilAs(of: Coming['materials'], { cliffs: c, floor, plants }: Pick<WorldDoc, 'cliffs' | 'floor' | 'plants'>): string { return JSON.stringify([of.list, of.steep, c?.kind, c?.lie, c?.nature, c?.bedded, c?.whole, floor, plants?.kind, plants?.clings]); }
+  private async fromAfar(src: Source, { column, cliffs, plants, snow }: Pick<WorldDoc, 'cliffs' | 'plants'> & Partial<Pick<WorldDoc, 'column' | 'snow'>>, s: Surfaces | null): Promise<Afar | null> {
+    if (this.q.get('afar') === 'off') return null;
+    const out = await Afar.load(src, column, s, cliffs?.kind, plants?.kind ?? '', plants?.bushes, this.sky.sunDir, snow, cliffs?.bedded, cliffs?.whole);
+    out.clings = (plants?.clings ?? 0) > 0.3;
+    return out;
+  }
+  private grained(s: Surfaces | null, c: WorldDoc['cliffs']): Grain | null { return s && c?.kind && s.at(c.kind) >= 0 ? new Grain(s, c.kind, c.lie, c.nature, this.sky.sunDir) : null; }
 
   /** once all of its papers are here: a draft may stand before they are (`lies`, load.ts), and whoever reads its sources or its stories waits for this */
   entire: Promise<void> = Promise.resolve();
@@ -359,23 +381,26 @@ export class App {
     if (this.pipeline) this.sky.of(doc); else { this.heaven(doc); this.lens(); }
     if (this.walls && !this.sky.shade.fits(doc.rings.slice(1, 4))) this.walls = null;
     // each asks at once for its work to be done aside (aside.ts), and what needs it waits; the longest wait, the trees, comes last
-    const lent = doc.facing && (doc.buildings?.rows || lies?.houses) ? this.skins?.as === JSON.stringify([doc.facing.list, doc.facing.steep]) ? this.skins.lent : Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
+    const lent = doc.facing && (doc.buildings?.rows || lies?.houses) ? this.skins?.as === JSON.stringify([doc.facing.list, doc.facing.steep]) ? this.skins.lent : Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, soil = this.soil && doc.materials && this.soil.as === App.soilAs(doc.materials, doc) ? this.soil : null, surfaces = soil ? soil.surfaces : doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep, doc.cliffs?.kind) : null;
     if (lent) lent.footing = doc.facing!.foot;
-    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie, doc.cliffs.nature, this.sky.sunDir) : null;
+    const grain = soil ? soil.grain : this.grained(surfaces, doc.cliffs);
     const trees = told('trees').then(() => Trees.load(this.src, doc, this.sky, this.renderer));
     trees.catch(() => undefined);
     const tiles = Cliffs.tiles(this.src, doc, !!grain, column);
     tiles.catch(() => undefined);
     const [layers, reliefs] = await Promise.all([App.shared(), Relief.load(this.src, doc)]);
     Raised.note('layers');
-    const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
+    if (soil?.lying) soil.lying.grown(doc.plants?.sward ?? []);
+    const lying = soil ? soil.lying : surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
-    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
+    const same = soil && !doc.column && !doc.snow, afar = same ? soil.afar?.grown(doc.plants?.bushes) ?? null : await this.fromAfar(this.src, doc, surfaces);
     Raised.note('afar');
-    if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
+    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky, this.plain), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
     rest.catch(() => undefined);
-    this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
+    const land = same && soil.land.fits(doc) ? soil.land : null;
+    if (!land) this.soil?.land.group.removeFromParent();
+    this.soil = null;
+    this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain, land);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
     this.up.done('ground');
     await breath();

@@ -200,6 +200,13 @@ export function trees(plot: Plot, on: Soil, sats: (Seen | null)[], barred: numbe
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); for (let t = 0; t < d; t += 0.9) for (let e = -w; e <= w; e += 0.8) { const a = Math.floor(p[i] + (dx * t - dz * e) / d + 512), b = Math.floor(p[i + 1] + (dz * t + dx * e) / d + 512); if (a >= 0 && b >= 0 && a < 1024 && b < 1024) lane[b * 1024 + a] = 1; } }
   }
   for (let i = T.length - 1; i >= 0; i--) { const { x, z } = T[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 512 && lane[Math.floor(z + 512) * 1024 + Math.floor(x + 512)] && !T[i].s && cls(x, z) !== PAVING) { T[i] = T[T.length - 1]; T.pop(); } }
+  // (nor does one stand in the curb: its trunk is most of a meter behind it, or as far as there is room. In Levittown one grew out of the stone)
+  if (plot.living !== 'country') for (const t of T) if (t.d < 260 * 260) {
+    let u = 0, v = 0;
+    for (let i = 0; i < 12; i++) { const a = Math.cos(i * 0.5236), b = Math.sin(i * 0.5236); if (tar(t.x + a * 1.05, t.z + b * 1.05)) { u -= a; v -= b; } }
+    const l = Math.hypot(u, v);
+    if (l > 0.4) for (const o of [0.75, 0.5, 0.25]) { const x = t.x + (u / l) * o, z = t.z + (v / l) * o; if (!tar(x, z) && !tar(x + (u / l) * 0.5, z + (v / l) * 0.5) && clear(x, z, 1.2)) { t.x = x; t.z = z; break; } }
+  }
   // Nobody builds a wall round a trunk: a tree whose foot is in one stands a step to the side it was on, or does not stand.
   const files = new Files<number[]>(8);
   for (const p of barred) for (let i = 0; i + 1 < p.length; i++) { const [a, b] = p[i], [c, d] = p[i + 1]; files.put([a, b, c, d], Math.min(a, c) - 1, Math.min(b, d) - 1, Math.max(a, c) + 1, Math.max(b, d) + 1); }

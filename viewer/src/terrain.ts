@@ -4,7 +4,7 @@ import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniform, uniformArray, vec2, vec3, vec4,
 } from './nodes';
-import type { Ring, Source, WorldDoc } from './load';
+import { Source, type Ring, type WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
@@ -112,18 +112,23 @@ class Patches {
   }
 }
 
+const NONE = new Float32Array(0);
+
 class RingMesh {
   readonly mesh: THREE.Mesh;
   /** the same ground, coarser, for the sun's shadow maps */
   readonly cast: THREE.Mesh[] = [];
-  readonly h: Float32Array;
+  h: Float32Array;
   readonly heightTex: THREE.DataTexture;
   readonly classTex: THREE.DataTexture;
+  private readonly normal: THREE.DataTexture;
+  /** which kind of ground the bed of its water is */
+  readonly bed: N;
   /** how wrong each patch would be, by level: straight up, and square to the ground, which is what shows on a slope */
-  private readonly off: Float32Array[];
-  private readonly shows: Float32Array[];
+  private off: Float32Array[];
+  private shows: Float32Array[];
   /** the lowest and highest of each patch, by level */
-  private readonly spans: Float32Array[];
+  private spans: Float32Array[];
   /** how high the middle of each patch lies, by level, as far as anybody has asked */
   private readonly middles: Float64Array[] = [];
   private readonly seen = new Patches(MAX_PATCHES);
@@ -142,13 +147,15 @@ class RingMesh {
     return floor(textureLoad(this.classTex, this.streets ? this.streets.square(q) : q, int(0)).r.mul(255).add(0.5));
   }
 
-  /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
-  constructor(readonly ring: Ring, lie: Ground, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null, /** false: its classes are still on their way, and come into the same list */ filled = true) {
+  /** `skin` is the ring whose colours and materials this one wears, when it has none of its own; `lie`: null while nobody knows how it lies (`fit`) */
+  constructor(public ring: Ring, lie: Ground | null, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, public skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, readonly streets: Streets | null = null, /** false: its classes are still on their way, and come into the same list */ filled = true) {
     const n = ring.height.n;
-    this.h = lie.h; this.off = lie.off; this.shows = lie.shows; this.spans = lie.spans;
-    this.heightTex = new THREE.DataTexture(lie.top ?? lie.h, n, n, THREE.RedFormat, THREE.FloatType);
-    this.heightTex.needsUpdate = true;
+    this.h = NONE; this.off = this.shows = this.spans = [];
+    this.heightTex = new THREE.DataTexture(null, n, n, THREE.RedFormat, THREE.FloatType);
+    this.normal = normals(n);
+    this.bed = uniform(bed);
+    if (lie) this.known(lie);
     this.classTex = streets?.both ?? new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
     if (streets || filled) this.classTex.needsUpdate = true;
 
@@ -170,7 +177,7 @@ class RingMesh {
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
     // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone, or a finer sheet with colours of its own: that would be more than sixteen textures. Beside any other finer sheet it must stay, or the soil there is a blur)
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar, index < 2 ? floor_ : null);
+    groundMaterial(mat, this, colour, this.normal, layers, marks, this.bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar, index < 2 ? floor_ : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -194,6 +201,21 @@ class RingMesh {
     }
   }
 
+  private known({ h, top, off, shows, spans, normal }: Ground): void {
+    this.h = h; this.off = off; this.shows = shows; this.spans = spans; this.middles.length = 0;
+    this.heightTex.image.data = top ?? h; this.heightTex.needsUpdate = true;
+    this.normal.image.data = normal; this.normal.needsUpdate = true;
+  }
+  /** Made before anybody knew how its ground lies: now it is known. `filled`: whether its classes are in the list already. */
+  fit(ring: Ring, lie: Ground, classes: Uint8Array, bed: number, filled: boolean): void {
+    this.ring = this.skin = ring;
+    this.known(lie);
+    this.classTex.image.data = classes as Uint8Array<ArrayBuffer>;
+    if (filled) this.classTex.needsUpdate = true;
+    this.bed.value = bed;
+    for (const p of [this.seen, this.shade, this.shadeNear, this.below]) p.count = p.geo.instanceCount = 0;
+  }
+
   /** Ground height at xz, as the mesh draws it. */
   heightNode(xz: N): N {
     const { cx, cz, half, cell } = this.ring, n = this.ring.height.n;
@@ -209,6 +231,9 @@ class RingMesh {
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
+
+  /** One square of nothing, for whoever wants its shaders before there is any ground. */
+  blind(): void { for (const p of [this.seen, this.shade, this.shadeNear, this.below]) p.geo.instanceCount = 1; }
 
   /** Show the ground at other heights, let down where something else lies over it: `height` still says where it was. */
   sink(h: Float32Array): void {
@@ -281,13 +306,12 @@ class RingMesh {
 
 const box = new THREE.Box3();
 
-function normals(out: Uint8Array<ArrayBuffer>, n: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(out, n, n);
+function normals(n: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(null, n, n);
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
-  t.needsUpdate = true;
   return t;
 }
 
@@ -319,7 +343,7 @@ function crags(map: THREE.Texture, p: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: N, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null, wild: Afar | null, sward = lying): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -426,7 +450,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
-        const q = select(abs(cls.sub(11)).lessThan(0.5), uniform(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+        const q = select(abs(cls.sub(11)).lessThan(0.5), bed, cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
           if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
@@ -675,7 +699,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.brush, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, (uniform(new THREE.Vector3(...wild.brush.colour)) as N).mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, wild.brush.now.colour.mul(b.lit).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
@@ -770,18 +794,18 @@ export class Terrain {
     return out;
   }
 
-  static async load(src: Source, doc: WorldDoc, lands: Lands, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null): Promise<Terrain> {
-    const t = new Terrain();
+  static async load(src: Source, doc: WorldDoc, lands: Lands, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null, early: Terrain | null = null): Promise<Terrain> {
+    const t = early ?? new Terrain();
     t.lying = floor_;
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const parts = await Promise.all(doc.rings.map(async (r, i) => {
       // (THE PICTURE OF THE NEAR GROUND IS PAINTED LAST in a rough copy, once its yards are laid, and all that stands on the ground waited for it: 0.6 s on Jack's MacBook, 2026-12-25. So the near ring is
       // made without, and `there` says when it has it. Its height is known, and all the rest hangs on that)
       if (i === 0 && src.missing(r.colour) && src.missing(r.classes.file)) {
-        const { is: colour, there } = src.blank(r.colour, true), cls = new Uint8Array(r.classes.n ** 2);
+        const { is: colour, there } = src.blank(r.colour, true, early?.wears[i]), cls = new Uint8Array(r.classes.n ** 2);
         return { r, land: await lands.rings[i], colour, cls, late: Promise.all([there, src.bin(r.classes.file).then((b) => cls.set(new Uint8Array(b)))]) };
       }
-      const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true), src.bin(r.classes.file)]);
+      const [land, colour, cls] = await Promise.all([lands.rings[i], src.texture(r.colour, true, early?.wears[i]), src.bin(r.classes.file)]);
       return { r, land, colour, cls: new Uint8Array(cls), late: null };
     }));
     Raised.note('rings');
@@ -794,12 +818,12 @@ export class Terrain {
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
     Raised.note('mean');
-    const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
-      t.group.add(m.mesh, m.glass);
-      for (const c of m.cast) t.group.add(c);
-      t.all.push(m);
-      return m;
-    };
+    const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => t.add(m);
+    if (early) {
+      early.rings.forEach((m, i) => m.fit(parts[i].r, parts[i].land, parts[i].cls, bed, !parts[i].late));
+      t.hears(parts[0]);
+      return t;
+    }
     const fine: Ring | null = doc.close ? { ...parts[0].r, ...doc.close } : null;
     if (fine) {
       const q = (await lands.near)!, p = parts[0];
@@ -816,15 +840,43 @@ export class Terrain {
       t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain, i === 1 ? outer : null, !p.late)));
       inside.push(p.r);
     });
-    const { late, colour, cls } = parts[0];
-    if (late) {
-      t.there = late.then(() => {
-        for (const m of t.all) if (m.classTex.image.data === cls) m.classTex.needsUpdate = true;
-        Object.assign(t.seen[0], { was: colour.image, classes: cls.slice() });
-      });
-      t.there.catch(() => undefined); // (whoever waits for it hears of it)
-    }
+    t.hears(parts[0]);
     return t;
+  }
+  private add(m: RingMesh): RingMesh {
+    this.group.add(m.mesh, m.glass, ...m.cast);
+    this.all.push(m);
+    return m;
+  }
+  /** The near ring's picture and classes may be the last to come. */
+  private hears({ late, colour, cls }: { late: Promise<unknown> | null; colour: THREE.Texture; cls: Uint8Array }): void {
+    if (!late) return;
+    this.there = late.then(() => {
+      for (const m of this.all) if (m.classTex.image.data === cls) m.classTex.needsUpdate = true;
+      Object.assign(this.seen[0], { was: colour.image, classes: cls.slice() });
+    });
+    this.there.catch(() => undefined); // (whoever waits for it hears of it)
+  }
+
+  /** The pictures its rings will wear, where it was made before they were. */
+  private readonly wears: THREE.Texture[] = [];
+  /** THE GROUND OF A ROUGH COPY BEFORE ANYBODY KNOWS HOW IT LIES (App.dawn): its rings are the same everywhere, and what covers them the region tells. So its shaders, four of the longest there
+   *  are, can be written while the maps are on their way, and `load` fills in the rest. */
+  static ahead(rings: Ring[], layers: Layers, afar: Afar | null, lying: Floor | null, grain: Grain | null): Terrain {
+    const t = new Terrain(), inside: Square[] = [];
+    rings.forEach((r, i) => {
+      const picture = Source.empty(true);
+      t.wears.push(picture);
+      t.rings.push(t.add(new RingMesh(r, null, [...inside], picture, new Uint8Array(0), layers, null, i, 7, null, true, r, null, afar, lying, grain, null, false)));
+      inside.push(r);
+    });
+    for (const m of t.all) m.blind();
+    return t;
+  }
+  /** Whether it is the ground of this place, all but for what `load` fills in. */
+  fits(doc: WorldDoc): boolean {
+    const same = (a: Ring, b: Ring): boolean => (['cx', 'cz', 'half', 'cell'] as const).every((k) => a[k] === b[k]) && a.height.n === b.height.n && a.classes.n === b.classes.n && !b.streets;
+    return !doc.marks && !doc.close && !doc.reliefs?.length && !doc.cliffs?.stone && !!doc.paving && doc.rings.length === this.rings.length && doc.rings.every((r, i) => same(this.rings[i].ring, r));
   }
 
   /** Show the land as it is so much later or earlier in the year (season-sums.ts); all zeros: as it was taken. `yard`: what more is known of the near ring. Returns the near ring's picture. */

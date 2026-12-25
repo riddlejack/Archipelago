@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import shapely
@@ -222,8 +223,15 @@ def _ice(w, f, seen: np.ndarray) -> np.ndarray:
     return np.clip(np.convolve(np.concatenate([up[-(n // 2):], up, up[:n // 2]]), k, "valid") / 2.5, 0, 1)
 
 
-def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float | None = None):
-    """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays. `floor`: what one stands on, if not the ground."""
+def _lapped(w) -> dict:
+    """The water of each ring as numbers that can be asked between two cells."""
+    return {r: m.astype(np.float32) for r, m in (w.data.get("wet") or {}).items() if m is not None and r < 3}
+
+
+def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float | None = None, lapped: dict | None = None):
+    """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays. `floor`: what one stands on, if not the ground.
+    `lapped`: `_lapped`, for whoever asks from many spots."""
+    lapped = _lapped(w) if lapped is None else lapped
     eye = np.array([x, (float(w.height(x, z)[0]) if floor is None else floor) + EYE, z])
     f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=60000)
     e, seen = f.elev, f.elev > f.best
@@ -236,7 +244,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     wall = (sky > 9) & (first < 45)  # a house, a hedge or a bank in one's face
     wet, reach = np.zeros(len(e)), np.zeros(len(e))
     for r in (2, 1, 0):
-        m = w.data.get("wet", {}).get(r)
+        m = lapped.get(r)
         if m is None:
             continue
         a = np.radians(f.az)[:, None]
@@ -244,7 +252,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
         g = w.grids[r]
         inside = g.contains(X.ravel(), Z.ravel(), g.cell).reshape(X.shape) & seen
         lap = np.zeros(X.shape)
-        lap[inside] = g.sample(m.astype(np.float32), X[inside], Z[inside]) > .5
+        lap[inside] = g.sample(m, X[inside], Z[inside]) > .5
         wet = np.maximum(wet, np.clip((lap * np.maximum(e - f.best, 0) * np.clip((e + 38) / 12, 0, 1)).sum(1) / 5, 0, 1))
         reach = np.maximum(reach, (lap * f.d).max(1))
     n = int(round(WIDE / STEP)) | 1
@@ -1552,7 +1560,7 @@ def _stand(w, x: float, z: float) -> tuple[float, float, float]:
 
 def told(w) -> tuple[list[dict], list[dict]]:
     """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
-    here, by = [], []
+    here, by, about = [], [], math.inf  # about: how far off is the middle of the place whose view it is
     for q in reversed(w.data.get("places") or []):
         v = q.get("view") or {}
         if "at" not in v and "bearing" not in v:
@@ -1567,18 +1575,28 @@ def told(w) -> tuple[list[dict], list[dict]]:
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **{k: v[k] for k in ("clear", "lens") if k in v})
         if own:
             here.append(one)
+            about = min(about, math.hypot(*map(float, w.frame.xz(*q["at"]))))
         elif r < 380:
             by.append(one)
-    if not here and w.look is None:
-        for v in marvels.views(w):
-            for x, z in v["spots"]:
-                if w.grids[0].contains(x, z, 10) and _open(w, np.array([x]), np.array([z]), by=1).all():
-                    x, z, y = _stand(w, x, z)
-                    foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
-                    here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
-                                     pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
-                    break
+    if w.look is None:
+        stood = [v for v in marvels.views(w) if v["away"] + 60 < about]  # (whoever asks for One World Trade Center gets the tower, and not all of Lower Manhattan from over the river)
+        own, here = here, []
+        for v in stood:
+            free = [q for q in v["spots"] if w.grids[0].contains(*q, 10) and _open(w, np.array([q[0]]), np.array([q[1]]), by=1).all()]
+            for x, z in sorted(free, key=lambda q: _walled(w, q, v["to"]))[:1]:  # (the steps to the Lincoln Memorial are a cabin to the map, and one had stood with one's nose to its boards)
+                x, z, y = _stand(w, x, z)
+                foot, (a, b) = v["at"] if v["at"] is not None else float(w.height(x, z)[0]), v["to"]
+                here.append(dict(name=v["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=round(math.degrees(math.atan2(a - x, z - b)) % 360, 1),
+                                 pitch=round(math.degrees(math.atan2(foot + v["up"] - y - EYE, math.hypot(a - x, b - z))), 1), score=8.5, told=True, lens=v["lens"]))
+        here += own
     return here, by
+
+
+def _walled(w, spot, to, near: float = 30.0) -> bool:
+    """Is the first thing one sees from there, looking that way, the wall of some house?"""
+    d = np.subtract(to, spot)
+    sight = shapely.LineString([spot, np.add(spot, d * min(near / max(math.hypot(*d), 1e-6), .8))])
+    return any(sight.intersects(f.geom) and not marvels.gone(w, f.geom) and not marvels.holds(w, f.geom.centroid) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and not f.props.get("is_underground"))
 
 
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:
@@ -1606,8 +1624,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
-    for x, z in [*map(tuple, P), *decks, *map(tuple, signs)]:
-        v, wet, f = _score(w, x, z, houses, decks.get((x, z)))
+    asked, lapped = [*map(tuple, P), *decks, *map(tuple, signs)], _lapped(w)
+    with ThreadPoolExecutor(4) as hands:
+        told = list(hands.map(lambda at: _score(w, *at, houses, decks.get(at), lapped), asked))
+    for (x, z), (v, wet, f) in zip(asked, told):
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
@@ -1648,11 +1668,15 @@ def _found(w, reach: float, many: int) -> list[dict]:
              oldman.views(w, lambda x, z: _open(w, x, z, by=1), _signed(w, 1e4))
     framed |= {(r[1], r[2]): (round(r[-1], 1), round(r[4], 1)) for r in vaults}
     hung = [(*r[:-1], True) for r in vaults] + _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach, framed) + islet.views(w, lambda x, z: _open(w, x, z, by=1.5), framed) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach) + registan.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
-    gorges = _gorges(w, stood, reach, houses, framed)
-    for v, x, z, yaw, up, _, name, *down in gorges + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach) + waterlane.views(w, reach, lambda x, z: _open(w, x, z, by=1.2)):
+    gorges, (canal, over_canal) = _gorges(w, stood, reach, houses, framed), waterlane.meant(w)
+    for v, x, z, yaw, up, _, name, *down in gorges + _ledge(w, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _hermits(w, stood, perched, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
+        if canal and name and over_canal(x, z, yaw):
+            v += canal
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
+    for v, x, z, yaw, up, _, name in waterlane.views(w, reach, lambda x, z: _open(w, x, z, by=1.2)):
+        rows.append((v - (0 if w.look is None else 2.4 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))), x, z, yaw, 0.0, up, (name,)))
     hung = {(r[1], r[2]) for r in hung} | {(r[1], r[2]) for r in gorges if (r[1], r[2]) in framed}
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
