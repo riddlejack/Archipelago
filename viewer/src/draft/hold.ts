@@ -111,14 +111,14 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
 const CUT = 1.05, BARE = 0.75;
 /** Two streets the map lays side by side so close that their tar meets, one metres above the other: the wall that stands between them, on the upper one's edge. */
 export function parting(plot: Plot, ways: readonly Way[], field: Field, houses: Houses): Hold[] {
-  const land = plot.lands[0], out: Hold[] = [], TALL = 1.3;
+  const land = plot.lands[0], out: Hold[] = [], TALL = 1.3, /** how low it gets where the two come together, and over how many steps */ LOW = 0.6, TAPER = 4;
   ways.forEach((q, me) => {
     const L = q.line.length, m = Math.max(1, Math.round(L / STEP));
     if (L < 8) return;
     for (const side of [-1, 1]) {
       let run: { c: [number, number]; out: [number, number]; t: number; road: number; far: number }[] = [], gap = 0;
       const done = (): void => {
-        const all = run, soft = (v: number[], k: number): number[] => v.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) if (v[i + d] !== undefined) { const f = k + 1 - Math.abs(d); a += v[i + d] * f; b += f; } return a / b; });
+        const tall = run.flatMap((g, i) => (g.road - g.far > TALL ? [i] : [])), all = tall.length < 2 ? [] : run.slice(Math.max(0, tall[0] - TAPER), tall[tall.length - 1] + TAPER + 1), soft = (v: number[], k: number): number[] => v.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) if (v[i + d] !== undefined) { const f = k + 1 - Math.abs(d); a += v[i + d] * f; b += f; } return a / b; });
         run = []; gap = 0;
         if (all.length < 3) return;
         const t = soft(all.map((g) => g.t), 2), p = all.map((g, i): [number, number] => [g.c[0] + g.out[0] * (t[i] - CUT), g.c[1] + g.out[1] * (t[i] - CUT)]);
@@ -129,11 +129,11 @@ export function parting(plot: Plot, ways: readonly Way[], field: Field, houses: 
       };
       for (let i = 0; i <= m; i++) {
         const s = (L * i) / m, [cx, cz] = q.line.at(s), w = q.line.way(s, 1.5), o: [number, number] = [-w[1] * side, w[0] * side], at = (t: number): number => heightAt(land, cx + o[0] * t, cz + o[1] * t);
-        let best = TALL, t = 0;
+        let best = LOW, t = 0;
         for (let u = Math.max(0.6, q.half - 2.5); u < q.half + 2; u += 0.25) { const fall = at(u - 0.6) - at(u + 0.6); if (fall > best) { best = fall; t = u; } }
         // (tar on both sides of it, and the lower another street's)
         const low = t ? field.read(cx + o[0] * (t + 1), cz + o[1] * (t + 1)) : 9, whose = field.who;
-        if (t && low < 0.3 && whose !== me && at(0) - at(t + 1) > TALL && Math.max(Math.abs(cx), Math.abs(cz)) < land.half - 12) { run.push({ c: [cx, cz], out: o, t, road: at(t - 0.8), far: at(t + 0.9) }); gap = 0; } else if (run.length && gap++ > 0) done();
+        if (t && low < 0.3 && whose !== me && at(0) - at(t + 1) > LOW && Math.max(Math.abs(cx), Math.abs(cz)) < land.half - 12) { run.push({ c: [cx, cz], out: o, t, road: at(t - 0.8), far: at(t + 0.9) }); gap = 0; } else if (run.length && gap++ > 0) done();
       }
       done();
     }

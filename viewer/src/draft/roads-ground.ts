@@ -128,16 +128,17 @@ export function crossings(laid: Laid[]): void {
 
 /** On a slope a house stands on a shelf that was dug for it: level a step or two round its walls, with a bank behind it and another below. (Laid on the survey as it is,
  *  the huts over Wengen stood in the meadow up to their eaves.) `free`: how much of a cell may be moved, from 0 to 1: nothing under a street, nor where a town is houses wall to wall. */
-function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) => number): void {
+function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) => number, near: Float32Array): void {
   const { n, cell, half, h } = land, REACH = 4.5, best = new Float32Array(n * n).fill(REACH), goal = new Float32Array(n * n);
   for (const rings of houses) {
     const p = rings[0];
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
     if (x1 - x0 > 45 || z1 - z0 > 45 || x0 < 8 - half || z0 < 8 - half || x1 > half - 8 || z1 > half - 8) continue;
-    const own: number[] = [];
-    fill(rings, half, n, (j, a, b) => { for (let i = a; i <= b; i++) own.push(h[j * n + i]); });
-    if (own.length < 6) continue;
+    const own: number[] = []; let loose = 0;
+    fill(rings, half, n, (j, a, b) => { for (let i = a; i <= b; i++) { own.push(h[j * n + i]); loose += free(j * n + i); } });
+    // (a broad one that lies as it was itself gets none: there was a ditch along its wall)
+    if (own.length < 6 || loose < own.length / 2) continue;
     own.sort((a, b) => a - b);
     // (what goes down a steep hill in steps is left to do so)
     const fall = own[Math.floor(own.length * 0.95)] - own[Math.floor(own.length * 0.05)], y = own[own.length >> 1];
@@ -156,6 +157,11 @@ function shelves(houses: ArrayLike<number>[][], land: Land, free: (o: number) =>
       best[o] = d; goal[o] = Math.min(y + may, Math.max(y - may, h[o]));
     }
   }
+  // (nor is it banked up against the pavement in front, or dug out behind it: each step away from that it may stand half a step higher. `foot`: the nearest cell of a street, of those a few steps off)
+  const foot = new Int32Array(n * n).fill(-1), apart = (o: number, e: number): number => Math.hypot((o % n) - (e % n), ((o / n) | 0) - ((e / n) | 0)) * cell;
+  for (let o = 0; o < n * n; o++) if (near[o] > 0.5) foot[o] = o;
+  for (const [from, by, beside] of [[n + 1, 1, [-1, -n, -n - 1, 1 - n]], [n * n - n - 2, -1, [1, n, n + 1, n - 1]]] as const) for (let o = from; o > n && o < n * n - n - 1; o += by) if (foot[o] !== o) for (const e of beside) { const f = foot[o + e]; if (f >= 0 && apart(o, f) < 6 && (foot[o] < 0 || apart(o, f) < apart(o, foot[o]))) foot[o] = f; }
+  for (let o = 0; o < n * n; o++) if (best[o] < REACH && foot[o] >= 0) { const y = h[foot[o]], most = 0.2 + Math.max(0, apart(o, foot[o]) - 1) * 0.5; goal[o] = Math.min(Math.max(h[o], y + most), Math.max(Math.min(h[o], y - most), goal[o])); }
   for (let o = 0; o < n * n; o++) if (best[o] < REACH) { const more = goal[o] - h[o], t = Math.min(1, (REACH - best[o]) / 1.2) * free(o); h[o] += Math.min(3, Math.max(-3, more)) * t; }
 }
 
@@ -214,7 +220,8 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
           if (torn) { const like = 2.5 - Math.abs(y - its[o]); if (like <= 0) continue; if (like < 1) w *= like; }
           else { if (y < low[o]) low[o] = y; if (y > high[o]) high[o] = y; if (d - rim < brink[o]) { brink[o] = d - rim; its[o] = y; } if (street && d < q.half + paved && firm[o] !== 1) firm[o] = true_[i] && true_[i + 1] ? 1 : 2; }
           // (what gives way to a broader street is reckoned by itself, and shaded into the other: weighed together, whichever ran nearer won, and there was a step)
-          if (own > 0.999) { sum[o] += y * w; all[o] += w; } else { less[o] += y * w; few[o] += w; if (own > told[o]) told[o] = own; }
+          // (and on its own ground only: one that ran by ten steps off had as much of a say in the middle of the broader street as in its own, and a heap stood there)
+          if (own > 0.999) { sum[o] += y * w; all[o] += w; } else { less[o] += y * w; few[o] += w; const say_ = own * Math.min(1, Math.max(0, (q.half + 3.5 - d) / 3)); if (say_ > told[o]) told[o] = say_; }
           if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
         }
       }
@@ -222,7 +229,9 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
   } };
   lay(null);
   const torn = new Uint8Array(n * n); let tears = 0;
-  for (let o = 0; o < n * n; o++) if (high[o] - low[o] > 1.5) { torn[o] = 1; tears++; sum[o] = all[o] = less[o] = few[o] = told[o] = 0; }
+  // (only where the survey has a bank, too, of more than two steps in ten: broad streets side by side on an even slope lie as far apart, each level across itself, and there they do go over into one another)
+  const bank = (o: number): boolean => { const i = o % n, j = (o / n) | 0; let a = h[o], b = a; for (let d = -6; d <= 6; d++) for (const y of [h[j * n + Math.min(n - 1, Math.max(0, i + d))], h[Math.min(n - 1, Math.max(0, j + d)) * n + i]]) { if (y < a) a = y; if (y > b) b = y; } return b - a > 2.7 * cell; };
+  for (let o = 0; o < n * n; o++) if (high[o] - low[o] > 1.5 && bank(o)) { torn[o] = 1; tears++; sum[o] = all[o] = less[o] = few[o] = told[o] = 0; }
   if (tears) lay(torn);
   const goal = new Float32Array(n * n).fill(NaN), left: number[] = [];
   for (let o = 0; o < n * n; o++) if (all[o] > 0 || few[o] > 0) {
@@ -246,7 +255,8 @@ function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLik
     const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
     h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
   }
-  shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : 1 - near[o] * near[o]));
+  // (half a cell beyond a street's corner is still under its tar: a third of a shelf two metres high was a bump in it, so all of that is let alone)
+  shelves(houses, land, (o) => (thick[o] > 0.42 ? 0 : Math.max(0, 1 - 2 * near[o])), near);
   // A square is laid from the streets on one side to the walls on the other as evenly as they lie: a skin stretched between them. What the survey saw
   // inside it was trees, awnings and a statue. (One on a hillside is a slope then, and no heap.)
   const inner: number[] = [];
