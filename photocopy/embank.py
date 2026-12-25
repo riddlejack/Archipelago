@@ -237,9 +237,10 @@ def _lines(D: np.ndarray, step: np.ndarray, g) -> list[np.ndarray]:
     return out
 
 
-def _sides(lines, S: np.ndarray, G: np.ndarray, wet: np.ndarray, level: np.ndarray, g) -> dict:
+def _sides(lines, S: np.ndarray, G: np.ndarray, wet: np.ndarray, level: np.ndarray, g, hard: np.ndarray | None = None) -> dict:
     """Every half metre along the walls: where, the height of the ground at the top and at the foot, how far from the line each of them
-    begins, and whether the foot is under water. The survey smears a wall over a metre or three: level ground begins where the slope ends."""
+    begins, and whether the foot is under water. The survey smears a wall over a metre or three: level ground begins where the slope ends, and where it is `hard`, paved by
+    people, that is nearly flat."""
     reach = np.arange(1.0, 5.1, .5)
     P, N, Y1, Y0, D1, D0, U, at = [], [], [], [], [], [], [], [0]
     for c in lines:
@@ -254,7 +255,8 @@ def _sides(lines, S: np.ndarray, G: np.ndarray, wet: np.ndarray, level: np.ndarr
             x, z = p[:, :1] + q[:, :1] * reach, p[:, 1:] + q[:, 1:] * reach
             h = g.sample(S, x, z)
             slope = np.abs(np.gradient(h, .5, axis=1))
-            first = np.where((slope < .35).any(1), (slope < .35).argmax(1), slope.argmin(1))
+            calm = slope < (.35 if hard is None else np.where(g.sample(hard.astype(np.float32), x, z) > .5, .15, .35))
+            first = np.where(calm.any(1), calm.argmax(1), slope.argmin(1))
             smooth = lambda v, k: ndimage.gaussian_filter1d(ndimage.median_filter(v.astype(float), 9, mode="nearest"), k, mode="nearest")
             y, d = smooth(h[np.arange(n), first], 3), smooth(reach[first], 3)
             side.append((y, d))
@@ -342,10 +344,40 @@ def _trodden(w, g) -> np.ndarray:
     return surface.rasterize(on, g) > 0 if on else np.zeros((g.n, g.n), bool)
 
 
+def _past_its_pavement(w, k: dict, lines: list) -> None:
+    """The map's pavement beside a street that a wall holds up lay half over the wall, and came down before it as slabs that lean on its foot."""
+    segs = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    walks = [f.geom.buffer(max(surface.width_of(f) / 2, .9) + .2) for f in segs if f.props.get("subclass") == "sidewalk"]
+    streets = [f.geom.buffer(surface.width_of(f) / 2) for f in segs if f.props.get("class") in surface.CARRIAGE]
+    if not walks or not streets:
+        return
+    walk, street = shapely.STRtree(walks), shapely.STRtree(streets)
+
+    def on(tree, d):  # which of the places d metres out from the walls (behind them, where that is less than nought) lie on one of those
+        q = shapely.points((k["p"][None] - k["up"][None] * np.asarray(d)[:, None, None]).reshape(-1, 2))
+        got = np.zeros(len(q), bool)
+        got[tree.query(q, predicate="intersects")[0]] = True
+        return got.reshape(len(d), -1)
+    way = np.arange(0, 2.7, .3)
+    far = np.arange(2.0, 8.1, 1.5)
+    held = ~k["under"] & k["good"] & on(street, -far).any(0) & ~on(street, far).any(0)
+    trod = on(walk, way)
+    out = np.where(held & trod.any(0), way[len(way) - 1 - trod[::-1].argmax(0)], 0)
+    for n, (a, b) in enumerate(zip(k["at"], k["at"][1:])):
+        if b - a < 8 or (o := ndimage.gaussian_filter1d(ndimage.median_filter(out[a:b], 9, mode="nearest"), 3, mode="nearest")).max() < .3:
+            continue
+        k["p"][a:b] -= k["up"][a:b] * o[:, None]
+        k["back"][a:b] = np.maximum(k["back"][a:b] + o, 1)
+        k["out"][a:b] = np.maximum(k["out"][a:b] - o, 1)
+        lines[n] = shapely.get_coordinates(shapely.LineString(k["p"][a:b]).simplify(.05))
+    k["lines"] = lines
+
+
 def _outside(w, k: dict) -> list[np.ndarray]:
     """A quay stands where the map draws the water's edge, or else on the water's side of the walk that runs along it. A survey smears the drop, and the middle of the smear wavers about and
-    lies under the walk: the wall is moved from there by three metres at most. Returns the lines of all walls."""
+    lies under the walk: the wall is moved from there by three metres at most. So does the wall that holds up a street, on the far side of its pavement. Returns the lines of all walls."""
     near, lines = w.data["near"], list(k["lines"])
+    _past_its_pavement(w, k, lines)
     walks = [f.geom.buffer(max(surface.width_of(f) / 2, .9) + .35) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in WALKS and not surface.raised(f)]
     water = [f.geom for f in near.get("water", []) if f.geom.area > 400] + ([w.data["shore"]] if w.data.get("shore") is not None else [])
     if not k["under"].any() or not (walks or water):
@@ -601,7 +633,7 @@ def lay(w) -> None:
         t = np.clip((near - 5) / 10, 0, 1)
         G = np.where(nb & (near > 0) & ~wet, top * (1 - t) + np.maximum(G, top * (1 - t) + G * t) * t, G).astype(np.float32)
         base = np.where(wet, level, G)
-    k = w.data["ledges"] = _sides(lines, base, G, wet, level, g)
+    k = w.data["ledges"] = _sides(lines, base, G, wet, level, g, _hard(w, g, G.shape) if fine else None)
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(lies, *(k["p"] + k["up"] * 1.2).T)), k["top"])

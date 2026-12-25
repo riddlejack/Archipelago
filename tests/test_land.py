@@ -836,3 +836,7 @@ def test_the_ground_is_kept_behind_a_wall_that_stands_back_from_it():
     under, mid = w.data["under"][0], np.abs(z) < 28
     assert (under < wall)[mid & (x > -8) & (x < 0)].all()
     assert (under == ground)[(x < -14) | (x > 6)].all()  # the brink and the foot stay
+    w.data |= {"under": {0: ground.copy()}, "cliff_steep": {0: (np.abs(x) < 3).astype(np.float32)}}
+    cliffs._drawn_back(w)
+    lowered = w.data["under"][0] < ground
+    assert lowered[mid & (np.abs(x) < 2)].all() and not lowered[(x < -6)].any()  # nor on the earth above the wall, where it was a trench behind the brink

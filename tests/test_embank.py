@@ -728,3 +728,17 @@ def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+
+
+@pytest.mark.parametrize("street,moved", [(57, True), (71, False)])
+def test_a_wall_stands_past_the_pavement_of_the_street_it_holds_up(street, moved):
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.interp(x, [62, 64], [2.6, 0]).astype(np.float32) + np.where(abs(x) < 30, -8.6, 0) - np.where(x < 0, 2.6, 0)
+    w.ground[0] = w.data["survey"].copy()
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if not 60 < f.geom.centroid.x < 76]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(street, -200), (street, 200)]), {"id": "street", "class": "residential", "subtype": "road"}),
+                                 Feature(shapely.LineString([(64, -200), (64, 200)]), {"id": "walk", "class": "footway", "subclass": "sidewalk", "subtype": "road"})]
+    embank.lay(w)
+    got = [q[0][:, 0].mean() for q in w.data["embanked"] if 59 < q[0][:, 0].mean() < 69 and abs(q[0][:, 1]).max() < 150]
+    assert got and (np.mean(got) > 64.3) == moved  # one at the foot of the wall belongs to the street below
