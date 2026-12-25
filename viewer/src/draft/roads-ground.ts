@@ -61,14 +61,19 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
       const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = Math.max(reach, ...wider.map((w) => (w ? Math.max(w[i], w[i + 1]) : 0))) + soft;
       if (l2 < 1e-6) continue;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
-      for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
-        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
-        if (d2 >= far * far) continue;
-        const side = wider[ox * r[i][0] + oz * r[i][1] > 0 ? 1 : 0], ends = side ? side[i] * (1 - g) + side[i + 1] * g : reach, d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (ends + soft - d) / soft);
-        if (t <= 0) continue;
-        const o = j * n + c, lesser = say(o, q.half), w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * lesser;
-        if ((!street && kept[o]) || lesser < 0.001) continue;
-        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < q.half + 1.2 && street) kept[o] = 1; if (d < off[o]) off[o] = d;
+      const [rx, rz] = r[i], near_ = q.half + 1.2, [left, right] = wider, f2 = far * far, u0 = up[i], u1 = up[i + 1], l0 = left ? left[i] : 0, l1 = left ? left[i + 1] : 0, r0 = right ? right[i] : 0, r1 = right ? right[i + 1] : 0;
+      for (let j = j0; j <= j1; j++) {
+        const z = (j + 0.5) * cell - half - az, zz = z * dz;
+        for (let c = i0, o = j * n + i0; c <= i1; c++, o++) {
+          const x = (c + 0.5) * cell - half - ax, f = (x * dx + zz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
+          if (d2 >= f2 || (!street && kept[o])) continue;
+          const over = ox * rx + oz * rz > 0, ends = over ? (right ? r0 * (1 - g) + r1 * g : reach) : left ? l0 * (1 - g) + l1 * g : reach, d = Math.sqrt(d2), t_ = (ends + soft - d) / soft;
+          if (t_ <= 0) continue;
+          const t = t_ < 1 ? t_ : 1, e = d > 0.5 ? d : 0.5, own = say(o, q.half);
+          if (own < 0.001) continue;
+          const w = (t / (e * e * e) / (1 + 4 * Math.abs(f - g))) * own;
+          sum[o] += (u0 * (1 - g) + u1 * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (t > 0.98 && d < near_ && street) kept[o] = 1; if (d < off[o]) off[o] = d;
+        }
       }
     }
   }
@@ -93,9 +98,14 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
   for (let k = 0; k < 7; k++) { const next: number[] = []; for (const o of rim) for (const e of [o - 1, o + 1, o - n, o + n]) if (e > n && e < n * (n - 1) && !mark[e] && !kept[e] && !roof[e] && near[e] > 0.3) { mark[e] = 1; next.push(e); inner.push(e); } rim = next; }
   if (!inner.length || inner.length > 4e5) return new Uint8Array(0);
   // (coarse steps first, or a broad square would take thousands of rounds)
-  for (const step of [16, 8, 4, 2, 1]) for (let k = 0; k < (step > 1 ? 24 : 30); k++) for (let q = k & 1 ? inner.length - 1 : 0; q >= 0 && q < inner.length; q += k & 1 ? -1 : 1) {
-    const o = inner[q], reach = (d: number): number => { let e = o; for (let m = 0; m < step && mark[e]; m++) e += d; return e; }, l = reach(-1), r = reach(1), u = reach(-n), v = reach(n), a = o - l, b = r - o, c = (o - u) / n, d = (v - o) / n;
-    h[o] = (h[l] / a + h[r] / b + h[u] / c + h[v] / d) / (1 / a + 1 / b + 1 / c + 1 / d);
+  const four = new Int32Array(inner.length * 4), ways_ = [-1, 1, -n, n];
+  for (const step of [16, 8, 4, 2, 1]) {
+    // (who its four neighbors are is the same in every round)
+    inner.forEach((o, q) => { for (let w = 0; w < 4; w++) { let e = o; for (let m = 0; m < step && mark[e]; m++) e += ways_[w]; four[q * 4 + w] = e; } });
+    for (let k = 0; k < (step > 1 ? 24 : 30); k++) for (let q = k & 1 ? inner.length - 1 : 0; q >= 0 && q < inner.length; q += k & 1 ? -1 : 1) {
+      const o = inner[q], l = four[q * 4], r = four[q * 4 + 1], u = four[q * 4 + 2], v = four[q * 4 + 3], a = o - l, b = r - o, c = (o - u) / n, d = (v - o) / n;
+      h[o] = (h[l] / a + h[r] / b + h[u] / c + h[v] / d) / (1 / a + 1 / b + 1 / c + 1 / d);
+    }
   }
   return mark;
 }

@@ -65,7 +65,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     if (L < 14) continue;
     const n = Math.max(8, Math.round(L / STEP)), x: number[] = [], z: number[] = [], path = new Line(line), step = closed ? L / n : L / (n - 1);
     for (let i = 0; i < n; i++) { const q = path.at(i * step); x.push(q[0]); z.push(q[1]); }
-    const w = (i: number) => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+    const w = (i: number) => (closed ? (i >= 0 && i < n ? i : (i + n) % n) : Math.min(n - 1, Math.max(0, i)));
     // the grid's own small steps are taken out
     for (let k = 0; k < 2; k++) { const a = [...x], b = [...z]; for (let i = 0; i < n; i++) { x[i] = (a[w(i - 1)] + 2 * a[i] + a[w(i + 1)]) / 4; z[i] = (b[w(i - 1)] + 2 * b[i] + b[w(i + 1)]) / 4; } }
     const ox: number[] = [], oz: number[] = [];

@@ -209,7 +209,7 @@ def floor(M, b: Bridge, where: str) -> float:
         return 0.0
     boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", "")) and (b.road is None or b.road[1] - b.road[0] < 6)  # else that is its footway
     if b.road is None:
-        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else ROAD if str(b.tags.get("surface", "")) in ("asphalt", "chipseal") else FLAGS)
+        lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else ROAD if str(b.tags.get("surface", "")) in ("asphalt", "chipseal", "gravel", "fine_gravel", "compacted") else FLAGS)
         return 0.0
     a, z = b.road
     a_, z_ = (lambda q: np.maximum(a, -b.wide(q) + .2)), (lambda q: np.minimum(z, b.wide(q) - .2))
@@ -423,12 +423,17 @@ def arch(M, b, where, rng):
     if not (high := b.more.get("course")):
         return _arches(M, b, where, rng)
     from .greats import wearing
-    stone = b.more["stone"]
-    with wearing(M, BLANK=(K.ROCK, stone, high), TRIM=(K.STONE, "#857d6b", .9), ACCENT=(K.ROCK, _lighter(stone), 5.1), LEVEL=(K.CONCRETE, _dim(stone, .5), 0)):  # its stones are of a height that is known
+    stone = b.more.setdefault("stone", M.wear[BLANK][1])
+    wall = K.RUBBLE if b.more.get("wall") == "rubble" else K.ROCK
+    with wearing(M, BLANK=(wall, stone, high), TRIM=(K.STONE, b.more.get("cap") or _lighter(stone), high if "cap" not in b.more else .9), ACCENT=(K.ROCK, _lighter(stone), 5.1), LEVEL=(K.CONCRETE, _dim(stone, .5), 0)):  # its stones are of a height that is known
         return _arches(M, b, where, rng)
 
 
 def _arches(M, b, where, rng):
+    from dataclasses import replace
+    whole = b
+    if "base" in b.more:  # below its refuges a bridge is as broad as anywhere
+        b = replace(b, half=np.interp(b.s, *b.more["base"].T))
     s0, s1 = _abutments(b)
     drop = np.median((b.y - b.low)[(b.s > s0) & (b.s < s1)])
     usual = b.more.get("span") or float(np.clip(5.2 * drop, 9, 32))
@@ -486,10 +491,36 @@ def _arches(M, b, where, rng):
         elif i:
             m = (spans[i - 1][1] + u0) / 2
             _pier(M, b, m, pier, spring, lip, rng)
+    b = whole
+    for r in b.more.get("refuges", ()):
+        _refuge(M, b, *r, lip)
     s = _stations(b, *[q for u in spans for q in u])
     for v0, v1, _ in both(b, -.2, .55):
         beam(M, b, s, v0, v1, -lip, KERB if b.road is not None else 0.0, TRIM)
     railing(M, b, b.more.get("rail") or ("parapet" if "span" in b.more or where in ("britain", "north", "balkans", "caucasus") or b.length < 40 else "balusters"))
+
+
+def _refuge(M, b, a, z, out, lip):
+    """Where one steps aside for others: a round cutwater on either side of the pier, and over it courses that lean out until they carry the bay."""
+    m, r = (a + z) / 2, (z - a) / 2
+    base = float(np.interp(m, *b.more["base"].T))
+    round_ = lambda k, e, side: [tuple(b.at(m - k * r * math.cos(q), side * (base - .05 + e * out * math.sin(q)))) for q in np.linspace(0, math.pi, 13)]
+    top = float(b.deck(m)) - lip
+    foot = max(top - 1.15, (top + float(b.ground(m))) / 2)
+    n = 3
+    steps = [(.80 + .22 * (i + 1) / n, .62 + .42 * (i + 1) / n) for i in range(n)]
+    for side in (1, -1):
+        o.slab(M, round_(.80, .62, side), _bed(b, m), foot, BLANK)
+        last = (.80, .62)
+        for i, (k, e) in enumerate(steps):
+            y0, y1 = foot + (top - foot) * i / n, foot + (top - foot) * (i + 1) / n
+            o.slab(M, round_(k, e, side), y0, y1, TRIM)
+            p, q = round_(*last, side), round_(k, e, side)
+            for f in zip(p, p[1:], q[1:], q):  # and what one sees of it from the water
+                f = [(float(x), y0, float(y)) for x, y in f]
+                turn = (f[1][2] - f[0][2]) * (f[2][0] - f[0][0]) - (f[1][0] - f[0][0]) * (f[2][2] - f[0][2])
+                M.face(f if turn < 0 else f[::-1], (0.0, -1.0, 0.0), TRIM)
+            last = k, e
 
 
 def _joints(u0, u1, R):
@@ -524,7 +555,7 @@ def _dim(h: str, k: float) -> str:
 def _wedges(M, b, c, R, u0, u1, crown, lip, side, rng):
     """The ring of an arch in wedges a hand and a half broad: each a stone of its own length, a dark joint to the next."""
     edge = _joints(u0, u1, R)
-    long = np.clip(.055 * (u1 - u0) + .22, .45, .78)
+    long = np.clip(.055 * (u1 - u0) + .22, .45, .78) * (.8 if b.more.get("wall") == "rubble" else 1)
     for k, (p, q) in enumerate(zip(edge, edge[1:])):
         e = float(long * rng.uniform(.9, 1.08))
         gap, out = .011 / R, .05 + float(rng.uniform(0, .025))
