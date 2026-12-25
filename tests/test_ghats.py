@@ -36,6 +36,7 @@ def test_a_shore_with_ghats_on_the_map_becomes_stairs_down_into_the_water():
     y, low = ghats.treads(w, X, Z), w.grids[0].sample(w.ground[0], X, Z)
     on = y > -1e3
     assert on.sum() > 25 and ((y - low)[on] > .02).all() and ((y - low)[on] < .6).all()  # the ground lies under every tread, and close
+    assert ghats.covers(w, X, Z)[on].all() and not ghats.covers(w, X[:1] - 90, Z[:1]).any()  # and no tree grows out of them
     out = K.Kit()
     ghats.stand(w, out)
     N = np.array(out.N)
