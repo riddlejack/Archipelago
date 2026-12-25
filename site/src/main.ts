@@ -44,7 +44,7 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin> }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null; /** the photo as it is being lined up */ reveal?: ReturnType<typeof begin>; /** its paper model, while a rough copy is made */ rise?: Rise | null }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
@@ -352,7 +352,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     // what it will look like lies on the glass meanwhile, and nothing of the globe is drawn any more
     const shows = me.world?.picture ? plate.lay(me.world.picture).then((ok) => { if (ok && !gone()) earth.asleep = true; else if (!gone()) void earth.down(spot, across()); return ok && !gone(); }) : Promise.resolve(false);
     // of a rough copy there is a paper model long before it is made: the plan folds up into it
-    const rise = me.world || photo ? null : new Rise(across(), stop.signal);
+    const rise = (me.rise = me.world || photo ? null : new Rise(across(), stop.signal));
     if (rise) { laid.append(rise.root); void rise.there.then((ok) => { if (ok && !gone()) earth.asleep = true; }); }
     if (me.world && reveal) void onPaper(me);
     const files = me.world ? me.world.path : await making(me, rise);
@@ -612,4 +612,4 @@ else {
   // (once the globe is there: nobody has typed a name before that)
   setTimeout(() => { if (!now) void ready(); }, 1200);
 }
-(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; } };
+(window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };

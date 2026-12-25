@@ -41,7 +41,7 @@ export class Rise {
   add(p: Paper): void {
     if (this.ended) return;
     try {
-      if (!this.sheet) { this.sheet = new Sheet(); this.root.append(this.sheet.canvas); this.fit(); }
+      if (!this.sheet) { this.sheet = new Sheet(); this.sheet.sun = true; this.root.append(this.sheet.canvas); this.fit(); }
     } catch { this.end(); return; } // (no card for it: the plan stays)
     if (p.ground) { this.lands = p.ground.lands.slice(0, 2); this.foot = this.ground(0, 0); }
     this.sheet.add(p);

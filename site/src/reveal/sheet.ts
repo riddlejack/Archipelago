@@ -6,6 +6,10 @@ import { axes, focal, type Camera, type Rect } from './view';
 /** a square of ground is cut in pieces of so many cells a side; the farther off one lies, the fewer of its points are taken */
 const PIECE = 128;
 const NEAR = 0.25, FAR = 4e5;
+/** The sun over the paper: where it stands, how far round the middle its shadows are drawn, and how deep the light goes, meters. */
+const SUN = [-0.7221, 0.6620, 0.2006], CAST = 1500, DEEP = 4000;
+/** the light's own ways: to its right, up, and along it */
+const LIGHT = ((): number[] => { const [x, y, z] = SUN, l = Math.hypot(x, z), r = [-z / l, 0, x / l], f = [-x, -y, -z]; return [...r, r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0], ...f]; })();
 
 const VERT_HEAD = `#version 300 es
 precision highp float; precision highp int;
@@ -16,8 +20,19 @@ vec4 onto(vec3 p) { vec3 q = A * (p - eye); far = q.z; at = p;
 `;
 const FRAG_HEAD = `#version 300 es
 precision highp float; precision highp int;
-in vec3 at; in float far; uniform vec3 eye; out vec4 o;
-void put(vec3 n, float what) { gl_FragDepth = log2(max(far, ${NEAR.toFixed(2)}) / ${NEAR.toFixed(2)}) / ${Math.log2(FAR / NEAR).toFixed(5)}; o = vec4(n * .5 + .5, what / 255.); }
+in vec3 at; in float far; uniform vec3 eye; layout(location = 0) out vec4 o; layout(location = 1) out vec4 day;
+uniform mat3 light; uniform highp sampler2DShadow S; uniform float sun;
+/* how much of the sun gets here */
+float lit(vec3 n) {
+  if (sun <= 0.) return 1.;
+  vec3 q = light * (at + n * 1.2); q = vec3(q.xy / ${CAST.toFixed(1)}, (q.z - 1.) / ${DEEP.toFixed(1)});
+  float rim = smoothstep(1., .86, max(abs(q.x), abs(q.y))), k = 1. / float(textureSize(S, 0).x), s = 0.;
+  if (rim <= 0.) return 1.;
+  q = q * .5 + .5;
+  for (int i = 0; i < 4; i++) s += texture(S, q + vec3(vec2(float(i & 1) - .5, float(i >> 1) - .5) * 1.4 * k, 0.));
+  return mix(1., s * .25, rim);
+}
+void put(vec3 n, float what) { day = vec4(lit(n));  gl_FragDepth = log2(max(far, ${NEAR.toFixed(2)}) / ${NEAR.toFixed(2)}) / ${Math.log2(FAR / NEAR).toFixed(5)}; o = vec4(n * .5 + .5, what / 255.); }
 `;
 const GROUND_V = `${VERT_HEAD}
 uniform highp sampler2D H; uniform vec3 land; /* half its width, its cell, its points a side */ uniform ivec3 piece; /* its corner, and how many cells to a step */ uniform int side;
@@ -38,13 +53,19 @@ void main() {
   if (max(abs(at.x), abs(at.z)) < inner) discard;
   ivec2 q = ivec2(clamp((at.xz + land.x) / land.y - .5, vec2(1.), vec2(land.z - 2.)));
   vec3 n = normalize(vec3(texelFetch(H, q - ivec2(1, 0), 0).r - texelFetch(H, q + ivec2(1, 0), 0).r, 2. * land.y, texelFetch(H, q - ivec2(0, 1), 0).r - texelFetch(H, q + ivec2(0, 1), 0).r));
-  vec2 m = mark > 0. && max(abs(at.x), abs(at.z)) < mark ? texture(M, at.xz / (2. * mark) + .5).rg : vec2(0.);
+  vec2 m = mark > 0. && max(abs(at.x), abs(at.z)) < mark * 1.003 ? texture(M, at.xz / (2. * mark) + .5).rg : vec2(0.);
   put(n, m.r > .5 ? 60. : m.g > .5 ? 90. : 30.);
 }`;
 const BLOCK_V = `${VERT_HEAD}
 layout(location = 0) in vec3 p; layout(location = 1) in float sure; layout(location = 2) in float foot; uniform float grow; out float known;
 /* the houses rise out of the plan, those in the middle first */
-void main() { known = sure; float t = clamp(grow * 2.4 - length(p.xz) / 700., 0., 1.); t = 1. - (1. - t) * (1. - t) * (1. - t); gl_Position = onto(vec3(p.x, grow >= 1. ? p.y : mix(foot, p.y, t), p.z)); }`;
+vec3 risen() { float t = clamp(grow * 2.4 - length(p.xz) / 700., 0., 1.); t = 1. - (1. - t) * (1. - t) * (1. - t); return vec3(p.x, grow >= 1. ? p.y : mix(foot, p.y, t), p.z); }
+void main() { known = sure; gl_Position = onto(risen()); }`;
+const CAST_V = `${BLOCK_V.slice(0, BLOCK_V.indexOf('void main()'))}
+uniform mat3 light;
+void main() { known = sure; at = eye; far = lens.x; vec3 q = light * risen(); gl_Position = vec4(q.xy / ${CAST.toFixed(1)}, q.z / ${DEEP.toFixed(1)}, 1.); }`;
+const CAST_F = `#version 300 es
+precision highp float; void main() { }`;
 const BLOCK_F = `${FRAG_HEAD}
 in float known;
 void main() { vec3 n = normalize(cross(dFdx(at), dFdy(at))); if (dot(n, at - eye) > 0.) n = -n; put(n, known > .5 ? 150. : 180.); }`;
@@ -54,7 +75,7 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. :
 /** Everything that is seen: the paper with its edges, the photo on it, and the lamp where one becomes the other. */
 const LAST_F = `#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D N; uniform highp sampler2D Z; uniform sampler2D P; uniform vec2 size; uniform float dpr;
+uniform sampler2D N; uniform highp sampler2D Z; uniform sampler2D P; uniform sampler2D L; uniform float sun; uniform vec2 size; uniform float dpr;
 uniform vec4 rect; /* the photo in device pixels, from the lower left */ uniform float split; /* so far from its left edge it is the photo */ uniform float photo; /* how much of it is there */
 uniform float over; /* how strongly the drawing lies over it */ uniform float paper; /* how much of the paper is there; what is under it shows through */ uniform float lamp; uniform vec3 ring; /* a corner that can be pulled */
 out vec4 o;
@@ -71,6 +92,8 @@ vec2 edge(vec2 p, float w) {
   float block = max(max(max(nl.a, nr.a), max(nu.a, nd.a)), n.a) * 255.;
   /* something stands before something else */
   float e = smoothstep(.035, .10, bend) * (block > 120. ? 1. : smoothstep(.05, .22, bend));
+  /* water lies level, whichever square it is drawn from */
+  if (block < 65. && abs(what - 60.) < 5. && min(min(nl.a, nr.a), min(nu.a, nd.a)) * 255. > 55.) e = 0.;
   /* the sky begins here */
   if (min(min(min(l, r), min(u, d)), c) <= 0.) e = 1.;
   /* two walls meet */
@@ -80,7 +103,7 @@ vec2 edge(vec2 p, float w) {
   if (block < 120.) e = max(e, (abs(what - 60.) < 5. || max(max(abs(nl.a * 255. - 60.) < 5. ? 1. : 0., abs(nr.a * 255. - 60.) < 5. ? 1. : 0.), max(abs(nu.a * 255. - 60.) < 5. ? 1. : 0., abs(nd.a * 255. - 60.) < 5. ? 1. : 0.)) > 0. ? .8 : .3) * step(10., m));
   else if (m > 25.) e = max(e, .7);
   /* nobody knows how high this house is */
-  if (abs(block - 180.) < 5.) e *= step(.38, fract((p.x + p.y) / (9. * dpr)));
+  if (sun <= 0. && abs(block - 180.) < 5.) e *= step(.38, fract((p.x + p.y) / (9. * dpr)));
   return vec2(e, top);
 }
 void main() {
@@ -93,6 +116,10 @@ void main() {
   bool sky = q <= 0.;
   vec3 N1 = n.xyz * 2. - 1.;
   float shade = sky ? 0. : what > 120. ? .035 + .12 * (1. - clamp(dot(N1, normalize(vec3(-.55, .72, -.42))), 0., 1.)) : what > 80. ? .02 : what > 50. ? .16 : .05 + .30 * smoothstep(.0, .75, 1. - clamp(dot(N1, normalize(vec3(-.5, .8, -.35))), 0., 1.));
+  if (sun > 0. && !sky) {
+    float day = texture(L, p / size).r, face = clamp(dot(N1, vec3(${SUN.map((v) => v.toFixed(4)).join(', ')})) * 1.42, 0., 1.);
+    shade = what > 120. ? .015 + .34 * (1. - face * day) : what > 80. ? .02 + .27 * (1. - day) : what > 50. ? .16 + .08 * (1. - day) : .04 + .3 * smoothstep(0., .8, 1. - clamp(dot(N1, normalize(vec3(-.62, .78, .1))), 0., 1.)) + .25 * (1. - day);
+  }
   shade *= mix(.45, 1., smoothstep(1. / 30000., 1. / 900., q));
   /* toner never lies quite evenly */
   float grit = hash(p / max(1., dpr * .75));
@@ -122,6 +149,8 @@ const PICK_F = `#version 300 es
 precision highp float; uniform highp sampler2D Z; uniform sampler2D N; uniform vec2 where, size; out vec4 o;
 void main() { float d = texture(Z, where / size).r; float a = d >= 1. ? 0. : d; vec3 k = fract(a * vec3(1., 255., 65025.)); k -= vec3(k.yz, 0.) / 255.; o = vec4(k, texture(N, where / size).a); }`;
 
+/** (columns first) */
+const TURNED = Float32Array.from([0, 3, 6, 1, 4, 7, 2, 5, 8], (i) => LIGHT[i]);
 type GL = WebGL2RenderingContext;
 interface Land { tex: WebGLTexture; half: number; cell: number; n: number; low: number; high: number; marks: Marks | null; marked: WebGLTexture | null }
 interface Mass { vao: WebGLVertexArrayObject; count: number; blocks: Blocks }
@@ -138,7 +167,8 @@ export class Sheet {
   private waiting: Marks[] = [];
   private readonly steps = new Map<number, { b: WebGLBuffer; count: number }>();
   private readonly empty: WebGLVertexArrayObject;
-  private frame: { fb: WebGLFramebuffer; n: WebGLTexture; z: WebGLTexture; w: number; h: number } | null = null;
+  private frame: { fb: WebGLFramebuffer; n: WebGLTexture; z: WebGLTexture; day: WebGLTexture; w: number; h: number } | null = null;
+  private shadows: { fb: WebGLFramebuffer; t: WebGLTexture; n: number; at: string } | null = null;
   private readonly pick: { fb: WebGLFramebuffer; t: WebGLTexture };
   private picture: WebGLTexture;
   private stale = true;
@@ -147,6 +177,8 @@ export class Sheet {
   dpr = 1;
   /** how far the houses have risen out of the ground, 0 to 1 */
   grow = 1;
+  /** whether the sun shines on it and throws shadows; the drawing over a photo does without */
+  sun = false;
   /** nothing is kept of it: the card has let go of it, or it was put away */
   gone = false;
 
@@ -244,12 +276,14 @@ export class Sheet {
   private target(w: number, h: number): NonNullable<Sheet['frame']> {
     const { gl } = this, f = this.frame;
     if (f && f.w === w && f.h === h) return f;
-    if (f) { gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.n); gl.deleteTexture(f.z); }
-    const fb = gl.createFramebuffer()!, n = this.texture(gl.RGBA8, w, h), z = this.texture(gl.DEPTH_COMPONENT24, w, h);
+    if (f) { gl.deleteFramebuffer(f.fb); gl.deleteTexture(f.n); gl.deleteTexture(f.z); gl.deleteTexture(f.day); }
+    const fb = gl.createFramebuffer()!, n = this.texture(gl.RGBA8, w, h), z = this.texture(gl.DEPTH_COMPONENT24, w, h), day = this.texture(gl.R8, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, n, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, z, 0);
-    return (this.frame = { fb, n, z, w, h });
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, day, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return (this.frame = { fb, n, z, day, w, h });
   }
   /** The corners of every cell of a piece of ground, `s` cells to a step. */
   private net(s: number): { b: WebGLBuffer; count: number } {
@@ -265,11 +299,40 @@ export class Sheet {
     return m;
   }
 
+  /** Where the houses keep the sun away; once for all, but while they rise. */
+  private cast(): void {
+    const { gl } = this, key = `${this.masses.length} ${this.grow}`;
+    if (!this.shadows) {
+      const n = this.small ? 2048 : 4096, t = this.texture(gl.DEPTH_COMPONENT24, n, n, true), fb = gl.createFramebuffer()!;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      this.shadows = { fb, t, n, at: '' };
+    }
+    const s = this.shadows;
+    if (!this.sun || s.at === key) return;
+    s.at = key;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+    gl.viewport(0, 0, s.n, s.n);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    const u = this.use('cast', CAST_V, CAST_F);
+    gl.uniformMatrix3fv(u('light'), false, TURNED);
+    gl.uniform1f(u('grow'), this.grow);
+    for (const m of this.masses) { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); }
+  }
+
   /** What stands where: distances and the way everything faces, from the photo's camera. */
   private survey(c: Camera, r: Rect): void {
     const { gl, canvas: { width: W, height: H }, dpr } = this, A = axes(c), f = focal(c.vfov, r.h) * dpr;
     const lens = [(2 * f) / W, (2 * f) / H, (2 * (r.x + r.w / 2) * dpr) / W - 1, 1 - (2 * (r.y + r.h / 2) * dpr) / H];
+    this.cast();
     const t = this.target(W, H);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadows!.t); gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
     gl.viewport(0, 0, W, H);
     gl.clearColor(0.5, 0.5, 0.5, 0);
@@ -279,7 +342,7 @@ export class Sheet {
     gl.depthFunc(gl.LESS);
     gl.disable(gl.BLEND);
     const rows = Float32Array.from([A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]]); // (columns first)
-    const common = (u: (n: string) => WebGLUniformLocation | null) => { gl.uniformMatrix3fv(u('A'), false, rows); gl.uniform3f(u('eye'), c.x, c.y, c.z); gl.uniform4f(u('lens'), lens[0], lens[1], lens[2], lens[3]); };
+    const common = (u: (n: string) => WebGLUniformLocation | null) => { gl.uniformMatrix3fv(u('A'), false, rows); gl.uniform3f(u('eye'), c.x, c.y, c.z); gl.uniform4f(u('lens'), lens[0], lens[1], lens[2], lens[3]); gl.uniformMatrix3fv(u('light'), false, TURNED); gl.uniform1i(u('S'), 2); gl.uniform1f(u('sun'), +this.sun); };
     // the sides of what the window takes in, for leaving out what lies beside it
     const sides = [[1, 0, (1 + lens[2])], [-1, 0, (1 - lens[2])], [0, 1, (1 + lens[3])], [0, -1, (1 - lens[3])]].map(([a, b, k]) => { const v = [0, 1, 2].map((i) => a * lens[0] * A[i] + b * lens[1] * A[3 + i] + k * A[6 + i]); return v; });
     const beside = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean => sides.some((v) => (v[0] > 0 ? x1 - c.x : x0 - c.x) * v[0] + (v[1] > 0 ? y1 - c.y : y0 - c.y) * v[1] + (v[2] > 0 ? z1 - c.z : z0 - c.z) * v[2] < 0);
@@ -318,14 +381,14 @@ export class Sheet {
 
   draw(l: Look): void {
     if (this.gone) return;
-    const { gl, dpr, canvas: { width: W, height: H } } = this, { rect: r } = l, key = JSON.stringify([l.camera, r, W, H, this.grow]);
+    const { gl, dpr, canvas: { width: W, height: H } } = this, { rect: r } = l, key = JSON.stringify([l.camera, r, W, H, this.grow, this.sun]);
     if (this.stale || key !== this.was) { this.survey(l.camera, r); this.was = key; this.stale = false; }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     const u = this.use('last', LAST_V, LAST_F), t = this.frame!;
-    [t.n, t.z, this.picture].forEach((q, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, q); });
-    gl.uniform1i(u('N'), 0); gl.uniform1i(u('Z'), 1); gl.uniform1i(u('P'), 2);
+    [t.n, t.z, this.picture, t.day].forEach((q, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, q); });
+    gl.uniform1i(u('N'), 0); gl.uniform1i(u('Z'), 1); gl.uniform1i(u('P'), 2); gl.uniform1i(u('L'), 3); gl.uniform1f(u('sun'), +this.sun);
     gl.uniform2f(u('size'), W, H); gl.uniform1f(u('dpr'), dpr);
     gl.uniform4f(u('rect'), r.x * dpr, H - (r.y + r.h) * dpr, r.w * dpr, r.h * dpr);
     for (const k of ['split', 'photo', 'over', 'paper', 'lamp'] as const) gl.uniform1f(u(k), l[k]);
