@@ -14,13 +14,13 @@ NEAR, FAR = 45.0, 420.0  # from the edge to who looks at it
 EYE = 1.65
 
 
-def rim(w, reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
-    """The points of the edge nearest the middle of the world (x, y, z), and the ways down from it: which point, and in which direction it falls away. None where nothing does."""
+def rim(w, at: tuple[float, float] = (0.0, 0.0), reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """The points of the edge nearest to a spot, the middle of the world (x, y, z), and the ways down from it: which point, and in which direction it falls away. None where nothing does."""
     t = np.arange(-reach, reach + step, step)
     X, Z = (v.ravel() for v in np.meshgrid(t, t))
     k = np.hypot(X, Z) <= reach
-    X, Z = X[k], Z[k]
-    y, mid = w.height(X, Z), float(w.height(0.0, 0.0)[0])
+    X, Z = X[k] + at[0], Z[k] + at[1]
+    y, mid = w.height(X, Z), float(w.height(*at)[0])
     a = np.radians(np.arange(0, 360, 15))
     fall = np.stack([y - w.height(X + RUN * np.sin(q), Z - RUN * np.cos(q)) for q in a], 1)
     beside = np.stack([y - w.height(X + 8 * np.sin(q), Z - 8 * np.cos(q)) for q in a], 1)
@@ -28,7 +28,7 @@ def rim(w, reach: float = 130.0, step: float = 4.0) -> tuple[np.ndarray, np.ndar
     on &= np.sort(np.abs(beside), 1)[:, len(a) // 3] < 5  # it stands on something: the top, and not half way down the face
     if on.sum() < 5:
         return None
-    first = np.flatnonzero(on)[np.hypot(X[on], Z[on]).argmin()]
+    first = np.flatnonzero(on)[np.hypot(X[on] - at[0], Z[on] - at[1]).argmin()]
     on &= np.hypot(X - X[first], Z - Z[first]) < 70
     i, j = np.nonzero(fall[on] > DROP)
     return np.column_stack([X[on], y[on], Z[on]]), i, np.column_stack([np.sin(a[j]), -np.cos(a[j])])
@@ -57,11 +57,29 @@ def sees(w, eye: np.ndarray, P: np.ndarray, n: int = 48) -> np.ndarray:
     return (w.height(x.ravel(), z.ravel(), "top").reshape(x.shape) < y + .3).all(0)
 
 
+def _brinks(w, reach: float) -> list[tuple[float, float]]:
+    """Where a great wall ends high ground within reach, at most five spots along it, the nearest first (the visitors' car park at Moher is 300 m from the cliffs)."""
+    t = np.arange(-reach, reach + 1, 12.0)
+    X, Z = (v.ravel() for v in np.meshgrid(t, t))
+    y, mid = w.height(X, Z), float(w.height(0.0, 0.0)[0])
+    fall = np.max([y - w.height(X + RUN * math.sin(q), Z - RUN * math.cos(q)) for q in np.radians(np.arange(0, 360, 30))], 0)
+    k = np.flatnonzero((fall > DROP) & (np.hypot(X, Z) < reach) & (y > mid - 60) & (y < mid + 90))
+    out: list[tuple[float, float]] = []
+    for i in k[np.argsort(np.hypot(X[k], Z[k]))]:
+        if len(out) < 5 and all(math.hypot(X[i] - a, Z[i] - b) > 120 for a, b in out):
+            out.append((float(X[i]), float(Z[i])))
+    return out
+
+
 def views(w, reach: float, free=None) -> list[tuple]:
-    """The best spot beside the edge that was asked for, as views._found takes them. `free(x, z)` says where one can stand."""
-    got = rim(w)
-    if got is None:
-        return []
+    """The best spot beside the edge that was asked for, or else beside a cliff near by, as views._found takes them. `free(x, z)` says where one can stand."""
+    if got := rim(w):
+        return _beside(w, got, free, 3.2)
+    some = [r for at in _brinks(w, min(reach, 460)) if (got := rim(w, at, 40)) for r in _beside(w, got, free, 2.9)]
+    return [max(some, key=lambda r: r[0] - .3 * math.hypot(r[1], r[2]) / reach)] if some else []
+
+
+def _beside(w, got: tuple, free, base: float) -> list[tuple]:
     top, which, way = got
     wall = face(w, top, which, way)
     if len(wall) < 12:
@@ -112,4 +130,4 @@ def views(w, reach: float, free=None) -> list[tuple]:
     out = way.mean(0)  # the open side has the greater part of what is left of the picture
     yaw += 11 * math.copysign(1, math.sin(math.atan2(out[0], -out[1]) - math.radians(yaw)))
     pitch = max(min((high + low) / 2, high - 6), -18.0)  # (a strip of sky over it)
-    return [(3.2 + 2.4 * good / 2.7 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw % 360, float(pitch), None, "", True)]
+    return [(base + 2.4 * good / 2.7 * (1.25 if np.hypot(top[:, 0], top[:, 2]).min() < 45 else 1), float(x), float(z), yaw % 360, float(pitch), None, "", True)]

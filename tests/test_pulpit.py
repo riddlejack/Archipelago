@@ -37,3 +37,13 @@ def test_one_stands_beside_the_rock_and_sees_its_face():
 
 def test_nothing_is_said_of_level_ground():
     assert pulpit.views(SimpleNamespace(height=lambda x, z, what="ground": np.zeros(np.shape(np.atleast_1d(x)))), 380) == []
+
+
+def test_a_cliff_a_walk_away_from_the_car_park_is_found():
+    w = _world()
+    far = SimpleNamespace(height=lambda x, z, what="ground": w.height(np.asarray(x, float) + 260, z))  # the coast lies 260 m to the west of where one starts, and falls to the east
+    turned = SimpleNamespace(height=lambda x, z, what="ground": w.height(-np.asarray(x, float) - 260, z))  # and here it falls away from him
+    assert pulpit.rim(turned) is None
+    [(v, x, z, *_)] = pulpit.views(turned, 460)
+    assert v > 3.5 and x < -200
+    assert len(pulpit.views(far, 460)) <= 1
