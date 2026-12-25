@@ -8,6 +8,7 @@ no farther out than it takes. A ground surveyed from the air is never touched.""
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -15,6 +16,8 @@ from . import nd as ndimage
 
 COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
 LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen
+NEEDLE = re.compile(r"\b(torres?|torri|towers?|aiguilles?|agujas?|agulhas?|needles?|spires?|spitz|nadel|turm|türme|campanile|tårn\w*|tind(en)?|tour)\b", re.I)
+SHEER = 800.0  # but what is called a tower or a needle can be missing whole: the Torres del Paine were stumps, six hundred metres short
 ABOUT = 200.0  # metres in which the survey's own top of that mountain is looked for
 ASTRAY = 18.0  # metres: how far to one side the brink of a wall may stand from where such a survey has it
 BROAD = 24.0  # and how small a step in a wall it can know of
@@ -29,6 +32,7 @@ class Horn:
     reach: float
     seed: int
     name: str | None = None
+    lean: float = 2.6  # metres up in one
 
 
 def missing(feats, rings: list[tuple]) -> list[Horn]:
@@ -51,15 +55,18 @@ def missing(feats, rings: list[tuple]) -> list[Horn]:
         r = np.hypot(px - x, pz - z)
         px, pz, r = (v[r <= ABOUT] for v in (px, pz, r))
         near = at(h, px, pz)
-        if not LEAST < top - near.max() < MOST:
+        needle = bool(NEEDLE.search(f.name or "")) and top - near.max() >= MOST
+        if not LEAST < top - near.max() < (SHEER if needle else MOST):
             continue
         a = np.arange(0, 2 * np.pi, .26)
         round_ = at(h, x + 450 * np.cos(a), z + 450 * np.sin(a))
-        if near.max() < max(np.quantile(round_, .7), np.median(round_) + .3 * (top - near.max())):
+        if near.max() < max(np.quantile(round_, .7), np.median(round_) + (0 if needle else .3) * (top - near.max())):
             continue  # nothing rises there, or something higher beside it does: a point set down wrong
+        if needle and (near.max() - round_.min() < 150 or 3.0 < top / max(float(near.max()), 1.0) < 3.6):
+            continue  # a hill in a meadow by that name; or feet
         i = int((near - .6 * r).argmax())  # between where the map has it and where the survey has its top
         lift = float(top - near[i])
-        out.append(Horn(float(px[i]), float(pz[i]), float(top), lift, float(np.clip(1.25 * lift, 60, 380)), abs(hash((round(x), round(z)))) % 2**31, f.name))
+        out.append(Horn(float(px[i]), float(pz[i]), float(top), lift, float(np.clip((.6 if needle else 1.25) * lift, 60, 380)), abs(hash((round(x), round(z)))) % 2**31, f.name, 3.6 if needle else 2.6))
     return out
 
 
@@ -77,7 +84,7 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         dx, dz = X[sl] - q.x, Z[sl] - q.z
         r, a = np.hypot(dx, dz), np.arctan2(dz, dx)
         p = np.random.default_rng(q.seed).random(6) * 2 * np.pi
-        lean = 2.6 + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
+        lean = q.lean + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
         falls = lean * (np.hypot(r, 32) - 32)
         up, old = q.top - falls, h[sl]
         soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
