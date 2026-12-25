@@ -565,10 +565,10 @@ def test_no_tree_stands_in_the_stream():
     wet[:, 20:40] = True
     ground = np.where(wet, -1.2, 1.0).astype(np.float32)
     ground[:, 38:40] = -.2  # shallow by the east bank
-    ground[:, 18:20] = -3.0  # dug away behind the west quay, under its pavement
+    ground[:, 18:20] = -3.0  # dug away behind the west quay, whose trees stand on its pavement (embank.sunk)
     w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet], water_level=[np.zeros((64, 64), np.float32)], covers=[None]))
     T = np.array([[-30, 0, 9], [-2, 0, 9], [7, 0, 9], [20, 5, 9], [900, 0, 9], [-13, 0, 9]], np.float32)
-    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False, True]
+    assert build._in_the_stream(w, T).tolist() == [False, True, False, False, False, False]
 
 
 def test_nameless_water_between_two_pieces_of_a_river_is_the_river():
