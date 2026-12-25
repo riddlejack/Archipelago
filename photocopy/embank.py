@@ -644,8 +644,12 @@ def lay(w) -> None:
         step &= ~dock
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
-    lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
+    dug = _dug(w, g) if fine and wet is not None and wet.any() else None
+    if dug is not None:  # (along a canal the map knows better where its walls are than a survey does, which met houseboats and trees there: two thirds of the Prinsengracht was a grassy bank)
+        dug &= ndimage.distance_transform_edt(~(wet & dug)) * g.cell < 6
+        step &= ~dug
+    lines = _lines(D, step, g) if step.any() else []
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
         by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
         if city:  # but not under a walk that a thing lays there: that one has an edge, and whoever stood near it would stand behind this wall's
@@ -655,8 +659,8 @@ def lay(w) -> None:
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
-        if (dug := _dug(w, g)) is not None:
-            least = np.where(dug, .4, least)
+        if dug is not None:
+            least = np.where(dug, -1e3, least)
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
@@ -680,6 +684,12 @@ def lay(w) -> None:
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(lies, *(k["p"] + k["up"] * 1.2).T)), k["top"])
+    kept = None
+    if dug is not None:  # a canal's wall is as high as the street it holds up, a few steps back, and never less than a step over the water
+        kept = k["under"] & (g.sample(dug.astype(np.float32), *k["p"].T) > .5)
+        flood = g.sample(level, *k["p"].T)
+        back = np.median([g.sample(base, *(k["p"] + k["up"] * q).T) for q in (3.5, 5, 6.5, 8)], 0)
+        k["top"] = np.where(kept, np.maximum(k["top"], np.clip(back, flood + .9, flood + 2.6)), k["top"])
     for a, b in zip(k["at"], k["at"][1:]):  # a quay runs level past a rock or a hut that the survey has behind it
         if k["under"][a:b].mean() > .6 and b - a > 20:
             usual = ndimage.median_filter(k["top"][a:b], min(61, (b - a) | 1), mode="nearest")
@@ -688,8 +698,8 @@ def lay(w) -> None:
     even = .35 if city else .09
     over = k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"])
     k["good"] = (k["top"] - k["foot"] > LEAST) & (over > .6)
-    if (dug := _dug(w, g)) is not None:
-        k["good"] |= k["under"] & (over > .3) & (g.sample(dug.astype(np.float32), *k["p"].T) > .5)
+    if kept is not None:
+        k["good"] |= kept
     for a, b in zip(k["at"], k["at"][1:]):
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > even:
             k["good"][a:b] = False

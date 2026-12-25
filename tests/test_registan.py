@@ -99,3 +99,16 @@ def test_many_small_portals_far_off_are_no_view():
         assert isinstance(R.views(w, 60), list)
     finally:
         R._outward = real
+
+
+def test_no_roof_lies_across_a_portal_s_niche():
+    w = SimpleNamespace(data={"near": {"building": [Feature(shapely.box(-40, -30, 40, 30), {"names": {"primary": "Miri Arab madrasasi"}, "id": "a"})]}}, frame=SimpleNamespace(lat=39.77, lon=64.41), note=lambda *a: None)
+    R.take(w, "UZ", [])
+    q = w.data["tombs"][0]
+    M = K.Kit()
+    R.build(M, q, 0.0)
+    p, roof = max(q["plan"]["portals"], key=lambda p: p["top"]), q["plan"]["wings"][0][2] - .05
+    m = (p["a"] + p["b"]) / 2 - p["way"] * 2
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    flat = T[(np.abs(P[T][:, :, 1] - roof) < 1e-3).all(1)]
+    assert len(flat) and not any(shapely.Polygon(P[t][:, [0, 2]]).buffer(1e-6).contains(shapely.Point(*m)) for t in flat)
