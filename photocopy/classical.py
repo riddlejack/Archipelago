@@ -595,24 +595,33 @@ def podium(M, j, A, m, S, cols) -> bool:
     c = m.poly.centroid
     v = np.array([c.x - house.centroid.x, c.y - house.centroid.y])
     v /= max(float(np.hypot(*v)), 1e-6)
-    square = m.poly.area > .85 * shapely.oriented_envelope(m.poly).area
-    done, drop = False, m.eave - (j.base - .1)
+    S = [s for s in S if not s.party]
+    broad = max((s for s in S if np.dot(o.out(s.d), v) > .6), key=lambda s: s.L, default=None)
+    if broad is None:
+        return False
+    xy = np.asarray(m.poly.exterior.coords)[:, :2]
+    square = sum(s.L for s in S if np.dot(s.d, broad.d) > .95) > .55 * np.ptp(xy @ np.array(broad.d))
+    low = j.base  # the ground at its own foot, not at the lowest corner of the whole church
+    q = np.asarray(j.poly.exterior.coords)[:, :2]
+    if j.edges is not None and len(q) - 1 == len(j.edges) and len(at := [y for y, p_ in zip(np.asarray(j.edges)[:, 2], q) if m.poly.distance(shapely.Point(p_)) < 4]):
+        low = max(low, float(min(at)))
+    done, drop = False, m.eave - (low - .1)
     n = max(4, int(round(drop / .165)))
-    for C in chains(S):
-        parts = [[s] for s in joined(C)] if square else [C]
-        if square:  # the broad side out
-            parts = [q for q in parts if q[0].L > 6 and np.dot(o.out(q[0].d), v) > .6]
-        for q in parts:
+    for q in [[broad]] if square else chains(S):
+        if q:
             k = max(q, key=lambda s: s.L)
             F, d = np.array(o.out(k.d)), np.array(k.d)
-            w = max(float(np.array(t) @ F) for t in path_of(q)[0])
-            room = _room(j, d, F, w) if square else 6.0
+            w = float((xy @ F).max())
+            room = _room(j, d, F, w) if square else 8.0
             tread = min(.34, (room - .6) / n)
             if tread < .24:
                 continue
-            path, closed = path_of(q)
+            on = np.array([np.dot(x.poly.centroid.coords[0], d) for x in cols if x.foot < m.eave + 1.5 and m.poly.buffer(.6).contains(x.poly.centroid)])
+            path, closed = ([tuple(d * u + F * w) for u in (max((xy @ d).min(), on.min() - 2.6), min((xy @ d).max(), on.max() + 2.6))], False) if square else path_of(q)  # one flight before all its columns, though the middle may stand a step before the rest
             r = drop / n
-            o.moulding(M, path, [(tread * n + .3, j.base - .4), (tread * n + .3, j.base - .1 + r)] + [t for i in range(1, n) for t in ((tread * (n - i), j.base - .1 + r * i), (tread * (n - i), j.base - .1 + r * (i + 1)))] + [(-.4, m.eave + .01)], closed)
+            turns, M.__dict__["turns"] = M.__dict__.get("turns"), None  # (its ends are cut square)
+            o.moulding(M, path, [(tread * n + .3, j.base - .4), (tread * n + .3, low - .1 + r)] + [t for i in range(1, n) for t in ((tread * (n - i), low - .1 + r * i), (tread * (n - i), low - .1 + r * (i + 1)))] + [(-.4, m.eave + .01)], closed)
+            M.__dict__["turns"] = turns or []
             done = True
     return done
 
