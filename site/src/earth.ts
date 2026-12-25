@@ -92,7 +92,7 @@ export class Earth extends Atlas {
     const said = tall ? Math.max(0, ...[...document.querySelectorAll('.front .say, .lying')].map((e) => e.getBoundingClientRect().bottom)) : 0;
     // (where the words end: `.ask` in style.css. The globe makes room for them, and rather runs off the page on its other side)
     const words = clamp(this.w * 0.034, 18, 56) + Math.min(520, this.w * 0.4);
-    this.rest = tall ? [this.w * 0.12, said ? said + 12 + this.whole - this.h / 2 : this.h * 0.25] : [Math.max(this.w * 0.2, words + 26 + this.whole - this.w / 2), this.h * 0.285];
+    this.rest = tall ? [this.w * 0.12, said ? said + 12 + this.whole - this.h / 2 : this.h * 0.25] : [Math.max(this.w * 0.2, words + 26 + this.whole - this.w / 2), this.h * 0.32]; // (its top just under the name's line)
     if (!this.flight && !this.bound && !this.isNear) this.R = this.whole;
     this.settle();
     this.dirty = true;

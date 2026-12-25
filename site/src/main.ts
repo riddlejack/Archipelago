@@ -69,7 +69,7 @@ const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: 
 const lying = el('div', { class: 'lying', 'aria-live': 'polite' });
 const tabs = strips({ go: (s) => go(s), look: (s) => look(s), mine });
 const finished = el('p', { class: 'say finished', hidden: true });
-const others = el('span', { hidden: true }, '. ', word('Cities other people built', () => makers.show(go)));
+const others = el('span', { class: 'others', hidden: true }, ' ', word('Cities other people built', () => makers.show(go)));
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to make a rough copy of it.`),

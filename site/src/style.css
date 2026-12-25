@@ -70,6 +70,7 @@ body:not([data-at="globe"]) #name, body[data-near] #name { opacity: 0; visibilit
 .found-note:has(+ #found:not(:empty)) { border-bottom: 0; }
 .found-note:empty { display: none; }
 .say { margin-top: clamp(12px, 2vh, 20px); font-size: clamp(16px, min(1.32vw, 2vh), 19px); line-height: 1.42; max-width: 44ch; text-wrap: pretty; }
+.others { margin-left: 12px; }
 .say + .say { margin-top: clamp(6px, 1.2vh, 12px); }
 
 /* a photo that doesn't say where it was taken, lying on the glass until somebody does */
