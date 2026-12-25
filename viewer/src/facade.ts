@@ -864,6 +864,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const lites = press.mul(step(h1(seed.add(43)), 0.38)).mul(step(leaf.mul(3), yq)).mul(inX).mul(inY).toVar(), rimF = press.mul(inX.mul(inY)).mul(oneMinus(cover(fieldX, float(-1), float(0.245), du).mul(cover(fieldY, float(-1), float(0.165), dv)))).mul(oneMinus(lites));
             col.mulAssign(oneMinus(rimF.mul(0.16)));
             col.assign(mix(col, vec3(0.035, 0.04, 0.045).mul(oneMinus(lamps.mul(0.5))), lites.mul(oneMinus(line(fract(gq.div(0.34)).sub(0.5).mul(0.34), 0.012, du)))));
+            // (the wall's boards or bricks end at the frame: their shade and their dents had run on across the door)
+            rough.assign(mix(rough, even, round)); ao.assign(mix(ao, smooth, round)); sunny.assign(mix(sunny, clear, round));
             rough.assign(mix(mix(rough, float(0.55), hole2), float(0.1), lites));
             sunny.mulAssign(oneMinus(hole2.mul(0.55)));
             ao.mulAssign(oneMinus(hole2.mul(0.25)));

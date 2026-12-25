@@ -179,6 +179,8 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
                 rows = sorted((g, a) for g, a, _ in told)
                 half = sum(a for _, a in rows) / 2
                 h = .8 * min(on) if on else next(g for i, (g, _) in enumerate(rows) if sum(a for _, a in rows[:i + 1]) >= half)
+            elif q.get("roof_shape") in ("dome", "onion") and 60 < poly.area < .8 * j.poly.area and compact(poly) > .7 and not told and not j.tags.get("height") and getattr(j, "laser", None) is None:
+                h = max(h, total + 1.8 * math.sqrt(poly.area / math.pi))  # on a drum over the roof: Sant'Agnese's, as high as the walls, had lain in its roof like an egg in a cup
         if h - lo < 0.6 and poly.area < 12:
             continue  # a column's plinth; the column brings its own
         if poly.area < 0.5 and h > 8:
