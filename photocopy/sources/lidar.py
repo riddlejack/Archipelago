@@ -159,6 +159,7 @@ class Rasters:
     veg: np.ndarray  # share of returns that came back in several parts, or classed as vegetation
     water: np.ndarray
     measured: np.ndarray  # cells with a ground return in or next to them
+    low: np.ndarray | None = None  # the lowest return in each cell, metres
 
 
 def rasterise(P: Points, grid: Grid) -> Rasters:
@@ -188,6 +189,8 @@ def rasterise(P: Points, grid: Grid) -> Rasters:
     top = np.full(n * n, np.nan, np.float32)
     has = k > 0
     top[has] = yy[(starts[has] + np.minimum(k[has] - 1, np.floor(k[has] * 0.92).astype(np.int64)))]
+    low = np.full(n * n, np.nan, np.float32)
+    low[has] = yy[starts[has]]
     top = top.reshape(n, n)
     holes = ~np.isfinite(top)
     near = ndimage.generic_filter(np.where(holes, -1e9, top), np.max, size=3) if n <= 256 else ndimage.maximum_filter(np.where(holes, -1e9, top), size=3)
@@ -202,4 +205,4 @@ def rasterise(P: Points, grid: Grid) -> Rasters:
     c1 = np.maximum(count, 1)
     share = lambda m: (np.bincount(i[m], minlength=n * n) / c1).reshape(n, n).astype(np.float32)
     veg = share(np.isin(P.cls, (3, 4, 5)) | ((P.nret > 1) & ~np.isin(P.cls, (2, 6))))
-    return Rasters(ground, surface, inten, share(P.cls == 6), veg, share(P.cls == 9), measured)
+    return Rasters(ground, surface, inten, share(P.cls == 6), veg, share(P.cls == 9), measured, low.reshape(n, n))

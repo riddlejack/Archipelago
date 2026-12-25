@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
-from . import sight, surface
+from . import fences, sight, surface
 
 LENS, ASPECT = 48.0, 1.6  # degrees from top to bottom, and the shape of a window
 LONG = (48.0, 40.0, 33.0)
@@ -38,6 +38,17 @@ class Seen:
         return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0)
 
 
+def _hulls(w) -> list[dict]:
+    """The boats drawn up on the shore, each as two low walls crossed: one of them had half the picture of Geiranger."""
+    out = []
+    for b in w.data.get("boats") or []:
+        if b["ashore"]:
+            (x, y, z), way = b["at"], np.array(b["way"]) * b["long"] / 2
+            for v in (way, np.array([-way[1], way[0]]) * .36):
+                out.append(dict(line=np.array([[x, z] - v, [x, z] + v]), foot=(y, y), top=(y + 1.15, y + 1.15)))
+    return out
+
+
 class Look:
     """The rays from one spot, from which every turn and lens within their fan is read."""
 
@@ -59,12 +70,47 @@ class Look:
                 k = K[r].shape[0] / w.grids[r].n
                 self.bare[on] = np.isin(K[r][np.clip((row * k).astype(int), 0, K[r].shape[0] - 1), np.clip((col * k).astype(int), 0, K[r].shape[1] - 1)], FLOORS)
 
+        self._walls(w)
         T = w.data.get("trees")  # (in the wood itself the heights know a crown only as one cell over its trunk)
         self.wood = np.zeros((0, 4))
         if T is not None and len(T):
             m = (np.abs(T[:, 0] - f.eye[0]) < 26) & (np.abs(T[:, 2] - f.eye[2]) < 26)
             dx, dz = T[m, 0] - f.eye[0], T[m, 2] - f.eye[2]
             self.wood = np.column_stack([np.degrees(np.arctan2(dx, -dz)), np.maximum(np.hypot(dx, dz), 1.5), T[m, 4], T[m, 3]])
+
+    def _walls(self, w, reach: float = 40.0) -> None:
+        """The garden walls, board fences and beached boats close by, which the ground's heights know nothing of: a river wall took a third of the picture of Krakow's castle, and hid its foot."""
+        f, n = self.f, len(self.f.az)
+        self.wall, self.over = np.full(n, np.inf), np.full(n, -90.0)  # along each ray, how far off the first wall is and how high its top looks
+        way, foot, top = np.column_stack([np.sin(np.radians(f.az)), -np.cos(np.radians(f.az))]), np.zeros(n), np.zeros(n)
+        for q in [q for q in fences.plan(w) if q["sort"] in (*fences.WALLS, "boards")] + _hulls(w):
+            line = np.asarray(q["line"])[:, :2] - f.eye[[0, 2]]
+            for i in np.flatnonzero(np.hypot(*(line[1:] + line[:-1]).T) / 2 < reach):
+                a, e = line[i], line[i + 1] - line[i]
+                det = way[:, 0] * e[1] - way[:, 1] * e[0]
+                det = np.where(np.abs(det) < 1e-9, 1e-9, det)
+                d, t = (a[0] * e[1] - a[1] * e[0]) / det, (a[0] * way[:, 1] - a[1] * way[:, 0]) / det
+                on = (d > .3) & (d < np.minimum(self.wall, reach)) & (t >= 0) & (t <= 1)
+                self.wall[on] = d[on]
+                foot[on], top[on] = (v[i] + (v[i + 1] - v[i]) * t[on] - f.eye[1] for v in (q["foot"], q["top"]))
+        k = np.flatnonzero(np.isfinite(self.wall))
+        if not len(k):
+            return
+        d = self.wall[k]
+        self.over[k] = np.degrees(np.arctan2(top[k], d))
+        hidden = self.d > self.wall[self.i]
+        self.lo = np.minimum(np.where(hidden, np.maximum(self.lo, self.over[self.i]), self.lo), self.hi)
+        self.i, self.d = np.concatenate([self.i, k]), np.concatenate([self.d, d])
+        self.P = np.vstack([self.P, np.column_stack([f.eye[0] + way[k, 0] * d, f.eye[1] + top[k], f.eye[2] + way[k, 1] * d])])
+        self.lo, self.hi = np.concatenate([self.lo, np.degrees(np.arctan2(foot[k], d))]), np.concatenate([self.hi, self.over[k]])
+        self.stands, self.bare = np.concatenate([self.stands, np.ones(len(k), bool)]), np.concatenate([self.bare, np.zeros(len(k), bool)])
+
+    def sees(self, P: np.ndarray, slack: float) -> np.ndarray:
+        """Is each point clear of the heights and of the walls close by?"""
+        v = P - self.f.eye
+        d = np.hypot(v[:, 0], v[:, 2])
+        i = np.clip(np.rint((np.degrees(np.arctan2(v[:, 0], -v[:, 2])) - self.f.az[0]) % 360 / (self.f.az[1] - self.f.az[0])).astype(int), 0, len(self.f.az) - 1)
+        return self.f.sees(P, slack) & ((d < self.wall[i]) | (np.degrees(np.arctan2(v[:, 1], d)) + slack >= self.over[i]))
 
     def seen(self, yaw: float, pitch: float, lens: float = LENS) -> Seen:
         tall = math.tan(math.radians(lens / 2))
@@ -149,7 +195,7 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
             continue
         yaw = (v["yaw"] + math.degrees(math.atan2(c[0] - x, z - c[1])) - ahead) % 360
         look = Look(w, eye, yaw) if r else first
-        there = look.f.sees(P, .4)
+        there = look.sees(P, .4)
         kept = float((k * there).sum()) if r else 1.0
         if kept < .8:
             continue
@@ -209,7 +255,7 @@ def forward(w, v: dict, most: float = 22.0) -> dict:
     first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
     P, k, _ = _main(first, v["yaw"], v["pitch"])
     look, lens = Look(w, eye, v["yaw"]), v.get("lens", LENS)
-    if len(P) and float((k * look.f.sees(P, .4)).sum()) < .8 or look.seen(v["yaw"], v["pitch"], lens).cost > first.seen(v["yaw"], v["pitch"], lens).cost + .1:
+    if len(P) and float((k * look.sees(P, .4)).sum()) < .8 or look.seen(v["yaw"], v["pitch"], lens).cost > first.seen(v["yaw"], v["pitch"], lens).cost + .1:
         return v
     return dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2))
 

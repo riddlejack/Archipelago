@@ -12,16 +12,16 @@ const TREE = 8.4, PLOT = [11, 25] as const; // a tree's square; a house's plot a
 const hash = (c: N) => fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5));
 
 /** What is seen at `p` of the ring's surface, whose normal is `n`, from `eye`: `wood` and `town` say how much of either stands there, `base` is the colour
- *  seen from above, `foot` how wide a pixel is there. Gives a colour, a normal and how much of the two is meant. */
-export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N, base: N): { col: N; n: N; on: N; open: N } {
+ *  seen from above, `foot` how wide a pixel is there. (`town` null: none is asked for.) Gives a colour, a normal and how much of the two is meant. */
+export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N | null, base: N): { col: N; n: N; on: N; open: N } {
   const col = vec3(base).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), open = float(1).toVar();
-  If(max(wood, town).greaterThan(0.5), () => {
+  If((town ? max(wood, town) : wood).greaterThan(0.5), () => {
     const s = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.35)).negate().toVar(); // how much the ground rises to x and to z
     const flat = max(s.xz.length(), 1e-3).toVar(), way = s.xz.div(flat).toVar();
     const fall = s.y.sub(dot(s.xz, lean)).min(-0.02).toVar(); // how fast the line of sight goes down between them, for each metre of it
     const found = float(0).toVar();
     on.assign(smoothstep(16, 7, foot));
-    If(town.greaterThan(0.5), () => {
+    const houses = (): void => {
       // streets keep their direction for half a mile
       const q0 = floor(p.xz.div(730).add(texture(noiseTexture(), p.xz.div(2900)).rg.mul(0.6))), turn = hash(q0).x.mul(1.57).toVar(), c = turn.cos().toVar(), k = turn.sin().toVar();
       const spin = (v: N) => vec2(v.x.mul(c).add(v.y.mul(k)), v.y.mul(c).sub(v.x.mul(k)));
@@ -59,7 +59,8 @@ export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N, ba
       // gardens and street trees between the houses
       const g = texture(noiseTexture(), p.xz.div(41)).g;
       col.assign(mix(col, vec3(0.05, 0.075, 0.03), found.oneMinus().mul(smoothstep(0.45, 0.6, g)).mul(0.8)));
-    }).Else(() => {
+    };
+    const crowns = (): void => {
       const at = floor(p.xz.div(TREE)).toVar(), lift = texture(noiseTexture(), p.xz.div(170)).r.sub(0.5).mul(7).min(1.5).toVar(); // stands of older trees over younger ones
       // boughs, so that no crown is a ball: they push its edge about and turn its face
       const bough = texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)), p.z.sub(p.x.mul(0.6)).add(p.y.mul(2))).div(13)).rgb.sub(0.5).toVar();
@@ -80,7 +81,9 @@ export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N, ba
           at.addAssign(floor(p.xz.add(way.mul(TREE * (i + 1))).div(TREE)).sub(floor(p.xz.add(way.mul(TREE * i)).div(TREE))));
         });
       }
-    });
+    };
+    if (town) If(town.greaterThan(0.5), houses).Else(crowns);
+    else crowns();
     col.assign(mix(base, col, on));
     out.assign(normalize(mix(n, out, on)));
     open.assign(mix(float(1), open, on));
