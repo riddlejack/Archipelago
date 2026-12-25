@@ -524,7 +524,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       timber.assign(stand.mul(step(opens, texture(noiseTexture(), p.xz.div(67)).b.mul(1.2).sub(0.1).clamp(0.08, 0.92)))); // (toward a glade the trees stand further and further apart)
     }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.55, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(wild.clings ? 0.27 : 0.55, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face, but in a wet land: photocopy/steepwood.py)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);

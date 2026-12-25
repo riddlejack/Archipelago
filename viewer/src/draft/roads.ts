@@ -11,7 +11,7 @@ import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } fro
 import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
-import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
+import { COBBLES, LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
@@ -45,7 +45,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const walked_ = (t: number[]): number[] => { const m = (t[0] + t[1] + t[2]) / 3; return m > 0.2 && m < 0.34 ? t.map((v) => v * 0.7) : t; };
   h = { ...h, tint: h.tint.map(walked_), sett: h.sett && walked_(h.sett) } as Habit;
   if (!laid.length) return { ...h, foot, rough };
-  const [ex, ez] = plot.frame.corner, main = pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  const [ex, ez] = plot.frame.corner, main = h.setts === COBBLES ? COBBLES : pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 export async function roads(plot: Plot): Promise<Roads> {
@@ -174,7 +174,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     return out;
   };
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
-  for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS ? COBBLE : PAVING, HALF, N);
+  for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS || stone >= COBBLES ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
   for (const r of strip.rings) area(of, [r], 0, HALF, N);
   const planted = borders(plot, plot.yards ?? {}, inside, (x, z) => { const o = Math.floor(((z + HALF) * N) / (2 * HALF)) * N + Math.floor(((x + HALF) * N) / (2 * HALF)); return of[o] !== 255 || own[o] > 0; });
@@ -190,13 +190,13 @@ export async function roads(plot: Plot): Promise<Roads> {
     const at = (j: number, d: number): number[] => { const o = j * POINT, w = Math.max(0, K.p[o + 4] - d); return [K.p[o] + K.p[o + 2] * w, K.p[o + 1] + K.p[o + 3] * w]; };
     if (Math.min(K.p[i * POINT + 4], K.p[(i + 1) * POINT + 4]) > 0.9) area(of, [[...at(i, 1e3), ...at(i + 1, 1e3), ...at(i + 1, 0.2), ...at(i, 0.2)]], PAVING, HALF, N, (was) => was === 255);
   }
-  for (let o = 0; o < N * N; o++) if (own[o] && own[o] < 65535 && of[o] !== 3) of[o] = open[own[o] - 1].stone === SETTS ? COBBLE : PAVING;
+  for (let o = 0; o < N * N; o++) if (own[o] && own[o] < 65535 && of[o] !== 3) of[o] = open[own[o] - 1].stone === SETTS || open[own[o] - 1].stone >= COBBLES ? COBBLE : PAVING;
 
   // ---- what the page reads
   Object.assign(files, { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]), 'p_paint.gzb': rows });
   const kinds = kit.paving.laid, used = new Set([...K.runs, ...bands.runs].map((r) => r[2])), some = kinds.findIndex(Boolean);
   for (let i = 5; i < sq.at.length; i += 9) used.add(sq.at[i]);
-  const instead = (k: number): number => (kinds[k] || some < 0 ? k : kinds[STONE] ? STONE : some);
+  const instead = (k: number): number => (kinds[k] || some < 0 ? k : k >= COBBLES && kinds[SETTS] ? SETTS : kinds[STONE] ? STONE : some);
   for (const r of K.runs) r[2] = instead(r[2]);
   for (let i = 5; i < sq.at.length; i += 9) sq.at[i] = instead(sq.at[i]);
   const want = new Set(['pave-asphalt', 'pave-concrete', ...[...used].map((k) => kinds[instead(k)])]);

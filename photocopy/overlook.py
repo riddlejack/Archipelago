@@ -35,7 +35,8 @@ def find(lat: float, lon: float) -> dict | None:
         return None
     about = [f for f in overture.query("land", fr, 1500, overture.index(), ("peak", "volcano", *ROCKS)) if f.name]
     tops = [(math.hypot(f.geom.centroid.x, f.geom.centroid.y), f) for f in about if f.props.get("class") in ("peak", "volcano")]
-    on = [t for t in tops if t[0] < CLOSE or t[0] < WIDE and _tops(small, h, t[1].geom.centroid)]
+    edge = _edge(small, h)
+    on = [t for t in tops if t[0] < CLOSE or t[0] < WIDE and not edge and _tops(small, h, t[1].geom.centroid)]
     if not on:  # a rock a mile across has no peak on the map, only an outline
         on = [(0.0, f) for f in about if f.geom.area > 5e4 and f.geom.contains(shapely.Point(0, 0))]
         spot = (0.0, 0.0)
@@ -44,7 +45,7 @@ def find(lat: float, lon: float) -> dict | None:
     if not on and tops:  # nor is the middle of a crater its rim's highest knob
         d, f = min(tops, key=lambda t: -float(t[1].props.get("elevation") or 0))
         H, low, here = _relief(small, h, (f.geom.centroid.x, f.geom.centroid.y))
-        on = [(d, f)] if H - low > 700 and here > low + .75 * (H - low) and _tops(small, h, f.geom.centroid) else []
+        on = [(d, f)] if H - low > 700 and here > low + .75 * (H - low) and not edge and _tops(small, h, f.geom.centroid) else []
     if not on:
         return None
     f = min(on, key=lambda t: -float(t[1].props.get("elevation") or 0) or t[0])[1]  # of several knobs the highest
@@ -284,6 +285,14 @@ def _tops(g: Grid, h: np.ndarray, p) -> bool:
     x, z = g.centres()
     r = np.hypot(x - p.x, z - p.y)
     return float(h[r < 250].max(initial=-1e9)) >= float(h[r < 800].max(initial=-1e9)) - 5
+
+
+def _edge(g: Grid, h: np.ndarray) -> bool:
+    """Whether the spot asked for is the edge of a great wall, with the land climbing on behind it: Preikestolen, and not the mountain it belongs to."""
+    a, r = np.radians(np.arange(0, 360, 10))[:, None], np.arange(50, 1500, 50.0)
+    line = g.sample(h, (r * np.sin(a)).ravel(), (r * np.cos(a)).ravel()).reshape(len(a), -1)
+    here = float(g.sample(h, np.zeros(1), np.zeros(1))[0])
+    return bool((here - line[:, r <= 300].min(1) > 200).any() and .25 < (line.max(1) > here + 10).mean() < .75)
 
 
 def _relief(g: Grid, h: np.ndarray, top: tuple[float, float]) -> tuple[float, float, float]:

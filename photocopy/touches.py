@@ -62,7 +62,7 @@ from . import almanac, dossier
 CLEAR = ("trees", "lamps")  # what can be taken away
 KINDS = ("fact", "road", "patch", "house", "lamps", "grove", "plant", "clear", "thing", "gathering", "footfall", "logs", "story")
 STORY = 300  # letters
-ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
+ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "setts": "sett", "cobbles": "unhewn_cobblestone", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
 SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 LAMPS = ("acorn", "globe", "twin", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
