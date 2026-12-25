@@ -120,7 +120,8 @@ async function worker() {
 }
 await Promise.all(Array.from({ length: Math.min(places.length, +(opt['at-once'] ?? 1)) }, worker));
 if (opt.out) writeFileSync(opt.out, JSON.stringify(done));
-await vite?.close(); rmSync(tmp, { recursive: true, force: true });
+await vite?.close();
+if (opt.keep) console.log(`the drafts are in ${tmp}`); else rmSync(tmp, { recursive: true, force: true });
 const fine = done.filter((r) => !r.failed && !grave(r).length).length;
 console.log(`${fine} of ${done.length} places without a grave fault`);
 process.exit(opt.allow !== undefined && done.some((r) => r.failed || r.trouble.length || grave(r).length > +opt.allow) ? 1 : 0);
