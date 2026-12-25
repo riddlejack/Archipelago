@@ -760,7 +760,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     }).ElseIf(stuff.equal(SLATE), () => {
       const row = floor(v.div(0.19)), x = u.div(0.27).add(mod(row, 2).mul(0.5)), id = h2(floor(x), row), s1 = smoothstep(0.2, 0.03, px), low = fract(v.div(0.19));
       col.mulAssign(id.sub(0.5).mul(0.5).mul(s1).add(1)).mulAssign(oneMinus(max(line(off(x.sub(0.5), 1).mul(0.27), 0.004, px), smoothstep(0.16, 0.0, low)).mul(s1).mul(0.5)));
-      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.45, 0.85, run.mul(0.5).add(blot.mul(0.5))).mul(0.45))); // moss where the wet runs
+      col.assign(mix(col, vec3(0.085, 0.095, 0.05), smoothstep(0.52, 0.86, run.mul(0.35).add(blot.mul(0.25)).add(texture(noiseTexture(), vec2(u, v).div(31)).g.mul(0.4))).mul(0.45))); // moss where the wet runs, on some stretches and not on others (one spot every three metres made the Louvre's domes dotted)
       tilt.assign(vec2(id.sub(0.5).mul(0.1), id.mul(0.1)).mul(s1));
       rough.assign(0.68);
     }).ElseIf(stuff.equal(PANE), () => { // leaded glass: small panes that each lean their own way
