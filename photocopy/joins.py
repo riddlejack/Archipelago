@@ -415,6 +415,7 @@ def lay(w) -> list[dict]:
         room = np.maximum(D - EVEN, 0)
         room = SLOPE * np.where(room < SOFT, room * room / (2 * SOFT), room - SOFT / 2)
         lift = np.clip(now, y - room, y + room) - now
+        lift[~apron & (d > wide[j] + .5) & (np.abs(lift) > MOST)] = 0  # what lies so much lower beside the way is past a wall: the bed of the Seine stood up in spikes before its quay
         # beyond the pavement a bank runs out; another street that happens to lie there, lower or higher, is let be
         lift = _bank(lift, np.where(apron, 0, np.maximum(d - wide[j] - SIDE, 0)))
         lift[~street & (drive[win] | (s < -.8))] = 0
