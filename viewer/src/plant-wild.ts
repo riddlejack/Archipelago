@@ -323,20 +323,20 @@ export function barrel(seed: number, leaf: C3, bloom: C3 | null, H: number): Gro
 
 /** Claret cup and its kin: a low mound of many small stems, each two or three fingers thick, crowded shoulder to shoulder, the outer ones leaning out; cups of flowers on their shoulders. */
 export function hedgehog(seed: number, leaf: C3, bloom: C3 | null, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), rad = Math.min(0.034, H * 0.17), R = H * (0.9 + r() * 0.5), n = Math.max(5, Math.min(30, Math.round((R / (rad * 2.15)) ** 2))), spine: C3 = r() < 0.5 ? [.34, .31, .25] : [.30, .22, .15], tops: P3[] = [];
+  const r = mulberry(seed), g = new Plant(), rad = Math.min(0.027, H * 0.15), R = H * (1.0 + r() * 0.5), n = Math.max(7, Math.min(40, Math.round((R / (rad * 1.95)) ** 2))), spine: C3 = r() < 0.5 ? [.34, .31, .25] : [.30, .22, .15], tops: P3[] = [];
   g.stiff = true;
   for (let i = 0; i < n; i++) {
-    const q = Math.sqrt((i + 0.3) / n), a = i * GOLDEN + gauss(r) * 0.12, d = flat(a), h = H * (1 - 0.42 * q * q) * (0.82 + r() * 0.24), w = rad * (0.85 + r() * 0.3), foot = d.clone().multiplyScalar(R * q * 0.86).setY(-0.01), out = h * 0.34 * q;
-    const path = [0, 0.45, 0.82, 0.96, 1].map((t) => foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01)), rank = 0.04 + ((i * 0.618) % 1) * 0.5;
-    ribbed(g, path, [w * 0.8, w, w * 0.92, w * 0.55, 0.004], 6, scale(leaf, 0.85 + r() * 0.3), rank, scale(spine, 0.8));
-    for (let k = 0; k < 7; k++) { // spines cover much of each stem, and gray it
-      const t = 0.22 + 0.70 * ((k + r()) / 7), e = flat(k * 2.4 + r()), at = foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01).addScaledVector(e, w * 0.98), l = 0.035 + r() * 0.02;
-      g.group(rank + 0.1 + r() * 0.35, at);
-      g.card(at.setY(at.y - l * 0.5), new V(0, l, 0), new V(-e.z, 0, e.x).multiplyScalar(l * 0.5), SPINES, e, scale(spine, 0.8 + r() * 0.5), 0.8, undefined, 1);
+    const q = Math.sqrt((i + 0.3) / n), a = i * GOLDEN + gauss(r) * 0.12, d = flat(a), h = H * (1 - 0.42 * q * q) * (0.82 + r() * 0.24), w = rad * (0.85 + r() * 0.3), foot = d.clone().multiplyScalar(R * q * 0.80).setY(-0.01), out = h * 0.34 * q;
+    const path = [0, 0.45, 0.82, 0.96, 1].map((t) => foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01)), rank = ((i * 0.618) % 1) * 0.03;
+    ribbed(g, path, [w * 0.8, w, w * 0.92, w * 0.55, 0.004], 6, mixed(scale(leaf, 0.85 + r() * 0.3), spine, 0.18), rank, scale(spine, 0.8));
+    for (let k = 0; k < 11; k++) { // spines cover much of each stem, and gray it
+      const t = 0.22 + 0.70 * ((k + r()) / 11), e = flat(k * 2.4 + r()), at = foot.clone().addScaledVector(d, out * t).setY(h * t - 0.01).addScaledVector(e, w * 0.98), l = 0.026 + r() * 0.014;
+      g.group(0.04 + r() * 0.35, at);
+      g.card(at.setY(at.y - l * 0.5), new V(0, l, 0), new V(-e.z, 0, e.x).multiplyScalar(l * 0.6), SPINES, e, scale(spine, 0.42 + r() * 0.3), 0.8, undefined, 1);
     }
     if (bloom && r() < 0.4) tops.push(foot.clone().addScaledVector(d, out * 0.9 + w * 0.5).setY(h * 0.93));
   }
-  if (bloom) for (const f of tops) { const a = r() * 6.283, l = 0.034 + r() * 0.012; g.group(0.05 + r() * 0.1, f); for (let q = 0; q < 2; q++) g.card(f, new V(Math.cos(a) * l * 0.3, l, Math.sin(a) * l * 0.3), flat(a + q * 1.57).multiplyScalar(l * 0.6), PETALS, UP, scale(bloom, 0.8 + r() * 0.4), 0.9); }
+  if (bloom) for (const f of tops) { const a = r() * 6.283, l = 0.034 + r() * 0.012; g.group(0.03 + r() * 0.05, f); for (let q = 0; q < 2; q++) g.card(f, new V(Math.cos(a) * l * 0.3, l, Math.sin(a) * l * 0.3), flat(a + q * 1.57).multiplyScalar(l * 0.6), PETALS, UP, scale(bloom, 0.8 + r() * 0.4), 0.9); }
   columns(g, [{ path: [new V(0, 0, 0), new V(0, H * 0.45, 0), new V(0, H * 0.78, 0)], r: R * 0.72 }], mixed(scale(leaf, 0.85), spine, 0.35), H);
   return { plant: g.sized(H), radius: R / H, tall: H };
 }
