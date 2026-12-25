@@ -157,6 +157,8 @@ PLACES = """
 51.5119,-0.1230 70 3000 .096 bright|Covent Garden
 51.5080,-0.1281 85 2500 .04 sights|Trafalgar Square
 51.5010,-0.1240>51.5008,-0.1190 30 3400 .06 sights|Westminster Bridge
+51.50450,-0.11900>51.50215,-0.11950 15 2200 .06 sights|the Queen's Walk by the London Eye
+51.50334,-0.11932 26 900 .12 sights|the foot of the London Eye
 51.5395,-0.1427>51.5418,-0.1455 30 3400 .06 shops|Camden High Street
 51.5055,-0.0910 60 3400 .062 sights|Borough Market
 48.8725,2.3005>48.8690,2.3095 55 4500 .02 bright|the Champs-Elysees

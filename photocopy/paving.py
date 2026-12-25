@@ -291,6 +291,26 @@ def ledges(w) -> list:
     return [shapely.LineString(q[0]).buffer(.4, cap_style="flat") for q in w.data.get("embanked") or [] if len(q[0]) > 1] + list(w.data.get("hems") or [])
 
 
+def tapers(roads: list):
+    """Where a street goes on broader or narrower than it was, its kerbs draw together over a few metres. The map changes the number at a point, and there both of them jumped sideways by a metre or two."""
+    ends, out = {}, []
+    for s in roads:
+        if s.geom.geom_type == "LineString" and s.geom.length > 6:
+            c = shapely.get_coordinates(s.geom)[:, :2]
+            for p, q in ((c[0], s.geom.interpolate(4)), (c[-1], s.geom.interpolate(-4))):
+                v = np.array([q.x, q.y]) - p
+                ends.setdefault(tuple(np.round(p, 1)), []).append((s, p, v / max(np.hypot(*v), 1e-6), surface.width_of(s) / 2))
+    for two in ends.values():
+        if len(two) != 2 or two[0][0] is two[1][0]:  # (at a crossing the corners see to it)
+            continue
+        (s, p, v, half), (_, _, u, wide) = sorted(two, key=lambda q: q[3])
+        if v @ u > -.9 or wide - half < .3:
+            continue
+        long, n = min(3 + 5 * (wide - half), .7 * s.geom.length), np.array([-v[1], v[0]])
+        out.append(shapely.Polygon([p - v * .1 + n * wide, p + v * long + n * half, p + v * long - n * half, p - v * .1 - n * wide]))
+    return shapely.union_all(out) if out else None
+
+
 def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, 1 where a
     wall ends it, and what `joints` adds: which way the slabs lie there, how far off their first joint is, and how high it is behind a kerb
@@ -304,6 +324,9 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
         w.data["corners"] = round_
     if neck is not None:
         w.data["corners"] = shapely.union_all([*w.data["bulbs"], neck, *([w.data["corners"]] if plan.knots else [])])
+    if (eased := tapers(plan.roads)) is not None:
+        asphalt = plan.asphalt = asphalt.union(eased)
+        w.data["corners"] = shapely.union_all([eased, *([w.data["corners"]] if w.data.get("corners") is not None else [])])
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
@@ -1861,6 +1884,7 @@ def lay(w) -> None:
         joins.lay(w)
     ledge.lay(w, before)
     _unheld(w)
+    embank.sharp(w)  # (the fine edge of a wall was reckoned from the ground as it was before: a kerb climbed it by half a man's height)
     strips = embank.brinks(w, [(q.geom, surface.width_of(q) / 2) for q in {id(q): q for q in [q for q, _ in unkerbed(w, plan)] + [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and
                                                                            q.geom.geom_type == "LineString" and not surface.raised(q) and not q.props.get("country")]}.values()])
     sections(w, plan)
@@ -1888,7 +1912,7 @@ def lay(w) -> None:
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
     even(w, w.data["kerbs"], runs)
     suburb.let_down(w, w.data["kerbs"])
-    suburb.raise_(w, w.data["kerbs"])
+    suburb.raise_(w, w.data["kerbs"], plan.asphalt)
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
     w.data["manners"] = _streets(w, runs, len(points))

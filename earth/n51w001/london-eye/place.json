@@ -18,6 +18,7 @@
     {"house": "51.503340,-0.118917", "gone": true, "why": "one-storey booths that stood there as brick houses; told as glass pavilions instead"},
     {"house": "51.503367,-0.119219", "gone": true, "why": "one-storey booths that stood there as brick houses; told as glass pavilions instead"},
     {"thing": "London Eye, booths", "at": "51.503241,-0.119061", "why": "ticket office, cafe, picture shop and ice cream booth at the wheel's feet: outlines and their single storey are the map's, glass walls under a flat white roof are guessed", "parts": [
+      {"is": "ground", "line": [[-17.0, -20.0], [21.0, -20.0], [21.0, 9.0], [-17.0, 9.0]], "foot": 0, "soft": 8},
       {"is": "prism", "of": "stone", "colour": "#8f8c86", "line": [[-0.5, -18.2], [19.5, -18.2], [19.5, 7.8], [3.0, 7.8], [3.0, 10.8], [-0.6, 10.8], [-0.6, 24.6], [-19.6, 24.6], [-19.6, 10.8], [-7.0, 10.8], [-7.0, 3.5], [-0.5, 3.5]], "foot": -1.2, "tall": 1.31, "stones": 0.9},
       {"is": "prism", "of": "stone", "colour": "#8f8c86", "line": [[-14.7, -18.0], [-7.7, -18.0], [-7.7, -10.1], [-14.7, -10.1]], "foot": -1.2, "tall": 1.31, "stones": 0.9},
       {"is": "prism", "of": "metal", "colour": "#6f7678", "line": [[14.08, 0.69], [14.0, 1.76], [13.54, 2.81], [12.7, 3.76], [11.56, 4.55], [10.19, 5.12], [8.68, 5.44], [7.15, 5.49], [5.69, 5.26], [4.39, 4.76], [3.36, 4.04], [2.65, 3.13], [2.32, 2.11], [2.4, 1.04], [2.87, -0.01], [3.7, -0.96], [4.84, -1.75], [6.21, -2.32], [7.72, -2.64], [9.25, -2.69], [10.71, -2.46], [12.01, -1.96], [13.04, -1.24], [13.75, -0.33]], "foot": -1.5, "tall": 2.3},
@@ -192,7 +193,7 @@
       {"is": "bar", "of": "metal", "colour": "#e6e9e9", "from": [21.7, 7.6, 14.5], "to": [21.7, 7.6, 25.5], "wide": 0.4, "sort": "rod"}
     ]},
     {"thing": "London Eye, wheel", "at": "51.503323,-0.119392", "turn": 97.3, "why": "hub, rim, capsules and feet measured on the map (hub 69 m up, capsules 65.4 m out) and checked in a photo; 64 spokes, 16 driving ropes and a rim of three tubes as the magazine Ingenia tells; how thick the tubes are is read off photos", "parts": [
-      {"is": "wheel", "of": "metal", "colour": "#e6e9e9", "at": [0, 0, 20.0], "radius": 67.4, "capsules": 32, "tall": 136.4, "rim": "truss", "deep": 7.8, "ring": 6.6, "cells": 64, "spokes": 64, "legs": "back", "stance": [25.6, 38.5], "stays": 75.7, "cabin": [8, 4, 4], "belly": "#767b7d", "spin": 3},
+      {"is": "wheel", "of": "metal", "colour": "#e6e9e9", "at": [0, 0, 20.0], "radius": 67.4, "capsules": 32, "tall": 136.4, "rim": "truss", "deep": 7.8, "ring": 6.6, "cells": 64, "spokes": 64, "legs": "back", "stance": [25.6, 38.5], "stays": 75.7, "cabin": [8, 4, 4], "belly": "#d9dddd", "spin": 3},
       {"is": "block", "of": "metal", "colour": "#4a4f52", "size": [2.4, 0.25, 12.6], "at": [0.0, 65.9, 7.4]},
       {"is": "girder", "of": "metal", "colour": "#c3c8c9", "corners": [[-1.2, 66.1, 13.6], [-1.2, 66.1, 1.2], [-1.2, 67.25, 1.2], [-1.2, 67.25, 13.6]], "fields": [9, 1], "rim": 0.09, "web": 0.06, "brace": "none"},
       {"is": "girder", "of": "metal", "colour": "#c3c8c9", "corners": [[1.2, 66.1, 13.6], [1.2, 66.1, 1.2], [1.2, 67.25, 1.2], [1.2, 67.25, 13.6]], "fields": [9, 1], "rim": 0.09, "web": 0.06, "brace": "none"},

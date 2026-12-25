@@ -274,3 +274,13 @@ def test_a_finer_sheet_does_not_bring_back_land_that_was_told_away():
     relief.settle(w)
     a = w.data["lands"][name]["ground"]
     assert a[200, 200] == -11 and np.ptp(a[60:120, 60:120]) > 6
+
+
+def test_a_leaning_tower_leans_and_what_is_told_after_it_does_not():
+    pole = {"is": "block", "of": "stone", "colour": "#888888", "size": [1, 40, 1]}
+    by = lambda *way: things.measured(things.check([pole, {"is": "lean", "by": 4, **dict(way)}]))[1]
+    b = by()
+    assert abs(b[5] - (40 * math.sin(math.radians(4)) + .5)) < .1 and b[4] < 40.1 and abs(b[0] + .5) < .02  # to the front, which looks south
+    assert by(("way", 90))[0] < -2.5  # clockwise from there: to the west
+    b = things.measured([{"is": "lean", "by": 4}, pole])[1]
+    assert abs(b[5] - .5) < .01

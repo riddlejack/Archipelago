@@ -75,6 +75,26 @@ def test_the_finest_square_meets_the_sheet_round_it():
     assert off[rim].max() < 1.5
 
 
+def test_a_bridge_the_survey_took_for_ground_is_no_rock_in_the_sea():
+    # Copenhagen: a survey nobody had cleared of houses, with the harbour bridge in it as a ridge three metres high: a cliff from quay to quay
+    w = world()
+    for g, h in zip(w.grids, w.ground):
+        x, z = g.centres()
+        h[:] = np.maximum(h, np.where(x < -52, 7 * np.exp(-(z / 16) ** 2) - 2 + -w.origin_elevation, -99))
+    line = shapely.LineString([(-900, 0), (-30, 0)])
+    bridge = overture.Feature(line, dict(id="b", names=None, subtype="road", road_flags=[dict(values=["is_bridge"])], **{"class": "cycleway"}))
+    bare = [h.copy() for h in w.ground]
+    g = w.grids[0]
+    x, z = g.centres()
+    out = (x < -75) & (np.abs(z) < 12)
+    coast.shape(w)
+    assert w.data["skerry"][out].mean() > .3  # with no bridge there it is a rock, as good as any
+    w.ground = bare
+    w.data["near"]["segment"] = w.data["mid"]["segment"] = [bridge]
+    coast.shape(w)
+    assert not w.data["skerry"][out].any() and (w.ground[0] + w.origin_elevation)[out].max() < .2
+
+
 def test_ground_told_level_keeps_its_height_beside_a_cliff():
     w = world()
     shelf = shapely.box(-50, 30, -25, 60)  # someone looked, and laid a ledge half way up the face
@@ -748,7 +768,7 @@ def test_a_terrace_wall_whose_step_was_levelled_since_does_not_stay_as_a_lid_on_
 
 
 def test_a_wall_between_two_paved_levels_holds_the_whole_step():
-    from photocopy import drywall
+    from photocopy import apron, drywall
     g = Grid(64, 128)
     x, z = g.centres()
     n = 41
@@ -759,7 +779,7 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
         k = np.full((g.n * 2, g.n * 2), surface.PAVING, np.uint8)
         k[:, :g.n] = back
         k[:, g.n - 6:g.n] = surface.GRASS  # painted so because it was steep
-        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v.copy()], "classes": {0: k}})
+        w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], data={"drywalls": [v.copy()], "classes": {0: k}, "near": {}}, note=lambda *a: None)
         w.height = lambda a, b: g.sample(w.ground[0], a, b)
         return w
 
@@ -770,9 +790,40 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert np.ptp(back) < .12 and abs(back - 2.2).max() < .12  # level right up to the wall, which had a bank behind it
     assert w.data["drywalls"][0][5:-5, 5].min() > 2.1
     assert (w.data["classes"][0][80:-80, g.n - 6:g.n - 1] == surface.COBBLE).mean() > .9
+    apron.even(w)  # evens paving elsewhere, and leaves a wall its step
+    assert abs(np.array([w.height(np.full(30, -t), a) for t in (1.5, 2, 3)]) - 2.2).max() < .12 and w.height(np.full(30, 1.3), a).max() < .35
     assert drywall.settled(w) == 0
     w = world(surface.GRASS)
     assert drywall.squared(w) == 0 and (w.ground[0] == h.astype(np.float32)).all()  # a hillside's terraces keep their earth
+    # and where the lower paving ran in under a high bank, the wall takes the whole of it, and leaves alone a stretch with a garden above
+    w = world(surface.COBBLE)
+    w.ground[0] = np.where(z < 0, np.interp(x, [-4.6, -3], [5, .2]), h).astype(np.float32)
+    w.data["classes"][0][148:, :g.n] = surface.GRASS
+    was = w.ground[0].copy()
+    assert drywall.squared(w) == 1
+    top = w.data["drywalls"][0][:, 5]
+    assert abs(top[4:16] - 5).max() < .2 and abs(top[-4:] - 1.2).max() < .01
+    assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
+    assert (w.ground[0][82:] == was[82:]).all()
+    apron.even(w)
+    assert w.height(np.full(20, -1.5), np.linspace(-24, -6, 20)).min() > 4.6
+    slant = w.height(np.full(20, drywall.OUT), np.linspace(-24, -6, 20))
+    assert slant.max() < .3  # and nothing of the ground stands out through its face
+
+
+def test_a_squares_paving_goes_on_over_ground_that_was_laid_anew():
+    from photocopy import squares
+    u = lambda p: p @ np.array([[.8, -.6], [.6, .8]])  # courses on the slant
+    v = np.array([[0., 0], [8, 0], [8, 8], [0, 8]])
+    P = np.column_stack([v, np.full(4, .012), u(v), np.full(4, 3), np.tile([.1, .1, .1], (4, 1))]).astype(np.float32)
+    w = SimpleNamespace(data={"squares": (P, np.array([0, 2, 1, 0, 3, 2], np.uint32))})
+    assert squares.mend(w, shapely.box(7, 1, 11, 7)) == pytest.approx(18, abs=.6)  # what lay there already stays
+    Q, I = w.data["squares"]
+    t = Q[I.reshape(-1, 3)][2:]
+    assert np.allclose(t[..., 3:5], u(t[..., :2].astype(float)), atol=.01) and (t[..., 5] == 3).all()
+    a, b = (t[:, i, :2] - t[:, 0, :2] for i in (1, 2))
+    assert (a[:, 0] * b[:, 1] <= a[:, 1] * b[:, 0]).all()  # the right way up
+    assert squares.mend(w, shapely.box(40, 1, 44, 7)) == 0
 
 
 def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
