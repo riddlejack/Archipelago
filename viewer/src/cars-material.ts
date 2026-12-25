@@ -7,7 +7,7 @@ import {
   texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
-import { beat, stepped } from './motion';
+import { beat, packed, stepped } from './motion';
 import { MAT } from './vehicle-kit';
 import { BOARDS, NAMES, lettered, sheets } from './vehicle-names';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
@@ -223,5 +223,20 @@ export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const shut = clamp(tint.add(F).add(film), 0, 1);
     return vec4(env.mul(F).mul(dusty.z.mul(0.5).add(0.5)).add(sky.key.mul(glint).mul(F).mul(0.35)).add(haze.mul(film)), shut);
   })();
+  return m;
+}
+
+/**
+ * The panes of a car that goes, once more, for nothing but how far they went and how far off they are. What one sees through them is the street, which stood
+ * still for all that temporal.ts knew: in a picture shown a moment later (pieces.ts) the car had gone on and its windows had stayed behind, full of holes.
+ * One that stands is folded away into a point.
+ */
+export function paneMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor });
+  const f = frame(k, false), s = varying(f.step);
+  m.userData.tells = true;
+  m.positionNode = select(abs(f.C.w).lessThan(0.05), f.A.xyz, f.position);
+  m.colorNode = vec4(0, 0, 0, 1);
+  m.outputNode = Fn((builder: N) => (builder.context.pixelShare ? vec4(0, 0, 0, packed(s)) : vec4(0, 0, 0, 1)))();
   return m;
 }

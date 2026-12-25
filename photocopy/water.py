@@ -908,7 +908,7 @@ def fill(w) -> None:
         lev, wet = np.zeros((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
         fx, fz = np.zeros_like(lev), np.zeros_like(lev)
         curve = _curve(g)
-        scan = w.data["scans"][r] if r < 2 else None
+        scan = w.data["scans"][r] if r < 2 and not w.data.get("thin") else None  # (a survey with a point every other metre wavers over running water, and most of the Vltava stood above itself: there the map has the edge)
         G = before[r]
         lab = surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out)], g, np.int32)
         if r and r < 2:  # what is narrower than a cell still has to be somewhere

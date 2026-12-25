@@ -20,6 +20,7 @@ const PROVEN: [lat: number, lon: number, yaw: number][] = [
   [40.01809, -105.27871, 156], // 13th Street, Boulder
   [33.41499, -111.83329, 90], // West Main Street, Mesa
   [41.75251, -88.16025, 282], // Appomattox Circle, Naperville
+  [-34.58795, -58.42938, 130], // El Salvador at Jorge Luis Borges, Buenos Aires (chosen by eye: Thames is walls and trees)
 ];
 
 /** Whether a view is one of them: near enough that a draft made round another middle still finds it. */
