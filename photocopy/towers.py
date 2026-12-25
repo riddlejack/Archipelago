@@ -898,6 +898,8 @@ def mosque(j, M, look, rng):
     from . import churches, mosques
     if look.tower == "pencil" and mosques.fits(j):
         return mosques.raise_mosque(j, M, look, rng)
+    if look.dome == "naves" and j.laser is None and not parts:
+        return mosques.naves(j, M, look)
     front = street(j)
     if parts and j.laser is None:
         T = ms.from_parts(j, parts, j.height)

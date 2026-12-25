@@ -377,3 +377,13 @@ def test_the_river_goes_on_to_the_line_it_falls_over_by():
     new = more & ~wet
     assert new[(short > 1) & (short < 7) & (np.abs(x) < 3)].all() and not more[short < 0].any() and not new[np.abs(x) > 12].any()
     assert (runs == more).all() and np.abs(lev[new] - top).max() < 1 and (G[new] < lev[new] - .2).all()
+
+
+def test_a_low_broad_fall_goes_over_in_strands():
+    """Kirkjufellsfoss, nine metres high and thirteen broad, was one even sheet; it has three strands."""
+    c = np.linspace(-6.6, 6.6, 23)
+    S = falls._strands(c, np.ones(23, bool), 9.0, 10)
+    assert S.shape == (23, 10) and S.min() == 0 and S.max() == 1
+    thin = S[:, 0] < .3
+    assert 2 <= np.sum(thin[1:] & ~thin[:-1]) + thin[0] <= 3 and thin.mean() < .35
+    assert (S[:, -1] >= S[:, 0]).all()  # they close toward the pool

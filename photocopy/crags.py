@@ -91,6 +91,11 @@ def towers(h: np.ndarray, native: float, brink: np.ndarray, inside: np.ndarray, 
         if not about.any():
             continue
         seen = float(np.median(h[big][me]) - np.quantile(h[big][about], .25))
+        # an outcrop on a hillside is high over the ground below it and no higher than the ground above: what counts is how far it stands out of the slope
+        v, u = (q * 1.0 - q[me].mean() for q in np.indices(me.shape))
+        flat = np.stack([u, v, np.ones(me.shape)], -1)
+        slope = flat @ np.linalg.lstsq(flat[about], h[big][about].astype(float), rcond=None)[0]
+        seen = min(seen, float(np.median((h[big] - slope)[me]) - np.quantile((h[big] - slope)[about], .25)))
         if seen > .5 * native:
             lift[big][me] = np.maximum(lift[big][me], np.clip(.9 * broad - seen, 0, seen))
     return lift

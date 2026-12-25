@@ -110,6 +110,20 @@ def test_the_sea_leaves_no_turquoise_on_dry_rocks():
     assert surface.undyed(sat, ~wet & False, 4.0) is sat
 
 
+def test_a_bank_by_the_sea_that_was_taken_for_water_is_turf_and_not_dark_earth():
+    """Kilkee's lay as gray as tar between the cliff and the road."""
+    k = np.full((100, 100), surface.GRASS, np.uint8)
+    wet, taken = np.zeros((2, 100, 100), bool)
+    wet[:, :40], taken[:, 40:50] = True, True
+    k[wet], k[taken] = surface.BED, surface.SOIL
+    k[:, 90:] = surface.SOIL
+    got = surface.unseen(k, taken, 1.0)
+    assert (got[taken] == surface.GRASS).all() and (got[:, 90:] == surface.SOIL).all() and (got[wet] == surface.BED).all()
+    sat = np.where(taken[..., None], .04, np.float32((.10, .13, .05))) * np.ones((100, 100, 3), np.float32)
+    lit = surface.undyed(sat, wet, 1.0, taken=taken)
+    assert np.allclose(lit[50, 45], (.10, .13, .05), atol=.02) and np.allclose(surface.undyed(sat, wet, 1.0)[50, 45], .04, atol=.02)
+
+
 def test_a_beach_goes_on_to_the_foot_of_its_cliff():
     k = np.full((60, 60), surface.GRASS, np.uint8)
     sand, face = np.zeros((60, 60), bool), np.zeros((60, 60), bool)

@@ -49,7 +49,10 @@ def test_a_canal_in_a_town_has_walls_however_low_its_streets_lie(sort, least, mo
     low = np.interp(abs(w.grids[0].centres()[0]), [28, 31], [-.95, 0]).astype(np.float32)  # (the laser has the water's own face)
     w.ground, w.data["survey"], w.data["water_level"] = [low.copy()], low, [np.full_like(low, -.95)]
     w.data["near"]["water"] = [Feature(shapely.box(-29, -256, 29, 256), {"id": "gracht", "subtype": sort})]
+    x = w.grids[0].centres()[0]
+    w.data["wet"][0] &= (abs(x) < 23)  # (a bank had been laid within it, as a river has one)
     embank.lay(w)
+    assert (w.data["wet"][0][:, abs(x[0]) < 27].mean() > .9) == (sort == "canal")
     assert least <= sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) <= most
 
 
@@ -81,25 +84,43 @@ def test_open_country_has_no_walls():
     assert not w.data["embanked"] and np.array_equal(before, w.ground[0])
 
 
-def test_a_river_miles_off_has_walls_too():
+def river_miles_off(houses, shelving=False):
     w = quay(3.0)
     far = Grid(2048, 512)
     x, z = far.centres()
     wet = abs(x) < 60
     w.grids.append(far)
-    w.ground.append(np.where(wet, -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
+    w.ground.append(np.where(wet, np.interp(abs(x), [44, 60], [-8, -4.8]) if shelving else -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
     w.data["wet"][1] = wet
     w.data["water_level"].append(np.full(wet.shape, -5., np.float32))
     w.data["embanked"] = []
     w.data["mid"] = {"building": [Feature(shapely.box(s * a, b, s * (a + 30), b + 34) if s > 0 else shapely.box(-a - 30, b, -a, b + 34), {"class": "apartments"})
-                                  for s in (-1, 1) for a in (80, 130, 180, 230) for b in range(-2000, 2000, 50)]}
+                                  for s in (-1, 1) for a in (80, 130, 180, 230) for b in houses]}
     embank.afar(w)
+    return w, far
+
+
+def test_a_river_miles_off_has_walls_too():
+    w, far = river_miles_off(range(-2000, 2000, 50))
     walls = w.data["embanked"]
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in walls) > 5000
     for line, top, foot, under, way, broad in walls:
-        assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 57) < 5) and np.all(top > -3.5) and np.all(foot < -5)
+        assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 52.6) < 1) and np.all(top > -3.5) and np.all(foot < -5)
     behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
+
+
+def test_no_bank_of_earth_lies_before_them():
+    w, far = river_miles_off(range(-2000, 2000, 50), shelving=True)
+    assert far.sample(w.ground[1], np.array([-52., 52.]), np.array([900., 900.])).max() < -6  # five is the water
+
+
+def test_its_walls_run_on_past_a_broad_square_but_not_into_the_country():
+    """The Seine lay between grassy slopes before the Place de la Concorde, where hardly a house stands near the water."""
+    w, _ = river_miles_off([b for b in range(-900, 2000, 50) if not 700 < b < 1300])
+    z = np.concatenate([line[:, 1] for line, *_ in w.data["embanked"]])
+    assert np.diff(np.unique(np.r_[z[z > 300], 300, 1900])).max() < 120  # nowhere a gap
+    assert z.min() > -1150  # and none along the fields
 
 
 def test_a_wall_on_bare_rock_is_built_of_that_rock():
@@ -728,6 +749,27 @@ def test_a_wall_whose_brink_was_cut_away_is_let_down_or_left_out():
     assert (embank._grounded(at(-.2), q, feet) == feet).all()
     assert np.allclose(embank._grounded(at(-2.0), q, feet), -1.4)  # its foot, nine tenths deep, is in the ground again
     assert embank._grounded(at(-8.0), q, feet) is None
+
+
+def test_a_broad_river_has_walls_only_where_a_town_stands_at_its_edge():
+    """Luang Prabang: a coarse survey, houses well back from the Mekong, and eight metres of concrete along both its banks."""
+    from types import SimpleNamespace as N
+    from photocopy.raster import Grid
+    g = Grid(256, 256, 0, 0)
+    wet = np.zeros((256, 256), bool)
+    wet[:, 96:160] = True  # 128 m across, north to south
+    roofs = np.zeros_like(wet)
+    for i in range(0, 256, 8):  # a dense town at the east bank's very edge; on the west one houses from 40 m back
+        for j in range(161, 250, 8):
+            roofs[i:i + 6, j:j + 6] = True
+        for j in range(4, 74, 8):
+            roofs[i:i + 5, j:j + 5] = True
+    w = N(grids=[g], data=dict(near={}, wet={0: wet}))
+    f = embank._fronted(w, g, roofs)
+    assert f[100:150, 161].all() and not f[100:150, 94].any()
+    narrow = np.zeros_like(wet)
+    narrow[:, 120:130] = True
+    assert embank._fronted(w, g, roofs, wet=narrow).all()  # a canal keeps its walls
 
 
 @pytest.mark.parametrize("street,moved", [(57, True), (71, False)])

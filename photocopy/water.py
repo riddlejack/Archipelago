@@ -285,6 +285,13 @@ def _basin(q) -> bool:
     return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
 
 
+def _masoned(q, town=False) -> bool:
+    """A pool with a stone edge and a floor laid level: any in the middle of a town, and elsewhere one with a swimmer's or a mason's name, or whose outline somebody drew
+    with a ruler or a pair of compasses. (An American subdivision's rain basin is a hollow in the grass.)"""
+    p = q["poly"]
+    return _basin(q) and not q.get("hot") and (town or q["cls"] in ("swimming_pool", "fountain") or p.area > .85 * p.minimum_rotated_rectangle.area or 4 * math.pi * p.area > .88 * p.length ** 2)
+
+
 def _bodies(w):
     """What the map calls water: standing and running polygons, and the sea."""
     out, ocean, seen = [], None, set()
@@ -737,12 +744,13 @@ def _one_level(w, out: list) -> None:
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
+    town = False
     if out or hasattr(ocean, "area"):
         town = folk.where(w).town > .5
         for q in out:
             q["poly"] = ships.moored(w, q["poly"], town)
         ocean = ships.moored(w, ocean, town) if hasattr(ocean, "area") else ocean
-    w.data["basins"] = [q["poly"] for q in out if _basin(q)]
+    w.data["basins"], w.data["walled"] = [q["poly"] for q in out if _basin(q)], [q["poly"] for q in out if _masoned(q, town)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
@@ -941,6 +949,8 @@ def fill(w) -> None:
             G = _dammed(g, G, wet, runs, lev, air)
         if r < 2 and scan is None and not town and (wet & ~runs).any():
             G = _eased(g, G, wet, runs, lev)
+        if r < 2 and scan is None and wet.any() and w.data.get("native") is not None and float(np.median(w.data["native"][r])) > 8:
+            G = _banked(w, g, G, wet, lev, r)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
             now, more, G = was
             lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
@@ -1054,8 +1064,8 @@ def fill(w) -> None:
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
-        if r == 0 and w.data.get("pools"):  # a pool that somebody told has walls, not a shore: its floor lies as deep right by them
-            deep = np.where(both & (surface.rasterize([(q, 1) for q in w.data["pools"]], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
+        if r == 0 and (laid := [*(w.data.get("pools") or []), *w.data["walled"]]):  # a pool that somebody told, or masons laid, has walls, not a shore: its floor lies as deep right by them
+            deep = np.where(both & (surface.rasterize([(q, 1) for q in laid], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
         if r < 2:
             deep = geysers.funnel(w, g, both, deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
@@ -1069,6 +1079,9 @@ def fill(w) -> None:
             if f["ring"] == 0 and f["high"] > 5:
                 flat = both & (np.hypot(x - f["foot"][0], z - f["foot"][2]) < .5 * f["wide"] + .25 * f["high"]) & (lev + curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2) < f["foot"][1] + 3)
                 lev = np.where(flat, np.minimum(lev, f["foot"][1] + .08 - curve + geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)), lev)
+        if r == 0 and w.data["walled"]:  # and its edge stands a hand over the water, as high all round (by the Eiffel Tower the lawn came up through a long basin in a strip)
+            edge = surface.rasterize([(q.buffer(max(.7, g.cell)), 1) for q in w.data["walled"]], g, all_touched=True) > 0
+            G = np.where(edge & ~both & (abs(G - L) < 1), L + .12, G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -1236,6 +1249,21 @@ def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray)
     step = ndimage.gaussian_filter(np.where(edge, over, 0), s) / (ndimage.gaussian_filter(edge.astype(float), s) + 1e-6)
     t = 1 - np.exp(-off / np.clip(3 * _spread(step, edge), 7, 20)) * np.clip(1 - off / 60, 0, 1)  # (the higher it stood the longer the slope, or a path along it would need a wall)
     return np.where(~wet & ~runs[i, j] & (off < 60) & (over > 0), lev[i, j] + over * (t + (1 - t) * keep), G).astype(G.dtype)
+
+
+def _banked(w, g, G: np.ndarray, wet: np.ndarray, lev: np.ndarray, r: int) -> np.ndarray:
+    """Where a broad river passes a small town whose houses stand back from it, the bank is a slope of earth with gardens on it: down to the water over its last
+    fifteen metres or so, and not the sheer step that a coarse survey and the map leave between them (Luang Prabang)."""
+    from . import embank
+    roofs = surface.rasterize([(f.geom, 1) for f in w.data["near" if r == 0 else "mid"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+    if not roofs.any():
+        return G
+    shore = ~wet & ndimage.binary_dilation(wet)
+    soft = shore & ~embank._fronted(w, g, roofs, r, wet) & (embank.built(roofs, wet, g.cell) > .06)
+    if not soft.any():
+        return G
+    here = ndimage.gaussian_filter(_spread(soft.astype(np.float32), shore), 8 / g.cell)
+    return (G + (_eased(g, G, wet, np.zeros_like(wet), lev) - G) * here).astype(G.dtype)
 
 
 def cut_banks(w) -> None:

@@ -289,3 +289,6 @@ export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIE
 
 /** Something the draft can do without, if it has not come by now. */
 export const byNow = <T,>(p: Promise<T[]>): Promise<T[]> => Promise.race([p, new Promise<T[]>((f) => setTimeout(f, 1200, []))]);
+
+/** Balconies as wide as the front on every floor, one over another: how deep, and whether they are cast iron on posts that stand at the kerb, or masonry. */
+export const GALLERIES: Record<string, [number, boolean]> = { 'creole townhouse': [1.9, true], 'khmer row house': [1.5, false] };
