@@ -18,7 +18,7 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import barges, facades, gothic, landmarks
+from . import barges, facades, gothic, landmarks, marvels
 from . import ornament as o
 from . import platforms as station
 from . import ships
@@ -254,6 +254,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                 continue
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            continue
+        if marvels.gone(w, poly):
             continue
         if scheme := gothic.find(w, p, poly, sub, p.get("stands")):
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
