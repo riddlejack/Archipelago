@@ -140,6 +140,8 @@ export class App {
   /** how far it has been put up (raised.ts) */
   readonly up = new Raised();
   get raised(): number { return this.up.value; }
+  /** what its card is busy with, for whoever waits for the place (side-by-side.ts) */
+  get atWork(): string | null { return this.shaders?.atWork ?? null; }
   /** Told when the graphics card lets go of the page (out of memory, asleep, a new driver): nothing is drawn any more after that. */
   onLost: ((why: string) => void) | null = null;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -187,11 +189,12 @@ export class App {
     })());
   }
   /** What will grow, lie and stand in a world that is still being made: open its pictures now, while the page has nothing else to do. */
-  static ahead({ files, facing, materials, trees, city, life }: Coming): void {
+  static ahead({ files, facing, materials, trees, city, life, eve }: Coming): void {
     hand(files);
     const src = new Source('');
     for (const { list } of [materials, facing]) squaresAhead(src, list);
     barksAhead(src, trees);
+    if (eve) Trees.ahead(src, eve, trees);
     if (city) goodsAhead();
     // (what follows is work for the page itself, which has the globe or the plan of the streets to draw meanwhile. `?ahead=off` leaves it for later)
     if (new URLSearchParams(location.search).get('ahead') === 'off') return;
@@ -249,7 +252,7 @@ export class App {
   private carded: Promise<void> | null = null;
   /** a picture to keep is the mean of frames that differ */
   private get builtUp(): boolean { return this.q.get('temporal') !== 'off' || this.q.has('still'); }
-  private heaven(doc: Omit<Eve, 'lies'>): void { this.sky = new Sky(this.scene, this.renderer, doc as unknown as WorldDoc); }
+  private heaven(doc: Omit<Eve, 'lies' | 'grows'>): void { this.sky = new Sky(this.scene, this.renderer, doc as unknown as WorldDoc); }
   /** What makes a picture of the world as it is drawn. */
   private lens(): void {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -367,7 +370,7 @@ export class App {
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
     Raised.note('afar');
     if (afar) afar.clings = (doc.plants?.clings ?? 0) > 0.3;
-    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees]);
+    const rest = Promise.all(([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss, above), told('buildings').then(() => { this.sky.town(doc); return Buildings.load(this.src, doc, layers, this.sky, lent, this.walls); }), Bridges.load(this.src, doc, layers, this.sky), trees] as const).map((q, i) => q.then((v) => { Raised.note(['cliffs', 'walls', 'bridges', 'trees'][i]); return v; })) as unknown as [Promise<Cliffs>, Promise<Buildings>, Promise<Bridges>, Promise<Trees>]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.sky.ground = (x, z) => this.terrain.height(x, z);
@@ -455,20 +458,38 @@ export class App {
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
-    await told('views', 'stands', 'folk', 'time', 'sun', 'moon');
-    Raised.note('views');
-    if (!above) await (this.furnished = this.furnish());
+    const first = told('views', 'stands', 'folk', 'time', 'sun', 'moon');
+    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); }
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     together(this.buildings.group, this.buildings.casters, this.bridges.group);
     // (the longest shader first, always: three.js writes what two of them share as the first of them has it, and in another order none of them is the one that was made ahead)
     if (!this.blind && this.buildings.walls) { this.blind = this.buildings.walls.blind(); this.scene.add(this.blind); }
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
+    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
+    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     await breath();
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     landAbout.value.copy(this.terrain.mean);
     thrown(doc.thrown ? await this.src.texture(doc.thrown.map, false) : null, doc.thrown ?? null);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
+    // (where one stands first, and the picture of the near ground, are the last that a rough copy hears of. Meanwhile the shaders of all that stands there are written)
+    if (above && lies && this.eve) {
+      let is = false;
+      void first.then(() => Raised.note('first')); void this.terrain.there.then(() => Raised.note('painted'));
+      const all = Promise.all([first, this.terrain.there]).then(() => { is = true; });
+      all.catch(() => { is = true; });
+      if (!is) {
+        const c = this.camera, g = this.terrain.height(0, 0);
+        aim(c, { position: [0, Math.max(g, this.terrain.height(0, 900)) + 420, 900], yaw: 0, pitch: -24, roll: 0, vfov: 45 }); // (as whoever comes out of the sky sees it, near enough)
+        this.terrain.update(c); this.trees.update(c, true);
+        await this.shaders.begin(() => this.pipeline.render(), () => is);
+      }
+      Raised.note(`written ${this.shaders.told()}`);
+      await all;
+    }
+    await Promise.all([first, this.terrain.there]);
+    Raised.note('views');
     await Promise.all([settled(this.furnished ? 'near' : 'afar'), this.sky.dark.load(new Source(''))]);
     hold(false);
     Raised.note('settled');
@@ -482,8 +503,6 @@ export class App {
     this.sky.bake();
     this.up.done('sky');
 
-    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
-    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     await breath();
     this.rain.ring = doc.rings[0];
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
@@ -774,6 +793,8 @@ export class App {
   /** Metres to what is near somebody there, or thereabouts: half as many as lie below; and in the air among houses half of those to the next wall or roof, beside, below or ahead. (Halved,
    *  as they end: behind an edge is what the last picture did not see. The street goes on.) */
   private clear(e: THREE.Vector3): number {
+    // (whoever rides or walks has people and railings at their elbow, also on a bridge, where the ground is forty metres down: a ride over the one at Dumbo took heads and legs off who stood there)
+    if (this.street.rider || this.show?.rig.mode === 'walk') return 3;
     const up = (e.y - this.terrain.height(e.x, e.z)) * 0.5, roofs = Horizon.roofs, { v } = this.going;
     if (up < 3) return 3;
     let near = up;

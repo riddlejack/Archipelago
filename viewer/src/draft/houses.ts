@@ -453,6 +453,7 @@ function chooser(plot: Plot) {
   const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
   // (how high a house in the middle of such a town usually is: where nobody has measured one, it is not taken for a box of one floor among tall ones. One stood on Istanbul's grandest street)
   const mids = K.map((k, i) => [wall[i], k.share, k] as const).filter(([, , k]) => k.where === 'centre' && /^(house|flats|shop)$/.test(k.use)).sort((a, b) => a[0] - b[0]), whole = mids.reduce((n, q) => n + q[1], 0);
+  const inns = K.map((k) => /hotel$/.test(k.family));
   const plate = plot.living === 'city' && /^(AR|UY)$/.test(plot.kit.cc);
   let usual = 0;
   for (let i = 0, n = 0; i < mids.length; i++) { n += mids[i][1]; usual = mids[i][0]; if (n > 0.68 * whole) break; }
@@ -465,6 +466,7 @@ function chooser(plot: Plot) {
     const plaza = plot.living === 'city' && !plot.old && l.area > 7000 && guess > 9 && guess < 40 && (!l.use || l.use === 'shop' || l.use === 'office') && BUSTLE.test(plot.kit.cc);
     const bells = want === 'church' && any.has('church') && ((h > 13 && h > 1.3 * Math.sqrt(l.area)) || (l.use === 'church' && (l.part || !!plot.old)));
     const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
+    const inn = l.area > 170 && /hotel|resort|guest_?house|hostel|grandhotel|kurhaus/i.test(`${l.s.props.class ?? ''} ${l.s.props['@name'] ?? ''}`);
     let shops = 0;
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
     let best = Infinity, who = 0;
@@ -491,6 +493,8 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
+      // (where the region has a kind of house for its inns, what the map calls one is built so, and no hut is. Wengen's hotels are pale and plastered among brown chalets)
+      if (inns[i]) s += inn ? -4 : l.area < 170 ? 2.5 : 0;
       // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
       if (l.main) s += STORE.test(k.family) ? -1.1 : (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? (wooden ? 0.5 : bricky) : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
@@ -619,6 +623,36 @@ function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | 
   return { rings: [ring], edges: out };
 }
 
+/** No house ends in a blade: where two long walls meet at less than a third of a right angle, or little more, a corner nobody leans on is cut off where the house is
+ *  still broad enough for a wall. Seen from beside it, such a corner stood against the sky as a sheet of paper. */
+const KEEN = 0.66, NOSE = 1.8;
+function blunted(all: Lot[]): void {
+  const near = new Cells<Lot>(16);
+  for (const l of all) if (l.far < 1) for (let i = 0, o = l.rings[0]; i < o.length; i += 2) near.add(o[i], o[i + 1], l);
+  for (const l of all) {
+    if (l.far > 0 || l.area < 20) continue;
+    const o = l.rings[0], q: number[] = [], n = o.length, way = Math.sign(turn(o));
+    for (let i = 0; i < n; i += 2) {
+      const a = (i + n - 2) % n, b = (i + 2) % n, ax = o[a] - o[i], az = o[a + 1] - o[i + 1], bx = o[b] - o[i], bz = o[b + 1] - o[i + 1], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      const angle = Math.acos(Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb || 1)))), d = NOSE / (2 * Math.sin(angle / 2) || 1e-6);
+      let cut = angle < KEEN && Math.sign(bx * az - bz * ax) === way && d < 0.6 * Math.min(la, lb);
+      // (a corner that touches the house next door stays: the two are one wall there)
+      if (cut) near.near(o[i], o[i + 1], 30, (t) => { if (cut && t !== l && beside(t.rings[0], o[i], o[i + 1]) < 0.6) cut = false; });
+      if (cut) q.push(o[i] + (ax / la) * d, o[i + 1] + (az / la) * d, o[i] + (bx / lb) * d, o[i + 1] + (bz / lb) * d); else q.push(o[i], o[i + 1]);
+    }
+    if (q.length > n) { l.rings[0] = q; l.area = Math.abs(turn(q)) / 2 - l.rings.slice(1).reduce((s, h) => s + Math.abs(turn(h)) / 2, 0); }
+  }
+}
+/** How far a spot is from an outline's walls. */
+function beside(p: number[], x: number, z: number): number {
+  let least = Infinity;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const dx = p[i] - p[j], dz = p[i + 1] - p[j + 1], t = Math.max(0, Math.min(1, ((x - p[j]) * dx + (z - p[j + 1]) * dz) / (dx * dx + dz * dz || 1)));
+    least = Math.min(least, Math.hypot(p[j] + dx * t - x, p[j + 1] + dz * t - z));
+  }
+  return least;
+}
+
 /** `laid`: when the ground lies as the streets left it. Which houses there are hangs on nothing but the map, and is found out before that. */
 export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
   const said = lots(plot);
@@ -631,6 +665,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
   const apart = plots(said, plot), kit = plot.kit;
   await laid;
   const all = terraces(apart, plot);
+  blunted(all);
   // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
   if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };

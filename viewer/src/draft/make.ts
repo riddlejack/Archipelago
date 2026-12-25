@@ -446,7 +446,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const [{ kit, row, how }, H, [buildings, segments, base, mid]] = await Promise.all([
     kitting.then(async (k) => {
       const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
-      o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', life: { cc: k.kit.cc, folk: k.kit.doc.folk as WorldDoc['folk'], traffic: k.kit.doc.traffic as WorldDoc['traffic'] }, eve: { anchor: { lat, lon, elevation: 0, precise: true }, place: { country: '', cc: k.kit.cc }, weather: fairDay(k.kit), lies: RINGS.slice(1).map(({ half }) => ({ cx: 0, cz: 0, half })), ...afternoon(k.row, k.kit.month, lat, lon) }, lib, whole: halves ? whole : null });
+      o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', life: { cc: k.kit.cc, folk: k.kit.doc.folk as WorldDoc['folk'], traffic: k.kit.doc.traffic as WorldDoc['traffic'] }, eve: { anchor: { lat, lon, elevation: 0, precise: true }, place: { country: '', cc: k.kit.cc }, weather: fairDay(k.kit), grows: [...new Set(k.kit.trees.kinds.map((q) => q.kind))].sort((p, q) => p - q), lies: RINGS.slice(1).map(({ half }) => ({ cx: 0, cz: 0, half })), ...afternoon(k.row, k.kit.month, lat, lon) }, lib, whole: halves ? whole : null });
       mark('kit'); return k;
     }),
     surveyed.then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
@@ -603,13 +603,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   if (o.lies) {
     const late = ['class0.gzb', ...drawing.map((q) => `${q.name}.webp`)], here = { ...files };
     for (const n of late) delete here[n];
+    here[SOON] = files['class0.gzb'];
     o.lies({ files: here, doc: { ...papers(await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 0, {}))])), lies: { late, houses: map.building.length > 0 } } as unknown as WorldDoc, ...got });
     for (const { name, got: p } of drawing) void p.then((b) => piece({ [`${name}.webp`]: b }), () => undefined);
   }
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   const green = trees(plot, { ...land, classes: [strewn, ...land.classes.slice(1)] }, sats, way.barred);
   Object.assign(files, green.files); mark('trees');
-  piece(green.files, { trees: green.doc.trees });
+  piece(green.files, { trees: green.doc.trees && { ...green.doc.trees, on: SOON } });
   step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
   const raised = raising.then((built) => {
     Object.assign(files, built.files); mark('houses');
@@ -687,6 +688,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   mark('all');
   return { files, doc, ...got, took };
 }
+
+/** what lies on the near ground, before the yards have been laid to their edges: enough to keep trees out of houses and roads, which are drawn long before that is settled */
+const SOON = 'soon0.gzb';
 
 /** Beds of shrubs right at the feet of somebody who looks past them are low ones: at three metres a knee-high bush is a third of the picture. */
 function low(rows: Float32Array, kinds: { form?: string }[], views: { x: number; z: number; yaw: number }[]): void {

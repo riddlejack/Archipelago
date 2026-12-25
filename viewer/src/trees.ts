@@ -21,7 +21,7 @@ import {
   normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
-import type { Source, WorldDoc } from './load';
+import type { Eve, Source, WorldDoc } from './load';
 import { PER, blank, groves, type FieldAsk, type Records } from './tree-field-sums';
 import { mulberry, noiseReady, noiseTexture } from './noise';
 import { finished } from './slim';
@@ -32,9 +32,10 @@ import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TE
 import { Horizon } from './horizon';
 import { aside } from './aside';
 import { keepsOwnShade } from './temporal';
-import { ROWS, VARS } from './tree-sums';
-import { BANK, LEAVES, MIRROR, SIDES_AT, SLICE, WIDE_AT, flowers, kindOf, leafTable, openBank, openBarks, sheetOf, type Pack, type Sheet } from './tree-bank';
+import { ROWS, VARS, type treeWood } from './tree-sums';
+import { BANK, LEAVES, MIRROR, SIDES_AT, SLICE, WIDE_AT, flowers, kindOf, leafTable, openBank, openBarks, sheetOf, type BankDoc, type Pack, type Sheet } from './tree-bank';
 import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
+import { Raised } from './raised';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -98,6 +99,9 @@ interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: nu
 
 /** Send the first `n` of a list to the card, and not the room after them. */
 const first = (a: THREE.BufferAttribute, n: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
+
+interface Grown { sheet: Sheet; painted: Promise<void>; wood: Map<number, Promise<ReturnType<typeof treeWood>>>; /** what each kind was like when it grew */ as: Map<number, string> }
+const books = (docs: BankDoc[]): string => JSON.stringify(docs.map((d) => d.files));
 
 export class Trees {
   readonly group = new THREE.Group();
@@ -180,17 +184,19 @@ export class Trees {
   private readonly now = uniform(new THREE.Vector2(24, 150)).setGroup(renderGroup);
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Trees> {
-    const t = new Trees(), row = new URLSearchParams(globalThis.location?.search ?? '').get('treerow');
+    const t = new Trees(), row = new URLSearchParams(globalThis.location?.search ?? '').get('treerow'), begun = await Trees.begun?.catch(() => null);
+    Trees.begun = null;
     if (!doc.trees && row === null) return t;
-    t.packs = await openBank(src, doc.trees?.library ?? []);
+    t.packs = begun?.of === books(doc.trees?.library ?? []) ? begun.packs : await openBank(src, doc.trees?.library ?? []);
+    if (begun?.packs === t.packs) t.grown = begun.grown;
     t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
     const when = new Date(doc.time.utc);
     t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31); // first, for the world's own trees are kinds only from here on
     const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
-    const on = row !== null ? [] : await Promise.all(doc.rings.slice(0, 2).map(async ({ classes, half, cx, cz }) => ({ classes: new Uint8Array(await src.bin(classes.file)), n: classes.n, half, cx, cz })));
+    const on = row !== null ? [] : await Promise.all(doc.rings.slice(0, 2).map(async ({ classes, half, cx, cz }, i) => ({ classes: new Uint8Array(await src.bin((!i && doc.trees!.on) || classes.file)), n: classes.n, half, cx, cz })));
     const at = [performance.now()], lap = () => at.push(performance.now());
-    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
+    await t.plant({ from, on, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap(); Raised.note('planted');
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
@@ -216,6 +222,37 @@ export class Trees {
     return t;
   }
 
+  /** WHAT IT LOOKS LIKE BEFORE ANYBODY KNOWS WHERE IT STANDS. The wood of every kind and the sheet of its twigs were made once the trees of a rough copy had been set out, the last thing the whole place
+   *  waited for (half a second on Jack's MacBook, 2026-12-25). They hang on the kinds and the season alone, and the kit tells both seconds before. */
+  static ahead(src: Source, eve: Eve, library: BankDoc[]): void {
+    if (new URLSearchParams(location.search).get('dawn') === 'off') return;
+    Trees.begun = (async () => {
+      const t = new Trees(), when = new Date(eve.time.utc);
+      t.packs = await openBank(src, library);
+      kinds.length = KINDS;
+      t.month(eve, 1 + when.getUTCMonth() + when.getUTCDate() / 31);
+      const grown = t.grow(eve.grows.filter((id) => kinds[id]));
+      return { of: books(library), packs: t.packs, grown };
+    })();
+    Trees.begun.catch(() => undefined); // (whoever puts up the trees asks for it all once more)
+  }
+  private static begun: Promise<{ of: string; packs: Pack[]; grown: Grown }> | null = null;
+  private grown: Grown | null = null;
+  /** The sheet of these kinds' twigs, and the wood of each. */
+  private grow(ids: number[]): Grown {
+    const drawn = new Set<number>(), packs = ids.filter((id) => id >= BANK).map((id) => this.packs[id - BANK]);
+    for (const id of ids) if (id < BANK || this.sorts[id] !== kinds[id]) drawn.add(this.sorts[id].cell);
+    const { sheet, painted } = sheetOf([...drawn], packs, packs.map((p) => !!this.sorts[BANK + this.packs.indexOf(p)].bloom));
+    painted.catch(() => undefined);
+    const wood = new Map(ids.map((id) => {
+      const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK];
+      const w = aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? sheet.packs[packs.indexOf(pack)] : [0, 0], twig: sheet.drawn.get(sp.cell) ?? 0, bare, grove: groves(sp, kinds) });
+      w.catch(() => undefined);
+      return [id, w] as const;
+    }));
+    return { sheet, painted, wood, as: new Map(ids.map((id) => [id, JSON.stringify(this.sorts[id])])) };
+  }
+
   private again: ((month: number) => Promise<void>) | null = null;
   private turning: Promise<void> = Promise.resolve();
   /**
@@ -231,7 +268,7 @@ export class Trees {
   // -------------------------------------------------------------------------------------------- the numbers
 
   /** Leaves by the time of year here, 1 to 13; what it answers is the same whenever the trees look the same. */
-  private month(doc: WorldDoc, month: number): string {
+  private month(doc: Pick<WorldDoc, 'anchor' | 'time' | 'trees'>, month: number): string {
     const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42 + ahead(doc);
     const open = this.packs.map((p) => flowers(p.doc, 1 + m, doc.anchor.lat));
     this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
@@ -265,6 +302,7 @@ export class Trees {
 
   private async plant(ask: FieldAsk): Promise<void> {
     const got = await aside('treeField', ask), rows = Math.ceil(got.n / PER);
+    Raised.note('field');
     this.count = got.n; this.data = got.data; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds; this.sunk = got.sunk; this.held = got.held;
     this.tex = new THREE.DataTexture(this.data, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
@@ -272,22 +310,23 @@ export class Trees {
     this.rooms = this.share();
     this.high = this.rooms.reduce((s, r) => s + r.tall * ROWS, 0);
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
-    const drawn = new Set<number>(), packs = this.present.filter((id) => id >= BANK).map((id) => this.packs[id - BANK]);
-    for (const id of this.present) if (id < BANK || this.sorts[id] !== kinds[id]) drawn.add(this.sorts[id].cell);
-    const { sheet, painted } = sheetOf([...drawn], packs, packs.map((p) => !!this.sorts[BANK + this.packs.indexOf(p)].bloom));
+    const had = this.grown, { sheet, painted, wood: woods } = had && this.present.every((id) => had.as.get(id) === JSON.stringify(this.sorts[id])) ? had : this.grow(this.present);
+    this.grown = null; // (another season grows another sheet)
+    Raised.note(had?.sheet === sheet ? 'grown before' : 'grown now');
     this.sheet = sheet;
     this.leaves = leafTable(this.sheet);
     await Promise.all(this.present.map(async (id, i) => {
-      const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], twig = this.sheet.drawn.get(sp.cell) ?? 0, tile = pack?.doc.tile;
+      const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], tile = pack?.doc.tile;
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024, bare ? 0 : RAGGED[pack?.doc.look ?? ''] ?? (sp.form === 'limbs' ? 1 : 0), 0, 0, 0], i * FACTS * 4);
-      const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp, kinds) });
+      const wood = await woods.get(id)!;
       w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
       w[(i * FACTS + 7) * 4 + 1] = wood.girth; // how stout the trunk is, for its folds
       if (wood.out) w[(i * FACTS + 4) * 4 + 3] = wood.out;
     }));
+    Raised.note('wood');
     await painted;
     this.wood = new THREE.DataTexture(w, WIDE, w.length / WIDE / 4, THREE.RGBAFormat, THREE.FloatType);
     this.wood.needsUpdate = true;
