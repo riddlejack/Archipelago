@@ -213,6 +213,9 @@ FAMILIES = {f.name: f for f in (
       rhythm=(PAIRS, TURNS, EVEN), steps=.6, ac=.22, tank=.85, stain=.25, roof="#6a6864 #8d8a84 #55534f"),
     F("glass flats", "#a3a29b #b5b1a6 #8f9290 #c2beb3 #777b7b", skin=CONCRETE, trim="#b5b2aa #a3a097 #8f8f8b", sash="#23272a #3e4244 #8d9194", infill="#5b6467 #77807f #8f8a80", fh=3.0, gh=5.0, bay=2.9, ww=2.75, wh=2.45, sill=.08, panes=(3, 1), surround=NONE, reveal=.05, cornice=(0, 0),
       rhythm=(RIBBON,), proud=.28, slab=.27, loggia=(2, 3, 4), loggias=.8, rail=(OUTSIDE, PANE), stain=.1, roof="#a8a59e #8d8a84"),
+    # homes behind glass from floor to floor, sea green or blue, with the bare edge of every slab showing: Vancouver's own, and since then Toronto's and Seattle's
+    F("window wall tower", "#6f9490 #7b9ba3 #5f8580 #86a3a8 #6d8b97", skin=CONCRETE, trim="#c9ccc6 #bfc3bf #d3d5cf", sash="#8d9194 #cfcdc6", wall=CURTAIN, fh=2.85, gh=5.2, bay=1.45, ww=1.4, wh=2.45, sill=.1, panes=(1, 1), surround=NONE, reveal=.03, cornice=(0, 0),
+      proud=.3, slab=.32, pier=.05, every=(2, 3, 4), loggia=(4, 5, 6), loggias=.9, rail=(PANE,), blinds=.16, roof="#a8a59e #8d8a84"),
     F("frame and brick tower", "#8d6650 #7d5444 #9b8064 #6f5a4c", skin=BRICK, trim="#9d968a #aca598 #8b857b", sash="#cfcdc6 #8d9194", fh=2.65, gh=3.2, bay=2.8, ww=1.8, wh=1.35, sill=.8, panes=(3, 1), surround=NONE, reveal=.08, cornice=(0, 0),
       rhythm=(EVEN, PAIRS), proud=.12, slab=.28, pier=.16, every=(3, 2, 4), loggia=(3, 4), loggias=.6, rail=(SOLID, BARS), stain=.65, roof="#6a6864 #8d8a84"),
     F("rendered tower", "#cbbfa8 #b9b2a4 #c4ab86 #bfb7a0 #a9b0ac #c49a7a #d0c7b4", skin=STUCCO, trim="#b0a898 #c9c1b0", sash="#cfcdc6 #55585a", fh=2.8, gh=3.4, bay=3.1, ww=1.6, wh=1.4, sill=.85, panes=(2, 1), surround=NONE, reveal=.14, cornice=(0, 0),
@@ -345,7 +348,7 @@ def pick(mix, r: float) -> str:
 
 
 # when what was built lately began: a world as an old photo shows it has none of these
-SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
+SINCE = {"modern infill": 2000, "glass flats": 2000, "window wall tower": 1992, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
          "concrete grid tower": 1955, "slab edge tower": 1955, "sunny tower": 1955, "desert tower": 1965, "painted tower": 1960, "point block": 1960, "mansion tower": 1975, "aegean block": 1950, "stalinka": 1933, "fifties plaster": 1948, "stone pier tower": 1925, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 

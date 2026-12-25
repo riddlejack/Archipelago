@@ -57,7 +57,7 @@ class Ground:
         self.built = surface.rasterize([(q.buffer(.5), 1) for q, _ in foot], g, all_touched=True) > 0
         wet = (w.data.get("wet") or {}).get(0)
         self.wet = (wet if wet is not None else np.zeros((n, n), bool)) | (k == BED)
-        pools = [(f.geom, 1) for f in self.map.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") not in ("dock",)]
+        pools = [(f.geom, 1) for f in self.map.get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") not in ("dock",) and not (wet is not None and f.props.get("subtype") == "ocean")]  # (the sea ends where the ground says it does: the map's coast may run behind the beach)
         fine = surface.rasterize(pools, g) > 0
         self.wet |= fine
         ice = (w.data.get("ice") or [None])[0]
@@ -692,7 +692,9 @@ def beaches(L, S, p, a, P):
         thick = float(np.interp(p.town, [0, .3, .6, 1], [.0009, .006, .02, .055])) * (1 + 2.2 * p.strangers) * (1.5 if p.rest else .8) * p.crowd ** .5 * (1.4 if p.month in ((7, 8) if p.lat > 0 else (12, 1, 2)) else 1)
         full = min(A * min(thick, .13), 2000)
         # towels crowd toward the water, and what is behind them is for latecomers
-        front = L.patches((surface.rasterize([(inner, 1)], L.g) > 0) & (dw > 5) & (dw < 32), 200)
+        # (at low water the sea may lie far out over wet sand: then they lie nearest to it on the dry, and not all on the one spit that reaches it)
+        dry = (surface.rasterize([(inner, 1)], L.g) > 0) & (dw > 5)
+        front = L.patches(dry & (dw < max(32, float(np.quantile(dw[dry], .4)) if dry.any() else 0)), 200)
         lying = full * warm * lie * .62
         if front and front[0].area < .8 * inner.area:
             share = max(.72, min(front[0].area / inner.area * 1.5, 1))

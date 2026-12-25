@@ -5,13 +5,13 @@
   "within": 500,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [-26.385994, 153.089998], "bearing": 95, "tilt": 1, "lens": 42, "when": "2026-09-22T14:15", "clear": 18},
+  "view": {"at": [-26.385994, 153.089998], "bearing": 95, "tilt": 1, "lens": 42, "when": "2026-09-26T14:15", "clear": 18},
   "sources": [
     {"url": "https://commons.wikimedia.org/wiki/File:Noosa_Heads_Main_Beach_08.jpg", "for": "the boardwalk, the palms and the headland"},
     {"url": "https://commons.wikimedia.org/wiki/File:Noosa_Heads_Main_Beach_09.jpg", "for": "the sand and the headland"}
   ],
   "touches": [
-    {"patch": "-26.385806,153.089751", "line": [[-33.93, -26.56], [215.67, 46.19], [207.95, 72.69], [-41.65, -0.06]], "laid": "sand", "colour": "#e3cfa6", "why": "pale fine sand up to the boards; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
+    {"patch": "-26.385806,153.089751", "line": [[-33.93, -26.56], [215.67, 46.19], [207.95, 72.69], [-41.65, -0.06]], "laid": "sand", "colour": "#ead8b2", "why": "pale fine sand up to the boards; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"patch": "-26.386106,153.090176", "line": [[-24.15, -10.06], [25.77, 4.49], [24.4, 9.19], [-25.52, -5.36]], "laid": "grass", "why": "a strip of lawn behind the stones; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"lamps": "-26.386080,153.090174", "line": [[0, 0], [30.72, 8.95], [61.44, 17.91]], "sort": "slim", "colour": "#1f2224", "why": "slim black lamp posts at the edge of the walk; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"grove": {"Pandanus tectorius": 0.35, "Cocos nucifera": 0.2, "Casuarina equisetifolia": 0.25, "Banksia integrifolia": 0.2}, "at": "-26.386350,153.091036", "line": [[-61.84, -20.11], [72.56, 19.06], [71.16, 23.86], [-63.24, -15.31]], "count": 34, "height": [4.5, 10], "why": "a dense row of palms, screw pines and she-oaks between the walk and the resorts; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
@@ -29,15 +29,15 @@
     {"plant": "Pandanus tectorius", "at": "-26.386201,153.090583", "height": 6, "crown": 6, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Pandanus tectorius", "at": "-26.386245,153.090757", "height": 5.4, "crown": 5, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
     {"plant": "Pandanus tectorius", "at": "-26.386275,153.090851", "height": 6, "crown": 6, "why": "screw pines between the palms; photos Noosa Heads Main Beach 08 and 09 by Kgbo"},
-    {"thing": "The boardwalk of Main Beach", "at": "-26.386003,153.090000", "turn": 0, "why": "gray weathered boards laid across, level with the sand; photos Noosa Heads Main Beach 08 and 09 by Kgbo", "parts": [
+    {"thing": "The boardwalk of Main Beach", "at": "-26.386003,153.090000", "turn": 0, "why": "gray weathered boards laid across, a hand over the sand; photos Noosa Heads Main Beach 08 and 09 by Kgbo", "parts": [
       {"is": "ground", "line": [[-66.44, -22.18], [183.16, 50.57], [181.64, 55.75], [-67.96, -16.99]], "foot": 0, "soft": 1.5},
-      {"is": "block", "of": "wood", "colour": "#8f877a", "size": [0.142, 0.05, 4.9], "at": [-11.52, 0.05, -3.35], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
-      {"is": "block", "of": "wood", "colour": "#a09789", "size": [0.142, 0.05, 4.9], "at": [-11.38, 0.05, -3.3], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
-      {"is": "block", "of": "wood", "colour": "#7f776b", "size": [0.142, 0.05, 4.9], "at": [-11.23, 0.05, -3.26], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
-      {"is": "block", "of": "wood", "colour": "#978d7d", "size": [0.142, 0.05, 4.9], "at": [-11.08, 0.05, -3.24], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
-      {"is": "block", "of": "wood", "colour": "#877e70", "size": [0.142, 0.05, 4.9], "at": [-10.94, 0.05, -3.2], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
-      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [-10.88, -0.02, -5.57], "to": [96.64, -0.02, 25.77], "wide": 0.12, "deep": 0.2, "sort": "plank"},
-      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [-12.16, -0.02, -1.15], "to": [95.36, -0.02, 30.19], "wide": 0.12, "deep": 0.2, "sort": "plank"}
+      {"is": "block", "of": "wood", "colour": "#8f877a", "size": [0.142, 0.05, 4.9], "at": [-11.52, 0.27, -3.35], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
+      {"is": "block", "of": "wood", "colour": "#a09789", "size": [0.142, 0.05, 4.9], "at": [-11.38, 0.27, -3.3], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
+      {"is": "block", "of": "wood", "colour": "#7f776b", "size": [0.142, 0.05, 4.9], "at": [-11.23, 0.27, -3.26], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
+      {"is": "block", "of": "wood", "colour": "#978d7d", "size": [0.142, 0.05, 4.9], "at": [-11.08, 0.27, -3.24], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
+      {"is": "block", "of": "wood", "colour": "#877e70", "size": [0.142, 0.05, 4.9], "at": [-10.94, 0.27, -3.2], "turn": 16.25, "times": {"n": 150, "step": [0.7248, 0, 0.2112]}},
+      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [-10.88, 0.16, -5.57], "to": [96.64, 0.16, 25.77], "wide": 0.12, "deep": 0.22, "sort": "plank"},
+      {"is": "bar", "of": "wood", "colour": "#6f675c", "from": [-12.16, 0.16, -1.15], "to": [95.36, 0.16, 30.19], "wide": 0.12, "deep": 0.22, "sort": "plank"}
     ]},
     {"thing": "The boardwalk of Main Beach, stone edge", "at": "-26.386003,153.090000", "turn": 0, "why": "a knee-high edge of field stones between the boards and the lawn; photos Noosa Heads Main Beach 08 and 09 by Kgbo", "parts": [
       {"is": "block", "of": "rock", "colour": "#99897a", "size": [0.35, 0.31, 0.29], "top": 0.8, "at": [1.11, -0.03, 3.33], "turn": 15.35},

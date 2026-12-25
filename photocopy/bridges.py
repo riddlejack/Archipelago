@@ -433,6 +433,12 @@ def _abreast(lines) -> list[list]:
 
 # ------------------------------------------------------------------------------------------------ how high
 
+def _ashore(b) -> bool:
+    """A walk of boards laid along a beach or through dunes, which maps call a bridge of wood too: the paths to the water cross it on the level (Main Beach,
+    Noosa Heads, whose half kilometre of boards climbed seven metres over them)."""
+    return b.kind == "boardwalk" and b.length > 60 and b.tags.get("wet", 0) < .1
+
+
 def _beneath(w, b, order):
     """What a deck passes over: (from, to, height to be clear of) along it."""
     near, got = w.data["near"], []
@@ -591,7 +597,7 @@ def lay(w) -> None:
                 if d < 600:
                     y = float(B[j].deck(shapely.LineString(B[j].c).project(p))) if B[j].more.get("seen") else float(Y[j].mean())
                     Y[i, e] = max(Y[i, e], y - .008 * d)
-    need = [_beneath(w, b, i) for i, b in enumerate(B)]
+    need = [[] if _ashore(b) else _beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
     chained = [k for k in free]
@@ -643,7 +649,7 @@ def lay(w) -> None:
                 lift = max(soft, lift - up)
         y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2 if steep > .05 else max(.012 * b.length - _camber(b), 0)) * (b.kind != "lookout")
         if b.kind == "boardwalk":
-            y = np.maximum(y, b.low + .45)
+            y = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(b.low, 3), 2, mode="nearest") + .22 if _ashore(b) else np.maximum(y, b.low + .45)
         b.y = y
     _raised(w, B)
     for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that

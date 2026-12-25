@@ -634,6 +634,8 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
+            if r == 0 and (told := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "grass", "rock")]):  # somebody has seen that this beach is none of sand
+                sand = sand & ~(surface.rasterize(told, g) > 0)
             bare = coast.rocky(w, r, sand)
             stones = coast.stony(w, r, sand) & ~bare
             for m, kind in ((sand & ~stones & ~bare, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL), (bare, surface.ROCK)):
