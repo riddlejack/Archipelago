@@ -1781,10 +1781,39 @@ def _stones(seen: np.ndarray, wide: float) -> float:
 
 
 def _flour(seen: np.ndarray) -> float:
-    """How surely a lake is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
+    """How surely a water is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
     to a satellite, so where it does it is believed outright, and the lake lies turquoise under its peaks (Moraine Lake)."""
     red, green, blue = np.maximum(seen, 1e-3)
     return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .032) / .021, 0, 1))
+
+
+def _eyes(seen: np.ndarray) -> np.ndarray:
+    """Water milky from a glacier as the eye has it: the satellite's blue lies nearer to green than ours and its red is a deep one, where water is darkest. With its
+    colours taken as they came, the Aare was a harbour's teal and not the pale green turquoise everybody there has a picture of."""
+    red, green, blue = seen
+    return np.array([red + .18 * (green - red), green, .82 * blue])
+
+
+def _milky(w, rivers: list, bodies: list, wets: list) -> np.ndarray | None:
+    """The colour of the largest milky lake that one of these rivers runs out of or into, if there is one. A brook a few steps broad says nothing about a lake, nor the lake about it."""
+    broad = [q["poly"] for q in rivers if not q["poly"].buffer(-3).is_empty]
+    if not broad:
+        return None
+    near = shapely.union_all(broad).buffer(60)
+    for q in sorted((q for q in bodies if not q["runs"] and "level" in q and q["poly"].area > 2e5), key=lambda q: -q["poly"].area)[:12]:
+        if not near.intersects(q["poly"]):
+            continue
+        for r in (1, 2):
+            if wets[r] is None:
+                continue
+            g = w.grids[r]
+            m = (surface.rasterize([(q["poly"].buffer(-30), 1)], g) > 0) & wets[r]
+            seen = _seen(w, r, m) if m.any() else None
+            if seen is not None:
+                if _flour(seen) > .5:
+                    return seen
+                break
+    return None
 
 
 def _wind(w) -> tuple[float, float]:
@@ -2205,17 +2234,25 @@ def pack(w, out) -> dict | None:
             mine.append((r, sl, m))
         if not laid:
             continue
+        if runs and not muddy and (colour is None or broad < 18):  # too narrow to be seen for itself, it is as milky as the glacier's lake it leaves or feeds
+            milk = _milky(w, qs, bodies, wets)
+            if milk is not None:
+                colour, broad = milk, 40.
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud, stones = np.clip((colour[0] - .021) / .028, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
             trust = max(mud, .9 if muddy else .2 + .5 * np.clip((broad - 40) / 60, 0, 1) if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
-            flour = 0. if runs else _flour(colour)
+            flour = _flour(colour) * (float(np.clip((broad - 10) / 8, 0, 1)) * (not muddy) if runs else 1)  # (a river between such lakes too, where it is broad enough to be seen without its banks: the Aare at Interlaken)
             trust += (1 - trust) * flour
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
             colour = colour + flour * np.array(SKIN)  # (its mirrored sky was taken off with the infrared already, and it is too bright to have been much)
+            if runs and flour > .5:
+                colour = _eyes(colour)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
             takes = [round(v + .11, 4) for v in takes]
+            if colour is not None and flour > .5:  # nobody sees the floor of a glacier's river past two meters
+                takes = [max(v, .6) for v in takes]
             if muddy:  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
         area, still = sum(q["poly"].area for q in qs), 1.0

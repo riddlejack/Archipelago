@@ -465,6 +465,8 @@ def test_a_lake_milky_with_flour_is_believed():
     assert water._flour(np.array([.013, .066, .092])) == 1  # Moraine Lake in July
     assert water._flour(np.array([.008, .021, .025])) == 0  # deep and clear
     assert water._flour(np.array([.021, .035, .014])) == 0  # green with weed
+    assert water._flour(np.array([.024, .077, .079])) > .95  # the Aare between its lakes in July
+    assert water._flour(np.array([.02, .032, .027])) < .05  # the Bow under them, clear over its stones
 
 
 def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
