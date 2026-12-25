@@ -197,6 +197,12 @@ export class Furniture {
     if (kerbed && road || r && r.d < (kerbed ? r.road.drawn / 2 + 0.2 : r.road.w / 2)) return false;
     return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
   }
+  /** Tar that belongs to no street: the yard before a row of shops. */
+  private yard(x: number, z: number): boolean {
+    if (this.ground.classAt(x, z) !== ASPHALT || this.built.solid(x, z) || this.before(x, z)) return false;
+    const r = this.roads.beside(x, z, 9);
+    return !r || r.d > Math.max(r.road.w, r.road.drawn) / 2 + 1.5;
+  }
   /** On a kerbed pavement; carriageways laid in brick or stone stand a finger's breadth up too. */
   private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.045; }
   /** Is there a pavement within three metres? */
@@ -288,7 +294,7 @@ export class Furniture {
     };
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
-    rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && this.open(x, z, r), (r) => this.span(r, 3));
+    rows.courts(put, (x, z, r) => this.clear(x, z, 0.35) && (this.open(x, z, r) || this.yard(x, z)), (r) => this.span(r, 3));
     rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }

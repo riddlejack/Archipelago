@@ -1,5 +1,6 @@
 // THE DRAFT'S PLOT: all that is known of a place once its tiles are in, in metres of its own frame. Every part of the draft
 // (ground.ts, houses.ts, roads.ts, trees.ts, water.ts) works from this and hands back files and a piece of world.json.
+import type { Seen } from './sat';
 import type { WorldDoc } from '../load';
 import { Frame, merc } from './frame';
 import { read, type Props } from './mvt';
@@ -67,6 +68,7 @@ export interface Plot {
   yards: Yards | null;
   /** the quiet streets, by their seeds, that the map has a pavement beside */ walked?: Set<number>;
   seed: number;
+  /** the satellite's picture of the middle square */ seen?: Seen | null;
   /** one a ring, all round the spot */
   lands: Land[];
   /** the water of the near square: its banks, which cells lie under it and how high it stands there; and where the ground behind a quay is firm */
