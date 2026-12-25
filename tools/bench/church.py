@@ -5,7 +5,7 @@
     python3 tools/bench/church.py 48.4478,1.4878 FR kit OUT.png -- …                       a cathedral that has a kit of its own (gothic.py)
 
 A camera is where it stands (x, y, z), what it looks at (x, y, z) and its lens in degrees, in metres from the church's middle: x east, y up,
-z south. `germany` is a region of facades.py. Windows that the viewer draws in a wall's shader are not shown: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
+z south; or the word `front`: from before its doors. `germany` is a region of facades.py. Windows that the viewer draws in a wall's shader are not shown: this is for shapes. Wants viewer/node_modules, and Playwright's Chromium."""
 
 import hashlib
 import os
@@ -86,7 +86,7 @@ def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
 
 def main(argv: list[str]) -> None:
     cut = argv.index("--")
-    (at, cc, where, out), cams = argv[:cut], [[float(v) for v in a.split(",")] for a in argv[cut + 1:]]
+    (at, cc, where, out), cams = argv[:cut], [a if a == "front" else [float(v) for v in a.split(",")] for a in argv[cut + 1:]]
     lat, lon = map(float, at.split(","))
     if where == "kit":
         P, C = cathedral(lat, lon, cc)
@@ -95,6 +95,11 @@ def main(argv: list[str]) -> None:
         T, K = np.array(M.T), np.array(M.K)
         K = K if K.ndim == 1 else K[:, 0]
         P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), M.walls) for k in K], np.float32)[T].reshape(-1, 3)
+        n = np.array(getattr(M, "faces", (-1.0, 0.0)), float)
+        out_, high = float((P[:, [0, 2]] @ n).max()), float(P[:, 1].max())
+        at = P[(P[:, [0, 2]] @ n > out_ - 12) & (P[:, 1] > .2 * high)][:, [0, 2]].mean(0)
+        eye = at + n * max(1.25 * high, 60)
+        cams = [[eye[0], 2, eye[1], at[0], .47 * high, at[1], 46] if q == "front" else q for q in cams]
     print(f"{P[:, 1].max():.0f} m high, {len(P) // 3:,} triangles")
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
@@ -104,7 +109,7 @@ def main(argv: list[str]) -> None:
         (d / "page.js").write_text(PAGE)
         (d / "run.cjs").write_text(RUN)
         subprocess.run([ROOT / "viewer/node_modules/.bin/esbuild", "page.js", "--bundle", "--outfile=page.out.js", "--log-level=error"], cwd=d, check=True, env=os.environ | {"NODE_PATH": str(ROOT / "viewer/node_modules")})
-        subprocess.run(["node", "run.cjs", str(cams)], cwd=d, check=True)
+        subprocess.run(["node", "run.cjs", str([[float(v) for v in q] for q in cams])], cwd=d, check=True)
         shots = [Image.open(d / f"{i}.png").convert("RGB") for i in range(len(cams))]
         sheet = Image.new("RGB", (1200 * min(len(shots), 2), 760 * ((len(shots) + 1) // 2)))
         for i, s in enumerate(shots):

@@ -333,6 +333,48 @@ def afar(j, M, main) -> None:
             _compound(j, M, Roof(M, b, [], d, rng), rng, d)
 
 
+SUMMIT = 85.0  # metres from which a tower's top shows against the sky
+
+
+def summit(j, M, main) -> None:
+    """How a tall tower ends, for whoever sees it from across the water: set back round its machines, behind a screen, or with a mast. Cut off flat, all of
+    them, Hong Kong's were a row of punched cards. Nothing where the map or a laser says how the roof goes on."""
+    if j.height < SUMMIT or j.laser is not None or j.shape or j.tags.get("thing") or j.tags.get("part") and j.height < .92 * float(j.tags.get("whole") or j.tags.get("height") or 1e9):
+        return
+    flats = [b for b in main if b.kind == FLAT and b.poly.area > 160]
+    if not flats:
+        return
+    from .buildings import BLANK, IRON, LEVEL
+    from .ornament import lathe
+    b = max(flats, key=lambda q: (round(float(q.top(q.poly.centroid.x, q.poly.centroid.y))), q.poly.area))
+    rng, side = np.random.default_rng(j.seed + 41), math.sqrt(b.poly.area)
+    u, y, p = rng.random(), float(b.top(b.poly.centroid.x, b.poly.centroid.y)), b.poly.simplify(.6)
+    if u > .9 or side > 75:
+        return
+
+    def tier(p, back, h):
+        q = p.buffer(-back, join_style="mitre")
+        q = max(getattr(q, "geoms", [q]), key=lambda g: g.area)
+        if q.is_empty or q.area < 60:
+            return None
+        for ring in rings(q):
+            for a, e in zip(ring, np.roll(ring, -1, 0)):
+                M.upright(tuple(a), tuple(e), y - .3, y + h, y + h, BLANK)
+        M.level([tuple(v) for v in np.asarray(q.exterior.coords)[:-1, :2]], y + h, LEVEL)
+        return q
+    screen = u > .62
+    h = rng.uniform(5, 9) if screen else rng.uniform(4, 8)
+    q = tier(p, .5 if screen else rng.uniform(.10, .2) * side, h)
+    if q is None:
+        return
+    y += h
+    if not screen and rng.random() < .45 and (r := tier(q, rng.uniform(.10, .18) * side, k := rng.uniform(3, 6))) is not None:
+        q, y = r, y + k
+    if u < .16:
+        c, tall = q.representative_point(), rng.uniform(.10, .2) * j.height
+        lathe(M, (c.x, c.y), [(.8, y - .2), (.6, y + .5 * tall), (.3, y + .52 * tall), (.12, y + tall)], 6, IRON)
+
+
 def _compound(j, M, r, rng, d) -> bool:
     """Where a big building keeps its machines: a yard on the roof behind a screen of louvres, with coolers, fans and air handlers inside."""
     from . import buildings as B
