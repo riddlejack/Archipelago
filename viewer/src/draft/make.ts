@@ -532,6 +532,7 @@ function low(rows: Float32Array, kinds: { form?: string }[], views: { x: number;
     for (let i = 0; i < rows.length; i += 7) {
       const x = rows[i + 1] - v.x, z = rows[i + 2] - v.z, d = Math.hypot(x, z);
       if (d < 11 && x * ux + z * uz > 0.3 * d && kinds[rows[i]]?.form !== 'hedge') rows[i + 3] = Math.min(rows[i + 3], 0.14 + 0.05 * d);
+      if (d < 4.4 && /^(briar|twigs)$/.test(kinds[rows[i]]?.form ?? '')) rows[i + 3] = 0.05; // (of a loose bush one sees a lone shoot reach into the picture)
     }
   }
 }
